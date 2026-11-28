@@ -20,7 +20,7 @@ import icon from '../../resources/icon.png?asset'
 import { registerHandlers, registerOpenExternalHandler } from './ipc/handlers'
 import { registerPreviewHandlers, registerPreviewScheme } from './ipc/preview'
 import { desktopProtocolLink } from './ipc/desktopAccount'
-import { cancelDomesticDesktopAuthorization } from './services/officialApi/desktopAccount'
+import { cancelDomesticDesktopAuthorization, currentTelemetryUserNo } from './services/officialApi/desktopAccount'
 import { IngestionService } from './services/ingestion/loader'
 import { DEFAULT_EMBEDDING_MODEL_NAME, EmbeddingService } from './services/vector/EmbeddingService'
 import { EmbeddingRuntimeClient } from './services/vector/runtime/EmbeddingRuntimeClient'
@@ -612,7 +612,8 @@ if (!singleInstanceLock) {
     const telemetryService = new TelemetryService({
       userDataPath: app.getPath('userData'),
       appVersion: app.getVersion(),
-      isPackaged: app.isPackaged
+      isPackaged: app.isPackaged,
+      readUserNo: currentTelemetryUserNo
     })
     const webCrawlerBaseDirectory = join(app.getPath('userData'), 'web-crawler')
     const webCrawlerBrowserHost = new ElectronWebCrawlerBrowserHost(cdpEndpointService)

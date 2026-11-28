@@ -1831,34 +1831,59 @@ describe('unit ai persistence backend', () => {
 
 
 describe('product telemetry from the real run service', () => {
-  it('counts accepted messages and one completed run, not model or child progress', async () => {
+  const opaqueId = expect.stringMatching(/^[0-9a-f-]{36}$/)
+
+  it('counts both accepted sends, with separate and correlated run outcomes', async () => {
     const setup = await createTestService()
     const capture = vi.spyOn(setup.telemetry, 'captureRunModel')
       .mockReturnValueOnce({ modelSource: 'free', modelRef: '7' })
       .mockReturnValue({ modelSource: 'managed', modelRef: '8' })
     const run = await submitAiRun(setup)
-    expect(setup.telemetry.track).toHaveBeenCalledWith('message_submitted')
+    const calls = vi.mocked(setup.telemetry.track).mock.calls
+    const first = calls[0][1] as { runId: string }
+    expect(setup.telemetry.track).toHaveBeenCalledWith('message_submitted', {
+      runId: opaqueId, model: { modelSource: 'free', modelRef: '7' }
+    }, opaqueId)
+    expect(first.runId).not.toBe(run.id)
+    const queue = await setup.service.submit({
+      partnerId: 'partner-1',
+      contentNodes: [{ kind: 'text', text: 'queued' }],
+      preference: 'local_sources_strict',
+      mainModel: { configId: 'mock-config', modelName: 'mock-model' }
+    })
+    expect(queue).toMatchObject({ success: true, queued: true })
+    expect(setup.telemetry.track).toHaveBeenLastCalledWith('message_submitted', {
+      model: { modelSource: 'managed', modelRef: '8' }
+    }, opaqueId)
     const service = setup.service as ChatRunServicePrivate
     await service.queueRunEvent(run.id, { type: 'llm_request_state', runId: run.id, callId: 'request-1', requesting: false })
-    expect(setup.telemetry.track).toHaveBeenCalledTimes(1)
-    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
-    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
     expect(setup.telemetry.track).toHaveBeenCalledTimes(2)
-    expect(capture).toHaveBeenCalledTimes(1)
+    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
+    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
+    expect(setup.telemetry.track).toHaveBeenCalledTimes(3)
+    expect(capture).toHaveBeenCalledTimes(3)
     expect(setup.telemetry.track).toHaveBeenLastCalledWith('run_finished', {
-      outcome: 'completed', model: { modelSource: 'free', modelRef: '7' }
-    }, expect.stringMatching(/^[0-9a-f-]{36}$/))
+      runId: first.runId, outcome: 'completed', model: { modelSource: 'free', modelRef: '7' }
+    }, opaqueId)
+    expect(calls[2][2]).not.toBe(first.runId)
   })
-  it.each(['run_failed', 'run_cancelled'] as const)('classifies %s without emitting a successful result', async type => {
+
+  it.each(['run_failed', 'run_cancelled'] as const)('classifies %s with the original model', async type => {
     const setup = await createTestService()
+    const model = { modelSource: 'free' as const, modelRef: '7' }
+    vi.spyOn(setup.telemetry, 'captureRunModel').mockReturnValueOnce(model).mockReturnValue({ modelSource: 'managed' })
     const run = await submitAiRun(setup)
     const service = setup.service as ChatRunServicePrivate
     const event: AiRunEvent = type === 'run_failed'
       ? { type, runId: run.id, code: 'llm_request_failed', message: 'private diagnostic sentinel' }
       : { type, runId: run.id }
     await service.queueRunEvent(run.id, event)
-    const metadata = type === 'run_failed' ? { outcome: 'failed', failureCode: 'llm_request_failed' } : { outcome: 'cancelled' }
-    expect(setup.telemetry.track).toHaveBeenLastCalledWith('run_finished', metadata, expect.any(String))
+    const metadata = type === 'run_failed'
+      ? { outcome: 'failed', failureCode: 'llm_request_failed', failureStage: 'model' }
+      : { outcome: 'cancelled' }
+    expect(setup.telemetry.track).toHaveBeenLastCalledWith('run_finished', {
+      ...metadata, model, runId: opaqueId
+    }, opaqueId)
     expect(JSON.stringify(vi.mocked(setup.telemetry.track).mock.calls)).not.toContain('private diagnostic sentinel')
   })
 })

@@ -12,14 +12,18 @@ import { buildDesktopAppGatewayHeaders } from '../officialApi/appClient'
 export type TelemetryEventName = 'app_started' | 'message_submitted' | 'run_finished'
 export type TelemetryFailureCode = 'llm_request_failed' | 'output_truncated' | 'input_too_long' | 'runtime_limit' | 'internal_error' | 'unexpected_error' | 'process_interrupted'
 export type RunModelTelemetry = { modelSource: 'managed' | 'free' | 'custom'; modelRef?: string }
-export type RunTelemetryMetadata = { outcome: 'completed'; model?: RunModelTelemetry } |
-  { outcome: 'cancelled' } | { outcome: 'failed'; failureCode: TelemetryFailureCode }
+type RunAttribution = { runId?: string; model?: RunModelTelemetry }
+export type TelemetryFailureStage = 'model' | 'runtime' | 'recovery'
+export type RunTelemetryMetadata = RunAttribution & ({ outcome: 'completed' | 'cancelled' } |
+  { outcome: 'failed'; failureCode: TelemetryFailureCode; failureStage?: TelemetryFailureStage })
+type EventMetadata = RunAttribution | RunTelemetryMetadata
 
 type TelemetryServiceOptions = {
   userDataPath: string
   appVersion: string
   isPackaged: boolean
   endpoint?: string
+  readUserNo?: () => string | undefined
 }
 
 type TelemetryEventPayload = {
@@ -32,6 +36,9 @@ type TelemetryEventPayload = {
   appVersion: string
   outcome?: 'completed' | 'failed' | 'cancelled'
   failureCode?: TelemetryFailureCode
+  failureStage?: TelemetryFailureStage
+  runId?: string
+  userId?: string
   modelSource?: RunModelTelemetry['modelSource']
   modelRef?: string
 }
@@ -55,6 +62,7 @@ const MODEL_REF_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/
 const MODEL_SOURCES = new Set(['managed', 'free', 'custom'])
 const TELEMETRY_PLATFORMS = new Set(['win32', 'darwin', 'linux', 'other'])
 const TELEMETRY_ARCHES = new Set(['x64', 'arm64', 'ia32', 'other'])
+const TELEMETRY_FAILURE_STAGES = new Set(['model', 'runtime', 'recovery'])
 const TELEMETRY_FAILURE_CODES = new Set<TelemetryFailureCode>([
   'llm_request_failed', 'output_truncated', 'input_too_long', 'runtime_limit', 'internal_error', 'unexpected_error', 'process_interrupted'
 ])
@@ -91,7 +99,7 @@ const normalizeArch = (): TelemetryEventPayload['arch'] => {
   return 'other'
 }
 
-const isPendingEvent = (value: unknown): value is TelemetryEventPayload => {
+const isPendingEvent = (value: unknown, distribution: AppDistribution): value is TelemetryEventPayload => {
   if (!value || typeof value !== 'object') return false
   const event = value as Partial<TelemetryEventPayload>
   const hasValidBase =
@@ -105,24 +113,23 @@ const isPendingEvent = (value: unknown): value is TelemetryEventPayload => {
     TELEMETRY_ARCHES.has(event.arch) &&
     typeof event.appVersion === 'string' &&
     APP_VERSION_PATTERN.test(event.appVersion)
-  if (!hasValidBase || Object.keys(event).some(key => !['eventId', 'eventName', 'source', 'installationId', 'platform', 'arch', 'appVersion', 'outcome', 'failureCode', 'modelSource', 'modelRef'].includes(key))) return false
+  if (!hasValidBase || Object.keys(event).some(key => !['eventId', 'eventName', 'source', 'installationId', 'platform', 'arch', 'appVersion', 'outcome', 'failureCode', 'failureStage', 'runId', 'userId', 'modelSource', 'modelRef'].includes(key))) return false
   const hasModel = event.modelSource !== undefined || event.modelRef !== undefined
-  if (hasModel && (event.eventName !== 'run_finished' || event.outcome !== 'completed' ||
-    !event.modelSource || !MODEL_SOURCES.has(event.modelSource) ||
+  const hasAttribution = hasModel || event.runId !== undefined || event.userId !== undefined
+  if (hasAttribution && event.eventName === 'app_started') return false
+  if (event.runId !== undefined && !isUuid(event.runId)) return false
+  if (event.userId !== undefined && (distribution !== 'domestic' || !isUuid(event.userId))) return false
+  if (hasModel && (!event.modelSource || !MODEL_SOURCES.has(event.modelSource) ||
     (event.modelRef !== undefined && (typeof event.modelRef !== 'string' || !MODEL_REF_PATTERN.test(event.modelRef))))) return false
   if (event.eventName !== 'run_finished') {
-    return event.outcome === undefined && event.failureCode === undefined
-  }
-  if (!['completed', 'cancelled', 'failed'].includes(event.outcome || '')) {
-    return false
+    return event.outcome === undefined && event.failureCode === undefined && event.failureStage === undefined
   }
   if (event.outcome === 'failed') {
-    return (
-      typeof event.failureCode === 'string' &&
-      TELEMETRY_FAILURE_CODES.has(event.failureCode as TelemetryFailureCode)
-    )
+    return typeof event.failureCode === 'string' && TELEMETRY_FAILURE_CODES.has(event.failureCode) &&
+      (event.failureStage === undefined || TELEMETRY_FAILURE_STAGES.has(event.failureStage))
   }
-  return event.failureCode === undefined
+  return (event.outcome === 'completed' || event.outcome === 'cancelled') &&
+    event.failureCode === undefined && event.failureStage === undefined
 }
 
 function retryDelay(response: Response): number {
@@ -150,7 +157,9 @@ export class TelemetryService {
   private readonly enabled: boolean
   private readonly shutdown = new AbortController()
   private state: PersistedTelemetryState | undefined
-  private operationChain: Promise<void> = Promise.resolve()
+  private writeChain: Promise<void> = Promise.resolve()
+  private delivery?: Promise<void>
+  private deliveryRequested = false
   private retryTimer: NodeJS.Timeout | undefined
 
   public constructor(private readonly options: TelemetryServiceOptions) {
@@ -181,14 +190,48 @@ export class TelemetryService {
     }
   }
 
-  public track(eventName: 'app_started' | 'message_submitted'): void
+  public track(eventName: 'app_started'): void
+  public track(eventName: 'message_submitted', metadata?: RunAttribution, eventId?: string): void
   public track(eventName: 'run_finished', metadata: RunTelemetryMetadata, eventId: string): void
-  public track(eventName: TelemetryEventName, metadata?: RunTelemetryMetadata, eventId?: string): void {
+  public track(eventName: TelemetryEventName, metadata?: EventMetadata, eventId: string = randomUUID()): void {
     if (!this.enabled || this.shutdown.signal.aborted) return
-    if (eventName === 'run_finished' && (!metadata || !eventId)) return
-    this.operationChain = this.operationChain
-      .then(async () => await this.enqueueAndDrain(eventName, metadata, eventId))
-      .catch(() => undefined)
+    const terminal = metadata && 'outcome' in metadata ? metadata : undefined
+    if (eventName === 'run_finished' && !terminal) return
+    // A recovery event describes work from the previous process, not the currently restored login.
+    const userNo = eventName !== 'app_started' && this.distribution === 'domestic' &&
+      !(terminal?.outcome === 'failed' && terminal.failureCode === 'process_interrupted')
+      ? this.options.readUserNo?.() : undefined
+    const model = metadata?.model
+    const payload: Omit<TelemetryEventPayload, 'installationId'> = {
+      eventId, eventName, source: 'desktop',
+      platform: normalizePlatform(),
+      arch: normalizeArch(),
+      appVersion: this.options.appVersion,
+      ...(isUuid(userNo) && { userId: userNo }),
+      ...(isUuid(metadata?.runId) && { runId: metadata.runId }),
+      ...(model && { modelSource: model.modelSource, modelRef: model.modelRef }),
+      ...(terminal && { outcome: terminal.outcome }),
+      ...(terminal?.outcome === 'failed' && {
+        failureCode: terminal.failureCode, failureStage: terminal.failureStage
+      })
+    }
+    void this.write(async () => {
+      const state = this.state ??= await this.loadState()
+      if (!state.pending.some(item => item.eventId === eventId)) {
+        state.pending.push({ ...payload, installationId: state.installationId })
+      }
+      if (state.pending.length > MAX_PENDING_EVENTS) {
+        state.pending.splice(0, state.pending.length - MAX_PENDING_EVENTS)
+      }
+      await this.persistQueue(state)
+      this.requestDelivery(state)
+    }).catch(() => undefined)
+  }
+
+  private write<T>(operation: () => Promise<T>): Promise<T> {
+    const next = this.writeChain.then(operation)
+    this.writeChain = next.then(() => undefined, () => undefined)
+    return next
   }
 
   public async flush(timeoutMs = 3_000): Promise<void> {
@@ -196,10 +239,12 @@ export class TelemetryService {
     let timeout: NodeJS.Timeout | undefined
     try {
       await Promise.race([
-        this.operationChain,
-        new Promise<void>((resolve) => {
-          timeout = setTimeout(resolve, timeoutMs)
-        })
+        (async () => {
+          await this.writeChain
+          await this.delivery
+          await this.writeChain
+        })(),
+        new Promise<void>((resolve) => { timeout = setTimeout(resolve, timeoutMs) })
       ])
     } finally {
       if (timeout) clearTimeout(timeout)
@@ -213,54 +258,12 @@ export class TelemetryService {
     await this.flush()
   }
 
-  private async enqueueAndDrain(
-    eventName: TelemetryEventName,
-    metadata?: RunTelemetryMetadata,
-    eventId?: string
-  ): Promise<void> {
-    const state = this.state ??= await this.loadState()
-    const event = this.createPayload(state.installationId, eventName, metadata, eventId)
-    if (!state.pending.some(item => item.eventId === event.eventId)) state.pending.push(event)
-    if (state.pending.length > MAX_PENDING_EVENTS) {
-      state.pending.splice(0, state.pending.length - MAX_PENDING_EVENTS)
-    }
-    await this.persistAndDrain(state)
-  }
-
-  private async persistAndDrain(state: PersistedTelemetryState): Promise<void> {
+  private async persistQueue(state: PersistedTelemetryState): Promise<void> {
     try {
       await this.persistFile(this.statePath, state)
-    } catch {
+    } catch (error) {
       this.scheduleRetry(state, RETRY_BACKOFF_MS)
-      return
-    }
-    if (!this.retryTimer) await this.drain(state)
-  }
-
-  private createPayload(
-    installationId: string,
-    eventName: TelemetryEventName,
-    metadata?: RunTelemetryMetadata,
-    eventId?: string
-  ): TelemetryEventPayload {
-    const base: TelemetryEventPayload = {
-      eventId: eventId || randomUUID(),
-      eventName,
-      source: 'desktop',
-      installationId,
-      platform: normalizePlatform(),
-      arch: normalizeArch(),
-      appVersion: this.options.appVersion
-    }
-    if (eventName !== 'run_finished') return base
-    if (!metadata) throw new Error('run_finished requires metadata')
-    return {
-      ...base,
-      outcome: metadata.outcome,
-      ...(metadata.outcome === 'failed' ? { failureCode: metadata.failureCode } : {}),
-      ...(metadata.outcome === 'completed' && metadata.model && {
-        modelSource: metadata.model.modelSource, modelRef: metadata.model.modelRef
-      })
+      throw error
     }
   }
 
@@ -268,27 +271,49 @@ export class TelemetryService {
     if (this.retryTimer || this.shutdown.signal.aborted || !state.pending.length) return
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined
-      this.operationChain = this.operationChain
-        .then(async () => await this.persistAndDrain(state))
-        .catch(() => undefined)
+      void this.write(async () => {
+        await this.persistQueue(state)
+        this.requestDelivery(state)
+      }).catch(() => undefined)
     }, delay)
     this.retryTimer.unref()
   }
 
+  private requestDelivery(state: PersistedTelemetryState): void {
+    if (!state.pending.length || this.retryTimer || this.shutdown.signal.aborted) return
+    if (this.delivery) {
+      this.deliveryRequested = true
+      return
+    }
+    this.delivery = this.drain(state).catch(() => undefined).finally(() => {
+      this.delivery = undefined
+      if (this.deliveryRequested) {
+        this.deliveryRequested = false
+        this.requestDelivery(state)
+      }
+    })
+  }
+
   private async drain(state: PersistedTelemetryState): Promise<void> {
-    while (!this.shutdown.signal.aborted && state.pending.length > 0) {
-      const result = await this.deliver(state.pending[0])
+    while (true) {
+      // Publish only entries that have passed through the disk queue.
+      const event = await this.write(() => Promise.resolve(
+        this.retryTimer || this.shutdown.signal.aborted ? undefined : state.pending[0]
+      ))
+      if (!event) return
+      const result = await this.deliver(event)
       if (typeof result === 'object') {
         this.scheduleRetry(state, result.retryAfterMs)
         return
       }
-      state.pending.shift()
-      try {
-        await this.persistFile(this.statePath, state)
-      } catch {
-        this.scheduleRetry(state, RETRY_BACKOFF_MS)
-        return
-      }
+      await this.write(async () => {
+        // New events may have displaced this entry while the request was in flight.
+        const index = state.pending.findIndex(item => item.eventId === event.eventId)
+        if (index !== -1) {
+          state.pending.splice(index, 1)
+          await this.persistQueue(state)
+        }
+      })
     }
   }
 
@@ -348,7 +373,7 @@ export class TelemetryService {
       distribution: this.distribution,
       installationId,
       pending: queue?.schemaVersion === 1 && queue.distribution === this.distribution && Array.isArray(queue.pending)
-        ? queue.pending.filter(isPendingEvent).filter(event => event.installationId === installationId)
+        ? queue.pending.filter(event => isPendingEvent(event, this.distribution) && event.installationId === installationId)
         : []
     }
   }

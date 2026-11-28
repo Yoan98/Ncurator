@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { configureServiceEnvironment } from '../../../../src/main/services/app/AppRuntime'
 import { TelemetryService } from '../../../../src/main/services/telemetry/TelemetryService'
 
 vi.mock('../../../../src/main/services/app/ServiceEnvironment', () =>
@@ -248,6 +249,73 @@ describe('TelemetryService', () => {
     expect(replay).not.toHaveProperty('modelRef')
     expect(JSON.stringify(replay)).not.toContain('private-')
     expect(recoveredState.pending).toEqual([])
+  })
+
+  it('persists more events while an upload stalls, with each account fixed before async work', async () => {
+    const directory = await createDirectory()
+    const runId = randomUUID()
+    const firstUser = randomUUID()
+    const secondUser = randomUUID()
+    let userNo: string | undefined = firstUser
+    let settleFirst!: (response: Response) => void
+    const hanging = new Promise<Response>(resolve => { settleFirst = resolve })
+    const failedFetch = vi.fn(async (_url: string, _options?: RequestInit) => hanging)
+    vi.stubGlobal('fetch', failedFetch)
+    const options = { userDataPath: directory, appVersion: '2.0.0', isPackaged: true, readUserNo: () => userNo }
+    const service = new TelemetryService(options)
+    const model = { modelSource: 'managed' as const, modelRef: '7' }
+    const queue = async () => JSON.parse(await readFile(path.join(directory, 'telemetry-domestic.json'), 'utf8')).pending
+    service.track('message_submitted', { model, runId })
+    await expect.poll(() => failedFetch.mock.calls.length).toBe(1)
+    userNo = secondUser
+    service.track('message_submitted', { model })
+    service.track('run_finished', { runId, model, outcome: 'failed', failureStage: 'model',
+      failureCode: 'llm_request_failed' }, randomUUID())
+    userNo = undefined
+    await expect.poll(queue).toMatchObject([
+      { eventName: 'message_submitted', runId, userId: firstUser, modelSource: 'managed', modelRef: '7' },
+      { eventName: 'message_submitted', userId: secondUser },
+      { eventName: 'run_finished', runId, userId: secondUser, modelSource: 'managed', modelRef: '7',
+        outcome: 'failed', failureStage: 'model', failureCode: 'llm_request_failed' }
+    ])
+    expect(failedFetch).toHaveBeenCalledTimes(1)
+    const recorded = await queue()
+    expect(recorded[1]).not.toHaveProperty('runId')
+    settleFirst(new Response(null, { status: 503 }))
+    await service.flush()
+    await service.dispose()
+
+    const recoveredFetch = vi.fn(async (_url: string, _options?: RequestInit) => acceptedResponse())
+    vi.stubGlobal('fetch', recoveredFetch)
+    const recovered = new TelemetryService(options)
+    recovered.track('app_started')
+    await recovered.flush()
+    expect(recoveredFetch.mock.calls.slice(0, 3).map(([, init]) => JSON.parse(String(init?.body)))).toEqual(recorded)
+    expect(await queue()).toEqual([])
+    await recovered.dispose()
+  })
+
+  it('never reads account identity in an overseas installation', async () => {
+    configureServiceEnvironment(process.cwd(), { NCURATOR_DISTRIBUTION: 'international' })
+    const readUserNo = vi.fn(() => randomUUID())
+    const fetchMock = vi.fn(async (_url: string, _options?: RequestInit) => acceptedResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    const service = new TelemetryService({ userDataPath: await createDirectory(), appVersion: '2.0.0',
+      isPackaged: true, readUserNo })
+    try {
+      const runId = randomUUID()
+      service.track('message_submitted', { runId, model: { modelSource: 'free', modelRef: 'public-model' } })
+      await service.flush()
+      expect(readUserNo).not.toHaveBeenCalled()
+      const [url, init] = fetchMock.mock.calls[0]
+      expect(url).toBe('https://www.ncurator.com/api/telemetry/events')
+      const payload = JSON.parse(String(init?.body))
+      expect(payload).toMatchObject({ runId, modelSource: 'free', modelRef: 'public-model' })
+      expect(payload).not.toHaveProperty('userId')
+    } finally {
+      await service.dispose()
+      configureServiceEnvironment(process.cwd(), { NCURATOR_DISTRIBUTION: 'domestic' })
+    }
   })
 
   it('honors Retry-After while idle and stops retrying on disposal', async () => {

@@ -562,6 +562,11 @@ export function cancelDomesticDesktopAuthorization() {
   void activeDomesticAccount?.cancel()
 }
 
+export function currentTelemetryUserNo(): string | undefined {
+  const snapshot = activeDomesticAccount?.getSnapshot()
+  return snapshot?.status === 'signed_in' ? snapshot.userNo : undefined
+}
+
 export function currentDomesticDesktopAccount() {
   if (!activeDomesticAccount || getAppRuntime().distribution !== 'domestic') throw new DesktopAccountError('invalid_grant')
   return activeDomesticAccount

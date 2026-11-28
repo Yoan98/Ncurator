@@ -26,7 +26,7 @@ import type { WebSourceStore } from '../storage/domains/WebSourceStore'
 import type { EmbeddingService } from '../vector/EmbeddingService'
 import type { BrowserEmbedService } from '../browser/BrowserEmbedService'
 import type { WebCrawlerService } from '../webCrawler/types'
-import type { RunModelTelemetry, TelemetryService, TelemetryFailureCode } from '../telemetry/TelemetryService'
+import type { RunModelTelemetry, TelemetryService, TelemetryFailureCode, TelemetryFailureStage } from '../telemetry/TelemetryService'
 import type { AppErrorLogService } from '../logging/AppErrorLogService'
 import type { AiRunDeps, AiApprovalBatchRequest, AiApprovalBatchResult } from './types'
 import { PRODUCT_NAME_ZH } from '../../../shared/constants'
@@ -503,11 +503,10 @@ export class ChatRunService {
       const activeRun = Array.from(this.activeRuns.values()).find(
         (entry) => entry.run.partnerId === partnerId && isActiveRunRecord(entry.run)
       )
-      let response: ChatSubmitResponse
       if (activeRun) {
         const finishSubmission = this.registerPendingUserMessageSubmission(activeRun)
         try {
-          response = await this.enqueueMessage(
+          return await this.enqueueMessage(
             activeRun,
             await resolveUserContent(
               { ...payload, partnerId },
@@ -523,7 +522,7 @@ export class ChatRunService {
           finishSubmission()
         }
       } else {
-        response = await this.submitAi(
+        return await this.submitAi(
           await resolveUserContent(
             { ...payload, partnerId },
             {
@@ -535,8 +534,6 @@ export class ChatRunService {
           managed
         )
       }
-      this.trackSubmitResult(response)
-      return response
     } finally {
       this.pendingPartnerSubmissions.delete(partnerId)
       if (managed) this.pendingManagedSubmissions.delete(managed)
@@ -665,6 +662,9 @@ export class ChatRunService {
       attachments: queued.attachments,
       pending: !managed?.session.aborted || undefined
     }
+    const telemetry = this.deps.telemetryService
+    telemetry?.track('message_submitted', { model: telemetry.captureRunModel(mainModel) },
+      uuidv5(userMessage.id, '2276f522-56c1-47bf-9c66-9d7d20e4ad26'))
     return { success: true, queued: true, userMessage }
   }
 
@@ -863,24 +863,30 @@ export class ChatRunService {
 
   private readonly telemetryFinishedRuns = new Set<string>()
 
-  private trackSubmitResult(response: ChatSubmitResponse): void {
-    if (response.success) this.deps.telemetryService?.track('message_submitted')
+  private telemetryRunId(runId: string): string {
+    return uuidv5(runId, '9adc11eb-9f78-41b9-8213-94b994413e49')
   }
 
   private trackRunResult(run: AiRunRecord): void {
-    if (this.telemetryFinishedRuns.has(run.id)) return
+    const telemetry = this.deps.telemetryService
+    if (!telemetry || this.telemetryFinishedRuns.has(run.id)) return
     if (run.status !== 'completed' && run.status !== 'failed' && run.status !== 'cancelled') return
     this.telemetryFinishedRuns.add(run.id)
     const eventId = uuidv5(run.id, '52c2e7d6-091d-4b7a-b148-015eeff1a92c')
+    const entry = this.activeRuns.get(run.id)
+    const model = entry
+      ? entry.telemetryModel
+      : run.mainModel && telemetry.captureRunModel(run.mainModel)
+    const attribution = { runId: this.telemetryRunId(run.id), ...(model && { model }) }
     if (run.status === 'failed') {
       const codes: TelemetryFailureCode[] = ['llm_request_failed', 'output_truncated', 'input_too_long', 'runtime_limit', 'internal_error', 'unexpected_error', 'process_interrupted']
       const failureCode = codes.includes(run.failureCode as TelemetryFailureCode) ? run.failureCode as TelemetryFailureCode : 'unexpected_error'
-      this.deps.telemetryService?.track('run_finished', { outcome: 'failed', failureCode }, eventId)
-    } else if (run.status === 'completed') {
-      const model = this.activeRuns.get(run.id)?.telemetryModel
-      this.deps.telemetryService?.track('run_finished', { outcome: 'completed', ...(model && { model }) }, eventId)
+      const failureStage: TelemetryFailureStage = failureCode === 'process_interrupted'
+        ? 'recovery'
+        : ['llm_request_failed', 'output_truncated', 'input_too_long'].includes(failureCode) ? 'model' : 'runtime'
+      telemetry.track('run_finished', { ...attribution, outcome: 'failed', failureCode, failureStage }, eventId)
     } else {
-      this.deps.telemetryService?.track('run_finished', { outcome: 'cancelled' }, eventId)
+      telemetry.track('run_finished', { ...attribution, outcome: run.status }, eventId)
     }
   }
 
@@ -1204,6 +1210,9 @@ export class ChatRunService {
       pendingUserMessageSubmissions: new Set()
     }
     this.activeRuns.set(runId, activeRun)
+    this.deps.telemetryService?.track('message_submitted', {
+      runId: this.telemetryRunId(runId), model: activeRun.telemetryModel
+    }, uuidv5(userMessage.id, '2276f522-56c1-47bf-9c66-9d7d20e4ad26'))
     if (managed?.session.aborted) await this.stopRun(activeRun)
 
     if (this.deps.autoStartRuns !== false) {
