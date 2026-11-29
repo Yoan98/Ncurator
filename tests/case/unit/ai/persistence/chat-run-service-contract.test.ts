@@ -8,6 +8,9 @@ import type {
   AiApprovalBatchRequest,
   AiApprovalBatchResult
 } from '../../../../../src/main/services/ai/types'
+import { FREE_MODEL_CATALOG_TTL_MS, toFreeModelConfigId } from '../../../../../src/shared/freeModels'
+import { FreeModelCatalogService } from '../../../../../src/main/services/llm/FreeModelCatalogService'
+import { seedFreeModelToken } from '../../../../../src/main/services/officialApi/freeModelToken'
 import { TelemetryService } from '../../../../../src/main/services/telemetry/TelemetryService'
 import { ChatRunService } from '../../../../../src/main/services/ai/ChatRunService'
 import { resolveHistoryFloor } from '../../../../../src/main/services/ai/human/memory/transcript'
@@ -26,6 +29,9 @@ import type {
   Partner,
   PendingChatMessage
 } from '../../../../../src/shared/types'
+
+vi.mock('../../../../../src/main/services/app/ServiceEnvironment', () =>
+  import('../../../../harness/core/desktopGatewayEnvironment'))
 
 type TestService = {
   telemetry: TelemetryService
@@ -92,6 +98,7 @@ const waitForCondition = async (
 
 const createTestService = async (options?: {
   withCache?: boolean
+  packagedTelemetry?: boolean
   autoStartRuns?: boolean
   onRunTerminal?: (run: AiRunRecord, status: 'completed' | 'failed' | 'cancelled') => void
   observeEvent?: (event: AiRunEvent) => void
@@ -113,7 +120,9 @@ const createTestService = async (options?: {
     embed: async () => ({ data: new Float32Array(768) })
   } as EmbeddingService
   const events: AiRunEvent[] = []
-  if (options?.withCache) vi.stubEnv('NCURATOR_USER_DATA_PATH', path.join(root, 'user-data'))
+  if (options?.withCache || options?.packagedTelemetry) {
+    vi.stubEnv('NCURATOR_USER_DATA_PATH', path.join(root, 'user-data'))
+  }
   const partnerCacheService = options?.withCache
     ? new PartnerCacheService({
         partners: storage.partner,
@@ -122,7 +131,9 @@ const createTestService = async (options?: {
         isPartnerBusy: (id) => service.hasActivePartnerRun(id)
       })
     : undefined
-  const telemetry = new TelemetryService({ userDataPath: root, appVersion: '1.0.12', isPackaged: false })
+  const telemetry = new TelemetryService({
+    userDataPath: root, appVersion: '1.0.12', isPackaged: options?.packagedTelemetry ?? false
+  })
   vi.spyOn(telemetry, 'track')
   const service = new ChatRunService({
     telemetryService: telemetry,
@@ -238,6 +249,7 @@ afterEach(async () => {
   await Promise.all(activeStorages.splice(0).map((storage) => storage.close()))
   await Promise.all(tempRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
 })
 
 describe('unit ai persistence backend', () => {
@@ -1836,13 +1848,13 @@ describe('product telemetry from the real run service', () => {
   it('counts both accepted sends, with separate and correlated run outcomes', async () => {
     const setup = await createTestService()
     const capture = vi.spyOn(setup.telemetry, 'captureRunModel')
-      .mockReturnValueOnce({ modelSource: 'free', modelRef: '7' })
+      .mockReturnValueOnce({ modelSource: 'managed', modelRef: '7' })
       .mockReturnValue({ modelSource: 'managed', modelRef: '8' })
     const run = await submitAiRun(setup)
     const calls = vi.mocked(setup.telemetry.track).mock.calls
     const first = calls[0][1] as { runId: string }
     expect(setup.telemetry.track).toHaveBeenCalledWith('message_submitted', {
-      runId: opaqueId, model: { modelSource: 'free', modelRef: '7' }
+      runId: opaqueId, model: { modelSource: 'managed', modelRef: '7' }
     }, opaqueId)
     expect(first.runId).not.toBe(run.id)
     const queue = await setup.service.submit({
@@ -1863,12 +1875,80 @@ describe('product telemetry from the real run service', () => {
     expect(setup.telemetry.track).toHaveBeenCalledTimes(3)
     expect(capture).toHaveBeenCalledTimes(3)
     expect(setup.telemetry.track).toHaveBeenLastCalledWith('run_finished', {
-      runId: first.runId, outcome: 'completed', model: { modelSource: 'free', modelRef: '7' }
+      runId: first.runId, outcome: 'completed', model: { modelSource: 'managed', modelRef: '7' }
     }, opaqueId)
     expect(calls[2][2]).not.toBe(first.runId)
   })
 
-  it.each(['run_failed', 'run_cancelled'] as const)('classifies %s with the original model', async type => {
+  it('records the free execution ID from a real run with only an aged alias catalog on disk', async () => {
+    const executionId = '9007199254740993'
+    const legacyId = 'free-glm-4.7-flash'
+    const modelName = 'glm-4.7-flash'
+    const origin = 'https://api.guanzhangai.cn'
+    const configId = toFreeModelConfigId(legacyId)
+    const llmModels: string[] = []
+    vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'synthetic-chat-run-telemetry-key')
+    const setup = await createTestService({
+      autoStartRuns: true,
+      packagedTelemetry: true,
+      llmDriver: {
+        chatTools: async (config) => {
+          llmModels.push(config.cfg.model_name)
+          return { message: new AIMessage('The test is complete.'), finishReason: 'stop' }
+        }
+      }
+    })
+    const folder = path.join(path.dirname(setup.workspaceRoot), 'user-data')
+    await mkdir(folder)
+    await writeFile(path.join(folder, 'domestic-zh-CN-free-models-catalog.json'), JSON.stringify({
+      schemaVersion: 3,
+      fetchedAt: Date.now() - 2 * FREE_MODEL_CATALOG_TTL_MS,
+      updatedAt: null,
+      models: [{
+        id: legacyId, executionId, modelName, providerKind: 'openai-compatible',
+        label: 'GLM-4.7 Flash', description: '', capabilities: ['text'],
+        iconUrl: 'https://www.guanzhangai.cn/llm/zhipu.png', baseUrl: origin + '/api/v2/free', apiKey: ''
+      }]
+    }))
+    const catalog = new FreeModelCatalogService()
+    const singleton = vi.spyOn(FreeModelCatalogService, 'getInstance').mockReturnValue(catalog)
+    const token = `test.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 5400 })).toString('base64url')}.signature`
+    seedFreeModelToken(token, origin)
+    const posts: Array<Record<string, string>> = []
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      expect(String(url)).toBe(origin + '/api/telemetry/events')
+      posts.push(JSON.parse(String(init?.body)))
+      return Response.json({ accepted: true }, { status: 202 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      expect(catalog.findEntryById(legacyId)).toBeNull()
+      await seedPartner(setup.storage)
+      const submitted = await setup.service.submit({
+        partnerId: 'partner-1', contentNodes: [{ kind: 'text', text: '生成测试回答' }],
+        preference: 'local_sources_strict', mainModel: { configId, modelName }
+      })
+      expect(submitted.success).toBe(true)
+      await waitForCondition(() => setup.events.some(event => event.type === 'run_completed'))
+      await setup.telemetry.flush()
+      expect(llmModels).toEqual([executionId])
+      expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+        origin + '/api/telemetry/events', origin + '/api/telemetry/events'
+      ])
+      expect(posts).toMatchObject([
+        { eventName: 'message_submitted', runId: opaqueId, modelSource: 'free' },
+        { eventName: 'run_finished', runId: posts[0]?.runId, outcome: 'completed',
+          modelSource: 'free', modelRef: executionId }
+      ])
+      expect(posts[0]).not.toHaveProperty('modelRef')
+      expect(JSON.stringify(posts)).not.toContain(legacyId)
+    } finally {
+      await setup.telemetry.dispose()
+      singleton.mockRestore()
+    }
+  })
+
+  it.each(['run_failed', 'run_cancelled'] as const)('classifies %s without claiming an unresolved free model ID', async type => {
     const setup = await createTestService()
     const model = { modelSource: 'free' as const, modelRef: '7' }
     vi.spyOn(setup.telemetry, 'captureRunModel').mockReturnValueOnce(model).mockReturnValue({ modelSource: 'managed' })
@@ -1882,7 +1962,7 @@ describe('product telemetry from the real run service', () => {
       ? { outcome: 'failed', failureCode: 'llm_request_failed', failureStage: 'model' }
       : { outcome: 'cancelled' }
     expect(setup.telemetry.track).toHaveBeenLastCalledWith('run_finished', {
-      ...metadata, model, runId: opaqueId
+      ...metadata, model: { modelSource: 'free' }, runId: opaqueId
     }, opaqueId)
     expect(JSON.stringify(vi.mocked(setup.telemetry.track).mock.calls)).not.toContain('private diagnostic sentinel')
   })

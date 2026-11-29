@@ -92,6 +92,7 @@ type ActiveRun = {
   managed?: ManagedRunBinding
   managedMessages: Map<string, ManagedRunBinding>
   telemetryModel?: RunModelTelemetry
+  resolvedFreeTelemetryModel?: RunModelTelemetry
   contentNodes?: ChatMessageContentNode[]
   cancelled: boolean
   finalizing: boolean
@@ -874,9 +875,11 @@ export class ChatRunService {
     this.telemetryFinishedRuns.add(run.id)
     const eventId = uuidv5(run.id, '52c2e7d6-091d-4b7a-b148-015eeff1a92c')
     const entry = this.activeRuns.get(run.id)
-    const model = entry
+    const selection = entry
       ? entry.telemetryModel
       : run.mainModel && telemetry.captureRunModel(run.mainModel)
+    const model = entry?.resolvedFreeTelemetryModel ??
+      (selection?.modelSource === 'free' ? { modelSource: 'free' as const } : selection)
     const attribution = { runId: this.telemetryRunId(run.id), ...(model && { model }) }
     if (run.status === 'failed') {
       const codes: TelemetryFailureCode[] = ['llm_request_failed', 'output_truncated', 'input_too_long', 'runtime_limit', 'internal_error', 'unexpected_error', 'process_interrupted']
@@ -1281,6 +1284,12 @@ export class ChatRunService {
         },
         {
           modelConfig: entry.managed?.modelConfig,
+          onFreeModelResolved: (identity) => {
+            if (!run.mainModel) return
+            entry.resolvedFreeTelemetryModel = this.deps.telemetryService?.captureRunModel(
+              run.mainModel, identity
+            )
+          },
           releaseRun: (executionRunId) => this.deps.runResourceManager.releaseRun(executionRunId),
           llmStore: this.deps.llmStore,
           partnerStore: this.deps.partnerStore,

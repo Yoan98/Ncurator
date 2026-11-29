@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configureServiceEnvironment } from '../../../../src/main/services/app/AppRuntime'
+import { PresetModelCatalogService } from '../../../../src/main/services/llm/PresetModelCatalogService'
 import { TelemetryService } from '../../../../src/main/services/telemetry/TelemetryService'
 
 vi.mock('../../../../src/main/services/app/ServiceEnvironment', () =>
@@ -249,6 +250,85 @@ describe('TelemetryService', () => {
     expect(replay).not.toHaveProperty('modelRef')
     expect(JSON.stringify(replay)).not.toContain('private-')
     expect(recoveredState.pending).toEqual([])
+  })
+
+  it('enriches only terminal public presets from disk, preserving the captured account', async () => {
+    const directory = await createDirectory()
+    vi.stubEnv('NCURATOR_USER_DATA_PATH', directory)
+    const modelName = 'published-model-from-disk'
+    await writeFile(path.join(directory, 'domestic-zh-CN-preset-models-catalog.json'), JSON.stringify({
+      fetchedAt: Date.now() - 7 * 60 * 60_000, updatedAt: null,
+      providers: [{ providerId: 'deepseek', models: [{
+        id: modelName, label: 'Published Model', priceTier: 'low', description: '',
+        iconUrl: 'https://www.guanzhangai.cn/llm/deepseek.png', capabilities: ['text']
+      }] }]
+    }))
+    const catalog = new PresetModelCatalogService()
+    const singleton = vi.spyOn(PresetModelCatalogService, 'getInstance').mockReturnValue(catalog)
+    const readFromDisk = catalog.findCachedModelById.bind(catalog)
+    const allowRead = Promise.withResolvers<void>()
+    const read = vi.spyOn(catalog, 'findCachedModelById').mockImplementation(async id => {
+      await allowRead.promise
+      return await readFromDisk(id)
+    })
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      expect(String(url)).toBe('https://api.guanzhangai.cn/api/telemetry/events')
+      return acceptedResponse()
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const firstUser = randomUUID()
+    const secondUser = randomUUID()
+    let userNo = firstUser
+    const service = new TelemetryService({
+      userDataPath: directory, isPackaged: true, appVersion: '2.0.0', readUserNo: () => userNo
+    })
+    try {
+      const managed = service.captureRunModel({ configId: 'managed:48', modelName: 'unused' })
+      expect(managed).toEqual({ modelSource: 'managed', modelRef: '48' })
+      expect(service.captureRunModel(
+        { configId: 'free:free-legacy', modelName: 'legacy' }, { id: 'free-legacy' }
+      )).toEqual({ modelSource: 'free' })
+      const selection = { configId: 'local-config', modelName }
+      const model = service.captureRunModel(selection)
+      const manual = service.captureRunModel({ ...selection, manual: true })
+      const unknown = service.captureRunModel({ ...selection, modelName: 'never-verified-synthetic-name' })
+      expect(catalog.findModelById(modelName)).toBeNull()
+
+      const sendId = randomUUID()
+      const finishId = randomUUID()
+      const runId = randomUUID()
+      service.track('message_submitted', { runId, model }, sendId)
+      await service.flush()
+      expect(read).not.toHaveBeenCalled()
+      service.track('run_finished', { runId, model, outcome: 'completed' }, finishId)
+      await expect.poll(() => read.mock.calls.length).toBe(1)
+      userNo = secondUser
+      service.track('run_finished', { model: manual, outcome: 'completed' }, randomUUID())
+      service.track('run_finished', { model: unknown, outcome: 'completed' }, randomUUID())
+      allowRead.resolve()
+      await service.flush()
+
+      const posts = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
+      expect(posts).toMatchObject([
+        { eventId: sendId, runId, eventName: 'message_submitted', userId: firstUser, modelSource: 'custom' },
+        { eventId: finishId, runId, eventName: 'run_finished', userId: firstUser,
+          modelSource: 'custom', modelRef: modelName },
+        { eventName: 'run_finished', userId: secondUser, modelSource: 'custom' },
+        { eventName: 'run_finished', userId: secondUser, modelSource: 'custom' }
+      ])
+      expect(posts[0]).not.toHaveProperty('modelRef')
+      expect(posts[2]).not.toHaveProperty('modelRef')
+      expect(posts[3]).not.toHaveProperty('modelRef')
+      expect(JSON.stringify(posts)).not.toContain('never-verified-synthetic-name')
+      expect(read.mock.calls.map(([id]) => id)).toEqual([modelName, 'never-verified-synthetic-name'])
+      expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(
+        Array(4).fill('https://api.guanzhangai.cn/api/telemetry/events')
+      )
+    } finally {
+      allowRead.resolve()
+      await service.dispose()
+      singleton.mockRestore()
+    }
   })
 
   it('persists more events while an upload stalls, with each account fixed before async work', async () => {

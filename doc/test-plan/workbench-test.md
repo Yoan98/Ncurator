@@ -939,7 +939,7 @@ pnpm test:update:e2e
 
 ## 6. 自动化覆盖边界
 
-产品埋点的完整规则见 `WB-TELEMETRY-001`。`WB-TELEMETRY-001-AC1/AC2/AC3/AC5/AC6/AC7` 的受理触发、终态、开始时的公开型号快照及去重由 `chat-run-service-contract` 验证。`telemetry-service` 验证字段、旧队列丢弃、私有型号隔离、网络未返回仍可落盘、切换账号保留待发事件原有归属和重试复用事件 ID。E2E 验证真实用户行为和禁发，隔离回归验证上报。
+产品埋点的完整规则见 `WB-TELEMETRY-001`。`WB-TELEMETRY-001-AC1/AC2/AC3/AC5/AC6/AC7` 的受理触发、终态及去重由 `chat-run-service-contract` 验证；目录只在旧的有效磁盘缓存中时，免费模型使用实际执行编号而非选择别名，且不请求网络目录。`telemetry-service` 核对仅终态可从磁盘补齐已知公开预设、手工及无法确认的型号不外传、账号归属不因异步归因或重试变化，以及旧队列丢弃与离线落盘。E2E 验证真实用户行为和禁发，隔离回归验证上报。
 
 馆长目录、零余额门禁及请求恢复、两轮图文纳入国内正式包回归，源码可按用例执行。退出与换号时的在途费用归属见 [Account 计划](account-test.md#account-change-during-runs)。运行中型号切换与三类模型的组合边界由对应场景补证。
 

@@ -5,13 +5,18 @@ import { officialApiUrl, type AppDistribution } from '../../../shared/appPrefere
 import { freeModelEntryIdFromConfigId } from '../../../shared/freeModels'
 import type { WorkbenchSelectedModel } from '../../../shared/types'
 import { getAppRuntime } from '../app/AppRuntime'
-import { FreeModelCatalogService } from '../llm/FreeModelCatalogService'
+import { FreeModelCatalogService, type FreeModelIdentity } from '../llm/FreeModelCatalogService'
 import { PresetModelCatalogService } from '../llm/PresetModelCatalogService'
 import { buildDesktopAppGatewayHeaders } from '../officialApi/appClient'
 
 export type TelemetryEventName = 'app_started' | 'message_submitted' | 'run_finished'
 export type TelemetryFailureCode = 'llm_request_failed' | 'output_truncated' | 'input_too_long' | 'runtime_limit' | 'internal_error' | 'unexpected_error' | 'process_interrupted'
-export type RunModelTelemetry = { modelSource: 'managed' | 'free' | 'custom'; modelRef?: string }
+export type RunModelTelemetry = {
+  modelSource: 'managed' | 'free' | 'custom'
+  modelRef?: string
+  /** Local preset fallback for a terminal event only; never serialized. */
+  resolveCachedPresetRef?: () => Promise<string | undefined>
+}
 type RunAttribution = { runId?: string; model?: RunModelTelemetry }
 export type TelemetryFailureStage = 'model' | 'runtime' | 'recovery'
 export type RunTelemetryMetadata = RunAttribution & ({ outcome: 'completed' | 'cancelled' } |
@@ -170,7 +175,10 @@ export class TelemetryService {
     this.enabled = shouldEnableTelemetry(options.isPackaged)
   }
 
-  public captureRunModel(selection: WorkbenchSelectedModel): RunModelTelemetry | undefined {
+  public captureRunModel(
+    selection: WorkbenchSelectedModel,
+    resolvedFreeModel?: FreeModelIdentity
+  ): RunModelTelemetry | undefined {
     if (!this.enabled || typeof selection.configId !== 'string') return undefined
     try {
       const managed = /^managed:([1-9][0-9]{0,18})$/.exec(selection.configId)?.[1]
@@ -179,12 +187,23 @@ export class TelemetryService {
       }
       const free = freeModelEntryIdFromConfigId(selection.configId)
       if (free) {
-        const entry = FreeModelCatalogService.getInstance().findEntryById(free)
-        const ref = entry?.executionId ?? entry?.id
+        const entry = resolvedFreeModel ?? FreeModelCatalogService.getInstance().findEntryById(free)
+        const ref = resolvedFreeModel && this.distribution === 'domestic'
+          ? resolvedFreeModel.executionId
+          : entry?.executionId ?? entry?.id
         return { modelSource: 'free', ...(ref && MODEL_REF_PATTERN.test(ref) && { modelRef: ref }) }
       }
-      const preset = selection.manual ? null : PresetModelCatalogService.getInstance().findModelById(selection.modelName)
-      return { modelSource: 'custom', ...(preset && MODEL_REF_PATTERN.test(preset.id) && { modelRef: preset.id }) }
+      if (selection.manual) return { modelSource: 'custom' }
+      const catalog = PresetModelCatalogService.getInstance()
+      const publicRef = (preset: { id: string } | null) =>
+        preset && MODEL_REF_PATTERN.test(preset.id) ? preset.id : undefined
+      const ref = publicRef(catalog.findModelById(selection.modelName))
+      if (ref) return { modelSource: 'custom', modelRef: ref }
+      const modelName = selection.modelName
+      return {
+        modelSource: 'custom',
+        resolveCachedPresetRef: async () => publicRef(await catalog.findCachedModelById(modelName))
+      }
     } catch {
       return undefined
     }
@@ -218,7 +237,12 @@ export class TelemetryService {
     void this.write(async () => {
       const state = this.state ??= await this.loadState()
       if (!state.pending.some(item => item.eventId === eventId)) {
-        state.pending.push({ ...payload, installationId: state.installationId })
+        const ref = terminal && !payload.modelRef
+          ? await model?.resolveCachedPresetRef?.().catch(() => undefined)
+          : undefined
+        state.pending.push({
+          ...payload, ...(ref && { modelRef: ref }), installationId: state.installationId
+        })
       }
       if (state.pending.length > MAX_PENDING_EVENTS) {
         state.pending.splice(0, state.pending.length - MAX_PENDING_EVENTS)

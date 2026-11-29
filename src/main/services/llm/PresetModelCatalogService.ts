@@ -317,6 +317,11 @@ export class PresetModelCatalogService {
     }
   }
 
+  async findCachedModelById(modelId: string): Promise<LlmPresetModel | null> {
+    await this.ensureLoaded()
+    return this.findModelById(modelId)
+  }
+
   findModelById(modelId: string): LlmPresetModel | null {
     const id = String(modelId || '').trim()
     if (!id) return null

@@ -49,7 +49,9 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     }
     if (isManagedModelConfigId(configId)) throw new Error('请重新登录馆长后再发送')
     if (isFreeModelConfigId(configId)) {
-      const freeCfg = await freeCatalog.resolveRuntimeConfig(configId, modelName)
+      const freeCfg = await freeCatalog.resolveRuntimeConfig(
+        configId, modelName, payload.parentToolCallId ? undefined : deps.onFreeModelResolved
+      )
       if (!freeCfg) throw new Error(`${label}对应的免费模型不可用，请重新选择`)
       return freeCfg
     }

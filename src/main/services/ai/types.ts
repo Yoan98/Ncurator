@@ -10,6 +10,7 @@ import type {
   SubagentInfo
 } from '../storage/domains/AiSubagentStore'
 import type { ChatMessageLogStore } from '../storage/domains/ChatMessageLogStore'
+import type { FreeModelIdentity } from '../llm/FreeModelCatalogService'
 import type { DocumentsStore } from '../storage/domains/DocumentsStore'
 import type { LlmConfigStore } from '../storage/domains/LlmConfigStore'
 import type { EmbeddingService } from '../vector/EmbeddingService'
@@ -350,6 +351,7 @@ export type AiRunDeps = {
   abortSignal?: AbortSignal
   sendEvent: (event: AiRunEvent) => void
   recordLlmIo?: (record: AiLlmIoRecord) => void
+  onFreeModelResolved?: (identity: FreeModelIdentity) => void
   /** 主会话的用量展示快照，不改变 brain 或压缩决策；子会话不写入。 */
   recordContextBudget?: (snapshot: BrainContextBudgetSnapshot) => void
   requestApprovalBatch: (request: AiApprovalBatchRequest) => Promise<AiApprovalBatchResult>

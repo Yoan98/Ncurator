@@ -26,6 +26,8 @@ import { getUserDataPath } from '../../utils/paths'
 import { buildDesktopAppGatewayHeaders } from '../officialApi/appClient'
 import { ensureFreeModelToken, readJwtExpiryMs } from '../officialApi/freeModelToken'
 
+export type FreeModelIdentity = Pick<FreeModelCatalogEntry, 'id' | 'executionId'>
+
 const CACHE_FILE_NAME = 'free-models-catalog.json'
 const FETCH_TIMEOUT_MS = 15_000
 const DOMESTIC_CATALOG_CACHE_VERSION = 3
@@ -393,7 +395,8 @@ export class FreeModelCatalogService {
 
   async resolveRuntimeConfig(
     configId: string,
-    modelName: string
+    modelName: string,
+    onResolved?: (identity: FreeModelIdentity) => void
   ): Promise<LlmRuntimeConfig | null> {
     await this.ensureLoaded()
     if (!this.cache) await this.refresh()
@@ -404,6 +407,7 @@ export class FreeModelCatalogService {
     if (modelName.trim() !== entry.modelName) return null
     const runtime = toFreeModelRuntimeConfig(entry)
     const token = await ensureFreeModelToken(entry.apiKey, new URL(entry.baseUrl).origin)
+    onResolved?.({ id: entry.id, executionId: entry.executionId })
     return { ...runtime, api_key: token }
   }
 }
