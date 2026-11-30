@@ -156,10 +156,11 @@ export class DesktopAccount {
       const userNo = this.snapshot.userNo
       const response = await this.deps.profile(token)
       if (generation !== this.generation || this.snapshot.status !== 'signed_in') return this.snapshot
-      const { maskedEmail } = response
-      if (response.userNo === userNo && (maskedEmail === null ||
+      const { maskedPhone, maskedEmail } = response
+      if (response.userNo === userNo && (maskedPhone === null ||
+        (typeof maskedPhone === 'string' && /^1[3-9]\d\*{4}\d{4}$/.test(maskedPhone))) && (maskedEmail === null ||
         (typeof maskedEmail === 'string' && /^[^\s@]\*{3}@[^\s@]+$/.test(maskedEmail)))) {
-        this.publish({ ...this.snapshot, maskedEmail })
+        this.publish({ ...this.snapshot, maskedPhone, maskedEmail })
       }
     } catch (error) {
       if (generation === this.generation && error instanceof DesktopAccountError && error.code === 'invalid_grant') {

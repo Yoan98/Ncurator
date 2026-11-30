@@ -43,6 +43,7 @@ Both distributions include Simplified Chinese and English interfaces. Choose a l
 | ----------------------- | ------------------------------------------------------------------------------------------------------- |
 | 📄 Office documents     | Read, create, and edit DOCX, PPTX, XLSX, and plain text; read PDFs                                      |
 | 🧠 Local knowledge base | Index local folders and web material, retrieve content, and cite sources                                |
+| 🗂️ Long-term memory    | Each partner remembers approved working preferences and project context for future tasks; view and edit them anytime |
 | 🔍 Web search           | Search the web, read page content, and use the built-in browser                                         |
 | 💻 Local terminal       | Run local commands and scripts for data processing and task automation                                  |
 | 🧩 Custom Skills        | Create, import, and edit Skills; enable them per partner and load them as needed. Maintain reusable workflows and delivery requirements through chat |

@@ -618,7 +618,7 @@ function fixture(listenForCallback?: DesktopCallbackListener) {
   const openBrowser = vi.fn(async (url: string) => { openUrl = url })
   const changed = vi.fn()
   const profile = vi.fn<(token: string) => Promise<Record<string, unknown>>>(async () =>
-    ({ userNo, maskedEmail: 's***@example.test' }))
+    ({ userNo, maskedPhone: null, maskedEmail: 's***@example.test' }))
   const wallet = vi.fn<(token: string) => Promise<Record<string, unknown>>>(async () => ({
     currency: 'CNY', available: '1234000000', balance: '1234000000',
     usageFrozen: '0', refundFrozen: '0', debt: '0', version: '2', settlementPending: false
@@ -750,11 +750,35 @@ it('shares one logout prompt, preserves work on cancellation and ignores a late 
   } finally { fixture.cleanup() }
 })
 
+it.each([
+  { maskedPhone: '138****0001', maskedEmail: null },
+  { maskedPhone: '138****0001', maskedEmail: 's***@example.test' },
+  { maskedPhone: null, maskedEmail: 's***@example.test' }
+])('reads independent masked phone and email fields: %j', async (contacts) => {
+  const { account, profile, callback } = fixture()
+  await account.begin()
+  await account.acceptCallback(callback())
+  profile.mockResolvedValueOnce({ userNo, ...contacts })
+  expect(await account.readProfile()).toMatchObject({ status: 'signed_in', userNo, ...contacts })
+})
+
+it.each([
+  { maskedPhone: '13800000001', maskedEmail: null },
+  { maskedPhone: null, maskedEmail: 'plain@example.test' },
+  { maskedPhone: '138****0001', maskedEmail: 'invalid' }
+])('rejects malformed or unmasked profile contacts: %j', async (contacts) => {
+  const { account, profile, callback } = fixture()
+  await account.begin()
+  await account.acceptCallback(callback())
+  profile.mockResolvedValueOnce({ userNo, ...contacts })
+  expect(await account.readProfile()).toEqual({ status: 'signed_in', userNo })
+})
+
 it('discards a late profile from a previous login and validates its owner', async () => {
   const { account, post, profile, callback } = fixture()
   await account.begin()
   await account.acceptCallback(callback())
-  await expect(account.readProfile()).resolves.toEqual({ status: 'signed_in', userNo, maskedEmail: 's***@example.test' })
+  await expect(account.readProfile()).resolves.toEqual({ status: 'signed_in', userNo, maskedPhone: null, maskedEmail: 's***@example.test' })
   let complete!: (data: { userNo: string; maskedEmail: string }) => void
   profile.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
   const old = account.readProfile()
