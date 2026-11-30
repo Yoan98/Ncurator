@@ -28,7 +28,7 @@ import { ensureFreeModelToken, readJwtExpiryMs } from '../officialApi/freeModelT
 
 const CACHE_FILE_NAME = 'free-models-catalog.json'
 const FETCH_TIMEOUT_MS = 15_000
-const DOMESTIC_CATALOG_CACHE_VERSION = 3
+const DOMESTIC_CATALOG_CACHE_VERSION = 4
 
 type CachePayload = {
   schemaVersion: number
@@ -65,9 +65,10 @@ const parseEntry = (value: unknown, current = false): FreeModelCatalogEntry | nu
   const description = typeof row.description === 'string' ? row.description.trim() : ''
   const iconUrl = String(row.iconUrl || '').trim()
   const rawBaseUrl = String(row.baseUrl || '').trim()
-  const baseUrl = current && rawBaseUrl === officialUrl('domestic', '/api/v2/free')
-    ? serviceApiUrl('domestic', '/api/v2/free')
-    : rawBaseUrl
+  const baseUrl =
+    current && rawBaseUrl === officialUrl('domestic', '/api/v2/free')
+      ? serviceApiUrl('domestic', '/api/v2/free')
+      : rawBaseUrl
   const apiKey = String(row.apiKey || '').trim()
   const capabilities = parseCapabilities(row.capabilities)
   const executionId = row.executionId
@@ -75,7 +76,7 @@ const parseEntry = (value: unknown, current = false): FreeModelCatalogEntry | nu
     isFreeModelApiUrl(baseUrl, serviceApiUrl('domestic', '')) &&
     new URL(baseUrl).pathname === (current ? '/api/v2/free' : '/api/v1/free')
   const validCredential = current
-    ? isFreeModelExecutionId(executionId) && apiKey === ''
+    ? isFreeModelExecutionId(executionId) && id === executionId && modelName === id && apiKey === ''
     : readJwtExpiryMs(apiKey) !== null
   if (
     !id ||
@@ -145,27 +146,10 @@ const parseDomesticResponse = (
       routeForOfficialUrl(row.iconUrl) !== 'domestic'
     )
       return null
-    const legacy = row.legacy
-    let id = row.id
-    let modelName = row.id
-    if (legacy !== undefined) {
-      if (
-        !legacy ||
-        typeof legacy !== 'object' ||
-        !('id' in legacy) ||
-        !('modelName' in legacy) ||
-        typeof legacy.id !== 'string' ||
-        !/^free-[A-Za-z0-9._-]+$/.test(legacy.id) ||
-        !isNonEmptyString(legacy.modelName)
-      )
-        return null
-      id = legacy.id
-      modelName = legacy.modelName
-    }
     const entry = parseEntry(
       {
-        id,
-        modelName,
+        id: row.id,
+        modelName: row.id,
         executionId: row.id,
         providerKind: 'openai-compatible',
         label: row.label,
