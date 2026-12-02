@@ -89,11 +89,23 @@ export const runElectronMediaScenario = async (
     const hostStarted = Date.now()
     await execute(require('electron') as string, [launcher, scenario, directory, result, runId], {
       env: environment,
-      timeout: scenario.includes('live') ? 1200000 : 240000,
+      timeout:
+        scenario === 'human-video-edit-live'
+          ? 55 * 60_000
+          : scenario.includes('live')
+            ? 1200000
+            : 240000,
       maxBuffer: 8 * 1024 * 1024
     })
-    const collected = JSON.parse(await fs.readFile(result, 'utf8')) as MediaScenarioResult
     const elapsed = Date.now() - hostStarted
+    const report = await fs.readFile(result, 'utf8').catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code !== 'ENOENT') throw cause
+      throw new Error(
+        `${scenario}: Electron stopped after ${Math.round(elapsed / 1000)}s before writing its report; see evidence.zip for completed rounds`,
+        { cause }
+      )
+    })
+    const collected = JSON.parse(report) as MediaScenarioResult
     collected.diagnostics.push(`Electron lifecycle: ${elapsed}ms`)
     if (!scenario.includes('live')) collected.checks.hostExitedWithoutDeadline = elapsed < 90000
     await fs.writeFile(result, JSON.stringify(collected, null, 2))

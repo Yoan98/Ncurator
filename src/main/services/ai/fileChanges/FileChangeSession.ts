@@ -1,3 +1,4 @@
+import { hashFile } from '../../../utils/hashFile'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -26,13 +27,15 @@ export type FileChangeSession = {
 }
 export type FileChangeWrite = {
   sourcePath: string
-  buffer: Buffer
   capability: AiFileChangeCapability
   identity?: FileChangeIdentity
   expectedChecksum?: string
   created?: boolean
   mediaOrigin?: { sourcePath?: string; editPath?: string }
-}
+} & (
+  | { buffer: Buffer; encodedFile?: never }
+  | { encodedFile: string; buffer?: never; capability: 'video'; created: true }
+)
 export type ConfirmedFileWrite = {
   checksum: string
   byteSize: number
@@ -114,11 +117,18 @@ export class FileChangeSessions {
     try {
       previous = await this.read(partnerId, runId, input.sourcePath)
       stage = 'baseline'
-      const before = await fs.readFile(input.sourcePath).catch((error: Error) => {
-        if (isMissing(error)) return undefined
-        throw error
-      })
-      if (input.created && before) throw new Error('目标文件已经存在')
+      if (input.created && (await exists(input.sourcePath))) throw new Error('目标文件已经存在')
+      const before = input.created
+        ? undefined
+        : await fs.readFile(input.sourcePath).catch((error: Error) => {
+            if (isMissing(error)) return undefined
+            throw error
+          })
+      const checksum = input.buffer ? hash(input.buffer) : await hashFile(input.encodedFile)
+      const writeContent = async (file: string) => {
+        if (input.buffer) await fs.writeFile(file, input.buffer, { flag: 'wx' })
+        else await fs.copyFile(input.encodedFile, file, fs.constants.COPYFILE_EXCL)
+      }
       if (input.expectedChecksum && (!before || hash(before) !== input.expectedChecksum))
         throw new Error('文件在操作期间发生变化，请重新读取后再修改')
       const mode = before ? (await fs.stat(input.sourcePath)).mode : 0o644
@@ -168,7 +178,7 @@ export class FileChangeSessions {
         `.${path.basename(input.sourcePath)}.${randomUUID()}.tmp`
       )
       await withOfficeFileWrite(input.sourcePath, async () => {
-        await fs.writeFile(sourceTemp!, input.buffer, { flag: 'wx', mode })
+        await writeContent(sourceTemp!)
         await fs.chmod(sourceTemp!, mode)
         if (
           input.expectedChecksum &&
@@ -181,20 +191,21 @@ export class FileChangeSessions {
         written = true
         notifyOfficeFileWritten(input.sourcePath)
         stage = 'verify'
-        const actual = await fs.readFile(input.sourcePath)
-        if (!actual.equals(input.buffer))
-          throw new Error('保存校验不一致，请重新读取文件确认实际内容')
+        const verified = input.buffer
+          ? (await fs.readFile(input.sourcePath)).equals(input.buffer)
+          : (await hashFile(input.sourcePath)) === checksum
+        if (!verified) throw new Error('保存校验不一致，请重新读取文件确认实际内容')
       })
       const stat = await fs.stat(input.sourcePath)
       stage = 'snapshot'
       workingPath = path.join(dir, `working-${randomUUID()}${path.extname(input.sourcePath)}`)
-      await fs.writeFile(workingPath, input.buffer, { flag: 'wx' })
+      await writeContent(workingPath)
       const mediaSnapshot =
         input.capability === 'image' || input.capability === 'video'
           ? await saveFileChangeSnapshot(
               dir,
-              `after-${hash(input.buffer)}${path.extname(input.sourcePath) || '.bin'}`,
-              input.buffer
+              `after-${checksum}${path.extname(input.sourcePath) || '.bin'}`,
+              input.buffer ?? input.encodedFile
             )
           : undefined
       if (mediaSnapshot && input.mediaOrigin) {
@@ -206,7 +217,7 @@ export class FileChangeSessions {
               ...input.mediaOrigin,
               outputPath: mediaSnapshot.snapshotPath,
               originalPath: input.sourcePath,
-              sha256: hash(input.buffer)
+              sha256: checksum
             }),
             { flag: 'wx' }
           )
@@ -216,7 +227,7 @@ export class FileChangeSessions {
       }
       const nextRecord = {
         ...record,
-        afterChecksum: hash(input.buffer),
+        afterChecksum: checksum,
         updatedAt: now,
         error: undefined,
         afterSnapshotPath: mediaSnapshot?.snapshotPath,
@@ -236,7 +247,7 @@ export class FileChangeSessions {
         await fs.rm(previous.workingPath, { force: true }).catch(() => undefined)
       return {
         checksum: nextRecord.afterChecksum,
-        byteSize: input.buffer.length,
+        byteSize: stat.size,
         modifiedAt: Math.trunc(stat.mtimeMs),
         record: nextRecord
       }
@@ -247,6 +258,22 @@ export class FileChangeSessions {
         else {
           const pending = await this.read(partnerId, runId, input.sourcePath).catch(() => undefined)
           if (pending) await this.store.removeRecord(pending.record.id).catch(console.error)
+        }
+      }
+      if (input.encodedFile && written && sourceTemp) {
+        const retained = await fs.stat(sourceTemp).catch(() => undefined)
+        const published = await fs.lstat(input.sourcePath).catch(() => undefined)
+        if (
+          retained &&
+          published &&
+          retained.ino !== 0 &&
+          retained.ino === published.ino &&
+          retained.dev === published.dev &&
+          (await hashFile(input.sourcePath)) === (await hashFile(input.encodedFile))
+        ) {
+          await fs.unlink(input.sourcePath)
+          written = false
+          attempted = false
         }
       }
       if (workingPath) await fs.rm(workingPath, { force: true }).catch(() => undefined)
@@ -366,7 +393,15 @@ export class FileChangeSessions {
       try {
         const completed = (await this.store.getRecord({ changeId: session.record.id })).record
         if (completed?.previewPath && !completed.error) saved = true
-        else {
+        else if (
+          session.record.operation === 'created' &&
+          session.record.capability === 'video' &&
+          completed?.afterSnapshotPath
+        ) {
+          if ((await hashFile(session.workingPath)) !== session.record.afterChecksum)
+            throw Error('确认工作版本校验不一致')
+          saved = true
+        } else {
           const before = session.record.beforeSnapshotPath
             ? await fs.readFile(session.record.beforeSnapshotPath)
             : undefined

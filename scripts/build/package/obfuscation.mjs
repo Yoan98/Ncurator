@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url)
 const obfuscatorPackage = require('javascript-obfuscator/package.json')
 
 export const MAIN_OBFUSCATION_SCHEMA_VERSION = 1
-export const MAIN_OBFUSCATION_CONFIGURATION_VERSION = 3
+export const MAIN_OBFUSCATION_CONFIGURATION_VERSION = 4
 export const MAX_MAIN_OBFUSCATION_GROWTH_BYTES = 3 * 1024 * 1024
 
 export const PROTECTED_MAIN_PLAINTEXT_MARKERS = [
@@ -41,7 +41,7 @@ const deriveSeed = (relativePath) => {
 export const createMainObfuscationOptions = (relativePath) => ({
   compact: true,
   target: 'node',
-  identifierNamesGenerator: 'hexadecimal',
+  identifierNamesGenerator: 'mangled',
   renameGlobals: false,
   renameProperties: false,
   transformObjectKeys: false,

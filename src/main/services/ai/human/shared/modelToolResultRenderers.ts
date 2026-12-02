@@ -194,6 +194,22 @@ export const renderTextFileSearchModelResult: ModelResultRenderer = ({ data }) =
   ])
 }
 
+export const renderVideoEditModelResult: ModelResultRenderer = ({ data }) => {
+  if (isObject(data) && Array.isArray(data.createdIds) && data.createdIds.length) {
+    return renderPlainConfirmation(`已创建对象：${data.createdIds.join('、')}`)
+  }
+  return renderPlainConfirmation('剪辑工程已更新。')
+}
+
+export const renderVideoExportModelResult: ModelResultRenderer = ({ args, data }) => {
+  if (isObject(data) && Array.isArray(data.frames)) {
+    return renderProse(
+      data.frames.filter(isObject).map((frame) => `${frame.time} 秒 ${frame.path}`)
+    )
+  }
+  return renderPlainConfirmation(`已导出：${args.outputPath}`)
+}
+
 const normalizeKbSearchItems = (data: JsonValue | undefined): JsonObject[] => {
   if (!isObject(data) || !Array.isArray(data.items)) return []
   return data.items.filter(isObject)

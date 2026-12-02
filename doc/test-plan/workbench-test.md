@@ -1041,6 +1041,6 @@ pnpm test:update:e2e
 
 ### 视频制作验收证据边界
 
-- `WB-VIDEO-001-AC1/AC2/AC3`：由 AI `video-editing-contract`、`human-video-edit-live` 验证原素材与配方、时间映射和正式编码；实际视觉、听感与正式包释放仍单独核对。
+- `WB-VIDEO-001-AC1/AC2/AC3`：由 AI `video-editing-contract`、`human-video-edit-live` 验证可编辑多轨工程、引用版本对应的对象与时间、原素材保护和正式编码；实际视觉、听感与正式包释放仍单独核对。
 - `WB-IMAGE-001-AC1/AC2/AC3/AC4`：引擎编码、透明度、来源、新版本和停止边界由 `drawing-engine-contract`、`human-video-animation-live` 补证；静态图片预览与回退仍需独立人工核对。
 - `WB-APPLY-002-AC7`、`WB-APPLY-003-AC7`：绘画新建结果沿用文件交付与回退；原图片修改以新版本交付。视频工作台验证媒体交付与历史定位，不能代替静态图片回退的 UI 证据。

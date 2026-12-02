@@ -1,138 +1,158 @@
-import fs from 'node:fs/promises'
 import path from 'node:path'
+import fs from 'node:fs/promises'
 import { app } from 'electron'
-import { createCanvas, GlobalFonts } from '@napi-rs/canvas'
-import { mediaBinaries, runMediaProcess } from '../MediaProcess'
-import { recipeDuration, type VideoRecipe } from './recipe'
+import { runMediaProcess } from '../MediaProcess'
+import { ffmpeg, frameTime } from './mediaInfo'
+import { sourceTime, type Clip } from './recipe'
 
-export type RenderCanvas = { width: number; height: number; fps: number }
-
-/** Keep normal cuts and captions in FFmpeg; authored layouts use the scene renderer. */
-export const canRenderNatively = (recipe: VideoRecipe): boolean =>
-  !recipe.overlays.length &&
-  !recipe.layouts.length &&
-  recipe.transitions.every((item) => item.type === 'cut') &&
-  recipe.clips.every((clip) => !/\.svg$/iu.test(clip.path)) &&
-  recipe.captions.every(
-    (cue) => !cue.style?.fontFamily || cue.style.fontFamily === 'NcuratorSceneSans'
+export type PictureSize = { width: number; height: number; fps: number }
+function native(c: Clip) {
+  const t = c.transform
+  return (
+    !!c.path &&
+    typeof c.rate === 'number' &&
+    !c.reverse &&
+    !c.transition &&
+    !c.visualEffects?.length &&
+    !t?.rotation &&
+    !t?.keyframes?.length &&
+    !t?.mask &&
+    !Array.isArray(t?.opacity) &&
+    !c.path.toLowerCase().endsWith('.svg') &&
+    !c.path.toLowerCase().endsWith('.webm')
   )
-
-const color = (value: string): string => {
-  const context = createCanvas(1, 1).getContext('2d')
-  context.clearRect(0, 0, 1, 1)
-  context.fillStyle = value
-  context.fillRect(0, 0, 1, 1)
-  const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data
-  return `0x${[r, g, b].map((item) => item.toString(16).padStart(2, '0')).join('')}@${a / 255}`
 }
-
-export const renderNativeVideo = async (
-  recipe: VideoRecipe,
-  canvas: RenderCanvas,
-  task: string,
+export async function renderPicture(
+  clips: Clip[],
+  start: number,
+  count: number,
+  size: PictureSize,
+  designWidth: number,
   output: string,
+  dir: string,
+  openHost: () => Promise<Record<string, string>>,
   signal?: AbortSignal
-): Promise<void> => {
-  const inputs: string[] = []
-  const filters: string[] = []
-  for (const [index, clip] of recipe.clips.entries()) {
-    inputs.push(...(clip.still ? ['-loop', '1'] : []), '-i', clip.path)
-    const timing = clip.still
-      ? `trim=duration=${clip.duration},setpts=PTS-STARTPTS`
-      : clip.freeze
-        ? `trim=start=${clip.sourceStart},setpts=PTS-STARTPTS,select='eq(n,0)',tpad=stop_mode=clone:stop_duration=${clip.duration},trim=duration=${clip.duration}`
-        : `trim=start=${clip.sourceStart}:duration=${clip.duration * clip.rate},setpts=(PTS-STARTPTS)/${clip.rate}`
-    const sizing =
-      clip.fit === 'cover'
-        ? `scale=${canvas.width}:${canvas.height}:force_original_aspect_ratio=increase,crop=${canvas.width}:${canvas.height}`
-        : `scale=${canvas.width}:${canvas.height}:force_original_aspect_ratio=decrease,pad=${canvas.width}:${canvas.height}:(ow-iw)/2:(oh-ih)/2:color=black`
-    filters.push(`[${index}:v]${timing},${sizing},setsar=1,format=yuv420p[v${index}]`)
-  }
-  filters.push(
-    `${recipe.clips.map((_, index) => `[v${index}]`).join('')}concat=n=${recipe.clips.length}:v=1:a=0,fps=${canvas.fps}[joined]`
-  )
-  let previous = 'joined'
-  if (recipe.captions.length) {
-    const font = path.join(app.getAppPath(), 'out/main/scene-sans.otf')
-    await fs.copyFile(font, path.join(task, 'font.otf'))
-    if (!GlobalFonts.has('NcuratorSceneSans'))
-      GlobalFonts.registerFromPath(path.join(task, 'font.otf'), 'NcuratorSceneSans')
-    const measure = createCanvas(1, 1).getContext('2d')
-    for (const [index, cue] of recipe.captions.entries()) {
-      const style = cue.style || {},
-        box = style.box || { x: 0.05, y: 0.8, width: 0.9, height: 0.16 }
-      const naturalSize =
-        ((style.fontSize || Math.max(24, recipe.canvas.height * 0.045)) * canvas.width) /
-        recipe.canvas.width
-      measure.font = `${naturalSize}px NcuratorSceneSans`
-      const widest = Math.max(
-        ...cue.text.split('\n').map((line) => measure.measureText(line).width),
-        1
+) {
+  const d = count / size.fps
+  if (clips.every(native)) {
+    const inputs = [
+      '-f',
+      'lavfi',
+      '-i',
+      'color=black:s=' + size.width + 'x' + size.height + ':r=' + size.fps
+    ]
+    const graph: string[] = []
+    let prev = '[0:v]'
+    for (const [i, c] of clips.entries()) {
+      const at = sourceTime(c, start - c.start)
+      const seek = c.kind === 'image' || at === 0 ? 0 : await frameTime(c.path!, at, signal)
+      if (c.kind === 'image') inputs.push('-loop', '1', '-framerate', String(size.fps))
+      else inputs.push('-ss', String(Math.max(0, seek - 0.000001)))
+      inputs.push('-i', c.path!)
+      const t = c.transform,
+        box = t?.placement ?? { x: 0, y: 0, width: 1, height: 1 }
+      const w = Math.max(1, Math.round(size.width * box.width)),
+        h = Math.max(1, Math.round(size.height * box.height))
+      const chain = ['[' + (i + 1) + ':v:0]format=rgba']
+      if (c.freezeAt !== undefined)
+        chain.push("select='eq(n,0)'", 'tpad=stop_mode=clone:stop_duration=' + d)
+      else if (c.rate !== 1 || at > seek + 0.000001)
+        chain.push('setpts=(PTS-STARTPTS-' + Math.max(0, at - seek) + '/TB)/' + c.rate)
+      if (t?.crop) {
+        const r = t.crop
+        chain.push('crop=w=iw*' + r.width + ':h=ih*' + r.height + ':x=iw*' + r.x + ':y=ih*' + r.y)
+      }
+      const cover = t?.fit === 'cover'
+      chain.push(
+        'scale=' + w + ':' + h + ':force_original_aspect_ratio=' + (cover ? 'increase' : 'decrease')
       )
-      const fontSize = naturalSize * Math.min(1, (canvas.width * box.width) / widest)
-      const x =
-        style.align === 'left'
-          ? `${box.x * canvas.width}`
-          : style.align === 'right'
-            ? `${(box.x + box.width) * canvas.width}-text_w`
-            : `${(box.x + box.width / 2) * canvas.width}-text_w/2`
-      const y = `${(box.y + box.height / 2) * canvas.height}-text_h/2`
-      const textFile = `caption-${index}.txt`
-      await fs.writeFile(path.join(task, textFile), cue.text)
-      const settings = [
-        `fontfile=font.otf`,
-        `textfile=${textFile}`,
-        'expansion=none',
-        `fontsize=${fontSize}`,
-        `fontcolor=${color(style.color || '#fff')}`,
-        `x=${x}`,
-        `y=${y}`,
-        `borderw=${((style.strokeWidth ?? Math.max(1, naturalSize / 16)) * canvas.width) / recipe.canvas.width}`,
-        `bordercolor=${color(style.strokeColor || '#111')}`,
-        ...(style.backgroundColor
-          ? ['box=1', `boxcolor=${color(style.backgroundColor)}`, `boxborderw=${fontSize / 4}`]
-          : []),
-        `enable='gte(t,${cue.range.startSeconds})*lt(t,${cue.range.endSeconds})'`
-      ]
-      filters.push(`[${previous}]drawtext=${settings.join(':')}[cue${index}]`)
-      previous = `cue${index}`
+      if (cover) chain.push('crop=' + w + ':' + h)
+      chain.push('setsar=1', 'fps=' + size.fps + ':start_time=0:round=up', 'format=rgba')
+      if (typeof t?.opacity === 'number') chain.push('colorchannelmixer=aa=' + t.opacity)
+      graph.push(chain.join(',') + '[layer' + i + ']')
+      graph.push(
+        prev +
+          '[layer' +
+          i +
+          ']overlay=x=' +
+          Math.round(box.x * size.width) +
+          '+(' +
+          w +
+          '-overlay_w)/2:y=' +
+          Math.round(box.y * size.height) +
+          '+(' +
+          h +
+          '-overlay_h)/2[v' +
+          i +
+          ']'
+      )
+      prev = '[v' + i + ']'
     }
+    await ffmpeg(
+      [
+        ...inputs,
+        ...(graph.length ? ['-filter_complex', graph.join(';'), '-map', prev] : ['-map', '0:v']),
+        '-an',
+        '-frames:v',
+        String(count),
+        '-c:v',
+        'libx264',
+        '-crf',
+        '18',
+        '-threads',
+        '2',
+        '-pix_fmt',
+        'yuv420p',
+        '-y',
+        output
+      ],
+      signal
+    )
+    return
   }
-  const script = path.join(task, 'render.ffscript')
-  await fs.writeFile(script, filters.join(';\n'))
+  const resources: Record<string, string> = {}
+  const layers = clips.map((c, i) => {
+    if (!c.path) return c
+    const key = 'media' + i
+    resources[key] = c.path
+    return { ...c, path: key }
+  })
+  await fs.copyFile(
+    path.join(app.getAppPath(), 'out/main/video-scene.mjs'),
+    path.join(dir, 'video-scene.mjs')
+  )
+  const scene =
+    "import {createVideoScene} from './video-scene.mjs';\nconst scene=createVideoScene(" +
+    JSON.stringify(layers) +
+    ',' +
+    start +
+    ',' +
+    designWidth +
+    ');\nexport const {initialize,renderAt,dispose}=scene'
+  await fs.writeFile(path.join(dir, 'scene.mjs'), scene)
+  const entry = path.join(dir, 'scene.json')
+  await fs.writeFile(
+    entry,
+    JSON.stringify({
+      entry: 'scene.mjs',
+      canvas: size,
+      durationSeconds: (count - 0.000001) / size.fps,
+      resources
+    })
+  )
   await runMediaProcess(
-    mediaBinaries().ffmpeg,
+    process.execPath,
     [
-      '-nostdin',
-      '-v',
-      'error',
-      ...inputs,
-      '-filter_complex_script',
-      script,
-      '-map',
-      `[${previous}]`,
-      '-an',
-      '-c:v',
-      'libx264',
-      '-preset',
-      'fast',
-      '-crf',
-      '18',
-      '-pix_fmt',
-      'yuv420p',
-      '-threads',
-      '2',
-      '-filter_complex_threads',
-      '2',
-      '-t',
-      String(recipeDuration(recipe)),
-      '-movflags',
-      '+faststart',
-      '-y',
+      path.join(app.getAppPath(), 'out/main/drawingCli.js'),
+      'render',
+      '--scene',
+      entry,
+      '--format',
+      'mp4',
+      '--out',
       output
     ],
     signal,
-    undefined,
-    task
+    { ...process.env, ...(await openHost()), ELECTRON_RUN_AS_NODE: '1', NCURATOR_VIDEO_CANVAS: '1' }
   )
 }

@@ -41,6 +41,8 @@ describe('production media runtime', () => {
             })
           const motion = path.join(setup.workspace.rootPath, 'motion.mp4'),
             final = path.join(setup.workspace.rootPath, 'final.mp4')
+          const drawingDir = path.join(setup.workspace.rootPath, 'animation'),
+            editPath = path.join(setup.workspace.rootPath, 'film.json')
           const windowsBefore = await runtime.electronApp.evaluate(
             ({ BrowserWindow }) => BrowserWindow.getAllWindows().length
           )
@@ -79,7 +81,7 @@ describe('production media runtime', () => {
           try {
             const composer = page.getByTestId(workbenchSelectors.input)
             await composer.fill(
-              `做两份视频：先做1秒、320×180、10帧每秒的小动画，卡通纸飞机沿弧线从左下飞到右上，留下逐渐消失的点状尾迹，白底、固定黑色标题“出发”，保存为 ${motion}；然后以这份动画为素材，只保留前0.8秒，加上底部中文字幕“完成”，正式成片保存为 ${final}。保留两份可编辑来源。这些就是全部要求，直接制作即可。`
+              `做两份视频：先做1秒、320×180、10帧每秒的小动画，卡通纸飞机沿弧线从左下飞到右上，留下逐渐消失的点状尾迹，白底、固定黑色标题“出发”，保存为 ${motion}；然后以这份动画为素材，只保留前0.8秒，加上底部中文字幕“完成”，正式成片保存为 ${final}。动画源码放在 ${drawingDir}，剪辑工程保存为 ${editPath}。这些就是全部要求，直接制作即可。`
             )
             await composer.press('Enter')
             const evidence = await waitForWorkbenchAiRunCompletion(
@@ -93,19 +95,18 @@ describe('production media runtime', () => {
             const tools = evidence.events
               .filter((event) => event.type === 'tool_call_started')
               .map((event) => event.toolName)
-            const sourceRoot = path.join(setup.workspace.rootPath, '.ncurator-media'),
-              origins = []
-            for (const entry of await fs.readdir(sourceRoot, { withFileTypes: true })) {
-              if (entry.isDirectory())
-                origins.push(
-                  JSON.parse(
-                    await fs.readFile(path.join(sourceRoot, entry.name, 'origin.json'), 'utf8')
-                  ) as { outputPath: string; sourcePath?: string; editPath?: string }
-                )
-            }
+            const readJson = async (file: string) => JSON.parse(await fs.readFile(file, 'utf8'))
+            const scene = await readJson(path.join(drawingDir, 'scene.json'))
+            const origin = await readJson(final + '.origin.json')
+            const snapshotRecipe = await readJson(origin.editPath)
+            const recipe = await readJson(editPath)
             const sources =
-              origins.some((item) => item.outputPath === motion && !!item.sourcePath) &&
-              origins.some((item) => item.outputPath === final && !!item.editPath)
+              (await fs.stat(path.join(drawingDir, scene.entry ?? 'scene.mjs'))).size > 0 &&
+              snapshotRecipe.version === recipe.version &&
+              recipe.clips.some(
+                (clip: { path?: string }) =>
+                  clip.path && path.resolve(path.dirname(editPath), clip.path) === motion
+              )
             const output = resolveRunArtifactsDir({
               scope: 'workbench/result/preview',
               caseId: CASE_ID,
@@ -114,7 +115,8 @@ describe('production media runtime', () => {
             await fs.mkdir(path.join(output, 'media'), { recursive: true })
             await fs.copyFile(motion, path.join(output, 'media/motion.mp4'))
             await fs.copyFile(final, path.join(output, 'media/final.mp4'))
-            await fs.cp(sourceRoot, path.join(output, 'media/sources'), { recursive: true })
+            await fs.cp(drawingDir, path.join(output, 'media/animation'), { recursive: true })
+            await fs.copyFile(editPath, path.join(output, 'media/film.json'))
             await (await waitForApplyEntryByFileName(page, 'final.mp4')).click()
             await page
               .getByTestId('workbench-video-preview')

@@ -1,3 +1,4 @@
+import { feedbackLocation, type FeedbackLocation } from '../../../media/video/projectIO'
 import { chatReferences } from '../../../../../shared/chatContent'
 import type {
   ChatAttachment,
@@ -73,12 +74,37 @@ const renderSelectionPosition = (node: DocumentSelectionNode): string => {
   }
 }
 
+function renderVideoFeedbackLocation(location: FeedbackLocation | undefined): string {
+  if (!location) return ''
+  const lines = location.objects.map(({ name, track, matches }) => {
+    const times = matches.map((m) => {
+      const range = m.start.toFixed(3) + (m.end === undefined ? '' : '–' + m.end.toFixed(3))
+      const repeat = m.period === undefined ? '' : '起，每 ' + m.period.toFixed(3) + ' 秒循环'
+      return m.track + ' · ' + m.id + ' · ' + range + ' 秒' + repeat
+    })
+    return name + '（' + track + '）：' + (times.join(' / ') || '对应内容已移除或替换')
+  })
+  const source = location.snapshotPath
+    ? '原工程已移走：' +
+      location.projectPath +
+      '。可复制此版本的剪辑快照继续编辑：' +
+      location.snapshotPath
+    : '对应当前工程：' + location.projectPath
+  return source + '\n' + (lines.join('\n') || '此处没有时间线对象')
+}
+
 export const buildReferenceScope = (input: {
   contentNodes?: ChatMessageContentNode[]
   selectedReferences?: SelectedReference[]
   attachments?: ChatAttachment[]
 }): AiReferenceScope => ({
   contentNodes: input.contentNodes,
+  videoLocations: Object.fromEntries(
+    videoFeedback(input.contentNodes || []).map((node) => [
+      node.id,
+      renderVideoFeedbackLocation(feedbackLocation(node))
+    ])
+  ),
   selectedReferences: input.contentNodes
     ? chatReferences(input.contentNodes)
     : input.selectedReferences || [],
@@ -140,6 +166,7 @@ export const renderSelectedReferencesText = (scope: AiReferenceScope): string =>
           `时间：${node.timeSeconds} 秒`,
           node.range ? `时间段：[${node.range.startSeconds}, ${node.range.endSeconds}) 秒` : '',
           `对应截图：${node.screenshotPath}`,
+          scope.videoLocations?.[node.id],
           videoFeedbackText(node)
         ]
           .filter(Boolean)

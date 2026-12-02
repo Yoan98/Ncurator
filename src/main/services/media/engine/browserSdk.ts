@@ -71,15 +71,17 @@ export const mask = (
   drawContent()
   ctx.restore()
 }
-export const loadImage = async (url: string): Promise<HTMLImageElement> => {
+export const loadImage = async (url: string, readPixels = false): Promise<HTMLImageElement> => {
   const image = new Image()
+  if (readPixels) image.crossOrigin = 'anonymous'
   image.src = url
   await image.decode()
   return image
 }
-export const loadVideo = (url: string): Promise<HTMLVideoElement> =>
+export const loadVideo = (url: string, readPixels = false): Promise<HTMLVideoElement> =>
   new Promise((resolve, reject) => {
     const video = document.createElement('video')
+    if (readPixels) video.crossOrigin = 'anonymous'
     video.muted = true
     video.preload = 'auto'
     video.onloadeddata = () => resolve(video)

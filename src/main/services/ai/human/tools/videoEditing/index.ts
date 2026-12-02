@@ -8,7 +8,6 @@ import {
   VIDEO_AUDIO_TOOL_SPEC,
   VIDEO_EXPORT_TOOL_SPEC
 } from './toolSpecs'
-import { executeVideoEdit } from '../../../../media/video/VideoEditingService'
 import type { HumanToolSpec, WorkspaceCapabilityBuildInput } from '../types'
 import type { JsonObject, JsonValue } from '../../../../../../shared/types'
 
@@ -28,6 +27,7 @@ const build = <T extends JsonObject>(
         toolName: spec.name,
         args,
         execute: async (session) => {
+          const { executeVideoEdit } = await import('../../../../media/video/VideoEditingService')
           const data = await executeVideoEdit(input.ctx, kind, args)
           session.succeed(undefined, {
             toolName: spec.name,

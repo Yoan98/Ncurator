@@ -99,6 +99,7 @@ export type AiWorkspaceBinding = {
 }
 
 export type AiReferenceScope = {
+  videoLocations?: Record<string, string>
   contentNodes?: ChatMessageContentNode[]
   selectedReferences: SelectedReference[]
   attachments: ChatAttachment[]

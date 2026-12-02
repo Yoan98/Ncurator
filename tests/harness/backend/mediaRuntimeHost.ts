@@ -17,14 +17,12 @@ import { buildBrainSystemPrompt } from '../../../src/main/services/ai/human/prom
 import { DRAWING_SYSTEM_PREFIX } from '../../../src/main/services/ai/human/prompts/drawing'
 import { createDrawing } from '../../../src/main/services/ai/human/tools/drawing/runtime'
 import { sceneManifestSchema } from '../../../src/main/services/media/engine/protocol'
-import {
-  executeVideoEdit,
-  loadVideoRecipe
-} from '../../../src/main/services/media/video/VideoEditingService'
+import { loadVideoRecipe } from '../../../src/main/services/media/video/VideoEditingService'
 import { recipeDuration } from '../../../src/main/services/media/video/recipe'
 import type { AiRunEvent, VideoFeedbackNode } from '../../../src/shared/types'
 import { UserSkillService } from '../../../src/main/services/skills/UserSkillService'
-import { extractSkillZip } from '../../../src/main/services/skills/OfficialSkillService'
+import { verifyVideoEditing } from './videoEditingContract'
+import { runVideoEditLive } from './videoEditLive'
 import type { MediaScenarioResult } from './mediaRuntimeRunner'
 import { loadLiveLlmConfigFromEnv } from './llmConfig'
 
@@ -347,210 +345,14 @@ const main = async (): Promise<void> => {
       checks.wrapperReleased = BrowserWindow.getAllWindows().length === 1
       outputs.push(chosenOutput, path.join(source, 'scene.json'))
     } else if (scenario === 'video-editing-contract') {
-      const a = path.join(directory, 'source-a.mp4'),
-        b = path.join(directory, 'source-b.mp4')
-      const original = hash(await fs.readFile(a))
-      const compose = await executeVideoEdit(ctx, 'clip', {
-        operation: 'compose',
-        clips: [
-          { path: a, sourceRange: { startSeconds: 0.5, endSeconds: 2.5 } },
-          { path: b, sourceRange: { startSeconds: 0, endSeconds: 1.5 } }
-        ],
-        outputPath: path.join(directory, 'compose.mp4')
-      })
-      const caption = await executeVideoEdit(ctx, 'visual', {
-        operation: 'captions',
-        action: 'add',
-        inputPath: compose.editPath,
-        style: { fontSize: 20, box: { x: 0.1, y: 0.7, width: 0.8, height: 0.2 } },
-        entries: [
-          { text: '出发', range: { startSeconds: 0, endSeconds: 2 } },
-          { text: '到达', range: { startSeconds: 2, endSeconds: 3.5 } }
-        ],
-        outputPath: path.join(directory, 'caption.mp4')
-      })
-      const speed = await executeVideoEdit(ctx, 'clip', {
-        operation: 'speed',
-        inputPath: caption.editPath,
-        startSeconds: 0,
-        endSeconds: 2,
-        rate: 2,
-        outputPath: path.join(directory, 'speed.mp4')
-      })
-      const recipe = await loadVideoRecipe(speed.editPath)
-      checks.duration = Math.abs(recipeDuration(recipe) - 2.5) < 0.001
-      checks.captions =
-        recipe.captions[0].range.endSeconds === 1 && recipe.captions[1].range.startSeconds === 1
-      const audio = await executeVideoEdit(ctx, 'audio', {
-        action: 'add',
-        inputPath: speed.editPath,
-        path: b,
-        range: { startSeconds: 0, endSeconds: 2.5 },
-        gainDb: -16,
-        fadeInSeconds: 0.1,
-        fadeOutSeconds: 0.1,
-        envelope: [
-          { atSeconds: 0, gainDb: -4 },
-          { atSeconds: 2.5, gainDb: 0 }
-        ],
-        outputPath: path.join(directory, 'audio.mp4')
-      })
-      const final = path.join(directory, 'final.mp4')
-      const exported = await executeVideoEdit(ctx, 'export', {
-        inputPath: audio.editPath,
-        outputPath: final,
-        quality: 'final',
-        size: { width: 320, height: 180 },
-        fps: '10'
-      })
-      const beforeReplacement = await loadVideoRecipe(audio.editPath)
-      const replacement = await executeVideoEdit(ctx, 'clip', {
-        operation: 'replace',
-        inputPath: audio.editPath,
-        clipId: beforeReplacement.clips[0].id,
-        path: b,
-        outputPath: path.join(directory, 'replaced.mp4')
-      })
-      const replaced = await loadVideoRecipe(replacement.editPath)
-      checks.replacePreservesEdit =
-        replaced.clips[0].path === b &&
-        JSON.stringify({ ...replaced.clips[0], path: a, still: undefined }) ===
-          JSON.stringify({ ...beforeReplacement.clips[0], still: undefined }) &&
-        JSON.stringify(replaced.captions) === JSON.stringify(beforeReplacement.captions) &&
-        JSON.stringify(replaced.audio) === JSON.stringify(beforeReplacement.audio)
-      const recolored = await executeVideoEdit(ctx, 'visual', {
-        operation: 'captions',
-        action: 'update',
-        inputPath: caption.editPath,
-        edits: [{ id: caption.createdIds![0], style: { color: '#ff8800' } }],
-        outputPath: path.join(directory, 'recolored.mp4')
-      })
-      checks.captionStyleMerge =
-        (await loadVideoRecipe(recolored.editPath)).captions[0].style?.color === '#ff8800' &&
-        (await loadVideoRecipe(recolored.editPath)).captions[0].style?.fontSize === 20
-      const copied = path.join(directory, 'copied-preview.mp4')
-      await fs.copyFile(path.join(directory, 'speed.mp4'), copied)
-      checks.copiedSource = (await loadVideoRecipe(copied)).clips[0].path === a
-      const frozen = await executeVideoEdit(ctx, 'clip', {
-        operation: 'freeze',
-        inputPath: speed.editPath,
-        atSeconds: 0.5,
-        durationSeconds: 0.3,
-        outputPath: path.join(directory, 'frozen.mp4')
-      })
-      const repeated = await executeVideoEdit(ctx, 'clip', {
-        operation: 'repeat',
-        inputPath: frozen.editPath,
-        startSeconds: 0,
-        endSeconds: 0.5,
-        outputPath: path.join(directory, 'repeated.mp4')
-      })
-      checks.freezeAndRepeat =
-        Math.abs(recipeDuration(await loadVideoRecipe(repeated.editPath)) - 3.3) < 0.001
-      const cut = await executeVideoEdit(ctx, 'clip', {
-        operation: 'cut',
-        inputPath: repeated.editPath,
-        mode: 'keep',
-        ranges: [
-          { startSeconds: 0, endSeconds: 0.3 },
-          { startSeconds: 1, endSeconds: 2 }
-        ],
-        outputPath: path.join(directory, 'cut.mp4')
-      })
-      checks.cut = Math.abs(recipeDuration(await loadVideoRecipe(cut.editPath)) - 1.3) < 0.001
-      const overlay = await executeVideoEdit(ctx, 'visual', {
-        operation: 'overlay',
-        action: 'add',
-        inputPath: compose.editPath,
-        range: { startSeconds: 0, endSeconds: 1 },
-        content: { kind: 'text', text: '叠加', style: { fontSize: 18 } },
-        box: { x: 0.1, y: 0.1, width: 0.5, height: 0.2 },
-        outputPath: path.join(directory, 'overlay.mp4')
-      })
-      const layout = await executeVideoEdit(ctx, 'visual', {
-        operation: 'layout',
-        inputPath: overlay.editPath,
-        range: { startSeconds: 0, endSeconds: 1 },
-        crop: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 },
-        placement: { x: 0, y: 0, width: 1, height: 1 },
-        outputPath: path.join(directory, 'layout.mp4')
-      })
-      const transition = await executeVideoEdit(ctx, 'visual', {
-        operation: 'transition',
-        inputPath: layout.editPath,
-        atSeconds: 2,
-        type: 'fade',
-        durationSeconds: 0.4,
-        outputPath: path.join(directory, 'transition.mp4')
-      })
-      const linked = await executeVideoEdit(ctx, 'audio', {
-        action: 'update',
-        inputPath: audio.editPath,
-        id: audio.createdIds![0],
-        changes: { binding: 'content' },
-        outputPath: path.join(directory, 'linked.mp4')
-      })
-      const linkedSpeed = await executeVideoEdit(ctx, 'clip', {
-        operation: 'speed',
-        inputPath: linked.editPath,
-        startSeconds: 0,
-        endSeconds: 1,
-        rate: 2,
-        outputPath: path.join(directory, 'linked-speed.mp4')
-      })
-      checks.audioAutomation =
-        (await loadVideoRecipe(linkedSpeed.editPath)).audio[0].automation?.fade?.rate === 2
-      checks.advancedScene = (await loadVideoRecipe(transition.editPath)).overlays.length === 1
-      outputs.push(final, exported.editPath)
-      checks.sourcePreserved = original === hash(await fs.readFile(a))
-      const record = (
-        await runtime.storageService.aiFileChange.listRecords({ partnerId, runId })
-      ).items.find((record) => record.path === final)
-      checks.snapshotSource =
-        !!record?.afterSnapshotPath &&
-        (await loadVideoRecipe(record.afterSnapshotPath)).clips[0].path === a
-      checks.sourceBacked = (await loadVideoRecipe(exported.editPath)).clips.every((clip) =>
-        [a, b].includes(clip.path)
-      )
-      const info = JSON.parse(
-        await runMediaProcess(binaries.ffprobe, [
-          '-v',
-          'error',
-          '-show_entries',
-          'stream=codec_type,width,height:format=duration',
-          '-of',
-          'json',
-          final
-        ])
-      ) as {
-        streams: { codec_type: string; width?: number; height?: number }[]
-        format: { duration: string }
-      }
-      checks.realEncoding =
-        info.streams.some((s) => s.codec_type === 'audio') &&
-        info.streams.some((s) => s.width === 320 && s.height === 180) &&
-        Math.abs(Number(info.format.duration) - 2.5) < 0.12
+      const result = await verifyVideoEditing(ctx, directory)
+      Object.assign(checks, result.checks)
+      outputs.push(...result.outputs)
     } else {
       const skills = new UserSkillService(
         runtime.storageService.partnerSkills,
         path.join(directory, 'skills')
       )
-      if (scenario === 'human-video-edit-live') {
-        const packagePath = process.env.AI_VIDEO_SKILL_PACKAGE,
-          expected = process.env.AI_VIDEO_SKILL_SHA256
-        if (!packagePath || !expected)
-          throw new Error(
-            'AI_VIDEO_SKILL_PACKAGE and AI_VIDEO_SKILL_SHA256 must identify an independently built official Skill package'
-          )
-        const bytes = await fs.readFile(packagePath)
-        if (hash(bytes) !== expected) throw new Error('Pinned Skill package checksum mismatch')
-        const stage = path.join(directory, 'skill-import')
-        await fs.mkdir(stage)
-        await extractSkillZip(bytes, stage)
-        const preview = skills.prepareImport(stage)
-        skills.commitImport({ ...preview, replaceName: null })
-        skills.setEnabled(partnerId, [preview.name])
-      }
       const rounds: ReturnType<typeof createAiServiceTestRunner>[] = []
       const run = async (input: string, nodes?: VideoFeedbackNode[], abortSignal?: AbortSignal) => {
         const runner = await createAiServiceTestRunner(runtime, {
@@ -573,192 +375,202 @@ const main = async (): Promise<void> => {
           throw new Error(`Media task round ${rounds.length} did not complete: ${result.status}`)
         return result
       }
-      const first = path.join(directory, 'preview-v1.mp4'),
-        second = path.join(directory, 'preview-v2.mp4'),
-        final = path.join(directory, 'final.mp4')
-      const sourceA = path.join(directory, 'source-a.mp4'),
-        sourceB = path.join(directory, 'source-b.mp4')
-      const before =
-        scenario === 'human-video-edit-live' ? hash(await fs.readFile(sourceA)) : undefined
-      if (scenario === 'human-video-edit-live')
-        await run(
-          `请把这两段彩色测试素材剪成小样：${sourceA} 取第0.5到2.5秒，加速到2倍，接上 ${sourceB} 的第0到1.5秒。保留原声，在两段分别加字幕“出发”和“到达”，各覆盖自己的整段。画面320×180，10帧每秒。不用讨论创意，照此执行，小样保存到 ${first}，保留可编辑内容。`
+      if (scenario === 'human-video-edit-live') {
+        const result = await runVideoEditLive(directory, partnerId, async (message, nodes) => {
+          await run(message, nodes)
+        })
+        Object.assign(checks, result.checks)
+        outputs.push(...result.outputs)
+        checks.noSkill =
+          skills.list().length === 0 &&
+          !events.some(
+            (e) => e.type === 'tool_call_result' && e.toolName === 'load_skill' && e.result?.ok
+          )
+        const calls = (await Promise.all(rounds)).flatMap((r) => r.io)
+        checks.noSkill &&= calls.every((c) => !/<skill\s+name=/u.test(c.system))
+        checks.feedbackReachesModel = calls.some(
+          (c) =>
+            JSON.stringify(c.requestWire?.messages ?? []).includes('image_url') ||
+            JSON.stringify(c.requestWire?.messages ?? []).includes('input_image')
         )
-      else
+        checks.productionTools = [
+          'video_clip_edit',
+          'video_visual_edit',
+          'video_audio_edit',
+          'video_export'
+        ].every((name) =>
+          events.some((e) => e.type === 'tool_call_result' && e.toolName === name && e.result?.ok)
+        )
+      } else {
+        const first = path.join(directory, 'preview-v1.mp4'),
+          second = path.join(directory, 'preview-v2.mp4'),
+          final = path.join(directory, 'final.mp4')
+        const sourceB = path.join(directory, 'source-b.mp4')
         await run(
           `请制作一段2秒、320×180、10帧每秒的简洁动画：白色背景，一个蓝色圆球从左边平滑移动到右边，结尾停住；黑色文字“出发”固定在顶部。保存到 ${first}，并保留可编辑来源。`
         )
-      await fs.access(first)
-      const environment = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
-      const checksDir = path.join(directory, 'feedback-checks')
-      await runMediaProcess(
-        process.execPath,
-        [engine, 'frames', '--media', first, '--times', '0.5', '--out', checksDir],
-        undefined,
-        environment
-      )
-      const screenshot = path.join(checksDir, '0-0.500.png'),
-        screenshotBytes = await fs.readFile(screenshot)
-      const node: VideoFeedbackNode = {
-        kind: 'video_feedback',
-        id: randomUUID(),
-        filePath: first,
-        version: hash(await fs.readFile(first)),
-        timeSeconds: 0.5,
-        screenshotPath: screenshot,
-        screenshotSize: { width: 320, height: 180, sizeBytes: screenshotBytes.length },
-        frameText:
-          scenario === 'human-video-edit-live'
-            ? '把第一段字幕改成橙色，其他字幕、剪法和声音保持。'
-            : '把圆球改成橙色，其他位置、动作、时长和顶部文字保持。',
-        annotations: []
-      }
-      await run(`按引用画面的意见修改 ${first}，保存新版本到 ${second}，不要覆盖旧版。`, [node])
-      checks.versions = await fs.access(second).then(
-        () => true,
-        () => false
-      )
-      await run(
-        `这个版本可以，采用 ${second}。${scenario === 'human-video-animation-live' ? `先完整播放这段2秒动画，再接素材 ${sourceB} 的前1秒，顺序为动画在前、素材在后。保留动画与原素材的可编辑内容，再正式导出` : '请正式导出'}到 ${final}，尺寸320×180、10帧每秒。`
-      )
-      await fs.access(final)
-      outputs.push(first, second, final)
-      checks.tools = events.some(
-        (event) =>
-          event.type === 'tool_call_started' &&
-          event.toolName === (scenario === 'human-video-edit-live' ? 'video_clip_edit' : 'drawing')
-      )
-      checks.noSkill =
-        scenario !== 'human-video-animation-live' ||
-        (skills.list().length === 0 &&
-          !events.some(
-            (event) =>
-              event.type === 'tool_call_result' &&
-              event.toolName === 'load_skill' &&
-              event.result?.ok
-          ))
-      const finalRecipe = await loadVideoRecipe(final)
-      checks.sources = !!finalRecipe.clips.length
-      if (scenario === 'human-video-animation-live') {
-        checks.adoptedOrder =
-          finalRecipe.clips[0]?.path === second &&
-          finalRecipe.clips.at(-1)?.path === sourceB &&
-          Math.abs(recipeDuration(finalRecipe) - 3) < 0.12
-        const samples = []
-        for (const [name, file] of [
-          ['before', first],
-          ['after', second]
-        ] as const) {
-          const folder = path.join(directory, `visual-${name}`)
-          await runMediaProcess(
-            process.execPath,
-            [engine, 'frames', '--media', file, '--times', '0,0.1,0.5,1,1.5,1.9', '--out', folder],
-            undefined,
-            environment
-          )
-          const frames = []
-          for (const entry of (await fs.readdir(folder)).sort()) {
-            const image = await loadImage(await fs.readFile(path.join(folder, entry))),
-              canvas = createCanvas(320, 180),
-              context = canvas.getContext('2d')
-            context.drawImage(image, 0, 0, 320, 180)
-            const pixels = context.getImageData(0, 0, 320, 180).data
-            frames.push(measureMotionFrame(pixels, 320, 180, name === 'before' ? 'blue' : 'orange'))
-          }
-          samples.push(frames)
-        }
-        Object.assign(checks, checkMotionVersions(samples[0], samples[1]))
-        checks.oldVersionPreserved = hash(await fs.readFile(first)) === node.version
-        const controller = new AbortController(),
-          cancelledOutput = path.join(directory, 'star-motion.mp4'),
-          cancelledProject = path.join(directory, 'star-project')
-        let finished = false
-        const cancelling = run(
-          `再创作一段全新30秒动画，不能沿用上一段素材：白底，一颗红色五角星沿正弦曲线从左向右移动，镜头固定，320×180，10帧每秒，保存到 ${cancelledOutput}，可编辑源稿放在 ${cancelledProject}。`,
+        await fs.access(first)
+        const environment = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+        const checksDir = path.join(directory, 'feedback-checks')
+        await runMediaProcess(
+          process.execPath,
+          [engine, 'frames', '--media', first, '--times', '0.5', '--out', checksDir],
           undefined,
-          controller.signal
+          environment
         )
-          .then(
-            () => undefined,
-            (error: Error) => error
-          )
-          .finally(() => {
-            finished = true
-          })
-        let stopReady = false
-        let cancellationError: Error | undefined
-        let sourceFiles: string[] = []
-        const findScenes = async (root: string): Promise<string[]> => {
-          const found: string[] = []
-          for (const entry of await fs.readdir(root, { withFileTypes: true }).catch(() => [])) {
-            const file = path.join(root, entry.name)
-            if (entry.isDirectory()) found.push(...(await findScenes(file)))
-            else if (entry.name === 'scene.json') found.push(file)
-          }
-          return found
+        const screenshot = path.join(checksDir, '0-0.500.png'),
+          screenshotBytes = await fs.readFile(screenshot)
+        const node: VideoFeedbackNode = {
+          kind: 'video_feedback',
+          id: randomUUID(),
+          filePath: first,
+          version: hash(await fs.readFile(first)),
+          timeSeconds: 0.5,
+          screenshotPath: screenshot,
+          screenshotSize: { width: 320, height: 180, sizeBytes: screenshotBytes.length },
+          frameText: '把圆球改成橙色，其他位置、动作、时长和顶部文字保持。',
+          annotations: []
         }
-        try {
-          for (let attempt = 0; attempt < 6000 && !finished; attempt++) {
-            for (const file of await findScenes(cancelledProject)) {
-              const manifest = await fs
-                .readFile(file, 'utf8')
-                .then((text) => sceneManifestSchema.parse(JSON.parse(text)))
-                .catch(() => undefined)
-              if (
-                manifest &&
-                (
-                  await fs
-                    .stat(path.join(path.dirname(file), manifest.entry))
-                    .catch(() => undefined)
-                )?.size
-              ) {
-                sourceFiles = [file, path.join(path.dirname(file), manifest.entry)]
-                stopReady = true
-                break
-              }
+        await run(`按引用画面的意见修改 ${first}，保存新版本到 ${second}，不要覆盖旧版。`, [node])
+        checks.versions = await fs.access(second).then(
+          () => true,
+          () => false
+        )
+        await run(
+          `这个版本可以，采用 ${second}。先完整播放这段2秒动画，再接素材 ${sourceB} 的前1秒，顺序为动画在前、素材在后。保留动画与原素材的可编辑内容，再正式导出到 ${final}，尺寸320×180、10帧每秒。`
+        )
+        await fs.access(final)
+        outputs.push(first, second, final)
+        checks.tools = events.some(
+          (event) => event.type === 'tool_call_started' && event.toolName === 'drawing'
+        )
+        checks.noSkill =
+          scenario !== 'human-video-animation-live' ||
+          (skills.list().length === 0 &&
+            !events.some(
+              (event) =>
+                event.type === 'tool_call_result' &&
+                event.toolName === 'load_skill' &&
+                event.result?.ok
+            ))
+        const finalRecipe = await loadVideoRecipe(final)
+        checks.sources = !!finalRecipe.clips.length
+        if (scenario === 'human-video-animation-live') {
+          checks.adoptedOrder =
+            finalRecipe.clips[0]?.path === second &&
+            finalRecipe.clips.at(-1)?.path === sourceB &&
+            Math.abs(recipeDuration(finalRecipe) - 3) < 0.12
+          const samples = []
+          for (const [name, file] of [
+            ['before', first],
+            ['after', second]
+          ] as const) {
+            const folder = path.join(directory, `visual-${name}`)
+            await runMediaProcess(
+              process.execPath,
+              [
+                engine,
+                'frames',
+                '--media',
+                file,
+                '--times',
+                '0,0.1,0.5,1,1.5,1.9',
+                '--out',
+                folder
+              ],
+              undefined,
+              environment
+            )
+            const frames = []
+            for (const entry of (await fs.readdir(folder)).sort()) {
+              const image = await loadImage(await fs.readFile(path.join(folder, entry))),
+                canvas = createCanvas(320, 180),
+                context = canvas.getContext('2d')
+              context.drawImage(image, 0, 0, 320, 180)
+              const pixels = context.getImageData(0, 0, 320, 180).data
+              frames.push(
+                measureMotionFrame(pixels, 320, 180, name === 'before' ? 'blue' : 'orange')
+              )
             }
-            if (stopReady) break
-            await new Promise((resolve) => setTimeout(resolve, 100))
+            samples.push(frames)
           }
-        } finally {
-          controller.abort()
-          cancellationError = await cancelling
-        }
-        if (cancellationError) throw cancellationError
-        checks.liveStop =
-          stopReady &&
-          (
-            await Promise.all(
-              sourceFiles.map((file) =>
-                fs.access(file).then(
-                  () => true,
-                  () => false
+          Object.assign(checks, checkMotionVersions(samples[0], samples[1]))
+          checks.oldVersionPreserved = hash(await fs.readFile(first)) === node.version
+          const controller = new AbortController(),
+            cancelledOutput = path.join(directory, 'star-motion.mp4'),
+            cancelledProject = path.join(directory, 'star-project')
+          let finished = false
+          const cancelling = run(
+            `再创作一段全新30秒动画，不能沿用上一段素材：白底，一颗红色五角星沿正弦曲线从左向右移动，镜头固定，320×180，10帧每秒，保存到 ${cancelledOutput}，可编辑源稿放在 ${cancelledProject}。`,
+            undefined,
+            controller.signal
+          )
+            .then(
+              () => undefined,
+              (error: Error) => error
+            )
+            .finally(() => {
+              finished = true
+            })
+          let stopReady = false
+          let cancellationError: Error | undefined
+          let sourceFiles: string[] = []
+          const findScenes = async (root: string): Promise<string[]> => {
+            const found: string[] = []
+            for (const entry of await fs.readdir(root, { withFileTypes: true }).catch(() => [])) {
+              const file = path.join(root, entry.name)
+              if (entry.isDirectory()) found.push(...(await findScenes(file)))
+              else if (entry.name === 'scene.json') found.push(file)
+            }
+            return found
+          }
+          try {
+            for (let attempt = 0; attempt < 6000 && !finished; attempt++) {
+              for (const file of await findScenes(cancelledProject)) {
+                const manifest = await fs
+                  .readFile(file, 'utf8')
+                  .then((text) => sceneManifestSchema.parse(JSON.parse(text)))
+                  .catch(() => undefined)
+                if (
+                  manifest &&
+                  (
+                    await fs
+                      .stat(path.join(path.dirname(file), manifest.entry))
+                      .catch(() => undefined)
+                  )?.size
+                ) {
+                  sourceFiles = [file, path.join(path.dirname(file), manifest.entry)]
+                  stopReady = true
+                  break
+                }
+              }
+              if (stopReady) break
+              await new Promise((resolve) => setTimeout(resolve, 100))
+            }
+          } finally {
+            controller.abort()
+            cancellationError = await cancelling
+          }
+          if (cancellationError) throw cancellationError
+          checks.liveStop =
+            stopReady &&
+            (
+              await Promise.all(
+                sourceFiles.map((file) =>
+                  fs.access(file).then(
+                    () => true,
+                    () => false
+                  )
                 )
               )
-            )
-          ).every(Boolean) &&
-          !(await fs.access(cancelledOutput).then(
-            () => true,
-            () => false
-          )) &&
-          BrowserWindow.getAllWindows().length === 1
+            ).every(Boolean) &&
+            !(await fs.access(cancelledOutput).then(
+              () => true,
+              () => false
+            )) &&
+            BrowserWindow.getAllWindows().length === 1
+        }
       }
-      if (scenario === 'human-video-edit-live') {
-        checks.timeMap =
-          Math.abs(recipeDuration(finalRecipe) - 2.5) < 0.12 &&
-          finalRecipe.clips.some(
-            (clip) => Math.abs(clip.sourceStart - 0.5) < 0.01 && Math.abs(clip.rate - 2) < 0.01
-          )
-        checks.captionSync =
-          finalRecipe.captions.some(
-            (cue) => cue.text === '出发' && Math.abs(cue.range.endSeconds - 1) < 0.12
-          ) &&
-          finalRecipe.captions.some(
-            (cue) => cue.text === '到达' && Math.abs(cue.range.startSeconds - 1) < 0.12
-          )
-        checks.originalAudio = finalRecipe.clips.every((clip) => clip.includeAudio)
-      }
-      if (before) checks.sourcePreserved = before === hash(await fs.readFile(sourceA))
       const messages = await runtime.storageService.chatMessageLog.list(partnerId)
       await fs.writeFile(path.join(directory, 'messages.json'), JSON.stringify(messages, null, 2))
       diagnostics.push('视觉及听感需单独复核，技术断言不代替质量结论')

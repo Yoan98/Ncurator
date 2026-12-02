@@ -1,222 +1,233 @@
+import type { Clip } from './recipe'
+import type { Transform } from '../../ai/human/tools/videoEditing/toolSchemas'
 import { loadImage, loadVideo, seekVideo, mediaFit, lerp, clamp } from '../engine/browserSdk'
-import type { VideoRecipe } from './recipe'
-import type { Box, TextStyle } from '../../ai/human/tools/videoEditing/toolSchemas'
+import { sourceTime } from './timeMap'
 
-type SceneContext = {
-  container: HTMLElement
-  canvas: { width: number; height: number; fps: number }
-  resources: Record<string, string>
+type Box = NonNullable<Transform['crop']>
+type Keys = NonNullable<Transform['keyframes']>
+const full = { x: 0, y: 0, width: 1, height: 1 }
+function ease(t: number, name?: string) {
+  if (name === 'hold') return 0
+  if (name === 'ease-in') return t * t
+  if (name === 'ease-out') return 1 - (1 - t) ** 2
+  return name === 'ease-in-out' ? t * t * (3 - 2 * t) : t
 }
-type Media = HTMLImageElement | HTMLVideoElement
-const whole: Box = { x: 0, y: 0, width: 1, height: 1 }
-
-export const createVideoScene = (
-  recipe: VideoRecipe
-): {
-  initialize: (context: SceneContext) => Promise<void>
-  renderAt: (seconds: number) => Promise<void>
-  dispose: () => void
-} => {
-  let canvas: HTMLCanvasElement
-  let ctx: CanvasRenderingContext2D
-  let resources: Record<string, string>
+function sample<T>(
+  keys: { at: number; value: T; ease?: string }[],
+  time: number,
+  mix: (a: T, b: T, t: number) => T
+): T {
+  const i = keys.findIndex((k) => k.at > time)
+  if (i === -1) return keys[keys.length - 1].value
+  if (!i) return keys[0].value
+  const a = keys[i - 1],
+    b = keys[i]
+  return mix(a.value, b.value, ease((time - a.at) / (b.at - a.at), a.ease))
+}
+function box(keys: Keys | undefined, field: 'crop' | 'placement', time: number, fallback: Box) {
+  const points = keys?.flatMap((k) =>
+    k[field] ? [{ at: k.at, value: k[field]!, ease: k.ease }] : []
+  )
+  return points?.length
+    ? sample(points, time, (a, b, t) => ({
+        x: lerp(a.x, b.x, t),
+        y: lerp(a.y, b.y, t),
+        width: lerp(a.width, b.width, t),
+        height: lerp(a.height, b.height, t)
+      }))
+    : fallback
+}
+const surface = (w: number, h: number) => {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  return c
+}
+type Media = HTMLVideoElement | HTMLImageElement
+export function createVideoScene(clips: Clip[], offset: number, designWidth: number) {
+  let canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, resources: Record<string, string>
   const media = new Map<string, Media>()
-  const getMedia = async (key: string, still = false): Promise<Media> => {
-    if (!media.has(key))
-      media.set(key, await (still ? loadImage(resources[key]) : loadVideo(resources[key])))
-    return media.get(key)!
-  }
-  const shape = (box: Box, mask?: { shape: string; radius?: number }): void => {
-    const x = box.x * canvas.width,
-      y = box.y * canvas.height,
-      w = box.width * canvas.width,
-      h = box.height * canvas.height
-    ctx.beginPath()
-    if (mask?.shape === 'circle') ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
-    else
-      ctx.roundRect(
-        x,
-        y,
-        w,
-        h,
-        mask?.shape === 'rounded-rect' ? mask.radius || Math.min(w, h) * 0.08 : 0
-      )
-    ctx.clip()
-  }
-  const paint = async (
-    key: string,
-    seconds: number,
-    still: boolean,
-    placement = whole,
-    crop = whole,
-    fit: 'contain' | 'cover' = 'contain',
-    mask?: { shape: string; radius?: number }
-  ): Promise<void> => {
-    const item = await getMedia(key, still)
-    if (item instanceof HTMLVideoElement) await seekVideo(item, seconds)
-    const sw = item instanceof HTMLVideoElement ? item.videoWidth : item.naturalWidth
-    const sh = item instanceof HTMLVideoElement ? item.videoHeight : item.naturalHeight
-    const w = placement.width * canvas.width,
-      h = placement.height * canvas.height
-    const target = mediaFit(sw * crop.width, sh * crop.height, w, h, fit)
-    ctx.save()
-    shape(placement, mask)
-    ctx.drawImage(
-      item,
-      sw * crop.x,
-      sh * crop.y,
-      sw * crop.width,
-      sh * crop.height,
-      placement.x * canvas.width + target.x,
-      placement.y * canvas.height + target.y,
-      target.width,
-      target.height
-    )
-    ctx.restore()
-  }
-  const drawText = (value: string, style: TextStyle = {}, fallback?: Box): void => {
-    const box = style.box || fallback || { x: 0.05, y: 0.8, width: 0.9, height: 0.16 }
-    const scale = canvas.width / recipe.canvas.width
-    const fontSize = (style.fontSize || Math.max(24, recipe.canvas.height * 0.045)) * scale
-    ctx.save()
-    ctx.font = `${fontSize}px ${style.fontFamily || 'NcuratorSceneSans, sans-serif'}`
-    ctx.textBaseline = 'middle'
-    ctx.textAlign = style.align || 'center'
-    const x =
-      (box.x +
-        (ctx.textAlign === 'center' ? box.width / 2 : ctx.textAlign === 'right' ? box.width : 0)) *
-      canvas.width
-    const lines = value.split('\n')
-    const lineHeight = fontSize * 1.25
-    for (let i = 0; i < lines.length; i++) {
-      const y = (box.y + box.height / 2) * canvas.height + (i - (lines.length - 1) / 2) * lineHeight
-      const width = Math.min(
-        ctx.measureText(lines[i]).width + fontSize * 0.5,
-        box.width * canvas.width
-      )
-      if (style.backgroundColor) {
-        ctx.fillStyle = style.backgroundColor
-        ctx.fillRect(
-          x - (ctx.textAlign === 'center' ? width / 2 : ctx.textAlign === 'right' ? width : 0),
-          y - lineHeight / 2,
-          width,
-          lineHeight
-        )
-      }
-      ctx.lineWidth = (style.strokeWidth ?? Math.max(1, fontSize / 16)) * scale
-      ctx.strokeStyle = style.strokeColor || '#111'
-      ctx.strokeText(lines[i], x, y, box.width * canvas.width)
-      ctx.fillStyle = style.color || '#fff'
-      ctx.fillText(lines[i], x, y, box.width * canvas.width)
+  const layers = [...clips].sort(
+    (a, b) => Number(a.track.slice(1)) - Number(b.track.slice(1)) || a.start - b.start
+  )
+  async function picture(c: Clip, local: number) {
+    const path = c.path!
+    let image = media.get(path)
+    if (!image) {
+      image =
+        c.kind === 'image'
+          ? await loadImage(resources[path], true)
+          : await loadVideo(resources[path], true)
+      media.set(path, image)
     }
-    ctx.restore()
+    if (image instanceof HTMLVideoElement) {
+      const time = sourceTime(c, local)
+      const at =
+        c.reverse && c.freezeAt === undefined ? Math.max(c.sourceRange.start, time - 0.00001) : time
+      await seekVideo(image, Math.min(at, Math.max(0, image.duration - 0.0001)))
+    }
+    const w = image instanceof HTMLVideoElement ? image.videoWidth : image.naturalWidth,
+      h = image instanceof HTMLVideoElement ? image.videoHeight : image.naturalHeight
+    if (!c.visualEffects?.length) return { image, w, h }
+    const layer = surface(w, h),
+      g = layer.getContext('2d', { willReadFrequently: true })!
+    g.drawImage(image, 0, 0)
+    for (const effect of c.visualEffects) {
+      if (effect.type === 'chroma_key') {
+        const data = g.getImageData(0, 0, w, h),
+          rgb = [1, 3, 5].map((i) => parseInt(effect.color.slice(i, i + 2), 16))
+        for (let i = 0; i < data.data.length; i += 4) {
+          const distance =
+            Math.hypot(
+              data.data[i] - rgb[0],
+              data.data[i + 1] - rgb[1],
+              data.data[i + 2] - rgb[2]
+            ) /
+            (255 * Math.sqrt(3))
+          data.data[i + 3] *= clamp(
+            (distance - effect.tolerance) / Math.max(0.000001, effect.softness ?? 0)
+          )
+        }
+        g.putImageData(data, 0, 0)
+        continue
+      }
+      const r = effect.type === 'color' ? full : (effect.region ?? full)
+      const x = Math.floor(w * r.x),
+        y = Math.floor(h * r.y),
+        width = Math.max(1, Math.round(w * r.width)),
+        height = Math.max(1, Math.round(h * r.height))
+      const tmp = surface(width, height),
+        t = tmp.getContext('2d')!
+      if (effect.type === 'mosaic') {
+        const factor = Math.max(1, (effect.blockSize * w) / designWidth)
+        tmp.width = Math.max(1, Math.round(width / factor))
+        tmp.height = Math.max(1, Math.round(height / factor))
+      } else if (effect.type === 'blur')
+        t.filter = 'blur(' + (effect.radius * w) / designWidth + 'px)'
+      else
+        t.filter =
+          'brightness(' +
+          (1 + (effect.brightness ?? 0)) +
+          ') contrast(' +
+          (effect.contrast ?? 1) +
+          ') saturate(' +
+          (effect.saturation ?? 1) +
+          ')'
+      t.drawImage(layer, x, y, width, height, 0, 0, tmp.width, tmp.height)
+      g.save()
+      g.imageSmoothingEnabled = effect.type !== 'mosaic'
+      g.clearRect(x, y, width, height)
+      g.drawImage(tmp, x, y, width, height)
+      g.restore()
+    }
+    return { image: layer, w, h }
   }
-  const interpolateBox = (a: Box, b: Box, t: number): Box => ({
-    x: lerp(a.x, b.x, t),
-    y: lerp(a.y, b.y, t),
-    width: lerp(a.width, b.width, t),
-    height: lerp(a.height, b.height, t)
-  })
   return {
-    async initialize(context) {
-      resources = context.resources
-      canvas = document.createElement('canvas')
-      canvas.width = context.canvas.width
-      canvas.height = context.canvas.height
-      context.container.append(canvas)
+    initialize(context: {
+      container: HTMLElement
+      resources: Record<string, string>
+      canvas: { width: number; height: number }
+    }) {
+      canvas = surface(context.canvas.width, context.canvas.height)
       ctx = canvas.getContext('2d')!
+      resources = context.resources
+      context.container.append(canvas)
     },
-    async renderAt(seconds) {
-      ctx.globalAlpha = 1
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
+    async renderAt(seconds: number) {
+      const time = seconds + offset
+      const w = canvas.width,
+        h = canvas.height
       ctx.fillStyle = '#000'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      let start = 0
-      for (const clip of recipe.clips) {
-        if (seconds >= start && seconds < start + clip.duration) {
-          const layout = recipe.layouts.findLast(
-            (item) =>
-              !item.range || (seconds >= item.range.startSeconds && seconds < item.range.endSeconds)
-          )
-          let crop = layout?.crop || whole,
-            placement = layout?.placement || whole
-          if (layout?.keyframes?.length) {
-            const frames = layout.keyframes
-            const after = frames.findIndex((key) => key.timeSeconds > seconds)
-            const left = frames[Math.max(0, after === -1 ? frames.length - 1 : after - 1)],
-              right = frames[after === -1 ? frames.length - 1 : after]
-            let t =
-              left === right
-                ? 0
-                : clamp((seconds - left.timeSeconds) / (right.timeSeconds - left.timeSeconds))
-            if (layout.easing === 'ease-in') t *= t
-            else if (layout.easing === 'ease-out') t = 1 - (1 - t) ** 2
-            else if (layout.easing === 'ease-in-out') t = t * t * (3 - 2 * t)
-            crop = interpolateBox(left.crop || crop, right.crop || crop, t)
-            placement = interpolateBox(left.placement || placement, right.placement || placement, t)
-          }
-          await paint(
-            clip.path,
-            clip.sourceStart + (clip.freeze ? 0 : (seconds - start) * clip.rate),
-            !!clip.still,
-            placement,
-            crop,
-            layout?.fit || clip.fit,
-            layout?.mask
-          )
-          break
-        }
-        start += clip.duration
-      }
-      for (const transition of recipe.transitions) {
-        const d = transition.durationSeconds || 0
-        if (transition.type === 'fade' && d && Math.abs(seconds - transition.atSeconds) < d / 2) {
-          ctx.fillStyle = `rgba(0,0,0,${1 - Math.abs(seconds - transition.atSeconds) / (d / 2)})`
-          ctx.fillRect(0, 0, canvas.width, canvas.height)
-        }
-        if (
-          transition.type === 'wipe-left' &&
-          d &&
-          seconds >= transition.atSeconds &&
-          seconds < transition.atSeconds + d
-        ) {
-          const p = (seconds - transition.atSeconds) / d
-          ctx.fillStyle = '#000'
-          ctx.fillRect(canvas.width * p, 0, canvas.width * (1 - p), canvas.height)
-        }
-      }
-      for (const overlay of recipe.overlays) {
-        if (seconds < overlay.range.startSeconds || seconds >= overlay.range.endSeconds) continue
+      ctx.fillRect(0, 0, w, h)
+      for (const c of layers) {
+        const local = time - c.start
+        if (local < -0.0000001 || local >= c.duration - 0.0000001) continue
+        const clock = Math.max(0, local) + (c.animationOffset ?? 0),
+          tr = c.transform
+        const value = (v: Transform['rotation'], fallback: number) =>
+          Array.isArray(v) ? sample(v, clock, lerp) : (v ?? fallback)
+        const style = c.style
+        const defaultBox = c.text
+          ? (style?.box ?? {
+              x: 0.05,
+              y: c.kind === 'caption' ? 0.8 : 0.4,
+              width: 0.9,
+              height: 0.16
+            })
+          : full
+        const pos = box(tr?.keyframes, 'placement', clock, tr?.placement ?? defaultBox)
         ctx.save()
-        ctx.globalAlpha = overlay.opacity ?? 1
-        if (overlay.content.kind === 'text')
-          drawText(overlay.content.text, { ...overlay.content.style, box: overlay.box })
+        ctx.globalAlpha = value(tr?.opacity, 1)
+        if (c.transition && local < c.transition.duration) {
+          const p = clamp(local / c.transition.duration)
+          if (c.transition.type === 'dissolve') ctx.globalAlpha *= p
+          else {
+            ctx.beginPath()
+            ctx.rect(c.transition.type === 'wipe-left' ? w * (1 - p) : 0, 0, w * p, h)
+            ctx.clip()
+          }
+        }
+        const width = pos.width * w,
+          height = pos.height * h
+        ctx.translate((pos.x + pos.width / 2) * w, (pos.y + pos.height / 2) * h)
+        ctx.rotate((value(tr?.rotation, 0) * Math.PI) / 180)
+        ctx.translate(-width / 2, -height / 2)
+        ctx.beginPath()
+        if (tr?.mask?.shape === 'ellipse')
+          ctx.ellipse(width / 2, height / 2, width / 2, height / 2, 0, 0, Math.PI * 2)
         else
-          await paint(
-            overlay.content.path,
-            (overlay.content.sourceRange?.startSeconds || 0) +
-              (overlay.sourceOffset || 0) +
-              (overlay.freeze ? 0 : seconds - overlay.range.startSeconds) * (overlay.rate || 1),
-            /\.(png|jpe?g|webp|svg)$/iu.test(
-              resources[overlay.content.path] || overlay.content.path
-            ),
-            overlay.box,
-            whole,
-            overlay.fit,
-            overlay.mask
+          ctx.roundRect(
+            0,
+            0,
+            width,
+            height,
+            tr?.mask?.shape === 'rounded' ? Math.min(width, height) * (tr.mask.radius ?? 0.08) : 0
           )
+        ctx.clip()
+        if (c.text !== undefined) {
+          const size = style?.fontSize ? (style.fontSize * w) / designWidth : h * 0.045
+          ctx.font = size + 'px ' + (style?.fontFamily ?? 'NcuratorSceneSans') + ', sans-serif'
+          ctx.textAlign = style?.align ?? 'center'
+          ctx.textBaseline = 'middle'
+          const x = ctx.textAlign === 'center' ? width / 2 : ctx.textAlign === 'left' ? 0 : width
+          if (style?.background) {
+            ctx.fillStyle = style.background
+            ctx.fillRect(0, 0, width, height)
+          }
+          ctx.fillStyle = style?.color ?? 'white'
+          ctx.strokeStyle = style?.strokeColor ?? '#111'
+          ctx.lineWidth = ((style?.strokeWidth ?? 1) * w) / designWidth
+          const lines = c.text.split('\n')
+          lines.forEach((line, i) => {
+            const y = height / 2 + (i - (lines.length - 1) / 2) * size * 1.2
+            if (style?.strokeWidth !== 0) ctx.strokeText(line, x, y, width)
+            ctx.fillText(line, x, y, width)
+          })
+        } else {
+          const { image, w: sw, h: sh } = await picture(c, Math.max(0, local))
+          const src = box(tr?.keyframes, 'crop', clock, tr?.crop ?? full)
+          const fit = mediaFit(sw * src.width, sh * src.height, width, height, tr?.fit ?? 'contain')
+          ctx.drawImage(
+            image,
+            src.x * sw,
+            src.y * sh,
+            src.width * sw,
+            src.height * sh,
+            fit.x,
+            fit.y,
+            fit.width,
+            fit.height
+          )
+        }
         ctx.restore()
       }
-      for (const caption of recipe.captions)
-        if (seconds >= caption.range.startSeconds && seconds < caption.range.endSeconds)
-          drawText(caption.text, caption.style)
     },
     dispose() {
-      for (const item of media.values())
-        if (item instanceof HTMLVideoElement) {
-          item.pause()
-          item.removeAttribute('src')
-          item.load()
+      for (const m of media.values())
+        if (m instanceof HTMLVideoElement) {
+          m.pause()
+          m.removeAttribute('src')
+          m.load()
         }
       media.clear()
       canvas?.remove()

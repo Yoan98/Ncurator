@@ -1,3 +1,7 @@
+import {
+  renderVideoEditModelResult,
+  renderVideoExportModelResult
+} from '../../shared/modelToolResultRenderers'
 import type { HumanToolSpec } from '../types'
 import { createStaticExecutionMetaResolver, readStringArg } from '../utils/toolSpecUtils'
 import {
@@ -10,15 +14,12 @@ import type { ClipEditInput, VisualEditInput, AudioEditInput, ExportInput } from
 
 const meta = createStaticExecutionMetaResolver({
   mutability: 'mutating',
-  getResourceKey: (args) => readStringArg(args, 'outputPath'),
+  getResourceKey: (args) =>
+    readStringArg(args, 'editPath') ||
+    readStringArg(args, 'outputPath') ||
+    readStringArg(args, 'outputDir'),
   defaultResourceKey: 'video'
 })
-const modelResult: HumanToolSpec['modelResult'] = {
-  renderSuccess: ({ args, data }) => {
-    const result = data && typeof data === 'object' && !Array.isArray(data) ? data : {}
-    return `已生成：${args.outputPath}\n编辑配方：${result.editPath}${Array.isArray(result.createdIds) ? `\n新对象：${result.createdIds.join('、')}` : ''}`
-  }
-}
 export const VIDEO_CLIP_TOOL_SPEC: HumanToolSpec<
   ClipEditInput,
   'video_clip_edit',
@@ -30,10 +31,10 @@ export const VIDEO_CLIP_TOOL_SPEC: HumanToolSpec<
   inputSchema: videoClipEditSchema,
   promptSpec: {
     name: 'video_clip_edit',
-    description: '组装、替换、选段、变速、定格或重复视频片段，生成新版本预览并保留可编辑配方。'
+    description: '创建或调整剪辑工程，编排时间线对象，编辑素材选段、播放速度和跟随关系。'
   },
   resolveExecutionMeta: meta,
-  modelResult
+  modelResult: { renderSuccess: renderVideoEditModelResult }
 }
 export const VIDEO_VISUAL_TOOL_SPEC: HumanToolSpec<
   VisualEditInput,
@@ -46,10 +47,10 @@ export const VIDEO_VISUAL_TOOL_SPEC: HumanToolSpec<
   inputSchema: videoVisualEditSchema,
   promptSpec: {
     name: 'video_visual_edit',
-    description: '编辑字幕、文字或素材叠加、裁切布局与转场，生成新版本预览。'
+    description: '调整指定对象的构图、遮罩、画面效果和转场，创建或修改文字与字幕。'
   },
   resolveExecutionMeta: meta,
-  modelResult
+  modelResult: { renderSuccess: renderVideoEditModelResult }
 }
 export const VIDEO_AUDIO_TOOL_SPEC: HumanToolSpec<
   AudioEditInput,
@@ -62,10 +63,10 @@ export const VIDEO_AUDIO_TOOL_SPEC: HumanToolSpec<
   inputSchema: videoAudioEditSchema,
   promptSpec: {
     name: 'video_audio_edit',
-    description: '新增、修改或删除视频音轨，支持同步、增益、淡入淡出与音量包络。'
+    description: '调整片段原声、独立音轨及总输出的音量和效果，支持音画分离与同步。'
   },
   resolveExecutionMeta: meta,
-  modelResult
+  modelResult: { renderSuccess: renderVideoEditModelResult }
 }
 export const VIDEO_EXPORT_TOOL_SPEC: HumanToolSpec<ExportInput, 'video_export', 'video-editing'> = {
   name: 'video_export',
@@ -74,10 +75,10 @@ export const VIDEO_EXPORT_TOOL_SPEC: HumanToolSpec<ExportInput, 'video_export', 
   inputSchema: videoExportSchema,
   promptSpec: {
     name: 'video_export',
-    description: '从原素材与编辑配方导出预览或正式视频，支持指定尺寸和帧率。'
+    description: '从剪辑工程导出视频、音频或字幕，支持区间预览，也可从工程或原素材提取检查帧。'
   },
   resolveExecutionMeta: meta,
-  modelResult
+  modelResult: { renderSuccess: renderVideoExportModelResult }
 }
 export const VIDEO_EDITING_TOOL_SPECS = [
   VIDEO_CLIP_TOOL_SPEC,

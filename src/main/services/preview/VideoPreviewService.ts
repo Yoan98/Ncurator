@@ -1,16 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import {
-  mkdir,
-  stat,
-  rename,
-  rm,
-  readdir,
-  utimes,
-  copyFile,
-  writeFile,
-  readFile
-} from 'node:fs/promises'
+import { mkdir, stat, rename, rm, readdir, utimes, copyFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -23,8 +13,8 @@ import {
   type VideoPreviewFrame
 } from '../../../shared/preview'
 import { PreviewResourceService } from './PreviewResourceService'
-import { runMediaProcess, hashMediaFile } from '../media/MediaProcess'
-import { readMediaOrigin } from '../media/MediaOrigin'
+import { runMediaProcess } from '../media/MediaProcess'
+import { readMediaOrigin, verifiedMediaOrigin } from '../media/MediaOrigin'
 import { getPartnerAssetsRootDir } from '../assets/WorkspaceAssetService'
 
 const execFileAsync = promisify(execFile)
@@ -309,11 +299,11 @@ export class VideoPreviewService {
           after.ctimeMs !== current.ctimeMs
         )
           throw new Error('视频复制时发生变化，请重新打开')
-        const sourceOrigin = await this.findEditOrigin(entry.source)
+        const sourceOrigin = await verifiedMediaOrigin(entry.source, partnerId, temporary)
         const originTemp = path.join(root, `${randomUUID()}.json`)
         await writeFile(
           originTemp,
-          JSON.stringify({ version: 1, outputPath: versionPath, ...sourceOrigin })
+          JSON.stringify({ ...sourceOrigin, version: 1, outputPath: versionPath })
         )
         await rename(originTemp, path.join(root, 'origin.json'))
         await rename(temporary, versionPath)
@@ -322,35 +312,6 @@ export class VideoPreviewService {
       }
     }
     return { version, versionPath }
-  }
-
-  private async findEditOrigin(
-    source: string
-  ): Promise<{ editPath?: string; sourcePath?: string; sha256?: string }> {
-    const readOrigin = async (file: string) =>
-      readFile(file, 'utf8')
-        .then(
-          (text) =>
-            JSON.parse(text) as {
-              outputPath?: string
-              editPath?: string
-              sourcePath?: string
-              sha256?: string
-            }
-        )
-        .catch(() => undefined)
-    const hash = await hashMediaFile(source)
-    const direct = await readMediaOrigin(source)
-    if (direct?.outputPath === source && direct.sha256 === hash)
-      return { editPath: direct.editPath, sourcePath: direct.sourcePath, sha256: direct.sha256 }
-    const root = path.join(path.dirname(source), '.ncurator-media')
-    for (const entry of await readdir(root, { withFileTypes: true }).catch(() => [])) {
-      if (!entry.isDirectory()) continue
-      const origin = await readOrigin(path.join(root, entry.name, 'origin.json'))
-      if (origin?.sha256 === hash)
-        return { editPath: origin.editPath, sourcePath: origin.sourcePath, sha256: origin.sha256 }
-    }
-    return {}
   }
 
   dispose(): void {

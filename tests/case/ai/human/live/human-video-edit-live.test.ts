@@ -1,5 +1,7 @@
 import path from 'node:path'
+import fs from 'node:fs/promises'
 import { describe, it } from 'vitest'
+import type { AiLlmIoRecord } from '../../../../../src/shared/types'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import { runElectronMediaScenario } from '../../../../harness/backend/mediaRuntimeRunner'
 
@@ -15,19 +17,32 @@ describe('AI media', () => {
         groups: ['live'],
         harnessMode: 'live',
         knowledge: 'none',
-        description: '真实生产工具、来源、媒体编码与 Electron 绘图宿主。',
-        fixtures: ['tests/fixtures/workspace/media'],
+        description: '空 Skill 环境下按六轮用户意见剪辑、混音并交付横竖版。',
+        fixtures: ['tests/fixtures/workspace/lunar-edit'],
         outputFiles: ['electron-host/evidence.zip', 'electron-host/result.json'],
         runMode: 'single',
         execute: async (runtime) => {
-          const result = await runElectronMediaScenario(
-            CASE_ID,
-            path.join(runtime.workspaceRoot, 'electron-host'),
-            runtime.runId,
-            path.join(runtime.workspaceRoot, 'media')
-          )
-          result.events.forEach((event) => runtime.eventCollector.add(event))
-          return result
+          const directory = path.join(runtime.workspaceRoot, 'electron-host')
+          try {
+            const result = await runElectronMediaScenario(
+              CASE_ID,
+              directory,
+              runtime.runId,
+              path.join(runtime.workspaceRoot, 'lunar-edit')
+            )
+            result.events.forEach((event) => runtime.eventCollector.add(event))
+            return result
+          } finally {
+            const rounds = (await fs.readdir(directory))
+              .filter((name) => /^round-\d+-io\.json$/.test(name))
+              .sort()
+            for (const round of rounds) {
+              const calls: AiLlmIoRecord[] = JSON.parse(
+                await fs.readFile(path.join(directory, round), 'utf8')
+              )
+              for (const call of calls) runtime.eventCollector.addLlmIo(call)
+            }
+          }
         },
         assert: async (result, runtime) => {
           for (const [name, passed] of Object.entries(result.checks))
@@ -39,6 +54,6 @@ describe('AI media', () => {
         }
       })
     },
-    1500000
+    60 * 60_000
   )
 })

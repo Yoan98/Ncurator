@@ -225,6 +225,16 @@ const prepareScene = async (
 }
 
 const capture = async (page: Page, seconds: number, opaque = false): Promise<Buffer> => {
+  // The video compositor owns a single sRGB canvas. Reading its pixels avoids the
+  // display's ICC transform and captures the same colours on every monitor.
+  if (process.env.NCURATOR_VIDEO_CANVAS === '1') {
+    const png = await page.evaluate(`(async()=>{
+      await window.drawingScene.renderAt(${JSON.stringify(seconds)});
+      return document.querySelector('#stage > canvas').toDataURL('image/png').split(',')[1]
+    })()`)
+    if (typeof png !== 'string' || !png) throw Error('Video compositor returned no pixels')
+    return Buffer.from(png, 'base64')
+  }
   // This code executes in a different realm; keep it independent of Main obfuscation closures.
   await page.evaluate(
     `(async () => {

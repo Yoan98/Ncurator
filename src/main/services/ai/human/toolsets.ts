@@ -111,7 +111,7 @@ export const RUNTIME_TOOLSET_CATALOG = {
     countsTowardToolBudget: true,
     title: '视频剪辑',
     description:
-      '剪辑与合成视频，支持使用图片和音频素材，调整片段、字幕、布局及音轨，生成预览和成片并保留编辑配方。'
+      '在多轨时间线上剪辑视频、图片和声音，调整画面、字幕与混音，导出预览或成片并保留可编辑工程。'
   },
   'agent-control': {
     familyId: 'agent-control',
