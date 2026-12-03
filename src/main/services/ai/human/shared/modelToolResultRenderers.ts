@@ -194,6 +194,12 @@ export const renderTextFileSearchModelResult: ModelResultRenderer = ({ data }) =
   ])
 }
 
+export const renderGenerateImageModelResult: ModelResultRenderer = ({ args, data }) => {
+  const actualSize = isObject(data) ? readString(data.actualSize) : undefined
+  const size = actualSize && args.size ? `（实际尺寸 ${actualSize}，请求尺寸 ${args.size}）` : ''
+  return renderPlainConfirmation(`已生成图片：${args.outputPath}${size}`)
+}
+
 export const renderVideoEditModelResult: ModelResultRenderer = ({ data }) => {
   if (isObject(data) && Array.isArray(data.createdIds) && data.createdIds.length) {
     return renderPlainConfirmation(`已创建对象：${data.createdIds.join('、')}`)

@@ -9,7 +9,7 @@ import {
   VIDEO_EXPORT_TOOL_SPEC
 } from './toolSpecs'
 import type { HumanToolSpec, WorkspaceCapabilityBuildInput } from '../types'
-import type { JsonObject, JsonValue } from '../../../../../../shared/types'
+import type { JsonObject } from '../../../../../../shared/types'
 
 const build = <T extends JsonObject>(
   input: WorkspaceCapabilityBuildInput,
@@ -29,11 +29,7 @@ const build = <T extends JsonObject>(
         execute: async (session) => {
           const { executeVideoEdit } = await import('../../../../media/video/VideoEditingService')
           const data = await executeVideoEdit(input.ctx, kind, args)
-          session.succeed(undefined, {
-            toolName: spec.name,
-            ok: true,
-            data: data as Record<string, JsonValue>
-          })
+          session.succeed(undefined, { toolName: spec.name, ok: true, data })
           return data
         },
         onError: (error, session) =>

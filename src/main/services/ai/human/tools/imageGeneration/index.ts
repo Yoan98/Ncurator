@@ -2,7 +2,7 @@ import { tool } from '@langchain/core/tools'
 import { createWorkspaceBoundToolFamily } from '../utils/workspaceGuards'
 import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
-import { GENERATE_IMAGE_TOOL_SPEC as spec } from './toolSpec'
+import { GENERATE_IMAGE_TOOL_SPEC as spec } from './toolSpecs'
 
 export const imageGenerationToolFamily = createWorkspaceBoundToolFamily({
   familyId: 'image-generation',

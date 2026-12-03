@@ -628,6 +628,7 @@ export type ClipEditInput = z.infer<typeof videoClipEditSchema>
 export type VisualEditInput = z.infer<typeof videoVisualEditSchema>
 export type AudioEditInput = z.infer<typeof videoAudioEditSchema>
 export type ExportInput = z.infer<typeof videoExportSchema>
+export type VideoEditingOutput = { createdIds?: string[]; frames?: { path: string; time: number }[] }
 export type CanvasSpec = z.infer<typeof canvasSchema>
 export type Transform = z.infer<typeof transformSchema>
 export type Style = z.infer<typeof styleSchema>

@@ -1,5 +1,5 @@
 import { DOCX_TOOL_SPECS } from './docx/toolSpecs'
-import { GENERATE_IMAGE_TOOL_SPEC } from './imageGeneration/toolSpec'
+import { IMAGE_GENERATION_TOOL_SPECS } from './imageGeneration/toolSpecs'
 import { DRAWING_TOOL_SPECS } from './drawing/toolSpecs'
 import { VIDEO_EDITING_TOOL_SPECS } from './videoEditing/toolSpecs'
 import { KB_TOOL_SPECS } from './kb/toolSpecs'
@@ -29,7 +29,7 @@ export const ALL_TOOL_SPECS = [
   ...PPT_TOOL_SPECS,
   ...EXCEL_TOOL_SPECS,
   ...WEB_TOOL_SPECS,
-  GENERATE_IMAGE_TOOL_SPEC,
+  ...IMAGE_GENERATION_TOOL_SPECS,
   ...DRAWING_TOOL_SPECS,
   ...VIDEO_EDITING_TOOL_SPECS,
   ...AGENT_CONTROL_TOOL_SPECS,

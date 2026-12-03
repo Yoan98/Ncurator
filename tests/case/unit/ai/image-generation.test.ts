@@ -8,10 +8,8 @@ import { isToolAllowed } from '../../../../src/main/services/ai/run/toolPolicy'
 import { executeToolCall } from '../../../../src/main/services/ai/human/node/handNode/toolExecutor'
 import { createHumanRuntimeCache } from '../../../../src/main/services/ai/human/node/utils/runtimeCache'
 import { buildModelToolResultDelivery } from '../../../../src/main/services/ai/human/shared/modelToolResult'
-import {
-  generateImage,
-  checkImageRequest
-} from '../../../../src/main/services/ai/human/tools/imageGeneration/runtime'
+import { generateImage } from '../../../../src/main/services/ai/human/tools/imageGeneration/runtime'
+import { getToolSpec } from '../../../../src/main/services/ai/human/tools/registry'
 import { imageRequestId } from '../../../../src/main/services/officialApi/managedImage'
 
 const session = new AbortController()
@@ -176,15 +174,28 @@ describe('managed image generation', () => {
     expect(scope.applyWallet).toHaveBeenCalledTimes(1)
   })
 
-  it('rejects invalid sizes and formats, transparent JPEG, and existing output before admission', async () => {
-    const outputPath = join(directory, 'existing.png')
-    for (const args of [
-      { outputPath: join(directory, 'result.bmp') },
-      { outputPath: 'relative.png' },
-      { outputPath: join(directory, 'opaque.jpg'), transparent: true }
-    ]) {
-      expect(() => checkImageRequest({ prompt: 'test', outputPath, ...args })).toThrow()
+  it('validates generation arguments with field paths in the registered schema', () => {
+    const schema = getToolSpec('generate_image')!.inputSchema
+    const base = { prompt: '图标', outputPath: join(directory, 'icon.png') }
+    expect(schema.safeParse(base).success).toBe(true)
+    expect(
+      schema.safeParse({ ...base, outputPath: join(directory, 'icon.JPEG'), size: '987x321' })
+        .success
+    ).toBe(true)
+    for (const [args, field] of [
+      [{ size: '0x200' }, ['size']],
+      [{ outputPath: join(directory, 'result.bmp') }, ['outputPath']],
+      [{ outputPath: 'relative.png' }, ['outputPath']],
+      [{ outputPath: join(directory, 'opaque.jpg'), transparent: true }, ['outputPath']],
+      [{ referencePaths: [base.outputPath, 'relative.png'] }, ['referencePaths', 1]]
+    ] as const) {
+      const parsed = schema.safeParse({ ...base, ...args })
+      expect(parsed.error?.issues.map((issue) => issue.path)).toContainEqual(field)
     }
+  })
+
+  it('preserves an existing output before admission', async () => {
+    const outputPath = join(directory, 'existing.png')
     await writeFile(outputPath, 'original')
     await expect(generateImage(ctx, { prompt: 'test', outputPath }, toolCallId)).rejects.toThrow(
       '已存在'

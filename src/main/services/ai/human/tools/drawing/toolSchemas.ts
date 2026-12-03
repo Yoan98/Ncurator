@@ -14,4 +14,4 @@ export const drawingSchema = z
   })
   .strict()
 export type DrawingInput = z.infer<typeof drawingSchema>
-export type DrawingOutput = { result: string } | { error: string }
+export type DrawingOutput = { result: string }

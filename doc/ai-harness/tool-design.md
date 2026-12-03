@@ -42,6 +42,8 @@ AI 通过工具操作本地环境。工具应像「手」：模型指定**位置
 
 ## 3. HumanToolSpec 结构
 
+每个工具族在 `toolSchemas.ts` 定义入参 schema 和输入类型，在 `toolSpecs.ts` 引用 schema、声明工具说明与结果渲染器，并导出该族的规格列表供 registry 注册。结构化输出类型放在 `toolSchemas.ts` 或同目录的 `outputTypes.ts`。
+
 ```text
 Toolset（builtin / external）
   └─ Tool（HumanToolSpec）

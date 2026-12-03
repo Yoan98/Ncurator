@@ -11,7 +11,8 @@ import {
   videoClipEditSchema,
   videoVisualEditSchema,
   videoAudioEditSchema,
-  videoExportSchema
+  videoExportSchema,
+  type VideoEditingOutput
 } from '../../ai/human/tools/videoEditing/toolSchemas'
 import { createProject, editClips, editAudio, editVisual, validateProject } from './editProject'
 import { decodeProject, projectBytes, loadVideoRecipe } from './projectIO'
@@ -21,7 +22,7 @@ export async function executeVideoEdit(
   ctx: AiRunContext,
   kind: 'clip' | 'visual' | 'audio' | 'export',
   raw: JsonObject
-): Promise<{ createdIds?: string[]; frames?: { path: string; time: number }[] }> {
+): Promise<VideoEditingOutput> {
   if (kind === 'export') {
     const a = videoExportSchema.parse(raw)
     if (a.editPath && path.extname(a.editPath).toLowerCase() !== '.json')

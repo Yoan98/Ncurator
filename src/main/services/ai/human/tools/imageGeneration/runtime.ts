@@ -9,12 +9,11 @@ import {
 import { imageRequestId, requestManagedImage } from '../../../../officialApi/managedImage'
 import { recordCreatedMedia } from '../../../fileChanges/recordCreatedMedia'
 import type { AiRunContext } from '../../../types'
-import type { JsonObject } from '../../../../../../shared/types'
-import type { GenerateImageInput } from './toolSpec'
+import type { GenerateImageInput, GenerateImageOutput } from './toolSchemas'
 
 const maxReferenceBytes = 30 * 1024 * 1024
 
-export async function inspectImage(bytes: Buffer, checkAlpha: boolean) {
+async function inspectImage(bytes: Buffer, checkAlpha: boolean) {
   const format = bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
     ? 'png'
     : bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255]))
@@ -47,21 +46,11 @@ export async function inspectImage(bytes: Buffer, checkAlpha: boolean) {
   return { format, width: image.width, height: image.height, hasTransparency }
 }
 
-export function checkImageRequest(args: GenerateImageInput) {
-  if (!path.isAbsolute(args.outputPath)) throw new Error('outputPath 须为本地绝对路径。')
-  const ext = path.extname(args.outputPath).toLowerCase()
-  const format = ext === '.png' ? 'png' : ext === '.jpeg' || ext === '.jpg' ? 'jpeg' : null
-  if (!format) throw new Error('outputPath 须以 .png、.jpg 或 .jpeg 结尾。')
-  if (args.transparent && format !== 'png') throw new Error('透明背景须使用 .png 输出路径。')
-  return format
-}
-
 async function referenceImages(paths: string[], signal: AbortSignal) {
   const result: string[] = []
   let referenceBytes = 0
   for (const reference of paths) {
     signal.throwIfAborted()
-    if (!path.isAbsolute(reference)) throw new Error('参考图须使用本地绝对路径。')
     const stat = await fs.lstat(reference)
     if (!stat.isFile() || stat.size > maxReferenceBytes)
       throw new Error('参考图须为不超过 30 MiB 的普通文件。')
@@ -102,7 +91,7 @@ export async function generateImage(
   ctx: AiRunContext,
   args: GenerateImageInput,
   toolCallId: string
-): Promise<JsonObject> {
+): Promise<GenerateImageOutput> {
   let account
   try {
     account = currentDomesticDesktopAccount()
@@ -113,7 +102,7 @@ export async function generateImage(
     throw error
   }
   const scope = account.managedCallScope()
-  const format = checkImageRequest(args)
+  const format = path.extname(args.outputPath).toLowerCase() === '.png' ? 'png' : 'jpeg'
   ctx.acquireFile(args.outputPath)
   const signal = AbortSignal.any([
     scope.session,

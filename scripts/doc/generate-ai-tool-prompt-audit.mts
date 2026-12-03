@@ -503,6 +503,7 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     { path: 'totalMatchCount / matches[]', description: 'search 命中' }
   ],
   excel_edit: [{ path: 'args.type', description: '决定文案，不读 data' }],
+  generate_image: [{ path: 'actualSize?', description: '指定尺寸与成品不同时返回的实际像素宽x高' }],
   drawing: [{ path: 'result', description: '子任务交付说明，包含成品与可编辑场景入口' }],
   video_clip_edit: [{ path: 'createdIds?', description: '本次新建对象的 ID，按输入顺序' }],
   video_visual_edit: [{ path: 'createdIds?', description: '本次新建对象的 ID，按输入顺序' }],
@@ -1476,6 +1477,26 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
     },
     { label: '编辑失败', ok: false, data: { error: 'Sheet "Missing" not found' } }
   ],
+  generate_image: [
+    {
+      label: '生成成功',
+      input: { prompt: '白底蓝色陶瓷杯', outputPath: '/workspace/cup.png' },
+      ok: true,
+      data: {}
+    },
+    {
+      label: '成品尺寸有调整',
+      input: { prompt: '白底蓝色陶瓷杯', outputPath: '/workspace/cup.png', size: '1600x1000' },
+      ok: true,
+      data: { actualSize: '1536x1024' }
+    },
+    {
+      label: '未登录',
+      input: { prompt: '白底蓝色陶瓷杯', outputPath: '/workspace/cup.png' },
+      ok: false,
+      data: { error: '请提示用户登录后才能使用' }
+    }
+  ],
   drawing: [
     {
       label: '成功',
@@ -1486,7 +1507,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
           '已制作动画。成品（供预览、剪辑）：/workspace/scene.mp4；场景入口（供继续编辑）：/workspace/animation/scene.json。'
       }
     },
-    { label: '失败', ok: true, data: { error: 'Media operation cancelled' } }
+    { label: '失败', ok: false, data: { error: 'Media operation cancelled' } }
   ],
   video_clip_edit: [
     {

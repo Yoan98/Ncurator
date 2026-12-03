@@ -8,7 +8,7 @@ import { mediaBinaries, runMediaProcess } from '../../../../media/MediaProcess'
 import { acquireMediaRender } from '../../../../media/RenderQueue'
 import { recordCreatedMedia } from '../../../fileChanges/recordCreatedMedia'
 import type { DrawingRenderResult } from '../../../../media/engine/protocol'
-import type { DrawingInput } from './toolSchemas'
+import type { DrawingInput, DrawingOutput } from './toolSchemas'
 
 // Reuse one launcher per application runtime.
 const commandEnvironment = async (): Promise<Record<string, string>> => {
@@ -67,7 +67,7 @@ export const createDrawing = async (
   ctx: AiRunContext,
   args: DrawingInput,
   toolCallId: string
-): Promise<{ result: string }> => {
+): Promise<DrawingOutput> => {
   const release = await acquireMediaRender(ctx.abortSignal)
   const host = new ElectronDrawingHost()
   let rendered: DrawingRenderResult | undefined
