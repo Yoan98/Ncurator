@@ -1074,6 +1074,18 @@ it('keeps trusted amounts on a same-version conflict and accepts matching amount
   expect(account.getSnapshot()).toMatchObject({ wallet: newer })
 })
 
+it('accepts the chat and image holds only if they account for the full model hold', async () => {
+  const { account, wallet, callback } = fixture()
+  await account.begin()
+  await account.acceptCallback(callback())
+  const scope = account.managedCallScope()
+  const next = { ...await wallet('fixture'), version: '8', usageFrozen: '45',
+    usageFrozenByType: { chat: '12', image: '33' } }
+  expect(() => scope.applyWallet({ ...next, usageFrozenByType: { chat: '12', image: '34' } })).toThrow()
+  scope.applyWallet(next)
+  expect(account.getSnapshot()).toMatchObject({ wallet: next })
+})
+
 it.each([false, true])('rejects old managed results after reauthorization (other account: %s)', async otherAccount => {
   const { account, wallet, managedCall, callback, post } = fixture()
   await account.begin()

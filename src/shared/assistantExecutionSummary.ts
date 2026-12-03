@@ -112,6 +112,7 @@ const TOOL_UI_KINDS = {
   excel_edit: 'excel-edit',
   web_search: 'web-search',
   browser_use: 'browser',
+  generate_image: 'generic',
   drawing: 'drawing',
   video_clip_edit: 'generic',
   video_visual_edit: 'generic',

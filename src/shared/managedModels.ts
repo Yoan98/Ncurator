@@ -55,6 +55,13 @@ const decimal = (value: unknown): string => {
   }
   return value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value
 }
+const parseDiscountRate = (value: unknown) => {
+  const rate = decimal(value)
+  if (!/^[0-9](?:\.\d{1,6})?$/.test(rate) || Number(rate) <= 0)
+    throw new Error('Invalid managed model discount')
+  return rate
+}
+
 const prices = (value: unknown): Prices => {
   const { input, cachedInput, output } = record(value)
   return { input: decimal(input), cachedInput: cachedInput === null ? null : decimal(cachedInput), output: decimal(output) }
@@ -98,8 +105,7 @@ export function parseManagedModels(value: unknown): ManagedModel[] {
     }
     ids.add(id)
     const price = record(pricing)
-    const discountRate = decimal(price.discountRate)
-    if (!/^(?:1|0\.\d{1,6})$/.test(discountRate)) throw new Error('Invalid managed model discount')
+    const discountRate = parseDiscountRate(price.discountRate)
     const publicPrice = price.allDay
       ? { discountRate, allDay: period(price.allDay) }
       : { discountRate, offPeak: period(price.offPeak), peak: period(price.peak), timeRule: schedule(price.timeRule) }

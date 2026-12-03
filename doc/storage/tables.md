@@ -180,7 +180,7 @@ Workbench 单例 UI。
 | `selected_references_json` | TEXT    | 选中资料                                                                       |
 | `attachments_json`         | TEXT    | 附件                                                                           |
 | `model_name`               | TEXT    | 模型名                                                                         |
-| `main_model_json`          | TEXT    | 主模型选择                                                                     |
+| `main_model_json`          | TEXT    | 发送时的主模型选择                                                                     |
 | `execution_permission`     | TEXT    | 执行权限，默认 `review`                                                        |
 | `partial_answer`           | TEXT    | 流式草稿                                                                       |
 | `partial_answer_role`      | TEXT    | 草稿角色                                                                       |
@@ -190,7 +190,7 @@ Workbench 单例 UI。
 | `failure_raw_message`      | TEXT    | 失败原文                                                                       |
 | `pending_approval_json`    | TEXT    | 当前可操作审批批次，含可选子来源 `source`                                      |
 | `pending_interaction_json` | TEXT    | 当前提问或审批；审批包含批次及可选子来源                                       |
-| `pending_messages_json`    | TEXT    | 按 FIFO 暂存的追加用户消息快照，含结构化正文与引用、附件；续接或终态归档后清空 |
+| `pending_messages_json`    | TEXT    | 按 FIFO 暂存的追加用户消息快照，含结构化正文、引用、附件与当次模型选择；续接或终态归档后清空 |
 | `artifacts_json`           | TEXT    | 产物                                                                           |
 | `created_at`               | INTEGER | 创建时间                                                                       |
 | `updated_at`               | INTEGER | 更新时间                                                                       |

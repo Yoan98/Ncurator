@@ -12,7 +12,8 @@ export const SERIAL_PACKAGE_ACCOUNT_CASES = [
   'account-change-pending-child',
   'managed-model-catalog',
   'managed-request-admission-and-recovery',
-  'managed-image-conversation'
+  'managed-image-conversation',
+  'managed-image-generation'
 ]
 
 export const readTestCaseIds = (filePath, source) => {

@@ -4,6 +4,8 @@ export const en = {
     updateRestart: 'Restart',
     updateDownloading: 'Downloading',
     balanceStale: 'Balance awaiting update',
+    chatReserved: 'Chat model hold',
+    imageReserved: 'Image model hold',
     settlementPending: 'Settling charges',
     retry: 'Retry',
     title: 'Account',

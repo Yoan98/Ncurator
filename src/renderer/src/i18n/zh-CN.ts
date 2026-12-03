@@ -4,6 +4,8 @@ export const zh = {
     updateRestart: '重启',
     updateDownloading: '下载中',
     balanceStale: '余额待更新',
+    chatReserved: '聊天模型预占',
+    imageReserved: '生图模型预占',
     settlementPending: '费用结算中',
     retry: '重试',
     title: '账号',

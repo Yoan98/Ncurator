@@ -42,6 +42,13 @@ export function DesktopAccountMenu() {
       : wallet?.settlementPending
         ? t(($) => $.account.settlementPending)
         : undefined
+  const balanceTitle = wallet && [
+    exactWalletAmount(wallet.available) + ' CNY',
+    wallet.usageFrozenByType && wallet.usageFrozenByType.chat !== '0' &&
+      t(($) => $.account.chatReserved) + ' ' + exactWalletAmount(wallet.usageFrozenByType.chat) + ' CNY',
+    wallet.usageFrozenByType && wallet.usageFrozenByType.image !== '0' &&
+      t(($) => $.account.imageReserved) + ' ' + exactWalletAmount(wallet.usageFrozenByType.image) + ' CNY'
+  ].filter(Boolean).join('\n')
   const logOut = () =>
     void run('logout')
       .then((value) => {
@@ -111,7 +118,7 @@ export function DesktopAccountMenu() {
                 <span className="ml-auto flex items-center gap-2 tabular-nums">
                   <span
                     data-testid="desktop-account-available"
-                    title={wallet ? `${exactWalletAmount(wallet.available)} CNY` : undefined}
+                    title={balanceTitle}
                   >
                     {wallet ? walletAmount(wallet.available) : '—'}
                   </span>

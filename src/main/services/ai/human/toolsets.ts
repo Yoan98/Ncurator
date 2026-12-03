@@ -97,6 +97,13 @@ export const RUNTIME_TOOLSET_CATALOG = {
     title: 'excel-write',
     description: '创建或编辑 Excel 文件。'
   },
+  'image-generation': {
+    familyId: 'image-generation',
+    source: 'external',
+    countsTowardToolBudget: true,
+    title: '模型生图',
+    description: '使用生图模型创作图片，也可根据参考图生成修改后的图片。'
+  },
   drawing: {
     familyId: 'drawing',
     source: 'external',

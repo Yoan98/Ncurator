@@ -25,6 +25,7 @@ const packageKey = app.isPackaged
 if (app.isPackaged && !packageKey) throw new Error('Package is missing its official application key')
 const origin = new URL(settings.api)
 if (origin.protocol !== 'http:' || origin.hostname !== '127.0.0.1') throw new Error('Expected a local test API')
+const deliveredImages = new Set()
 const fetchNetwork = globalThis.fetch
 const network = { walletReads: 0, blockWallet: false, urls: [], refreshStatuses: [],
   modelPosts: [], modelResponses: [], modelLookups: [], droppedRefreshes: 0, droppedResults: 0, releasedWallets: 0,
@@ -35,6 +36,14 @@ globalThis.fetch = async (input, init) => {
   const url = new URL(request.url)
   const path = url.pathname
   const modelPost = path === '/api/v2/managed/chat/completions'
+  const imagePost = path === '/api/v2/managed/images/generations'
+  if (request.method === 'GET' && deliveredImages.has(url.href)) {
+    if (url.href === 'https://fixture.byteimg.com/managed-output.png') {
+      return fetchNetwork(settings.assets + '/media/ncurator-knowledge-evidence.png', { signal: request.signal })
+    }
+    if (settings.generationLive && url.protocol === 'https:' && !url.port &&
+        /\.(?:volces\.com|byteimg\.com|volccdn\.com)$/.test(url.hostname)) return fetchNetwork(request)
+  }
   const freePost = settings.acceptance && path === '/api/v2/free/chat/completions'
   if (settings.acceptance && url.origin === settings.acceptance.proxyOrigin) {
     if (request.method === 'GET' && path === '/custom/models')
@@ -44,7 +53,7 @@ globalThis.fetch = async (input, init) => {
   }
   const lookup = /^\/api\/v2\/managed\/calls\/([a-f0-9-]{36})$/.exec(path)
   if (url.origin !== 'https://api.guanzhangai.cn' || !(path.startsWith('/api/auth/desktop/') ||
-    path === '/api/v1/managed-models' || modelPost || lookup || (settings.acceptance &&
+    path === '/api/v1/managed-models' || modelPost || imagePost || lookup || (settings.acceptance &&
       ['/api/v1/model-catalog', '/api/v1/free/token', '/api/v2/free/chat/completions'].includes(path)))) {
     return Response.json({ error: 'isolated_test' }, { status: 503 })
   }
@@ -75,6 +84,10 @@ globalThis.fetch = async (input, init) => {
     method: request.method, headers, signal: request.signal, redirect: 'error',
     ...(body && { body })
   })
+  if (imagePost && response.ok) {
+    const data = await response.clone().json()
+    if (typeof data.image?.url === 'string') deliveredImages.add(data.image.url)
+  }
   if (modelPost) network.modelResponses.push(response.status)
   if (holdWallet && response.ok) {
     const {available, version} = await response.clone().json()
@@ -134,7 +147,7 @@ app.whenReady().then(() => session.defaultSession.webRequest.onBeforeRequest(
     const target = new URL(details.url)
     if (settings.liveManaged && details.resourceType === 'image' &&
       target.href === 'https://www.guanzhangai.cn/llm/deepseek.png') return callback({})
-    const icon = /^\/llm\/(zhipu\.png|deepseek\.png)$/.test(target.pathname)
+    const icon = /^\/llm\/(zhipu\.png|deepseek\.png|doubao\.png)$/.test(target.pathname)
     if (icon && target.origin === settings.assets) return callback({})
     if (settings.assets && icon && target.origin === 'https://www.guanzhangai.cn')
       return callback({redirectURL: settings.assets + target.pathname})
@@ -142,6 +155,9 @@ app.whenReady().then(() => session.defaultSession.webRequest.onBeforeRequest(
   }
 ))
 if (!app.isPackaged) {
+  const native = 'electron-v' + process.versions.modules + '-' + process.platform + '-' + process.arch
+  process.env.NCURATOR_BETTER_SQLITE3_NATIVE_BINDING = join(settings.main, '../../..', 'node_modules', '.native-cache',
+    'better-sqlite3', native, 'better_sqlite3.node')
   process.chdir(app.getAppPath())
   require(settings.main)
 }
@@ -154,6 +170,7 @@ type Fixture = {
   browserArgs: string[]
   assets?: string
   model?: { id: string; label: string; visionLive?: true }
+  generationLive?: boolean
   acceptance?: {
     mode: 'live'
     freeId: string
@@ -290,10 +307,11 @@ async function loadFixture(vision: boolean): Promise<Fixture> {
     !isLoopback(fixture.control) ||
     (fixture.assets !== undefined && !isLoopback(fixture.assets)) ||
     !/^[a-f0-9]{64}$/u.test(fixture.appKey) ||
-    fixture.browserArgs.length !== 2 ||
+    !(fixture.browserArgs.length === 2 || fixture.browserArgs.length === 3 &&
+      fixture.browserArgs[1] === '--proxy-server=direct://') ||
     fixture.browserArgs[0] !== '--no-proxy-server' ||
     !/^--host-resolver-rules=(?:MAP [a-z0-9.-]+ 127\.0\.0\.1:\d+,)+MAP \* ~NOTFOUND$/u.test(
-      fixture.browserArgs[1]
+      fixture.browserArgs.at(-1)!
     )
   ) {
     throw new Error('Account E2E requires isolated loopback services')
@@ -369,6 +387,11 @@ type AccountEvidence = {
     paidAmount: string
     feeDecision: string
     executionStatus: string
+    modelType?: string
+    inputImageCount?: number | null
+    outputImageCount?: number | null
+    outputWidth?: number | null
+    outputHeight?: number | null
     inputTokens?: string | null
     outputTokens?: string | null
     finishReason?: string | null
@@ -445,6 +468,7 @@ export async function withAccountFixture(
     main: resolve('out/main/index.js'),
     assets: fixture.assets,
     liveManaged: fixture.model?.visionLive,
+    generationLive: fixture.generationLive,
     ...(packaged && { fixtureKey: fixture.appKey }),
     ...(proxy && { acceptance: { proxyOrigin: proxy.origin, customBase: target!.baseUrl } })
   }

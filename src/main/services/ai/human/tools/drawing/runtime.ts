@@ -1,5 +1,4 @@
 import { buildDrawingTaskInput } from '../../prompts/drawing'
-import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
@@ -7,10 +6,7 @@ import type { AiRunContext } from '../../../types'
 import { ElectronDrawingHost } from '../../../../media/engine/ElectronDrawingHost'
 import { mediaBinaries, runMediaProcess } from '../../../../media/MediaProcess'
 import { acquireMediaRender } from '../../../../media/RenderQueue'
-import {
-  getFileChangeDirectory,
-  saveFileChangeSnapshot
-} from '../../../fileChanges/FileChangeSnapshots'
+import { recordCreatedMedia } from '../../../fileChanges/recordCreatedMedia'
 import type { DrawingRenderResult } from '../../../../media/engine/protocol'
 import type { DrawingInput } from './toolSchemas'
 
@@ -63,36 +59,8 @@ const registerRenderedFile = async (
     !info.streams?.some((stream) => stream.codec_type === 'video' && stream.width && stream.height)
   )
     throw new Error('生成结果无法解码')
-  const bytes = await fs.readFile(rendered.outputPath)
-  ctx.checkCancelled()
-  const id = randomUUID()
-  const snapshot = await saveFileChangeSnapshot(
-    getFileChangeDirectory(ctx.partnerId, ctx.ownerRunId, id),
-    `after${path.extname(rendered.outputPath)}`,
-    bytes
-  )
   const capability = /\.(mp4|webm)$/iu.test(rendered.outputPath) ? 'video' : 'image'
-  const now = Date.now()
-  await ctx.saveFileChangeRecord({
-    id,
-    partnerId: ctx.partnerId,
-    runId: ctx.ownerRunId,
-    status: 'applied',
-    capability,
-    path: rendered.outputPath,
-    fileName: path.basename(rendered.outputPath),
-    operation: 'created',
-    source: `${capability}_tool`,
-    afterPath: rendered.outputPath,
-    afterSnapshotPath: snapshot.snapshotPath,
-    afterObjectHash: snapshot.hash,
-    afterChecksum: snapshot.hash,
-    changeCount: 1,
-    insertCount: 0,
-    deleteCount: 0,
-    createdAt: now,
-    updatedAt: now
-  })
+  await recordCreatedMedia(ctx, rendered.outputPath, capability, await fs.readFile(rendered.outputPath))
 }
 
 export const createDrawing = async (

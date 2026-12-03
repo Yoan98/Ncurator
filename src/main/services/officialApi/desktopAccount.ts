@@ -73,14 +73,22 @@ function validSessionResponse(value: Record<string, unknown>) {
 
 function parseWallet(value: unknown): DesktopWallet {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new DesktopAccountError('unavailable')
-  const { currency, version, available, balance, usageFrozen, refundFrozen, debt, settlementPending } = value as Record<string, unknown>
+  const { currency, version, available, balance, usageFrozen, usageFrozenByType, refundFrozen, debt, settlementPending } = value as Record<string, unknown>
   const integer = (item: unknown): item is string =>
     typeof item === 'string' && /^(0|-?[1-9][0-9]{0,18})$/.test(item)
   const unsigned = (item: unknown): item is string => integer(item) && !item.startsWith('-')
   if (currency !== 'CNY' || !unsigned(version) || !integer(available) || !integer(balance) ||
     !unsigned(usageFrozen) || !unsigned(refundFrozen) || !unsigned(debt) || typeof settlementPending !== 'boolean')
     throw new DesktopAccountError('unavailable')
-  return { currency, version, available, balance, usageFrozen, refundFrozen, debt, settlementPending }
+  const wallet = { currency: 'CNY' as const, version, available, balance, usageFrozen, refundFrozen, debt, settlementPending }
+  if (usageFrozenByType === undefined) return wallet
+  if (!usageFrozenByType || typeof usageFrozenByType !== 'object' ||
+    !('chat' in usageFrozenByType) || !unsigned(usageFrozenByType.chat) ||
+    !('image' in usageFrozenByType) || !unsigned(usageFrozenByType.image) ||
+    BigInt(usageFrozenByType.chat) + BigInt(usageFrozenByType.image) !== BigInt(usageFrozen)) {
+    throw new DesktopAccountError('unavailable')
+  }
+  return { ...wallet, usageFrozenByType: { chat: usageFrozenByType.chat, image: usageFrozenByType.image } }
 }
 
 export class DesktopAccount {

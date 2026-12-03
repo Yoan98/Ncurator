@@ -255,6 +255,14 @@ pnpm test:update:e2e
 - Oracle：登录前显示单行优惠入口，零余额可读馆长目录，登录、充值、刷新及失效不换型号或计费方式，旧账号受保护目录不再展示，覆盖 `WB-COMPOSER-007-AC20`。列表与侧栏的折扣随目录同步更新，侧栏显示馆长余额、目录返回的整段简介及已配置的价格档位。简介中配置的折扣说明随刷新出现，省略单价、分时明细及采购信息，覆盖 `WB-COMPOSER-007-AC21`，并补充 `WB-COMPOSER-007-AC2/AC3` 的馆长区域。选中名称的实际文字颜色与暖棕色列表行一致，补证 `WB-COMPOSER-007-AC4`。圆圈最大值为测试馆长条目 131,072 Token 容量对应的 104,857 Token，覆盖 `WB-COMPOSER-008-AC3` 的 UI 部分。
 - `desktop-account.test.ts` 中的 `reads managed pricing with the active account and drops a response delivered after account change` 补证目录签名、折扣更新、按条目 ID 解析上下文窗口、运行和圆圈共用的窗口取值及旧账号响应隔离。
 
+#### `managed-image-generation`
+
+- 测试类型：`e2e / exclusive`。
+- What：未登录时检查登录引导，登录后直接生成横幅，核对成品和账单。
+- Why：生图型号独立于当前聊天模型，同一工具调用应只生成和扣费一次。
+- How：隔离账号 fixture 提供 `NCURATOR_ACCOUNT_E2E_FIXTURE`，运行 `pnpm test:e2e:source --case managed-image-generation`。通过 Electron 直接发送自然语言生图请求。常规验收在供应商边界提供固定成品和用量数据，经真实客户端、鉴权、数据库和文件管道投递；可用真实渠道配置执行同一用例，限一张性价比型号。
+- Oracle：未登录看见登录引导；登录后按后台当前型号执行。输出的 PNG 可解码且尺寸正确，仅有一笔按张收费记录。
+
 #### `managed-image-conversation`
 
 - 测试类型：`e2e / live`，使用 `pnpm test:e2e:source --case managed-image-conversation` 按需执行。

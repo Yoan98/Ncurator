@@ -15,6 +15,7 @@ export type DesktopWallet = {
   available: string
   balance: string
   usageFrozen: string
+  usageFrozenByType?: { chat: string; image: string }
   refundFrozen: string
   debt: string
   settlementPending: boolean
