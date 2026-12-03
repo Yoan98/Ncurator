@@ -1,7 +1,6 @@
 export const zh = {
   account: {
     currentVersion: '当前版本',
-    updateRestart: '重启',
     updateDownloading: '下载中',
     balanceStale: '余额待更新',
     chatReserved: '聊天模型预占',

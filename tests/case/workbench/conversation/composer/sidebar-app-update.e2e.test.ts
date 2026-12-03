@@ -1,3 +1,5 @@
+import path from 'node:path'
+import { resolveRunArtifactsDir } from '../../../../harness/core/write-run-log'
 import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import { assertMinimumWindowBounds } from '../../../../harness/e2e/electronApp'
@@ -41,7 +43,45 @@ describe('sidebar app update e2e', () => {
           await navigateToWorkbench(page, { waitForSessionListText: false })
           const trigger = page.getByTestId('desktop-account-menu')
           const update = page.getByTestId(workbenchSelectors.updateButton)
-          const label = page.getByTestId(workbenchSelectors.updateButtonLabel)
+          const footer = page.locator('.nc-account-footer')
+          const tooltip = page.getByRole('tooltip')
+          async function expectUpdateColor(token: string) {
+            const { actual, expected } = await update.evaluate((button, token) => {
+              const style = getComputedStyle(button)
+              const probe = document.createElement('span')
+              probe.style.color = style.getPropertyValue(token).trim()
+              return { actual: style.color, expected: probe.style.color }
+            }, token)
+            expect(actual).toBe(expected)
+          }
+          async function captureFooter(name: string) {
+            const box = await footer.boundingBox()
+            if (!box) throw new Error('账号底栏不可见')
+            const directory = resolveRunArtifactsDir({
+              scope: 'workbench/conversation/composer',
+              caseId: 'sidebar-app-update',
+              runId: runtime.runId
+            })
+            const relativePath = `footer-${name}.png`
+            const tipBox = (await tooltip.isVisible()) ? await tooltip.boundingBox() : null
+            const left = Math.min(box.x, tipBox?.x ?? box.x) - 6
+            const top = tipBox ? tipBox.y - 18 : box.y - 6
+            const right = Math.max(box.x + box.width + 6, tipBox ? tipBox.x + tipBox.width + 32 : 0)
+            await page.screenshot({
+              path: path.join(directory, relativePath),
+              clip: {
+                x: left,
+                y: top,
+                width: right - left,
+                height: box.y + box.height + 4 - top
+              }
+            })
+            await runtime.captureArtifact({
+              kind: 'screenshot',
+              relativePath,
+              message: '更新按钮近景'
+            })
+          }
           const version = page.getByTestId(workbenchSelectors.appVersion)
           const base = {
             currentVersion: '0.1.0',
@@ -56,6 +96,7 @@ describe('sidebar app update e2e', () => {
             if ((await trigger.getAttribute('aria-expanded')) === 'true')
               await trigger.press('Escape')
             await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+            await page.locator('.nc-account-popup').waitFor({ state: 'hidden' })
           }
           async function inspectMenu(name: string) {
             if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click()
@@ -123,16 +164,45 @@ describe('sidebar app update e2e', () => {
             await setUpdateSnapshot(page, { ...base, ...state })
             if (state.status === 'idle') expect(await update.count()).toBe(0)
             else await update.waitFor({ state: 'visible' })
+            if (state.status !== 'idle') {
+              expect(await update.innerText()).toBe('')
+              await footer.click({ position: { x: 1, y: 1 } })
+              await page.mouse.move(600, 360)
+              await expectUpdateColor(
+                state.status === 'available'
+                  ? '--notion-accent-blue'
+                  : state.status === 'error'
+                    ? '--notion-red'
+                    : '--notion-blue'
+              )
+              await captureFooter(state.name)
+            }
+            if (state.status === 'available' || state.status === 'error') {
+              await update.hover()
+              await expect
+                .poll(() => tooltip.innerText())
+                .toBe(state.status === 'error' ? '下载失败，点击重试' : '发现新版本 0.1.1')
+              await expectUpdateColor(
+                state.status === 'error' ? '--notion-red' : '--notion-accent-blue-hover'
+              )
+              await captureFooter(state.name + '-tooltip')
+              await page.mouse.move(600, 360)
+              await tooltip.waitFor({ state: 'hidden' })
+            }
             if (state.status === 'downloading') {
-              await expect.poll(() => update.isDisabled()).toBe(true)
-              const progress = update.getByRole('progressbar')
-              await progress.waitFor()
-              await expect
-                .poll(() => progress.getAttribute('aria-valuenow'))
-                .toBe(state.name === 'unknown' ? null : '42')
-              await expect
-                .poll(() => label.innerText())
-                .toBe(state.name === 'unknown' ? '下载中' : '42%')
+              expect(await update.getAttribute('role')).toBe('progressbar')
+              expect(await update.getAttribute('aria-disabled')).toBe('true')
+              const known = state.name === 'downloading'
+              expect(await update.getAttribute('aria-valuenow')).toBe(known ? '42' : null)
+              expect(
+                await update.locator('.nc-account-update-value').getAttribute('stroke-dasharray')
+              ).toBe(known ? '42 100' : '27 100')
+              expect(await update.locator('.is-unknown').count()).toBe(known ? 0 : 1)
+              await update.hover()
+              await expect.poll(() => tooltip.innerText()).toBe(known ? '正在下载 42%' : '下载中')
+              if (known) await captureFooter('percentage-tooltip')
+              await page.mouse.move(600, 360)
+              await tooltip.waitFor({ state: 'hidden' })
             }
             await native.evaluate((window, bounds) => window.setBounds(bounds), original)
             await inspectMenu(state.name + '-normal')
@@ -141,16 +211,22 @@ describe('sidebar app update e2e', () => {
           }
           for (const progressPercent of [0, 100, -1, 101]) {
             await setUpdateSnapshot(page, { ...base, status: 'downloading', progressPercent })
+            const valid = progressPercent >= 0 && progressPercent <= 100
             await expect
-              .poll(() => label.innerText())
-              .toBe(
-                progressPercent >= 0 && progressPercent <= 100 ? `${progressPercent}%` : '下载中'
-              )
-            await expect.poll(() => update.isDisabled()).toBe(true)
+              .poll(() => update.getAttribute('aria-valuenow'))
+              .toBe(valid ? String(progressPercent) : null)
+            expect(await update.innerText()).toBe('')
+            expect(await update.getAttribute('role')).toBe('progressbar')
+            if (progressPercent === 0) {
+              expect(await update.locator('.nc-account-update-value').isVisible()).toBe(false)
+            }
           }
           await setUpdateSnapshot(page, { ...base, status: 'available' })
           await update.click()
-          await expect.poll(() => label.innerText()).toBe('42%')
+          await expect.poll(() => update.getAttribute('role')).toBe('progressbar')
+          expect(await update.getAttribute('aria-valuenow')).toBeNull()
+          await update.press('Enter')
+          await expect.poll(() => update.getAttribute('aria-valuenow')).toBe('42')
           await trigger.click()
           await version.waitFor({ state: 'visible' })
           expect(await trigger.isEnabled()).toBe(true)
@@ -158,27 +234,31 @@ describe('sidebar app update e2e', () => {
           const restart = page.getByRole('dialog', { name: '更新已准备好' })
           await restart.waitFor()
           await page.getByTestId(workbenchSelectors.updateRestartLaterButton).click()
-          await expect.poll(() => label.innerText()).toBe('重启')
+          expect(await update.count()).toBe(0)
           await native.evaluate((window, bounds) => window.setBounds(bounds), original)
           await inspectMenu('downloaded-normal')
           await native.evaluate((window) => window.setSize(1400, 800))
           await inspectMenu('downloaded-minimum')
-          await update.click()
           await setUpdateSnapshot(page, {
             ...base,
             status: 'error',
             availableVersion: '0.1.2',
             error: 'download interrupted'
           })
-          await expect.poll(() => label.innerText()).toBe('重试')
+          await expect.poll(() => update.getAttribute('aria-label')).toBe('重试')
+          await update.focus()
+          await expect.poll(() => tooltip.innerText()).toBe('下载失败，点击重试')
           await update.click()
-          await expect.poll(() => label.innerText()).toBe('42%')
+          await expect.poll(() => update.getAttribute('role')).toBe('progressbar')
+          expect(await update.getAttribute('aria-valuenow')).toBeNull()
+          await expect.poll(() => update.getAttribute('aria-valuenow')).toBe('42')
           await trigger.click()
           expect(await trigger.isEnabled()).toBe(true)
           await version.waitFor({ state: 'visible' })
           await closeMenu()
           await restart.waitFor()
-          await page.getByTestId(workbenchSelectors.updateRestartLaterButton).click()
+          expect(await update.count()).toBe(0)
+          await page.getByTestId(workbenchSelectors.updateRestartNowButton).click()
           await page.goto(`${page.url().split('#')[0]}#/settings/app`)
           await page.waitForURL(/#\/settings\/model$/u)
           expect(await page.getByTestId('settings-page').innerText()).not.toContain('应用更新')

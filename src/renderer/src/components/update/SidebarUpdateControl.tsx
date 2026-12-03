@@ -1,7 +1,7 @@
 import { t, getProductName } from '../../i18n'
 import React from 'react'
 import { Tooltip } from 'antd'
-import { HiOutlineArrowDown, HiOutlineArrowDownTray, HiOutlineArrowPath } from 'react-icons/hi2'
+import { HiOutlineArrowDownTray, HiOutlineArrowPath } from 'react-icons/hi2'
 
 import { useAppUpdate } from '../../contexts/AppUpdateContext'
 import { workbenchSelectors } from '../../testing/selectors'
@@ -42,6 +42,65 @@ const SidebarUpdateControl: React.FC<{ compact?: boolean }> = ({ compact = false
     )
   }
 
+  if (compact) {
+    if (snapshot.status === 'downloaded') return null
+
+    const downloading = snapshot.status === 'downloading' || actionPending
+    const percent = snapshot.status === 'downloading' ? progressPercent : undefined
+    const label = downloading
+      ? percent === undefined
+        ? t(($) => $.account.updateDownloading)
+        : t(($) => $.common.downloading4, { value1: percent })
+      : retryable
+        ? t(($) => $.common.retry)
+        : t(($) => $.common.downloadLatestVersion)
+    const tooltip = downloading
+      ? label
+      : retryable
+        ? t(($) => $.common.downloadFailedClickToRetry)
+        : t(($) => $.common.versionAvailable, { value1: snapshot.availableVersion || '' })
+
+    return (
+      <Tooltip title={tooltip} placement="top" trigger={['hover', 'focus']}>
+        <button
+          type="button"
+          className={`nc-account-update${retryable && !downloading ? ' is-error' : ''}`}
+          role={downloading ? 'progressbar' : undefined}
+          aria-label={label}
+          aria-disabled={downloading || undefined}
+          aria-valuenow={downloading ? percent : undefined}
+          onClick={() => {
+            if (!downloading) void (retryable ? retryUpdate() : downloadUpdate())
+          }}
+          data-testid={workbenchSelectors.updateButton}
+        >
+          {downloading ? (
+            <svg
+              className={`nc-account-update-ring${percent === undefined ? ' is-unknown' : ''}`}
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <circle className="nc-account-update-track" cx="12" cy="12" r="9.5" />
+              <circle
+                className="nc-account-update-value"
+                cx="12"
+                cy="12"
+                r="9.5"
+                pathLength="100"
+                strokeDasharray={`${percent ?? 27} 100`}
+                visibility={percent === 0 ? 'hidden' : undefined}
+              />
+            </svg>
+          ) : retryable ? (
+            <HiOutlineArrowPath aria-hidden="true" />
+          ) : (
+            <HiOutlineArrowDownTray aria-hidden="true" />
+          )}
+        </button>
+      </Tooltip>
+    )
+  }
+
   const label =
     snapshot.status === 'downloading'
       ? progressPercent === undefined
@@ -71,67 +130,6 @@ const SidebarUpdateControl: React.FC<{ compact?: boolean }> = ({ compact = false
     } else if (snapshot.status === 'available') {
       void downloadUpdate()
     }
-  }
-
-  if (compact) {
-    const downloading = snapshot.status === 'downloading'
-    const ready = snapshot.status === 'downloaded'
-    const shortLabel = downloading
-      ? progressPercent === undefined
-        ? t(($) => $.account.updateDownloading)
-        : `${progressPercent}%`
-      : ready
-        ? t(($) => $.account.updateRestart)
-        : label
-    return (
-      <Tooltip title={tooltip} placement="top">
-        <button
-          type="button"
-          className={`nc-account-update ${ready ? 'is-ready' : ''} ${retryable ? 'is-error' : ''}`}
-          onClick={handleClick}
-          disabled={actionPending || downloading}
-          aria-label={label}
-          data-testid={workbenchSelectors.updateButton}
-        >
-          <span className={`nc-account-update-orb ${downloading ? 'is-progress' : ''}`}>
-            {downloading ? (
-              <>
-                <svg
-                  className={`nc-account-update-ring ${progressPercent === undefined ? 'is-unknown' : ''}`}
-                  viewBox="0 0 32 32"
-                  role="progressbar"
-                  aria-label={label}
-                  aria-valuemin={progressPercent === undefined ? undefined : 0}
-                  aria-valuemax={progressPercent === undefined ? undefined : 100}
-                  aria-valuenow={progressPercent}
-                >
-                  <circle className="nc-account-update-track" cx="16" cy="16" r="13" />
-                  <circle
-                    className="nc-account-update-value"
-                    cx="16"
-                    cy="16"
-                    r="13"
-                    pathLength="100"
-                    strokeDasharray={`${progressPercent ?? 28} 100`}
-                  />
-                </svg>
-                <HiOutlineArrowDown aria-hidden="true" />
-              </>
-            ) : ready || retryable ? (
-              <HiOutlineArrowPath aria-hidden="true" />
-            ) : (
-              <HiOutlineArrowDownTray aria-hidden="true" />
-            )}
-          </span>
-          <span
-            className="nc-account-update-label"
-            data-testid={workbenchSelectors.updateButtonLabel}
-          >
-            {shortLabel}
-          </span>
-        </button>
-      </Tooltip>
-    )
   }
 
   return (

@@ -107,7 +107,9 @@
 - `surface/surface-hover` 用于 hover、选中、弱提示和 tag 等局部层级表达。
 - 常规状态优先使用灰阶、图标与文案；可用低饱和绿、蓝、黄 tag 表示成功、信息、待处理。
 - 危险、拒绝、错误才使用 `red/red-bg`。
-- `accent-blue` 用于输入框 focus、链接和操作按钮悬浮态。
+- 可操作的重点入口、链接和键盘焦点使用 `accent-blue`，蓝色动作的悬停态使用 `accent-blue-hover`。需要用户留意的新操作在默认态就显示强调色。
+- 信息和进行中状态使用 `blue`，需要浅色衬底时使用 `blue-bg`。选中背景和匹配高亮分别复用 `accent-selection`、`accent-match`；文件类型图标使用对应的 `--file-icon-*`。
+- 组件按用途复用已有 token。确有新的共用语义时，在主题色板集中定义浅深两套值并在此登记。
 - 状态色使用低饱和表达，彩色元素控制在局部强调范围内。
 - 深浅主题只通过 `data-theme` 在 `html` 上切换，组件不读取主题值；仅在确实无法用变量表达时才使用 `dark:` 变体或两套具体色值。
 - 透明叠加色使用 `color-mix(in oklab, var(--notion-…) n%, transparent)`，不得写死浅色 rgba。

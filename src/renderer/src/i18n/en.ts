@@ -1,7 +1,6 @@
 export const en = {
   account: {
     currentVersion: 'Current version',
-    updateRestart: 'Restart',
     updateDownloading: 'Downloading',
     balanceStale: 'Balance awaiting update',
     chatReserved: 'Chat model hold',

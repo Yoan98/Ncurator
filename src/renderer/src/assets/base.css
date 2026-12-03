@@ -1092,83 +1092,57 @@ textarea,
   font-size: 12px;
 }
 .nc-account-update {
+  display: grid;
   flex: 0 0 44px;
   width: 44px;
-  height: 48px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  color: var(--notion-blue);
+  color: var(--notion-accent-blue);
   cursor: pointer;
 }
-.nc-account-update:not(:disabled):hover {
+.nc-account-update:is(:hover, :focus-visible) {
+  color: var(--notion-accent-blue-hover);
+}
+.nc-account-update:not([aria-disabled]):hover {
   background: var(--notion-surface-hover);
 }
 .nc-account-update:focus-visible {
   outline: 2px solid var(--notion-accent-blue);
   outline-offset: 2px;
 }
-.nc-account-update:disabled {
+.nc-account-update[aria-disabled] {
+  color: var(--notion-blue);
   cursor: default;
-}
-.nc-account-update-orb {
-  width: 28px;
-  height: 28px;
-  position: relative;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--notion-blue-bg);
-}
-.nc-account-update-orb > svg:not(.nc-account-update-ring) {
-  width: 15px;
-  height: 15px;
-}
-.nc-account-update-orb.is-progress {
-  background: transparent;
-}
-.nc-account-update.is-ready {
-  color: var(--notion-green);
-}
-.nc-account-update.is-ready .nc-account-update-orb {
-  background: var(--notion-green-bg);
 }
 .nc-account-update.is-error {
   color: var(--notion-red);
 }
-.nc-account-update.is-error .nc-account-update-orb {
-  background: var(--notion-red-bg);
-}
-.nc-account-update-label {
-  font-size: 11px;
-  line-height: 14px;
-  font-variant-numeric: tabular-nums;
+.nc-account-update > svg:not(.nc-account-update-ring) {
+  width: 19px;
+  height: 19px;
 }
 .nc-account-update-ring {
-  position: absolute;
-  inset: -2px;
-  width: 32px;
-  height: 32px;
+  width: 22px;
+  height: 22px;
   transform: rotate(-90deg);
 }
 .nc-account-update-ring circle {
   fill: none;
-  stroke-width: 2.4;
+  stroke-width: 2;
 }
 .nc-account-update-track {
-  stroke: color-mix(in oklab, var(--notion-accent-blue) 24%, transparent);
+  stroke: var(--notion-line-strong);
 }
 .nc-account-update-value {
   stroke: currentColor;
   stroke-linecap: round;
 }
 .nc-account-update-ring.is-unknown {
-  animation: nc-account-update-turn 1.4s linear infinite;
+  animation: nc-account-update-turn 1.3s linear infinite;
 }
 @keyframes nc-account-update-turn {
   to {
