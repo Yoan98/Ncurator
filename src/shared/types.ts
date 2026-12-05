@@ -1362,6 +1362,7 @@ export type HumanStepAction =
 export type HumanStepResultStatus = 'ok' | 'error'
 
 export type AppSettings = {
+  imageGenerationEnabled: boolean
   openOfficeDiffInWps: boolean
   systemNotificationsEnabled: boolean
   knowledgeIndexSpeed: KnowledgeIndexSpeed

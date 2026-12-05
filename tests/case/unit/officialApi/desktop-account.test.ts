@@ -6,7 +6,7 @@ import { HumanMessage, ToolMessage } from '@langchain/core/messages'
 import { tool } from '@langchain/core/tools'
 import { z } from 'zod/v4'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createDomesticDesktopAccount, currentDomesticDesktopAccount, DesktopAccount, DesktopAccountError, readManagedModels } from '../../../../src/main/services/officialApi/desktopAccount'
+import { createDomesticDesktopAccount, currentDomesticDesktopAccount, DesktopAccount, DesktopAccountError, readImagePriceRange, readManagedModels } from '../../../../src/main/services/officialApi/desktopAccount'
 import { listenForDesktopCallback, type DesktopCallbackListener } from '../../../../src/main/services/officialApi/desktopLoopback'
 import { resolveManagedRuntimeConfig } from '../../../../src/main/services/officialApi/managedModel'
 import { createAiLlmExecutor } from '../../../../src/main/services/ai/llmExecutor'
@@ -168,6 +168,33 @@ it('reads managed pricing with the active account and drops a response delivered
     expect(await previous).toEqual({ status: 'unavailable' })
   } finally {
     late.resolve(response('0.75'))
+    fixture.cleanup()
+  }
+})
+
+it('reads only current output sale prices with desktop authorization', async () => {
+  const fixture = managedDesktopFixture(() => { throw new Error('unexpected generation') })
+  try {
+    expect(await readImagePriceRange(fixture.account)).toBeNull()
+    await fixture.login()
+    const response = (prices: string[]) => Response.json({
+      protocolVersion: 1, models: [{ id: '3', inputSalePrices: ['0'], outputSalePrices: prices }]
+    })
+    const fetchCatalog = vi.fn()
+      .mockResolvedValueOnce(response(['12.00', '0.105000', '2.10']))
+      .mockResolvedValueOnce(response(['0.18000']))
+      .mockResolvedValueOnce(Response.json({ protocolVersion: 1, models: [] }))
+      .mockResolvedValueOnce(response(['invalid']))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    vi.stubGlobal('fetch', fetchCatalog)
+    expect(await readImagePriceRange(fixture.account)).toEqual({ min: '0.105', max: '12' })
+    expect(fetchCatalog).toHaveBeenCalledWith('https://api.guanzhangai.cn/api/v1/managed-models?modelType=image',
+      expect.objectContaining({ headers: expect.objectContaining({
+        authorization: expect.stringMatching(/^Bearer /), 'x-ncurator-signature': expect.any(String)
+      }) }))
+    expect(await readImagePriceRange(fixture.account)).toEqual({ min: '0.18', max: '0.18' })
+    for (let i = 0; i < 3; i++) expect(await readImagePriceRange(fixture.account)).toBeNull()
+  } finally {
     fixture.cleanup()
   }
 })

@@ -2,7 +2,7 @@ import { normalizeUserFacingError } from '../../utils/userFacingError'
 import React, { useEffect, useState } from 'react'
 import { Switch, message } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { updateRendererRoute, appSettingsErrorText } from '../../i18n'
+import { getRendererRuntime, updateRendererRoute, appSettingsErrorText } from '../../i18n'
 import FileIcon from '../FileIcon'
 import type { AppSettings } from '../../../../shared/types'
 import { settingsSelectors } from '../../testing/selectors'
@@ -17,7 +17,46 @@ import {
   ThemePreviewLight,
   ThemePreviewSystem
 } from './SettingsChoicePreviews'
+import type { ImagePriceRange } from '../../../../shared/managedModels'
+import { useDesktopAccount } from '../../contexts/DesktopAccountProvider'
 import { useAppearance } from '../../contexts/AppearanceContext'
+
+function ImageGenerationPreference({ enabled, disabled, onChange }: {
+  enabled: boolean
+  disabled: boolean
+  onChange: (enabled: boolean) => void
+}) {
+  const { t } = useTranslation()
+  const { snapshot } = useDesktopAccount()
+  const userNo = snapshot.status === 'signed_in' ? snapshot.userNo : undefined
+  const [quote, setQuote] = useState<{ userNo: string; range: ImagePriceRange | null }>()
+  useEffect(() => {
+    setQuote(undefined)
+    if (!userNo) return
+    let active = true
+    void window.api.imagePriceRangeGet().catch(() => null).then(range => {
+      if (active) setQuote({ userNo, range })
+    })
+    return () => { active = false }
+  }, [userNo])
+
+  let description: string = t(($) => $.settings.imagePriceUnavailable)
+  if (userNo && quote?.userNo === userNo && quote.range) {
+    const { min, max } = quote.range
+    description = t(($) => $.settings.imageOutputPrice, { price: min === max ? `¥${min}` : `¥${min}–¥${max}` })
+  } else if (snapshot.status === 'restoring' || (userNo && quote?.userNo !== userNo)) {
+    description = t(($) => $.common.loading)
+  } else if (['signed_out', 'expired', 'authorizing'].includes(snapshot.status)) {
+    description = t(($) => $.settings.imagePriceSignIn)
+  }
+  const title = t(($) => $.settings.allowImageGeneration)
+  return (
+    <SettingsRow title={title} description={description}>
+      <Switch checked={enabled} disabled={disabled} onChange={onChange}
+        data-testid={settingsSelectors.imageGenerationSwitch} aria-label={title} />
+    </SettingsRow>
+  )
+}
 
 const GeneralSettingsPanel: React.FC = () => {
   const { t } = useTranslation()
@@ -196,6 +235,13 @@ const GeneralSettingsPanel: React.FC = () => {
             aria-label={t(($) => $.settings.aiTaskNotifications)}
           />
         </SettingsRow>
+        {getRendererRuntime().distribution === 'domestic' && (
+          <ImageGenerationPreference
+            enabled={settings?.imageGenerationEnabled ?? false}
+            disabled={!settings || saving}
+            onChange={(enabled) => void updatePreference({ imageGenerationEnabled: enabled })}
+          />
+        )}
         <SettingsRow
           title={t(($) => $.editors.officeDiffWps)}
           description={t(($) => $.editors.officeDiffWpsDescription)}

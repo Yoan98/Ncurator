@@ -6,8 +6,8 @@ import {
   DESKTOP_ACCOUNT_CHANGED, DESKTOP_ACCOUNT_COMMAND, type DesktopAccountSnapshot
 } from '../../shared/desktopAccount'
 import { getAppRuntime } from '../services/app/AppRuntime'
-import { MANAGED_MODELS_GET, type ManagedModelsResult } from '../../shared/managedModels'
-import { createDomesticDesktopAccount, readManagedModels, type DesktopAccount } from '../services/officialApi/desktopAccount'
+import { MANAGED_MODELS_GET, type ImagePriceRange, type ManagedModelsResult } from '../../shared/managedModels'
+import { createDomesticDesktopAccount, readImagePriceRange, readManagedModels, type DesktopAccount } from '../services/officialApi/desktopAccount'
 import { listenForDesktopCallback, type DesktopCallbackListener } from '../services/officialApi/desktopLoopback'
 import type { ChatRunService } from '../services/ai/ChatRunService'
 import type { ConfirmDialogWindowService } from '../services/ConfirmDialogWindowService'
@@ -73,8 +73,9 @@ export function registerDesktopAccount(
     if (!isAccountPage(event.senderFrame.url)) throw new Error('desktop_account_forbidden')
     return window
   }
-  ipcMain.handle(MANAGED_MODELS_GET, async (event): Promise<ManagedModelsResult> => {
+  ipcMain.handle(MANAGED_MODELS_GET, async (event, type?: 'image'): Promise<ManagedModelsResult | ImagePriceRange | null> => {
     requireAccountPage(event)
+    if (type === 'image') return account ? readImagePriceRange(account) : null
     if (getAppRuntime().distribution !== 'domestic' || !account) return { status: 'signed_out' }
     return readManagedModels(account)
   })

@@ -417,7 +417,9 @@ describe('sqlite storage core and stores', () => {
       { version: 22, name: 'llm_manual_models' },
       { version: 23, name: 'app_theme' },
       { version: 24, name: 'office_diff_preference' },
-      { version: 25, name: 'partner_memory' }
+      { version: 25, name: 'partner_memory' },
+      { version: 26, name: 'skill_identity' },
+      { version: 27, name: 'image_generation_preference' }
     ])
 
     const legacyTables = sqlite
@@ -447,6 +449,7 @@ describe('sqlite storage core and stores', () => {
     expect(tables).toEqual([{ name: 'app_settings' }])
     expect(saved).toEqual({
       openOfficeDiffInWps: false,
+      imageGenerationEnabled: false,
       systemNotificationsEnabled: false,
       knowledgeIndexSpeed: 'fast',
       language: 'system',
@@ -455,6 +458,7 @@ describe('sqlite storage core and stores', () => {
     })
     expect(await settingsStore.get()).toEqual({
       openOfficeDiffInWps: false,
+      imageGenerationEnabled: false,
       systemNotificationsEnabled: false,
       knowledgeIndexSpeed: 'fast',
       language: 'system',

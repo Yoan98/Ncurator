@@ -129,6 +129,7 @@ if (isE2EFixtureMode) {
 // Custom APIs for renderer
 const api: DesktopApi = {
   desktopAccount: (command) => ipcRenderer.invoke(DESKTOP_ACCOUNT_COMMAND, command),
+  imagePriceRangeGet: () => ipcRenderer.invoke(MANAGED_MODELS_GET, 'image'),
   managedModelsGet: () => ipcRenderer.invoke(MANAGED_MODELS_GET),
   onDesktopAccountChanged(listener) {
     const receive = (_event: Electron.IpcRendererEvent, snapshot: DesktopAccountSnapshot) =>

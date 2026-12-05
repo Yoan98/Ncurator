@@ -11,6 +11,7 @@ import type { SqliteCore } from '../sqlite/SqliteCore'
 
 const SETTINGS_ROW_ID = 'singleton'
 type AppSettingsRow = {
+  image_generation_enabled: number
   open_office_diff_in_wps: number
   system_notifications_enabled: number
   knowledge_index_speed: string
@@ -45,6 +46,7 @@ export class AppSettingsStore {
         .run(theme, SETTINGS_ROW_ID)
     }
     return {
+      imageGenerationEnabled: row.image_generation_enabled === 1,
       openOfficeDiffInWps: row.open_office_diff_in_wps !== 0,
       systemNotificationsEnabled: row.system_notifications_enabled !== 0,
       knowledgeIndexSpeed: normalizeIndexSpeed(row.knowledge_index_speed),
@@ -71,6 +73,8 @@ export class AppSettingsStore {
     ) {
       throw new AppSettingsError('invalid_notification_setting')
     }
+    if (patch.imageGenerationEnabled !== undefined && typeof patch.imageGenerationEnabled !== 'boolean')
+      throw new Error('Invalid image generation preference')
     if (patch.openOfficeDiffInWps !== undefined && typeof patch.openOfficeDiffInWps !== 'boolean')
       throw new Error('Invalid Office diff preference')
     await this.get()
@@ -78,6 +82,7 @@ export class AppSettingsStore {
       .prepare(
         `
       UPDATE app_settings SET
+        image_generation_enabled = COALESCE(@imageGeneration, image_generation_enabled),
         open_office_diff_in_wps = COALESCE(@officeDiff, open_office_diff_in_wps),
         system_notifications_enabled = COALESCE(@notifications, system_notifications_enabled),
         knowledge_index_speed = COALESCE(@speed, knowledge_index_speed),
@@ -88,6 +93,7 @@ export class AppSettingsStore {
       )
       .run({
         id: SETTINGS_ROW_ID,
+        imageGeneration: patch.imageGenerationEnabled === undefined ? null : Number(patch.imageGenerationEnabled),
         officeDiff:
           patch.openOfficeDiffInWps === undefined ? null : Number(patch.openOfficeDiffInWps),
         notifications:

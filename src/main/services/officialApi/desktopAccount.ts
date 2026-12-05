@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } 
 import { join } from 'node:path'
 import { shell } from 'electron'
 import type { DesktopAccountSnapshot, DesktopWallet } from '../../../shared/desktopAccount'
-import { MANAGED_MODELS_PATH, parseManagedModels, type ManagedModelsResult } from '../../../shared/managedModels'
+import { MANAGED_MODELS_PATH, parseImagePriceRange, parseManagedModels, type ImagePriceRange, type ManagedModelsResult } from '../../../shared/managedModels'
 import { getUserDataPath } from '../../utils/userDataPath'
 import { getAppRuntime, serviceApiUrl, serviceWebUrl } from '../app/AppRuntime'
 import { buildDesktopAppGatewayHeaders } from './appClient'
@@ -589,9 +589,10 @@ export async function readManagedModels(account: DesktopAccount, refresh = true)
     const catalog = managedCatalogs.get(scope.session) ?? {}
     managedCatalogs.set(scope.session, catalog)
     if (!refresh && !catalog.pending && catalog.ready) return catalog.ready
-    catalog.pending ??= fetchManagedModels(scope).then(result => {
+    catalog.pending ??= fetchManagedDirectory(scope).then(body => {
+      const result = { status: 'ready', models: parseManagedModels(body) } as const
       scope.assertCurrent()
-      if (result.status === 'ready') catalog.ready = result
+      catalog.ready = result
       return result
     }).finally(() => { delete catalog.pending })
     return await catalog.pending
@@ -600,8 +601,20 @@ export async function readManagedModels(account: DesktopAccount, refresh = true)
   }
 }
 
-async function fetchManagedModels(scope: ReturnType<DesktopAccount['managedCallScope']>): Promise<ManagedModelsResult> {
-  const url = serviceApiUrl('domestic', MANAGED_MODELS_PATH)
+export async function readImagePriceRange(account: DesktopAccount): Promise<ImagePriceRange | null> {
+  if (getAppRuntime().distribution !== 'domestic' || account.getSnapshot().status !== 'signed_in') return null
+  try {
+    const scope = account.managedCallScope()
+    const range = parseImagePriceRange(await fetchManagedDirectory(scope, 'image'))
+    scope.assertCurrent()
+    return range
+  } catch {
+    return null
+  }
+}
+
+async function fetchManagedDirectory(scope: ReturnType<DesktopAccount['managedCallScope']>, type?: 'image'): Promise<unknown> {
+  const url = serviceApiUrl('domestic', MANAGED_MODELS_PATH) + (type ? '?modelType=image' : '')
   const get = (token: string) => fetch(url, {
     headers: { ...buildDesktopAppGatewayHeaders({ url, method: 'GET' }), authorization: 'Bearer ' + token },
     cache: 'no-store', redirect: 'error', signal: AbortSignal.any([scope.session, AbortSignal.timeout(10_000)])
@@ -614,9 +627,9 @@ async function fetchManagedModels(scope: ReturnType<DesktopAccount['managedCallS
   }
   if (!response.ok) {
     await response.body?.cancel()
-    return { status: 'unavailable' }
+    throw new DesktopAccountError('unavailable')
   }
-  return { status: 'ready', models: parseManagedModels(await response.json()) }
+  return response.json()
 }
 
 export function createDomesticDesktopAccount(changed: (snapshot: DesktopAccountSnapshot) => void,

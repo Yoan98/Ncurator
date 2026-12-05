@@ -442,6 +442,7 @@ export function registerHandlers(services: {
     partnerMemory.update(request)
   )
   const chatRunService = new ChatRunService({
+    isImageGenerationEnabled: async () => (await appSettingsStore.get()).imageGenerationEnabled,
     partnerMemory,
     userSkillService,
     partnerStore,
@@ -3724,6 +3725,7 @@ export function registerHandlers(services: {
     } catch (e: unknown) {
       console.error('[APP-SETTINGS-GET] Error:', e)
       return {
+        imageGenerationEnabled: false,
         systemNotificationsEnabled: true,
         knowledgeIndexSpeed: 'slow',
         language: 'system',

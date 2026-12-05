@@ -109,6 +109,7 @@ type ChatRunServiceDeps = {
   subagentStore: AiSubagentStore
   chatMessageLogStore: ChatMessageLogStore
   aiRunStore: AiRunStore
+  isImageGenerationEnabled: () => Promise<boolean>
   documentsStore: DocumentsStore
   embeddingService: EmbeddingService
   llmStore: LlmConfigStore
@@ -1295,6 +1296,7 @@ export class ChatRunService {
           partnerStore: this.deps.partnerStore,
           chatMessageLogStore: this.deps.chatMessageLogStore,
           subagentStore: this.deps.subagentStore,
+          isImageGenerationEnabled: this.deps.isImageGenerationEnabled,
           documentsStore: this.deps.documentsStore,
           embeddingService: this.deps.embeddingService,
           ensureEmbeddingReady: this.deps.ensureEmbeddingReady,

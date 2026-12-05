@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadImage } from '@napi-rs/canvas'
 import { expect, it } from 'vitest'
+import { navigateToSettingsSection } from '../../../../harness/e2e/settings'
+import { settingsSelectors } from '../../../../../src/renderer/src/testing/selectors'
 import { newTestEmail, withAccountFixture } from '../../../../harness/e2e/account'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
@@ -42,6 +44,12 @@ it('managed-image-generation', async () => {
         await service.authorize(runtime, web, email)
         web = await service.continueInBrowser(web)
         await service.recharge(web)
+        const workbenchUrl = page.url()
+        await navigateToSettingsSection(page, 'general')
+        await page.getByText(/生成一张图约 ¥0\.18$|About ¥0\.18 per generated image/).waitFor()
+        await page.getByTestId(settingsSelectors.imageGenerationSwitch).click()
+        await expect.poll(() => page.evaluate(async () => (await window.api.appSettingsGet()).imageGenerationEnabled)).toBe(true)
+        await page.goto(workbenchUrl)
         await picker.click()
         await page.getByTestId(workbenchSelectors.modelSelectManagedOptionPrefix + '-' + model.id).click()
         const directory = await mkdtemp(join(tmpdir(), 'ncurator-image-delivery-'))

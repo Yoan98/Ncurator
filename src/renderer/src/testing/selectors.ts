@@ -87,6 +87,7 @@ export const settingsSelectors = {
   themeChoiceGroup: 'settings-theme-group',
   /** 应用偏好分组里的语言卡片；具体卡片为 `settings-language-<value>`。 */
   languageChoiceGroup: 'settings-language-group',
+  imageGenerationSwitch: 'settings-image-generation-switch',
   systemNotificationsSwitch: 'settings-system-notifications-switch',
   errorLogOpenDirectoryButton: 'settings-error-log-open-directory-button',
   cacheCleanupOpen: 'settings-cache-cleanup-open',

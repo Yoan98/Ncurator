@@ -35,7 +35,9 @@ vi.mock(
 let directory: string
 const toolCallId = 'test-call'
 const saveFileChangeRecord = vi.fn()
+const isImageGenerationEnabled = vi.fn(async () => true)
 const ctx = {
+  isImageGenerationEnabled,
   ownerRunId: 'run',
   runId: 'run',
   partnerId: 'partner',
@@ -82,6 +84,21 @@ describe('managed image generation', () => {
     expect(isToolAllowed({ isSubagent: true, agentProfile: 'drawing' }, 'generate_image')).toBe(
       false
     )
+  })
+
+  it('delivers the disabled preference before checking login, touching files or requesting funds', async () => {
+    isImageGenerationEnabled.mockResolvedValueOnce(false)
+    const args = { prompt: '横幅', outputPath: join(directory, 'disabled.png') }
+    const result = await executeToolCall({
+      ctx, cache: createHumanRuntimeCache(), taskId: 'task', toolCallId, toolName: 'generate_image',
+      args, loadedToolsetIds: ['image-generation']
+    })
+    expect((await buildModelToolResultDelivery({ ctx, toolCallId, args, result })).content)
+      .toBe('Error: 生图工具已被用户关闭')
+    expect(account.getSnapshot).not.toHaveBeenCalled()
+    expect(ctx.acquireFile).not.toHaveBeenCalled()
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(await readdir(directory)).toEqual([])
   })
 
   it('delivers the existing tool error to the model without a request or model selection when signed out', async () => {

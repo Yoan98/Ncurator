@@ -41,6 +41,7 @@ export type ManagedModel = {
   effort?: LlmEffort
   pricing: Pricing
 }
+export type ImagePriceRange = { min: string; max: string }
 export type ManagedModelsResult =
   | { status: 'ready'; models: ManagedModel[] }
   | { status: 'signed_out' | 'unavailable' }
@@ -50,11 +51,27 @@ const record = (value: unknown): Record<string, unknown> => {
   throw new Error('Invalid managed model catalog')
 }
 const decimal = (value: unknown): string => {
-  if (typeof value !== 'string' || !/^(?:0|[1-9]\d{0,11})(?:\.\d{1,18})?$/.test(value)) {
+  if (typeof value !== 'string' || !/^(?:0|[1-9]\d{0,12})(?:\.\d{1,18})?$/.test(value)) {
     throw new Error('Invalid managed model price')
   }
   return value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value
 }
+export function parseImagePriceRange(value: unknown): ImagePriceRange | null {
+  const { protocolVersion, models } = record(value)
+  if (protocolVersion !== 1 || !Array.isArray(models)) throw new Error('Invalid image catalog')
+  const amounts = models.flatMap(model => {
+    const { outputSalePrices } = record(model)
+    if (!Array.isArray(outputSalePrices) || !outputSalePrices.length) throw new Error('Missing output prices')
+    return outputSalePrices.map(decimal)
+  })
+  // Compare integer digit counts first, then the normalized decimal strings.
+  amounts.sort((a, b) => {
+    const digits = a.split('.')[0].length - b.split('.')[0].length
+    return digits || (a < b ? -1 : a > b ? 1 : 0)
+  })
+  return amounts.length ? { min: amounts[0], max: amounts[amounts.length - 1] } : null
+}
+
 const parseDiscountRate = (value: unknown) => {
   const rate = decimal(value)
   if (!/^[0-9](?:\.\d{1,6})?$/.test(rate) || Number(rate) <= 0)

@@ -76,13 +76,15 @@ describe('application language and service preferences', () => {
     expect((await international.get()).serviceRoute).toBe('international')
   })
 
-  it('persists the independent Office navigation preference across reopening the database', async () => {
+  it('persists independent Office navigation and image generation preferences across reopening the database', async () => {
     const directory = await temporary(),
       file = path.join(directory, 'office.sqlite')
     const first = new SqliteCore(file)
     first.initialize()
     const store = new AppSettingsStore(first, 'domestic')
     expect((await store.get()).openOfficeDiffInWps).toBe(false)
+    expect((await store.get()).imageGenerationEnabled).toBe(false)
+    await store.save({ imageGenerationEnabled: true })
     await store.save({ openOfficeDiffInWps: true })
     await store.save({ systemNotificationsEnabled: false })
     first.close()
@@ -90,6 +92,7 @@ describe('application language and service preferences', () => {
     cores.push(second)
     second.initialize()
     expect(await new AppSettingsStore(second, 'domestic').get()).toMatchObject({
+      imageGenerationEnabled: true,
       openOfficeDiffInWps: true,
       systemNotificationsEnabled: false
     })

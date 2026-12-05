@@ -327,6 +327,10 @@ export const en = {
     couldNotSaveNotificationSettings: 'Could not save notification settings',
     couldNotOpenTheLogDirectory: 'Could not open the log directory',
     generalSettings: 'General settings',
+    allowImageGeneration: 'Allow AI to generate images with a model',
+    imageOutputPrice: 'About {{price}} per generated image',
+    imagePriceSignIn: 'Sign in to see the price per image',
+    imagePriceUnavailable: 'Image pricing is temporarily unavailable',
     aiTaskNotifications: 'AI task notifications',
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
       'Send system notifications when tasks succeed, fail, are canceled, or need your answer.',

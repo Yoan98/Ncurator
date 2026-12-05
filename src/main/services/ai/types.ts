@@ -335,6 +335,7 @@ export type AiRunDeps = {
   partnerStore: PartnerStore
   subagentStore: AiSubagentStore
   chatMessageLogStore: ChatMessageLogStore
+  isImageGenerationEnabled: () => Promise<boolean>
   documentsStore: DocumentsStore
   embeddingService: EmbeddingService
   ensureEmbeddingReady: () => Promise<void>
@@ -478,6 +479,7 @@ export type AiRunContext = {
     runId: string
     participatingOnly?: boolean
   }) => Promise<AiFileChangeRecord[]>
+  isImageGenerationEnabled: () => Promise<boolean>
   documentsStore: DocumentsStore
   embeddingService: EmbeddingService
   assertKbAvailable: () => Promise<void>

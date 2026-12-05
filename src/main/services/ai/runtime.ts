@@ -207,6 +207,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
         ? records.filter((record) => touchedPaths.has(record.path))
         : records
     },
+    isImageGenerationEnabled: deps.isImageGenerationEnabled,
     documentsStore: deps.documentsStore,
     embeddingService: deps.embeddingService,
     assertKbAvailable: async () => {

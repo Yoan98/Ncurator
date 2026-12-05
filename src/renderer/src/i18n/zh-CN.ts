@@ -311,6 +311,10 @@ export const zh = {
     couldNotSaveNotificationSettings: '保存通知设置失败',
     couldNotOpenTheLogDirectory: '打开日志目录失败',
     generalSettings: '通用设置',
+    allowImageGeneration: '允许 AI 使用模型生图',
+    imageOutputPrice: '生成一张图约 {{price}}',
+    imagePriceSignIn: '登录后可查看出图价格',
+    imagePriceUnavailable: '暂时无法获取出图价格',
     aiTaskNotifications: 'AI 运行通知',
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
       '任务成功、失败、取消或等待回答时发送系统通知。',
