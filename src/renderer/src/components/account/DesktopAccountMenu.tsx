@@ -224,7 +224,10 @@ export function DesktopAccountMenu() {
       open={open}
       onOpenChange={(value) => {
         setOpen(value)
-        if (value && signedIn) void run('refresh-wallet').catch(() => {})
+        if (value && signedIn) {
+          void run('refresh-wallet').catch(() => {})
+          if (snapshot.maskedEmail === undefined) void run('profile').catch(() => {})
+        }
       }}
       trigger={['click']}
       placement="topLeft"

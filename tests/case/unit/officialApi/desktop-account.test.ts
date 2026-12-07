@@ -763,15 +763,18 @@ it.each([
 })
 
 it.each([
-  { maskedPhone: '13800000001', maskedEmail: null },
-  { maskedPhone: null, maskedEmail: 'plain@example.test' },
-  { maskedPhone: '138****0001', maskedEmail: 'invalid' }
-])('rejects malformed or unmasked profile contacts: %j', async (contacts) => {
+  [{ maskedEmail: 's***@example.test' }, null, 's***@example.test'],
+  [{ maskedPhone: '138****0001' }, '138****0001', null],
+  [{ maskedPhone: '13800000001', maskedEmail: 's***@example.test' }, null, 's***@example.test'],
+  [{ maskedPhone: '138****0001', maskedEmail: 'plain@example.test' }, '138****0001', null],
+  [{ maskedPhone: '13800000001', maskedEmail: 'plain@example.test' }, null, null],
+  [{}, null, null]
+] as const)('keeps each valid masked contact independently: %j', async (fields, maskedPhone, maskedEmail) => {
   const { account, profile, callback } = fixture()
   await account.begin()
   await account.acceptCallback(callback())
-  profile.mockResolvedValueOnce({ userNo, ...contacts })
-  expect(await account.readProfile()).toEqual({ status: 'signed_in', userNo })
+  profile.mockResolvedValueOnce({ userNo, ...fields })
+  expect(await account.readProfile()).toMatchObject({ status: 'signed_in', userNo, maskedPhone, maskedEmail })
 })
 
 it('discards a late profile from a previous login and validates its owner', async () => {
