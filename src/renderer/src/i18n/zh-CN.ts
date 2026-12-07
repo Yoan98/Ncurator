@@ -921,6 +921,7 @@ export const zh = {
     conversationOutline: '当天消息导航',
     loadingEarlierMessages: '正在加载更早消息',
     whatWouldYouLikeToDo: '找俺干啥？',
+    aiContentNotice: '内容由 AI 生成，请注意甄别',
     noPartnersYetCreateOneFromTheSidebarTo: '还没有伙伴。从左侧创建一个开始对话。',
     selectAPartnerToStartAConversation: '请选择一个伙伴开始对话。',
     runNow2: '立即执行「{{value1}}」',
