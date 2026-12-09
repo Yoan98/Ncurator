@@ -4,7 +4,7 @@
 
 <h1 align="center">馆长</h1>
 
-<p align="center"><strong>本地办公与视频创作剪辑的 AI 助手</strong></p>
+<p align="center"><strong>📄 办公，🎬 剪辑</strong>，写代码，电脑大小事的AI助手</p>
 
 <p align="center">
   <strong>简体中文</strong> · <a href="./README.en.md">English</a>

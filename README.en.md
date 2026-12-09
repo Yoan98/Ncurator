@@ -4,7 +4,7 @@
 
 <h1 align="center">NCurator</h1>
 
-<p align="center"><strong>An AI assistant for local office work and video creation and editing</strong></p>
+<p align="center">An AI assistant for <strong>📄 office work, 🎬 video editing</strong>, coding, and everyday computer tasks</p>
 
 <p align="center">
   <a href="./README.md">简体中文</a> · <strong>English</strong>
