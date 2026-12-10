@@ -135,7 +135,7 @@ it('account-menu-and-page', async () => {
         expect(await readDesktopUserNo(page)).toBe(websiteNumber)
         await expect.poll(() => available(page).innerText()).toBe('¥0.00')
 
-        await service.recharge(web)
+        await service.creditBalance(websiteNumber)
         await refreshWallet(page)
         await expect.poll(() => available(page).innerText()).toBe('¥5.00')
         expect(await menuItem(page, labels.balance).innerText()).toContain('¥5.00')

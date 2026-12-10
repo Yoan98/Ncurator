@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { chromium, type ElectronApplication, type Page } from 'playwright'
 import { expect } from 'vitest'
 import { launchElectronApp } from './electronApp'
@@ -290,15 +291,52 @@ async function loadFixture(vision: boolean): Promise<Fixture> {
     !isLoopback(fixture.control) ||
     (fixture.assets !== undefined && !isLoopback(fixture.assets)) ||
     !/^[a-f0-9]{64}$/u.test(fixture.appKey) ||
-    fixture.browserArgs.length !== 2 ||
+    fixture.browserArgs.length !== 3 ||
     fixture.browserArgs[0] !== '--no-proxy-server' ||
+    fixture.browserArgs[1] !== '--proxy-server=direct://' ||
     !/^--host-resolver-rules=(?:MAP [a-z0-9.-]+ 127\.0\.0\.1:\d+,)+MAP \* ~NOTFOUND$/u.test(
-      fixture.browserArgs[1]
+      fixture.browserArgs[2]
     )
   ) {
     throw new Error('Account E2E requires isolated loopback services')
   }
   return fixture
+}
+
+async function completeLoginPuzzle(
+  page: Page,
+  challenge: { width: number; pieceWidth: number },
+  answer: number
+) {
+  const slider = page.getByRole('slider', { name: '拼图滑块', exact: true })
+  await expect.poll(() => slider.getAttribute('aria-disabled')).toBe('false')
+  await slider.evaluate(async (element) => {
+    const dialog = element.closest('[role="dialog"]')
+    const animations = dialog?.getAnimations({ subtree: true }) ?? []
+    await Promise.all(
+      animations
+        .filter((animation) => animation.playState === 'running')
+        .map((animation) => animation.finished.catch(() => {}))
+    )
+  })
+  const bounds = await slider.boundingBox()
+  if (!bounds) throw new Error('Isolated login puzzle is hidden')
+  const travel = await slider.evaluate(
+    (element) => element.parentElement!.clientWidth - element.clientWidth
+  )
+  const x = bounds.x + bounds.width / 2
+  const y = bounds.y + bounds.height / 2
+  const distance = (answer / (challenge.width - challenge.pieceWidth)) * travel
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  try {
+    for (let step = 1; step <= 16; step++) {
+      await page.mouse.move(x + (distance * step) / 16, y + Math.sin(step / 3))
+      await delay(14)
+    }
+  } finally {
+    await page.mouse.up()
+  }
 }
 
 type Service = {
@@ -313,6 +351,7 @@ type Service = {
   ) => Promise<void>
   approveDesktop: (page: Page) => Promise<URL>
   userNumber: (page: Page) => Promise<string>
+  creditBalance: (userNo: string) => Promise<void>
   recharge: (page: Page) => Promise<string>
   manager: () => Promise<Page>
   checkOverseas: () => Promise<void>
@@ -478,7 +517,8 @@ export async function withAccountFixture(
     })
   try {
     const started = await post('/begin-case', {})
-    if (!started.ok) throw new Error(`Isolated account fixture could not start the case (${started.status})`)
+    if (!started.ok)
+      throw new Error(`Isolated account fixture could not start the case (${started.status})`)
     if (packaged) {
       const port = await new Promise<number>((done, fail) => {
         denyProxy.once('error', fail)
@@ -508,7 +548,9 @@ export async function withAccountFixture(
     )
     await writeFile(join(root, 'main.cjs'), sourceBootstrap)
     if (!packaged) {
-      await writeFile(join(root, '.env'), `NCURATOR_APP_SECRET_DESKTOP=${fixture.appKey}\n`, { mode: 0o600 })
+      await writeFile(join(root, '.env'), `NCURATOR_APP_SECRET_DESKTOP=${fixture.appKey}\n`, {
+        mode: 0o600
+      })
     }
     const browser = await chromium.launch({
       channel: process.env.NCURATOR_E2E_BROWSER_CHANNEL,
@@ -587,22 +629,34 @@ export async function withAccountFixture(
           return context.newPage()
         },
         async signIn(page, email, target) {
+          expect((await post('/prepare-email', { email })).status).toBe(204)
           await page.goto(target)
           await page.waitForURL((url) => url.pathname === '/login')
           expect(new URL(page.url()).searchParams.get('returnTo')).toBe(new URL(target).pathname)
+          await page.getByRole('button', { name: '邮箱登录', exact: true }).click()
           await page.getByLabel('邮箱', { exact: true }).fill(email)
-          await page.getByRole('button', { name: /^(继续|获取邮箱验证码)$/u }).click()
-          await page.getByLabel('图片验证码', { exact: true }).fill('abcde')
+          const [puzzle] = await Promise.all([
+            page.waitForResponse(
+              (response) => response.url() === api + '/api/auth/verification/challenge'
+            ),
+            page.getByRole('button', { name: '继续', exact: true }).click()
+          ])
+          expect(puzzle.status()).toBe(200)
+          const { challenge } = (await puzzle.json()) as {
+            challenge: { id: string; width: number; pieceWidth: number }
+          }
+          const testPuzzle = await post('/email-login-puzzle', { email, id: challenge.id })
+          expect(testPuzzle.status).toBe(200)
+          const { answer } = (await testPuzzle.json()) as { answer: number }
           const [sent] = await Promise.all([
             page.waitForResponse((response) => response.url() === api + '/api/auth/email/send'),
-            page.getByRole('button', { name: '发送邮箱验证码', exact: true }).click()
+            completeLoginPuzzle(page, challenge, answer)
           ])
           expect(sent.status()).toBe(200)
           const mail = await post('/otp', { email })
           expect(mail.status).toBe(200)
           const { code } = (await mail.json()) as { code: string }
           await page.getByLabel('邮箱验证码', { exact: true }).fill(code)
-          await page.getByRole('button', { name: '登录', exact: true }).click()
           await page.waitForURL((url) => url.pathname === new URL(target).pathname)
         },
         async authorize(desktop, page, email, options) {
@@ -639,6 +693,9 @@ export async function withAccountFixture(
           }, api + '/api/auth/session')
           expect(session.userNo).toMatch(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u)
           return session.userNo
+        },
+        async creditBalance(userNo) {
+          expect((await post('/credit-balance', { userNo })).status).toBe(204)
         },
         async recharge(page) {
           if (new URL(page.url()).pathname !== '/account/recharge')
