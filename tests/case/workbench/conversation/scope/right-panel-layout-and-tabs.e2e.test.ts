@@ -46,6 +46,9 @@ describe('workbench conversation e2e', () => {
             return shell === null
           }, workbenchSelectors.contentPanelShell)
           await getWorkbenchLocator(page, workbenchSelectors.input).waitFor({ state: 'visible' })
+          await getWorkbenchLocator(page, workbenchSelectors.composerShell)
+            .getByText('内容由 AI 生成，请注意甄别', { exact: true })
+            .waitFor({ state: 'visible' })
 
           const emptyLayout = await page.evaluate((selectors) => {
             const shell = document.querySelector(`[data-testid="${selectors.composerShell}"]`)

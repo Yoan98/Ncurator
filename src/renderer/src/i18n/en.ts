@@ -974,6 +974,7 @@ export const en = {
     conversationOutline: 'Message navigation for this day',
     loadingEarlierMessages: 'Loading earlier messages',
     whatWouldYouLikeToDo: 'What would you like to do?',
+    aiContentNotice: 'AI-generated content. Please verify before use.',
     noPartnersYetCreateOneFromTheSidebarTo:
       'No partners yet. Create one from the sidebar to start a conversation.',
     selectAPartnerToStartAConversation: 'Select a partner to start a conversation.',

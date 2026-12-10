@@ -6020,6 +6020,9 @@ const ChatPage: React.FC = () => {
                               />
                             </div>
                           )}
+                          <p className="mt-2 text-center text-xs leading-4 text-[var(--notion-text-soft)]">
+                            {t(($) => $.workbench.aiContentNotice)}
+                          </p>
                         </div>
                       </div>
                     </div>

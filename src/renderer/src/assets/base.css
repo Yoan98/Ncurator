@@ -2264,7 +2264,7 @@ textarea,
 }
 
 .nc-floating-composer-shell {
-  @apply shrink-0 bg-gradient-to-t from-[var(--notion-page)] via-[var(--notion-page)]/96 via-60% to-transparent px-6 pb-6;
+  @apply shrink-0 bg-gradient-to-t from-[var(--notion-page)] via-[var(--notion-page)]/96 via-60% to-transparent px-6 pb-2;
   /* 上移一截并补等高的顶部内边距：渐变盖住消息区最后一段，
      内容从输入框后面淡出，不再在渐变上沿被硬裁出一条切线。
      该数值与 ChatPage 里贴底/日跳转使用的 COMPOSER_OVERLAP_PX 必须一致。 */
