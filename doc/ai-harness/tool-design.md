@@ -145,7 +145,8 @@ boolean 并重新校验。修复成功后按正常工具调用执行，不产生
 | `load_skill`        | 由 `skill_loading` 节点反馈名称 / 状态，当前正文由 System 说明区提供，不写入历史 tool 消息                                      |
 | `update_plan`       | 由 `plan` 节点直接写 ToolMessage（计划项列表 `[status] title`），不走 `buildModelToolResultDelivery`                            |
 | `read_image`        | 路径列表 + 尺寸；`images[]` 进 log 供多模态（human-harness 第 3.5 节）                                                          |
-| `ask_user_question` | 用户协作结果使用问题／选项 ID 与用户文字，不依赖显示编号                                                                        |
+| `ask_user_question` | 立即返回自然语言回执，交互 ID 用于内部关联。后续按题追加问题和可读答案 |
+| `delegate_to_subagent` / `drawing` | 立即返回包含伙伴名称的自然语言回执。任务 ID 用于内部关联，后台在回执持久化后启动，结果和产物通过追加消息投递 |
 
 ### 6.2 写工具输出
 

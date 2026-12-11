@@ -656,7 +656,14 @@ export const en = {
     waitingForOperationApproval: 'Waiting for operation approval',
     taskCompleted: 'Task completed',
     executionFailed: 'Execution failed',
-    stopped: 'Stopped',
+    stopped: 'Terminated',
+    backgroundTasks: {
+      terminal: 'Terminal', subagent: 'Subagent', drawing: 'Drawing',
+      open: '{{value1}} · {{count}} active', terminate: 'Terminate {{value1}}',
+      queued: 'Queued', running: 'Running', waiting_approval: 'Awaiting approval', terminating: 'Terminating',
+      completed: 'Completed', failed: 'Failed', cancelled: 'Terminated', interrupted: 'Interrupted',
+      output: 'Terminal output', outputUnavailable: 'Some terminal output could not be read.'
+    },
     theMainPartnerNeedsToContinue: 'The main partner needs to continue',
     executionWasInterruptedBeforeACompleteResultWasReceived:
       'Execution was interrupted before a complete result was received',
@@ -698,14 +705,14 @@ export const en = {
     contextUsageMeasured: 'Measured',
     contextUsageEstimated: 'Estimated',
     used2: 'Used',
-    stoppingThisRun: 'Stopping this run',
+    stoppingThisRun: 'Terminating this run',
     processingThePreviousRequest: 'Processing the previous request',
     sendingIsCurrentlyUnavailable: 'Sending is currently unavailable',
     removeAttachment: 'Remove attachment',
     addAttachment: 'Add attachment',
     preferences: 'Preferences',
     permissions: 'Permissions',
-    stopThisRun: 'Stop this run',
+    stopThisRun: 'Terminate this run',
     send: 'Send',
     fileModified: 'File modified',
     inAppReviewIsNotSupportedForThisFile:

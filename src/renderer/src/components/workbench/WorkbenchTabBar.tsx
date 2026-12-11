@@ -8,10 +8,13 @@ import { getFileIconKind, getFileVisualSpec } from '../../utils/fileIcons'
 import type { WorkbenchResourceTab } from './types'
 import { workbenchSelectors } from '../../testing/selectors'
 import SidebarPanelIcon from '../SidebarPanelIcon'
+import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
+import { BackgroundTaskControls, BackgroundTaskIcon } from './BackgroundTaskPanel'
 
 type WorkbenchTabBarProps = {
   tabs: WorkbenchResourceTab[]
   activeTabId: string | null
+  backgroundTasks?: BackgroundTask[]
   onActivateTab: (tabId: string) => void
   onCloseTab: (tabId: string) => void
   onAddFileTab: () => void
@@ -19,7 +22,12 @@ type WorkbenchTabBarProps = {
   onCollapse: () => void
 }
 
-const getTabIcon = (tab: WorkbenchResourceTab) => {
+const getTabIcon = (tab: WorkbenchResourceTab, backgroundTasks: BackgroundTask[]) => {
+  if (tab.state.kind === 'background_task') {
+    const id = tab.state.taskId
+    const task = backgroundTasks.find(item => item.id === id)
+    return task ? <BackgroundTaskIcon task={task} size={18} /> : null
+  }
   const kind =
     tab.kind === 'browser' ? 'web' : tab.filePath ? getFileIconKind(tab.filePath) : 'directory'
   return (
@@ -30,6 +38,7 @@ const getTabIcon = (tab: WorkbenchResourceTab) => {
 const WorkbenchTabBar = ({
   tabs,
   activeTabId,
+  backgroundTasks = [],
   onActivateTab,
   onCloseTab,
   onAddFileTab,
@@ -105,6 +114,9 @@ const WorkbenchTabBar = ({
     }
   }
 
+  const selected = tabs.find(tab => tab.id === activeTabId)?.state
+  const activeTask = selected?.kind === 'background_task' ? backgroundTasks.find(task => task.id === selected.taskId) : undefined
+
   return (
     <div
       className="nc-resource-tabbar workbench-no-drag flex h-11 shrink-0 items-center bg-[var(--notion-page)] px-2"
@@ -140,7 +152,7 @@ const WorkbenchTabBar = ({
                     className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                     aria-current={active ? 'page' : undefined}
                   >
-                    {getTabIcon(tab)}
+                    {getTabIcon(tab, backgroundTasks)}
                     <span className="min-w-0 flex-1 truncate">{tab.title}</span>
                   </button>
                   <button
@@ -186,6 +198,7 @@ const WorkbenchTabBar = ({
           <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-white to-transparent" />
         ) : null}
       </div>
+      {activeTask ? <BackgroundTaskControls key={activeTask.id} task={activeTask} /> : null}
       <button
         type="button"
         className="nc-resource-tabbar-action ml-1"

@@ -247,20 +247,26 @@ describe('media timeline and context invariants', () => {
     expect(message.content).toHaveLength(2)
     expect(JSON.stringify(message.content)).not.toContain('x1')
   })
-  it('accepts only the drawing task and format, and delivers the child result unchanged', () => {
-    const task = { prompt: '按项目说明保存；继续修改 /project/scene.json', format: 'webm' as const }
-    expect(drawingSchema.parse(task)).toEqual(task)
+  it('accepts a named drawing companion, task and format, and preserves the child instructions', () => {
+    const task = { name: '  墨汁鲸  ', prompt: '按项目说明保存；继续修改 /project/scene.json', format: 'webm' as const }
+    expect(drawingSchema.parse(task)).toEqual({ ...task, name: '墨汁鲸' })
+    for (const name of [undefined, '', ' ', '墨'.repeat(21)])
+      expect(drawingSchema.safeParse({ ...task, name }).success).toBe(false)
     for (const name of ['references', 'inputPath', 'outputPath', 'renderPath'])
       expect(drawingSchema.safeParse({ ...task, [name]: '/ignored' }).success).toBe(false)
-    expect(drawingSchema.safeParse({ prompt: task.prompt, format: 'gif' }).success).toBe(false)
+    expect(drawingSchema.safeParse({ ...task, format: 'gif' }).success).toBe(false)
     const message = buildDrawingTaskInput(task)
     expect(message.startsWith(task.prompt)).toBe(true)
     expect(message).toContain('输出格式：webm')
     expect(message).toContain('成品文件（供预览、剪辑）')
     expect(message).toContain('scene.json 场景入口（供继续编辑）')
-    expect(
-      DRAWING_TOOL_SPEC.modelResult.renderSuccess({ args: task, data: { result: message } })
-    ).toBe(message)
+    const receipt = { toolName: 'drawing', args: task, data: { taskId: 'drawing-1', name: '墨汁鲸', status: 'accepted' } }
+    expect(DRAWING_TOOL_SPEC.modelResult.renderSuccess(receipt)).toBe(
+      '绘画任务「墨汁鲸」已受理，完成后会收到结果，你可以先继续其他事项。'
+    )
+    expect(DRAWING_TOOL_SPEC.modelResult.renderSuccess({ ...receipt, locale: 'en' })).toBe(
+      'Drawing task “墨汁鲸” has been accepted. You\'ll receive the result when it\'s complete. You can continue with other work.'
+    )
   })
   it('describes actual scene inputs without embedding runtime launch configuration', () => {
     expect(DRAWING_SYSTEM_PREFIX).toContain('entry: string（可选，默认 "scene.mjs"）')

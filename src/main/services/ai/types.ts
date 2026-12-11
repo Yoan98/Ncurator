@@ -28,7 +28,6 @@ import type {
   AiApprovalBatchItem,
   AiApprovalSource,
   AskUserQuestionInput,
-  AskUserQuestionResult,
   AiLlmIoRecord,
   AiLlmStreamingMode,
   AiLlmUsage,
@@ -322,13 +321,15 @@ export type AiTranscript = {
 export type { SubagentAssignment }
 
 export type AiRunDeps = {
+  backgroundTasks?: import('./run/BackgroundTasks').BackgroundTasks
   terminalEnvironment?: Record<string, string>
   modelConfig?: LlmRuntimeConfig
   delegateToSubagent?: (
     agents: SubagentAssignment[],
     toolCallId: string,
-    internal?: { profile: 'drawing'; environment: Record<string, string> }
+    internal?: { profile: 'drawing'; environment: Record<string, string>; executionId?: string; signal?: AbortSignal }
   ) => Promise<import('../../../shared/types').SubagentUpdate[]>
+  startSubagents?: (agents: SubagentAssignment[], toolCallId: string) => Promise<import('../../../shared/types').SubagentUpdate[]>
   releaseRun?: (runId: string) => Promise<void>
   defaultStreamingMode?: AiLlmStreamingMode
   llmStore: LlmConfigStore
@@ -364,7 +365,7 @@ export type AiRunDeps = {
     questions: AskUserQuestionInput['questions']
     stage?: AiRunEventStage
   }) => Promise<
-    { accepted: true; result: AskUserQuestionResult } | { accepted: false; error: string }
+    { accepted: true } | { accepted: false; error: string }
   >
   llmDriver?: AiLlmDriver
   chatToolsWrapper?: (real: AiRunContext['chatTools']) => AiRunContext['chatTools']
@@ -384,6 +385,9 @@ export type AiRunDeps = {
 }
 
 export type AiRunContext = {
+  backgroundTasks: import('./run/BackgroundTasks').BackgroundTasks
+  waitForToolReceipt: (toolCallId: string, signal: AbortSignal) => Promise<void>
+  startSubagents: NonNullable<AiRunDeps['startSubagents']>
   agentProfile?: 'drawing'
   terminalEnvironment?: Record<string, string>
   ownerRunId: string
@@ -392,7 +396,7 @@ export type AiRunContext = {
   delegateToSubagent: (
     agents: SubagentAssignment[],
     toolCallId: string,
-    internal?: { profile: 'drawing'; environment: Record<string, string> }
+    internal?: { profile: 'drawing'; environment: Record<string, string>; executionId?: string; signal?: AbortSignal }
   ) => Promise<import('../../../shared/types').SubagentUpdate[]>
   acquireFile: (sourcePath: string) => void
   runId: string
@@ -455,7 +459,7 @@ export type AiRunContext = {
     questions: AskUserQuestionInput['questions']
     stage?: AiRunEventStage
   }) => Promise<
-    { accepted: true; result: AskUserQuestionResult } | { accepted: false; error: string }
+    { accepted: true } | { accepted: false; error: string }
   >
   getLlmConfig: () => Promise<LlmRuntimeConfig>
   browserUseService?: BrowserUseService
@@ -502,7 +506,10 @@ export type TerminalToolContext = Pick<
   | 'sendEvent'
   | 'humanRuntimeOverrides'
   | 'terminalEnvironment'
->
+> & {
+  ownerPartnerId?: string
+  observeTerminal?: import('./human/tools/terminal/TerminalSessionManager').TerminalCommandObserver
+}
 
 export type KnowledgeRetrievalContext = Pick<
   AiRunContext,

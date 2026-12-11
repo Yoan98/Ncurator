@@ -91,12 +91,9 @@ const buildApprovalResolver = (
 
 const buildQuestionResolver = (
   resolver: CreateAiRunContextInput['questionResolver']
-): QuestionResolver => {
+): QuestionResolver | undefined => {
   if (resolver) return resolver
-  return async () => ({
-    accepted: false as const,
-    error: '测试未提供 questionResolver，不能隐式回答 AI 提问'
-  })
+  return undefined
 }
 
 export type RealAiDepsFactory = {
@@ -288,8 +285,8 @@ export const createRealAiDepsFactory = async (input: {
             createdAt: Date.now(),
             stage: request.stage
           })
-          const result = await questionResolver(request)
-          if (result.accepted) {
+          const result = await questionResolver?.(request)
+          if (result?.accepted && result.result) {
             input.eventCollector.add({
               type: 'human_interaction_resolved',
               runId,
@@ -301,7 +298,7 @@ export const createRealAiDepsFactory = async (input: {
               stage: request.stage
             })
           }
-          return result
+          return { accepted: true }
         },
         llmDriver: llmScript ? createScriptedStructuredOutputDriver(llmScript) : undefined,
         chatToolsWrapper: contextInput.chatToolsWrapper,

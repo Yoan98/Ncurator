@@ -467,7 +467,7 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     }
   })
 
-  it('reclaims the least recently used session when the per-chat total cap is reached', async () => {
+  it('keeps live sessions when the per-chat total cap is reached', async () => {
     const manager = new TerminalSessionManager({
       yieldMs: 100,
       stopGraceMs: 500,
@@ -478,6 +478,7 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     const root = await createRoot()
     const oldest = await manager.run({
       chatSessionId: 'chat-reclaim',
+      ownerPartnerId: 'chat-reclaim',
       workspaceId: 'workspace-reclaim',
       workspaceRootPath: root,
       platform: 'macos',
@@ -485,7 +486,8 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
       command: 'sleep 30'
     })
     const newer = await manager.run({
-      chatSessionId: 'chat-reclaim',
+      chatSessionId: 'child-chat-reclaim',
+      ownerPartnerId: 'chat-reclaim',
       workspaceId: 'workspace-reclaim',
       workspaceRootPath: root,
       platform: 'macos',
@@ -493,34 +495,44 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
       command: 'sleep 30'
     })
 
-    const fresh = await manager.run({
+    const newCommand = {
       chatSessionId: 'chat-reclaim',
+      ownerPartnerId: 'chat-reclaim',
       workspaceId: 'workspace-reclaim',
       workspaceRootPath: root,
-      platform: 'macos',
+      platform: 'macos' as const,
       runId: 'run-fresh',
       command: 'echo reclaimed'
-    })
-    const finishedFresh = await finishCommand(manager, fresh, 'chat-reclaim', 'workspace-reclaim')
-    expect(finishedFresh.exitCode).toBe(0)
-    await expect(
-      manager.read({
-        terminalId: oldest.terminalId,
-        chatSessionId: 'chat-reclaim',
-        workspaceId: 'workspace-reclaim'
-      })
-    ).rejects.toThrow('terminal_not_found')
+    }
+    await expect(manager.run(newCommand)).rejects.toThrow('terminal_session_limit_reached')
+    expect(manager.list({ chatSessionId: 'chat-reclaim', ownerPartnerId: 'chat-reclaim' })
+      .map(session => session.terminalId)).toEqual([oldest.terminalId, newer.terminalId])
+    expect((await manager.read({
+      terminalId: oldest.terminalId,
+      chatSessionId: 'chat-reclaim',
+      workspaceId: 'workspace-reclaim'
+    })).terminalStatus).toBe('running')
 
     const surviving = await manager.read({
       terminalId: newer.terminalId,
-      chatSessionId: 'chat-reclaim',
+      chatSessionId: 'child-chat-reclaim',
       workspaceId: 'workspace-reclaim'
     })
     expect(surviving.terminalStatus).toBe('running')
 
     await manager.stop({
+      terminalId: oldest.terminalId,
+      chatSessionId: 'chat-reclaim',
+      workspaceId: 'workspace-reclaim',
+      closeTerminal: true
+    })
+    const fresh = await manager.run(newCommand)
+    const finishedFresh = await finishCommand(manager, fresh, 'chat-reclaim', 'workspace-reclaim')
+    expect(finishedFresh.exitCode).toBe(0)
+    await manager.stop({
       terminalId: newer.terminalId,
       chatSessionId: 'chat-reclaim',
+      ownerPartnerId: 'chat-reclaim',
       workspaceId: 'workspace-reclaim',
       closeTerminal: true
     })

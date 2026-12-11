@@ -88,6 +88,11 @@ const restorePreIdentitySchema = (db: SqliteCore): void => {
     ALTER TABLE partner_skill_names RENAME TO partner_user_skill;
     CREATE INDEX idx_partner_user_skill_name ON partner_user_skill(skill_name);
     ALTER TABLE app_settings DROP COLUMN image_generation_enabled;
+    DROP TABLE ai_background_task;
+    DROP TABLE ai_background_input;
+    ALTER TABLE ai_run DROP COLUMN conversation_run_id;
+    ALTER TABLE ai_run DROP COLUMN origin_run_id;
+    ALTER TABLE ai_run DROP COLUMN preference;
     DELETE FROM schema_migrations WHERE version>=26;`)
 }
 
@@ -130,7 +135,7 @@ describe('SQLite migration contract', () => {
     expect(migrationRows).toHaveLength(CURRENT_SCHEMA_VERSION)
     expect(migrationRows).toContainEqual({ version: 10, name: 'upgrade_from_v9' })
     expect(migrationRows).toContainEqual({ version: 20, name: 'skill_name_bindings' })
-    expect(migrationRows.at(-1)).toEqual({ version: 27, name: 'image_generation_preference' })
+    expect(migrationRows.at(-1)).toEqual({ version: 28, name: 'background_tasks' })
     expect(partnerTable).toEqual({ name: 'partner' })
     expect(sessionTable).toBeUndefined()
     expect(searchTurnTable).toBeUndefined()

@@ -3,7 +3,7 @@ import { createWorkspaceBoundToolFamily } from '../utils/workspaceGuards'
 import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
 import { DRAWING_TOOL_SPEC } from './toolSpecs'
-import { createDrawing } from './runtime'
+import { startDrawing } from './runtime'
 
 export const drawingToolFamily = createWorkspaceBoundToolFamily({
   familyId: 'drawing',
@@ -19,7 +19,7 @@ export const drawingToolFamily = createWorkspaceBoundToolFamily({
           toolName: 'drawing',
           args,
           execute: async (session) => {
-            const data = await createDrawing(input.ctx, args, session.toolCallId)
+            const data = startDrawing(input.ctx, args, session.toolCallId)
             session.succeed(undefined, { toolName: 'drawing', ok: true, data })
             return data
           },

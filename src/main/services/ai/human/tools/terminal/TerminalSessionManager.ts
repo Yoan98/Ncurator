@@ -64,6 +64,16 @@ export type TerminalStopResult = {
   exitCode: number | null
 }
 
+export type TerminalCommandObserver = (input: {
+  terminalId: string
+  command: string
+  startedAt: number
+  terminate: () => Promise<void>
+}) => {
+  append: (text: string) => void
+  finish: (status: 'completed' | 'failed' | 'cancelled') => void
+}
+
 type ActiveCommand = {
   commandId: string
   command: string
@@ -75,11 +85,13 @@ type ActiveCommand = {
   returnReason?: TerminalCommandReturnReason
   completion: Promise<void>
   complete: () => void
+  observer?: ReturnType<TerminalCommandObserver>
 }
 
 type ManagedTerminalSession = {
   terminalId: string
   chatSessionId: string
+  ownerPartnerId?: string
   workspaceId: string
   runtimeDirectory: string
   adapter: TerminalPlatformAdapter
@@ -220,11 +232,12 @@ export class TerminalSessionManager {
     this.environment = options.environment
   }
 
-  public list(input: { chatSessionId: string; workspaceId?: string }): TerminalSessionSnapshot[] {
+  public list(input: { chatSessionId: string; workspaceId?: string; ownerPartnerId?: string }): TerminalSessionSnapshot[] {
     return Array.from(this.sessions.values())
       .filter(
         (session) =>
-          session.chatSessionId === input.chatSessionId &&
+          (session.chatSessionId === input.chatSessionId ||
+            Boolean(input.ownerPartnerId && session.ownerPartnerId === input.ownerPartnerId)) &&
           (!input.workspaceId || session.workspaceId === input.workspaceId) &&
           session.status !== 'closed'
       )
@@ -233,13 +246,16 @@ export class TerminalSessionManager {
         terminalId: session.terminalId,
         status: session.status,
         currentTerminalPath: session.currentTerminalPath,
-        currentCommand: session.currentCommand?.command || null,
+        currentCommand: session.chatSessionId === input.chatSessionId || input.ownerPartnerId === input.chatSessionId
+          ? session.currentCommand?.command || null
+          : null,
         startedAt: session.currentCommand?.startedAt || null
       }))
   }
 
   public async run(input: {
     chatSessionId: string
+    ownerPartnerId?: string
     workspaceId: string
     workspaceRootPath: string
     environment?: Record<string, string>
@@ -247,6 +263,8 @@ export class TerminalSessionManager {
     runId: string
     command: string
     maxWaitSeconds?: number
+    observe?: TerminalCommandObserver
+    checkCancelled?: () => void
   }): Promise<TerminalCommandResult> {
     const allowConcurrentOverLimit = isTerminalTerminationCommand(input.command)
     const releaseRunSlot = this.acquireRunSlot(input, allowConcurrentOverLimit)
@@ -254,6 +272,7 @@ export class TerminalSessionManager {
     try {
       session = await this.createSession({
         chatSessionId: input.chatSessionId,
+        ownerPartnerId: input.ownerPartnerId,
         workspaceId: input.workspaceId,
         workspaceRootPath: input.workspaceRootPath,
         environment: input.environment,
@@ -286,6 +305,15 @@ export class TerminalSessionManager {
       session.status = 'running'
       session.lastUsedAt = commandState.startedAt
       try {
+        input.checkCancelled?.()
+        const terminalId = session.terminalId
+        commandState.observer = input.observe?.({
+          terminalId, command: input.command, startedAt: commandState.startedAt,
+          terminate: async () => {
+            if (this.sessions.get(terminalId)?.currentCommand !== commandState) return
+            await this.stop({ terminalId, chatSessionId: input.chatSessionId, workspaceId: input.workspaceId, closeTerminal: true })
+          }
+        })
         session.process.write(
           `${session.adapter.buildCommandEnvelope(
             commandId,
@@ -293,6 +321,7 @@ export class TerminalSessionManager {
           )}${session.adapter.shell.lineEnding}`
         )
       } catch (error) {
+        commandState.observer?.finish('failed')
         session.currentCommand = null
         session.status = 'idle'
         await unlink(commandFilePath).catch(() => undefined)
@@ -383,6 +412,7 @@ export class TerminalSessionManager {
     terminalId: string
     chatSessionId: string
     workspaceId: string
+    ownerPartnerId?: string
     closeTerminal?: boolean
   }): Promise<TerminalStopResult> {
     const session = this.requireSession(input)
@@ -473,6 +503,7 @@ export class TerminalSessionManager {
 
   private async createSession(input: {
     chatSessionId: string
+    ownerPartnerId?: string
     workspaceId: string
     workspaceRootPath: string
     environment?: Record<string, string>
@@ -483,7 +514,7 @@ export class TerminalSessionManager {
     return await this.withCreationLock(async () => {
       await this.reclaimChatSessions({
         chatSessionId: input.chatSessionId,
-        runId: input.runId,
+        ownerPartnerId: input.ownerPartnerId,
         incoming: 1
       })
       return await this.spawnSession(input)
@@ -492,6 +523,7 @@ export class TerminalSessionManager {
 
   private async spawnSession(input: {
     chatSessionId: string
+    ownerPartnerId?: string
     workspaceId: string
     workspaceRootPath: string
     environment?: Record<string, string>
@@ -526,6 +558,7 @@ export class TerminalSessionManager {
     const session: ManagedTerminalSession = {
       terminalId: randomUUID(),
       chatSessionId: input.chatSessionId,
+      ownerPartnerId: input.ownerPartnerId,
       workspaceId: input.workspaceId,
       runtimeDirectory,
       adapter,
@@ -580,14 +613,16 @@ export class TerminalSessionManager {
 
   private async reclaimChatSessions(input: {
     chatSessionId: string
-    runId: string
+    ownerPartnerId?: string
     incoming: number
   }): Promise<void> {
-    const needsReclaim = (): boolean =>
-      this.chatSessions(input.chatSessionId).length + input.incoming > this.maxSessionsPerChat
+    const ownerSessions = () => input.ownerPartnerId
+      ? [...this.sessions.values()].filter(session => session.ownerPartnerId === input.ownerPartnerId)
+      : this.chatSessions(input.chatSessionId)
+    const needsReclaim = (): boolean => ownerSessions().length + input.incoming > this.maxSessionsPerChat
     if (!needsReclaim()) return
-    const candidates = this.chatSessions(input.chatSessionId)
-      .filter((session) => session.currentCommand?.runId !== input.runId)
+    const candidates = ownerSessions()
+      .filter(session => !session.currentCommand && (session.lastExitCode !== null || session.status === 'closed'))
       .sort((left, right) => left.lastUsedAt - right.lastUsedAt)
     for (const session of candidates) {
       if (!needsReclaim()) return
@@ -697,6 +732,7 @@ export class TerminalSessionManager {
         exitCode,
         session.currentCommand.returnReason
       )
+      session.currentCommand.observer?.finish(wasStopping ? 'cancelled' : 'failed')
       session.currentCommand.complete()
       session.currentCommand = null
     }
@@ -708,13 +744,13 @@ export class TerminalSessionManager {
     terminalId: string
     chatSessionId: string
     workspaceId: string
+    ownerPartnerId?: string
   }): ManagedTerminalSession {
     const session = this.sessions.get(input.terminalId)
-    if (
-      !session ||
-      session.chatSessionId !== input.chatSessionId ||
-      session.workspaceId !== input.workspaceId
-    ) {
+    if (!session) throw new Error('terminal_not_found')
+    const ownsSession = input.ownerPartnerId === input.chatSessionId &&
+      session.ownerPartnerId === input.ownerPartnerId
+    if (!ownsSession && (session.chatSessionId !== input.chatSessionId || session.workspaceId !== input.workspaceId)) {
       throw new Error('terminal_not_found')
     }
     return session
@@ -760,6 +796,7 @@ export class TerminalSessionManager {
     session.lastUsedAt = Date.now()
     void unlink(command.commandFilePath).catch(() => undefined)
     this.recordCompletedCommand(command.commandId, command.exitCode, command.returnReason)
+    command.observer?.finish(command.returnReason === 'command_stopped' ? 'cancelled' : command.exitCode === 0 ? 'completed' : 'failed')
     session.status = 'idle'
     session.currentCommand = null
     command.complete()
@@ -775,6 +812,7 @@ export class TerminalSessionManager {
   private appendOutput(session: ManagedTerminalSession, raw: string): void {
     const value = stripTerminalControlText(raw)
     if (!value) return
+    session.currentCommand?.observer?.append(value)
     session.output += value
     session.outputCursor += value.length
     if (session.output.length > this.retainedScrollbackChars) {

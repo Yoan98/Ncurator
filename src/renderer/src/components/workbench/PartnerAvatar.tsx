@@ -33,6 +33,7 @@ type PartnerAvatarProps = {
   title?: string
   animationSeed?: string
   animated?: boolean
+  activity?: 'run' | 'paint'
   /** 表情状态；不传等于 idle。 */
   mood?: PartnerAvatarMood
   /** 是否画腮红（tickled 时由内部自动打开，也可单独控制）。 */
@@ -171,6 +172,7 @@ const PartnerAvatar: React.FC<PartnerAvatarProps> = ({
   title,
   animationSeed,
   animated = false,
+  activity,
   mood = 'idle',
   blush
 }) => {
@@ -178,7 +180,7 @@ const PartnerAvatar: React.FC<PartnerAvatarProps> = ({
   const fill = AVATAR_COLOR_HEX[color]
   const seed = animationSeed || `${shape}-${color}`
   const hash = hashSeed(seed)
-  const { glance, blinking } = usePartnerEyeMotion(seed, animated)
+  const { glance, blinking } = usePartnerEyeMotion(seed, animated && !activity)
   const tickled = mood === 'tickled'
   const showBlush = blush ?? tickled
   const bodyClipId = `partner-body-${reactId}`
@@ -187,7 +189,7 @@ const PartnerAvatar: React.FC<PartnerAvatarProps> = ({
     <div
       className={`nc-partner-avatar-stage ${animated ? 'nc-partner-avatar-animated' : ''} ${
         tickled ? 'nc-partner-avatar-tickled' : ''
-      } ${className || ''}`.trim()}
+      } ${activity ? `nc-partner-avatar-${activity}` : ''} ${className || ''}`.trim()}
       role="img"
       aria-hidden={title ? undefined : true}
       aria-label={title}
@@ -272,6 +274,12 @@ const PartnerAvatar: React.FC<PartnerAvatarProps> = ({
           </svg>
         </div>
       </div>
+      {activity === 'paint' ? (
+        <span className="nc-partner-paint-props" aria-hidden="true">
+          <span className="nc-partner-paint-paper" />
+          <span className="nc-partner-paint-brush"><span /></span>
+        </span>
+      ) : null}
     </div>
   )
 }

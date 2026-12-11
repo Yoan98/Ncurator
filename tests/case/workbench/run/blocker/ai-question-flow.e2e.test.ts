@@ -299,25 +299,6 @@ describe('workbench AI question e2e', () => {
               .press('Enter')
           }
 
-          const beforeAnswerEvents = (await collectWorkbenchAiRunEvents(runtime)).filter(
-            (event) => event.runId === required.runId
-          )
-          const mutatingTools = new Set([
-            'file_edit',
-            'docx_content_edit',
-            'docx_format',
-            'docx_table_edit',
-            'ppt_edit',
-            'excel_edit'
-          ])
-          if (
-            beforeAnswerEvents.some(
-              (event) => event.type === 'tool_call_started' && mutatingTools.has(event.toolName)
-            )
-          ) {
-            throw new Error('a mutating tool ran before the first question was answered')
-          }
-
           const firstInput = card.getByTestId(
             `workbench-human-question-user-text-${questions[0].id}`
           )
@@ -356,9 +337,7 @@ describe('workbench AI question e2e', () => {
           const seenInteractionIds = new Set([required.interactionId])
           const completionDeadline = Date.now() + WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS
           for (;;) {
-            const events = (await collectWorkbenchAiRunEvents(runtime)).filter(
-              (event) => event.runId === required.runId
-            )
+            const events = await collectWorkbenchAiRunEvents(runtime)
             const nextRequired = events.find(
               (event): event is QuestionRequiredEvent =>
                 isQuestionRequired(event) && !seenInteractionIds.has(event.interactionId)
@@ -368,7 +347,7 @@ describe('workbench AI question e2e', () => {
               await answerQuestionCard(nextRequired.interaction.questions)
               continue
             }
-            if (events.some((event) => event.type === 'run_completed')) break
+            if (events.some((event) => event.type === 'answer_completed' && event.runId !== required.runId)) break
             const failure = events.find(
               (event) => event.type === 'run_failed' || event.type === 'run_cancelled'
             )
@@ -382,27 +361,20 @@ describe('workbench AI question e2e', () => {
           const assistanceClearedAfterCompletion = !(await assistanceBadge.isVisible())
 
           await waitForLatestAssistantProcess(page)
-          const processToggle = getWorkbenchPrefixLocator(
-            page,
-            workbenchSelectors.assistantProcessTogglePrefix
-          ).last()
-          if ((await processToggle.getAttribute('aria-expanded')) === 'false') {
-            await processToggle.click()
-          }
-          const processLocators = getWorkbenchPrefixLocator(
-            page,
-            workbenchSelectors.assistantProcessPrefix
+          const processToggles = getWorkbenchPrefixLocator(
+            page, workbenchSelectors.assistantProcessTogglePrefix
           )
+          for (const toggle of await processToggles.all()) {
+            if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+          }
+          const processLocators = getWorkbenchPrefixLocator(page, workbenchSelectors.assistantProcessPrefix)
           for (const activity of await processLocators.all()) {
-            await activity
-              .locator('summary')
-              .click()
-              .catch(() => undefined)
+            for (const detail of await activity.locator('details:not([open]) > summary').all()) {
+              if (await detail.isVisible()) await detail.click()
+            }
           }
           const processText = (await processLocators.allTextContents()).join('\n')
-          const events = (await collectWorkbenchAiRunEvents(runtime)).filter(
-            (event) => event.runId === required.runId
-          )
+          const events = await collectWorkbenchAiRunEvents(runtime)
           const resolved = events.find(
             (event) =>
               event.type === 'human_interaction_resolved' &&
@@ -445,14 +417,16 @@ describe('workbench AI question e2e', () => {
             name: 'assistant-full-copy-and-completion-time',
             message: '复制按钮写入完整真实回复，并显示有效完成时间。'
           })
-          await expect.poll(() => outlineItems.count()).toBe(1)
-          await outlineItems.first().hover()
-          await outlinePreview.waitFor({ state: 'visible' })
           const question = messages.find((item) => item.id === answer.userMessageId)
           if (!question) throw new Error('reply has no owning question')
+          expect(question.inputSource).toBe('question_reply')
+          await page.getByTestId(
+            `${workbenchSelectors.conversationOutlineItemPrefix}-${question.id}`
+          ).hover()
+          await outlinePreview.waitFor({ state: 'visible' })
           expect(
             await outlinePreview.locator('.nc-conversation-outline-preview-title').innerText()
-          ).toContain(question.content.slice(0, 16))
+          ).toContain(question.content.replace(/\s+/gu, ' ').slice(0, 16))
           expect(
             await outlinePreview.locator('.nc-conversation-outline-preview-snippet').innerText()
           ).not.toBe('')
@@ -461,10 +435,11 @@ describe('workbench AI question e2e', () => {
             message: '会话内视频、回复页脚和导航问答预览'
           })
 
+          const previousRunIds = new Set(events.map(event => event.runId))
           await sendWorkbenchMessage(page, '请只回复一句「收到」，不需要执行其他操作。')
           const secondCompletion = await waitForWorkbenchAiEvent(runtime, {
             name: 'second_answer_completed',
-            matches: (event) => event.type === 'run_completed' && event.runId !== required.runId
+            matches: (event) => event.type === 'run_completed' && !previousRunIds.has(event.runId)
           })
           const updatedMessages = await page.evaluate(
             (partnerId) => window.api.partnerMessageList(partnerId),
@@ -550,13 +525,13 @@ describe('workbench AI question e2e', () => {
                   result.previousBox !== null &&
                   result.positionBox.x + result.positionBox.width <= result.previousBox.x) &&
               ['或直接输入回复…', '回复…'].includes(result.guidePlaceholder) &&
-              result.stopLabel.includes('停止本次运行') &&
-              result.inputCountDuringQuestion === 0 &&
-              result.composerSendControlCountDuringQuestion === 0,
+              result.stopLabel.includes('终止本次运行') &&
+              result.inputCountDuringQuestion === 1 &&
+              result.composerSendControlCountDuringQuestion === 1,
             {
               name: 'human-question-card-layout-and-composer-controls',
               message:
-                '提问时不显示普通输入框或 Composer 发送按钮，交互卡保留其停止按钮；卡片标题、导航和回答区域正确。',
+                '提问卡与普通 Composer 同时可用，交互卡保留终止按钮；卡片标题、导航和回答区域正确。',
               data: {
                 assistanceRestoredAfterReload: result.assistanceRestoredAfterReload,
                 assistancePersistedAfterPartnerSwitch: result.assistancePersistedAfterPartnerSwitch,

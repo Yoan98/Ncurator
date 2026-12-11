@@ -18,6 +18,7 @@ import {
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { App as AntdApp, Input, Modal, Tooltip } from 'antd'
 import {
+  HiChevronRight,
   HiOutlineArrowDown,
   HiOutlineClipboardDocument,
   HiOutlineClock,
@@ -102,6 +103,8 @@ import {
 } from '../../../shared/workbench/messageTimeline'
 import { collectUserMessageTimeIds } from '../../../shared/workbench/messageTimeLabel'
 import WorkbenchContentPanel from '../components/workbench/WorkbenchContentPanel'
+import { BackgroundTaskButtons, useBackgroundTasks } from '../components/workbench/BackgroundTaskPanel'
+import type { BackgroundTask } from '../../../shared/workbench/backgroundTasks'
 import ClearChatIcon from '../components/workbench/ClearChatIcon'
 import UserSkillsView from '../components/userSkills/UserSkillsView'
 import PartnerSkillPicker from '../components/userSkills/PartnerSkillPicker'
@@ -933,6 +936,8 @@ const ChatPage: React.FC = () => {
   const [partners, setPartners] = useState<PartnerListItem[]>([])
   const [partnersListHydrated, setPartnersListHydrated] = useState(false)
   const [currentPartnerId, setCurrentPartnerId] = useState<string | null>(null)
+  const backgroundTasks = useBackgroundTasks(currentPartnerId)
+  const [expandedProcesses, setExpandedProcesses] = useState<Record<string, boolean>>({})
   const [currentMessages, setCurrentMessages] = useState<ChatMessage[]>([])
   const [switchingPartnerId, setSwitchingPartnerId] = useState<string | null>(null)
   const [hasMoreMessagesBefore, setHasMoreMessagesBefore] = useState(false)
@@ -1038,15 +1043,16 @@ const ChatPage: React.FC = () => {
   const [applyReverting, setApplyReverting] = useState(false)
   const [applyRevertConfirm, setApplyRevertConfirm] = useState<ApplyRevertConfirmState | null>(null)
 
-  const [pendingApprovalBatch, setPendingApprovalBatch] =
-    useState<ApprovalBatchRequiredEvent | null>(null)
+  const [pendingApprovals, setPendingApprovals] = useState<ApprovalBatchRequiredEvent[]>([])
+  const pendingApprovalBatch = pendingApprovals.find(approval => !approval.source) || pendingApprovals[0]
   const [notificationQuestionId, setNotificationQuestionId] = useState<string | null>(() =>
     window.sessionStorage.getItem('ncurator.pending-notification-interaction')
   )
-  const [pendingQuestion, setPendingQuestion] = useState<{
+  const [pendingQuestions, setPendingQuestions] = useState<Array<{
     runId: string
     interaction: Extract<PendingHumanInteraction, { kind: 'question' }>
-  } | null>(null)
+  }>>([])
+  const pendingQuestion = pendingQuestions.find(question => question.interaction.interactionId === notificationQuestionId) || pendingQuestions[0]
 
   const activeRunMessageIdsRef = useRef<Record<string, string>>({})
   const activeRunPartnerIdsRef = useRef<Record<string, string>>({})
@@ -2160,6 +2166,21 @@ const ChatPage: React.FC = () => {
     [contentPanel, expandContentPanel, updateCurrentTabWorkspace]
   )
 
+  const openBackgroundTask = useCallback((task: BackgroundTask) => {
+    const title = task.kind === 'terminal' ? t($ => $.workbench.backgroundTasks.terminal) : task.name
+    openResourceTab({
+      id: `background:${task.id}`,
+      kind: 'background_task',
+      title,
+      state: { kind: 'background_task', title, taskId: task.id }
+    })
+  }, [openResourceTab])
+
+  const openBackgroundTaskById = useCallback((taskId: string) => {
+    const task = backgroundTasks.find(item => item.id === taskId)
+    if (task) openBackgroundTask(task)
+  }, [backgroundTasks, openBackgroundTask])
+
   const openBrowserTab = useCallback(
     async (existingTabId?: string): Promise<void> => {
       const ownerId = currentPartnerIdRef.current
@@ -2295,11 +2316,14 @@ const ChatPage: React.FC = () => {
 
   const updateTurnForRun = (
     runId: string,
-    updater: (current: AssistantTurnViewModel) => AssistantTurnViewModel
+    updater: (current: AssistantTurnViewModel) => AssistantTurnViewModel,
+    eventPartnerId?: string
   ): void => {
-    const messageId = activeRunMessageIdsRef.current[runId]
+    const partnerId = eventPartnerId || activeRunPartnerIdsRef.current[runId] || currentPartnerIdRef.current
+    const partnerTurns = partnerId ? liveAssistantTurnsByPartnerRef.current[partnerId] : undefined
+    const messageId = activeRunMessageIdsRef.current[runId] ||
+      Object.values(partnerTurns || {}).find(turn => turn.runId === runId)?.messageId
     if (!messageId) return
-    const partnerId = activeRunPartnerIdsRef.current[runId] || currentPartnerIdRef.current
     if (partnerId && partnerId !== currentPartnerIdRef.current) {
       const turns = liveAssistantTurnsByPartnerRef.current[partnerId] || {}
       const current = turns[messageId] || createAssistantTurn(messageId)
@@ -2415,18 +2439,6 @@ const ChatPage: React.FC = () => {
       activeRuns.find((item) => item.run.status === 'running') || activeRuns[0]
     setAiRunId(visibleActiveRun?.run.id || null)
     setLoading(Boolean(visibleActiveRun && visibleActiveRun.run.status === 'running'))
-    const approvalCandidate = activeRuns.find(
-      (item) => item.pendingApproval && !item.pendingApproval.internal
-    )?.pendingApproval
-    const approval =
-      approvalCandidate && Array.isArray(approvalCandidate.items) ? approvalCandidate : null
-    setPendingApprovalBatch(approval)
-    const questionRun = activeRuns.find((item) => item.pendingInteraction?.kind === 'question')
-    setPendingQuestion(
-      questionRun?.pendingInteraction?.kind === 'question'
-        ? { runId: questionRun.run.id, interaction: questionRun.pendingInteraction }
-        : null
-    )
     shouldAutoScrollRef.current = true
     scrollToBottom(true)
   }
@@ -2459,6 +2471,10 @@ const ChatPage: React.FC = () => {
         void loadApplyRecordRef.current({ applyId: restoredActiveTab.state.applyId })
       }
       setCurrentMessages(opened.messages)
+      setPendingQuestions(opened.pendingQuestions || [])
+      setPendingApprovals(opened.pendingApprovals || opened.activeRuns.flatMap(snapshot =>
+        snapshot.pendingApproval && !snapshot.pendingApproval.internal ? [snapshot.pendingApproval] : []
+      ))
       setHasMoreMessagesBefore(opened.hasMoreBefore)
       setHistoryDayStarts(opened.messageDayStarts || [])
       hydratePartnerView(partnerId, opened.messages, opened.activeRuns, opened.activeRuns)
@@ -4015,8 +4031,59 @@ const ChatPage: React.FC = () => {
       if (event.type === 'run_started') {
         activeRunPartnerIdsRef.current[event.runId] = event.partnerId
         setPartnerRunningState(event.partnerId, true)
+        if (event.assistantMessageId && event.continuationMessages && event.partnerId === currentPartnerIdRef.current) {
+          const id = event.assistantMessageId
+          const additions = event.continuationMessages
+          const replaced = new Set(additions.map(item => item.id))
+          activeRunMessageIdsRef.current[event.runId] = id
+          setAiRunId(event.runId)
+          setLoading(true)
+          setCurrentMessages(previous => appendMessagesDedupe(previous.filter(item => !replaced.has(item.id)), [
+            ...additions, {
+              id, role: 'assistant', partner_id: event.partnerId, userMessageId: additions.at(-1)?.id,
+              runId: event.runId, conversationRunId: event.conversationRunId || event.runId,
+              content: '', timestamp: event.createdAt
+            }
+          ]))
+        }
       }
-      const eventPartnerId = activeRunPartnerIdsRef.current[event.runId]
+      const eventPartnerId = event.partnerId || activeRunPartnerIdsRef.current[event.runId]
+
+      if (event.type === 'background_task_updated') return
+      if (event.type === 'run_input_queued') {
+        if (event.message.partner_id === currentPartnerIdRef.current) {
+          setCurrentMessages(previous => appendMessagesDedupe(previous, [event.message]))
+          scrollToBottom()
+        }
+        return
+      }
+      if (event.type === 'human_interaction_required' && event.interaction.kind === 'question') {
+        const interaction = event.interaction
+        if (eventPartnerId) setPartnerQuestionState(eventPartnerId, true)
+        if (eventPartnerId === currentPartnerIdRef.current) {
+          setPendingQuestions(previous => previous.some(item => item.interaction.interactionId === interaction.interactionId)
+            ? previous : [...previous, { runId: event.runId, interaction }])
+          updateTurnForRun(event.runId, current => reduceAssistantTurnByRunEvent(current, event))
+        }
+        return
+      }
+      if (event.type === 'human_interaction_resolved' && event.kind === 'question') {
+        if (eventPartnerId === currentPartnerIdRef.current) {
+          setPendingQuestions(previous => previous.filter(item => item.interaction.interactionId !== event.interactionId))
+          updateTurnForRun(event.runId, current => reduceAssistantTurnByRunEvent(current, event))
+        }
+        void loadPartners()
+        return
+      }
+      if (event.type === 'approval_batch_required' && !event.internal && eventPartnerId === currentPartnerIdRef.current) {
+        setPendingApprovals(previous => [...previous.filter(item => item.runId !== event.runId), event])
+        if (!event.source) setLoading(false)
+      }
+      if ((event.type === 'approval_batch_decision' || event.type === 'approval_batch_cancelled') &&
+        !event.internal && eventPartnerId === currentPartnerIdRef.current) {
+        setPendingApprovals(previous => previous.filter(item => item.batchId !== event.batchId))
+        if (!event.source) setLoading(true)
+      }
 
       // 预算快照是上下文用量的真实来源：每轮 brain 前都会重算一次，
       // 压缩完成后这里的刷新会把圆圈从阈值上方拉回压缩后的真实值。
@@ -4042,14 +4109,6 @@ const ChatPage: React.FC = () => {
         return
       }
 
-      if (event.type === 'human_interaction_required' && event.interaction.kind === 'question') {
-        if (eventPartnerId) setPartnerQuestionState(eventPartnerId, true)
-      }
-      if (event.type === 'human_interaction_resolved' && event.kind === 'question') {
-        if (eventPartnerId) setPartnerQuestionState(eventPartnerId, false)
-        void loadPartners()
-      }
-
       if (
         event.type === 'run_completed' ||
         event.type === 'run_failed' ||
@@ -4057,14 +4116,17 @@ const ChatPage: React.FC = () => {
       ) {
         if (eventPartnerId) {
           setPartnerRunningState(eventPartnerId, false)
-          setPartnerQuestionState(eventPartnerId, false)
           delete activeRunPartnerIdsRef.current[event.runId]
           void refreshContextUsage(eventPartnerId)
         }
         void loadPartners()
       }
 
-      const messageId = activeRunMessageIdsRef.current[event.runId]
+      const partnerTurns = eventPartnerId ? liveAssistantTurnsByPartnerRef.current[eventPartnerId] : undefined
+      const messageId = activeRunMessageIdsRef.current[event.runId] ||
+        (event.type === 'subagent_updated' || event.type === 'file_artifact'
+          ? Object.values(partnerTurns || {}).find(turn => turn.runId === event.runId)?.messageId
+          : undefined)
       if (!messageId) {
         if (event.type === 'run_started' && event.partnerId === currentPartnerIdRef.current) {
           const requestId = partnerSwitchRequestRef.current + 1
@@ -4079,7 +4141,7 @@ const ChatPage: React.FC = () => {
           persistBackgroundBrowserTab(eventPartnerId, event.browserTabId, event.background)
         }
         if (messageId) {
-          updateTurnForRun(event.runId, (current) => reduceAssistantTurnByRunEvent(current, event))
+          updateTurnForRun(event.runId, (current) => reduceAssistantTurnByRunEvent(current, event), eventPartnerId)
         }
         return
       }
@@ -4088,7 +4150,7 @@ const ChatPage: React.FC = () => {
         setAiRunId(event.runId)
       }
 
-      updateTurnForRun(event.runId, (current) => reduceAssistantTurnByRunEvent(current, event))
+      updateTurnForRun(event.runId, (current) => reduceAssistantTurnByRunEvent(current, event), eventPartnerId)
 
       if (event.type === 'browser_panel_opened' && event.background && eventPartnerId) {
         persistBackgroundBrowserTab(eventPartnerId, event.browserTabId, event.background)
@@ -4123,43 +4185,16 @@ const ChatPage: React.FC = () => {
         if (!event.internal) {
           if (event.code === 'approval_denied') {
             setLoading(false)
-            setPendingApprovalBatch(null)
+            setPendingApprovals(previous => previous.filter(item => item.runId !== event.runId))
           }
           message.warning(event.message || t(($) => $.workbench.thisRunHasAWarning))
         }
         return
       }
 
-      if (event.type === 'approval_batch_required') {
-        if (!event.internal) {
-          setLoading(false)
-          setPendingApprovalBatch(event)
-        }
-        return
-      }
-
-      if (event.type === 'human_interaction_required') {
-        if (event.interaction.kind === 'question') {
-          setLoading(false)
-          setPendingQuestion({ runId: event.runId, interaction: event.interaction })
-        }
-        return
-      }
-
-      if (event.type === 'human_interaction_resolved') {
-        if (event.kind === 'question') {
-          setPendingQuestion(null)
-          setLoading(true)
-        }
-        return
-      }
-
-      if (event.type === 'approval_batch_decision' || event.type === 'approval_batch_cancelled') {
-        if (event.internal) return
-        setPendingApprovalBatch((current) => (current?.batchId === event.batchId ? null : current))
-        setLoading(true)
-        return
-      }
+      if (event.type === 'approval_batch_required' || event.type === 'approval_batch_decision' ||
+        event.type === 'approval_batch_cancelled' || event.type === 'human_interaction_required' ||
+        event.type === 'human_interaction_resolved') return
 
       if (event.type === 'answer_token') {
         setCurrentMessages((previous) =>
@@ -4185,8 +4220,7 @@ const ChatPage: React.FC = () => {
         setLoading(false)
         setAiRunId(null)
         setCancellingRun(false)
-        setPendingApprovalBatch(null)
-        setPendingQuestion(null)
+        setPendingApprovals(previous => previous.filter(item => item.runId !== event.runId || item.source))
         setCurrentMessages((previous) =>
           previous.map((item) =>
             item.id === messageId
@@ -4214,8 +4248,7 @@ const ChatPage: React.FC = () => {
         setLoading(false)
         setAiRunId(null)
         setCancellingRun(false)
-        setPendingApprovalBatch(null)
-        setPendingQuestion(null)
+        setPendingApprovals(previous => previous.filter(item => item.runId !== event.runId || item.source))
         setCurrentMessages((previous) =>
           previous.map((item) =>
             item.id === messageId
@@ -4240,8 +4273,7 @@ const ChatPage: React.FC = () => {
         setLoading(false)
         setAiRunId(null)
         setCancellingRun(false)
-        setPendingApprovalBatch(null)
-        setPendingQuestion(null)
+        setPendingApprovals(previous => previous.filter(item => item.runId !== event.runId || item.source))
         if (eventPartnerId && eventPartnerId === currentPartnerIdRef.current) {
           void loadFileChangesForPartnerRef.current(eventPartnerId, event.runId, {
             notifyNoEffectiveChange: true
@@ -4358,12 +4390,17 @@ const ChatPage: React.FC = () => {
     const submittedContentNodes = structuredClone(submittedDraft.contentNodes)
     const submittedReferences = submittedDraft.selectedReferences
     const submittedAttachments = submittedDraft.attachments
+    const sentAt = Date.now()
+    const activeTurn = Object.values(assistantTurns).find(turn => turn.runId === aiRunId)
     const optimisticUserMessage: ChatMessage = {
       id: `local-user-${crypto.randomUUID()}`,
       partner_id: submitPartnerId,
       role: 'user',
       content: userQuery,
-      timestamp: Date.now(),
+      timestamp: sentAt,
+      processAnchor: aiRunId && !getAssistantAnswerMarkdown(activeTurn)
+        ? { runId: aiRunId, at: sentAt }
+        : undefined,
       contentNodes: submittedContentNodes.length > 0 ? submittedContentNodes : undefined,
       selectedReferences: submittedReferences.length > 0 ? submittedReferences : undefined,
       attachments: submittedAttachments.length > 0 ? submittedAttachments : undefined,
@@ -4446,8 +4483,6 @@ const ChatPage: React.FC = () => {
     scrollToBottom(true)
     if (!queueAttempt) {
       setCancellingRun(false)
-      setPendingApprovalBatch(null)
-      setPendingQuestion(null)
     }
     lastSubmittedInputRef.current = userQuery
     setPartners((items) =>
@@ -4559,15 +4594,16 @@ const ChatPage: React.FC = () => {
     }
   }
 
-  const handleCancel = async (): Promise<void> => {
-    if (!aiRunId || cancellingRun) return
+  const handleCancel = async (runId = aiRunId): Promise<void> => {
+    if (!runId || cancellingRun) return
     setCancellingRun(true)
     try {
-      const response = await window.api.aiRunCancel(aiRunId)
+      const response = await window.api.aiRunCancel(runId)
       if (!response.success) {
         setCancellingRun(false)
         emitErrorMessage(response.error || t(($) => $.workbench.couldNotCancel))
       }
+      if (runId !== aiRunId) setCancellingRun(false)
     } catch (error) {
       setCancellingRun(false)
       emitErrorMessage(
@@ -5123,6 +5159,66 @@ const ChatPage: React.FC = () => {
     )
   }
 
+  const conversationProcesses = useMemo(() => {
+    const turns = new Map<string, { firstId: string; startedAt: number; finishedAt?: number; alive: boolean }>()
+    for (const item of currentMessages) {
+      if (item.role !== 'assistant') continue
+      const turn = assistantTurns[item.id]
+      if (!turn?.startedAt) continue
+      const id = item.conversationRunId || turn.runId || item.id
+      const current = turns.get(id)
+      turns.set(id, {
+        firstId: current?.firstId || item.id,
+        startedAt: Math.min(current?.startedAt ?? turn.startedAt, turn.startedAt),
+        finishedAt: Math.max(current?.finishedAt || 0, turn.finishedAt || 0) || undefined,
+        alive: Boolean(current?.alive || !turn.runFinished)
+      })
+    }
+    return turns
+  }, [assistantTurns, currentMessages])
+
+  const anchoredMessages = useMemo(() => {
+    const runIds = new Set(currentMessages.flatMap(item =>
+      item.role === 'assistant' && assistantTurns[item.id]?.startedAt
+        ? [assistantTurns[item.id].runId]
+        : []))
+    const byRun = new Map<string, ChatMessage[]>()
+    const ids = new Set<string>()
+    for (const item of currentMessages) {
+      const anchor = item.processAnchor
+      if (!anchor || !runIds.has(anchor.runId)) continue
+      const siblings = byRun.get(anchor.runId) ?? []
+      siblings.push(item)
+      byRun.set(anchor.runId, siblings)
+      ids.add(item.id)
+    }
+    return { byRun, ids }
+  }, [assistantTurns, currentMessages])
+
+  const renderSystemMessage = (item: ChatMessage): React.ReactNode => {
+    const task = backgroundTasks.find(candidate => candidate.id === item.inputTaskId)
+    const [title, ...lines] = item.content.split('\n')
+    const details = lines.join('\n').trim()
+    return (
+      <div key={item.id} data-message-id={item.id} className="text-sm text-[var(--notion-text-soft)]">
+        {task ? (
+          <button type="button" onClick={() => openBackgroundTask(task)}
+            className="inline-flex items-center gap-1 rounded text-left hover:text-[var(--notion-text)]">
+            {title} <HiChevronRight className="size-3.5 shrink-0" aria-hidden />
+          </button>
+        ) : title}
+        {details ? (
+          <MarkdownRenderer
+            content={details}
+            variant="thought"
+            onOpenReference={handleOpenMarkdownReference}
+            onOpenImage={setPreviewImage}
+          />
+        ) : null}
+      </div>
+    )
+  }
+
   const renderAssistantMessage = (messageItem: ChatMessage): React.ReactNode => {
     const turn = assistantTurns[messageItem.id]
     const hoverProps = {
@@ -5144,6 +5240,10 @@ const ChatPage: React.FC = () => {
       )
     }
 
+    const groupId = messageItem.conversationRunId || turn.runId || messageItem.id
+    const group = conversationProcesses.get(groupId)
+    const expanded = expandedProcesses[groupId] ?? group?.alive ?? false
+    const inputs = turn.runId && anchoredMessages.byRun.get(turn.runId)
     return (
       <div key={messageItem.id} {...hoverProps}>
         <AssistantTurnCard
@@ -5155,6 +5255,17 @@ const ChatPage: React.FC = () => {
           workspaces={workspaces}
           onOpenReference={handleOpenMarkdownReference}
           onPreviewImage={setPreviewImage}
+          onOpenTask={openBackgroundTaskById}
+          process={group ? {
+            showHeader: group.firstId === messageItem.id,
+            expanded, startedAt: group.startedAt, finishedAt: group.alive ? undefined : group.finishedAt,
+            inputs: inputs ? inputs.map(item => ({
+              id: item.id,
+              createdAt: item.processAnchor?.at ?? item.timestamp,
+              node: item.role === 'user' ? renderUserMessage(item) : renderSystemMessage(item)
+            })) : undefined,
+            toggle: () => setExpandedProcesses(previous => ({ ...previous, [groupId]: !(previous[groupId] ?? group.alive) }))
+          } : undefined}
         />
       </div>
     )
@@ -5394,8 +5505,7 @@ const ChatPage: React.FC = () => {
     enabled:
       Boolean(currentPartnerId) &&
       workbenchView === 'chat' &&
-      !pendingQuestion &&
-      !pendingApprovalBatch,
+      !pendingApprovals.some(approval => !approval.source),
     locked: Boolean(currentPartnerId) && submittingPartnerId === currentPartnerId,
     selections: currentDocumentSelections,
     locations,
@@ -5760,6 +5870,7 @@ const ChatPage: React.FC = () => {
                           <div className="nc-topbar-title-text truncate text-sm font-semibold leading-none text-[var(--notion-text)]">
                             {currentPartner.name}
                           </div>
+                          <BackgroundTaskButtons tasks={backgroundTasks} onOpen={openBackgroundTask} />
                         </div>
                       ) : null}
                     </div>
@@ -5867,11 +5978,12 @@ const ChatPage: React.FC = () => {
                                 {t(($) => $.workbench.loadingEarlierMessages)}
                               </div>
                             ) : null}
-                            {currentMessages.map((messageItem) =>
-                              messageItem.role === 'user'
-                                ? renderUserMessage(messageItem)
-                                : renderAssistantMessage(messageItem)
-                            )}
+                            {currentMessages.map((messageItem) => {
+                              if (anchoredMessages.ids.has(messageItem.id)) return null
+                              if (messageItem.role === 'user') return renderUserMessage(messageItem)
+                              if (messageItem.role === 'system') return renderSystemMessage(messageItem)
+                              return renderAssistantMessage(messageItem)
+                            })}
                           </div>
                           <div
                             ref={timelinePinSpacerRef}
@@ -5929,15 +6041,16 @@ const ChatPage: React.FC = () => {
                               <span>{t(($) => $.workbench.whatWouldYouLikeToDo)}</span>
                             </div>
                           ) : null}
-                          {!currentPartnerId ? null : pendingQuestion ? (
+                          {currentPartnerId && pendingQuestion ? (
                             <HumanInteractionCard
                               key={pendingQuestion.interaction.interactionId}
                               interaction={pendingQuestion.interaction}
                               cancelling={cancellingRun}
                               onSubmit={submitHumanQuestion}
-                              onCancel={() => void handleCancel()}
+                              onCancel={() => void handleCancel(pendingQuestion.runId)}
                             />
-                          ) : pendingApprovalBatch ? (
+                          ) : null}
+                          {currentPartnerId && pendingApprovalBatch ? (
                             <ApprovalInteractionCard
                               key={pendingApprovalBatch.batchId}
                               items={pendingApprovalBatch.items}
@@ -5945,9 +6058,16 @@ const ChatPage: React.FC = () => {
                               partnerName={currentPartner?.name}
                               cancelling={cancellingRun}
                               onSubmit={submitApprovalBatch}
-                              onCancel={() => void handleCancel()}
+                              onCancel={() => {
+                                const childId = pendingApprovalBatch.source?.childRunId
+                                if (childId && currentPartnerId) {
+                                  void window.api.backgroundTaskTerminate({ partnerId: currentPartnerId, taskId: childId })
+                                    .catch(error => emitErrorMessage(String(error)))
+                                } else void handleCancel(pendingApprovalBatch.runId)
+                              }}
                             />
-                          ) : (
+                          ) : null}
+                          {!currentPartnerId || pendingApprovals.some(approval => !approval.source) ? null : (
                             <div className="relative">
                               {busyCancelTask ? (
                                 <div className="mb-2 flex flex-col items-start gap-2">
@@ -6128,6 +6248,7 @@ const ChatPage: React.FC = () => {
                         state={contentPanel}
                         tabs={tabWorkspace.tabs}
                         activeTabId={tabWorkspace.activeTabId}
+                        backgroundTasks={backgroundTasks}
                         activeApplyRecord={activeApplyRecord}
                         reviewOpenRequest={reviewOpenRequest}
                         applyLoading={applyLoading}

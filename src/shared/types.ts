@@ -1,5 +1,6 @@
 import type { IWorkbookData } from '@univerjs/core'
 import type { AppLanguage, AppRuntimeSnapshot, AppTheme, ServiceRoute } from './appPreferences'
+import type { BackgroundTask, RunInputSource } from './workbench/backgroundTasks'
 
 export type DocumentSourceType = 'file' | 'web'
 export type DocumentImportStatus = 1 | 2 | 3
@@ -757,6 +758,11 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'system'
   /** User question that owns this assistant message, independent of display order. */
   userMessageId?: string
+  conversationRunId?: string
+  runId?: string
+  inputSource?: RunInputSource['kind']
+  inputTaskId?: string
+  processAnchor?: { runId: string; at: number }
   /** Last user-visible progress message when the run has no delivery text. */
   assistantProgressText?: string
   content: string
@@ -880,16 +886,17 @@ export type PartnerUiPanelState =
   | { kind: 'file_launcher'; title: string }
   | { kind: 'apply_workspace'; title: string; applyId: string | null }
   | { kind: 'browser'; title: string; browserTabId: string }
+  | { kind: 'background_task'; title: string; taskId: string }
 
 export type PartnerUiResourceTab = {
   id: string
-  kind: 'file' | 'browser'
+  kind: 'file' | 'browser' | 'background_task'
   title: string
   filePath?: string
   browserTabId?: string
   state: Extract<
     PartnerUiPanelState,
-    { kind: 'file_preview' | 'file_launcher' | 'apply_workspace' | 'browser' }
+    { kind: 'file_preview' | 'file_launcher' | 'apply_workspace' | 'browser' | 'background_task' }
   >
 }
 
@@ -1210,6 +1217,8 @@ export type AiRunStatus =
 export type PendingChatMessage = {
   id: string
   input: string
+  source?: RunInputSource
+  processAnchor?: ChatMessage['processAnchor']
   preference: AiPreference
   executionPermission: AiExecutionPermission
   mainModel?: WorkbenchSelectedModel
@@ -1502,6 +1511,8 @@ export type ScheduledTaskDismissBusyNoticeRequest = {
 
 export type AiRunRecord = {
   id: string
+  conversationRunId?: string
+  originRunId?: string
   partnerId: string
   userMessageId: string
   assistantMessageId: string
@@ -1543,6 +1554,12 @@ export type PartnerSnapshotResponse = {
   messages: ChatMessage[]
   runs?: PartnerRunSnapshot[]
   activeRuns: PartnerRunSnapshot[]
+  pendingQuestions?: PendingPartnerQuestion[]
+}
+
+export type PendingPartnerQuestion = {
+  runId: string
+  interaction: Extract<PendingHumanInteraction, { kind: 'question' }>
 }
 
 export type PartnerOpenRequest = {
@@ -1556,6 +1573,8 @@ export type PartnerOpenResponse = {
   messages: ChatMessage[]
   hasMoreBefore: boolean
   activeRuns: PartnerRunSnapshot[]
+  pendingQuestions?: PendingPartnerQuestion[]
+  pendingApprovals?: Array<Extract<AiRunEvent, { type: 'approval_batch_required' }>>
   uiState?: PartnerUiStateV1
   /** 全部历史消息覆盖的本地日起点（不受分页影响），供左侧日期轴渲染。 */
   messageDayStarts: number[]
@@ -1811,6 +1830,7 @@ export type SubagentUpdate = {
   childRunId: string
   name: string
   task: string
+  profile?: 'drawing'
   status: SubagentTaskStatus
   action?: SubagentAction
   message?: string
@@ -1824,6 +1844,8 @@ export type SubagentUpdate = {
 }
 
 type AiRunEventPayload =
+  | { type: 'background_task_updated'; runId: string; task: BackgroundTask }
+  | { type: 'run_input_queued'; runId: string; message: ChatMessage }
   | {
       type: 'llm_request_state'
       runId: string
@@ -1849,6 +1871,9 @@ type AiRunEventPayload =
       partnerId: string
       createdAt: number
       input: string
+      conversationRunId?: string
+      assistantMessageId?: string
+      continuationMessages?: ChatMessage[]
     }
   | {
       type: 'assistant_process_group_started'
@@ -2225,6 +2250,7 @@ type AiRunEventPayload =
   | {
       type: 'human_interaction_required'
       runId: string
+      partnerId?: string
       taskId: string
       interactionId: string
       interaction: PendingHumanInteraction
@@ -2234,6 +2260,7 @@ type AiRunEventPayload =
   | {
       type: 'human_interaction_resolved'
       runId: string
+      partnerId?: string
       taskId: string
       interactionId: string
       kind: 'question' | 'approval'
@@ -2243,6 +2270,7 @@ type AiRunEventPayload =
     }
 
 export type AiRunEvent = AiRunEventPayload & {
+  partnerId?: string
   internal?: boolean
   stage?: AiRunEventStage
 }
@@ -2262,10 +2290,13 @@ export type ChatMessageImageRef = {
 }
 
 export type ChatMessageLogUserContext = {
+  processAnchor?: ChatMessage['processAnchor']
   selectedReferences: SelectedReference[]
   attachments: ChatAttachment[]
   contentNodes?: ChatMessageContentNode[]
   displayOnly?: true
+  source?: RunInputSource['kind']
+  sourceTaskId?: string
 }
 
 export const CHAT_PLAN_STATUSES = ['todo', 'doing', 'done'] as const

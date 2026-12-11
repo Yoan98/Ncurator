@@ -25,18 +25,27 @@ import {
 export const renderGenericModelResult: ModelResultRenderer = ({ toolName }) =>
   wrapModelTextLines(`${toolName} completed successfully.`)
 
-export const renderAskUserQuestionModelResult: ModelResultRenderer = ({ data }) => {
-  const answers = isObject(data) && Array.isArray(data.answers) ? data.answers.filter(isObject) : []
-  return joinGroupedSections([
-    renderGroupedHeader('The user replied to the questions or collaboration request.'),
-    ...answers.map((answer) => {
-      const selectedOptionIds = Array.isArray(answer.selectedOptionIds)
-        ? answer.selectedOptionIds.filter((value): value is string => typeof value === 'string')
-        : []
-      const userText = readString(answer.userText)
-      return `  questionId=${readString(answer.questionId) || ''}; selectedOptionIds=${JSON.stringify(selectedOptionIds)}${userText ? `; userText=${JSON.stringify(userText)}` : ''}`
-    })
-  ])
+export const renderAskUserQuestionModelResult: ModelResultRenderer = ({ locale }) =>
+  locale === 'en'
+    ? 'The question has been sent to the user. They will reply later. You can continue with other work.'
+    : '提问已发送给用户，用户稍后会回复你，你可以先继续其他事项'
+
+export const renderDelegateToSubagentModelResult: ModelResultRenderer = ({ data, locale }) => {
+  const children = isObject(data) && Array.isArray(data.children) ? data.children : []
+  const names = children.flatMap(child => isObject(child) && typeof child.name === 'string' ? [child.name] : [])
+  if (locale === 'en') {
+    const subject = names.length === 1 ? 'subagent' : 'subagents'
+    return `The work has been assigned to ${subject} ${names.map(name => `“${name}”`).join(', ')}. You'll receive the results when the work is complete. You can continue with other work.`
+  }
+  return `已将任务派发给子 agent${names.map(name => `「${name}」`).join('、')}，完成后会收到结果，你可以先继续其他事项。`
+}
+
+export const renderDrawingModelResult: ModelResultRenderer = ({ data, locale }) => {
+  const name = isObject(data) && typeof data.name === 'string' ? data.name : ''
+  if (locale === 'en') {
+    return `Drawing task “${name}” has been accepted. You'll receive the result when it's complete. You can continue with other work.`
+  }
+  return `绘画任务「${name}」已受理，完成后会收到结果，你可以先继续其他事项。`
 }
 
 export const renderGenericModelError: ModelResultRenderer = ({ toolName, data }) =>

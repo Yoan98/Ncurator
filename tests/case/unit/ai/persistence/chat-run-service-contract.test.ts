@@ -1,6 +1,7 @@
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AIMessage } from '@langchain/core/messages'
 import { getAiContextUsage } from '../../../../../src/main/services/ai/contextUsage'
@@ -15,6 +16,7 @@ import { TelemetryService } from '../../../../../src/main/services/telemetry/Tel
 import { ChatRunService } from '../../../../../src/main/services/ai/ChatRunService'
 import { resolveHistoryFloor } from '../../../../../src/main/services/ai/human/memory/transcript'
 import { AiRunService } from '../../../../../src/main/services/ai/AiRunService'
+import type { BackgroundTasks } from '../../../../../src/main/services/ai/run/BackgroundTasks'
 import { AiRunResourceManager } from '../../../../../src/main/services/ai/run/AiRunResourceManager'
 import { createCompletedAiRunState, createContinuedAiRunState } from '../../../../../src/main/services/ai/run/state'
 import { AiFileChangeService } from '../../../../../src/main/services/ai/fileChanges/AiFileChangeService'
@@ -43,6 +45,7 @@ type TestService = {
 
 type ChatRunServicePrivate = ChatRunService & {
   activeRuns: Map<string, { finalizing: boolean }>
+  backgroundTasks: BackgroundTasks
   prepareFileChangeFinalization: (runId: string, allowContinuation: boolean) => Promise<boolean>
   queueRunEvent: (runId: string, event: AiRunEvent) => Promise<void>
   requestApprovalBatch: (
@@ -475,6 +478,11 @@ describe('unit ai persistence backend', () => {
     expect(firstQueuedLog?.seq).toBeLessThan(secondQueuedLog?.seq ?? 0)
     expect(snapshot.activeRuns.map((item) => item.run.input)).toEqual(['第三条追加消息'])
     expect(snapshot.activeRuns[0]?.run.userMessageId).toBe(thirdQueuedMessage?.id)
+    const restored = await setup.service.openPartner({ partnerId: 'partner-1', limit: 1 })
+    const visible = restored.messages.filter(item => item.role === 'user')
+    expect(visible.map(item => item.content)).toEqual(messages.map(item => item.content))
+    expect(new Set(restored.messages.map(item => item.conversationRunId))).toEqual(new Set([run.id]))
+    expect(visible.slice(1).map(item => item.processAnchor?.runId)).toEqual([run.id, run.id, run.id])
     expect((await setup.storage.aiRun.getRun(run.id))?.pendingMessages).toEqual([])
   })
 
@@ -595,7 +603,7 @@ describe('unit ai persistence backend', () => {
     expect(setup.service.hasManagedSessionWork(first.signal)).toBe(true)
 
     const service = setup.service as ChatRunServicePrivate
-    const awaiting = service.requestApprovalBatch(a.id, approvalRequest(a.id, 'first'))
+    const awaiting = service.requestApprovalBatch(a.id, { ...approvalRequest(a.id, 'first'), source: undefined })
     await waitForCondition(async () => (await setup.storage.aiRun.getRun(a.id))?.status === 'waiting_approval')
     first.abort()
     await setup.service.stopManagedSession(first.signal)
@@ -871,7 +879,7 @@ describe('unit ai persistence backend', () => {
         status: 'running'
       }
     })
-    expect((await setup.storage.aiRun.getRun(run.id))?.status).toBe('waiting_approval')
+    expect((await setup.storage.aiRun.getRun(run.id))?.status).toBe('running')
     const response = await setup.service.decideApprovalBatch({
       runId: run.id,
       batchId: 'first',
@@ -884,7 +892,7 @@ describe('unit ai persistence backend', () => {
     })
     const stored = await setup.storage.aiRun.getRun(run.id)
     expect(stored).toMatchObject({
-      status: 'waiting_approval',
+      status: 'running',
       pendingApproval: { batchId: 'second', source: { childRunId: 'child-second' } }
     })
     expect(stored?.pendingInteraction).toMatchObject({ source: { childRunId: 'child-second' } })
@@ -1005,86 +1013,157 @@ describe('unit ai persistence backend', () => {
     await expect(waiting).resolves.toMatchObject({ accepted: false })
   })
 
-  it('approval-question-order-cancellation-and-registration-races', async () => {
+  it('delivers a real answer exactly once while an independent approval is open', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
     const service = setup.service as ChatRunServicePrivate
-    const question = service.requestUserQuestion(run.id, {
+    await expect(service.requestUserQuestion(run.id, {
       taskId: 'question-task',
       interactionId: 'question',
       toolCallId: 'question-tool',
       questions: [
-        {
-          id: 'q',
-          question: '选择输入',
-          multiSelect: false,
-          options: [{ id: 'a', label: '选项', description: '使用此输入' }]
-        }
+        { id: 'choice-id', question: '选择输入', options: [{ id: 'option-id', label: '选项' }] },
+        { id: 'detail-id', question: '补充说明' }
       ]
-    })
-    const hiddenController = new AbortController()
-    const hidden = service.requestApprovalBatch(
-      run.id,
-      approvalRequest(run.id, 'hidden-behind-question', hiddenController.signal)
-    )
-    await waitForCondition(
-      async () => (await setup.storage.aiRun.getRun(run.id))?.status === 'waiting_approval'
-    )
-    expect((await setup.storage.aiRun.getRun(run.id))?.pendingInteraction?.kind).toBe('question')
-    expect((await setup.storage.aiRun.getRun(run.id))?.pendingApproval).toBeUndefined()
-    hiddenController.abort()
-    await expect(hidden).resolves.toMatchObject({ accepted: false })
-    expect((await setup.storage.aiRun.getRun(run.id))?.status).toBe('waiting_human')
+    })).resolves.toEqual({ accepted: true })
     const controller = new AbortController()
-    const first = service.requestApprovalBatch(
-      run.id,
-      approvalRequest(run.id, 'cancel', controller.signal)
-    )
-    const second = service.requestApprovalBatch(run.id, approvalRequest(run.id, 'next'))
-    await waitForCondition(
-      async () => (await setup.storage.aiRun.getRun(run.id))?.status === 'waiting_approval'
-    )
-    expect(setup.events.some((event) => event.type === 'approval_batch_required')).toBe(false)
-    expect(
-      (
-        await setup.service.submitHumanInteraction({
-          runId: run.id,
-          interactionId: 'question',
-          answers: { answers: [{ questionId: 'q', selectedOptionIds: ['a'] }] }
-        })
-      ).success
-    ).toBe(true)
-    await question
-    expect((await setup.storage.aiRun.getRun(run.id))?.pendingApproval?.batchId).toBe('cancel')
+    const approval = service.requestApprovalBatch(run.id, approvalRequest(run.id, 'parallel', controller.signal))
+    await waitForCondition(async () =>
+      (await setup.storage.aiRun.getRun(run.id))?.pendingApproval?.batchId === 'parallel')
+    expect((await setup.storage.aiRun.getRun(run.id))?.status).toBe('running')
+    const answer = {
+      runId: run.id,
+      interactionId: 'question',
+      answers: { answers: [
+        { questionId: 'detail-id', selectedOptionIds: [], userText: '原样保留' },
+        { questionId: 'choice-id', selectedOptionIds: ['option-id'], userText: '另加标题' }
+      ] }
+    }
+    expect((await setup.service.submitHumanInteraction(answer)).success).toBe(true)
+    expect((await setup.service.submitHumanInteraction(answer)).success).toBe(false)
+    await waitForCondition(async () =>
+      (await setup.storage.aiRun.getRun(run.id))?.pendingMessages?.length === 1)
+    const saved = await setup.storage.aiRun.getRun(run.id)
+    expect(saved?.pendingMessages?.[0]).toMatchObject({
+      input: '选择输入\n选项，另加标题\n\n补充说明\n原样保留',
+      source: { kind: 'question_reply', runId: run.id }
+    })
+    expect(saved?.pendingApproval?.batchId).toBe('parallel')
     controller.abort()
-    await expect(first).resolves.toMatchObject({ accepted: false })
-    await waitForCondition(
-      async () => (await setup.storage.aiRun.getRun(run.id))?.pendingApproval?.batchId === 'next'
-    )
-    const immediatelyCancelled = new AbortController()
-    const third = service.requestApprovalBatch(
-      run.id,
-      approvalRequest(run.id, 'race', immediatelyCancelled.signal)
-    )
-    immediatelyCancelled.abort()
-    await expect(third).resolves.toMatchObject({ accepted: false })
-    expect(
-      setup.events.some(
-        (event) => event.type === 'approval_batch_required' && event.batchId === 'race'
-      )
-    ).toBe(false)
-    expect((await setup.service.cancelRun(run.id)).success).toBe(true)
-    await expect(second).resolves.toMatchObject({ accepted: false })
-    expect((await setup.storage.aiRun.getRun(run.id))?.pendingApproval).toBeUndefined()
-    expect(
-      (
-        await setup.service.decideApprovalBatch({
-          runId: run.id,
-          batchId: 'next',
-          decisions: [{ itemId: 'item-next', action: 'approve' }]
-        })
-      ).success
-    ).toBe(false)
+    await expect(approval).resolves.toMatchObject({ accepted: false })
+  })
+
+  it('wakes an idle partner when an outstanding question is answered', async () => {
+    const setup = await createTestService()
+    const run = await submitAiRun(setup)
+    const service = setup.service as ChatRunServicePrivate
+    await service.requestUserQuestion(run.id, {
+      taskId: run.id, interactionId: 'idle-question', toolCallId: 'question-tool',
+      questions: [{ id: 'q', question: '请确认' }]
+    })
+    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
+    expect(setup.service.listPartnersNeedingHelp()).toEqual([run.partnerId])
+    expect((await setup.service.submitHumanInteraction({
+      runId: run.id, interactionId: 'idle-question',
+      answers: { answers: [{ questionId: 'q', selectedOptionIds: [], userText: '已确认' }] }
+    })).success).toBe(true)
+    await waitForCondition(async () => (await setup.storage.aiRun.listRunsByPartner(run.partnerId))
+      .some(candidate => candidate.originRunId === run.id))
+    const resumed = (await setup.storage.aiRun.listRunsByPartner(run.partnerId)).find(candidate => candidate.originRunId === run.id)
+    await waitForCondition(async () =>
+      (await setup.storage.chatMessageLog.listByRun(resumed!.id)).some(record =>
+        record.entry.kind === 'user' && record.entry.content.includes('已确认')))
+    expect(resumed?.input).toBe('请确认\n已确认')
+    const reply = (await setup.storage.chatMessageLog.listByRun(resumed!.id))
+      .find(record => record.entry.kind === 'user')?.entry
+    expect(reply).toMatchObject({ input: '请确认\n已确认', content: '请确认\n已确认' })
+    const visible = (await setup.service.listPartnerMessages(run.partnerId))
+      .find(message => message.inputSource === 'question_reply')
+    expect(visible?.content).toBe('请确认\n已确认')
+    expect(resumed?.conversationRunId).toBeUndefined()
+    expect(setup.service.listPartnersNeedingHelp()).toEqual([])
+  })
+
+  it('batches early background results in arrival order and ignores a repeated completion', async () => {
+    const setup = await createTestService()
+    const run = await submitAiRun(setup)
+    const service = setup.service as ChatRunServicePrivate
+    const registry = service.backgroundTasks
+    const owner = { partnerId: run.partnerId, runId: run.id, ownerRunId: run.id }
+    registry.register({
+      ...owner, id: 'check', kind: 'subagent', name: '查验', status: 'running',
+      createdAt: Date.now(), messages: []
+    }, () => {})
+    registry.register({
+      ...owner, id: 'paint', kind: 'drawing', name: '墨汁鲸', status: 'running',
+      createdAt: Date.now(), messages: []
+    }, () => {})
+    await registry.finish('check', 'completed', {
+      messages: [{ id: 'check-result', kind: 'result', text: '查验完毕' }]
+    })
+    const paintPath = path.join(setup.workspaceRoot, 'paint.png')
+    await registry.finish('paint', 'completed', {
+      messages: [{ id: 'paint-result', kind: 'result', text: '绘制完毕' }],
+      artifacts: [{ kind: 'file', capability: 'image', operation: 'created', path: paintPath, fileName: 'paint.png' }]
+    })
+    await expect(registry.finish('check', 'completed')).resolves.toBeUndefined()
+    await waitForCondition(async () =>
+      (await setup.storage.aiRun.getRun(run.id))?.pendingMessages?.length === 2)
+    const staged = setup.storage.aiRun.listBackgroundInputs(run.partnerId)
+    expect(staged.map(({ input }) => input.source?.taskId)).toEqual(['check', 'paint'])
+    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
+    const runs = await setup.storage.aiRun.listRunsByPartner(run.partnerId)
+    expect(runs.filter(candidate => candidate.status === 'running')).toHaveLength(1)
+    const transcript = await setup.storage.chatMessageLog.list(run.partnerId)
+    const outputs = transcript.flatMap(({ entry }) => entry.kind === 'user' && entry.context.source
+      ? [entry.content] : [])
+    expect(outputs).toHaveLength(2)
+    expect(outputs[0]).toBe('子 agent「查验」已完成，交付如下。\n\n查验完毕')
+    expect(outputs[1]).toContain('绘画伙伴「墨汁鲸」已完成。\n\n绘制完毕')
+    expect(outputs[1]).toContain(`[查看成品](<${pathToFileURL(paintPath).href}>)`)
+    const visible = (await service.listPartnerMessages(run.partnerId))
+      .filter(message => message.inputSource === 'subagent' || message.inputSource === 'drawing')
+    expect(visible.map(message => message.content)).toEqual(outputs)
+    expect(setup.storage.aiRun.listBackgroundInputs(run.partnerId)).toHaveLength(0)
+  })
+
+  it('keeps terminal output after a stop, records natural completion, and interrupts work on exit', async () => {
+    const setup = await createTestService({ withCache: true })
+    const run = await submitAiRun(setup)
+    const service = setup.service as ChatRunServicePrivate
+    const registry = service.backgroundTasks
+    const owner = { partnerId: run.partnerId, runId: run.id, ownerRunId: run.id }
+    const registerTerminal = (id: string, status: 'completed' | 'cancelled') =>
+      registry.register({
+        ...owner, id, kind: 'terminal', name: '终端', status: 'running',
+        createdAt: Date.now(), messages: []
+      }, async () => { await registry.finish(id, status) })
+    registerTerminal('close', 'cancelled')
+    registerTerminal('natural', 'completed')
+    registerTerminal('exit', 'cancelled')
+    const output = '日志'.repeat(7500)
+    registry.appendOutput('close', output)
+    const request = { partnerId: run.partnerId, taskId: 'close' }
+    expect(await service.terminateBackgroundTask(request)).toBe(true)
+    expect(await service.terminateBackgroundTask(request)).toBe(false)
+    const first = await service.readBackgroundOutput({ ...request, offset: 0 })
+    const next = await service.readBackgroundOutput({ ...request, offset: first.nextOffset })
+    expect(first.hasMore).toBe(true)
+    expect(next.hasMore).toBe(false)
+    expect(first.output + next.output).toBe(output)
+    expect(await service.terminateBackgroundTask({ ...request, taskId: 'natural' })).toBe(false)
+    expect(setup.storage.aiRun.listBackgroundInputs(run.partnerId).map(({ input }) => input.source?.taskId)).toEqual(['close'])
+    await waitForCondition(async () =>
+      (await setup.storage.aiRun.getRun(run.id))?.pendingMessages?.some(message => message.source?.taskId === 'close') === true)
+    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
+    const notice = '用户已终止终端任务（terminalId=close）。'
+    const transcript = await setup.storage.chatMessageLog.list(run.partnerId)
+    expect(transcript.find(({ entry }) => entry.kind === 'user' && entry.context.source === 'termination')?.entry)
+      .toMatchObject({ input: notice, content: notice })
+    const visible = (await service.listPartnerMessages(run.partnerId)).find(message => message.inputTaskId === 'close')
+    expect(visible?.content).toBe(notice)
+    await service.disposeBackgroundTasks()
+    expect(service.listBackgroundTasks(run.partnerId).find(task => task.id === 'exit')?.status).toBe('interrupted')
   })
 
   it('accepts-an-immediate-decision-from-the-approval-publication-callback', async () => {

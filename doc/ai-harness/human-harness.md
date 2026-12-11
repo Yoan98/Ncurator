@@ -93,10 +93,11 @@ Conversation 行（`user` / `assistant` / `tool`）进 `cache.messages` 只经 `
 
 ### 1.6 运行中追加消息的安全交接
 
-- 普通 `running` run 可在 `ai_run.pending_messages_json` 保存多条待处理消息。等待审批或提问时，Main 拒绝普通消息追加。
+- 普通 `running` run 可在 `ai_run.pending_messages_json` 保存多条待处理消息。异步提问和子审批允许普通消息追加。
 - Main 在追加消息校验开始前同步登记一次待处理提交。`context_budget` 和 Brain 入口都等待这些提交结束，再检查 `pending_messages_json`；若校验成功且消息已入队，graph 以 `yielded` 结束当前调用。Brain 入口复查用于覆盖 `context_budget` 已通过、Brain 尚未开始的调度间隙；校验失败则原 run 继续。
+- 提问先落工具回执，再发布可独立回答的问题卡。回答和后台结果先在 `ai_background_input` 登记，按唯一 ID 进入相同的安全交接。来源与执行 ID 作为关联元数据。Main 按生成时的界面语言拼成正文，模型通过 user 角色收到同一份正文。用户回答逐题拼接问题和答案；后台交付包含伙伴名称、状态、结果与产物。单独终止终端时在正文中保留可定位的 terminalId。回传与补发在同一执行中记录发送时对应的过程位置，用于历史恢复。空闲时回答与子任务、绘画终态可唤醒续做；终端自然退出只更新记录，单独终止只在已有主执行时交接。
 - 交接只会在前序工具结果已写入 transcript 且 dispatch 队列清空后发生，因此下一次 brain 不会越过尚未记录的工具结果。Brain 已开始后才到达的追加请求由下一处 `context_budget` 边界处理。
-- 若最终回答已经开始，human graph 正常完成原交付；Main 在 `run_completed` 事件后创建一次续接 run。批次内的 user 按 FIFO 进入 transcript，各自保留正文、引用和附件快照；最后一条消息决定续接模型、偏好与执行权限。
+- 若最终回答已经开始，human graph 正常完成原交付；Main 在 `run_completed` 事件后创建一次续接 run。批次内的 user 按 FIFO 进入 transcript，各自保留正文、引用和附件快照；最后一条真实用户追加消息决定续接模型、偏好与执行权限；自动回传沿用当前授权。
 - 安全交接时较早的追加消息以 `context_only` run 和 user log 落库，最后一条由续接 run 写入。运行正常结束时自动启动续接；停止、失败和应用重启恢复时只把待处理消息转成普通 user log，不自动调用模型。
 - 桌面会话结束或应用重启恢复时，尚未执行的馆长追加消息只保留在本地时间轴，不进入模型上下文。会话绑定只存在于 Main 内存。
 - 停止若发生在工具调用中途，已落库结果保持原样。`repairInterruptedToolCalls` 只在模型上下文投影中为没有结果的悬空调用补充合成 ToolMessage（“The run was interrupted before this tool call could be executed.”）；不会写成真实工具失败记录。
@@ -106,7 +107,7 @@ Conversation 行（`user` / `assistant` / `tool`）进 `cache.messages` 只经 `
 - 主子共用 `AiRunService.run`、human graph、审批、工具、预算、消息投影与 compaction。子工具禁止查询/派发子 agent、主动提问、定时任务管理及 skill 管理；并发常量默认 2，其余 FIFO。
 - `ai_subagent` 只存身份、原任务和生命周期；完整 user/assistant/tool、计划、技能及压缩 checkpoint 使用同一 `chat_session_message_log`。SQLite transcript 在入口绑定 `{partnerId, subagentId?}`，graph 不区分读写实现。每个会话独立 seq，续接跨执行读取历史，复用 checkpoint 与原文 tail 后追加新 user。
 - agentId 为稳定会话 ID，childRunId 为本次执行 ID，ownerRunId 为本次父任务文件归属。派发支持创建与续接；续接校验伙伴归属并原子占用会话，活跃会话不能重复执行。具体参数由工具 schema 维护。
-- 子过程、结果及审批 annotation 保存到主日志用于 UI，执行前失败保留原始错误与输入。模型请求重试期间把 `attempt/maxAttempts` 与可选的连接问题标识作为子会话临时状态写入 annotation，重试结束即清空；该状态只用于 UI，不进入主上下文。子完整日志不进入主上下文。派发工具汇集交付结果；公开流与完成快照共用消息标识，每轮及重试替换使用独立标识，保留开始、替换与结束；工具动作沿用附带公开消息标识，单纯状态更新不产生新消息。不转发内部推理；诊断关联 agentId 与父子执行。
+- 子过程、结果及审批 annotation 保存到主日志用于 UI，执行前失败保留原始错误与输入。模型请求重试期间把 `attempt/maxAttempts` 与可选的连接问题标识作为子会话临时状态写入 annotation，重试结束即清空；该状态只用于 UI，不进入主上下文。子完整日志不进入主上下文。派发工具立即回执，子任务在工具回执写入后启动，终态与可见摘要通过追加通道交回；公开流与完成快照共用消息标识，每轮及重试替换使用独立标识，保留开始、替换与结束；工具动作沿用附带公开消息标识，单纯状态更新不产生新消息。不转发内部推理；诊断关联 agentId 与父子执行。
 - 审批共用父任务 FIFO 队列及生产提交入口；等待保留实例并占名额。决定落盘后恢复原 hand，拒绝/指导跳过原操作。旧审批不跨执行复用。
 - 创建和续接继承当前父配置。文件修改从产生时归本次 ownerRunId；历史修改不搬运，终端/浏览器控制及文档工作态不恢复。缺失工具结果由公共投影修复，不重放操作、不伪造真实结果。
 - 完成时同事务保存父结果 annotation 并删除子身份及完整日志；失败、取消、交回父任务保留会话，释放运行资源。取消终态保留最后动作与已运行时长，供下一轮投影说明进度；启动将排队、运行及等待审批会话标记中断，不自动调用模型。清空消息/删除伙伴清理子会话，保留文件按既有规则处理。
@@ -491,7 +492,7 @@ UI **不读** `ai_run.partial_answer` 作历史；对话与过程均从 log 投�
 | 运行态 / 错误 | `ai_run`                                           | `status`、`error`、`failure_code`、`failure_raw_message`、审批、流式草稿 |
 | 文件改动      | `ai_file_change`                                   | Workbench diff / 回退；不进对话正文                                      |
 
-同一伙伴多 run：按 `run_id` + `seq` 排序；resume 产生新 run，用户可见**多条** user 气泡，对应 brain 侧多条 build user（第 6 节）。
+同一伙伴按消息顺序展示。运行中接续记录保存原对话 run 归属，过程及用时统一折叠，用户气泡保留在工具段之间；缺少归属的历史按原记录边界显示。空闲唤醒另起一轮并记录来源。
 
 #### 过程层（单 run）
 

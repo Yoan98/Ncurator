@@ -3,6 +3,7 @@ import { drawingFormatSchema } from '../../../../media/engine/protocol'
 
 export const drawingSchema = z
   .object({
+    name: z.string().trim().min(1).max(20).describe('简短有趣的绘画伙伴名称，最多 20 个字符'),
     prompt: z
       .string()
       .trim()
@@ -14,4 +15,4 @@ export const drawingSchema = z
   })
   .strict()
 export type DrawingInput = z.infer<typeof drawingSchema>
-export type DrawingOutput = { result: string }
+export type DrawingOutput = { taskId: string; name: string; status: 'accepted' }

@@ -107,6 +107,7 @@ const SubagentCloudContext = createContext<
   | {
       openChildId?: string
       automaticChildId?: string
+      onOpenTask?: (taskId: string) => void
       setManualChildId: React.Dispatch<React.SetStateAction<string | undefined>>
     }
   | undefined
@@ -114,8 +115,9 @@ const SubagentCloudContext = createContext<
 
 export const SubagentCloudProvider: React.FC<{
   groups: AssistantProcessGroup[]
+  onOpenTask?: (taskId: string) => void
   children: React.ReactNode
-}> = ({ groups, children }) => {
+}> = ({ groups, children, onOpenTask }) => {
   const tasks = useMemo(() => groups.flatMap((group) => group.subagents || []), [groups])
   const [manualChildId, setManualChildId] = useState<string>()
   const [automaticMessage, setAutomaticMessage] = useState<{
@@ -169,6 +171,7 @@ export const SubagentCloudProvider: React.FC<{
       value={{
         openChildId: manualChildId || automatic?.id,
         automaticChildId: automatic?.id,
+        onOpenTask,
         setManualChildId
       }}
     >
@@ -216,12 +219,14 @@ const SubagentGroupView: React.FC<{ group: AssistantProcessGroup }> = ({ group }
               data-agent-id={child.agentId}
               data-status={child.status}
               aria-label={child.name}
+              onClick={child.childRunId ? () => cloud.onOpenTask?.(child.childRunId!) : undefined}
               className={`flex items-center gap-1.5 rounded-lg py-1 pr-1 text-left text-[13px] leading-5 outline-none focus-visible:ring-1 focus-visible:ring-[var(--notion-text-faint)] ${child.status === 'queued' ? 'text-[var(--notion-text-faint)]' : 'text-[var(--notion-text)]'}`}
             >
               <span className={child.status === 'queued' ? 'grayscale opacity-40' : undefined}>
                 <PartnerAvatar
-                  {...getSubagentAvatar(child.agentId || child.id)}
+                  {...(child.profile === 'drawing' ? { shape: 'cloud', color: 'orange' } : getSubagentAvatar(child.agentId || child.id))}
                   size={32}
+                  activity={child.profile === 'drawing' ? 'paint' : 'run'}
                   animated={child.status === 'running'}
                   animationSeed={child.agentId || child.id}
                 />

@@ -47,7 +47,7 @@ describe('ask_user_question contract', () => {
     ).toBe(false)
   })
 
-  it('accepts omitted or empty options and returns a pure text collaboration reply', () => {
+  it('accepts omitted or empty options and returns a receipt for collaboration requests', () => {
     for (const options of [undefined, []]) {
       const parsed = ASK_USER_QUESTION_SCHEMA.safeParse({
         questions: [
@@ -60,11 +60,9 @@ describe('ask_user_question contract', () => {
     const rendered = renderAskUserQuestionModelResult({
       toolName: 'ask_user_question',
       args: {},
-      data: { answers: [{ questionId: 'verify', selectedOptionIds: [], userText: '验证已完成' }] }
+      data: { interactionId: 'verify', status: 'sent' }
     })
-    expect(rendered).toContain('selectedOptionIds=[]')
-    expect(rendered).toContain('验证已完成')
-    expect(rendered).not.toContain('A=first')
+    expect(rendered).toBe('提问已发送给用户，用户稍后会回复你，你可以先继续其他事项')
   })
 
   it('keeps option metadata, supports multi-select, and leaves custom input implicit', () => {
@@ -128,7 +126,7 @@ describe('ask_user_question contract', () => {
     })
   })
 
-  it('returns ids and user text without repeating question or option copy', () => {
+  it('renders an English receipt with the question details kept internal', () => {
     const rendered = renderAskUserQuestionModelResult({
       toolName: 'ask_user_question',
       args: {
@@ -143,21 +141,10 @@ describe('ask_user_question contract', () => {
           }
         ]
       },
-      data: {
-        answers: [
-          {
-            questionId: 'delivery',
-            selectedOptionIds: ['full'],
-            userText: '用 A，然后再补一份摘要'
-          }
-        ]
-      }
+      data: { interactionId: 'delivery-1', status: 'sent' },
+      locale: 'en'
     })
-
-    expect(rendered).not.toContain('A=first')
-    expect(rendered).toContain('questionId=delivery')
-    expect(rendered).toContain('selectedOptionIds=["full"]')
-    expect(rendered).toContain('userText="用 A，然后再补一份摘要"')
+    expect(rendered).toBe('The question has been sent to the user. They will reply later. You can continue with other work.')
     expect(rendered).not.toContain('希望如何交付')
     expect(rendered).not.toContain('完整方案')
   })

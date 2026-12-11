@@ -627,8 +627,10 @@ if (!singleInstanceLock) {
       resolveCdpConnection: () => webCrawlerBrowserHost.getConnection()
     })
 
+    let disposeBackgroundTasks: (() => Promise<void>) | undefined
     deliverDesktopLink = registerHandlers({
       currentWindow: () => mainAppWindow,
+      registerBackgroundShutdown: dispose => { disposeBackgroundTasks = dispose },
       rendererUrl: developmentRendererUrl,
       onDevelopmentLogin: developmentRendererUrl ? showDesktopWindow : undefined,
       ingestionService,
@@ -714,6 +716,7 @@ if (!singleInstanceLock) {
       name: 'terminal-session-manager',
       dispose: () => terminalSessionManager.dispose()
     })
+    shutdownCoordinator.register({ name: 'background-tasks', dispose: () => disposeBackgroundTasks?.() })
     shutdownCoordinator.register({
       name: 'telemetry',
       dispose: () => telemetryService.dispose()

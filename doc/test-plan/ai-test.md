@@ -455,7 +455,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：单轮并发达到上限时，`terminal_run` 返回可回收的会话清单；`terminal_stop` 能中断并关闭指定会话，随后同轮可继续执行；终端默认非交互环境。
 - Why：卡死的分页器或交互命令不能把 chat 的终端额度永久占满；模型需要可执行的回收入口，且 `git diff` / `git log` 等不应停在分页器等待按键。
 - How：通过 tool harness 限定 `maxConcurrentSessions: 1`、`maxSessionsPerChat: 4`，先启动长命令让其 `running`，再执行第二条命令触发上限，随后调用 `terminal_stop` 关闭长命令并重试；读取 `GIT_PAGER` 与 `CI`，并在临时 git 仓库执行多屏 `git log`。
-- Oracle：上限错误携带运行中会话的 `terminalId`；`terminal_stop` 返回 `stopped` 且后续命令成功；`GIT_PAGER=cat`、`CI=1`；多屏 `git log` 直接结束而不是停在分页器。跨轮不阻塞与 LRU 回收由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
+- Oracle：上限错误携带运行中会话的 `terminalId`；`terminal_stop` 返回 `stopped` 且后续命令成功；`GIT_PAGER=cat`、`CI=1`；多屏 `git log` 直接结束而不是停在分页器。跨轮不阻塞、优先回收空闲会话及活跃会话保留由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
 
 #### web-browsing 类别
 
@@ -552,10 +552,10 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 ##### `human-ask-user-question`
 
 - 测试类型：`backend / mock-llm`
-- What：提问工具校验 1 至 3 个问题，支持单选、多选、无选项纯文本和用户协作请求；每题允许 0 至 4 个选项，省略或为空均可，单个候选项也可提交；回答前阻止排在其后的副作用工具。
-- Why：信息澄清和用户协作需要可靠等待与反馈；审批权限不能替用户回答或确认操作已完成。
-- How：`ask-user-question.test.ts` 通过生产 `createAiRunContext -> human graph -> real file_edit`，只脚本化 brain 输出；另用真实 dispatch 验证多个提问及提问与副作用工具混合时严格按原顺序执行，混合工具与连续提问包含单个候选项，并在 `full_access` 策略下不提供 resolver。
-- Oracle：run 进入 `waiting_human`；回答前排在提问后的写操作不会执行；结构化 `{ answers: [...] }` tool result 回到下一轮 brain；任一时刻只有一个 pending interaction；`full_access` 不会自动回答。
+- What：提问校验 1 至 3 题，支持单选、多选与纯文本，通过持久化收据交接。
+- Why：澄清不应阻塞同轮中可以独立执行的工作，审批权限不替用户回答。
+- How：`ask-user-question.test.ts` 通过生产 graph 记录提问工具回执。使用 `chat-run-service-contract` 验证用户回答透过独立消息回到原伙伴。
+- Oracle：工具回执使用界面语言，交互 ID 保留为关联数据。主图继续。问题和答案以同一个正文显示及交接，按提问顺序排列，可在安全边界追加或唤醒空闲伙伴。审批仍等对应的人工决定。
 
 ##### `hand-invalid-tool-input`
 
@@ -671,7 +671,9 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：子实例审批等待、同实例允许/拒绝/指导、主任务 FIFO、取消和中断修复。
 - Why：避免人工审批导致子实例提前结束、并发决定串任务、提交前执行或取消后执行。
 - How：生产 ChatRunService → AiRunService，透传既有 AiLlmDriver，只脚本化 brain 与 terminal_review；真实 SQLite、审批入口、终端、文件和资源管理。通过生产决定入口操作，不替换执行器或审批服务。
-- Oracle：同一 childRunId 在决定后继续；允许只执行一次，拒绝/指导不执行原命令；等待前磁盘无副作用；两个子审批 FIFO、第三项仍排队；事务提交后执行，重复/过期决定无效；取消清理全部等待并保留先前文件；子 brain 上下文独立，审核使用当前子任务输入，共用主运行的审核入口；文件归属隔离；规则直通、AI 自动通过、审核异常转人工及完全访问均覆盖。
+- Oracle：同一 childRunId 在决定后继续；允许只执行一次，拒绝/指导不执行原命令；等待前磁盘无副作用；子审批独立于主任务，可在主任务交付后决定；两个子审批 FIFO、第三项仍排队；事务提交后执行，重复/过期决定无效；取消清理全部等待并保留先前文件；子 brain 上下文独立，审核使用当前子任务输入，共用主运行的审核入口；文件归属隔离；规则直通、AI 自动通过、审核异常转人工及完全访问均覆盖。
+
+- 补证：`chat-run-service-contract` 使用真实后台注册表与 SQLite 验证子 agent 和绘画的早到与重复结果、同批续接，验证终止与自然完成竞态、终端分页读取、退出时清理及保留终态，并核对用户和模型看到相同的终端 ID 与实际交付正文。
 
 ##### `human-document-reference-context`
 
@@ -825,16 +827,16 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend / mock-llm`
 - What：提问与写文件工具同时返回时，按模型返回顺序执行。
 - Why：同一 assistant 消息的每个 `tool_call_id` 都必须得到结果，提问也不能让整轮直接失败。
-- How：生产 graph 收到同一轮 `ask_user_question + file_edit`，回答提问后继续消费 dispatch。
-- Oracle：先出现提问，回答后文件修改成功；两项结果齐全后才继续 brain 并正常完成。
+- How：生产 graph 收到同一轮 `ask_user_question + file_edit`，无需回答便继续消费 dispatch。
+- Oracle：先出现提问，文件无需等待回答便修改成功；两项结果齐全后才继续 brain 并正常完成。
 
 ##### `human-ask-user-question-runs-multiple-calls-sequentially`
 
 - 测试类型：`backend / mock-llm`
 - What：同一模型回复可返回多个提问调用。
 - Why：单次提问最多 3 题，模型可能需要用多个调用表达更多独立问题。
-- How：同一轮连续返回两个 `ask_user_question`，resolver 依次回答。
-- Oracle：两个 interaction 使用不同 ID 并按原顺序出现；每次只处理一个；两个 ToolMessage 齐全后才继续 brain。
+- How：同一轮连续返回两个 `ask_user_question`，不提供回答。
+- Oracle：两个 interaction 使用不同 ID 并按原顺序出现；两个回执齐全后继续 brain。
 
 ##### `human-ask-user-question-does-not-auto-answer`
 
@@ -842,7 +844,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：`full_access` 或审批自动通过策略不会替 AI 提问自动作答。
 - Why：审批权限只决定受控操作是否放行，不能替用户表达意图。
 - How：生产 graph 使用 `approvalPolicy=auto-approve` 触发提问，但不提供 question resolver。
-- Oracle：只有 question required、没有 question resolved，run 不会继续执行。
+- Oracle：只有 question required、没有 question resolved，run 可继续执行。
 
 ##### `conversation-memory-multi-run-recall`
 
@@ -1216,7 +1218,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：真实 Electron 绘图页面、CLI、编码、可编辑来源及取消。
 - Why：防止额外浏览器依赖、静态伪动画、透明丢失和进程泄漏。
 - How：生产引擎 CLI 经过正式包同配置混淆后加载项目场景，通过固定命令取帧并显式指定格式生成图片、视频和透明动画；加载场景图片和自备字体，检查结构化路径返回；通过生产绘画工具在自主选择的目录中续改并登记成品，中止真实编码任务。
-- Oracle：Schema 类型与默认值说明一致；两个命令的 `--out` 均必填，检查图确实落盘且 JSON 时间、路径正确，同名检查图和成品均拒绝覆盖，已有目录可继续存放新文件；尺寸、动作、字体、alpha、原版本保护及原子输出正确。绘画任务只接收要求和格式，交付区分成品与源码入口，不创建专用项目或隐藏源码目录；释放页面与子进程，失败源稿保留。
+- Oracle：Schema 类型与默认值说明一致；两个命令的 `--out` 均必填，检查图确实落盘且 JSON 时间、路径正确，同名检查图和成品均拒绝覆盖，已有目录可继续存放新文件；尺寸、动作、字体、alpha、原版本保护及原子输出正确。绘画任务接收简短绘画伙伴名称、要求和格式，交付区分成品与源码入口，不创建专用项目或隐藏源码目录；释放页面与子进程，失败源稿保留。
 
 ##### `video-editing-contract`
 

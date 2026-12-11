@@ -191,11 +191,24 @@ Workbench 单例 UI。
 | `failure_raw_message`      | TEXT    | 失败原文                                                                       |
 | `pending_approval_json`    | TEXT    | 当前可操作审批批次，含可选子来源 `source`                                      |
 | `pending_interaction_json` | TEXT    | 当前提问或审批；审批包含批次及可选子来源                                       |
+| `conversation_run_id` | TEXT | 运行中续接归属的原对话 run，历史缺省时使用自身 |
+| `origin_run_id` | TEXT | 触发回传的原执行 ID |
+| `preference` | TEXT | 执行时的工作区资料偏好 |
 | `pending_messages_json`    | TEXT    | 按 FIFO 暂存的追加用户消息快照，含结构化正文、引用、附件与当次模型选择；续接或终态归档后清空 |
 | `artifacts_json`           | TEXT    | 产物                                                                           |
 | `created_at`               | INTEGER | 创建时间                                                                       |
 | `updated_at`               | INTEGER | 更新时间                                                                       |
 | `finished_at`              | INTEGER | 结束时间                                                                       |
+
+### `ai_background_task`
+
+- 作用：保存后台终端、子任务及绘画的可见快照。
+- 字段：`id`（主键）、`partner_id`（伙伴归属）、`created_at`（创建时间）、`snapshot_json`（执行归属、状态、公开过程和交付）。
+
+### `ai_background_input`
+
+- 作用：保存等待安全交接的回传输入。
+- 字段：`seq`（接收顺序主键）、`id`（唯一交付 ID）、`partner_id`（伙伴归属）、`input_json`（原执行来源和共用消息正文）。
 
 ### `ai_file_change`
 

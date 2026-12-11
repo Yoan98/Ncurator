@@ -1,5 +1,6 @@
 import { assertToolAllowed } from '../../../run/toolPolicy'
 import { randomUUID } from 'node:crypto'
+import { getAppRuntime } from '../../../../app/AppRuntime'
 import type { JsonObject, UserQuestion } from '../../../../../../shared/types'
 import type { AiRunContext } from '../../../types'
 import type { HumanRuntimeCache, HumanState, ToolCallResult } from '../../types'
@@ -28,6 +29,21 @@ export const createHumanInteractionNode = (input: {
       createdAt: Date.now()
     })
     const interactionId = randomUUID()
+    const responseData: JsonObject = { interactionId, status: 'sent' }
+    const entry = {
+      kind: 'tool' as const,
+      toolCallId: action.toolCallId,
+      toolName: 'ask_user_question',
+      ok: true,
+      content: renderAskUserQuestionModelResult({
+        toolName: 'ask_user_question',
+        args: action.args,
+        data: responseData,
+        locale: getAppRuntime().locale
+      })
+    }
+    await input.ctx.appendMessageLog([entry])
+    appendLogEntriesToCache(input.cache, [entry])
     const response = await input.ctx.requestUserQuestion({
       taskId: state.task.taskId,
       interactionId,
@@ -35,23 +51,6 @@ export const createHumanInteractionNode = (input: {
       questions: questions satisfies UserQuestion[]
     })
     if (!response.accepted) throw new Error(response.error)
-    const responseData: JsonObject = {
-      answers: response.result.answers.map((answer) => ({
-        questionId: answer.questionId,
-        selectedOptionIds: answer.selectedOptionIds,
-        ...(answer.userText ? { userText: answer.userText } : {})
-      }))
-    }
-    // The renderer may have been refreshed while the question was pending. Re-emit
-    // the stable tool activity so the resumed UI can reconstruct the question row.
-    emitToolProcessStarted({
-      sendEvent: input.ctx.sendEvent,
-      runId: input.ctx.runId,
-      toolCallId: action.toolCallId,
-      toolName: 'ask_user_question',
-      args: action.args,
-      createdAt: Date.now()
-    })
     emitToolProcessCompleted({
       sendEvent: input.ctx.sendEvent,
       runId: input.ctx.runId,
@@ -65,47 +64,6 @@ export const createHumanInteractionNode = (input: {
       ok: true,
       data: responseData
     }
-    const content = renderAskUserQuestionModelResult({
-      toolName: 'ask_user_question',
-      args: action.args,
-      data: responseData
-    })
-    appendLogEntriesToCache(input.cache, [
-      {
-        kind: 'tool',
-        toolCallId: action.toolCallId,
-        toolName: 'ask_user_question',
-        ok: true,
-        content
-      },
-      {
-        kind: 'annotation',
-        eventType: 'human_interaction_resolved',
-        payload: {
-          interactionId,
-          kind: 'question',
-          result: responseData
-        }
-      }
-    ])
-    await input.ctx.appendMessageLog([
-      {
-        kind: 'tool',
-        toolCallId: action.toolCallId,
-        toolName: 'ask_user_question',
-        ok: true,
-        content
-      },
-      {
-        kind: 'annotation',
-        eventType: 'human_interaction_resolved',
-        payload: {
-          interactionId,
-          kind: 'question',
-          result: responseData
-        }
-      }
-    ])
     return returnToDispatch(state, {
       execution: { pendingRound: undefined, lastToolResults: [result] }
     })

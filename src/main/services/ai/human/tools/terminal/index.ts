@@ -10,6 +10,21 @@ export const terminalToolFamily = createWorkspaceBoundToolFamily({
     buildTerminalCapabilityTools({
       ctx: {
         runId: ctx.runId,
+        ownerPartnerId: partnerId,
+        observeTerminal: ({ terminalId, command, startedAt, terminate }) => {
+          ctx.backgroundTasks.register({
+            id: terminalId, partnerId, runId: ctx.isSubagent ? ctx.ownerRunId : ctx.runId,
+            ownerRunId: ctx.ownerRunId,
+            kind: 'terminal', name: '终端', status: 'running',
+            createdAt: startedAt, startedAt, messages: [{ id: terminalId, kind: 'request', text: command }]
+          }, terminate)
+          return {
+            append: text => ctx.backgroundTasks.appendOutput(terminalId, text),
+            finish: status => {
+              void ctx.backgroundTasks.finish(terminalId, status).catch(error => console.error('[TERMINAL-OUTPUT]', error))
+            }
+          }
+        },
         platform: ctx.platform,
         checkCancelled: ctx.checkCancelled,
         humanRuntimeOverrides: ctx.humanRuntimeOverrides,

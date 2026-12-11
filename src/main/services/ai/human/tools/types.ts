@@ -1,4 +1,5 @@
 import type { StructuredToolInterface } from '@langchain/core/tools'
+import type { AppLocale } from '../../../../../shared/appPreferences'
 import type { JsonObject, JsonValue } from '../../../../../shared/types'
 import type { RuntimeToolName } from '../../../../../shared/runtimeCapabilities'
 import type { AiRunContext } from '../../types'
@@ -34,6 +35,7 @@ export type ModelResultRendererInput = {
   toolName: string
   args: JsonObject
   data: JsonValue | undefined
+  locale?: AppLocale
 }
 
 export type ModelResultRenderer = (input: ModelResultRendererInput) => string

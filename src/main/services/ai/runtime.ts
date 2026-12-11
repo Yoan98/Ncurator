@@ -11,6 +11,7 @@ import { isFreeModelConfigId } from '../../../shared/freeModels'
 import { acquireRunFile } from './run/fileLease'
 import { FreeModelCatalogService } from '../llm/FreeModelCatalogService'
 import { isManagedModelConfigId } from '../officialApi/managedModel'
+import { BackgroundTasks } from './run/BackgroundTasks'
 
 const normalizeAiPreference = (value: unknown): AiPreference =>
   value === 'local_sources_relaxed' || value === 'local_sources_strict' ? value : 'default'
@@ -101,10 +102,33 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     },
     payload.runId
   )
-  const appendMessageLog = transcript.append
+  const receipts = new Map<string, Set<() => void>>()
+  const appendMessageLog: AiRunContext['appendMessageLog'] = async (entries, options) => {
+    await transcript.append(entries, options)
+    for (const entry of entries) {
+      if (entry.kind === 'tool') receipts.get(entry.toolCallId)?.forEach(release => release())
+    }
+  }
   const loadMessageLog = transcript.load
 
   return {
+    backgroundTasks: deps.backgroundTasks ?? new BackgroundTasks(),
+    waitForToolReceipt: (toolCallId, signal) => new Promise<void>((resolve) => {
+      if (signal.aborted) return resolve()
+      const awaiting = receipts.get(toolCallId) ?? new Set<() => void>()
+      const done = () => {
+        awaiting.delete(done)
+        if (!awaiting.size) receipts.delete(toolCallId)
+        signal.removeEventListener('abort', done)
+        resolve()
+      }
+      awaiting.add(done)
+      receipts.set(toolCallId, awaiting)
+      signal.addEventListener('abort', done, { once: true })
+    }),
+    startSubagents: deps.startSubagents ?? (async () => {
+      throw new Error('当前运行不支持派发')
+    }),
     ownerRunId,
     listAgents: () => deps.subagentStore.list(payload.partnerId),
     isSubagent: Boolean(payload.parentToolCallId),

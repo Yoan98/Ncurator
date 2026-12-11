@@ -110,7 +110,7 @@ describe('workbench run e2e', () => {
           await runtime.page.waitForFunction(
             (testId) =>
               document.querySelector(`[data-testid="${testId}"]`)?.getAttribute('aria-label') ===
-              '停止本次运行',
+              '终止本次运行',
             workbenchSelectors.sendButton,
             { timeout: 10_000 }
           )
@@ -166,6 +166,18 @@ describe('workbench run e2e', () => {
           if (firstRunTerminal.type !== 'run_completed') {
             throw new Error(`initial run ended with ${firstRunTerminal.type}`)
           }
+          const continuationStarted = await waitForWorkbenchAiEvent(runtime, {
+            name: 'queued-continuation-started',
+            matches: (event) => event.type === 'run_started' && event.input === SECOND_QUEUED_INPUT
+          })
+          const continuationTerminal = await waitForWorkbenchAiEvent(runtime, {
+            name: 'queued-continuation-finished',
+            matches: (event) => isTerminalForRun(event, continuationStarted.runId)
+          })
+          if (continuationTerminal.type !== 'run_completed') {
+            throw new Error(`queued continuation ended with ${continuationTerminal.type}`)
+          }
+
           await runtime.page.waitForFunction(
             (testId) =>
               /^用时\s*(?:[1-9]\d*分钟)?\d+秒$/u.test(
@@ -203,17 +215,21 @@ describe('workbench run e2e', () => {
             }
           )
 
-          const continuationStarted = await waitForWorkbenchAiEvent(runtime, {
-            name: 'queued-continuation-started',
-            matches: (event) => event.type === 'run_started' && event.input === SECOND_QUEUED_INPUT
-          })
-          const continuationTerminal = await waitForWorkbenchAiEvent(runtime, {
-            name: 'queued-continuation-finished',
-            matches: (event) => isTerminalForRun(event, continuationStarted.runId)
-          })
-          if (continuationTerminal.type !== 'run_completed') {
-            throw new Error(`queued continuation ended with ${continuationTerminal.type}`)
-          }
+          const processToggles = runtime.page.locator(`[data-testid^="${workbenchSelectors.assistantProcessTogglePrefix}-"]`)
+          const foldCount = await processToggles.count()
+          await processToggles.first().click()
+          const expanded = await processToggles.first().getAttribute('aria-expanded')
+          await processToggles.first().click()
+          const collapsed = await processToggles.first().getAttribute('aria-expanded')
+          const preserved = await runtime.page.locator(
+            `[data-testid^="${workbenchSelectors.userMessagePrefix}-"]`
+          ).allTextContents()
+
+          await runtime.page.reload()
+          const reloadedMessages = runtime.page.locator('[data-message-id][data-testid^="' + workbenchSelectors.userMessagePrefix + '-"]')
+          await reloadedMessages.filter({ hasText: SECOND_QUEUED_INPUT }).waitFor({ timeout: 15_000 })
+          const reloadedOrder = await reloadedMessages.allTextContents()
+          const reloadedFoldCount = await processToggles.count()
 
           const events = await collectWorkbenchAiRunEvents(runtime)
           const scopedEvents = events.filter(
@@ -257,6 +273,7 @@ describe('workbench run e2e', () => {
               continuationStarted.type === 'run_started' ? continuationStarted.input : '',
             firstRunDurationText,
             firstRunUserBeforeAssistant,
+            foldCount, expanded, collapsed, preserved, reloadedOrder, reloadedFoldCount,
             firstQueuedInput: FIRST_QUEUED_INPUT,
             secondQueuedInput: SECOND_QUEUED_INPUT,
             toolResults: toolResults.map((event) => ({
@@ -274,18 +291,25 @@ describe('workbench run e2e', () => {
               result.pendingTexts[1]?.includes(SECOND_QUEUED_INPUT) &&
               result.firstPendingClass.includes('opacity-60') &&
               result.pendingEditButtonCount === 0 &&
-              result.primaryButtonLabel.includes('停止') &&
+              result.primaryButtonLabel.includes('终止') &&
               result.primaryButtonEnabled &&
               result.primaryButtonCount === 1 &&
               result.sendButtonCountWithDraft === 1 &&
               result.continuationInput === SECOND_QUEUED_INPUT &&
               /^用时\s*(?:[1-9]\d*分钟)?\d+秒$/u.test(result.firstRunDurationText.trim()) &&
               result.firstRunUserBeforeAssistant &&
+              result.foldCount === 1 && result.expanded === 'true' && result.collapsed === 'false' &&
+              result.reloadedFoldCount === 1 &&
+              result.reloadedOrder.some(text => text.includes(FIRST_QUEUED_INPUT)) &&
+              result.reloadedOrder.findIndex(text => text.includes(FIRST_QUEUED_INPUT)) <
+                result.reloadedOrder.findIndex(text => text.includes(SECOND_QUEUED_INPUT)) &&
+              result.preserved.some(text => text.includes(FIRST_QUEUED_INPUT)) &&
+              result.preserved.some(text => text.includes(SECOND_QUEUED_INPUT)) &&
               result.toolResults.some((event) => event.toolName === 'file_read' && event.ok),
             {
               name: 'workbench-queues-messages-during-ai-run',
               message:
-                '运行中只有一个主按钮，空草稿时停止、有草稿时发送并排队；新增消息保持浅灰且无编辑入口，并在当前工具完成后按 FIFO 启动一次续接。',
+                '运行中只有一个主按钮，空草稿时终止、有草稿时发送并排队；新增消息保持浅灰且无编辑入口，并在当前工具完成后按 FIFO 启动一次续接。',
               data: result
             }
           )

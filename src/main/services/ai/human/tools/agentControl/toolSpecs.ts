@@ -4,6 +4,7 @@ import { createStaticExecutionMetaResolver } from '../utils/toolSpecUtils'
 import {
   renderGenericModelError,
   renderAskUserQuestionModelResult,
+  renderDelegateToSubagentModelResult,
   renderLoadToolsetModelResult,
   renderLoadSkillModelResult,
   renderPlanUpdateModelResult,
@@ -135,13 +136,13 @@ export const DELEGATE_TO_SUBAGENT_TOOL_SPEC: HumanToolSpec<
   promptSpec: {
     name: 'delegate_to_subagent',
     description:
-      '创建或继续执行子 agent 任务，返回各任务的状态、结果和产物。遇到复杂或可拆分的诉求，可拆分给子 agent，并结合其结果继续完成用户诉求。'
+      '创建或继续执行子 agent 任务。遇到复杂或可拆分的诉求，可拆分给子 agent，并结合后续送达的结果和产物继续完成用户诉求。'
   },
   resolveExecutionMeta: createStaticExecutionMetaResolver({
     mutability: 'mutating',
     defaultResourceKey: 'subagent'
   }),
-  modelResult: { renderSuccess: ({ data }) => JSON.stringify(data) }
+  modelResult: { renderSuccess: renderDelegateToSubagentModelResult }
 }
 
 export const LIST_AGENT_TOOL_SPEC: HumanToolSpec<

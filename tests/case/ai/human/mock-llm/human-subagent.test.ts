@@ -48,6 +48,17 @@ const steps = (
 ): ScriptedLlmStep[] => Array.from({ length: 30 }, () => execute)
 const isChild = (call: ScriptedLlmCall): boolean => /<用户诉求>\n(?:CHILD_|PHASE_)/.test(call.user)
 
+const waitForChildUpdates = async (
+  events: AiRunEvent[],
+  status: SubagentUpdate['status'],
+  count: number,
+  name?: string
+): Promise<void> => {
+  await expect.poll(() => events.filter(event =>
+    event.type === 'subagent_updated' && event.update.status === status &&
+    (!name || event.update.name === name)).length, { timeout: 15_000 }).toBe(count)
+}
+
 describe('temporary subagents through production AiRunService', () => {
   it('human-subagent-approval', async () => {
     await runBackendCase({
@@ -182,7 +193,7 @@ describe('temporary subagents through production AiRunService', () => {
                   })
                 ).success
               ).toBe(true)
-              await run.wait()
+              await waitForChildUpdates(runner.events, 'completed', 1)
               expect(
                 runner.events.some(
                   (event) =>
@@ -216,6 +227,7 @@ describe('temporary subagents through production AiRunService', () => {
               ).toBe(false)
             }
             const stored = await run.wait()
+            await waitForChildUpdates(runner.events, 'completed', 1)
             expect(childInputs.every((input) => !input.includes('PARENT_SECRET'))).toBe(true)
             for (const record of runner.io.filter(
               (item) => item.caller === 'human.terminal_review'
@@ -242,7 +254,7 @@ describe('temporary subagents through production AiRunService', () => {
             if (mode === 'rule' || mode === 'full_access') expect(reviewCalls).toBe(0)
             results.push({ mode, status: stored?.status, executed, approvals, reviewCalls })
           } finally {
-            await runner.service.cancelRun(run.runId)
+            await runner.service.disposeBackgroundTasks()
             await run.wait()
           }
         }
@@ -253,6 +265,8 @@ describe('temporary subagents through production AiRunService', () => {
           path: path.join(runtime.workspaceRoot, name)
         }))
         let rootCalls = 0
+        let releaseRoot = () => {}
+        const rootCanFinish = new Promise<void>(resolve => { releaseRoot = resolve })
         const childCalls = new Map<string, number>()
         const baseline = path.join(runtime.workspaceRoot, 'before-stop.txt')
         await fs.writeFile(baseline, 'original protected')
@@ -261,13 +275,13 @@ describe('temporary subagents through production AiRunService', () => {
           userInput: '三项独立核对',
           executionPermission: 'review',
           llmScript: {
-            'human.brain': steps((call) => {
+            'human.brain': steps(async (call) => {
               if (!isChild(call))
                 return ++rootCalls === 1
                   ? delegate(
                       targets.map(({ name }) => ({ name, instruction: `CHILD_${name} 核对` }))
                     )
-                  : complete('结果汇总')
+                  : (await rootCanFinish, complete('结果汇总'))
               const name = call.user.match(/<用户诉求>\nCHILD_([A-Z]+)/)![1]
               const count = (childCalls.get(name) || 0) + 1
               childCalls.set(name, count)
@@ -351,8 +365,9 @@ describe('temporary subagents through production AiRunService', () => {
               .filter((message) => message.getType() === 'tool')
               .map((message) => message.content)
               .join(' ')
-          ).toContain('interrupted')
+          ).toContain('已将任务派发给子 agent')
           await runner.service.cancelRun(run.runId)
+          releaseRoot()
           const stored = await run.wait()
           expect(stored?.status).toBe('cancelled')
           expect(stored?.pendingApproval).toBeUndefined()
@@ -387,7 +402,8 @@ describe('temporary subagents through production AiRunService', () => {
             )
           ).toHaveLength(2)
         } finally {
-          await runner.service.cancelRun(run.runId)
+          releaseRoot()
+          await runner.service.disposeBackgroundTasks()
           await run.wait()
         }
         return { results, events: runner.events }
@@ -473,6 +489,7 @@ describe('temporary subagents through production AiRunService', () => {
           }
         })
         const output = await runner.run()
+        await waitForChildUpdates(runner.events, 'completed', 12)
         const records = await runtime.storageService.chatMessageLog.list(runner.payload.partnerId)
         return {
           output,
@@ -566,14 +583,11 @@ describe('temporary subagents through production AiRunService', () => {
             (record) =>
               record.entry.kind === 'tool' &&
               record.entry.toolName === 'delegate_to_subagent' &&
-              record.entry.content.includes('RESULT_ALPHA') &&
-              record.entry.content.includes('RESULT_BETA') &&
-              record.entry.content.includes('RESULT_GAMMA') &&
-              record.entry.content.includes('RESULT_DELTA')
+              record.entry.content.startsWith('已将任务派发给子 agent「海豹」')
           ),
           {
-            name: 'aggregate-result',
-            message: '子结果汇入一条主工具结果，子完整 transcript 不落盘'
+            name: 'dispatch-receipt',
+            message: '派发先记录回执，各子任务完成后分别记录终态。'
           }
         )
       }
@@ -601,9 +615,11 @@ describe('temporary subagents through production AiRunService', () => {
           userInput: 'ROOT_CACHE 派发两轮独立核验并汇总',
           streamingModeOverride: 'force_stream',
           llmScript: {
-            'human.brain': steps((call) => {
+            'human.brain': steps(async (call) => {
               if (!isChild(call)) {
-                return ++parentCalls <= 2
+                parentCalls += 1
+                if (parentCalls === 2) await waitForChildUpdates(runner.events, 'completed', 2)
+                return parentCalls <= 2
                   ? delegate([
                       { name: '海豹', instruction: `CHILD_CACHE_A 核验 ${files[0]}` },
                       { name: '水獭', instruction: `CHILD_CACHE_B 核验 ${files[1]}` }
@@ -624,7 +640,9 @@ describe('temporary subagents through production AiRunService', () => {
           }
         })
         const output = await runner.run()
+        await waitForChildUpdates(runner.events, 'completed', 4)
         let parentRound = 0
+        let resuming = false
         let childRound = 0
         let agentId = ''
         let stop: Promise<unknown> | undefined
@@ -640,7 +658,7 @@ describe('temporary subagents through production AiRunService', () => {
                 event.update.action.status === 'running' &&
                 !stop
               )
-                stop = continued.service.cancelRun(event.runId)
+                stop = continued.service.terminateBackgroundTask({ partnerId: continued.partnerId, taskId: event.update.childRunId })
             }
           },
           llmScript: {
@@ -669,13 +687,14 @@ describe('temporary subagents through production AiRunService', () => {
               parentRound += 1
               if (parentRound === 1)
                 return delegate([{ name: '海豹', instruction: `CHILD_RESUME 核对 ${files[0]}` }])
-              if (parentRound === 2)
+              if (!resuming) return complete('等待独立核对')
+              if (parentRound === 3)
                 return buildToolDecision({
                   toolName: 'list_agent',
                   args: {},
                   summary: '查看未完成任务'
                 })
-              if (parentRound === 3)
+              if (parentRound === 4)
                 return buildToolDecision({
                   toolName: 'delegate_to_subagent',
                   args: { agents: [{ agentId, instruction: 'CHILD_RESUME 继续核对并交付' }] },
@@ -686,7 +705,8 @@ describe('temporary subagents through production AiRunService', () => {
           }
         })
         const interrupted = await continued.submit()
-        expect((await interrupted.wait())?.status).toBe('cancelled')
+        expect((await interrupted.wait())?.status).toBe('completed')
+        await expect.poll(() => Boolean(stop)).toBe(true)
         await stop
         const retained = runtime.storageService.subagent.list(continued.partnerId)
         expect(retained).toHaveLength(1)
@@ -698,8 +718,11 @@ describe('temporary subagents through production AiRunService', () => {
         runtime.storageService.sqlite.close()
         runtime.storageService.sqlite.initialize()
         await continued.service.failInterruptedRuns()
+        resuming = true
+        parentRound = 2
         const resumed = await continued.submit('ROOT_CONTINUE 继续未完成的独立核对')
         expect((await resumed.wait())?.status).toBe('completed')
+        await waitForChildUpdates(continued.events, 'completed', 1)
         const childIo = continued.io.filter(
           (record) => record.agentId === agentId && record.caller === 'human.brain'
         )
@@ -846,6 +869,13 @@ describe('temporary subagents through production AiRunService', () => {
                     summary: '主伙伴先读文本'
                   })
                 const phase = parentStep - 3
+                if (phase === 2 || phase === 3) {
+                  await waitForChildUpdates(runner.events, 'completed', phase - 1)
+                }
+                if (phase > 3) {
+                  await waitForChildUpdates(runner.events, 'cancelled', 3)
+                  return complete('终止')
+                }
                 return delegate(
                   phase === 3
                     ? [
@@ -918,6 +948,7 @@ describe('temporary subagents through production AiRunService', () => {
           }
         })
         const output = await runner.run()
+        await waitForChildUpdates(runner.events, 'cancelled', 3)
         const changes = (
           await runtime.storageService.aiFileChange.listRecords({ runId: runtime.runId })
         ).items
@@ -969,7 +1000,7 @@ describe('temporary subagents through production AiRunService', () => {
           (event) => event.type === 'subagent_updated' && event.update.status === 'cancelled'
         )
         expect(cancelled).toHaveLength(3)
-        expect(result.io.some((record) => record.user.includes('PHASE_QUEUED'))).toBe(false)
+        expect(result.io.some(record => record.ownerRunId && /<用户诉求>\nPHASE_QUEUED/.test(record.user))).toBe(false)
         for (const event of result.events)
           if (event.type === 'subagent_updated') {
             // No idle or running child terminal session may survive disposal.
@@ -1165,6 +1196,8 @@ describe('temporary subagents through production AiRunService', () => {
         runtime.storageService.subagent.interruptActive()
         const queuedResume = await queuedRunner.submit()
         expect((await queuedResume.wait())?.status).toBe('completed')
+        await waitForChildUpdates(queuedRunner.events, 'completed', 1)
+        await queuedRunner.service.disposeBackgroundTasks()
         expect(queuedRunner.io.filter((record) => record.agentId === queuedAgentId)).toHaveLength(1)
         expect(runtime.storageService.subagent.list(queuedRunner.partnerId)).toEqual([])
         return {

@@ -6,8 +6,10 @@ import type {
   AiRunStatus,
   ChatAttachment,
   ChatMessageLogAnnotationEntry,
+  PendingChatMessage,
   SelectedReference
 } from '../../../../shared/types'
+import { isBackgroundTaskActive, type BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
 import type { SqliteCore } from '../sqlite/SqliteCore'
 import { ChatMessageLogStore } from './ChatMessageLogStore'
 import {
@@ -24,6 +26,9 @@ import { clipPartnerListPreview } from '../../../../shared/workbench/conversatio
 
 type AiRunRow = {
   id?: unknown
+  conversation_run_id?: string
+  origin_run_id?: string
+  preference?: AiRunRecord['preference']
   partner_id?: unknown
   user_message_id?: unknown
   assistant_message_id?: unknown
@@ -71,6 +76,9 @@ const normalizeExecutionPermission = (value: string): AiRunRecord['executionPerm
 
 const toRunRecord = (row: AiRunRow): AiRunRecord => ({
   id: toRequiredString(row.id),
+  conversationRunId: row.conversation_run_id || undefined,
+  originRunId: row.origin_run_id || undefined,
+  preference: row.preference || undefined,
   partnerId: toRequiredString(row.partner_id),
   userMessageId: toRequiredString(row.user_message_id),
   assistantMessageId: toRequiredString(row.assistant_message_id),
@@ -105,19 +113,86 @@ const toRunRecord = (row: AiRunRow): AiRunRecord => ({
 export class AiRunStore {
   public constructor(private readonly sqlite: SqliteCore) {}
 
+  public saveBackgroundTask(task: BackgroundTask, result?: PendingChatMessage): void {
+    const save = () => this.sqlite.prepare(`
+        INSERT INTO ai_background_task (id, partner_id, created_at, snapshot_json)
+        VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET snapshot_json = excluded.snapshot_json
+      `).run(task.id, task.partnerId, task.createdAt, jsonStringify(task))
+    if (!result) {
+      save()
+      return
+    }
+    this.sqlite.transaction(() => {
+      save()
+      this.stageBackgroundInput(task.partnerId, result)
+    })
+  }
+
+  public listBackgroundTasks(partnerId?: string): BackgroundTask[] {
+    const rows = this.sqlite.prepare(`
+      SELECT snapshot_json FROM ai_background_task WHERE (? IS NULL OR partner_id = ?)
+      ORDER BY created_at
+    `).all(partnerId ?? null, partnerId ?? null) as { snapshot_json: string }[]
+    return rows.flatMap(row => parseJsonObject<BackgroundTask>(row.snapshot_json) ?? [])
+  }
+
+  public getBackgroundTask(partnerId: string, taskId: string): BackgroundTask | undefined {
+    const row = this.sqlite.prepare('SELECT snapshot_json FROM ai_background_task WHERE id = ? AND partner_id = ?')
+      .get(taskId, partnerId) as { snapshot_json: string } | undefined
+    return parseJsonObject<BackgroundTask>(row?.snapshot_json)
+  }
+
+  public interruptBackgroundTasks(): void {
+    this.sqlite.transaction(() => {
+      for (const task of this.listBackgroundTasks()) {
+        if (isBackgroundTaskActive(task.status)) {
+          this.saveBackgroundTask({ ...task, status: 'interrupted', finishedAt: Date.now() })
+        }
+      }
+    })
+  }
+
+  public deleteBackgroundTasks(partnerId: string): void {
+    this.sqlite.prepare('DELETE FROM ai_background_task WHERE partner_id = ?').run(partnerId)
+    this.sqlite.prepare('DELETE FROM ai_background_input WHERE partner_id = ?').run(partnerId)
+  }
+
+  public stageBackgroundInput(partnerId: string, input: PendingChatMessage): void {
+    this.sqlite.prepare('INSERT OR IGNORE INTO ai_background_input (id, partner_id, input_json) VALUES (?, ?, ?)')
+      .run(input.id, partnerId, jsonStringify(input))
+  }
+
+  public listBackgroundInputs(partnerId?: string): { partnerId: string; input: PendingChatMessage }[] {
+    const rows = this.sqlite.prepare(`
+      SELECT partner_id, input_json FROM ai_background_input WHERE (? IS NULL OR partner_id = ?) ORDER BY seq
+    `).all(partnerId ?? null, partnerId ?? null) as { partner_id: string; input_json: string }[]
+    return rows.flatMap(row => {
+      const input = parseJsonObject<PendingChatMessage>(row.input_json)
+      return input ? [{ partnerId: row.partner_id, input }] : []
+    })
+  }
+
+  public hasBackgroundInputs(partnerId: string): boolean {
+    return Boolean(this.sqlite.prepare('SELECT 1 FROM ai_background_input WHERE partner_id = ? LIMIT 1').get(partnerId))
+  }
+
+  public removeBackgroundInput(id: string): void {
+    this.sqlite.prepare('DELETE FROM ai_background_input WHERE id = ?').run(id)
+  }
+
   public async saveRun(record: AiRunRecord): Promise<void> {
     this.sqlite
       .prepare(
         `
         INSERT INTO ai_run (
-          id, partner_id, user_message_id, assistant_message_id, status, input,
+          id, partner_id, conversation_run_id, origin_run_id, preference, user_message_id, assistant_message_id, status, input,
           selected_references_json, attachments_json, model_name,
           main_model_json, execution_permission,
           partial_answer, partial_answer_role, final_answer, error, failure_code, failure_raw_message,
           pending_approval_json, pending_interaction_json, pending_messages_json,
           artifacts_json, created_at, updated_at, finished_at
         ) VALUES (
-          @id, @partner_id, @user_message_id, @assistant_message_id, @status, @input,
+          @id, @partner_id, @conversation_run_id, @origin_run_id, @preference, @user_message_id, @assistant_message_id, @status, @input,
           @selected_references_json, @attachments_json, @model_name,
           @main_model_json, @execution_permission,
           @partial_answer, @partial_answer_role, @final_answer, @error, @failure_code, @failure_raw_message,
@@ -126,6 +201,9 @@ export class AiRunStore {
         )
         ON CONFLICT(id) DO UPDATE SET
           partner_id = excluded.partner_id,
+          conversation_run_id = excluded.conversation_run_id,
+          origin_run_id = excluded.origin_run_id,
+          preference = excluded.preference,
           user_message_id = excluded.user_message_id,
           assistant_message_id = excluded.assistant_message_id,
           status = excluded.status,
@@ -152,6 +230,9 @@ export class AiRunStore {
       .run({
         id: record.id,
         partner_id: record.partnerId,
+        conversation_run_id: record.conversationRunId ?? null,
+        origin_run_id: record.originRunId ?? null,
+        preference: record.preference ?? null,
         user_message_id: record.userMessageId,
         assistant_message_id: record.assistantMessageId,
         status: record.status,
@@ -178,6 +259,10 @@ export class AiRunStore {
   }
 
   public async getRun(runId: string): Promise<AiRunRecord | null> {
+    return this.readRun(runId)
+  }
+
+  public readRun(runId: string): AiRunRecord | null {
     const row = this.sqlite.prepare('SELECT * FROM ai_run WHERE id = ?').get(runId) as
       | AiRunRow
       | undefined
@@ -211,20 +296,27 @@ export class AiRunStore {
       before: Number.isFinite(beforeCreatedAt) ? Math.floor(beforeCreatedAt) : null,
       limit: safeLimit + 1
     }
-    const rows = this.sqlite
+    const groups = this.sqlite
       .prepare(
         `
-        SELECT * FROM ai_run
+        SELECT COALESCE(conversation_run_id, id) AS group_id, MAX(created_at) AS last_started
+        FROM ai_run
         WHERE partner_id = @partner_id
-          AND (@before IS NULL OR created_at < @before)
-        ORDER BY created_at DESC
+        GROUP BY group_id
+        HAVING @before IS NULL OR MAX(created_at) < @before
+        ORDER BY last_started DESC, group_id DESC
         LIMIT @limit
       `
       )
-      .all(params) as AiRunRow[]
-    const hasMoreBefore = rows.length > safeLimit
-    const pageRows = rows.slice(0, safeLimit).reverse()
-    return { runs: pageRows.map(toRunRecord), hasMoreBefore }
+      .all(params) as { group_id: string }[]
+    const pageParams = { partner_id: input.partnerId }
+    const where = buildWhere([
+      'partner_id = @partner_id',
+      buildInClause('COALESCE(conversation_run_id, id)', groups.slice(0, safeLimit).map(row => row.group_id), pageParams, 'group')
+    ])
+    if (!groups.length) return { runs: [], hasMoreBefore: false }
+    const rows = this.sqlite.prepare(`SELECT * FROM ai_run WHERE ${where} ORDER BY created_at, rowid`).all(pageParams) as AiRunRow[]
+    return { runs: rows.map(toRunRecord), hasMoreBefore: groups.length > safeLimit }
   }
 
   public async listRunsByMessageIds(
@@ -267,6 +359,7 @@ export class AiRunStore {
             created_at,
             ROW_NUMBER() OVER (PARTITION BY partner_id ORDER BY created_at DESC, rowid DESC) AS rn
           FROM ai_run
+          WHERE origin_run_id IS NULL OR user_message_id GLOB 'background-question_reply-*'
         )
         WHERE rn = 1
       `
@@ -375,6 +468,7 @@ export class AiRunStore {
     request: AiRunApprovalBatchDecisionRequest
     source?: AiApprovalSource
     nextApproval?: AiRunRecord['pendingApproval']
+    status?: AiRunStatus
   }): Promise<{ ok: boolean; run?: AiRunRecord; error?: string }> {
     return this.sqlite.transaction(() => {
       const row = this.sqlite.prepare('SELECT * FROM ai_run WHERE id = ?').get(input.runId) as
@@ -384,7 +478,6 @@ export class AiRunStore {
       const run = toRunRecord(row)
       const batch = run.pendingApproval
       if (
-        run.status !== 'waiting_approval' ||
         !batch ||
         batch.batchId !== input.request.batchId ||
         input.request.runId !== input.runId
@@ -423,7 +516,7 @@ export class AiRunStore {
               decisions
             }
           }
-        ])
+        ], input.status)
       }
     })
   }

@@ -1,4 +1,5 @@
 import type { JsonObject } from '../../../../../shared/types'
+import { getAppRuntime } from '../../../app/AppRuntime'
 import type { AiRunContext } from '../../types'
 import type { ToolCallResult } from '../types'
 import { getToolSpec } from '../tools/registry'
@@ -50,7 +51,8 @@ export const buildModelToolResultDelivery = async (input: {
   const rendererInput = {
     toolName: input.result.toolName,
     args: input.args,
-    data: input.result.data
+    data: input.result.data,
+    locale: getAppRuntime().locale
   }
   const content = renderModelResultWith(
     input.result.ok

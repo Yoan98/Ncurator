@@ -1,4 +1,5 @@
 import type { AiSubagentStore } from '../storage/domains/AiSubagentStore'
+import { getAppRuntime } from '../app/AppRuntime'
 import { resolveUserContent } from '../sourceScope/userContent'
 import { buildReferenceScope } from './human/prompts/referenceScope'
 import { appendFileChangeArtifactsAndEmitEvents } from './utils/artifacts'
@@ -10,6 +11,7 @@ import { classifyThrownErrorToAiRunFailure } from './utils/runFailure'
 import { resolveAiRunFailurePresentation } from './runFailureCatalog'
 import { terminalSessionManager } from './human/tools/terminal/TerminalSessionManager'
 import type { AiRunResourceManager } from './run/AiRunResourceManager'
+import { formatBackgroundResult, formatBackgroundTermination } from './run/backgroundTaskMessages'
 import { normalizeSelectedReferences } from './utils/runContext'
 import { validateSelectedReferencesForRun } from '../sourceScope/validation'
 import { deletePartnerRootDir } from '../assets/WorkspaceAssetService'
@@ -52,10 +54,8 @@ import type {
   ChatTurnRetractLatestResponse,
   ChatSubmitRequest,
   ChatSubmitResponse,
-  AskUserQuestionResult,
   AiRunHumanInteractionRequest,
   AiRunHumanInteractionResponse,
-  PendingHumanInteraction,
   PendingChatMessage,
   UserQuestion,
   JsonObject
@@ -64,6 +64,8 @@ import { projectAiConversationMessages } from '../../../shared/workbench/convers
 import { buildBrainUserMessageForInput } from './human/prompts/brain'
 import { currentDomesticDesktopAccount } from '../officialApi/desktopAccount'
 import { isManagedModelConfigId, resolveManagedRuntimeConfig } from '../officialApi/managedModel'
+import { BackgroundTasks } from './run/BackgroundTasks'
+import type { BackgroundOutputRequest, BackgroundTask, BackgroundTaskRequest, RunInputSource } from '../../../shared/workbench/backgroundTasks'
 
 type ManagedRunBinding = {
   session: AbortSignal
@@ -77,17 +79,18 @@ type ActiveApproval = {
 }
 
 type ActiveQuestion = {
+  runId: string
+  partnerId: string
+  ownerRunId: string
   interactionId: string
   taskId: string
   toolCallId: string
   questions: UserQuestion[]
-  resolve: (
-    result: { accepted: true; result: AskUserQuestionResult } | { accepted: false; error: string }
-  ) => void
 }
 
 type ActiveRun = {
   fileChangeOwnerRunId?: string
+  continuationMessages?: ChatMessage[]
   run: AiRunRecord
   managed?: ManagedRunBinding
   managedMessages: Map<string, ManagedRunBinding>
@@ -189,8 +192,259 @@ export class ChatRunService {
   private readonly pendingPartnerSubmissions = new Set<string>()
   private readonly pendingManagedSubmissions = new Set<ManagedRunBinding>()
   private readonly contextUsageSamples = new Map<string, ContextUsageSample>()
+  private readonly backgroundTasks = new BackgroundTasks(snapshot => {
+    const task = this.disposing && snapshot.status === 'cancelled'
+      ? { ...snapshot, status: 'interrupted' as const }
+      : snapshot
+    const result = this.buildBackgroundResult(task)
+    this.deps.aiRunStore.saveBackgroundTask(task, result)
+    this.broadcastEvent({ type: 'background_task_updated', runId: task.runId, task })
+    if (result) this.scheduleBackgroundDelivery(task.partnerId)
+    if (task.finishedAt && task.kind !== 'terminal' && !this.backgroundFinalizations.has(task.ownerRunId)) {
+      const work = this.finalizeBackgroundFileChanges(task)
+        .catch(error => console.error('[FILE-REVIEW-BACKGROUND]', error))
+        .finally(() => this.backgroundFinalizations.delete(task.ownerRunId))
+      this.backgroundFinalizations.set(task.ownerRunId, { partnerId: task.partnerId, work })
+    }
+    if (task.finishedAt) this.pruneBackgroundBinding(task.runId)
+  })
+  private readonly backgroundFinalizations = new Map<string, { partnerId: string; work: Promise<void> }>()
+  private readonly deliveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly deliveryJobs = new Map<string, Promise<void>>()
+  private readonly backgroundBindings = new Map<string, ManagedRunBinding>()
+  private readonly observedManagedSessions = new WeakSet<AbortSignal>()
+  private readonly backgroundDeliveries = new Set<string>()
+  private readonly backgroundDeliveryChanged = new Set<string>()
+  private readonly detachedRunQueues = new Map<string, Promise<void>>()
+  private readonly deletingPartners = new Set<string>()
+  private disposing = false
 
   public constructor(private readonly deps: ChatRunServiceDeps) {}
+
+  public listBackgroundTasks(partnerId: string): BackgroundTask[] {
+    return this.deps.aiRunStore.listBackgroundTasks(partnerId)
+  }
+
+  public async readBackgroundOutput(request: BackgroundOutputRequest) {
+    const task = this.deps.aiRunStore.getBackgroundTask(request.partnerId, request.taskId)
+    if (!task || task.kind !== 'terminal') throw new Error('找不到终端')
+    return await this.backgroundTasks.readOutput(task, request.offset)
+  }
+
+  public async terminateBackgroundTask(request: BackgroundTaskRequest): Promise<boolean> {
+    const task = await this.backgroundTasks.terminate(request.partnerId, request.taskId)
+    if (!task || task.status !== 'cancelled') return false
+    await this.queueBackgroundInput({
+      kind: 'termination', runId: task.runId, taskId: task.id
+    }, formatBackgroundTermination(task, getAppRuntime().locale), false)
+    return true
+  }
+
+  public async disposeBackgroundTasks(): Promise<void> {
+    this.disposing = true
+    this.deliveryTimers.forEach(clearTimeout)
+    this.deliveryTimers.clear()
+    await Promise.allSettled(this.deliveryJobs.values())
+    await Promise.all([...this.activeRuns.values()].map(entry => this.stopRun(entry)))
+    await this.backgroundTasks.terminateScope()
+    await Promise.allSettled([
+      ...this.executions.values(),
+      ...[...this.backgroundFinalizations.values()].map(({ work }) => work),
+      ...this.detachedRunQueues.values()
+    ])
+  }
+
+  private pendingQuestions(partnerId: string) {
+    return [...this.activeQuestions.values()].filter(question => question.partnerId === partnerId)
+      .map(({ runId, interactionId, toolCallId, questions }) => ({
+        runId, interaction: { kind: 'question' as const, interactionId, toolCallId, questions }
+      }))
+  }
+
+  private async finalizeBackgroundFileChanges(task: BackgroundTask): Promise<void> {
+    if (this.deletingPartners.has(task.partnerId) || this.backgroundTasks.hasWork(task.partnerId, task.ownerRunId, false)) return
+    if ([...this.activeRuns.values()].some(entry =>
+      entry.run.partnerId === task.partnerId && (entry.fileChangeOwnerRunId || entry.run.id) === task.ownerRunId &&
+      isActiveRunRecord(entry.run) && !entry.finalizing)) return
+    const records = await this.deps.aiFileChangeService.sessions.finalize(task.partnerId, task.ownerRunId)
+    if (!records.length) return
+    await this.queueRunOperation(task.ownerRunId, async () => {
+      const owner = await this.getMutableRun(task.ownerRunId)
+      if (!owner || this.deletingPartners.has(task.partnerId)) return
+      owner.artifacts = appendFileChangeArtifactsAndEmitEvents({
+        existingArtifacts: owner.artifacts, records, runId: owner.id, taskId: owner.id,
+        sendEvent: event => this.broadcastEvent({ ...event, partnerId: task.partnerId })
+      })
+      await this.deps.aiRunStore.saveRun(owner)
+    })
+  }
+
+  private buildBackgroundResult(task: BackgroundTask): PendingChatMessage | undefined {
+    if (this.disposing || this.deletingPartners.has(task.partnerId) || task.kind === 'terminal' ||
+      (task.status !== 'completed' && task.status !== 'failed')) return
+    const origin = this.deps.aiRunStore.readRun(task.runId)
+    if (!origin || origin.status === 'cancelled' || [...this.activeRuns.values()].some(entry =>
+      entry.cancelled && entry.run.partnerId === task.partnerId &&
+      (entry.fileChangeOwnerRunId || entry.run.id) === task.ownerRunId)) return
+    return this.createBackgroundInput(origin, {
+      kind: task.kind, runId: task.runId, taskId: task.id
+    }, formatBackgroundResult(task, getAppRuntime().locale))
+  }
+
+  private createBackgroundInput(origin: AiRunRecord, source: RunInputSource, text: string): PendingChatMessage {
+    return {
+      id: `background-${source.kind}-${source.taskId}`, input: text, source,
+      mainModel: origin.mainModel, preference: normalizeAiPreference(origin.preference),
+      executionPermission: normalizeExecutionPermission(origin.executionPermission),
+      selectedReferences: [], attachments: [], workspaceRoots: [], createdAt: Date.now()
+    }
+  }
+
+  private async queueBackgroundInput(source: RunInputSource, text: string, wake: boolean): Promise<void> {
+    if (this.disposing) return
+    const origin = await this.getMutableRun(source.runId)
+    if (!origin || this.deletingPartners.has(origin.partnerId)) return
+    if (source.kind !== 'termination' && (origin.status === 'cancelled' || this.activeRuns.get(origin.id)?.cancelled)) return
+    const active = [...this.activeRuns.values()].some(entry => entry.run.partnerId === origin.partnerId && !entry.cancelled && isActiveRunRecord(entry.run))
+    const input = this.createBackgroundInput(origin, source, text)
+    if (await this.deps.aiRunStore.getRun(`context-${input.id}`) || await this.deps.aiRunStore.getRun(`queued-${input.id}`)) return
+    this.deps.aiRunStore.stageBackgroundInput(origin.partnerId, input)
+    if (wake || active) this.scheduleBackgroundDelivery(origin.partnerId)
+    else await this.archiveBackgroundInputs(origin.partnerId, [input])
+  }
+
+  private async archiveBackgroundInputs(partnerId: string, entries: PendingChatMessage[]): Promise<void> {
+    await this.appendContextOnlyMessages(entries, partnerId, true)
+    for (const entry of entries) {
+      const run = this.createContextOnlyRun(partnerId, entry)
+      this.broadcastEvent({
+        type: 'run_input_queued', runId: run.id,
+        message: { ...this.projectQueuedMessage(run, entry), pending: false }
+      })
+      if (entry.source) this.pruneBackgroundBinding(entry.source.runId)
+    }
+  }
+
+  private hasBackgroundInputAuthorization(input: PendingChatMessage): boolean {
+    if (!input.source || input.source.kind === 'termination' ||
+      !input.mainModel || !isManagedModelConfigId(input.mainModel.configId)) return true
+    const binding = this.backgroundBindings.get(input.source.runId)
+    return Boolean(binding && !binding.session.aborted)
+  }
+
+  private retainBackgroundBinding(runId: string, binding: ManagedRunBinding): void {
+    this.backgroundBindings.set(runId, binding)
+    const { session } = binding
+    if (this.observedManagedSessions.has(session)) return
+    this.observedManagedSessions.add(session)
+    session.addEventListener('abort', () => {
+      for (const [id, candidate] of this.backgroundBindings) {
+        if (candidate.session !== session) continue
+        this.backgroundBindings.delete(id)
+        const run = this.deps.aiRunStore.readRun(id)
+        if (!run) continue
+        void this.backgroundTasks.terminateScope(run.partnerId, run.conversationRunId || id)
+          .catch(error => console.error('[BACKGROUND-ACCOUNT]', error))
+      }
+    }, { once: true })
+  }
+
+  private pruneBackgroundBinding(runId: string): void {
+    if (!this.backgroundBindings.has(runId) || this.activeRuns.has(runId) ||
+      this.backgroundTasks.hasWorkFromRun(runId) ||
+      [...this.activeQuestions.values()].some(question => question.runId === runId)) return
+    const origin = this.deps.aiRunStore.readRun(runId)
+    if (origin && this.deps.aiRunStore.listBackgroundInputs(origin.partnerId)
+      .some(({ input }) => input.source?.runId === runId)) return
+    this.backgroundBindings.delete(runId)
+  }
+
+  private scheduleBackgroundDelivery(partnerId: string): void {
+    if (this.disposing || this.deletingPartners.has(partnerId) || this.deliveryTimers.has(partnerId)) return
+    if (!this.deps.aiRunStore.hasBackgroundInputs(partnerId)) return
+    if (this.backgroundDeliveries.has(partnerId)) {
+      this.backgroundDeliveryChanged.add(partnerId)
+      return
+    }
+    this.deliveryTimers.set(partnerId, setTimeout(() => {
+      this.deliveryTimers.delete(partnerId)
+      const work = this.deliverBackgroundInputs(partnerId)
+        .catch(error => console.error('[BACKGROUND-DELIVERY]', error))
+        .finally(() => this.deliveryJobs.delete(partnerId))
+      this.deliveryJobs.set(partnerId, work)
+    }, 0))
+  }
+
+  private async deliverBackgroundInputs(partnerId: string): Promise<void> {
+    if (this.disposing || this.deletingPartners.has(partnerId) || this.backgroundDeliveries.has(partnerId) || this.pendingPartnerSubmissions.has(partnerId)) return
+    let entries = this.deps.aiRunStore.listBackgroundInputs(partnerId).map(({ input }) => input)
+    if (entries.length === 0) return
+    const active = [...this.activeRuns.values()].find(entry => entry.run.partnerId === partnerId && isActiveRunRecord(entry.run))
+    this.backgroundDeliveries.add(partnerId)
+    try {
+      if (active) {
+        await this.queueRunOperation(active.run.id, async () => {
+          if (active.cancelled || active.deleted || active.finalizing || !isActiveRunRecord(active.run)) {
+            if (!active.finalizing && !active.cancelled && !active.deleted) this.backgroundDeliveryChanged.add(partnerId)
+            return
+          }
+          await this.attachBackgroundInputs(active)
+        })
+        return
+      }
+      this.pendingPartnerSubmissions.add(partnerId)
+      try {
+        const ready = entries.filter(message =>
+          message.source?.kind !== 'termination' && this.hasBackgroundInputAuthorization(message))
+        const archived = entries.filter(message => !ready.includes(message))
+        if (archived.length) {
+          await this.archiveBackgroundInputs(partnerId, archived)
+          entries = ready
+        }
+        if (!entries.length || this.disposing || this.deletingPartners.has(partnerId)) return
+        const last = entries.at(-1)!
+        const managed = last.source && this.backgroundBindings.get(last.source.runId)
+        if (!last.mainModel || (isManagedModelConfigId(last.mainModel.configId) && (!managed || managed.session.aborted))) {
+          await this.appendContextOnlyMessages(entries, partnerId, true)
+          return
+        }
+        const resumed = await this.createQueuedContinuation(null, 'completed', { partnerId, entries, managed })
+        if (resumed && this.deps.autoStartRuns !== false) this.launchRun(resumed.run.id)
+      } finally {
+        this.pendingPartnerSubmissions.delete(partnerId)
+      }
+    } finally {
+      this.backgroundDeliveries.delete(partnerId)
+      if (this.backgroundDeliveryChanged.delete(partnerId)) this.scheduleBackgroundDelivery(partnerId)
+      for (const entry of entries) if (entry.source) this.pruneBackgroundBinding(entry.source.runId)
+    }
+  }
+
+  private async attachBackgroundInputs(active: ActiveRun): Promise<void> {
+    if (this.disposing || active.cancelled || active.deleted) return
+    const pending = active.run.pendingMessages || []
+    const seen = new Set(pending.map(message => message.id))
+    const candidates = this.deps.aiRunStore.listBackgroundInputs(active.run.partnerId)
+      .map(({ input }) => input).filter(input => !seen.has(input.id))
+    const archived = candidates.filter(input => !this.hasBackgroundInputAuthorization(input))
+    if (archived.length) await this.archiveBackgroundInputs(active.run.partnerId, archived)
+    if (active.cancelled || active.deleted) return
+    const added = candidates.filter(input => !archived.includes(input))
+      .map(input => ({
+        ...input, mainModel: active.run.mainModel,
+        processAnchor: this.resolveProcessAnchor(active.run, input.createdAt),
+        preference: normalizeAiPreference(active.run.preference),
+        executionPermission: normalizeExecutionPermission(active.run.executionPermission)
+      }))
+    if (!added.length) return
+    active.run.pendingMessages = [...pending, ...added]
+    if (active.managed) for (const message of added) active.managedMessages.set(message.id, active.managed)
+    await this.deps.aiRunStore.saveRun(active.run)
+    for (const message of added) this.broadcastEvent({
+      type: 'run_input_queued', runId: active.run.id,
+      message: this.projectQueuedMessage(active.run, message)
+    })
+  }
 
   public getContextUsageSample(partnerId: string): ContextUsageSample | undefined {
     const normalizedPartnerId = String(partnerId || '').trim()
@@ -248,8 +502,15 @@ export class ChatRunService {
     )
   }
 
+  public hasPartnerFilesInUse(partnerId: string): boolean {
+    return this.hasActivePartnerRun(partnerId) || this.backgroundTasks.hasWork(partnerId) ||
+      this.deliveryJobs.has(partnerId) ||
+      [...this.backgroundFinalizations.values()].some(finalization => finalization.partnerId === partnerId)
+  }
+
   public async failInterruptedRuns(): Promise<void> {
     this.deps.subagentStore.interruptActive()
+    this.deps.aiRunStore.interruptBackgroundTasks()
     const interrupted = await this.deps.aiRunStore.listRunsByStatuses([
       ...ACTIVE_RUN_STATUSES,
       'continued'
@@ -316,6 +577,12 @@ export class ChatRunService {
         console.error('[CHAT-RUN] terminal notification failed:', error)
       }
     }
+    for (const { partnerId, input } of this.deps.aiRunStore.listBackgroundInputs()) {
+      const transcript = await this.deps.chatMessageLogStore.listByRun(`queued-${input.id}`)
+      if (transcript.some(({ entry }) => entry.kind === 'user' && entry.messageId === input.id))
+        this.deps.aiRunStore.removeBackgroundInput(input.id)
+      else await this.appendContextOnlyMessages([input], partnerId, true)
+    }
   }
 
   public async getPartnerSnapshot(partnerId: string): Promise<PartnerSnapshotResponse> {
@@ -325,7 +592,7 @@ export class ChatRunService {
     const runs = await this.deps.aiRunStore.listRunsByPartner(normalizedPartnerId)
     const runSnapshots = await Promise.all(runs.map((run) => this.buildRunSnapshot(run)))
     const activeRuns = runSnapshots.filter((snapshot) => isActiveRunRecord(snapshot.run))
-    return { messages, runs: runSnapshots, activeRuns }
+    return { messages, runs: runSnapshots, activeRuns, pendingQuestions: this.pendingQuestions(normalizedPartnerId) }
   }
 
   public async openPartner(input: PartnerOpenRequest): Promise<PartnerOpenResponse> {
@@ -353,6 +620,11 @@ export class ChatRunService {
       messages: page.messages,
       hasMoreBefore: page.hasMoreBefore,
       activeRuns,
+      pendingQuestions: this.pendingQuestions(normalizedPartnerId),
+      pendingApprovals: [...this.activeApprovals.values()].flatMap(queue => {
+        const visible = queue.find(item => !item.abortSignal?.aborted)?.event
+        return visible?.partnerId === normalizedPartnerId && !visible.internal ? [visible] : []
+      }),
       messageDayStarts: page.dayStarts
     }
     this.logSlowChatQuery('partner-open', startedAt, {
@@ -431,6 +703,9 @@ export class ChatRunService {
     if (this.deps.partnerCacheService?.isCleaning(normalizedPartnerId))
       throw new Error('当前伙伴正在清理数据，请稍后再试')
 
+    this.deletingPartners.add(normalizedPartnerId)
+    try {
+      await this.deliveryJobs.get(normalizedPartnerId)
     const affectedRuns = Array.from(this.activeRuns.entries()).filter(
       ([, entry]) => entry.run.partnerId === normalizedPartnerId
     )
@@ -442,17 +717,25 @@ export class ChatRunService {
       const approval = this.activeApprovals.get(runId)
       approval?.forEach((pending) => pending.settle({ accepted: false, error: '当前伙伴已删除' }))
       this.activeApprovals.delete(runId)
-      this.activeQuestions.get(runId)?.resolve({ accepted: false, error: '当前伙伴已删除' })
-      this.activeQuestions.delete(runId)
     }
 
+    await this.backgroundTasks.terminateScope(normalizedPartnerId)
+    await Promise.all([...this.backgroundFinalizations.values()]
+      .filter(task => task.partnerId === normalizedPartnerId).map(task => task.work))
+    for (const question of this.activeQuestions.values()) {
+      if (question.partnerId === normalizedPartnerId) this.activeQuestions.delete(question.interactionId)
+    }
     await Promise.allSettled(affectedRuns.map(([runId]) => this.executions.get(runId)))
     await Promise.all(affectedRuns.map(([, entry]) => entry.eventQueue.catch(() => {})))
     await terminalSessionManager.closeByChatSession(normalizedPartnerId)
     await this.deps.partnerStore.deletePartner(normalizedPartnerId)
     this.contextUsageSamples.delete(normalizedPartnerId)
     await this.deps.aiRunStore.deleteRunsByPartner(normalizedPartnerId)
+    this.deps.aiRunStore.deleteBackgroundTasks(normalizedPartnerId)
     await deletePartnerRootDir(normalizedPartnerId)
+    } finally {
+      this.deletingPartners.delete(normalizedPartnerId)
+    }
   }
 
   public async clearPartnerContext(
@@ -463,12 +746,7 @@ export class ChatRunService {
     if (!normalizedPartnerId) return { success: false, error: 'partnerId is required' }
     const partner = await this.deps.partnerStore.getPartner(normalizedPartnerId)
     if (!partner) return { success: false, error: 'partner not found' }
-    if (
-      this.pendingPartnerSubmissions.has(normalizedPartnerId) ||
-      Array.from(this.activeRuns.values()).some(
-        (entry) => entry.run.partnerId === normalizedPartnerId && isActiveRunRecord(entry.run)
-      )
-    ) {
+    if (this.hasPartnerFilesInUse(normalizedPartnerId)) {
       return { success: false, error: '当前伙伴仍在运行，不能清空消息记录' }
     }
     const clear = async (): Promise<PartnerClearContextResponse> => {
@@ -477,6 +755,11 @@ export class ChatRunService {
       this.deps.subagentStore.deleteByPartner(normalizedPartnerId)
       await this.deps.chatMessageLogStore.deleteByPartner(normalizedPartnerId)
       await this.deps.aiRunStore.deleteRunsByPartner(normalizedPartnerId)
+      this.deps.aiRunStore.deleteBackgroundTasks(normalizedPartnerId)
+      await this.backgroundTasks.clearOutput(normalizedPartnerId)
+      for (const question of this.activeQuestions.values()) {
+        if (question.partnerId === normalizedPartnerId) this.activeQuestions.delete(question.interactionId)
+      }
       return { success: true, clearedAt: Date.now() }
     }
     return this.deps.partnerCacheService
@@ -491,7 +774,7 @@ export class ChatRunService {
     if (!partnerId) return { success: false, error: 'partnerId is required' }
     if (this.deps.partnerCacheService?.isCleaning(partnerId))
       return { success: false, error: '当前伙伴正在清理数据，请稍后再发送' }
-    if (this.pendingPartnerSubmissions.has(partnerId)) {
+    if (this.pendingPartnerSubmissions.has(partnerId) || this.deletingPartners.has(partnerId) || this.disposing) {
       return { success: false, error: '当前伙伴已有运行中的任务，请等待完成后再发送。' }
     }
     let managed: ManagedRunBinding | undefined
@@ -539,6 +822,7 @@ export class ChatRunService {
     } finally {
       this.pendingPartnerSubmissions.delete(partnerId)
       if (managed) this.pendingManagedSubmissions.delete(managed)
+      this.scheduleBackgroundDelivery(partnerId)
     }
   }
 
@@ -582,7 +866,7 @@ export class ChatRunService {
       entry.finalizing = false
       return false
     }
-    return true
+    return !this.backgroundTasks.hasWork(entry.run.partnerId, entry.fileChangeOwnerRunId || runId, false)
   }
 
   private async enqueueMessage(
@@ -597,8 +881,7 @@ export class ChatRunService {
       activeRun.cancelled ||
       (run.status !== 'running' &&
         !(run.status === 'continued' && (run.pendingMessages?.length || 0) > 0)) ||
-      this.activeApprovals.has(run.id) ||
-      this.activeQuestions.has(run.id)
+      this.activeApprovals.get(run.id)?.some(approval => !approval.event.source)
     ) {
       return { success: false, error: '当前正在等待审批或回答，暂时不能追加消息。' }
     }
@@ -627,17 +910,18 @@ export class ChatRunService {
       this.activeRuns.get(run.id) !== activeRun ||
       activeRun.cancelled ||
       (run.status !== 'running' && run.status !== 'continued') ||
-      this.activeApprovals.has(run.id) ||
-      this.activeQuestions.has(run.id)
+      this.activeApprovals.get(run.id)?.some(approval => !approval.event.source)
     ) {
       return { success: false, error: '当前运行已结束或正在等待交互，请重新发送消息。' }
     }
 
     const previousCreatedAt =
       activeRun.run.pendingMessages?.at(-1)?.createdAt ?? activeRun.run.createdAt
+    const createdAt = Math.max(Date.now(), previousCreatedAt + 1)
     const queued: PendingChatMessage = {
       id: uuidv4(),
       input: payload.input,
+      processAnchor: this.resolveProcessAnchor(run, createdAt),
       preference: normalizeAiPreference(payload.preference),
       executionPermission: normalizeExecutionPermission(payload.executionPermission),
       mainModel,
@@ -647,7 +931,7 @@ export class ChatRunService {
       workspaceRoots: workspaces
         .map((workspace) => String(workspace.root_path || '').trim())
         .filter(Boolean),
-      createdAt: Math.max(Date.now(), previousCreatedAt + 1)
+      createdAt
     }
     activeRun.run.pendingMessages = [...(activeRun.run.pendingMessages || []), queued]
     if (managed) activeRun.managedMessages.set(queued.id, managed)
@@ -656,6 +940,9 @@ export class ChatRunService {
     const userMessage: ChatMessage = {
       id: queued.id,
       partner_id: run.partnerId,
+      runId: run.id,
+      conversationRunId: run.conversationRunId || run.id,
+      processAnchor: queued.processAnchor,
       role: 'user',
       content: queued.input,
       timestamp: queued.createdAt,
@@ -670,9 +957,16 @@ export class ChatRunService {
     return { success: true, queued: true, userMessage }
   }
 
+  private resolveProcessAnchor(run: AiRunRecord, at: number): PendingChatMessage['processAnchor'] {
+    return run.finalAnswer || (run.partialAnswerRole === 'answer' && run.partialAnswer)
+      ? undefined
+      : { runId: run.id, at }
+  }
+
   private createContextOnlyRun(partnerId: string, message: PendingChatMessage): AiRunRecord {
     return {
       id: `context-${message.id}`,
+      originRunId: message.source?.runId,
       partnerId,
       userMessageId: message.id,
       assistantMessageId: `context-assistant-${message.id}`,
@@ -695,10 +989,12 @@ export class ChatRunService {
   private async appendContextOnlyMessages(
     messages: PendingChatMessage[],
     partnerId: string,
-    displayOnly = false
+    displayOnly = false,
+    conversationRunId?: string
   ): Promise<void> {
     for (const message of messages) {
       const run = this.createContextOnlyRun(partnerId, message)
+      run.conversationRunId = conversationRunId
       await this.deps.aiRunStore.saveRun(run)
       const existingRecords = await this.deps.chatMessageLogStore.listByRun(run.id)
       if (
@@ -706,6 +1002,7 @@ export class ChatRunService {
           (record) => record.entry.kind === 'user' && record.entry.messageId === message.id
         )
       ) {
+        if (message.source) this.deps.aiRunStore.removeBackgroundInput(message.id)
         continue
       }
       await this.deps.chatMessageLogStore.appendBatch({
@@ -716,7 +1013,7 @@ export class ChatRunService {
           {
             kind: 'user',
             messageId: message.id,
-            content: displayOnly ? '' : buildBrainUserMessageForInput({
+            content: displayOnly ? '' : message.source ? message.input : buildBrainUserMessageForInput({
               userInput: message.input,
               preference: message.preference,
               referenceScope: buildReferenceScope({
@@ -732,22 +1029,29 @@ export class ChatRunService {
               selectedReferences: message.selectedReferences,
               attachments: message.attachments,
               contentNodes: message.contentNodes,
+              source: message.source?.kind,
+              sourceTaskId: message.source?.taskId,
+              processAnchor: message.processAnchor,
               ...(displayOnly && { displayOnly: true })
             }
           }
         ]
       })
+      if (message.source) this.deps.aiRunStore.removeBackgroundInput(message.id)
     }
   }
 
   private async createQueuedContinuation(
-    previous: ActiveRun,
-    terminalStatus: 'completed' | 'continued'
+    previous: ActiveRun | null,
+    terminalStatus: 'completed' | 'continued',
+    idle?: { partnerId: string; entries: PendingChatMessage[]; managed?: ManagedRunBinding }
   ): Promise<ActiveRun | null> {
-    const previousRun = previous.run
-    const queued = previousRun.pendingMessages || []
+    const previousRun = previous?.run
+    const partnerId = previousRun?.partnerId ?? idle?.partnerId
+    if (!partnerId) return null
+    const queued = idle?.entries ?? previousRun?.pendingMessages ?? []
     if (queued.length === 0) return null
-    const timestampFloor = Math.max(Date.now(), previousRun.updatedAt, previousRun.finishedAt || 0)
+    const timestampFloor = Date.now()
     const ordered = [...queued]
       .sort((left, right) => left.createdAt - right.createdAt)
       .map((message, index) => ({
@@ -756,12 +1060,16 @@ export class ChatRunService {
       }))
     const latest = ordered[ordered.length - 1]
     if (!latest) return null
-    const mainModel = latest.mainModel
+    const settings = ordered.findLast(message => !message.source) ?? latest
+    const mainModel = settings.mainModel
     if (!mainModel) return null
     const id = `queued-${latest.id}`
+    const conversationRunId = previousRun && (previousRun.conversationRunId || previousRun.id)
     const continuationRun: AiRunRecord = {
       id,
-      partnerId: previousRun.partnerId,
+      partnerId,
+      conversationRunId,
+      originRunId: latest.source?.runId,
       userMessageId: latest.id,
       assistantMessageId: uuidv4(),
       status: 'running',
@@ -770,18 +1078,20 @@ export class ChatRunService {
       attachments: latest.attachments,
       modelName: mainModel.modelName,
       mainModel,
-      preference: latest.preference,
-      executionPermission: latest.executionPermission,
+      preference: settings.preference,
+      executionPermission: settings.executionPermission,
       partialAnswer: '',
       artifacts: [],
       createdAt: latest.createdAt,
       updatedAt: latest.createdAt
     }
     const child: ActiveRun = {
-      fileChangeOwnerRunId:
-        this.activeRuns.get(previousRun.id)?.fileChangeOwnerRunId || previousRun.id,
+      fileChangeOwnerRunId: previous?.fileChangeOwnerRunId || previousRun?.id,
       run: continuationRun,
-      managed: previous.managedMessages.get(latest.id),
+      continuationMessages: ordered.map(message => ({
+        ...this.projectQueuedMessage(continuationRun, message), pending: false
+      })),
+      managed: previous?.managedMessages.get(settings.id) ?? idle?.managed,
       managedMessages: new Map(),
       telemetryModel: this.deps.telemetryService?.captureRunModel(mainModel),
       contentNodes: latest.contentNodes,
@@ -794,22 +1104,24 @@ export class ChatRunService {
       pendingUserMessageSubmissions: new Set()
     }
 
-    previousRun.pendingMessages = []
-    previous.managedMessages.clear()
-    previousRun.status = terminalStatus
-    previousRun.updatedAt = Date.now()
-    previousRun.finishedAt = previousRun.updatedAt
-    if (terminalStatus === 'continued') {
-      previousRun.partialAnswer = ''
-      previousRun.finalAnswer = undefined
+    if (previous && previousRun) {
+      previousRun.pendingMessages = []
+      previous.managedMessages.clear()
+      previousRun.status = terminalStatus
+      previousRun.updatedAt = Date.now()
+      previousRun.finishedAt = previousRun.updatedAt
+      if (terminalStatus === 'continued') {
+        previousRun.partialAnswer = ''
+        previousRun.finalAnswer = undefined
+      }
     }
     this.activeRuns.set(id, child)
 
     const writePriorMessages = this.appendContextOnlyMessages(
       ordered.slice(0, -1),
-      previousRun.partnerId
+      partnerId, false, conversationRunId
     )
-    const savePreviousRun = this.deps.aiRunStore.saveRun(previousRun)
+    const savePreviousRun = previousRun && this.deps.aiRunStore.saveRun(previousRun)
     const saveContinuationRun = this.deps.aiRunStore.saveRun(continuationRun)
     await Promise.all([writePriorMessages, savePreviousRun, saveContinuationRun])
     await this.deps.chatMessageLogStore.appendBatch({
@@ -821,7 +1133,7 @@ export class ChatRunService {
           kind: 'user',
           messageId: latest.id,
           input: latest.input,
-          content: buildBrainUserMessageForInput({
+          content: latest.source ? latest.input : buildBrainUserMessageForInput({
             userInput: latest.input,
             preference: latest.preference,
             referenceScope: buildReferenceScope(latest),
@@ -830,13 +1142,30 @@ export class ChatRunService {
           }),
           context: {
             contentNodes: latest.contentNodes,
+            source: latest.source?.kind,
+            sourceTaskId: latest.source?.taskId,
+            processAnchor: latest.processAnchor,
             selectedReferences: latest.selectedReferences,
             attachments: latest.attachments
           }
         }
       ]
     })
+    if (latest.source) this.deps.aiRunStore.removeBackgroundInput(latest.id)
     return child
+  }
+
+  private projectQueuedMessage(run: AiRunRecord, input: PendingChatMessage): ChatMessage {
+    return {
+      id: input.id, partner_id: run.partnerId,
+      role: input.source && input.source.kind !== 'question_reply' ? 'system' : 'user', content: input.input,
+      inputSource: input.source?.kind, runId: run.id,
+      inputTaskId: input.source?.taskId,
+      processAnchor: input.processAnchor,
+      conversationRunId: run.conversationRunId || run.id, timestamp: input.createdAt,
+      contentNodes: input.contentNodes, selectedReferences: input.selectedReferences,
+      attachments: input.attachments, pending: true
+    }
   }
 
   private async parkQueuedMessages(run: AiRunRecord, recoveringAfterRestart = false): Promise<void> {
@@ -896,8 +1225,21 @@ export class ChatRunService {
 
   public async cancelRun(runId: string): Promise<AiRunCancelResponse> {
     const normalizedRunId = String(runId || '').trim()
-    const entry = this.activeRuns.get(normalizedRunId)
-    if (!entry || entry.finalizing) return { success: false, error: '当前运行已结束' }
+    let entry = this.activeRuns.get(normalizedRunId)
+    if (!entry) {
+      const question = [...this.activeQuestions.values()].find(item => item.runId === normalizedRunId)
+      if (!question) return { success: false, error: '当前运行已结束' }
+      entry = [...this.activeRuns.values()].find(candidate =>
+        candidate.run.partnerId === question.partnerId &&
+        candidate.fileChangeOwnerRunId === question.ownerRunId &&
+        isActiveRunRecord(candidate.run))
+      if (!entry) {
+        this.cancelQuestions(question.partnerId, question.ownerRunId)
+        await this.backgroundTasks.terminateScope(question.partnerId, question.ownerRunId)
+        return { success: true }
+      }
+    }
+    if (entry.finalizing) return { success: false, error: '当前运行已结束' }
     await this.stopRun(entry)
     return { success: true }
   }
@@ -943,19 +1285,43 @@ export class ChatRunService {
     const runId = entry.run.id
     entry.cancelled = true
     entry.abortController.abort()
-    const question = this.activeQuestions.get(runId)
-    question?.resolve({ accepted: false, error: '已取消' })
-    this.activeQuestions.delete(runId)
-    await Promise.all([terminalSessionManager.stopByRun(runId), this.closeApprovalQueue(runId, '已取消')])
+    const ownerRunId = entry.fileChangeOwnerRunId || runId
+    this.cancelQuestions(entry.run.partnerId, ownerRunId)
+    await Promise.all([
+      this.backgroundTasks.terminateScope(entry.run.partnerId, ownerRunId),
+      terminalSessionManager.stopByRun(runId), this.closeApprovalQueue(runId, '已取消')
+    ])
+    const pendingIds = new Set(entry.run.pendingMessages?.map(message => message.id))
+    const archived = this.deps.aiRunStore.listBackgroundInputs(entry.run.partnerId).flatMap(({ input }) => {
+      if (!input.source || pendingIds.has(input.id)) return []
+      const origin = this.deps.aiRunStore.readRun(input.source.runId)
+      return (origin?.conversationRunId || origin?.id) === ownerRunId ? [input] : []
+    })
+    await this.appendContextOnlyMessages(archived, entry.run.partnerId, true)
+  }
+
+  private cancelQuestions(partnerId: string, ownerRunId: string): void {
+    for (const question of this.activeQuestions.values()) {
+      if (question.partnerId !== partnerId || question.ownerRunId !== ownerRunId) continue
+      this.activeQuestions.delete(question.interactionId)
+      this.broadcastEvent({
+        type: 'human_interaction_resolved', runId: question.runId, partnerId: question.partnerId,
+        taskId: question.taskId, interactionId: question.interactionId, kind: 'question', result: {}, resolvedAt: Date.now()
+      })
+    }
+  }
+
+  public listPartnersNeedingHelp(): string[] {
+    return [...new Set([...this.activeQuestions.values()].map(question => question.partnerId))]
   }
 
   public async submitHumanInteraction(
     payload: AiRunHumanInteractionRequest
   ): Promise<AiRunHumanInteractionResponse> {
     const runId = String(payload?.runId || '').trim()
-    const pending = this.activeQuestions.get(runId)
+    const pending = this.activeQuestions.get(payload.interactionId)
     if (!pending) return { success: false, error: '当前运行没有待回答问题' }
-    if (pending.interactionId !== payload.interactionId) {
+    if (pending.runId !== runId) {
       return { success: false, error: 'interaction not found' }
     }
     const answers = Array.isArray(payload.answers?.answers) ? payload.answers.answers : []
@@ -985,18 +1351,37 @@ export class ChatRunService {
         return { success: false, error: '请选择选项或输入回复' }
       }
     }
-    await this.queueRunEvent(runId, {
-      type: 'human_interaction_resolved',
-      runId,
-      taskId: pending.taskId,
-      interactionId: pending.interactionId,
-      kind: 'question',
-      result: JSON.parse(JSON.stringify(payload.answers)) as JsonObject,
-      resolvedAt: Date.now()
-    })
-    this.activeQuestions.delete(runId)
-    await this.advanceApprovalQueue(runId)
-    pending.resolve({ accepted: true, result: payload.answers })
+    const answerByQuestionId = new Map(answers.map(answer => [answer.questionId, answer]))
+    const separator = getAppRuntime().locale === 'en' ? ', ' : '，'
+    const text = pending.questions.flatMap(question => {
+      const answer = answerByQuestionId.get(question.id)
+      if (!answer) return []
+      const choices = question.options?.filter(option => answer.selectedOptionIds.includes(option.id)).map(option => option.label) ?? []
+      const reply = [...choices, answer.userText?.trim() ? answer.userText : undefined].filter(Boolean).join(separator)
+      return [`${question.question}\n${reply}`]
+    }).join('\n\n')
+    this.activeQuestions.delete(pending.interactionId)
+    try {
+      await this.queueBackgroundInput({
+        kind: 'question_reply', runId, taskId: pending.interactionId
+      }, text, true)
+      const result: JsonObject = { answers: answers.map(answer => ({
+        questionId: answer.questionId, selectedOptionIds: answer.selectedOptionIds, userText: answer.userText ?? ''
+      })) }
+      await this.deps.chatMessageLogStore.appendBatch({
+        runId, partnerId: pending.partnerId, entries: [{
+          kind: 'annotation', eventType: 'human_interaction_resolved',
+          payload: { interactionId: pending.interactionId, kind: 'question', result }
+        }]
+      })
+      this.broadcastEvent({
+        type: 'human_interaction_resolved', runId, partnerId: pending.partnerId, taskId: pending.taskId,
+        interactionId: pending.interactionId, kind: 'question', result, resolvedAt: Date.now()
+      })
+    } catch (error) {
+      this.activeQuestions.set(pending.interactionId, pending)
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
     return { success: true }
   }
 
@@ -1044,7 +1429,8 @@ export class ChatRunService {
           runId,
           request: { runId, batchId, decisions: normalizedDecisions },
           source: pending.event.source,
-          nextApproval: next?.event
+          nextApproval: next?.event,
+          status: this.approvalStatus(run, queue.filter(item => item !== pending))
         })
         if (!persisted.ok || !persisted.run)
           return { success: false, error: persisted.error || 'approval failed' }
@@ -1056,6 +1442,7 @@ export class ChatRunService {
       this.broadcastEvent({
         type: 'approval_batch_decision',
         runId,
+        partnerId: run.partnerId,
         taskId: pending.event.taskId,
         batchId,
         source: pending.event.source,
@@ -1130,6 +1517,7 @@ export class ChatRunService {
     const userMessage: ChatMessage = {
       id: uuidv4(),
       partner_id: payload.partnerId,
+      runId, conversationRunId: runId,
       role: 'user',
       content: payload.input,
       timestamp: createdAt,
@@ -1141,6 +1529,7 @@ export class ChatRunService {
     const assistantMessage: ChatMessage = {
       id: uuidv4(),
       partner_id: payload.partnerId,
+      runId, conversationRunId: runId,
       role: 'assistant',
       userMessageId: userMessage.id,
       content: '',
@@ -1244,6 +1633,7 @@ export class ChatRunService {
     const entry = this.activeRuns.get(runId)
     if (!entry) return
     const { run } = entry
+    if (entry.managed) this.retainBackgroundBinding(runId, entry.managed)
     const sendEvent = (event: AiRunEvent): void => {
       void this.queueRunEvent(runId, event)
     }
@@ -1255,6 +1645,9 @@ export class ChatRunService {
       type: 'run_started',
       runId,
       partnerId: run.partnerId,
+      conversationRunId: run.conversationRunId,
+      assistantMessageId: run.assistantMessageId,
+      continuationMessages: entry.continuationMessages,
       createdAt: Date.now(),
       input: run.input
     })
@@ -1292,6 +1685,7 @@ export class ChatRunService {
             )
           },
           releaseRun: (executionRunId) => this.deps.runResourceManager.releaseRun(executionRunId),
+          backgroundTasks: this.backgroundTasks,
           llmStore: this.deps.llmStore,
           partnerStore: this.deps.partnerStore,
           chatMessageLogStore: this.deps.chatMessageLogStore,
@@ -1312,8 +1706,11 @@ export class ChatRunService {
           prepareFileChangeFinalization: (allowContinuation) =>
             this.prepareFileChangeFinalization(runId, allowContinuation),
           hasPendingUserMessages: () => this.hasPendingContinuation(entry),
-          waitForPendingUserMessageSubmissions: async () =>
-            await this.waitForPendingUserMessageSubmissions(runId),
+          waitForPendingUserMessageSubmissions: async () => {
+            await this.waitForPendingUserMessageSubmissions(runId)
+            if (this.deps.aiRunStore.hasBackgroundInputs(run.partnerId))
+              await this.queueRunOperation(runId, () => this.attachBackgroundInputs(entry))
+          },
           abortSignal: this.activeRuns.get(runId)?.abortController.signal,
           sendEvent,
           recordLlmIo: this.deps.recordLlmIo,
@@ -1425,13 +1822,12 @@ export class ChatRunService {
       })
     } finally {
       await this.deps.runResourceManager.releaseRun(runId)
-      await this.closeApprovalQueue(runId, 'run closed')
-      const question = this.activeQuestions.get(runId)
-      question?.resolve({ accepted: false, error: 'run closed' })
-      this.activeQuestions.delete(runId)
+      await this.closeApprovalQueue(runId, 'run closed', true)
       await this.flushRunEvents(runId)
       this.clearProjectionFlush(runId)
       this.activeRuns.delete(runId)
+      this.pruneBackgroundBinding(runId)
+      this.scheduleBackgroundDelivery(run.partnerId)
     }
   }
 
@@ -1448,30 +1844,22 @@ export class ChatRunService {
     else this.activeApprovals.delete(runId)
   }
 
+  private approvalStatus(run: AiRunRecord, queue: ActiveApproval[]): AiRunRecord['status'] {
+    if (run.status !== 'running' && run.status !== 'waiting_approval') return run.status
+    return queue.some(item => !item.event.source && !item.abortSignal?.aborted)
+      ? 'waiting_approval'
+      : 'running'
+  }
+
   private async advanceApprovalQueue(runId: string): Promise<void> {
     await this.queueRunOperation(runId, async () => {
       const run = await this.getMutableRun(runId)
-      if (!run || this.activeRuns.get(runId)?.cancelled) return
-      const next = this.activeApprovals.get(runId)?.find((item) => !item.abortSignal?.aborted)
-      if (run.pendingInteraction) {
-        if (run.pendingInteraction.kind === 'question') {
-          const status = next ? 'waiting_approval' : 'waiting_human'
-          if (run.status !== status) {
-            const saved = await this.deps.aiRunStore.saveApprovalTransition({
-              runId,
-              status,
-              entries: []
-            })
-            this.applyApprovalSnapshot(run, saved)
-          }
-        }
-        return
-      }
+      if (!run || this.activeRuns.get(runId)?.cancelled || run.pendingApproval) return
+      const queue = (this.activeApprovals.get(runId) || []).filter(item => !item.abortSignal?.aborted)
+      const next = queue[0]
       if (!next) return
       const saved = await this.deps.aiRunStore.saveApprovalTransition({
-        runId,
-        pendingApproval: next.event,
-        entries: []
+        runId, pendingApproval: next.event, status: this.approvalStatus(run, queue), entries: []
       })
       this.applyApprovalSnapshot(run, saved)
       this.broadcastEvent(next.event)
@@ -1498,12 +1886,7 @@ export class ChatRunService {
           const saved = await this.deps.aiRunStore.saveApprovalTransition({
             runId,
             pendingApproval: visible ? next?.event || null : undefined,
-            status:
-              !visible && this.activeQuestions.has(runId)
-                ? queue.some((item) => item !== pending && !item.abortSignal?.aborted)
-                  ? 'waiting_approval'
-                  : 'waiting_human'
-                : undefined,
+            status: this.approvalStatus(run, queue.filter(item => item !== pending)),
             entries: [
               {
                 kind: 'annotation',
@@ -1523,6 +1906,7 @@ export class ChatRunService {
           this.broadcastEvent({
             type: 'approval_batch_cancelled',
             runId,
+            partnerId: run?.partnerId,
             taskId: pending.event.taskId,
             batchId: pending.event.batchId,
             source: pending.event.source,
@@ -1537,10 +1921,11 @@ export class ChatRunService {
     })
   }
 
-  private async closeApprovalQueue(runId: string, reason: string): Promise<void> {
+  private async closeApprovalQueue(runId: string, reason: string, foregroundOnly = false): Promise<void> {
     const queue = [...(this.activeApprovals.get(runId) || [])]
     const results = await Promise.allSettled(
-      queue.map((pending) => this.cancelApproval(runId, pending, reason, false))
+      queue.filter(pending => !foregroundOnly || !pending.event.source)
+        .map(pending => this.cancelApproval(runId, pending, reason, foregroundOnly))
     )
     for (const result of results)
       if (result.status === 'rejected')
@@ -1553,10 +1938,12 @@ export class ChatRunService {
   ): Promise<AiApprovalBatchResult> {
     const entry = this.activeRuns.get(runId)
     const signal = request.abortSignal || entry?.abortController.signal
-    if (!entry || entry.finalizing || entry.cancelled || entry.deleted || signal?.aborted) {
+    const detached = request.source && request.abortSignal && !request.abortSignal.aborted
+    if (((!entry || entry.finalizing) && !detached) || entry?.cancelled || entry?.deleted || signal?.aborted) {
       return { accepted: false, error: '当前运行已结束' }
     }
-    const run = entry.run
+    const run = await this.getMutableRun(runId)
+    if (!run) return { accepted: false, error: '当前运行已结束' }
     if (run.executionPermission === 'full_access') {
       return {
         accepted: true,
@@ -1569,6 +1956,7 @@ export class ChatRunService {
     const event: Extract<AiRunEvent, { type: 'approval_batch_required' }> = {
       type: 'approval_batch_required',
       runId,
+      partnerId: run.partnerId,
       taskId: request.taskId,
       batchId: request.batchId,
       items: request.items,
@@ -1601,11 +1989,11 @@ export class ChatRunService {
         if (signal?.aborted || this.activeRuns.get(runId)?.cancelled) return
         const current = await this.getMutableRun(runId)
         if (!current) throw new Error('run not found')
-        const visible = !current.pendingInteraction && !this.activeQuestions.has(runId)
+        const visible = !current.pendingApproval
         const saved = await this.deps.aiRunStore.saveApprovalTransition({
           runId,
           pendingApproval: visible ? event : undefined,
-          status: 'waiting_approval',
+          status: this.approvalStatus(current, this.activeApprovals.get(runId) || []),
           entries: [
             {
               kind: 'annotation',
@@ -1645,55 +2033,28 @@ export class ChatRunService {
       questions: UserQuestion[]
       stage?: AiRunEvent['stage']
     }
-  ): Promise<
-    { accepted: true; result: AskUserQuestionResult } | { accepted: false; error: string }
-  > {
-    if (this.activeQuestions.has(runId) || this.activeApprovals.has(runId)) {
-      return { accepted: false, error: '已有待处理的人机交互' }
-    }
-    const interaction: PendingHumanInteraction = {
-      kind: 'question',
-      interactionId: request.interactionId,
-      toolCallId: request.toolCallId,
-      questions: request.questions
-    }
-    const resultPromise = new Promise<
-      { accepted: true; result: AskUserQuestionResult } | { accepted: false; error: string }
-    >((resolve) => {
-      this.activeQuestions.set(runId, {
-        interactionId: request.interactionId,
-        taskId: request.taskId,
-        toolCallId: request.toolCallId,
-        questions: request.questions,
-        resolve: (result) => {
-          this.activeQuestions.delete(runId)
-          resolve(result)
-        }
-      })
+  ): Promise<{ accepted: true } | { accepted: false; error: string }> {
+    const active = this.activeRuns.get(runId)
+    if (!active || active.cancelled || active.deleted) return { accepted: false, error: '当前运行已结束' }
+    const { partnerId } = active.run
+    const { interactionId, toolCallId, questions } = request
+    this.activeQuestions.set(interactionId, {
+      runId, partnerId, ownerRunId: active.fileChangeOwnerRunId || runId,
+      taskId: request.taskId, interactionId, toolCallId, questions
     })
-    try {
-      await this.queueRunEvent(runId, {
-        type: 'human_interaction_required',
-        runId,
-        taskId: request.taskId,
-        interactionId: request.interactionId,
-        interaction,
-        createdAt: Date.now(),
-        stage: request.stage
-      })
-    } catch (error) {
-      const pending = this.activeQuestions.get(runId)
-      pending?.resolve({
-        accepted: false,
-        error: error instanceof Error ? error.message : String(error)
-      })
-    }
-    return await resultPromise
+    this.broadcastEvent({
+      type: 'human_interaction_required', runId, partnerId, taskId: request.taskId,
+      interactionId, interaction: { kind: 'question', interactionId, toolCallId, questions },
+      createdAt: Date.now(), stage: request.stage
+    })
+    void Promise.resolve().then(() => this.deps.onQuestionRequired?.(active.run, interactionId))
+      .catch(error => console.error('[CHAT-RUN] question notification failed:', error))
+    return { accepted: true }
   }
 
   private queueRunOperation<T>(runId: string, operation: () => Promise<T>): Promise<T> {
     const entry = this.activeRuns.get(runId)
-    const next = (entry?.eventQueue || Promise.resolve()).catch(() => {}).then(operation)
+    const next = (entry?.eventQueue || this.detachedRunQueues.get(runId) || Promise.resolve()).catch(() => {}).then(operation)
     if (entry)
       entry.eventQueue = next.then(
         () => {},
@@ -1701,6 +2062,13 @@ export class ChatRunService {
           console.error('[CHAT-RUN] event queue failed:', error)
         }
       )
+    else {
+      const tail = next.then(() => {}, () => {})
+      this.detachedRunQueues.set(runId, tail)
+      void tail.then(() => {
+        if (this.detachedRunQueues.get(runId) === tail) this.detachedRunQueues.delete(runId)
+      })
+    }
     return next
   }
 
@@ -1907,8 +2275,10 @@ export class ChatRunService {
         run.status === 'failed' || run.status === 'cancelled' || run.status === 'continued'
           ? run.status
           : 'completed'
-      run.pendingApproval = undefined
-      run.pendingInteraction = undefined
+      if (!run.pendingApproval?.source) {
+        run.pendingApproval = undefined
+        run.pendingInteraction = undefined
+      }
       run.updatedAt = now
       run.finishedAt = now
     } else if (event.type === 'run_failed') {

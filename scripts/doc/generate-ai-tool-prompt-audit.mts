@@ -504,7 +504,11 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
   ],
   excel_edit: [{ path: 'args.type', description: '决定文案，不读 data' }],
   generate_image: [{ path: 'actualSize?', description: '指定尺寸与成品不同时返回的实际像素宽x高' }],
-  drawing: [{ path: 'result', description: '子任务交付说明，包含成品与可编辑场景入口' }],
+  drawing: [
+    { path: 'taskId', description: '本次绘画执行的关联 ID' },
+    { path: 'name', description: '绘画伙伴名称' },
+    { path: 'status', description: '任务已受理时为 accepted' }
+  ],
   video_clip_edit: [{ path: 'createdIds?', description: '本次新建对象的 ID，按输入顺序' }],
   video_visual_edit: [{ path: 'createdIds?', description: '本次新建对象的 ID，按输入顺序' }],
   video_audio_edit: [{ path: 'createdIds?', description: '本次新建对象的 ID，按输入顺序' }],
@@ -1499,13 +1503,10 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
   ],
   drawing: [
     {
-      label: '成功',
-      input: { prompt: '白底蓝色圆球向右移动', format: 'mp4' },
+      label: '已受理',
+      input: { name: '墨汁鲸', prompt: '白底蓝色圆球向右移动', format: 'mp4' },
       ok: true,
-      data: {
-        result:
-          '已制作动画。成品（供预览、剪辑）：/workspace/scene.mp4；场景入口（供继续编辑）：/workspace/animation/scene.json。'
-      }
+      data: { taskId: 'drawing-example', name: '墨汁鲸', status: 'accepted' }
     },
     { label: '失败', ok: false, data: { error: 'Media operation cancelled' } }
   ],

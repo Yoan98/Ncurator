@@ -42,6 +42,8 @@ import { OfficeFileReview } from './OfficeReviewNavigation'
 import { openWithExtension } from '../../../../shared/fileReview'
 import { flushReferencedTextFiles } from '../fileRenders/pendingTextSaves'
 import WorkbenchTabBar from './WorkbenchTabBar'
+import { BackgroundTaskPanel } from './BackgroundTaskPanel'
+import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
 import WorkspaceFileExplorer, { type WorkspaceFileExplorerMode } from './WorkspaceFileExplorer'
 import WorkspaceFilesEmptyState from './WorkspaceFilesEmptyState'
 import { findLatestFileChangeForPath } from './fileChangeGroups'
@@ -51,6 +53,7 @@ type WorkbenchContentPanelProps = {
   state: WorkbenchContentPanelState
   tabs: WorkbenchResourceTab[]
   activeTabId: string | null
+  backgroundTasks?: BackgroundTask[]
   activeApplyRecord: AiFileChangeRecord | null
   reviewOpenRequest: WorkbenchReviewOpenRequest | null
   applyLoading: boolean
@@ -654,6 +657,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
   state,
   tabs,
   activeTabId,
+  backgroundTasks,
   activeApplyRecord,
   reviewOpenRequest,
   applyLoading,
@@ -1078,6 +1082,10 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
   const handleExplorerFileChanged = (filePath: string): void => {
     if (filePath === activePathRef.current) setPreviewRevision((current) => current + 1)
   }
+  const backgroundTask = state.kind === 'background_task'
+    ? backgroundTasks?.find(task => task.id === state.taskId)
+    : undefined
+
   return (
     <aside
       className="flex h-full min-h-0 flex-col border-l border-[var(--notion-line)] bg-[var(--notion-page)]"
@@ -1086,6 +1094,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
       <WorkbenchTabBar
         tabs={tabs}
         activeTabId={activeTabId}
+        backgroundTasks={backgroundTasks}
         onActivateTab={(id) => afterSave(() => onActivateTab(id))}
         onCloseTab={(id) => afterSave(() => onCloseTab(id))}
         onAddFileTab={() => afterSave(onAddFileTab)}
@@ -1096,6 +1105,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
         <div className="relative flex h-full min-h-0">
           <div className="min-w-0 flex-1 overflow-hidden">
             {state.kind === 'empty' ? <WorkbenchEmptyPanel /> : null}
+            {backgroundTask ? <BackgroundTaskPanel key={backgroundTask.id} task={backgroundTask} onOpenFile={onOpenWorkspaceFile} /> : null}
             {state.kind === 'file_launcher' ? (
               hasWorkspace ? (
                 <div className="flex h-full items-center justify-center text-center">
@@ -1267,6 +1277,7 @@ const areContentPanelPropsEqual = (
   previous.state === next.state &&
   previous.tabs === next.tabs &&
   previous.activeTabId === next.activeTabId &&
+  previous.backgroundTasks === next.backgroundTasks &&
   previous.activeApplyRecord === next.activeApplyRecord &&
   previous.reviewOpenRequest === next.reviewOpenRequest &&
   previous.applyLoading === next.applyLoading &&

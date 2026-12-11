@@ -76,12 +76,13 @@ export class AiRunService {
     try {
       const ctx = createAiRunContext(payload, {
         ...deps,
-        delegateToSubagent: (agents, toolCallId, internal) => dispatch(agents, toolCallId, internal)
+        startSubagents: (agents, toolCallId) => dispatch.start(agents, toolCallId),
+        delegateToSubagent: (agents, toolCallId, internal) => dispatch.delegate(agents, toolCallId, internal)
       })
       const dispatch = createSubagentDispatcher(
         payload,
         deps,
-        ctx.getLlmConfig,
+        ctx,
         (childPayload, childDeps) => this.run(childPayload, childDeps)
       )
       const runHumanTask = createHumanGraphRunner({ ctx })

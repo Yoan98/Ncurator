@@ -70,6 +70,15 @@ type AssistantTurnCardProps = {
   workspaces: WorkspaceSource[]
   onOpenReference: (reference: OpenableMarkdownReference) => void
   onPreviewImage?: (image: ImageLightboxImage) => void
+  process?: {
+    showHeader: boolean
+    expanded: boolean
+    startedAt: number
+    finishedAt?: number
+    toggle: () => void
+    inputs?: Array<{ id: string; createdAt: number; node: React.ReactNode }>
+  }
+  onOpenTask?: (taskId: string) => void
 }
 
 const getProcessStatusClassName = (status: AssistantProcessGroup['status']): string => {
@@ -284,6 +293,7 @@ const AssistantProcessGroupView: React.FC<{ group: AssistantProcessGroup }> = ({
 }
 
 type AssistantTimelineEntry =
+  | ProcessInputEntry
   | {
       kind: 'decision'
       id: string
@@ -306,6 +316,7 @@ type AssistantTimelineEntry =
     }
 
 type RawTimelineEntry =
+  | ProcessInputEntry
   | {
       kind: 'decision'
       id: string
@@ -319,6 +330,13 @@ type RawTimelineEntry =
       group: AssistantProcessGroup
     }
 
+type ProcessInputEntry = {
+  kind: 'input'
+  id: string
+  createdAt: number
+  node: React.ReactNode
+}
+
 const isActivityToolGroup = isAssistantActivityToolGroup
 
 const buildAssistantTimeline = (input: {
@@ -327,6 +345,7 @@ const buildAssistantTimeline = (input: {
   waitingApproval: boolean
   waitingInteraction: boolean
   messageId: string
+  inserts: ProcessInputEntry[]
 }): AssistantTimelineEntry[] => {
   const rawEntries: RawTimelineEntry[] = [
     ...input.thoughts.map((thought) => ({
@@ -342,13 +361,14 @@ const buildAssistantTimeline = (input: {
         id: group.id,
         createdAt: group.createdAt,
         group
-      }))
+      })),
+    ...input.inserts
   ].sort((left, right) => left.createdAt - right.createdAt)
 
   const timeline: AssistantTimelineEntry[] = []
   for (const entry of rawEntries) {
     if (
-      entry.kind === 'decision' ||
+      entry.kind !== 'group' ||
       entry.group.subagents?.length ||
       !isActivityToolGroup(entry.group)
     ) {
@@ -620,11 +640,17 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
   isStreaming,
   isLatestMessage,
   onOpenReference,
-  onPreviewImage
+  onPreviewImage,
+  process,
+  onOpenTask
 }) => {
   const { message } = App.useApp()
   const [applyTargetsExpanded, setApplyTargetsExpanded] = useState(false)
-  const [processExpanded, setProcessExpanded] = useState(() => !turn?.runFinished)
+  const [localExpanded, setProcessExpanded] = useState(() => !turn?.runFinished)
+  const processExpanded = process?.expanded ?? localExpanded
+  const startedAt = process?.startedAt ?? turn?.startedAt
+  const finishedAt = process ? process.finishedAt : turn?.finishedAt
+  const showHeader = process?.showHeader ?? true
   const [currentTime, setCurrentTime] = useState(() => Date.now())
   const wasRunFinishedRef = useRef(Boolean(turn?.runFinished))
   const processThoughts = useMemo(() => turn?.processThoughts || [], [turn?.processThoughts])
@@ -650,11 +676,12 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
         groups: processGroups,
         waitingApproval: Boolean(turn?.waitingApproval),
         waitingInteraction: Boolean(turn?.waitingInteraction),
+        inserts: (process?.inputs || []).map(entry => ({ ...entry, kind: 'input' })),
         messageId
       }),
-    [messageId, processGroups, processThoughts, turn?.waitingApproval, turn?.waitingInteraction]
+    [messageId, processGroups, processThoughts, process?.inputs, turn?.waitingApproval, turn?.waitingInteraction]
   )
-  const lastEntry = timeline[timeline.length - 1]
+  const lastEntry = timeline.findLast(entry => entry.kind !== 'input')
   const runAlive = isAssistantRunAlive({
     runFinished: turn?.runFinished,
     waitingApproval: turn?.waitingApproval,
@@ -684,11 +711,11 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
     : applyTargets
 
   useEffect(() => {
-    if (!turn?.startedAt || turn.runFinished) return
+    if (!startedAt || finishedAt || !showHeader) return
     setCurrentTime(Date.now())
     const interval = window.setInterval(() => setCurrentTime(Date.now()), 1000)
     return () => window.clearInterval(interval)
-  }, [turn?.runFinished, turn?.startedAt])
+  }, [startedAt, finishedAt, showHeader])
 
   useLayoutEffect(() => {
     const wasRunFinished = wasRunFinishedRef.current
@@ -701,13 +728,13 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
   }
 
   return (
-    <SubagentCloudProvider groups={processGroups}>
+    <SubagentCloudProvider groups={processGroups} onOpenTask={onOpenTask}>
       <div className="group/assistant-turn w-full" data-testid={`workbench-assistant-turn-${messageId}`}>
         <div className="space-y-4">
-          {timeline.length > 0 || hasStreamingThought || runAlive || turn.startedAt ? (
+          {startedAt && showHeader || process?.inputs?.length || processExpanded && (timeline.length > 0 || hasStreamingThought || runAlive) ? (
             <div data-testid={`${workbenchSelectors.assistantProcessPrefix}-${messageId}`}>
-              {turn.startedAt ? (
-                turn.runFinished ? (
+              {startedAt && showHeader ? (
+                process || turn.runFinished ? (
                   <button
                     type="button"
                     className="mb-2 flex w-full items-center justify-start gap-1.5 border-b border-[var(--notion-line)] pb-2 text-left text-[13px] leading-5 text-[var(--notion-text-faint)]"
@@ -718,13 +745,13 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
                         : t(($) => $.workbench.expand)
                     })}
                     data-testid={`${workbenchSelectors.assistantProcessTogglePrefix}-${messageId}`}
-                    onClick={() => setProcessExpanded((expanded) => !expanded)}
+                    onClick={process?.toggle ?? (() => setProcessExpanded(expanded => !expanded))}
                   >
                     <span
                       data-testid={`${workbenchSelectors.assistantRunDurationPrefix}-${messageId}`}
                     >
-                      {t(($) => $.workbench.duration)}
-                      {formatRunDuration(turn.startedAt, turn.finishedAt ?? currentTime)}
+                      {t($ => finishedAt ? $.workbench.duration : $.workbench.handled)}
+                      {formatRunDuration(startedAt, finishedAt ?? currentTime)}
                     </span>
                     {processExpanded ? (
                       <HiChevronDown className="h-3.5 w-3.5 shrink-0" />
@@ -738,14 +765,16 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
                       data-testid={`${workbenchSelectors.assistantRunDurationPrefix}-${messageId}`}
                     >
                       {t(($) => $.workbench.handled)}
-                      {formatRunDuration(turn.startedAt, currentTime)}
+                      {formatRunDuration(startedAt, currentTime)}
                     </span>
                   </div>
                 )
               ) : null}
-              {processExpanded ? (
+              {processExpanded || process?.inputs?.length ? (
                 <div className="space-y-2">
                   {timeline.map((entry) => {
+                    if (entry.kind === 'input') return <React.Fragment key={entry.id}>{entry.node}</React.Fragment>
+                    if (!processExpanded) return null
                     if (entry.kind === 'decision') {
                       return (
                         <AssistantProcessThoughtView
@@ -786,7 +815,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
                     }
                     return <AssistantProcessGroupView key={entry.id} group={entry.group} />
                   })}
-                  {streamingRole === 'thought' && streamingMarkdown.trim() ? (
+                  {processExpanded && streamingRole === 'thought' && streamingMarkdown.trim() ? (
                     <div className="min-w-0 px-2 py-0.5 -mx-2 text-[13.5px] leading-[22px] text-[var(--notion-text)]">
                       <MarkdownRenderer
                         content={streamingMarkdown}
@@ -797,7 +826,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
                       />
                     </div>
                   ) : null}
-                  {liveTailOwner === 'placeholder' ? (
+                  {processExpanded && liveTailOwner === 'placeholder' ? (
                     <div
                       className="flex h-6 items-center text-[13.5px]"
                       data-testid={workbenchSelectors.assistantLiveDot}

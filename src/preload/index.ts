@@ -461,6 +461,9 @@ const api: DesktopApi = {
     return ipcRenderer.invoke('chat-submit', payload)
   },
   chatTurnRetractLatest: (payload) => ipcRenderer.invoke('chat-turn-retract-latest', payload),
+  backgroundTaskList: (partnerId) => ipcRenderer.invoke('background-task-list', partnerId),
+  backgroundTaskOutput: (request) => ipcRenderer.invoke('background-task-output', request),
+  backgroundTaskTerminate: (request) => ipcRenderer.invoke('background-task-terminate', request),
   llmConfigList: () => {
     emitE2EIpcCall('llmConfigList')
     return ipcRenderer.invoke('llm-config-list')

@@ -29,6 +29,7 @@ import { appThemeMigration } from './migrations/023_app_theme'
 import { userSkillsMigration } from './migrations/019_user_skills'
 import { skillNameBindingsMigration } from './migrations/020_skill_name_bindings'
 import { imageGenerationPreferenceMigration } from './migrations/027_image_generation_preference'
+import { backgroundTasksMigration } from './migrations/028_background_tasks'
 import { skillIdentityMigration } from './migrations/026_skill_identity'
 import { embeddingModelsMigration } from './migrations/021_embedding_models'
 import { llmManualModelsMigration } from './migrations/022_llm_manual_models'
@@ -63,10 +64,11 @@ const MIGRATIONS: readonly Migration[] = [
   officeDiffPreferenceMigration,
   partnerMemoryMigration,
   skillIdentityMigration,
-  imageGenerationPreferenceMigration
+  imageGenerationPreferenceMigration,
+  backgroundTasksMigration
 ]
 
-export const CURRENT_SCHEMA_VERSION = 27
+export const CURRENT_SCHEMA_VERSION = 28
 
 const MIGRATION_NAME_ALIASES = new Map<number, ReadonlySet<string>>([
   [2, new Set(['workspace_change_sets'])]

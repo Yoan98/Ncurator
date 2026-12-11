@@ -39,6 +39,7 @@ import { AttachmentService } from '../services/attachments/AttachmentService'
 import { isModelSource } from '../../shared/modelSources'
 import { emptyPresetModelsSnapshot } from '../../shared/llmPresets'
 import { ChatRunService } from '../services/ai/ChatRunService'
+import type { BackgroundOutputRequest, BackgroundTaskRequest } from '../../shared/workbench/backgroundTasks'
 import { PartnerCacheService } from '../services/assets/PartnerCacheService'
 import type { PartnerCacheRequest, PartnerCacheOpenRequest } from '../../shared/partnerCache'
 import { terminalSessionManager } from '../services/ai/human/tools/terminal/TerminalSessionManager'
@@ -271,6 +272,7 @@ export function registerHandlers(services: {
   currentWindow: () => BrowserWindow | undefined
   rendererUrl?: string
   onDevelopmentLogin?: () => void
+  registerBackgroundShutdown?: (dispose: () => Promise<void>) => void
   ingestionService: IngestionService
   embeddingService: EmbeddingService
   embeddingModelService?: EmbeddingModelService
@@ -421,7 +423,7 @@ export function registerHandlers(services: {
     ui: workbenchUiStore,
     fileChanges: storageService.aiFileChange,
     messages: storageService.chatMessageLog,
-    isPartnerBusy: (partnerId) => chatRunService.hasActivePartnerRun(partnerId),
+    isPartnerBusy: (partnerId) => chatRunService.hasPartnerFilesInUse(partnerId),
     beforeCleanup: (partnerId) => terminalSessionManager.closeByChatSession(partnerId)
   })
   const userSkillService = new UserSkillService(storageService.partnerSkills, undefined, () => {
@@ -492,6 +494,7 @@ export function registerHandlers(services: {
   void chatRunService.failInterruptedRuns().catch((error) => {
     console.error('[CHAT-RUN] Failed to mark interrupted runs:', error)
   })
+  services.registerBackgroundShutdown?.(() => chatRunService.disposeBackgroundTasks())
   const workspaceService = new WorkspaceSourceService()
   const workspaceFileService = new WorkspaceFileService()
   const workspaceKnowledgePrepareService = new WorkspaceKnowledgePrepareService({
@@ -3201,6 +3204,15 @@ export function registerHandlers(services: {
       await chatRunService.submitHumanInteraction(payload)
   )
 
+  ipcMain.handle('background-task-list', (_event, partnerId: string) => {
+    const id = String(partnerId || '').trim()
+    return id ? chatRunService.listBackgroundTasks(id) : []
+  })
+  ipcMain.handle('background-task-output', (_event, request: BackgroundOutputRequest) =>
+    chatRunService.readBackgroundOutput(request))
+  ipcMain.handle('background-task-terminate', (_event, request: BackgroundTaskRequest) =>
+    chatRunService.terminateBackgroundTask(request))
+
   ipcMain.handle(
     'docx-apply-get',
     async (_event, payload: GetDocxApplyRecordRequest): Promise<GetDocxApplyRecordResponse> => {
@@ -3302,22 +3314,16 @@ export function registerHandlers(services: {
         partners,
         activePartnerIds,
         unreadCompletedPartnerIds,
-        latestUserInputs,
-        waitingInteractionRuns
+        latestUserInputs
       ] = await Promise.all([
         partnerStore.listPartners(),
         aiRunStore.listPartnerIdsByRunStatuses(['running', 'waiting_human', 'waiting_approval']),
         partnerStore.listUnreadCompletedPartnerIds(),
-        aiRunStore.listLatestUserInputs(),
-        aiRunStore.listRunsByStatuses(['waiting_human', 'waiting_approval'])
+        aiRunStore.listLatestUserInputs()
       ])
       const activePartnerIdSet = new Set(activePartnerIds)
       const unreadCompletedPartnerIdSet = new Set(unreadCompletedPartnerIds)
-      const assistancePartnerIdSet = new Set(
-        waitingInteractionRuns
-          .filter((run) => run.pendingInteraction?.kind === 'question')
-          .map((run) => run.partnerId)
-      )
+      const assistancePartnerIdSet = new Set(chatRunService.listPartnersNeedingHelp())
       return partners.map((partner) => {
         const latest = latestUserInputs.get(partner.id)
         return {

@@ -57,9 +57,10 @@ const terminalSessionStatusRank = (status: TerminalSessionEntry['status']): numb
 const listTerminalSessionEntries = (input: {
   sessionManager: TerminalCapabilityToolsInput['sessionManager']
   chatSessionId: string
+  ownerPartnerId?: string
 }): TerminalSessionEntry[] =>
   input.sessionManager
-    .list({ chatSessionId: input.chatSessionId })
+    .list({ chatSessionId: input.chatSessionId, ownerPartnerId: input.ownerPartnerId })
     .map(
       (session): TerminalSessionEntry => ({
         terminalId: session.terminalId,
@@ -282,6 +283,9 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
           try {
             result = await input.sessionManager.run({
               chatSessionId: input.partnerId,
+              ownerPartnerId: input.ctx.ownerPartnerId,
+              observe: input.ctx.observeTerminal,
+              checkCancelled: input.ctx.checkCancelled,
               workspaceId: input.workspaceId,
               workspaceRootPath: input.workspaceRootPath,
               environment: {
@@ -300,7 +304,8 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
                 ? buildSessionLimitReached({
                     sessions: listTerminalSessionEntries({
                       sessionManager: input.sessionManager,
-                      chatSessionId: input.partnerId
+                      chatSessionId: input.partnerId,
+                      ownerPartnerId: input.ctx.ownerPartnerId
                     })
                   })
                 : buildFailure({ error: message })
@@ -539,6 +544,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
               terminalId,
               chatSessionId: input.partnerId,
               workspaceId: input.workspaceId,
+              ownerPartnerId: input.ctx.ownerPartnerId,
               closeTerminal: true
             })
             const pending = findPendingCommand({ partnerId: input.partnerId, terminalId })

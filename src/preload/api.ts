@@ -17,6 +17,7 @@ import type {
   UserSkillResourcePreview
 } from '../shared/userSkills'
 import type { AppSettingsErrorCode } from '../shared/appErrors'
+import type { BackgroundOutputPage, BackgroundOutputRequest, BackgroundTask, BackgroundTaskRequest } from '../shared/workbench/backgroundTasks'
 import type {
   PreviewResource,
   VideoPreviewSnapshot,
@@ -350,6 +351,9 @@ export type DesktopApi = {
     payload: PartnerCacheOpenRequest
   ) => Promise<{ success: boolean; error?: string }>
   chatSubmit: (payload: ChatSubmitRequest) => Promise<ChatSubmitResponse>
+  backgroundTaskList: (partnerId: string) => Promise<BackgroundTask[]>
+  backgroundTaskOutput: (request: BackgroundOutputRequest) => Promise<BackgroundOutputPage>
+  backgroundTaskTerminate: (request: BackgroundTaskRequest) => Promise<boolean>
   chatTurnRetractLatest: (
     payload: ChatTurnRetractLatestRequest
   ) => Promise<ChatTurnRetractLatestResponse>

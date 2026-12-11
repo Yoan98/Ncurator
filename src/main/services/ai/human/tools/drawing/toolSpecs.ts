@@ -1,6 +1,7 @@
 import type { HumanToolSpec } from '../types'
 import { drawingSchema, type DrawingInput } from './toolSchemas'
 import { createStaticExecutionMetaResolver } from '../utils/toolSpecUtils'
+import { renderDrawingModelResult } from '../../shared/modelToolResultRenderers'
 
 export const DRAWING_TOOL_SPEC: HumanToolSpec<DrawingInput, 'drawing', 'drawing'> = {
   name: 'drawing',
@@ -15,9 +16,6 @@ export const DRAWING_TOOL_SPEC: HumanToolSpec<DrawingInput, 'drawing', 'drawing'
     mutability: 'mutating',
     defaultResourceKey: 'drawing'
   }),
-  modelResult: {
-    renderSuccess: ({ data }) =>
-      String(data && typeof data === 'object' && !Array.isArray(data) ? data.result || '' : '')
-  }
+  modelResult: { renderSuccess: renderDrawingModelResult }
 }
 export const DRAWING_TOOL_SPECS = [DRAWING_TOOL_SPEC] as const

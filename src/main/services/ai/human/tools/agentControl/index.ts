@@ -80,14 +80,15 @@ export const agentControlToolFamily: ToolFamilyDefinition = {
           toolName: DELEGATE_TO_SUBAGENT_TOOL_SPEC.name,
           args,
           execute: async (session) => {
-            const children = await ctx.delegateToSubagent(args.agents, session.toolCallId)
+            const children = await ctx.startSubagents(args.agents, session.toolCallId)
+            const data = { status: 'accepted', children }
             const result = {
               toolName: DELEGATE_TO_SUBAGENT_TOOL_SPEC.name,
               ok: true,
-              data: { children }
+              data
             }
             session.succeed(undefined, result)
-            return { children }
+            return data
           },
           onError: (error, session) =>
             session.fail(resolveToolErrorMessage(DELEGATE_TO_SUBAGENT_TOOL_SPEC.name, error))

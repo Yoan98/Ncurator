@@ -2,7 +2,7 @@ import net from 'node:net'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { AiRunEvent } from '../../../../../src/shared/types'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
@@ -98,6 +98,25 @@ describe('workbench terminal e2e', () => {
             if (Date.now() >= deadline) throw new Error('terminal background flow timed out')
             await runtime.page.waitForTimeout(500)
           }
+
+          const terminalEntry = runtime.page.getByTestId('workbench-background-terminal')
+          await terminalEntry.click()
+          const output = runtime.page.getByTestId('workbench-background-terminal-output')
+          await expect.poll(() => output.textContent()).toContain('http.server')
+          await expect.poll(() => output.textContent()).toContain('GET /terminal-service.html')
+          const selectedTab = runtime.page.locator('[aria-current="page"]').filter({ hasText: '终端' })
+          await expect.poll(() => selectedTab.count()).toBe(1)
+          await runtime.page.getByTestId('workbench-background-task-terminate').press('Enter')
+          const taskStatus = runtime.page.getByTestId('workbench-background-task-status')
+          await expect.poll(() => taskStatus.textContent()).toBe('已终止')
+          await expect.poll(() => terminalEntry.count()).toBe(0)
+          const terminal = events.find(event => event.type === 'terminal_command_yielded')
+          if (!terminal) throw new Error('找不到终端退出前的执行 ID')
+          await runtime.page.getByRole('button', {
+            name: '用户已终止终端任务（terminalId=' + terminal.terminalId + '）。'
+          }).waitFor()
+          await expect.poll(() => selectedTab.count()).toBe(1)
+          await expect.poll(() => output.textContent()).toContain('GET /terminal-service.html')
 
           const finalAnswerText =
             events

@@ -319,7 +319,7 @@ const main = async (): Promise<void> => {
                 agentId: 'drawing-child',
                 toolCallId: _id,
                 childRunId: 'drawing-contract-child',
-                name: '绘画',
+                name: assignments[0].name,
                 task: assignments[0].instruction,
                 status: 'completed',
                 result: taskResult
@@ -327,7 +327,7 @@ const main = async (): Promise<void> => {
             ]
           }
         },
-        { prompt: '在已有场景中继续绘制，保留场景与素材。', format: 'png' },
+        { name: '墨汁鲸', prompt: '在已有场景中继续绘制，保留场景与素材。', format: 'png' },
         'drawing-contract'
       )
       checks.resultDelivery = drawn.result === taskResult
