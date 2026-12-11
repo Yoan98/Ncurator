@@ -17,7 +17,8 @@ import {
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
 
-it('managed-image-generation', async () => {
+// Restore this paid delivery case when the model image generation entry is restored.
+it.skip('managed-image-generation', async () => {
   await withAccountFixture(async (setup, service) => {
     const model = service.model
     if (!model) throw new Error('Configure the isolated chat model')

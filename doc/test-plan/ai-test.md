@@ -894,13 +894,14 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - How：脚本化 human 先调用真实 `pdf_read_pages`；下一批把返回的 `pageImagePath` 交给两次 `read_image`，中间夹入 `load_toolset`，覆盖跨 hand/toolset_loading 节点分段投影。
 - Oracle：下一次真实 brain 请求中，同一 assistant 的全部工具结果连续位于图片消息之前；两次读图按输入顺序进入同一多模态消息，持久 log 重建与运行中缓存一致。任务完成且 PDF 和 read_image 工具实际成功。
 
-##### `human-read-image-no-vision`
+##### `human-read-image-free-model-without-vision-tag`
 
 - 测试类型：`backend / mock-llm`
-- What：免费目录明确无视觉能力时，读图返回可理解的工具错误，human 继续完成文字交付。
-- Why：免费文字模型不能因读图把整个运行变成 provider 图片输入失败，模型必须获得准确能力反馈。
-- How：在隔离 userData 按当前运行时的服务线路和有效语言准备免费代理目录缓存，使用当前协议版本、有效短时凭证和真实本地图片；通过生产目录解析与运行模型选择创建上下文，沿用既有脚本化 LLM 决策，真实执行 human graph 和 read_image 工具；观测后续 brain 请求及持久 log，不替换工具或 store。
-- Oracle：read_image 返回能力限制且无图片引用；下一次 brain 请求包含完整限制说明、没有图片块；运行正常完成且没有 run_failed；有效历史不含图片，原文件保持不变，对齐 `WB-COMPOSER-013-AC6` 的 backend 边界。支持视觉、目录未命中和非免费模型的工具行为由 unit `read-image-multimodal` 覆盖；本 case 不证明真实模型的自然语言表达。
+- What：免费目录条目没有视觉标识时，图片读取结果仍进入后续主模型请求。
+- Why：目录的能力标识可能滞后，实际图片输入由主模型处理。
+- How：在隔离 userData 准备免费目录条目、有效测试凭证和本地图片，使用脚本化 LLM 决策执行 human graph 和真实图片读取。
+- Oracle：读图成功，后续请求和持久记录包含一张图片，原文件保留，任务完成。对齐 `WB-COMPOSER-013-AC6`。
+
 
 ##### `kb-answer-with-real-kb`
 

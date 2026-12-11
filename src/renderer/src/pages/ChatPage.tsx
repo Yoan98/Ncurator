@@ -67,7 +67,6 @@ import {
 } from '../../../shared/workbenchModelSelection'
 import { isFreeModelConfigId, type FreeModelPublicEntry } from '../../../shared/freeModels'
 import { isManagedModelConfigId, managedModelConfigId } from '../../../shared/managedModels'
-import { shouldBlockFreeModelWithoutVision } from '../../../shared/messageLogVisionContext'
 import type { LlmPresetProvider } from '../../../shared/llmPresets'
 import MarkdownRenderer from '../components/MarkdownRenderer'
 import { NativeConfirmDialog } from '../components/NativeConfirmDialog'
@@ -1556,22 +1555,9 @@ const ChatPage: React.FC = () => {
           : t(($) => $.workbench.loadingManagedModels)
       }
     }
-    const hasEffectiveImageContext =
-      contextUsage?.partnerId === currentPartnerId && contextUsage.hasEffectiveImageContext
-    if (
-      shouldBlockFreeModelWithoutVision({
-        mainModel: modelSelection.mainModel,
-        freeModels,
-        hasEffectiveImageContext
-      })
-    ) {
-      return t(($) => $.preferences.freeNoVision)
-    }
     return null
   }, [
-    contextUsage,
     currentPartnerId,
-    freeModels,
     input,
     managedCatalog,
     modelSelection.mainModel,

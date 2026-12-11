@@ -2,7 +2,7 @@ import { normalizeUserFacingError } from '../../utils/userFacingError'
 import React, { useEffect, useState } from 'react'
 import { Switch, message } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { getRendererRuntime, updateRendererRoute, appSettingsErrorText } from '../../i18n'
+import { updateRendererRoute, appSettingsErrorText } from '../../i18n'
 import FileIcon from '../FileIcon'
 import type { AppSettings } from '../../../../shared/types'
 import { settingsSelectors } from '../../testing/selectors'
@@ -17,9 +17,12 @@ import {
   ThemePreviewLight,
   ThemePreviewSystem
 } from './SettingsChoicePreviews'
+import { useAppearance } from '../../contexts/AppearanceContext'
+
+/* Restore these imports, getRendererRuntime, and the settings row below to re-enable model image generation.
 import type { ImagePriceRange } from '../../../../shared/managedModels'
 import { useDesktopAccount } from '../../contexts/DesktopAccountProvider'
-import { useAppearance } from '../../contexts/AppearanceContext'
+import { getRendererRuntime } from '../../i18n'
 
 function ImageGenerationPreference({ enabled, disabled, onChange }: {
   enabled: boolean
@@ -57,6 +60,8 @@ function ImageGenerationPreference({ enabled, disabled, onChange }: {
     </SettingsRow>
   )
 }
+
+*/
 
 const GeneralSettingsPanel: React.FC = () => {
   const { t } = useTranslation()
@@ -235,13 +240,13 @@ const GeneralSettingsPanel: React.FC = () => {
             aria-label={t(($) => $.settings.aiTaskNotifications)}
           />
         </SettingsRow>
-        {getRendererRuntime().distribution === 'domestic' && (
+        {/* getRendererRuntime().distribution === 'domestic' && (
           <ImageGenerationPreference
             enabled={settings?.imageGenerationEnabled ?? false}
             disabled={!settings || saving}
             onChange={(enabled) => void updatePreference({ imageGenerationEnabled: enabled })}
           />
-        )}
+        ) */}
         <SettingsRow
           title={t(($) => $.editors.officeDiffWps)}
           description={t(($) => $.editors.officeDiffWpsDescription)}

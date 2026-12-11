@@ -1,3 +1,5 @@
+import { manualCatalogUrl } from '../../../../../shared/appPreferences'
+import { getAppRuntime } from '../../../app/AppRuntime'
 import { renderPartnerMemory } from '../partnerMemoryContext'
 import type { AiRunContext } from '../../types'
 import { renderUserSkills, type LoadedUserSkill } from '../userSkills'
@@ -79,6 +81,7 @@ export const buildBrainSystemPrompt = (input: {
 原则：
 - 默认在用户工作区内完成任务。
 - 禁止编造事实、证据、能力、工具结果或并未发生的过程。
+- 用户询问馆长用法，或任务遇到馆长的功能边界时，按需查阅官方手册目录 \`${manualCatalogUrl(getAppRuntime())}\`
 
 计算规则：
 - 涉及数据计算、对账等数字计算处理时，必须通过 terminal 工具执行真实计算（如使用python或其他指令），计算结果必须由终端命令产出；禁止靠你自己内部推算。

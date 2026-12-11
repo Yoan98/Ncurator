@@ -255,13 +255,10 @@ pnpm test:update:e2e
 - Oracle：登录前显示单行优惠入口，零余额可读馆长目录，登录、充值、刷新及失效不换型号或计费方式，旧账号受保护目录不再展示，覆盖 `WB-COMPOSER-007-AC20`。列表与侧栏的折扣随目录同步更新，侧栏显示馆长余额、目录返回的整段简介及已配置的价格档位。简介中配置的折扣说明随刷新出现，省略单价、分时明细及采购信息，覆盖 `WB-COMPOSER-007-AC21`，并补充 `WB-COMPOSER-007-AC2/AC3` 的馆长区域。选中名称的实际文字颜色与暖棕色列表行一致，补证 `WB-COMPOSER-007-AC4`。圆圈最大值为测试馆长条目 131,072 Token 容量对应的 104,857 Token，覆盖 `WB-COMPOSER-008-AC3` 的 UI 部分。
 - `desktop-account.test.ts` 中的 `reads managed pricing with the active account and drops a response delivered after account change` 补证目录签名、折扣更新、按条目 ID 解析上下文窗口、运行和圆圈共用的窗口取值及旧账号响应隔离。
 
-#### `managed-image-generation`
+#### 模型生图工具可用性
 
-- 测试类型：`e2e / exclusive`。
-- What：未登录时检查登录引导，登录后在通用设置核对输出售价并开启生图，再生成横幅，核对成品和账单。
-- Why：生图型号独立于当前聊天模型，同一工具调用应只生成和扣费一次。
-- How：隔离账号 fixture 提供 `NCURATOR_ACCOUNT_E2E_FIXTURE`，运行 `pnpm test:e2e:source --case managed-image-generation`。通过 Electron 直接发送自然语言生图请求。常规验收在供应商边界提供固定成品和用量数据，经真实客户端、鉴权、数据库和文件管道投递；可用真实渠道配置执行同一用例，限一张性价比型号。
-- Oracle：未登录看见登录引导；登录后按后台当前型号执行。输出的 PNG 可解码且尺寸正确，仅有一笔按张收费记录。
+- `image-generation` 单测覆盖旧运行携带已加载生图工具组且已开启偏好时，仍无法调用模型生图，不触达账户、文件和计费请求。
+- 模型生图交付用例随工具组暂停，恢复入口时再执行。
 
 #### `managed-image-conversation`
 
@@ -309,7 +306,7 @@ pnpm test:update:e2e
 - What：`+` 系统选择器选择文件或文件夹、真实源路径文件拖放、粘贴添加附件时，附件只以路径进入伙伴消息记录，常规文档和非白名单扩展名可加入，并保持图片灯箱、文档右侧预览、文件夹打开系统文件管理器、视频在右侧播放器预览、音频与其他不支持预览文件定位系统文件、删除、普通文本粘贴行为。附件卡片采用紧凑内边距并显示文件夹、音频、视频对应图标。粘贴保存到伙伴 runtime assets；发送后多附件横向滚动可到达首尾。
 - Why：`+` 与拖放必须把源文件路径交给 AI，粘贴仍需保存副本，测试必须守住这两条不同链路。
 - How：创建伙伴；需要文件资料时通过设置页添加文件地址；点击 `+` 在同一系统窗口分别选择文件与文件夹，并用真实本地文件拖放验证源路径进入草稿；覆盖多个附件、目录打开与移除、图片预览；音频点击后核对系统定位调用，系统窗口切换后先将应用置前；视频使用本地生成的 2 秒 H.264/AAC 文件，点击后在右侧真实播放、核对时间推进并暂停，再通过真实模型发送一次多附件消息；发送后读取 `ai_run` 与 log 投影消息，检查附件横向滚动首尾。Playwright 的合成拖放无法忠实构造操作系统目录拖入项，因此目录原生拖放需在桌面手工验收。
-- Oracle：文件/目录拖入中间聊天区时显示“松开以添加文件或文件夹”覆盖层，放下后消失；无伙伴时不添加附件；`+` 系统选择器和拖放的文件、目录均保留原始绝对路径，文件和目录卡片只显示对应图标与名称、不显示类型副标签，卡片使用紧凑尺寸并可打开/移除，文件/媒体图标保持输入框原有配色与图形；文档点击打开右侧文件预览，文件夹点击打开系统文件管理器，视频点击打开右侧播放器并可播放与暂停，音频和其他不支持预览的文件点击定位系统文件，图片保持灯箱；粘贴文件落到 `userData/partners/{id}/runtime/assets/`；发送后附件仍为路径，持久消息不含 Base64；附件区溢出后首尾均可通过横向滚动访问且边界滚动不阻断消息纵向滚动，对齐 `WB-PANEL-006-AC1`、`WB-COMPOSER-010`、`WB-COMPOSER-013-AC2`、`WB-COMPOSER-013-AC3`；运行时缓存、HTTP(S) 原地址和失效占位由 AI tool 契约覆盖，对齐 `WB-COMPOSER-013-AC4`。`WB-COMPOSER-013-AC5` 的 backend 判断由 unit `message-log-vision-context` 覆盖；有效图片历史下实际 UI 发送拦截待补。
+- Oracle：文件/目录拖入中间聊天区时显示“松开以添加文件或文件夹”覆盖层，放下后消失；无伙伴时不添加附件；`+` 系统选择器和拖放的文件、目录均保留原始绝对路径，文件和目录卡片只显示对应图标与名称、不显示类型副标签，卡片使用紧凑尺寸并可打开/移除，文件/媒体图标保持输入框原有配色与图形；文档点击打开右侧文件预览，文件夹点击打开系统文件管理器，视频点击打开右侧播放器并可播放与暂停，音频和其他不支持预览的文件点击定位系统文件，图片保持灯箱；粘贴文件落到 `userData/partners/{id}/runtime/assets/`；发送后附件仍为路径，持久消息不含 Base64；附件区溢出后首尾均可通过横向滚动访问且边界滚动不阻断消息纵向滚动，对齐 `WB-PANEL-006-AC1`、`WB-COMPOSER-010`、`WB-COMPOSER-013-AC2`、`WB-COMPOSER-013-AC3`；运行时缓存、HTTP(S) 原地址和失效占位由 AI tool 契约覆盖，对齐 `WB-COMPOSER-013-AC4`。`WB-COMPOSER-013-AC5` 由发送前置条件和有效图片历史回归共同覆盖。
 
 #### `reference-mention-keyboard`
 
@@ -982,8 +979,8 @@ pnpm test:update:e2e
 | `WB-COMPOSER-003-AC8`（图片部分）              | 部分覆盖：`markdown-link-render` unit 覆盖含空格路径自动补齐、图片扩展名/类型图标与代码块不被改写；正文图片直显、加载失败降级为引用文字、点击放大与按类型图标的真实窗口断言待补（需要真实模型输出图片链接）。                                                                                                                                                                             |
 | `WB-COMPOSER-014-AC4`                          | 部分覆盖：`stop-running-or-approval-run` 通过真实模型和 UI 验证 doing loading 的旋转、停止后暂停、hover、中断保留与新会话清空；完成比例、正常完成隐藏和恢复后旋转仍需专项验收。                                                                                                                                                                                                           |
 | `WB-SESSION-001-AC6/AC7`、`WB-SESSION-012-AC3` | 部分覆盖：已有创建 / 编辑用例走正常路径，UI 重名拦截与历史重名记录只改形象分支待补；AC7 的空名称、超长名称等边界输入同样没有专门 UI 断言，列入人工验收。                                                                                                                                                                                                                                  |
-| `WB-COMPOSER-013-AC5`                          | 部分覆盖：unit `message-log-vision-context` 检验有效图片判断和免费无 vision gate；`model-selector-and-provider-error` 验证成功、失败、取消后无需切换伙伴即刷新上下文用量。含图片历史下的真实 UI 禁用、提示与发送拦截，以及跨伙伴查询不串状态仍需人工验收。                                                                                                                                |
-| `WB-COMPOSER-013-AC6`                          | AI backend `human-read-image-no-vision` 覆盖工具能力反馈、无图片请求与 graph 继续交付；unit `read-image-multimodal` 覆盖支持视觉、目录未命中和非免费模型。真实免费模型的解释及文字续聊列入人工验收。                                                                                                                                                                                      |
+| `WB-COMPOSER-013-AC5` | `message-log-vision-context` 验证压缩前后有效图片历史；模型标识不参与 Composer 发送判断。 |
+| `WB-COMPOSER-013-AC6` | `human-read-image-free-model-without-vision-tag` 验证免费目录条目无视觉标识时，真实读图结果进入后续主模型请求和持久记录。 |
 | `ST-RUN-003-AC1/AC2`                           | 部分覆盖：`tests/case/unit/scheduled-task-service.test.ts` 以依赖时钟检验启动错过 / 容忍窗口后顺延且不补跑；真实应用关闭 / 系统休眠恢复需桌面人工验收。                                                                                                                                                                                                                                   |
 | `ST-RUN-001-AC3`                               | 部分覆盖：`scheduled-task-busy-cancel-and-run-now` 实测 waiting_human 到点不提交并顺延；Unit 验证占用策略和空闲后不补跑。running / waiting_approval 的独立 UI 场景未验证。                                                                                                                                                                                                                |
 | `ST-RUN-005-AC1`                               | `scheduled-task-busy-cancel-and-run-now` 验证问答卡片收起、Composer 恢复后的提示；waiting_approval 的独立 UI 场景未验证。                                                                                                                                                                                                                                                                 |

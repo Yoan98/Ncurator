@@ -6,6 +6,7 @@ import {
   resolveAppLocale,
   resolveDistribution,
   manualUrl,
+  manualCatalogUrl,
   downloadPageUrl
 } from '../../../../src/shared/appPreferences'
 import { readAppDistribution } from '../../../../src/main/services/app/AppRuntime'
@@ -105,6 +106,10 @@ describe('application language and service preferences', () => {
       serviceRoute: 'domestic'
     } as const
     expect(manualUrl(runtime)).toBe('https://www.ncurator.com/en/manual')
+    expect(manualCatalogUrl(runtime)).toBe('https://www.ncurator.com/manual/en/index.md')
+    expect(manualCatalogUrl({ distribution: 'domestic', locale: 'zh-CN' })).toBe(
+      'https://www.guanzhangai.cn/manual/zh/index.md'
+    )
     expect(downloadPageUrl(runtime)).toBe('https://www.ncurator.com/en')
   })
 })

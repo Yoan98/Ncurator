@@ -12,7 +12,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { toJSONSchema } from 'zod/v4'
 import type { z } from 'zod/v4'
-import { RUNTIME_TOOLSET_IDS } from '../../src/main/services/ai/human/constants'
 import {
   RUNTIME_TOOLSET_CATALOG,
   listRuntimeToolNamesForToolset
@@ -1645,15 +1644,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
         ]
       }
     },
-    { label: '无图片', ok: true, data: { images: [] } },
-    {
-      label: '当前免费模型不支持图片',
-      ok: false,
-      data: {
-        error:
-          'The current model does not support image input. No image content was loaded. Do not retry read_image with this model or infer image contents. Explain this limitation to the user and continue with available text. If image contents are needed, suggest switching to a model with vision support.'
-      }
-    }
+    { label: '无图片', ok: true, data: { images: [] } }
   ]
 }
 
@@ -1855,7 +1846,7 @@ const buildDocument = (): string => {
   lines.push(`> \`pnpm doc:ai-tool-prompt-audit\` · ${new Date().toISOString()}`)
   lines.push('')
 
-  for (const toolsetId of RUNTIME_TOOLSET_IDS) {
+  for (const toolsetId of Object.keys(RUNTIME_TOOLSET_CATALOG) as Array<keyof typeof RUNTIME_TOOLSET_CATALOG>) {
     const toolset = RUNTIME_TOOLSET_CATALOG[toolsetId]
     const toolNames = listRuntimeToolNamesForToolset(toolsetId)
     lines.push(`# Toolset: ${toolsetId}`)

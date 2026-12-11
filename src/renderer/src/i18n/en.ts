@@ -108,8 +108,6 @@ export const en = {
     yesterday: 'Yesterday',
     dayBeforeYesterday: 'Two days ago',
     partnerEmptyPreview: 'What shall we do?',
-    freeNoVision:
-      'The current free model does not support images. Choose another model or clear the conversation history.',
     modelScopeMirror: 'ModelScope mirror',
     huggingFaceMirror: 'Hugging Face mirror (hf-mirror)',
     invalidLanguage: 'Invalid interface language',
@@ -799,9 +797,6 @@ export const en = {
     modelBillingMethod: 'Billing method',
     modelBillingBalance: 'NCurator balance',
     modelBillingCustomApi: 'Custom API',
-    vision: 'Vision',
-    supported: 'Supported',
-    notSupported: 'Not supported',
     thisModelDoesNotExist: 'This model does not exist',
     modelName: 'Model name:',
     planProgress: 'Plan progress {{value1}}/{{value2}}',

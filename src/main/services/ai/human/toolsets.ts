@@ -97,6 +97,7 @@ export const RUNTIME_TOOLSET_CATALOG = {
     title: 'excel-write',
     description: '创建或编辑 Excel 文件。'
   },
+  /* Restore this catalog entry to re-enable model image generation.
   'image-generation': {
     familyId: 'image-generation',
     source: 'external',
@@ -104,6 +105,7 @@ export const RUNTIME_TOOLSET_CATALOG = {
     title: '模型生图',
     description: '使用生图模型创作图片，也可根据参考图生成修改后的图片。'
   },
+  */
   drawing: {
     familyId: 'drawing',
     source: 'external',
@@ -142,13 +144,18 @@ export const RUNTIME_TOOLSET_CATALOG = {
     title: 'scheduled-tasks',
     description: '读取、创建、修改和删除当前伙伴的定时任务。'
   }
-} as const satisfies Record<RuntimeToolsetId, RuntimeToolsetCatalogEntry>
+} as const satisfies Partial<Record<RuntimeToolsetId, RuntimeToolsetCatalogEntry>>
 
-export const BUILTIN_RUNTIME_TOOLSET_IDS = RUNTIME_TOOLSET_IDS.filter(
+const registeredToolsetIds = RUNTIME_TOOLSET_IDS.filter(
+  (toolsetId): toolsetId is keyof typeof RUNTIME_TOOLSET_CATALOG =>
+    Object.hasOwn(RUNTIME_TOOLSET_CATALOG, toolsetId)
+)
+
+export const BUILTIN_RUNTIME_TOOLSET_IDS = registeredToolsetIds.filter(
   (toolsetId) => RUNTIME_TOOLSET_CATALOG[toolsetId].source === 'builtin'
 )
 
-export const EXTERNAL_RUNTIME_TOOLSET_IDS = RUNTIME_TOOLSET_IDS.filter(
+export const EXTERNAL_RUNTIME_TOOLSET_IDS = registeredToolsetIds.filter(
   (toolsetId) => RUNTIME_TOOLSET_CATALOG[toolsetId].source === 'external'
 )
 
@@ -159,7 +166,7 @@ export function listRuntimeToolNamesForToolset(toolsetId: RuntimeToolsetId): Run
 }
 
 export const TOOLSET_DEFINITIONS = Object.fromEntries(
-  RUNTIME_TOOLSET_IDS.map((toolsetId) => {
+  registeredToolsetIds.map((toolsetId) => {
     const definition = RUNTIME_TOOLSET_CATALOG[toolsetId]
     return [
       toolsetId,
@@ -174,10 +181,10 @@ export const TOOLSET_DEFINITIONS = Object.fromEntries(
       }
     ]
   })
-) as Record<RuntimeToolsetId, ToolsetDefinition>
+) as Partial<Record<RuntimeToolsetId, ToolsetDefinition>>
 
 export const hasToolsetDefinition = (toolsetId: string): toolsetId is RuntimeToolsetId =>
-  RUNTIME_TOOLSET_IDS.includes(toolsetId as RuntimeToolsetId)
+  Object.hasOwn(RUNTIME_TOOLSET_CATALOG, toolsetId)
 
 export const isBuiltinToolsetId = (toolsetId: string): toolsetId is RuntimeToolsetId =>
   BUILTIN_RUNTIME_TOOLSET_IDS.includes(toolsetId as (typeof BUILTIN_RUNTIME_TOOLSET_IDS)[number])
@@ -220,7 +227,7 @@ export const getEffectiveLoadedToolsetIds = (
   const ordered = [...BUILTIN_RUNTIME_TOOLSET_IDS, ...loadedToolsetIds]
 
   return ordered.filter((toolsetId) => {
-    if (seen.has(toolsetId)) return false
+    if (!hasToolsetDefinition(toolsetId) || seen.has(toolsetId)) return false
     seen.add(toolsetId)
     return true
   })

@@ -1473,11 +1473,6 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
                   )}
                 </ModelInspectorDetail>
               )}
-              <ModelInspectorDetail label={t(($) => $.workbench.vision)}>
-                {model.capabilities.includes('vision')
-                  ? t(($) => $.workbench.supported)
-                  : t(($) => $.workbench.notSupported)}
-              </ModelInspectorDetail>
               {!free && (
                 <ModelInspectorDetail label={t(($) => $.workbench.modelBillingMethod)}>
                   {managed

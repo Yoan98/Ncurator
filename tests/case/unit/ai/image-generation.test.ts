@@ -86,41 +86,30 @@ describe('managed image generation', () => {
     )
   })
 
-  it('delivers the disabled preference before checking login, touching files or requesting funds', async () => {
-    isImageGenerationEnabled.mockResolvedValueOnce(false)
+  it('blocks model image generation even with a previously enabled preference and loaded toolset', async () => {
     const args = { prompt: '横幅', outputPath: join(directory, 'disabled.png') }
     const result = await executeToolCall({
       ctx, cache: createHumanRuntimeCache(), taskId: 'task', toolCallId, toolName: 'generate_image',
       args, loadedToolsetIds: ['image-generation']
     })
-    expect((await buildModelToolResultDelivery({ ctx, toolCallId, args, result })).content)
-      .toBe('Error: 生图工具已被用户关闭')
+    expect(result).toEqual({
+      toolName: 'generate_image', ok: false,
+      data: { error: 'Tool generate_image is not loaded or available for execution.' }
+    })
+    expect(isImageGenerationEnabled).not.toHaveBeenCalled()
     expect(account.getSnapshot).not.toHaveBeenCalled()
     expect(ctx.acquireFile).not.toHaveBeenCalled()
     expect(mockFetch).not.toHaveBeenCalled()
     expect(await readdir(directory)).toEqual([])
   })
 
-  it('delivers the existing tool error to the model without a request or model selection when signed out', async () => {
-    account.getSnapshot.mockReturnValue({ status: 'signed_out' })
+  it('keeps the saved preference and sign-in checks in the retained image generation implementation', async () => {
     const args = { prompt: '一只猫', outputPath: join(directory, 'new.png') }
-    const result = await executeToolCall({
-      ctx,
-      cache: createHumanRuntimeCache(),
-      taskId: 'task',
-      toolCallId,
-      toolName: 'generate_image',
-      args,
-      loadedToolsetIds: ['image-generation']
-    })
-    expect(result).toEqual({
-      toolName: 'generate_image',
-      ok: false,
-      data: { error: '请提示用户登录后才能使用' }
-    })
-    expect((await buildModelToolResultDelivery({ ctx, toolCallId, args, result })).content).toBe(
-      'Error: 请提示用户登录后才能使用'
-    )
+    isImageGenerationEnabled.mockResolvedValueOnce(false)
+    await expect(generateImage(ctx, args, toolCallId)).rejects.toThrow('生图工具已被用户关闭')
+    expect(account.getSnapshot).not.toHaveBeenCalled()
+    account.getSnapshot.mockReturnValue({ status: 'signed_out' })
+    await expect(generateImage(ctx, args, toolCallId)).rejects.toThrow('请提示用户登录后才能使用')
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
@@ -243,16 +232,9 @@ describe('managed image generation', () => {
     const args = { prompt: '正方形', size: '32x34', outputPath: join(directory, 'out.png') }
     const bytes = await createCanvas(32, 32).encode('png')
     mockFetch.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(new Response(bytes))
-    const result = await executeToolCall({
-      ctx,
-      cache: createHumanRuntimeCache(),
-      taskId: 'task',
-      toolCallId,
-      toolName: 'generate_image',
-      args,
-      loadedToolsetIds: ['image-generation']
-    })
-    expect(result).toMatchObject({ ok: true, data: { actualSize: '32x32' } })
+    const data = await generateImage(ctx, args, toolCallId)
+    expect(data).toEqual({ actualSize: '32x32' })
+    const result = { toolName: 'generate_image', ok: true, data }
     expect(
       (await buildModelToolResultDelivery({ ctx, toolCallId, args, result })).content
     ).toContain('实际尺寸 32x32，请求尺寸 32x34')

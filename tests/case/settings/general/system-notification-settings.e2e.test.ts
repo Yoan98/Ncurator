@@ -24,18 +24,7 @@ describe('settings system notification e2e', () => {
           await navigateToSettingsSection(page, 'general')
           const toggle = getSettingsLocator(page, settingsSelectors.systemNotificationsSwitch)
           await toggle.waitFor({ state: 'visible' })
-          const imageSwitch = getSettingsLocator(page, settingsSelectors.imageGenerationSwitch)
-          if ((await page.evaluate(() => window.api.appSettingsGet())).serviceRoute === 'domestic') {
-            await imageSwitch.waitFor()
-            expect(await imageSwitch.isChecked()).toBe(false)
-            await page.getByText(/登录后可查看出图价格|Sign in to see the price per image/).waitFor()
-            for (const enabled of [true, false]) {
-              await imageSwitch.click()
-              await expect.poll(() => page.evaluate(async () => (await window.api.appSettingsGet()).imageGenerationEnabled)).toBe(enabled)
-            }
-          } else {
-            expect(await imageSwitch.count()).toBe(0)
-          }
+          expect(await getSettingsLocator(page, settingsSelectors.imageGenerationSwitch).count()).toBe(0)
           const wps = page.getByTestId('settings-office-diff-wps')
           await wps.waitFor({ state: 'visible' })
           expect(await wps.isChecked()).toBe(false)

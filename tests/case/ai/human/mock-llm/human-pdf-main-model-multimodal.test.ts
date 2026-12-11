@@ -24,14 +24,14 @@ import {
 } from '../testUtils'
 
 describe('ai human mock-llm backend', () => {
-  it('human-read-image-no-vision', async () => {
+  it('human-read-image-free-model-without-vision-tag', async () => {
     await runBackendCase({
-      caseId: 'human-read-image-no-vision',
+      caseId: 'human-read-image-free-model-without-vision-tag',
       harnessMode: 'mock-llm',
       domain: 'ai',
       suite: 'human',
       groups: ['mock-llm'],
-      description: '验证免费无视觉模型收到读图能力限制后继续完成文字交付。',
+      description: '验证免费目录没有视觉标识时，图片仍会传给当前主模型。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
@@ -88,8 +88,8 @@ describe('ai human mock-llm backend', () => {
                 },
                 {
                   output: buildCompleteTaskDecision({
-                    summary: '说明图片能力限制并完成文字部分。',
-                    deliveryMarkdown: '当前模型不支持图片理解，可以继续处理文字。'
+                    summary: '已读取图片并完成。',
+                    deliveryMarkdown: '已读取图片。'
                   })
                 }
               ]
@@ -97,31 +97,14 @@ describe('ai human mock-llm backend', () => {
           })
           const output = await runner.run({
             taskId: runtime.taskId,
-            userInput: `读取图片 ${imagePath}，如果无法读取请说明限制并继续处理文字。`
+            userInput: `读取图片 ${imagePath}。`
           })
           const records = await runner.ctx.loadMessageLog()
           const toolEntry = records.find((record) => record.entry.kind === 'tool')?.entry
-          const noImageCache = await fs
-            .access(
-              path.join(
-                userDataPath,
-                'partners',
-                runner.ctx.partnerId,
-                'runtime/assets/read_image-cache'
-              )
-            )
-            .then(
-              () => false,
-              () => true
-            )
           return {
             output,
             events: runtime.eventCollector.snapshot(),
             toolEntry,
-            followupToolText: followupMessages
-              .filter((message) => message.getType() === 'tool')
-              .map((message) => String(message.content))
-              .join('\n'),
             imageBlockCount: followupMessages.reduce(
               (count, message) =>
                 count +
@@ -131,8 +114,7 @@ describe('ai human mock-llm backend', () => {
               0
             ),
             hasEffectiveImages: hasEffectiveImageContextInMessageLog(records),
-            sourceUnchanged: (await fs.readFile(imagePath)).equals(imageBytes),
-            noImageCache
+            sourceUnchanged: (await fs.readFile(imagePath)).equals(imageBytes)
           }
         } finally {
           if (originalUserDataPath === undefined) delete process.env.NCURATOR_USER_DATA_PATH
@@ -144,27 +126,21 @@ describe('ai human mock-llm backend', () => {
           result.output.status === 'completed' &&
             result.toolEntry?.kind === 'tool' &&
             result.toolEntry.toolName === 'read_image' &&
-            !result.toolEntry.ok &&
-            !result.toolEntry.images?.length &&
-            result.followupToolText.includes('does not support image input') &&
-            result.followupToolText.includes('No image content was loaded') &&
-            result.followupToolText.includes('Do not retry read_image') &&
-            result.imageBlockCount === 0 &&
-            !result.hasEffectiveImages &&
+            result.toolEntry.ok &&
+            result.toolEntry.images?.length === 1 &&
+            result.imageBlockCount === 1 &&
+            result.hasEffectiveImages &&
             result.sourceUnchanged &&
-            result.noImageCache &&
             !result.events.some((event) => event.type === 'run_failed'),
           {
-            name: 'no-vision-read-image-error-keeps-graph-running',
-            message: '无视觉模型应收到明确能力反馈，不加入图片并继续完成任务。',
+            name: 'read-image-ignores-missing-vision-tag',
+            message: '免费目录无视觉标识时，真实读图结果仍进入模型请求和有效历史。',
             data: {
               status: result.output.status,
               toolFailed: result.toolEntry?.kind === 'tool' && !result.toolEntry.ok,
-              followupToolText: result.followupToolText,
               imageBlockCount: result.imageBlockCount,
               hasEffectiveImages: result.hasEffectiveImages,
-              sourceUnchanged: result.sourceUnchanged,
-              noImageCache: result.noImageCache
+              sourceUnchanged: result.sourceUnchanged
             }
           }
         )
