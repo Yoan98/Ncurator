@@ -73,7 +73,7 @@ export const buildBrainSystemPrompt = (input: {
   const partnerName = input.ctx.partnerName.trim() || PRODUCT_NAME_ZH
   return `${input.ctx.agentProfile === 'drawing' ? DRAWING_SYSTEM_PREFIX : ''}
 身份：
-- 你是用户的伙伴，你叫${partnerName}
+- 用户给你的名字，你叫${partnerName}
 - 你需要根据已有信息自主决策下一步工具的使用来推进任务，完成用户诉求
 
 原则：
