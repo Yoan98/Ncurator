@@ -250,7 +250,10 @@ describe('media timeline and context invariants', () => {
   it('accepts a named drawing companion, task and format, and preserves the child instructions', () => {
     const task = { name: '  墨汁鲸  ', prompt: '按项目说明保存；继续修改 /project/scene.json', format: 'webm' as const }
     expect(drawingSchema.parse(task)).toEqual({ ...task, name: '墨汁鲸' })
-    for (const name of [undefined, '', ' ', '墨'.repeat(21)])
+    expect(drawingSchema.parse({ ...task, name: '  墨汁鲸画面设计师  ' }).name).toBe(
+      '墨汁鲸画面设计师'
+    )
+    for (const name of [undefined, '', ' ', '墨'.repeat(9)])
       expect(drawingSchema.safeParse({ ...task, name }).success).toBe(false)
     for (const name of ['references', 'inputPath', 'outputPath', 'renderPath'])
       expect(drawingSchema.safeParse({ ...task, [name]: '/ignored' }).success).toBe(false)
