@@ -31,7 +31,7 @@ GitHub Releases 仅提供国内包，附件名为 `NCurator-<版本>-Windows-x64
 
 两种发行包视为同一应用，不设计同时安装。以下身份保持稳定：
 
-- npm `name`、userData：`ncurator` / `ncurator-dev`。
+- npm `name` 和正式包 userData 使用 `ncurator`。源码连接生产服务使用 `ncurator-dev`，连接本地测试服务使用 `ncurator-local`，详见[启动入口](../src/main/index.ts)。
 - appId / AppUserModelID：`com.yoan.ncurator`。
 - 更新缓存：`ncurator-updater`；工作区目录：`.ncurator`。
 - 协议与浏览器 session：`ncurator://`、`persist:ncurator-browser`。

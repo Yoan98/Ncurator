@@ -1,8 +1,6 @@
 # Human Harness
 
-Human Harness 通过 human graph、持久化消息和上下文投影，推进 AI 任务、交互、恢复与交付。
-
----
+Human Harness 通过 human graph、持久化消息和上下文投影推进任务。
 
 ## 1. Graph 流转
 
@@ -47,7 +45,7 @@ graph 从 `context_budget` 进入；当前 `user` 的写入分工见第 2.2 节�
 | `brain`                     | 主模型   | 产生过程决策或交付，不刷新已发送 build user |
 | `dispatch`                  | 否       | 按顺序消费 tool_calls 并路由                |
 | `toolset_loading`           | 否       | 加载工具包并更新可绑定集合                  |
-| `skill_loading`             | 否       | 校验伙伴启用的说明文件并记录当前加载 ID     |
+| `skill_loading`             | 否       | 校验伙伴启用的说明文件，记录已加载的技能名称     |
 | `plan`                      | 否       | 更新计划状态                                |
 | `hand`／`human_interaction` | 否       | 执行工具或用户交互，追加结果及多模态投影    |
 
@@ -89,13 +87,13 @@ Conversation 行（`user` / `assistant` / `tool`）进 `cache.messages` 只经 `
 
 ### 伙伴长期记忆注入
 
-每次预算检查和 brain 推理前重建唯一 System，读取当前伙伴启用的已确认文本，放入 `<长期记忆>` 下的 `<合作偏好>`、`<项目背景>` 块；两类含义及主动使用 `memory` 的规则只在 System 定义，用户本次明确要求优先。未确认稿不注入，伙伴长期记忆总开关关闭时省略整块且不暴露工具。当前运行中确认后，下一次推理读取最新正文；已发出的请求不改写。复用同一刷新入口处理新 run、resume、compaction 后续请求，未变内容保持稳定，不追加重复 System 块。工具历史仍按现有 transcript 管道保存。
-
-
+- 每次预算检查和 brain 推理前重建唯一 System。新 run、resume 和 compaction 后续请求复用同一入口；内容不变时保持前缀稳定，不追加重复 System 块。
+- 仅注入当前伙伴已启用、已确认的正文。`<长期记忆>` 包含 `<合作偏好>` 和 `<项目背景>`。待确认稿不生效，总开关关闭时省略整块且不暴露工具。
+- 两类含义与主动使用 `memory` 的规则只在 System 定义，用户本次明确要求优先。运行中确认后，下次推理读取新正文，已发请求不改写。工具历史仍按 transcript 管道保存。持久化与冲突处理见[伙伴长期记忆](../storage/design.md#伙伴长期记忆)。
 
 ### 1.6 运行中追加消息的安全交接
 
-- 普通 `running` run 可在 `ai_run.pending_messages_json` 保存多条待处理消息。等待审批或提问时，Main 拒绝普通消息追加。
+- 普通 `running` run 可在 `ai_run.pending_messages_json` 保存多条待处理消息。[运行中追加](../prd/workbench.md#wb-composer-017-运行中追加消息)允许单独发送引用或附件，附件消息的 `input` 可以为空，投影须保留原附件快照。等待审批或提问时，Main 拒绝普通消息追加。
 - Main 在追加消息校验开始前同步登记一次待处理提交。`context_budget` 和 Brain 入口都等待这些提交结束，再检查 `pending_messages_json`；若校验成功且消息已入队，graph 以 `yielded` 结束当前调用。Brain 入口复查用于覆盖 `context_budget` 已通过、Brain 尚未开始的调度间隙；校验失败则原 run 继续。
 - 交接只会在前序工具结果已写入 transcript 且 dispatch 队列清空后发生，因此下一次 brain 不会越过尚未记录的工具结果。Brain 已开始后才到达的追加请求由下一处 `context_budget` 边界处理。
 - 若最终回答已经开始，human graph 正常完成原交付；Main 在 `run_completed` 事件后创建一次续接 run。批次内的 user 按 FIFO 进入 transcript，各自保留正文、引用和附件快照；最后一条消息决定续接模型、偏好与执行权限。
@@ -119,14 +117,9 @@ Conversation 行（`user` / `assistant` / `tool`）进 `cache.messages` 只经 `
 
 ## 2. 数据源
 
-human harness 涉及的数据从哪来、到哪去。只有 **`chat_session_message_log`** 是 transcript 真相源（行按 `partner_id` 与可空 `subagent_id` 绑定会话）；其余存储与运行时注入见各小节。
-
 ### 2.1 总览
 
-数据源写入与消费方总览见 [`doc/architecture.md`](../architecture.md) 「AI 运行时」「AI 数据源与消费方」。
-
-- **伙伴消息记录**走 human harness。
-- **实现**：UI 对话轮次由 `chat_session_message_log` + `ai_run` 投影；工具包与说明技能分别由 `toolset_state_updated` / `skill_state_updated` annotation 投影。
+[架构数据流](../architecture.md#ai-数据源与消费方)区分任务历史、编排状态和文件修改。只有 `chat_session_message_log` 提供对话历史。UI 轮次结合日志与 `ai_run` 投影；工具包和说明技能分别读取 `toolset_state_updated` 与 `skill_state_updated`。
 
 ### 2.2 Transcript：`chat_session_message_log`
 
@@ -147,23 +140,23 @@ append-only 伙伴消息转录；模型上下文、UI、resume 均由此投影�
 
 #### `annotation` 事件
 
-| `eventType`                                             | `payload`                                                                                                                 | 投影用途                                                                                                                                                                    |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `thinking_started` / `thinking_completed`               | `{}`                                                                                                                      | UI 过程层                                                                                                                                                                   |
-| `toolset_loading_started` / `toolset_loading_completed` | `{ toolsetId }`                                                                                                           | UI 过程层                                                                                                                                                                   |
-| `skill_loading_started` / `skill_loading_completed`     | `{ skillId }`                                                                                                             | 说明技能加载过程状态，不授予工具权限                                                                                                                                        |
-| `toolset_state_updated`                                 | `{ loadedToolsetIds: string[] }`                                                                                          | 同 run 只驱动 bindTools；新 run 从图启动扫描该伙伴剩余 log 最新一条                                                                                                         |
-| `skill_state_updated`                                   | `{ loadedSkillNames: string[] }`                                                                                          | 恢复用户说明名称；每次推理前仍校验当前伙伴绑定和文件，不保存正文                                                                                                            |
-| `plan_updated`                                          | `{ plan: [{ title, status }] }`                                                                                           | UI 计划条；新 run 从图启动扫描该伙伴剩余 log 最新一条                                                                                                                       |
-| `compaction_checkpoint`                                 | `{ compactBlockId, throughSeq, sourceMessageCount, summary }`                                                             | 压缩书签 + 摘要正文；`seq <= historyFloorSeq` 的原文不再进 brain；发给主模型时再合成 Compact User                                                                           |
-| `finalizing_started`                                    | `{}`                                                                                                                      | 投影时**清空** plan                                                                                                                                                         |
-| `human_interaction_resolved`                            | `{ interactionId, kind, result }`                                                                                         | UI Activity：在对应工具行下按顺序展示问题与答案                                                                                                                             |
-| `approval_requested`                                    | `{ batchId, taskId, source?, items }`                                                                                     | 主日志内审批来源和原操作；不参与主模型上下文，不生成主工具项                                                                                                                |
-| `approval_decided`                                      | `{ batchId, taskId, source?, decisions }`                                                                                 | 用户决定与下一批快照同事务提交；按批次关联原请求                                                                                                                            |
-| `approval_cancelled`                                    | `{ batchId, taskId, source?, reason }`                                                                                    | 停止或执行者取消记录，不伪造拒绝决定                                                                                                                                        |
-| `approval_batch_resolved`                               | `{ batchId, notExecutedToolCallIds?, items: [{ toolCallId, toolName, command, commandExplanation?, action, message? }] }` | 人工审批的同意、拒绝或指导结果按 `toolCallId` 投影到原工具项下的内嵌审核结果区域                                                                                            |
-| `terminal_review_started`                               | `{ reviewId, commandIds }`                                                                                                | 持久化 AI 终端审核开始；用 assistant toolCalls 中的同一 `toolCallId` 在 Activity 显示审核中                                                                                 |
-| `terminal_review_resolved`                              | `{ reviewId, decisions: [{ commandId, decision, reason }] }`                                                              | `terminal_run` 副作用命中后的 AI 审核结论；按 `commandId` 投影到同一工具项下的内嵌审核结果区域；reason 记录逐项判断依据但不投影到 UI，命令编号对应 hand 批次中的 toolCallId |
+| `eventType` | `payload` | 投影用途 |
+| --- | --- | --- |
+| `thinking_started` / `thinking_completed` | `{}` | UI 过程层 |
+| `toolset_loading_started` / `toolset_loading_completed` | `{ toolsetId }` | UI 过程层 |
+| `skill_loading_started` / `skill_loading_completed` | `{ skillName }` | 说明技能加载过程状态，不授予工具权限 |
+| `toolset_state_updated` | `{ loadedToolsetIds: string[] }` | 同 run 只驱动 bindTools；新 run 从图启动扫描该伙伴剩余 log 最新一条 |
+| `skill_state_updated` | `{ loadedSkillNames: string[] }` | 恢复用户说明名称；每次推理前仍校验当前伙伴绑定和文件，不保存正文 |
+| `plan_updated` | `{ plan: [{ title, status }] }` | UI 计划条；新 run 从图启动扫描该伙伴剩余 log 最新一条 |
+| `compaction_checkpoint` | `{ compactBlockId, throughSeq, sourceMessageCount, summary }` | 压缩书签 + 摘要正文；`seq <= historyFloorSeq` 的原文不再进 brain；发给主模型时再合成 Compact User |
+| `finalizing_started` | `{}` | 投影时**清空** plan |
+| `human_interaction_resolved` | `{ interactionId, kind, result }` | UI Activity：在对应工具行下按顺序展示问题与答案 |
+| `approval_requested` | `{ batchId, taskId, source?, items }` | 主日志内审批来源和原操作；不参与主模型上下文，不生成主工具项 |
+| `approval_decided` | `{ batchId, taskId, source?, decisions }` | 用户决定与下一批快照同事务提交；按批次关联原请求 |
+| `approval_cancelled` | `{ batchId, taskId, source?, reason }` | 停止或执行者取消记录，不伪造拒绝决定 |
+| `approval_batch_resolved` | `{ batchId, notExecutedToolCallIds?, items: [{ toolCallId, toolName, command, commandExplanation?, action, message? }] }` | 人工审批的同意、拒绝或指导结果按 `toolCallId` 投影到原工具项下的内嵌审核结果区域 |
+| `terminal_review_started` | `{ reviewId, commandIds }` | 持久化 AI 终端审核开始；用 assistant toolCalls 中的同一 `toolCallId` 在 Activity 显示审核中 |
+| `terminal_review_resolved` | `{ reviewId, decisions: [{ commandId, decision, reason }] }` | `terminal_run` 副作用命中后的 AI 审核结论；按 `commandId` 投影到同一工具项下的内嵌审核结果区域；reason 记录逐项判断依据但不投影到 UI，命令编号对应 hand 批次中的 toolCallId |
 
 #### `entry_json` 示例
 
@@ -298,20 +291,20 @@ append-only 伙伴消息转录；模型上下文、UI、resume 均由此投影�
 
 按「谁产出事实，谁写」落库；**禁止**为对称在多个节点重复写同一语义正文（尤其正常交付不得 brain + `finalizeDelivery` 各写一条空 `toolCalls` 的 `assistant`，否则续跑会出现连续重复 AI）。
 
-| 节点 / 步骤                    | 写入 `kind` / `eventType`                                                                                       | 说明                                                                            |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `ChatRunService`               | `user`                                                                                                          | 主运行启动前保存 build 全文、可读正文与 context；普通提交在返回接受成功前保存   |
-| `context_budget`               | `user`                                                                                                          | 当前 user 尚未保存时补写；已保存则复用，不重复写入                              |
-| `brain`（有 tool_calls）       | `thinking_started` → `assistant`（含 `toolCalls`）→ `thinking_completed`                                        | 固化主模型过程决策；须在 hand/plan/toolset_loading/skill_loading **之前**落库   |
-| `brain`（正常交付）            | `thinking_started` → `thinking_completed`                                                                       | **不**写 log `assistant`；Answer 草稿仅事件 / `partial_answer`                  |
-| `brain`（截断）                | 半截 `assistant`                                                                                                | `finish_reason=length`：先写再失败，可 resume                                   |
-| `brain`（内容安全）            | `assistant`（`toolCalls: []`）                                                                                  | fallback 交付；走 `completeDelivery`，**不**再经 `finalizeDelivery` 叠写        |
-| `dispatch` → `toolset_loading` | `toolset_loading_started` → `tool`（`load_toolset`）→ `toolset_loading_completed` → **`toolset_state_updated`** | 成功写完整 `loadedToolsetIds`；重复加载 / 失败只写 `tool`                       |
-| `dispatch` → `skill_loading`   | `skill_loading_started` → `tool`（`load_skill`）→ `skill_loading_completed` → `skill_state_updated`             | 保存完整用户说明 ID 快照，正文在当前 System 说明区投递                          |
-| `dispatch` → `plan`            | `tool`（`update_plan`）+ `plan_updated`                                                                         | 参数合法时同批写；**不**写 assistant                                            |
-| `dispatch` → `hand`            | `tool`（+ 可选 `images[]`）                                                                                     | 每个 call 一条；审批拒绝写失败 `tool`；**不**写 assistant                       |
-| `context_compaction`           | `compaction_checkpoint`                                                                                         | 书签 + 摘要正文；发给主模型时再合成 User                                        |
-| `finalizeDelivery`             | `finalizing_started` → `assistant`（`toolCalls: []` + `linkAccess`）                                            | 正常交付正文的**唯一** writer（文件记录汇总与链接访问检查之后）；清空 plan 投影 |
+| 节点 / 步骤 | 写入 `kind` / `eventType` | 说明 |
+| --- | --- | --- |
+| `ChatRunService` | `user` | 主运行启动前保存 build 全文、可读正文与 context；普通提交在返回接受成功前保存 |
+| `context_budget` | `user` | 当前 user 尚未保存时补写；已保存则复用，不重复写入 |
+| `brain`（有 tool_calls） | `thinking_started` → `assistant`（含 `toolCalls`）→ `thinking_completed` | 固化主模型过程决策；须在 hand/plan/toolset_loading/skill_loading **之前**落库 |
+| `brain`（正常交付） | `thinking_started` → `thinking_completed` | **不**写 log `assistant`；Answer 草稿仅事件 / `partial_answer` |
+| `brain`（截断） | 半截 `assistant` | `finish_reason=length`：先写再失败，可 resume |
+| `brain`（内容安全） | `assistant`（`toolCalls: []`） | fallback 交付；走 `completeDelivery`，**不**再经 `finalizeDelivery` 叠写 |
+| `dispatch` → `toolset_loading` | `toolset_loading_started` → `tool`（`load_toolset`）→ `toolset_loading_completed` → **`toolset_state_updated`** | 成功写完整 `loadedToolsetIds`；重复加载 / 失败只写 `tool` |
+| `dispatch` → `skill_loading` | `skill_loading_started` → `tool`（`load_skill`）→ `skill_loading_completed` → `skill_state_updated` | 仅新加载项写开始和完成事件。名称列表变化时保存完整 `loadedSkillNames`，正文只进当前 System |
+| `dispatch` → `plan` | `tool`（`update_plan`）+ `plan_updated` | 参数合法时同批写；**不**写 assistant |
+| `dispatch` → `hand` | `tool`（+ 可选 `images[]`） | 每个 call 一条；审批拒绝写失败 `tool`；**不**写 assistant |
+| `context_compaction` | `compaction_checkpoint` | 书签 + 摘要正文；发给主模型时再合成 User |
+| `finalizeDelivery` | `finalizing_started` → `assistant`（`toolCalls: []` + `linkAccess`） | 正常交付正文的**唯一** writer（文件记录汇总与链接访问检查之后）；清空 plan 投影 |
 
 ```text
 用户发送
@@ -499,16 +492,16 @@ UI **不读** `ai_run.partial_answer` 作历史；对话与过程均从 log 投�
 
 `projectProcessGroups({ runId, records })` 扫描**该 run** 的 log 记录（使用 `seq` / `createdAt` 保证顺序与时间基）：
 
-| log 信号                                                                | UI 过程组                                                                                                                                                                                                        |
-| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `thinking_started` … `thinking_completed` 之间的 `assistant`            | Thought 文本流（`processThoughts`）                                                                                                                                                                              |
-| `compaction_checkpoint`                                                 | compaction 组（单独成行）                                                                                                                                                                                        |
-| `terminal_review_started` / `terminal_review_resolved`                  | 在审核结果出现前建立或更新同一 `terminal_run` Activity 项；以 `toolCallId` 与 assistant toolCalls、后续工具结果关联。AI 审核结果显示在该项下的内嵌区域；未结束的审核状态和结论刷新后仍可投影；reason 不投影到 UI |
-| `approval_batch_resolved`                                               | 按 `toolCallId` 将人工同意、拒绝或指导结果投影到同一工具项下的内嵌审核结果区域；不新增过程项                                                                                                                     |
-| `tool`（排除 `update_plan`；**含** `load_toolset` / `load_skill`）      | tool 组；展示 toolName + 入参 snapshot；两次 Thought 之间在 UI 合并为 Activity 面板                                                                                                                              |
-| `plan_updated`                                                          | 计划条（非过程组；run snapshot 扫描 annotation）                                                                                                                                                                 |
-| `finalizing_started`                                                    | 清空计划条（不渲染过程层）                                                                                                                                                                                       |
-| `toolset_loading_started/completed` / `skill_loading_started/completed` | 仅 harness / 状态注解；**不**投影为独立加载过程组                                                                                                                                                                |
+| log 信号 | UI 过程组 |
+| --- | --- |
+| `thinking_started` … `thinking_completed` 之间的 `assistant` | Thought 文本流（`processThoughts`） |
+| `compaction_checkpoint` | compaction 组（单独成行） |
+| `terminal_review_started` / `terminal_review_resolved` | 在审核结果出现前建立或更新同一 `terminal_run` Activity 项；以 `toolCallId` 与 assistant toolCalls、后续工具结果关联。AI 审核结果显示在该项下的内嵌区域；未结束的审核状态和结论刷新后仍可投影；reason 不投影到 UI |
+| `approval_batch_resolved` | 按 `toolCallId` 将人工同意、拒绝或指导结果投影到同一工具项下的内嵌审核结果区域；不新增过程项 |
+| `tool`（排除 `update_plan`；**含** `load_toolset` / `load_skill`） | tool 组；展示 toolName + 入参 snapshot；两次 Thought 之间在 UI 合并为 Activity 面板 |
+| `plan_updated` | 计划条（非过程组；run snapshot 扫描 annotation） |
+| `finalizing_started` | 清空计划条（不渲染过程层） |
+| `toolset_loading_started/completed` / `skill_loading_started/completed` | 仅 harness / 状态注解；**不**投影为独立加载过程组 |
 
 `update_plan` **不出** tool 过程组。`load_toolset` / `load_skill` 与其它工具一样进入 Activity。
 
@@ -944,12 +937,12 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 
 `classifyLlmRetry`（自定义 API）与 `classifyManagedLlmRetry`（馆长）都由 `runLlmCallWithActivity` 驱动，沿用同一套 5 次上限、退避和重试行；前者按 HTTP/provider code/异常类型分类，后者信任服务端稳定 `retryable` 作为准入/终态信号，并额外把 `settlement_pending`、`settlement_in_progress`、`client_disconnected` 视为不可重放。`billing` 不参与重试判定。
 
-| 优先级 | 信号                | 判定                                                                                                                                                                                                                                                                                     |
-| ------ | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1      | HTTP status         | 401/402/403 → 不重试；408/429/500/502/503/504 → 可重试（有上限）；**429 使用指数退避**（2s 起、上限 15s）                                                                                                                                                                                |
-| 2      | providerCode / type | `insufficient_balance`、`quota_exceeded`、`invalid_api_key`、`authentication_error`… → 不重试；`rate_limit_exceeded`、`timeout`、`request_timeout`、`server_error`、`service_unavailable`、`resource_exhausted`… → 可重试；`rate_limit_exceeded` / `resource_exhausted` 使用同上指数退避 |
-| 3      | 类型信号            | `constructor.name` 为 `APIConnectionError` / `APIConnectionTimeoutError`，或 `error.name === 'TimeoutError'`（含一层 `cause`）→ 可重试、短退避；馆长瞬时传输失败使用固定 5 秒的连接退避，并用同一 requestId 去重                                                                         |
-| 4      | unknown             | **不重试**；不匹配文案                                                                                                                                                                                                                                                                   |
+| 优先级 | 信号 | 判定 |
+| --- | --- | --- |
+| 1 | HTTP status | 401/402/403 → 不重试；408/429/500/502/503/504 → 可重试（有上限）；**429 使用指数退避**（2s 起、上限 15s） |
+| 2 | providerCode / type | `insufficient_balance`、`quota_exceeded`、`invalid_api_key`、`authentication_error`… → 不重试；`rate_limit_exceeded`、`timeout`、`request_timeout`、`server_error`、`service_unavailable`、`resource_exhausted`… → 可重试；`rate_limit_exceeded` / `resource_exhausted` 使用同上指数退避 |
+| 3 | 类型信号 | `constructor.name` 为 `APIConnectionError` / `APIConnectionTimeoutError`，或 `error.name === 'TimeoutError'`（含一层 `cause`）→ 可重试、短退避；馆长瞬时传输失败使用固定 5 秒的连接退避，并用同一 requestId 去重 |
+| 4 | unknown | **不重试**；不匹配文案 |
 
 #### 告警（不停跑）
 
@@ -979,7 +972,7 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 | `chat_session_message_log`    | append-only，已写行保留                                  |
 | `ai_file_change`（`applied`） | 保留，Workbench 可预览/回退                              |
 | `ai_run.partial_answer`       | 仅 UI 草稿，丢弃不参与恢复                               |
-| 文件会话与审核                | 失败或取消仍触发主运行收尾；版本保留与恢复约束见存储设计 |
+| 文件会话与审核                | 失败或取消仍触发主运行收尾；版本保留与恢复约束见[存储设计](../storage/design.md#文件确认收尾与恢复) |
 
 ---
 

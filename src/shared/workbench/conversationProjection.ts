@@ -6,6 +6,7 @@ import type {
   ChatMessageLogRecord,
   SelectedReference
 } from '../types'
+import { hasVisibleText } from '../chatContent'
 import { assistantProcessTextInLog, normalizeThoughtText } from '../thoughtText'
 
 const ACTIVE_RUN_STATUSES = new Set<AiRunRecord['status']>([
@@ -145,8 +146,11 @@ export const PARTNER_LIST_EMPTY_PREVIEW = '做点啥呢？'
 
 const PARTNER_LIST_PREVIEW_MAX_CHARS = 40
 
-export const clipPartnerListPreview = (text: string): string | null => {
-  const normalized = text.replace(/\s+/g, ' ').trim()
+export const clipPartnerListPreview = (
+  text: string,
+  attachments: readonly ChatAttachment[] = []
+): string | null => {
+  const normalized = hasVisibleText(text) ? text.replace(/\s+/g, ' ').trim() : attachments[0]?.name
   if (!normalized) return null
   return normalized.length > PARTNER_LIST_PREVIEW_MAX_CHARS
     ? `${normalized.slice(0, PARTNER_LIST_PREVIEW_MAX_CHARS)}…`

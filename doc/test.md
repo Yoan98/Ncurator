@@ -2,62 +2,30 @@
 
 ## 1. 测试体系总览
 
-- `ai-test` 专门覆盖 AI 架构及其工具，全部是 backend；`knowledge-test` 专门覆盖知识库的功能测试（如搜索和索引等），优化设计测试（如召回率、检索与索引优化等），全部是 backend；`account-test`、`settings-test` 和 `workbench-test` 专门覆盖对应 PRD 功能点，全部是 E2E；Unit 只补足前述范围未覆盖的 backend 函数、类和底层逻辑；`showcase` 是独立官网样例采集，不进入领域测试计划。
-
-测试体系只沉淀一层长期执行产物：
-
-- 原始日志：`tests/logs/**`
-
-测试样例只记录事实，不直接写失败原因分析、优化建议或能力判断。
+`tests/logs/**` 只保存原始运行记录。失败分析和改进建议留在本次讨论或 PR。
 
 ### 1.1 测试分类
 
-- 测试用例
-  - 列入 `doc/test-plan/**`，放在 `tests/case/<domain>/<suite>/**`。
-  - 用于长期维护、批量执行和生成可追溯运行产物。
-- `unit`
-  - 放在 `tests/case/unit/**`。
-  - 全部是 backend 单元测试，不允许导入 Renderer、React、jsdom 或 Electron UI。
-  - 不进入 `doc/test-plan/**`，由 unit runner 独立发现和执行。
-- `showcase`
-  - 放在 `tests/case/showcase/**`，文件后缀 `.showcase.test.ts`。
-  - 独立官网样例采集，走真实 E2E 链路，用 `pnpm test:showcase` 单独执行。
-- 不落测试文件的排查不属于测试文档治理对象；新增测试文件前必须先确认归入 AI、Knowledge、Account、Settings、Workbench、Showcase 或 Unit。
+| 领域 | 验证范围 | 执行方式 |
+| --- | --- | --- |
+| AI | [工具与 Human Harness](test-plan/ai-test.md) | backend |
+| Knowledge | [扫描、索引与检索效果](test-plan/knowledge-test.md) | backend |
+| Account、Settings、Workbench | 按 PRD 验证[账号](test-plan/account-test.md)、[设置](test-plan/settings-test.md)与[工作台](test-plan/workbench-test.md) | 真实 UI E2E |
+| Unit | `tests/case/unit/**` 补足领域计划未覆盖的函数、类和底层逻辑。禁用 Renderer、React、jsdom 和 Electron UI | backend，独立发现 |
+| Showcase | `tests/case/showcase/**` 独立采集官网样例 | 真实 E2E，`pnpm test:showcase` |
+
+Unit 和 Showcase 不进领域计划。未落测试文件的临时排查无需登记。
 
 ### 1.2 目录结构
 
-```text
-tests/
-  harness/
-  fixtures/
-  case/
-    ai/
-    account/
-    knowledge/
-    unit/
-    settings/
-    workbench/
-    showcase/
-  logs/
-```
-
-规则：
-
-- 目录使用 kebab-case。
-- 正式测试发现目录使用通用树形结构：`tests/case/<domain>/<suite>/<groups...>/<case>.test.ts`。
-- 正式 E2E 测试文件使用 `tests/case/<domain>/<suite>/<groups...>/<case>.e2e.test.ts`。
-- `suite` 是第一层稳定分类；`groups...` 是 suite 下可选的子目录。
-- 各测试 domain 的 `suite` 列表与归属，只在对应 `doc/test-plan/**` 中定义。
-- 当某个 `suite` 不需要继续细分时，测试 case 可以直接放在该 `suite` 目录下。
-- `tests/case/{ai,account,knowledge,settings,unit,workbench,showcase}/**` 只允许放已在 `doc/test-plan/**` 登记的正式测试 case（`unit`、`showcase` 例外，不进入测试计划）。
-- `tests/fixtures/workspace/` 是共享工作区 fixture 根目录；凡是依赖“工作区里有什么文件”的测试，以及 backend/unit 直接引用的固定文件输入，统一复用该目录。
-- `tests/fixtures/sqlite/` 放数据库迁移 fixture。
-- `tests/fixtures/**` 全部是只读测试输入：测试禁止对其中任何文件原地写入、覆盖或修改；需要写入时，必须通过 `fixtures: []` 声明由 runner/harness 复制到隔离临时 workspace（或按 E2E 规则复制到临时目录），测完删除。公开真实文档保留发布方原始字节；异常格式仅在隔离副本注入，不改写检入原件。fixture 需要更新时直接提交新二进制，禁止引入任何 fixture 生成器脚本（生成器不得以 `.test.ts` 形态进入 `tests/case/**` 自动发现）。
-- 当 case 直接传入 `tests/fixtures/workspace` 目录时，runner 应把该目录下的子内容原样复制到临时 workspace 根目录，而不是保留 `tests/fixtures/**` 中间层路径。
+- 领域用例放 `tests/case/<domain>/<suite>/<groups...>/<case>.test.ts`，E2E 使用 `.e2e.test.ts`，官网样例使用 `.showcase.test.ts`。目录使用 kebab-case。领域计划定义稳定的 suite，下面可按需增加 group。通用基础设施放 `tests/harness/`。
+- `tests/fixtures/workspace/` 统一提供工作区资料及 backend / Unit 固定文件，`tests/fixtures/sqlite/` 存放数据库迁移输入。
+- `tests/fixtures/**` 只读。需要写入时通过 `fixtures: []` 声明，由 runner / harness 复制到隔离临时工作区，E2E 按对应规则复制，测试后清理。传入整个 workspace 时，直接复制其内容到临时根目录。
+- 公开真实文档保留发布方原始字节。仅在隔离副本注入异常格式。更新 fixture 直接提交新二进制，禁止引入生成器脚本。
 
 ### 1.3 稳定映射模型
 
-测试按 `domain / suite / groups... / caseId` 映射到目录和日志；普通 `.test.ts` 为 backend，`.e2e.test.ts` 为 E2E，`.showcase.test.ts` 为独立样例采集。固定边界为：`ai`、`knowledge`、`unit` 只能是 backend，`account`、`settings`、`workbench` 只能是 E2E。
+用 `domain / suite / groups... / caseId` 关联计划、测试定义、运行过滤与日志。
 
 ## 2. 测试用例规则
 
@@ -71,22 +39,19 @@ tests/
 
 ### 2.2 测试 case 共享字段
 
-测试 case 在 `doc/test-plan/**` 中统一使用以下字段：
+测试计划在 case 标题下按顺序写以下字段，每个字段从行首的列表项开始。
 
-- `测试类型`
-  - `backend` 或 `e2e`；需要时以 `/` 追加执行方式，如 `backend / live`、`e2e / live`、`e2e / exclusive`。
-- `What`
-  - 这条 case 到底要验证什么。
-- `Why`
-  - 这条 case 为什么长期存在，解决什么真实风险。
-- `How`
-  - 输入、前置条件、fixture、运行方式与关键执行链路。
-- `Oracle`
-  - 必须成立的明确断言集合。
+| 字段 | 内容 |
+| --- | --- |
+| 测试类型 | `backend` 或 `e2e`，按需追加 `/ live`、`/ exclusive` 等执行方式 |
+| What | 要验证的行为 |
+| Why | 要防止的实际风险 |
+| How | 输入、前置条件、fixture 与关键执行步骤 |
+| Oracle | 必须成立的断言。多组断言可分行，每行保留 `- Oracle：` 前缀 |
 
-Account / Settings / Workbench 每项 PRD 验收必须通过完整 AC 编号登记到具体 case 的 Oracle，或本域计划的人工验收 / 自动化覆盖边界；可使用同需求的 `AC1/AC2` 缩写与明确的闭区间。仅引用需求编号不能代替逐项登记。跨 AI / Unit 的证据须指明实际 case / 文件和覆盖层次。架构校验只检查验收登记及 case 文件关系，不证明行为已执行或断言充分。
+Account / Settings / Workbench 每项 PRD 验收必须通过完整 AC 编号登记到具体 case 的 Oracle，或本域计划的人工验收 / 自动化覆盖边界；可使用同需求的 `AC1/AC2` 缩写与明确的闭区间。仅引用需求编号不能代替逐项登记。跨 AI / Unit 的证据须指明实际 case / 文件和覆盖层次。架构校验核对需求与验收编号的归属、重复和缺失，以及验收登记与 case 文件关系。它无法判断行为是否执行或断言是否充分。
 
-本地执行 `node scripts/test/validate-test-architecture.mjs` 可独立核对登记。测试 runner（`scripts/test/workflow.mjs`）在执行前统一跑该检查，文档变更也执行。用例是否通过以对应执行产物为准。
+改文档后运行 `pnpm doc:check`。它扫描根目录和 `doc/` 维护的 Markdown，核对本地链接、文档标题锚点和示例中的 pnpm 脚本名，再执行 `node scripts/test/validate-test-architecture.mjs` 核对登记。跳过本地生成的工具审计，外链与命令参数需另查。测试 runner 也会先检查登记。用例通过以执行产物为准。
 
 ### 2.3 backend 正式 case 规则
 

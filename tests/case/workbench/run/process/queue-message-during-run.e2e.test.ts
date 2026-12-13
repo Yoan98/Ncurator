@@ -6,7 +6,10 @@ import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
   collectWorkbenchAiRunEvents,
+  dropWorkbenchAttachment,
   getWorkbenchLocator,
+  getWorkbenchPrefixLocator,
+  insertWorkbenchReferenceToken,
   recordWorkbenchAiEvidence,
   sendWorkbenchMessage,
   setWorkbenchInput,
@@ -34,8 +37,7 @@ describe('workbench run e2e', () => {
         domain: 'workbench',
         suite: 'run',
         groups: ['process'],
-        description:
-          '真实模型读取资料过程中追加两条消息，验证单一主按钮切换、浅灰待处理态及安全边界后的 FIFO 续接。',
+        description: '真实模型读取资料期间追加文字、引用和附件，验证单按钮、待处理态和 FIFO 续接。',
         fixtures: ['tests/fixtures/workspace'],
         knowledge: 'cached',
         serviceMode: 'real',
@@ -51,6 +53,35 @@ describe('workbench run e2e', () => {
           ]) {
             await fs.writeFile(path.join(setup.workspace.rootPath, name), content, 'utf8')
           }
+
+          const { page } = runtime
+          const primary = getWorkbenchLocator(page, workbenchSelectors.sendButton)
+          const input = getWorkbenchLocator(page, workbenchSelectors.input)
+          const referenceName = 'handoff-a.txt'
+          const attachmentName = 'handoff-b.txt'
+          const attachmentPath = path.join(setup.workspace.rootPath, attachmentName)
+          const card = getWorkbenchPrefixLocator(
+            page,
+            workbenchSelectors.attachmentCardPrefix
+          ).filter({ hasText: attachmentName })
+          const waitForPrimary = async (label: string): Promise<void> => {
+            await primary
+              .and(page.getByRole('button', { name: label, exact: true }))
+              .waitFor({ state: 'visible', timeout: 10_000 })
+          }
+
+          await insertWorkbenchReferenceToken(page, referenceName)
+          const idleReferenceBlocked = await primary.isDisabled()
+          await setWorkbenchInput(page, '')
+          await dropWorkbenchAttachment(page, attachmentPath)
+          await card.waitFor({ state: 'visible' })
+          const idleAttachmentBlocked = await primary.isDisabled()
+          await card.hover()
+          await getWorkbenchPrefixLocator(
+            page,
+            workbenchSelectors.attachmentRemoveButtonPrefix
+          ).click()
+          await card.waitFor({ state: 'hidden' })
 
           const startedAtMs = Date.now()
           await sendWorkbenchMessage(runtime.page, FIRST_INPUT)
@@ -214,6 +245,73 @@ describe('workbench run e2e', () => {
           if (continuationTerminal.type !== 'run_completed') {
             throw new Error(`queued continuation ended with ${continuationTerminal.type}`)
           }
+
+          const materialRequest =
+            '请逐一重新读取 handoff-a.txt、handoff-b.txt 和 handoff-c.txt 的当前内容，按项目列出责任人、依赖与待办。范围仅限这三个文件，我会用引用和附件标注其中两份，请直接在汇总中标明其文件名，无需查找其他材料。'
+          await sendWorkbenchMessage(page, materialRequest)
+          await waitForPrimary('停止本次运行')
+          await insertWorkbenchReferenceToken(page, referenceName)
+          await waitForPrimary('发送')
+          await input.press('Enter')
+          const pending = page.locator(
+            '[data-message-pending="true"]:not([data-message-id^="local-user-"])'
+          )
+          const queuedReference = pending.filter({ hasText: referenceName })
+          await queuedReference.waitFor({ state: 'visible', timeout: 10_000 })
+          const referenceId = await queuedReference.getAttribute('data-message-id')
+          await waitForPrimary('停止本次运行')
+
+          await dropWorkbenchAttachment(page, attachmentPath)
+          await card.waitFor({ state: 'visible' })
+          await waitForPrimary('发送')
+          await primary.click()
+          const queuedAttachment = pending.filter({ hasText: attachmentName })
+          await queuedAttachment.waitFor({ state: 'visible', timeout: 10_000 })
+          const attachmentId = await queuedAttachment.getAttribute('data-message-id')
+          await card.waitFor({ state: 'hidden' })
+          await waitForPrimary('停止本次运行')
+          const attachmentRun = await waitForWorkbenchAiEvent(runtime, {
+            name: 'attachment-only-continuation-started',
+            timeoutMs: 120_000,
+            matches: (event) =>
+              event.type === 'run_started' && event.runId === `queued-${attachmentId}`
+          })
+          const terminal = await waitForWorkbenchAiEvent(runtime, {
+            name: 'attachment-only-continuation-finished',
+            matches: (event) =>
+              isTerminalForRun(event, attachmentRun.runId) ||
+              (event.runId === attachmentRun.runId && event.type === 'human_interaction_required')
+          })
+          const restoredReference = page.locator(`[data-message-id="${referenceId}"]`)
+          const restoredAttachment = page.locator(`[data-message-id="${attachmentId}"]`)
+          await restoredReference
+            .locator('[data-role="reference-inline-token"]')
+            .waitFor({ state: 'visible' })
+          await restoredAttachment
+            .locator(`[title="${attachmentName}"]`)
+            .waitFor({ state: 'visible' })
+          await runtime.assertThat(
+            idleReferenceBlocked &&
+              idleAttachmentBlocked &&
+              terminal.type === 'run_completed' &&
+              (await pending.count()) === 0 &&
+              (await restoredReference.innerText()).includes(referenceName) &&
+              (await restoredAttachment
+                .getByTestId(workbenchSelectors.userMessageReferences)
+                .count()) === 0,
+            {
+              name: 'material-only-followups',
+              message:
+                '首次发送要求有效正文。运行中可用 Enter 追加引用、点击发送追加附件，接续后保留两条资料且没有空文字气泡。',
+              data: {
+                idleReferenceBlocked,
+                idleAttachmentBlocked,
+                referenceId,
+                attachmentId,
+                terminal: terminal.type
+              }
+            }
+          )
 
           const events = await collectWorkbenchAiRunEvents(runtime)
           const scopedEvents = events.filter(

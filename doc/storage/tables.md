@@ -1,6 +1,6 @@
 # 数据表目录
 
-当前最终 schema。职责与 migration 规则见 [`design.md`](design.md)。
+数据库版本检查与迁移约束见[存储设计](design.md#schema-演进)。
 
 ## SQLite
 
@@ -176,6 +176,7 @@ Workbench 单例 UI。
 | `failure_code`             | TEXT    | 失败码                                                                         |
 | `failure_raw_message`      | TEXT    | 失败原文                                                                       |
 | `pending_approval_json`    | TEXT    | 当前可操作审批批次，含可选子来源 `source`                                      |
+| `pending_user_takeover_json` | TEXT NULL | 保留列，当前运行逻辑不读写 |
 | `pending_interaction_json` | TEXT    | 当前提问或审批；审批包含批次及可选子来源                                       |
 | `pending_messages_json`    | TEXT    | 按 FIFO 暂存的追加用户消息快照，含结构化正文与引用、附件；续接或终态归档后清空 |
 | `artifacts_json`           | TEXT    | 产物                                                                           |

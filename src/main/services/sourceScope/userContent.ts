@@ -5,7 +5,7 @@ import {
 } from './documentSelection'
 import path from 'node:path'
 import type { ChatMessageContentNode, ChatSubmitRequest } from '../../../shared/types'
-import { chatContentText, chatReferences, hasUserText } from '../../../shared/chatContent'
+import { chatContentText, chatReferences } from '../../../shared/chatContent'
 import { buildDirectoryReferenceFromRecords } from './referenceList'
 import { buildWebReferenceItem } from './selection'
 import type { WorkspaceStore } from '../storage/domains/WorkspaceStore'
@@ -21,9 +21,6 @@ export const resolveUserContent = async (
     webSources: Pick<WebSourceStore, 'getWebSourceById'>
   }
 ) => {
-  if (!Array.isArray(request.contentNodes)) {
-    throw new Error('请输入你的想法后再发送')
-  }
   const contentNodes = structuredClone(request.contentNodes)
   const knowledgeByPath = new Map<
     string,
@@ -92,9 +89,9 @@ export const resolveUserContent = async (
     }
   }
   await resolve(contentNodes)
-  if (!hasUserText(contentNodes)) throw new Error('请输入你的想法后再发送')
   return {
     ...request,
+    attachments: Array.isArray(request.attachments) ? request.attachments : [],
     contentNodes,
     input: chatContentText(contentNodes),
     selectedReferences: chatReferences(contentNodes)

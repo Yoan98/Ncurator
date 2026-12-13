@@ -36,6 +36,7 @@ pnpm dev
 | `pnpm run dev`                   | 启动桌面源码，连接固定生产服务                       |
 | `pnpm run dev:test`              | 启动桌面源码，只连接本地开发测试服务                 |
 | `pnpm dev:no-sidecar`            | 暂不准备网页抓取 sidecar 的桌面开发入口              |
+| `pnpm doc:check`                | 核对文档链接、脚本名和测试登记 |
 | `pnpm typecheck`                 | Main 与 Renderer 类型检查                            |
 | `pnpm lint`                      | ESLint 检查                                          |
 | `pnpm test:unit --suite <suite>` | 执行受影响的 Unit suite                              |
@@ -46,7 +47,7 @@ pnpm dev
 
 根据改动执行对应检查，PR 中记录实际运行的命令和结果。测试分层、过滤参数和真实 E2E 规则见[测试文档](./doc/test.md)。新增测试文件前先与维护者确认分类；调整产品行为时同步相关 PRD 和测试计划。需要 live 模型的用例由贡献者在本机配置自己的凭证。
 
-**提交 PR 前，请务必亲自运行软件，像用户一样完整体验并测试自己新增或修改的功能，并在 PR 中记录体验步骤与结果。** 亲眼看到自己的改动在软件里生效，也是一件很有成就感的事。
+**提交 PR 前，请务必亲自运行软件，像用户一样完整体验并测试自己新增或修改的功能，并在 PR 中记录体验步骤与结果。**
 
 `.env-example` 只放变量名和非敏感示例。国内源码只用根目录的 `.env` 存放凭证及同步所得的本地地址。由启动命令决定服务，缺配置直接报错，不回退到另一套服务。本地用 `NCURATOR_LOCAL_APP_SECRET_DESKTOP`，生产用 `NCURATOR_APP_SECRET_DESKTOP`。初次配置或重建本地服务后，按示例运行同步脚本，桌面与网页分别重启。实际凭证、签名证书、用户数据库及测试日志均不应提交。使用本地服务开发不需要生产凭证或 COS / R2 上传权限；正式安装包始终固定生产，官方发布流程见[发布文档](./doc/deploy/release.md)。
 

@@ -4,10 +4,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AIMessage } from '@langchain/core/messages'
 import { getAiContextUsage } from '../../../../../src/main/services/ai/contextUsage'
-import type {
-  AiApprovalBatchRequest,
-  AiApprovalBatchResult
-} from '../../../../../src/main/services/ai/types'
+import type { AiApprovalBatchRequest } from '../../../../../src/main/services/ai/types'
 import { TelemetryService } from '../../../../../src/main/services/telemetry/TelemetryService'
 import { ChatRunService } from '../../../../../src/main/services/ai/ChatRunService'
 import { resolveHistoryFloor } from '../../../../../src/main/services/ai/human/memory/transcript'
@@ -18,7 +15,7 @@ import { AiFileChangeService } from '../../../../../src/main/services/ai/fileCha
 import { DocxApplyService } from '../../../../../src/main/services/ai/human/tools/docx/review/DocxApplyService'
 import { StorageService } from '../../../../../src/main/services/storage/StorageService'
 import { PartnerCacheService } from '../../../../../src/main/services/assets/PartnerCacheService'
-import type { EmbeddingService } from '../../../../../src/main/services/vector/EmbeddingService'
+import { EmbeddingService } from '../../../../../src/main/services/vector/EmbeddingService'
 import type {
   AiRunEvent,
   AiRunRecord,
@@ -33,25 +30,6 @@ type TestService = {
   storage: StorageService
   service: ChatRunService
   events: AiRunEvent[]
-}
-
-type ChatRunServicePrivate = ChatRunService & {
-  activeRuns: Map<string, { finalizing: boolean }>
-  prepareFileChangeFinalization: (runId: string, allowContinuation: boolean) => Promise<boolean>
-  queueRunEvent: (runId: string, event: AiRunEvent) => Promise<void>
-  requestApprovalBatch: (
-    runId: string,
-    request: AiApprovalBatchRequest
-  ) => Promise<AiApprovalBatchResult>
-  requestUserQuestion: (
-    runId: string,
-    request: {
-      taskId: string
-      interactionId: string
-      toolCallId: string
-      questions: import('../../../../../src/shared/types').UserQuestion[]
-    }
-  ) => Promise<{ accepted: boolean }>
 }
 
 const approvalItem = (itemId: string) => ({
@@ -109,9 +87,15 @@ const createTestService = async (options?: {
   activeStorages.push(storage)
   const aiFileChangeService = new AiFileChangeService(storage.aiFileChange)
   const docxApplyService = new DocxApplyService(aiFileChangeService)
-  const embeddingService = {
-    embed: async () => ({ data: new Float32Array(768) })
-  } as EmbeddingService
+  const embeddingService = new EmbeddingService({
+    executor: {
+      initialize: async () => {},
+      embed: async (texts) => ({
+        data: new Float32Array(texts.length * 768),
+        dims: [texts.length, 768]
+      })
+    }
+  })
   const events: AiRunEvent[] = []
   if (options?.withCache) vi.stubEnv('NCURATOR_USER_DATA_PATH', path.join(root, 'user-data'))
   const partnerCacheService = options?.withCache
@@ -254,8 +238,7 @@ describe('unit ai persistence backend', () => {
       createdAt: 1000
     })
     const before = await storage.aiRun.getRun('owner-stream')
-    const internal = service as ChatRunServicePrivate
-    await internal.queueRunEvent('owner-stream', {
+    await service['queueRunEvent']('owner-stream', {
       type: 'subagent_stream',
       messageId: 'public-message',
       runId: 'owner-stream',
@@ -263,10 +246,10 @@ describe('unit ai persistence backend', () => {
       childRunId: 'child-stream',
       delta: '子任务公开文字',
       reset: true,
-      requesting: true,
+      streaming: true,
       createdAt: 2000
     })
-    await internal.queueRunEvent('owner-stream', {
+    await service['queueRunEvent']('owner-stream', {
       type: 'llm_request_state',
       runId: 'owner-stream',
       callId: 'request-stream',
@@ -417,12 +400,12 @@ describe('unit ai persistence backend', () => {
     expect(first.assistantMessage).toBeUndefined()
     expect(first.userMessage?.timestamp).toBeLessThan(second.userMessage?.timestamp ?? 0)
 
-    await (setup.service as ChatRunServicePrivate).queueRunEvent(run.id, {
+    await setup.service['queueRunEvent'](run.id, {
       type: 'answer_completed',
       runId: run.id,
       text: '第一轮已完成。'
     })
-    await (setup.service as ChatRunServicePrivate).queueRunEvent(run.id, {
+    await setup.service['queueRunEvent'](run.id, {
       type: 'run_completed',
       runId: run.id
     })
@@ -466,6 +449,117 @@ describe('unit ai persistence backend', () => {
     expect((await setup.storage.aiRun.getRun(run.id))?.pendingMessages).toEqual([])
   })
 
+  it('accepts only valid material without prose during a run and preserves it through handoff', async () => {
+    const setup = await createTestService()
+    const { service, storage, workspaceRoot } = setup
+    const name = 'handoff.txt'
+    const filePath = path.join(workspaceRoot, name)
+    await writeFile(filePath, 'Follow-up material')
+    await storage.workspace.saveWorkspace({
+      id: 'workspace-1',
+      root_path: workspaceRoot,
+      created_at: Date.now(),
+      updated_at: Date.now()
+    })
+    const base = {
+      partnerId: 'partner-1',
+      mainModel: { configId: 'mock-config', modelName: 'mock-model' }
+    }
+    const attachment = {
+      id: 'file-1',
+      kind: 'file' as const,
+      name,
+      path: filePath,
+      status: 'ready' as const
+    }
+    const reference = {
+      kind: 'file' as const,
+      workspaceId: 'workspace-1',
+      nodeId: 'ref-1',
+      name,
+      relativePath: name,
+      absolutePath: filePath,
+      kbAvailability: 'not_indexed' as const,
+      kbDocumentIds: []
+    }
+    const fileOnly = { ...base, contentNodes: [], attachments: [attachment] }
+    const refOnly = { ...base, contentNodes: [{ kind: 'reference' as const, reference }] }
+    await seedPartner(storage)
+    for (const request of [fileOnly, refOnly]) {
+      expect(await service.submit(request)).toMatchObject({ success: false })
+    }
+    expect((await service.getPartnerSnapshot(base.partnerId)).messages).toEqual([])
+
+    const run = await submitAiRun(setup)
+    for (const request of [
+      { ...base, contentNodes: [] },
+      { ...base, contentNodes: [{ kind: 'text' as const, text: ' \n\u200b' }] },
+      { ...fileOnly, attachments: [{ ...attachment, status: 'failed' as const }] },
+      { ...fileOnly, attachments: [{ ...attachment, status: 'processing' as const }] },
+      { ...fileOnly, attachments: [{ ...attachment, path: ' ' }] },
+      { ...fileOnly, mainModel: undefined },
+      {
+        ...base,
+        contentNodes: [
+          {
+            kind: 'reference' as const,
+            reference: { ...reference, absolutePath: filePath + '.gone' }
+          }
+        ]
+      }
+    ]) {
+      expect(await service.submit(request)).toMatchObject({ success: false })
+    }
+    expect((await storage.aiRun.getRun(run.id))?.pendingMessages ?? []).toEqual([])
+
+    const ref = await service.submit(refOnly)
+    const file = await service.submit(fileOnly)
+    expect(ref).toMatchObject({
+      success: true,
+      queued: true,
+      userMessage: { selectedReferences: [reference], pending: true }
+    })
+    expect(file).toMatchObject({
+      success: true,
+      queued: true,
+      userMessage: { content: '', attachments: [attachment], pending: true }
+    })
+    expect((await storage.aiRun.getRun(run.id))?.pendingMessages).toMatchObject([
+      { selectedReferences: [reference] },
+      { input: '', contentNodes: [], attachments: [attachment] }
+    ])
+    await service['queueRunEvent'](run.id, {
+      type: 'run_completed',
+      runId: run.id
+    })
+    const snapshot = await service.getPartnerSnapshot(base.partnerId)
+    expect(snapshot.activeRuns.map(({ run }) => run)).toMatchObject([
+      { userMessageId: file.userMessage?.id, input: '', attachments: [attachment] }
+    ])
+    const users = snapshot.messages.filter((item) => item.role === 'user')
+    expect(users.slice(1)).toMatchObject([
+      {
+        id: ref.userMessage?.id,
+        contentNodes: refOnly.contentNodes,
+        selectedReferences: [reference]
+      },
+      { id: file.userMessage?.id, content: '', attachments: [attachment] }
+    ])
+    expect(users.every((item) => !item.pending)).toBe(true)
+    const entries = (await storage.chatMessageLog.list(base.partnerId))
+      .map(({ entry }) => entry)
+      .filter((entry) => entry.kind === 'user')
+    expect(entries.slice(1)).toMatchObject([
+      { content: expect.stringContaining(filePath), context: { selectedReferences: [reference] } },
+      {
+        input: '',
+        content: expect.stringContaining(filePath),
+        context: { attachments: [attachment] }
+      }
+    ])
+    expect((await storage.aiRun.listLatestUserInputs()).get(base.partnerId)?.preview).toBe(name)
+  })
+
   it('waits for an in-flight queued submission before finalizing the run', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
@@ -485,7 +579,7 @@ describe('unit ai persistence backend', () => {
       return await listWorkspaces()
     }
 
-    const service = setup.service as ChatRunServicePrivate
+    const service = setup.service
     const submission = setup.service.submit({
       partnerId: 'partner-1',
       contentNodes: [{ kind: 'text', text: '校验期间到达的追加消息' }],
@@ -494,15 +588,14 @@ describe('unit ai persistence backend', () => {
       mainModel: { configId: 'mock-config', modelName: 'mock-model' }
     })
     let terminalFinished = false
-    const terminal = service
-      .queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
+    const terminal = service['queueRunEvent'](run.id, { type: 'run_completed', runId: run.id })
       .then(() => {
         terminalFinished = true
       })
 
     try {
       await validationStarted
-      await waitForCondition(() => service.activeRuns.get(run.id)?.finalizing === true)
+      await waitForCondition(() => service['activeRuns'].get(run.id)?.finalizing === true)
       expect(terminalFinished).toBe(false)
       releaseValidation()
 
@@ -535,7 +628,7 @@ describe('unit ai persistence backend', () => {
     expect(queued).toMatchObject({ success: true, queued: true, userMessage: { pending: true } })
 
     await setup.service.cancelRun(run.id)
-    await (setup.service as ChatRunServicePrivate).queueRunEvent(run.id, {
+    await setup.service['queueRunEvent'](run.id, {
       type: 'run_cancelled',
       runId: run.id
     })
@@ -582,13 +675,13 @@ describe('unit ai persistence backend', () => {
     expect(retained.queued).toBe(true)
     expect(setup.service.hasManagedSessionWork(first.signal)).toBe(true)
 
-    const service = setup.service as ChatRunServicePrivate
-    const awaiting = service.requestApprovalBatch(a.id, approvalRequest(a.id, 'first'))
+    const service = setup.service
+    const awaiting = service['requestApprovalBatch'](a.id, approvalRequest(a.id, 'first'))
     await waitForCondition(async () => (await setup.storage.aiRun.getRun(a.id))?.status === 'waiting_approval')
     first.abort()
     await setup.service.stopManagedSession(first.signal)
     expect(await awaiting).toMatchObject({ accepted: false })
-    await service.queueRunEvent(a.id, { type: 'run_completed', runId: a.id })
+    await service['queueRunEvent'](a.id, { type: 'run_completed', runId: a.id })
     expect((await setup.storage.aiRun.getRun(a.id))?.status).toBe('cancelled')
     for (const run of [free, b, custom]) {
       expect((await setup.storage.aiRun.getRun(run.id))?.status).toBe('running')
@@ -601,7 +694,7 @@ describe('unit ai persistence backend', () => {
     })
     expect((await setup.storage.chatMessageLog.listForModel(partner.id))
       .some(record => record.entry.kind === 'user' && record.entry.messageId === queued.userMessage?.id)).toBe(false)
-    await service.queueRunEvent(custom.id, { type: 'run_completed', runId: custom.id })
+    await service['queueRunEvent'](custom.id, { type: 'run_completed', runId: custom.id })
     expect((await setup.service.getPartnerSnapshot(partner.id)).activeRuns.map(item => item.run.id))
       .toEqual(['queued-' + retained.userMessage!.id])
   })
@@ -648,21 +741,21 @@ describe('unit ai persistence backend', () => {
   it('seals submissions during review generation and keeps queued continuations open', async () => {
     const setup = await createTestService(),
       run = await submitAiRun(setup)
-    const internals = setup.service as ChatRunServicePrivate
-    expect(await internals.prepareFileChangeFinalization(run.id, true)).toBe(true)
+    const internals = setup.service
+    expect(await internals['prepareFileChangeFinalization'](run.id, true)).toBe(true)
     const payload = {
       partnerId: 'partner-1',
       contentNodes: [{ kind: 'text' as const, text: 'late message' }],
       mainModel: { configId: 'mock-config', modelName: 'mock-model' }
     }
     expect((await setup.service.submit(payload)).success).toBe(false)
-    await internals.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
+    await internals['queueRunEvent'](run.id, { type: 'run_completed', runId: run.id })
 
     const nextSetup = await createTestService(),
       next = await submitAiRun(nextSetup)
-    const nextInternals = nextSetup.service as ChatRunServicePrivate
+    const nextInternals = nextSetup.service
     expect((await nextSetup.service.submit(payload)).queued).toBe(true)
-    expect(await nextInternals.prepareFileChangeFinalization(next.id, true)).toBe(false)
+    expect(await nextInternals['prepareFileChangeFinalization'](next.id, true)).toBe(false)
     expect(
       (
         await nextSetup.service.submit({
@@ -671,7 +764,7 @@ describe('unit ai persistence backend', () => {
         })
       ).queued
     ).toBe(true)
-    expect(await nextInternals.prepareFileChangeFinalization(next.id, false)).toBe(true)
+    expect(await nextInternals['prepareFileChangeFinalization'](next.id, false)).toBe(true)
     expect((await nextSetup.service.submit(payload)).success).toBe(false)
   })
 
@@ -769,8 +862,10 @@ describe('unit ai persistence backend', () => {
       queuedMessage.input,
       '重启后只显示的馆长消息'
     ])
-    expect((await setup.storage.chatMessageLog.listForModel('partner-1'))
-      .filter(record => record.entry.kind === 'user').map(record => record.entry.input)).toEqual([queuedMessage.input])
+    const modelHistory = await setup.storage.chatMessageLog.listForModel('partner-1')
+    expect(
+      modelHistory.flatMap(({ entry }) => (entry.kind === 'user' ? [entry.input] : []))
+    ).toEqual([queuedMessage.input])
     expect(
       (await setup.storage.aiRun.listRunsByPartner('partner-1')).some((item) =>
         item.id.startsWith('queued-')
@@ -781,9 +876,9 @@ describe('unit ai persistence backend', () => {
   it('full-access-run-skips-approval-event-and-returns-approve-decisions', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup, 'full_access')
-    const service = setup.service as ChatRunServicePrivate
+    const service = setup.service
 
-    const result = await service.requestApprovalBatch(run.id, {
+    const result = await service['requestApprovalBatch'](run.id, {
       runId: run.id,
       taskId: 'task-1',
       batchId: 'batch-1',
@@ -803,8 +898,8 @@ describe('unit ai persistence backend', () => {
   it('review-run-keeps-approval-event-and-waiting-state', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
-    const approvalPromise = service.requestApprovalBatch(run.id, {
+    const service = setup.service
+    const approvalPromise = service['requestApprovalBatch'](run.id, {
       runId: run.id,
       taskId: 'task-1',
       batchId: 'batch-1',
@@ -826,10 +921,10 @@ describe('unit ai persistence backend', () => {
   it('does-not-register-new-approval-waiters-for-a-finished-executor', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
-    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
+    const service = setup.service
+    await service['queueRunEvent'](run.id, { type: 'run_completed', runId: run.id })
     await expect(
-      service.requestApprovalBatch(run.id, approvalRequest(run.id, 'expired'))
+      service['requestApprovalBatch'](run.id, approvalRequest(run.id, 'expired'))
     ).resolves.toMatchObject({ accepted: false })
     expect((await setup.storage.aiRun.getRun(run.id))?.status).toBe('completed')
     expect(setup.events.some((event) => event.type === 'approval_batch_required')).toBe(false)
@@ -838,21 +933,22 @@ describe('unit ai persistence backend', () => {
   it('approval-fifo-commits-decision-log-and-next-source-before-waking-executor', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
-    const first = service.requestApprovalBatch(run.id, approvalRequest(run.id, 'first'))
-    const second = service.requestApprovalBatch(run.id, approvalRequest(run.id, 'second'))
+    const service = setup.service
+    const first = service['requestApprovalBatch'](run.id, approvalRequest(run.id, 'first'))
+    const second = service['requestApprovalBatch'](run.id, approvalRequest(run.id, 'second'))
     await waitForCondition(() =>
       setup.events.some((event) => event.type === 'approval_batch_required')
     )
     expect(setup.events.filter((event) => event.type === 'approval_batch_required')).toHaveLength(1)
     const required = setup.events.find((event) => event.type === 'approval_batch_required')!
     expect(required).toMatchObject({ source: { childRunId: 'child-first', name: 'first' } })
-    await service.queueRunEvent(run.id, {
+    await service['queueRunEvent'](run.id, {
       type: 'subagent_updated',
       runId: run.id,
       createdAt: Date.now(),
       update: {
         toolCallId: 'delegate',
+        agentId: 'agent-other',
         childRunId: 'other',
         name: '其他',
         task: '独立任务',
@@ -923,10 +1019,9 @@ describe('unit ai persistence backend', () => {
   it('approval-failed-transaction-retains-card-and-waiter-for-retry', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
+    const service = setup.service
     let woke = false
-    const first = service
-      .requestApprovalBatch(run.id, approvalRequest(run.id, 'retry'))
+    const first = service['requestApprovalBatch'](run.id, approvalRequest(run.id, 'retry'))
       .then((value) => {
         woke = true
         return value
@@ -967,8 +1062,8 @@ describe('unit ai persistence backend', () => {
   it('approval-rejects-a-persisted-source-that-no-longer-matches-executor', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const internal = setup.service as ChatRunServicePrivate
-    const waiting = internal.requestApprovalBatch(run.id, approvalRequest(run.id, 'source'))
+    const internal = setup.service
+    const waiting = internal['requestApprovalBatch'](run.id, approvalRequest(run.id, 'source'))
     await waitForCondition(() =>
       setup.events.some((event) => event.type === 'approval_batch_required')
     )
@@ -996,8 +1091,8 @@ describe('unit ai persistence backend', () => {
   it('approval-question-order-cancellation-and-registration-races', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
-    const question = service.requestUserQuestion(run.id, {
+    const service = setup.service
+    const question = service['requestUserQuestion'](run.id, {
       taskId: 'question-task',
       interactionId: 'question',
       toolCallId: 'question-tool',
@@ -1011,7 +1106,7 @@ describe('unit ai persistence backend', () => {
       ]
     })
     const hiddenController = new AbortController()
-    const hidden = service.requestApprovalBatch(
+    const hidden = service['requestApprovalBatch'](
       run.id,
       approvalRequest(run.id, 'hidden-behind-question', hiddenController.signal)
     )
@@ -1024,11 +1119,11 @@ describe('unit ai persistence backend', () => {
     await expect(hidden).resolves.toMatchObject({ accepted: false })
     expect((await setup.storage.aiRun.getRun(run.id))?.status).toBe('waiting_human')
     const controller = new AbortController()
-    const first = service.requestApprovalBatch(
+    const first = service['requestApprovalBatch'](
       run.id,
       approvalRequest(run.id, 'cancel', controller.signal)
     )
-    const second = service.requestApprovalBatch(run.id, approvalRequest(run.id, 'next'))
+    const second = service['requestApprovalBatch'](run.id, approvalRequest(run.id, 'next'))
     await waitForCondition(
       async () => (await setup.storage.aiRun.getRun(run.id))?.status === 'waiting_approval'
     )
@@ -1050,7 +1145,7 @@ describe('unit ai persistence backend', () => {
       async () => (await setup.storage.aiRun.getRun(run.id))?.pendingApproval?.batchId === 'next'
     )
     const immediatelyCancelled = new AbortController()
-    const third = service.requestApprovalBatch(
+    const third = service['requestApprovalBatch'](
       run.id,
       approvalRequest(run.id, 'race', immediatelyCancelled.signal)
     )
@@ -1088,7 +1183,7 @@ describe('unit ai persistence backend', () => {
       }
     })
     const run = await submitAiRun(setup)
-    const waiting = (setup.service as ChatRunServicePrivate).requestApprovalBatch(
+    const waiting = setup.service['requestApprovalBatch'](
       run.id,
       approvalRequest(run.id, 'immediate')
     )
@@ -1111,9 +1206,9 @@ describe('unit ai persistence backend', () => {
       executionPermission: 'review',
       mainModel: { configId: 'mock-config', modelName: 'mock-model' }
     })
-    const service = setup.service as ChatRunServicePrivate
-    const first = service.requestApprovalBatch(run.id, approvalRequest(run.id, 'own'))
-    const second = service.requestApprovalBatch(
+    const service = setup.service
+    const first = service['requestApprovalBatch'](run.id, approvalRequest(run.id, 'own'))
+    const second = service['requestApprovalBatch'](
       other.run!.id,
       approvalRequest(other.run!.id, 'other')
     )
@@ -1149,19 +1244,19 @@ describe('unit ai persistence backend', () => {
   it('run-events-update-assistant-message-and-run', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
+    const service = setup.service
 
-    await service.queueRunEvent(run.id, {
+    await service['queueRunEvent'](run.id, {
       type: 'answer_token',
       runId: run.id,
       token: 'Hello'
     })
-    await service.queueRunEvent(run.id, {
+    await service['queueRunEvent'](run.id, {
       type: 'answer_completed',
       runId: run.id,
       text: 'Hello world'
     })
-    await service.queueRunEvent(run.id, {
+    await service['queueRunEvent'](run.id, {
       type: 'run_completed',
       runId: run.id
     })
@@ -1182,9 +1277,9 @@ describe('unit ai persistence backend', () => {
       onRunTerminal: (run, status) => terminalRuns.push({ run, status })
     })
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
+    const service = setup.service
 
-    await service.queueRunEvent(run.id, {
+    await service['queueRunEvent'](run.id, {
       type: 'run_failed',
       runId: run.id,
       source: 'internal',
@@ -1220,15 +1315,15 @@ describe('unit ai persistence backend', () => {
     async ({ name, terminalEvent, expectedContent }) => {
       const setup = await createTestService()
       const run = await submitAiRun(setup)
-      const service = setup.service as ChatRunServicePrivate
+      const service = setup.service
       const filePath = path.join(setup.workspaceRoot, 'result.md')
 
-      await service.queueRunEvent(run.id, {
+      await service['queueRunEvent'](run.id, {
         type: 'answer_token',
         runId: run.id,
         token: '草稿内容'
       })
-      await service.queueRunEvent(run.id, {
+      await service['queueRunEvent'](run.id, {
         type: 'file_artifact',
         runId: run.id,
         taskId: run.id,
@@ -1240,7 +1335,7 @@ describe('unit ai persistence backend', () => {
         applyId: 'change-1',
         createdAt: Date.now()
       })
-      await service.queueRunEvent(run.id, terminalEvent(run.id))
+      await service['queueRunEvent'](run.id, terminalEvent(run.id))
 
       const messages = await listPartnerMessages(setup.service, 'partner-1')
       const assistantMessage = messages.find((message) => message.role === 'assistant')
@@ -1319,9 +1414,9 @@ describe('unit ai persistence backend', () => {
   it('approval-required-is-restored-through-session-snapshot', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
+    const service = setup.service
 
-    await service.queueRunEvent(run.id, {
+    await service['queueRunEvent'](run.id, {
       type: 'approval_batch_required',
       runId: run.id,
       taskId: 'task-1',
@@ -1332,6 +1427,7 @@ describe('unit ai persistence backend', () => {
           order: 1,
           toolName: 'terminal_run',
           command: 'echo hello',
+          commandExplanation: '输出问候语',
           reason: '测试审批'
         }
       ],
@@ -1375,7 +1471,7 @@ describe('unit ai persistence backend', () => {
   it('completed-run-message-log-is-restored-through-session-snapshot', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
+    const service = setup.service
     await setup.storage.chatMessageLog.appendBatch({
       partnerId: 'partner-1',
       runId: run.id,
@@ -1386,12 +1482,12 @@ describe('unit ai persistence backend', () => {
       ]
     })
 
-    await service.queueRunEvent(run.id, {
+    await service['queueRunEvent'](run.id, {
       type: 'answer_completed',
       runId: run.id,
       text: 'final'
     })
-    await service.queueRunEvent(run.id, {
+    await service['queueRunEvent'](run.id, {
       type: 'run_completed',
       runId: run.id
     })
@@ -1411,7 +1507,7 @@ describe('unit ai persistence backend', () => {
   it('completed-run-message-log-is-restored-through-run-summaries', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
+    const service = setup.service
     await setup.storage.chatMessageLog.appendBatch({
       partnerId: 'partner-1',
       runId: run.id,
@@ -1422,12 +1518,12 @@ describe('unit ai persistence backend', () => {
       ]
     })
 
-    await service.queueRunEvent(run.id, {
+    await service['queueRunEvent'](run.id, {
       type: 'answer_completed',
       runId: run.id,
       text: 'final'
     })
-    await service.queueRunEvent(run.id, {
+    await service['queueRunEvent'](run.id, {
       type: 'run_completed',
       runId: run.id
     })
@@ -1478,13 +1574,13 @@ describe('unit ai persistence backend', () => {
   it('preserves partial output on shutdown and recovers the run as interrupted', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const internal = setup.service as ChatRunServicePrivate
-    const pending = internal.queueRunEvent(run.id, {
+    const internal = setup.service
+    const pending = internal['queueRunEvent'](run.id, {
       type: 'answer_token', runId: run.id, token: '已有输出'
     })
     setup.service.beginShutdown()
     await Promise.all([pending, setup.service.flushInterruptedRuns()])
-    await internal.queueRunEvent(run.id, { type: 'run_cancelled', runId: run.id })
+    await internal['queueRunEvent'](run.id, { type: 'run_cancelled', runId: run.id })
     expect(await setup.storage.aiRun.getRun(run.id)).toMatchObject({
       status: 'running', partialAnswer: '已有输出'
     })
@@ -1894,11 +1990,17 @@ describe('product telemetry from the real run service', () => {
       .mockReturnValue({ modelSource: 'managed', modelRef: '8' })
     const run = await submitAiRun(setup)
     expect(setup.telemetry.track).toHaveBeenCalledWith('message_submitted')
-    const service = setup.service as ChatRunServicePrivate
-    await service.queueRunEvent(run.id, { type: 'llm_request_state', runId: run.id, callId: 'request-1', requesting: false })
+    const service = setup.service
+    await service['queueRunEvent'](run.id, {
+      type: 'llm_request_state',
+      runId: run.id,
+      callId: 'request-1',
+      requesting: false,
+      createdAt: Date.now()
+    })
     expect(setup.telemetry.track).toHaveBeenCalledTimes(1)
-    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
-    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
+    await service['queueRunEvent'](run.id, { type: 'run_completed', runId: run.id })
+    await service['queueRunEvent'](run.id, { type: 'run_completed', runId: run.id })
     expect(setup.telemetry.track).toHaveBeenCalledTimes(2)
     expect(capture).toHaveBeenCalledTimes(1)
     expect(setup.telemetry.track).toHaveBeenLastCalledWith('run_finished', {
@@ -1908,11 +2010,11 @@ describe('product telemetry from the real run service', () => {
   it.each(['run_failed', 'run_cancelled'] as const)('classifies %s without emitting a successful result', async type => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const service = setup.service as ChatRunServicePrivate
+    const service = setup.service
     const event: AiRunEvent = type === 'run_failed'
-      ? { type, runId: run.id, code: 'llm_request_failed', message: 'private diagnostic sentinel' }
+      ? { type, runId: run.id, source: 'provider', code: 'llm_request_failed', message: 'private diagnostic sentinel' }
       : { type, runId: run.id }
-    await service.queueRunEvent(run.id, event)
+    await service['queueRunEvent'](run.id, event)
     const metadata = type === 'run_failed' ? { outcome: 'failed', failureCode: 'llm_request_failed' } : { outcome: 'cancelled' }
     expect(setup.telemetry.track).toHaveBeenLastCalledWith('run_finished', metadata, expect.any(String))
     expect(JSON.stringify(vi.mocked(setup.telemetry.track).mock.calls)).not.toContain('private diagnostic sentinel')

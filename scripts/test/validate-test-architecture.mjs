@@ -47,6 +47,39 @@ const acceptanceReferences = (source, prefixes) => {
   return references
 }
 
+const validateAcceptanceDeclarations = (rule, prd, failures) => {
+  const requirements = new Map()
+  const declarations = new Set()
+  let current
+  for (const line of prd.split(/\r?\n/u)) {
+    if (line.startsWith('#')) {
+      current = line.match(/^#{3,4} ([A-Z0-9-]+-\d{3})\s/u)?.[1]
+      if (!current) continue
+      if (!rule.acPrefixes.includes(current.split('-')[0])) {
+        failures.push(`${rule.prd}: 需求前缀错误 ${current}`)
+      }
+      if (requirements.has(current)) failures.push(`${rule.prd}: 重复需求编号 ${current}`)
+      requirements.set(current, 0)
+      continue
+    }
+    const match = line.match(/^\s*- `(([A-Z0-9-]+)-AC[1-9]\d*)`\s*\S/u)
+    if (!match) continue
+    const [, id, owner] = match
+    if (current !== owner) failures.push(`${rule.prd}: ${id} 应位于 ${owner} 下`)
+    else requirements.set(owner, requirements.get(owner) + 1)
+    if (declarations.has(id)) failures.push(`${rule.prd}: 重复验收编号 ${id}`)
+    declarations.add(id)
+  }
+  if (!declarations.size) failures.push(`${rule.prd}: 没有验收项`)
+  for (const [id, count] of requirements) {
+    if (!count) failures.push(`${rule.prd}: ${id} 没有验收项`)
+  }
+  for (const id of acceptanceReferences(prd, rule.acPrefixes)) {
+    if (!declarations.has(id)) failures.push(`${rule.prd}: 未定义验收编号 ${id}`)
+  }
+  return declarations
+}
+
 const walk = async (directory, allowMissing = false) => {
   let entries
   try {
@@ -334,22 +367,9 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     let acceptanceSummary = ''
     if (rule.prd) {
       const prd = await readFile(path.join(PRD_ROOT, rule.prd), 'utf8')
-      const prdAcs = acceptanceReferences(prd, rule.acPrefixes)
+      const prdAcs = validateAcceptanceDeclarations(rule, prd, failures)
       const planAcs = acceptanceReferences(plan.source, rule.acPrefixes)
-      if (domain === 'account') {
-        const declarations = new Set()
-        for (const line of prd.matchAll(/^- 验收：.+$/gmu)) {
-          for (const [, id] of line[0].matchAll(/`(ACC-[A-Z0-9-]+-AC[1-9]\d*)`/gu)) {
-            if (declarations.has(id)) failures.push(`${rule.prd}: 重复验收编号 ${id}`)
-            declarations.add(id)
-          }
-        }
-        if (!declarations.size) failures.push(`${rule.prd}: 没有验收项`)
-        for (const id of prdAcs) {
-          if (!declarations.has(id)) failures.push(`${rule.prd}: 未定义验收编号 ${id}`)
-        }
-        acceptanceSummary = ` / ${prdAcs.size} AC registered`
-      }
+      acceptanceSummary = ` / ${prdAcs.size} AC registered`
       const registrationSource = [
         ...plan.cases.flatMap((item) => item.body.match(/^- Oracle：.*$/gmu) || []),
         ...[

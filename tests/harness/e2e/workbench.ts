@@ -1006,6 +1006,48 @@ const selectWorkbenchPathThroughNativeDialog = async (
   )
 }
 
+export const dropWorkbenchAttachment = async (page: Page, filePath: string) => {
+  const source = await page.evaluateHandle(() => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.hidden = true
+    document.body.append(input)
+    return input
+  })
+  try {
+    await source.setInputFiles(filePath)
+    const target = getWorkbenchLocator(page, workbenchSelectors.attachmentDropTarget)
+    const dispatch = (type: 'dragenter' | 'drop') =>
+      target.evaluate(
+        (element, { source, type }) => {
+          const file = source.files?.item(0)
+          if (!file) throw new Error('attachment drop source unavailable')
+          const dataTransfer = new DataTransfer()
+          dataTransfer.items.add(file)
+          element.dispatchEvent(
+            new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer })
+          )
+        },
+        { source, type }
+      )
+    await dispatch('dragenter')
+    const overlay = getWorkbenchLocator(page, workbenchSelectors.attachmentDropOverlay)
+    await overlay.waitFor({ state: 'visible' })
+    const attachmentDropOverlayVisible = await overlay.isVisible()
+    const attachmentDropOverlayText = (await overlay.textContent()) || ''
+    await dispatch('drop')
+    await overlay.waitFor({ state: 'hidden' })
+    return {
+      attachmentDropOverlayVisible,
+      attachmentDropOverlayText,
+      attachmentDropOverlayHidden: (await overlay.count()) === 0
+    }
+  } finally {
+    await source.evaluate((input) => input.remove())
+    await source.dispose()
+  }
+}
+
 export const selectWorkbenchAttachmentThroughNativeDialog = async (
   page: Page,
   filePath: string

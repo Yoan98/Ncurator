@@ -259,11 +259,12 @@ export class AiRunStore {
     const rows = this.sqlite
       .prepare(
         `
-        SELECT partner_id, input, created_at
+        SELECT partner_id, input, attachments_json, created_at
         FROM (
           SELECT
             partner_id,
             input,
+            attachments_json,
             created_at,
             ROW_NUMBER() OVER (PARTITION BY partner_id ORDER BY created_at DESC, rowid DESC) AS rn
           FROM ai_run
@@ -271,11 +272,14 @@ export class AiRunStore {
         WHERE rn = 1
       `
       )
-      .all() as Array<{ partner_id?: unknown; input?: unknown; created_at?: unknown }>
+      .all() as Pick<AiRunRow, 'partner_id' | 'input' | 'attachments_json' | 'created_at'>[]
     const latest = new Map<string, { preview: string | null; createdAt: number }>()
     for (const row of rows) {
       latest.set(toRequiredString(row.partner_id), {
-        preview: clipPartnerListPreview(toRequiredString(row.input)),
+        preview: clipPartnerListPreview(
+          toRequiredString(row.input),
+          parseJsonArray<ChatAttachment>(row.attachments_json)
+        ),
         createdAt: toRequiredNumber(row.created_at)
       })
     }

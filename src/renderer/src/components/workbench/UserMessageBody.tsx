@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HiChevronDown } from 'react-icons/hi2'
 import type { ChatMessageContentNode } from '../../../../shared/types'
+import { hasMessageBody } from '../../../../shared/chatContent'
 import { t } from '../../i18n'
 import { workbenchSelectors } from '../../testing/selectors'
 import ChatContent from './composer/ChatContent'
@@ -24,6 +25,7 @@ const UserMessageBody: React.FC<UserMessageBodyProps> = ({
   const [expanded, setExpanded] = useState(false)
   const [overflowing, setOverflowing] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
+  const hasBody = hasMessageBody(contentNodes)
   const textId = `user-message-text-${messageId}`
 
   const measureOverflow = useCallback(() => {
@@ -53,21 +55,23 @@ const UserMessageBody: React.FC<UserMessageBodyProps> = ({
 
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <div className="relative box-border w-fit max-w-[66%] min-w-0 rounded-[22px] bg-[var(--notion-surface)] px-4 py-[10px] text-[14px] leading-6 text-[var(--notion-text)] [overflow-wrap:anywhere]">
-        <div
-          ref={contentRef}
-          id={textId}
-          className={`min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
-            expanded ? '' : 'max-h-[168px] overflow-hidden'
-          }`}
-          data-testid={workbenchSelectors.userMessageReferences}
-        >
-          <ChatContent nodes={contentNodes} />
+      {hasBody ? (
+        <div className="relative box-border w-fit max-w-[66%] min-w-0 rounded-[22px] bg-[var(--notion-surface)] px-4 py-[10px] text-[14px] leading-6 text-[var(--notion-text)] [overflow-wrap:anywhere]">
+          <div
+            ref={contentRef}
+            id={textId}
+            className={`min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
+              expanded ? '' : 'max-h-[168px] overflow-hidden'
+            }`}
+            data-testid={workbenchSelectors.userMessageReferences}
+          >
+            <ChatContent nodes={contentNodes} />
+          </div>
+          {overflowing && !expanded ? (
+            <div className="nc-user-message-fade" aria-hidden="true" />
+          ) : null}
         </div>
-        {overflowing && !expanded ? (
-          <div className="nc-user-message-fade" aria-hidden="true" />
-        ) : null}
-      </div>
+      ) : null}
       <div className="mt-1 flex h-6 items-center justify-end gap-1.5 text-[12px] leading-none text-[var(--notion-text-faint)]">
         {actions ? (
           <span

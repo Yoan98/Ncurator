@@ -122,8 +122,9 @@ import {
   chatContentText,
   chatReferences,
   documentSelections,
-  persistentChatContent,
-  hasUserText
+  hasChatSubmissionContent,
+  hasMessageBody,
+  persistentChatContent
 } from '../../../shared/chatContent'
 import type { ImageLightboxImage } from '../components/workbench/ImageLightbox'
 import type { ComposerDraftValue } from '../components/workbench/composer/types'
@@ -912,8 +913,12 @@ const isComposerDraftEmpty = (draft: ComposerDraftValue): boolean =>
 const getUserMessageContentNodes = (messageItem: ChatMessage): ChatMessageContentNode[] =>
   messageItem.contentNodes || [{ kind: 'text', text: messageItem.content }]
 
-const getUserMessagePlainText = (messageItem: ChatMessage): string =>
-  chatContentText(getUserMessageContentNodes(messageItem))
+const getUserMessagePlainText = (messageItem: ChatMessage): string => {
+  const nodes = getUserMessageContentNodes(messageItem)
+  return hasMessageBody(nodes)
+    ? chatContentText(nodes)
+    : (messageItem.attachments || []).map((attachment) => attachment.name).join('\n')
+}
 
 const getUserAttachmentPaths = (messages: readonly ChatMessage[]): string[] =>
   messages.flatMap((messageItem) =>
@@ -1524,8 +1529,13 @@ const ChatPage: React.FC = () => {
     if (selectedManagedId && signedIn) void loadManagedCatalog()
   }, [selectedManagedId, signedIn, loadManagedCatalog])
 
+  const hasSendableDraft = hasChatSubmissionContent(
+    composerContentNodes,
+    attachments,
+    aiRunId ? 'append' : 'start'
+  )
   const composerSubmitDisabledReason = useMemo(() => {
-    if (!input.trim()) return null
+    if (!hasSendableDraft) return null
     if (!currentPartnerId) return t(($) => $.workbench.selectAPartnerFirst)
     if (switchingPartnerId) return t(($) => $.workbench.theCurrentPartnerIsNotReady)
     if (!modelSelection.mainModel) return t(($) => $.workbench.selectAMainModelFirst)
@@ -1559,7 +1569,7 @@ const ChatPage: React.FC = () => {
     contextUsage,
     currentPartnerId,
     freeModels,
-    input,
+    hasSendableDraft,
     managedCatalog,
     modelSelection.mainModel,
     selectedManagedId,
@@ -1568,7 +1578,7 @@ const ChatPage: React.FC = () => {
   ])
 
   const composerCanSubmit = Boolean(
-    hasUserText(composerContentNodes) &&
+    hasSendableDraft &&
     currentPartnerId &&
     modelSelection.mainModel &&
     !composerSubmitDisabledReason
@@ -4313,12 +4323,7 @@ const ChatPage: React.FC = () => {
   }, [assetBucketId, currentPartnerId, message])
 
   const handleSend = async (): Promise<void> => {
-    if (
-      !hasUserText(composerContentNodes) ||
-      (loading && !aiRunId) ||
-      cancellingRun ||
-      submitInFlightRef.current
-    )
+    if (!hasSendableDraft || (loading && !aiRunId) || cancellingRun || submitInFlightRef.current)
       return
     if (!currentPartnerId) {
       message.warning(t(($) => $.workbench.selectAPartnerBeforeSendingAMessage))
@@ -4437,7 +4442,7 @@ const ChatPage: React.FC = () => {
         item.id === submitPartnerId
           ? {
               ...item,
-              lastUserMessagePreview: clipPartnerListPreview(userQuery),
+              lastUserMessagePreview: clipPartnerListPreview(userQuery, submittedAttachments),
               lastActivityAt: optimisticUserMessage.timestamp
             }
           : item

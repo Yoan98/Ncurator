@@ -1,4 +1,5 @@
 import type { AiSubagentStore } from '../storage/domains/AiSubagentStore'
+import { hasChatSubmissionContent } from '../../../shared/chatContent'
 import { resolveUserContent } from '../sourceScope/userContent'
 import { buildReferenceScope } from './human/prompts/referenceScope'
 import { appendFileChangeArtifactsAndEmitEvents } from './utils/artifacts'
@@ -507,7 +508,7 @@ export class ChatRunService {
   public async submit(payload: ChatSubmitRequest): Promise<ChatSubmitResponse> {
     if (this.stopping) return { success: false, error: '应用正在退出' }
     const partnerId = String(payload?.partnerId || '').trim()
-    if (!Array.isArray(payload?.contentNodes) || payload.contentNodes.length === 0)
+    if (!Array.isArray(payload?.contentNodes))
       return { success: false, error: '请输入你的想法后再发送' }
     if (!partnerId) return { success: false, error: 'partnerId is required' }
     if (this.deps.partnerCacheService?.isCleaning(partnerId))
@@ -526,40 +527,33 @@ export class ChatRunService {
       const activeRun = Array.from(this.activeRuns.values()).find(
         (entry) => entry.run.partnerId === partnerId && isActiveRunRecord(entry.run)
       )
-      let response: ChatSubmitResponse
-      if (activeRun) {
-        const finishSubmission = this.registerPendingUserMessageSubmission(activeRun)
-        try {
-          response = await this.enqueueMessage(
-            activeRun,
-            await resolveUserContent(
-              { ...payload, partnerId },
-              {
-                documents: this.deps.documentsStore,
-                workspace: this.deps.workspaceStore,
-                webSources: this.deps.webSourceStore
-              }
-            ),
-            managed
-          )
-        } finally {
-          finishSubmission()
-        }
-      } else {
-        response = await this.submitAi(
-          await resolveUserContent(
-            { ...payload, partnerId },
-            {
-              documents: this.deps.documentsStore,
-              workspace: this.deps.workspaceStore,
-              webSources: this.deps.webSourceStore
-            }
-          ),
-          managed
+      const finishSubmission = activeRun && this.registerPendingUserMessageSubmission(activeRun)
+      try {
+        const message = await resolveUserContent(
+          { ...payload, partnerId },
+          {
+            documents: this.deps.documentsStore,
+            workspace: this.deps.workspaceStore,
+            webSources: this.deps.webSourceStore
+          }
         )
+        if (
+          !hasChatSubmissionContent(
+            message.contentNodes,
+            message.attachments,
+            activeRun ? 'append' : 'start'
+          )
+        ) {
+          return { success: false, error: '请输入你的想法后再发送' }
+        }
+        const response = activeRun
+          ? await this.enqueueMessage(activeRun, message, managed)
+          : await this.submitAi(message, managed)
+        this.trackSubmitResult(response)
+        return response
+      } finally {
+        finishSubmission?.()
       }
-      this.trackSubmitResult(response)
-      return response
     } finally {
       this.pendingPartnerSubmissions.delete(partnerId)
       if (managed) this.pendingManagedSubmissions.delete(managed)
@@ -668,7 +662,7 @@ export class ChatRunService {
       mainModel,
       contentNodes: payload.contentNodes,
       selectedReferences: normalizedReferences || [],
-      attachments: Array.isArray(payload.attachments) ? payload.attachments : [],
+      attachments: payload.attachments,
       workspaceRoots: workspaces
         .map((workspace) => String(workspace.root_path || '').trim())
         .filter(Boolean),
@@ -1117,7 +1111,7 @@ export class ChatRunService {
     const partner = await this.deps.partnerStore.getPartner(payload.partnerId)
     if (!partner) return { success: false, error: 'partner not found' }
     const normalizedReferences = normalizeSelectedReferences(payload.selectedReferences)
-    const attachments = Array.isArray(payload.attachments) ? payload.attachments : []
+    const { attachments } = payload
     const mainModel = payload.mainModel || null
     const modelName = String(mainModel?.modelName || '').trim()
     const preference = normalizeAiPreference(payload.preference)

@@ -1,6 +1,10 @@
 # 桌面端发布流程
 
-每个平台依据同一 Tag、commit 和依赖锁生成国内候选包。当前常规流程暂停构建和发布国际包，既有 Cloudflare R2 国际包及更新元数据不动。国内包通过正式包 E2E 后发布腾讯云 COS 和 GitHub Releases；两个渠道使用同一份安装包。暂停国际包维护与发布，恢复须由项目负责人明确决定；常规发布的选项不能临时开启国际包。平台为 Windows x64 和 macOS arm64，Tag 使用 `windows-vX.Y.Z` 与 `mac-vX.Y.Z`，版本独立递增。
+Windows x64（`windows-vX.Y.Z`）与 macOS arm64（`mac-vX.Y.Z`）独立递增版本。每个平台用同一 Tag、commit 和依赖锁构建国内候选包。正式包 E2E 通过后，腾讯云 COS 和 GitHub Releases 发布同一份安装包。
+
+国际包暂停构建、维护与发布。保留 Cloudflare R2 上已有安装包及更新元数据，恢复须由项目负责人明确决定，常规发布选项不能临时开启。
+
+构建约束、存储布局和更新通道见[部署设计](design.md)。
 
 ## 1. 发布流程
 
@@ -21,7 +25,7 @@
 
 ### 1.1 发布准备与 Tag
 
-必须在干净且与 `origin/main` 完全一致的 `main` 上开始。公开发布前应已完成桌面端仓库迁移，`origin` 指向 `Yoan98/Ncurator`，后续 Tag 与构建均基于公开源码。新版本必须高于该平台当前仍存在的最高 Tag。发版机须具备 live `.env`，包括 `AI_LIVE_KEY_*`、COS 的发布配置；默认 provider 为 `dashscope`。
+必须在干净且与 `origin/main` 完全一致的 `main` 上开始。`origin` 指向 `Yoan98/Ncurator`，后续 Tag 与构建均基于公开源码。新版本必须高于该平台当前仍存在的最高 Tag。发版机须具备 live `.env`，包括 `AI_LIVE_KEY_*`、COS 的发布配置；默认 provider 为 `dashscope`。
 
 `release:start` 会依次完成：
 
@@ -96,7 +100,7 @@ git diff <previous-platform-tag>..<current-platform-tag>
 - 影响边界可以可靠收敛时，只执行受影响能力对应的用例。
 - 影响范围较广，或无法可靠判断是否遗漏时，执行全部发版回归用例。
 - 评估结论必须记录版本、影响范围、实际执行和沿用的用例、结果及剩余风险；沿用结果保留原始 commit、安装包 SHA-256 和日志来源。
-- 同一次发布中，已通过且后续修复未波及的用例沿用原结果，包括缓存用例。复测只选择受影响或缺少有效通过证据的用例。禁止老是复测全部，必须评估影响范围！！！
+- 同一次发布中，已通过且后续修复未波及的用例沿用原结果，包括缓存用例。复测只选择受影响或缺少有效通过证据的用例。复测前仍须评估影响范围，并满足下方固定门槛的证据要求。
 
 国内正式包的固定用例只有两个真实模型缓存门槛：`prefix-cache-retain-live` 和 `subagent-prefix-cache-retain-live`。均必须在安装态候选包上实际通过并绑定同一 Tag、commit、平台及安装包 SHA-256；定向回归过滤也不能跳过。其余账号、资金、换号、馆长目录、调用准入和图文联调用例按影响范围选择，不是桌面发版固定必过项；可用 `--test-only --case <caseId>` 选择。WPS 同样按影响范围选择。夹具准备见[账号回归](../test-plan/account-test.md#执行)。
 
