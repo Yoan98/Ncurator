@@ -2,6 +2,7 @@ import type { PartnerMemoryUpdateRequest } from '../../shared/partnerMemory'
 import { exportExcelEdits, canPreserveExcelWorkbook } from '../services/files/ExcelWorkbookEdit'
 import { UserSkillService } from '../services/skills/UserSkillService'
 import { registerDesktopAccount } from './desktopAccount'
+import type { AppShutdownCoordinator } from '../services/AppShutdownCoordinator'
 import type {
   UserSkillCreateRequest,
   UserSkillUpdateRequest,
@@ -268,6 +269,8 @@ export function registerOpenExternalHandler(): void {
 
 export function registerHandlers(services: {
   currentWindow: () => BrowserWindow | undefined
+  shutdownSignal: AbortSignal
+  shutdownCoordinator: AppShutdownCoordinator
   rendererUrl?: string
   onDevelopmentLogin?: () => void
   ingestionService: IngestionService
@@ -516,6 +519,18 @@ export function registerHandlers(services: {
   })
   const scheduledTaskService = scheduledTaskServiceRef.current
   if (!scheduledTaskService) throw new Error('定时任务服务初始化失败')
+  services.shutdownSignal.addEventListener(
+    'abort',
+    () => {
+      scheduledTaskService.stop()
+      chatRunService.beginShutdown()
+    },
+    { once: true }
+  )
+  services.shutdownCoordinator.register({
+    name: 'chat-runs',
+    dispose: () => chatRunService.flushInterruptedRuns()
+  })
   void scheduledTaskService.start()
 
   const emitSourceListRefresh = (sender: Electron.WebContents) => {
@@ -555,6 +570,7 @@ export function registerHandlers(services: {
   const saveAndEmitWorkspaceIndexJob = async (
     job: WorkspaceIndexJobRecord
   ): Promise<WorkspaceIndexJobRecord> => {
+    services.shutdownSignal.throwIfAborted()
     await workspaceIndexJobStore.saveJob(job)
     emitWorkspaceIndexJobProgress(job)
     return job

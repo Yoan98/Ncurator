@@ -455,18 +455,39 @@ export class BrowserEmbedService implements BrowserUseService {
     middleMin: number
     maxRatio: number
   } | null = null
-  private readonly menuWindowService: BrowserMenuWindowService
+  private menuWindowService: BrowserMenuWindowService
   public constructor(
-    private readonly mainWindow: BrowserWindow,
+    private mainWindow: BrowserWindow,
     private readonly cdpEndpointService: CdpEndpointService,
     private readonly stateStore: BrowserTabStateStore,
     private readonly errorLogService?: AppErrorLogService
   ) {
-    this.menuWindowService = new BrowserMenuWindowService(mainWindow, errorLogService)
-    this.mainWindow.on('resize', this.handleWindowResize)
-    this.mainWindow.once('closed', () => {
-      this.mainWindow.removeListener('resize', this.handleWindowResize)
+    this.menuWindowService = this.bindWindow(mainWindow)
+  }
+
+  public attachWindow(window: BrowserWindow): void {
+    this.mainWindow = window
+    this.menuWindowService = this.bindWindow(window)
+  }
+
+  private bindWindow(window: BrowserWindow): BrowserMenuWindowService {
+    const menu = new BrowserMenuWindowService(window, this.errorLogService)
+    window.on('resize', this.handleWindowResize)
+    window.once('closed', () => {
+      window.removeListener('resize', this.handleWindowResize)
+      menu.dispose()
+      // A new macOS renderer starts its own layout and presentation sequence.
+      this.presentedTabId = null
+      this.presentationId = 0
+      this.bounds = EMPTY_BOUNDS
+      this.verticalInset = null
+      this.followLayout = null
+      for (const tab of this.tabs.values()) {
+        tab.attached = false
+        tab.visible = false
+      }
     })
+    return menu
   }
 
   private readonly handleWindowResize = (): void => {

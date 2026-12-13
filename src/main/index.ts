@@ -34,16 +34,15 @@ import { BrowserEmbedService } from './services/browser/BrowserEmbedService'
 import { CdpEndpointService } from './services/browser/CdpEndpointService'
 import { createWebCrawlerService } from './services/webCrawler/createWebCrawlerService'
 import { ElectronWebCrawlerBrowserHost } from './services/webCrawler/ElectronWebCrawlerBrowserHost'
-import { AppUpdateService } from './services/update/AppUpdateService'
 import { APP_ID, APP_QUIT_CHANNEL, APP_STARTUP_GET_STATUS_CHANNEL } from '../shared/constants'
 import type { AiLlmIoRecord, AppStartupStatus } from '../shared/types'
 import { getModelsPath, syncUserDataPathFromElectron } from './utils/paths'
 import { EmbeddingModelService } from './services/vector/EmbeddingModelService'
 import { terminalSessionManager } from './services/ai/human/tools/terminal/TerminalSessionManager'
-import { AppShutdownCoordinator } from './services/AppShutdownCoordinator'
+import { DesktopLifecycle } from './services/app/DesktopLifecycle'
+import { AppStartupLog } from './services/logging/AppStartupLog'
 import { SystemNotificationService } from './services/SystemNotificationService'
 import { TelemetryService } from './services/telemetry/TelemetryService'
-import { AppErrorLogService } from './services/logging/AppErrorLogService'
 import { DatabaseVersionTooNewError, SqliteCore } from './services/storage/sqlite/SqliteCore'
 import { WpsSyncService } from './services/wps/WpsSyncService'
 import { setOfficeFileWriteListener } from './services/wps/officeFileWriteNotify'
@@ -66,80 +65,10 @@ if (e2eUserDataPath) {
   )
 }
 syncUserDataPathFromElectron()
-// Window and splash are created before SQLite opens, so the appearance preference is restored here.
-seedAppThemePreference(readStoredAppTheme())
-
+const startupLog = new AppStartupLog(app.getPath('userData'), app.getVersion())
 const singleInstanceLock = process.env.NCURATOR_E2E_OBSERVER
   ? true
   : app.requestSingleInstanceLock()
-const shutdownCoordinator = new AppShutdownCoordinator()
-let appStartupStatus: AppStartupStatus = { mode: 'normal', ...getAppRuntime() }
-let quitAfterShutdown = false
-let shutdownRequested = false
-let rendererFlushSequence = 0
-let mainAppWindow: BrowserWindow | undefined
-let deliverDesktopLink: ((link: string) => void) | undefined
-let focusOnShow = false
-
-function focusAppWindow() {
-  if (!mainAppWindow) {
-    focusOnShow = true
-    return
-  }
-  if (mainAppWindow.isMinimized()) mainAppWindow.restore()
-  mainAppWindow.show()
-  mainAppWindow.focus()
-}
-
-const requestRendererWorkbenchFlush = async (window: BrowserWindow): Promise<void> => {
-  if (window.isDestroyed() || window.webContents.isDestroyed()) return
-  rendererFlushSequence += 1
-  const requestId = `workbench-flush-${rendererFlushSequence}`
-  await new Promise<void>((resolve) => {
-    const finish = (): void => {
-      ipcMain.removeListener('workbench-ui-flush-complete', handleComplete)
-      clearTimeout(timeout)
-      resolve()
-    }
-    const handleComplete = (_event: Electron.IpcMainEvent, completedRequestId: string): void => {
-      if (completedRequestId === requestId) finish()
-    }
-    ipcMain.on('workbench-ui-flush-complete', handleComplete)
-    const timeout = setTimeout(finish, 2_000)
-    window.webContents.send('workbench-ui-flush-request', requestId)
-  })
-}
-
-const prepareAppShutdown = async (): Promise<void> => {
-  if (quitAfterShutdown) return
-  shutdownRequested = true
-  if (developmentRendererUrl) cancelDomesticDesktopAuthorization()
-  if (appStartupStatus.mode === 'normal') {
-    await Promise.all(BrowserWindow.getAllWindows().map(requestRendererWorkbenchFlush))
-  }
-  const failures = await shutdownCoordinator.shutdown()
-  for (const failure of failures) {
-    console.error(`[APP-SHUTDOWN] ${failure.name} failed:`, failure.error)
-  }
-  quitAfterShutdown = true
-}
-
-if (process.env.NCURATOR_E2E_OBSERVER) {
-  ;(
-    globalThis as typeof globalThis & {
-      __NCURATOR_E2E_PREPARE_SHUTDOWN__?: () => Promise<void>
-    }
-  ).__NCURATOR_E2E_PREPARE_SHUTDOWN__ = prepareAppShutdown
-}
-
-app.on('before-quit', (event) => {
-  if (quitAfterShutdown) return
-  event.preventDefault()
-  if (shutdownRequested) return
-  void prepareAppShutdown().then(() => {
-    app.quit()
-  })
-})
 
 const INITIAL_WINDOW_WIDTH = 1600
 const INITIAL_WINDOW_HEIGHT = 820
@@ -232,7 +161,7 @@ function resyncPointerTracking(
   }, 40)
 }
 
-function createWindow(): BrowserWindow {
+function createWindow(lifecycle: DesktopLifecycle, workbench: boolean): BrowserWindow {
   const initialWindowBounds = getInitialWindowBounds()
   const chrome = windowChrome(getResolvedAppTheme())
 
@@ -271,38 +200,8 @@ function createWindow(): BrowserWindow {
       sandbox: false
     }
   })
-  mainAppWindow = mainWindow
-  mainWindow.on('closed', () => {
-    if (mainAppWindow === mainWindow) mainAppWindow = undefined
-  })
-  if (process.platform === 'darwin') {
-    attachDarwinLiveResizeThrottle(mainWindow)
-  }
-  let closeAfterRendererFlush = false
-  mainWindow.on('close', (event) => {
-    if (
-      appStartupStatus.mode === 'update_required' ||
-      quitAfterShutdown ||
-      shutdownRequested ||
-      closeAfterRendererFlush
-    )
-      return
-    event.preventDefault()
-    void requestRendererWorkbenchFlush(mainWindow).finally(() => {
-      closeAfterRendererFlush = true
-      if (!mainWindow.isDestroyed()) mainWindow.close()
-    })
-  })
-
-  mainWindow.on('ready-to-show', () => {
-    if (focusOnShow || process.env.NCURATOR_E2E_WINDOW_MODE === 'visible') {
-      focusOnShow = false
-      mainWindow.show()
-      mainWindow.focus()
-      return
-    }
-    mainWindow.showInactive()
-  })
+  lifecycle.bindWindow(mainWindow, workbench)
+  if (process.platform === 'darwin') attachDarwinLiveResizeThrottle(mainWindow)
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     try {
@@ -321,13 +220,12 @@ function createWindow(): BrowserWindow {
     return { action: 'deny' }
   })
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
-  if (developmentRendererUrl) {
-    mainWindow.loadURL(developmentRendererUrl)
-  } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
-  }
+  const load = developmentRendererUrl
+    ? mainWindow.loadURL(developmentRendererUrl)
+    : mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  void load.catch((error: Error) => {
+    if (!mainWindow.isDestroyed()) lifecycle.fail('renderer', error)
+  })
 
   const resolveWindowDisplayId = (): number => {
     const bounds = mainWindow.getBounds()
@@ -349,12 +247,14 @@ function createWindow(): BrowserWindow {
   mainWindow.on('show', () => {
     if (resolveWindowDisplayId() === screen.getPrimaryDisplay().id) return
     setTimeout(() => {
+      if (mainWindow.isDestroyed()) return
       resyncPointerTracking(mainWindow, { ensureWindowFocus: false })
       mainWindow.webContents.send('window-pointer-resync', { reason: 'show' })
     }, 120)
   })
 
   globalShortcut.register('F12', () => {
+    if (mainWindow.isDestroyed()) return
     const wc = mainWindow.webContents
 
     if (wc.isDevToolsOpened()) {
@@ -364,23 +264,48 @@ function createWindow(): BrowserWindow {
     }
   })
 
+  mainWindow.once('closed', () => globalShortcut.unregister('F12'))
   return mainWindow
 }
 
 if (!singleInstanceLock) {
+  startupLog.write('single instance already running')
   app.quit()
 } else {
-  function showDesktopWindow() {
-    if (shutdownRequested) return
-    focusAppWindow()
-    if (!mainAppWindow && deliverDesktopLink) createWindow()
+  const lifecycle = new DesktopLifecycle(startupLog)
+  const { shutdown: shutdownCoordinator, errors: errorLogService, updates: appUpdateService } = lifecycle
+  lifecycle.listen()
+  lifecycle.log.write('single instance acquired')
+  seedAppThemePreference(readStoredAppTheme())
+  let appStartupStatus: AppStartupStatus = { mode: 'normal', ...getAppRuntime() }
+  let deliverDesktopLink: ((link: string) => void) | undefined
+  let browserEmbedService: BrowserEmbedService | undefined
+
+  function createMainWindow(): BrowserWindow {
+    const window = createWindow(lifecycle, appStartupStatus.mode === 'normal')
+    browserEmbedService?.attachWindow(window)
+    return window
+  }
+
+  function showDesktopWindow(): void {
+    lifecycle.activate(createMainWindow)
+  }
+
+  if (developmentRendererUrl) {
+    lifecycle.signal.addEventListener('abort', cancelDomesticDesktopAuthorization, { once: true })
+  }
+  if (process.env.NCURATOR_E2E_OBSERVER) {
+    ;(
+      globalThis as typeof globalThis & {
+        __NCURATOR_E2E_PREPARE_SHUTDOWN__?: () => Promise<void>
+      }
+    ).__NCURATOR_E2E_PREPARE_SHUTDOWN__ = () => lifecycle.prepareShutdown()
   }
 
   function openDesktopLink(args: string[]) {
-    if (shutdownRequested) return
     const link = desktopProtocolLink(args)
     if (link && getAppRuntime().distribution === 'domestic') {
-      deliverDesktopLink?.(link)
+      if (!lifecycle.signal.aborted) deliverDesktopLink?.(link)
       showDesktopWindow()
     }
   }
@@ -390,14 +315,16 @@ if (!singleInstanceLock) {
     openDesktopLink([url])
   })
   app.on('second-instance', (_event, args) => {
-    if (args.some(value => /^ncurator:/i.test(value))) openDesktopLink(args)
-    else focusAppWindow()
+    lifecycle.log.write('second instance')
+    if (args.some((value) => /^ncurator:/i.test(value))) openDesktopLink(args)
+    else showDesktopWindow()
   })
 
-  // This method will be called when Electron has finished
-  // initialization and is ready to create browser windows.
-  // Some APIs can only be used after this event occurs.
+  app.on('activate', showDesktopWindow)
+
   app.whenReady().then(async () => {
+    if (lifecycle.signal.aborted) return
+    lifecycle.log.write('electron ready')
     startSystemSuspendMonitor({
       onSuspend: (listener) => {
         powerMonitor.on('suspend', listener)
@@ -423,7 +350,7 @@ if (!singleInstanceLock) {
     watchSystemAppearance()
     // Only the main window owns themed native chrome; auxiliary windows stay transparent.
     subscribeAppearance(() => {
-      if (mainAppWindow) applyWindowChrome(mainAppWindow)
+      if (lifecycle.window) applyWindowChrome(lifecycle.window)
     })
     if (getAppRuntime().distribution === 'domestic') {
       if (app.isPackaged && process.platform === 'win32') app.setAsDefaultProtocolClient('ncurator')
@@ -441,30 +368,13 @@ if (!singleInstanceLock) {
       optimizer.watchWindowShortcuts(window)
     })
 
-    // IPC test
     ipcMain.on('ping', () => console.log('pong'))
 
-    // Initialize services
-    const errorLogService = new AppErrorLogService({
-      userDataPath: app.getPath('userData'),
-      appVersion: app.getVersion()
-    })
-    process.on('uncaughtException', (error) => {
-      errorLogService.write({
-        module: 'main-process',
-        error,
-        context: { event: 'uncaughtException' }
-      })
-    })
-    process.on('unhandledRejection', (reason) => {
-      errorLogService.write({
-        module: 'main-process',
-        error: reason instanceof Error ? reason : 'Unhandled promise rejection',
-        context: { event: 'unhandledRejection' }
-      })
-    })
     app.on('child-process-gone', (_event, details) => {
       if (details.reason === 'clean-exit') return
+      lifecycle.log.write(
+        `child gone type=${details.type} reason=${details.reason} code=${details.exitCode}`
+      )
       errorLogService.write({
         module: 'electron-child-process',
         error: 'Electron child process exited',
@@ -476,7 +386,6 @@ if (!singleInstanceLock) {
         }
       })
     })
-    const appUpdateService = new AppUpdateService({ shutdownApp: prepareAppShutdown })
     appUpdateService.initialize()
     ipcMain.handle(APP_STARTUP_GET_STATUS_CHANNEL, async () => {
       // 兜底：初始化途中抛错时不让渲染层永远等下去，超时后照常放行（业务 IPC 缺失会各自报错）。
@@ -488,16 +397,19 @@ if (!singleInstanceLock) {
       ])
       return { ...appStartupStatus, ...getAppRuntime() }
     })
-    ipcMain.handle(APP_QUIT_CHANNEL, async () => {
-      await prepareAppShutdown()
-      app.quit()
-    })
+    ipcMain.handle(APP_QUIT_CHANNEL, () => app.quit())
     const startupSqlite = new SqliteCore()
     try {
+      lifecycle.log.write('database opening')
       startupSqlite.initialize()
       startupSqlite.close()
+      lifecycle.log.write('database ready')
     } catch (error) {
-      if (!(error instanceof DatabaseVersionTooNewError)) throw error
+      if (!(error instanceof DatabaseVersionTooNewError)) {
+        lifecycle.fail('database', error instanceof Error ? error : new Error(String(error)))
+        return
+      }
+      lifecycle.log.write('database update required')
       appStartupStatus = {
         mode: 'update_required',
         databaseVersion: error.databaseVersion,
@@ -512,19 +424,17 @@ if (!singleInstanceLock) {
       })
       registerOpenExternalHandler()
       resolveServicesReady()
-      createWindow()
+      createMainWindow()
+      lifecycle.markReady()
       markStartup('window created (update required)')
       appUpdateService.checkForUpdatesOnLaunch()
-      app.on('activate', () => {
-        if (BrowserWindow.getAllWindows().length === 0) createWindow()
-      })
       return
     }
 
     // Register the media loader before the first renderer frame is created.
-    const disposePreview = registerPreviewHandlers(() => mainAppWindow)
+    const disposePreview = registerPreviewHandlers(() => lifecycle.window)
     shutdownCoordinator.register({ name: 'file-previews', dispose: disposePreview })
-    const mainWindow = createWindow()
+    const mainWindow = createMainWindow()
     markStartup('window created')
     mainWindow.once('ready-to-show', () => markStartup('window ready-to-show'))
 
@@ -548,8 +458,15 @@ if (!singleInstanceLock) {
 
     console.log('Starting background initialization of services...')
     await storageService.initialize()
+    if (lifecycle.signal.aborted) return
+    shutdownCoordinator.register({
+      name: 'workspace-index-jobs',
+      dispose: () => storageService.failInterruptedWorkspaceIndexJobs()
+    })
     markStartup('storage initialized')
+    lifecycle.log.write('storage initialized')
     const appSettings = await storageService.appSettings.get()
+    if (lifecycle.signal.aborted) return
     initializeAppRuntime(app.getPreferredSystemLanguages(), appSettings)
     // SQLite is authoritative: carry the saved preference over the first-frame copy.
     seedAppThemePreference(appSettings.theme)
@@ -573,39 +490,44 @@ if (!singleInstanceLock) {
           errorLogService
         })
     })
+    shutdownCoordinator.register({
+      name: 'embedding-service',
+      dispose: () => embeddingModelService.close()
+    })
     await embeddingModelService.initialize()
+    if (lifecycle.signal.aborted) return
     markStartup('embedding model service initialized')
+    lifecycle.log.write('embedding model service initialized')
 
     ipcMain.handle('window-cursor-nudge', (event) => {
       const target = BrowserWindow.fromWebContents(event.sender)
       return { sent: target ? injectTrustedPointerMove(target) : false }
     })
-    mainWindow.webContents.on('render-process-gone', (_event, details) => {
-      errorLogService.write({
-        module: 'renderer',
-        error: `Renderer process exited: ${details.reason}`,
-        context: { event: 'render-process-gone', exitCode: details.exitCode }
-      })
-    })
     const systemNotificationService = new SystemNotificationService({
       settingsStore: storageService.appSettings,
-      getMainWindow: () => BrowserWindow.getAllWindows()[0] || null,
-      createMainWindow: () => createWindow(),
+      getMainWindow: () => {
+        if (lifecycle.signal.aborted) return null
+        if (!lifecycle.window) showDesktopWindow()
+        return lifecycle.window ?? null
+      },
       notificationIcon: icon
     })
     const cdpEndpointService = new CdpEndpointService()
-    const browserEmbedService = new BrowserEmbedService(
-      mainWindow,
+    shutdownCoordinator.register({ name: 'cdp-endpoint', dispose: () => cdpEndpointService.dispose() })
+    const browser = new BrowserEmbedService(
+      lifecycle.window ?? mainWindow,
       cdpEndpointService,
       storageService.browserTabs,
       errorLogService
     )
+    browserEmbedService = browser
+    shutdownCoordinator.register({ name: 'browser-embed-service', dispose: () => browser.dispose() })
     if (process.env.NCURATOR_E2E_OBSERVER) {
       ;(
         globalThis as typeof globalThis & {
           __NCURATOR_E2E_BROWSER_USE_RUN__?: BrowserEmbedService['run']
         }
-      ).__NCURATOR_E2E_BROWSER_USE_RUN__ = (input) => browserEmbedService.run(input)
+      ).__NCURATOR_E2E_BROWSER_USE_RUN__ = (input) => browser.run(input)
     }
     const telemetryService = new TelemetryService({
       userDataPath: app.getPath('userData'),
@@ -621,11 +543,27 @@ if (!singleInstanceLock) {
       sidecarEnv: {
         CRAWL4_AI_BASE_DIRECTORY: webCrawlerBaseDirectory
       },
-      resolveCdpConnection: () => webCrawlerBrowserHost.getConnection()
+      resolveCdpConnection: () => {
+        lifecycle.log.write('crawler connection requested')
+        return webCrawlerBrowserHost.getConnection()
+      }
     })
 
+    shutdownCoordinator.register({ name: 'telemetry', dispose: () => telemetryService.dispose() })
+    shutdownCoordinator.register({
+      name: 'terminal-session-manager',
+      dispose: () => terminalSessionManager.dispose()
+    })
+    shutdownCoordinator.register({
+      name: 'crawler-window',
+      dispose: () => webCrawlerBrowserHost.close()
+    })
+    shutdownCoordinator.register({ name: 'web-crawler', dispose: () => webCrawlerService.close() })
+
     deliverDesktopLink = registerHandlers({
-      currentWindow: () => mainAppWindow,
+      currentWindow: () => lifecycle.window,
+      shutdownSignal: lifecycle.signal,
+      shutdownCoordinator,
       rendererUrl: developmentRendererUrl,
       onDevelopmentLogin: developmentRendererUrl ? showDesktopWindow : undefined,
       ingestionService,
@@ -651,6 +589,7 @@ if (!singleInstanceLock) {
           : undefined
     })
     resolveServicesReady()
+    lifecycle.markReady()
     markStartup('ipc handlers ready')
 
     const wpsSyncService = new WpsSyncService({
@@ -666,15 +605,6 @@ if (!singleInstanceLock) {
       notifyOpened: (filePath) => wpsSyncService.notifyOpened(filePath),
       notifyWritten: (filePath) => wpsSyncService.notifyWritten(filePath)
     })
-    await wpsSyncService.start().catch((error) => {
-      console.warn(
-        '[WPS-SYNC] start skipped:',
-        error instanceof Error ? error.message : String(error)
-      )
-    })
-    telemetryService.track('app_started')
-    appUpdateService.checkForUpdatesOnLaunch()
-
     shutdownCoordinator.register({
       name: 'wps-sync',
       dispose: async () => {
@@ -682,68 +612,21 @@ if (!singleInstanceLock) {
         await wpsSyncService.stop()
       }
     })
-    shutdownCoordinator.register({
-      name: 'workspace-index-jobs',
-      dispose: () => storageService.failInterruptedWorkspaceIndexJobs()
+    await wpsSyncService.start().catch((error) => {
+      console.warn(
+        '[WPS-SYNC] start skipped:',
+        error instanceof Error ? error.message : String(error)
+      )
     })
-    shutdownCoordinator.register({
-      name: 'embedding-service',
-      dispose: async () => {
-        await embeddingModelService.close()
-      }
-    })
-    shutdownCoordinator.register({
-      name: 'web-crawler',
-      dispose: async () => {
-        await webCrawlerService.close()
-        await webCrawlerBrowserHost.close()
-      }
-    })
-    shutdownCoordinator.register({
-      name: 'browser-embed-service',
-      dispose: () => browserEmbedService.dispose()
-    })
-    shutdownCoordinator.register({
-      name: 'cdp-endpoint',
-      dispose: () => cdpEndpointService.dispose()
-    })
-    shutdownCoordinator.register({
-      name: 'terminal-session-manager',
-      dispose: () => terminalSessionManager.dispose()
-    })
-    shutdownCoordinator.register({
-      name: 'telemetry',
-      dispose: () => telemetryService.dispose()
-    })
-    shutdownCoordinator.register({
-      name: 'workbench-renderer-state',
-      dispose: () => requestRendererWorkbenchFlush(mainWindow)
-    })
+    if (lifecycle.signal.aborted) return
+    telemetryService.track('app_started')
+    appUpdateService.checkForUpdatesOnLaunch()
 
     vectorModelDownloadService
       .initialize()
       .catch((err) => console.error('Failed to initialize VectorModelDownloadService:', err))
-
-    app.on('activate', function () {
-      // On macOS it's common to re-create a window in the app when the
-      // dock icon is clicked and there are no other windows open.
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
-    })
   }).catch((error) => {
-    // 打一条明确的启动失败标记，再抛回去让全局 unhandledRejection 落到 app.log。
     console.error('[STARTUP] initialization failed', error)
-    throw error
-  })
-
-  // Quit when all windows are closed, except on macOS. There, it's common
-  // for applications and their menu bar to stay active until the user quits
-  // explicitly with Cmd + Q.
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') {
-      app.quit()
-    }
+    lifecycle.fail('startup', error instanceof Error ? error : new Error(String(error)))
   })
 }
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.

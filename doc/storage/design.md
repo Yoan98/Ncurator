@@ -5,6 +5,7 @@
 - SQLite 是业务与元数据真相，位于 `userData/app.sqlite`。
 - LanceDB 保存按模型身份与维度隔离的完整 chunk 索引，位于 `userData/lancedb`；正文、FTS 和向量共同存放。
 - 文件资源保存附件、工具结果、备份、工作版本与审核产物，SQLite 保存其业务关联及校验。
+- `userData/logs/startup.log` 记录启动和退出阶段、时间、版本、系统及进程和窗口状态，不记录启动参数、用户路径、网页地址或会话内容。超过 256 KiB 时保留末尾约 128 KiB 的完整行。异常详情写入 `userData/logs/app.log`。
 - 同一业务状态不能同时以 SQLite 和 LanceDB 为真相；完整表字段见 [数据表目录](tables.md)。
 
 ## 2. 数据库存储

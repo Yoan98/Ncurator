@@ -49,6 +49,19 @@ const createPeer = async (
 }
 
 describe('managed sidecar serial transport', () => {
+  it('closes without waiting for a pending browser connection or spawning the peer', async () => {
+    const peer = await createPeer(() => new Promise<never>(() => {}))
+    try {
+      const active = expect(peer.service.search({ query: 'first' })).rejects.toThrow('closed')
+      const queued = expect(peer.service.search({ query: 'queued' })).rejects.toThrow('closed')
+      await peer.service.close()
+      await Promise.all([active, queued])
+      expect(await peer.receipts()).toEqual([])
+    } finally {
+      await peer.close()
+    }
+  })
+
   it('isolates the runtime from the parent working directory and removes it on close', async () => {
     const peer = await createPeer()
     let cwd = ''

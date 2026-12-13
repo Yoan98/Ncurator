@@ -1443,6 +1443,62 @@ describe('unit ai persistence backend', () => {
     })
   })
 
+  it('stops an active AI request without treating exit as a manual cancellation', async () => {
+    const request = Promise.withResolvers<void>()
+    let started = false
+    const setup = await createTestService({
+      autoStartRuns: true,
+      llmDriver: {
+        chatTools: async () => {
+          started = true
+          await request.promise
+          return { message: new AIMessage('迟到的输出'), finishReason: 'stop' }
+        }
+      }
+    })
+    await setup.storage.llm.save({
+      id: 'mock-config', name: 'mock-model', providerKind: 'openai-compatible',
+      base_url: 'https://example.invalid', api_key: 'synthetic'
+    })
+    const run = await submitAiRun(setup)
+    try {
+      await waitForCondition(() => started)
+      setup.service.beginShutdown()
+    } finally {
+      request.resolve()
+    }
+    await waitForCondition(() => !setup.service.hasActivePartnerRun(run.partnerId))
+    await setup.service.flushInterruptedRuns()
+    expect((await setup.storage.aiRun.getRun(run.id))?.status).toBe('running')
+    expect(setup.events.map(event => event.type)).not.toContain('run_cancelled')
+    await setup.service.failInterruptedRuns()
+    expect((await setup.storage.aiRun.getRun(run.id))?.failureCode).toBe('process_interrupted')
+  })
+
+  it('preserves partial output on shutdown and recovers the run as interrupted', async () => {
+    const setup = await createTestService()
+    const run = await submitAiRun(setup)
+    const internal = setup.service as ChatRunServicePrivate
+    const pending = internal.queueRunEvent(run.id, {
+      type: 'answer_token', runId: run.id, token: '已有输出'
+    })
+    setup.service.beginShutdown()
+    await Promise.all([pending, setup.service.flushInterruptedRuns()])
+    await internal.queueRunEvent(run.id, { type: 'run_cancelled', runId: run.id })
+    expect(await setup.storage.aiRun.getRun(run.id)).toMatchObject({
+      status: 'running', partialAnswer: '已有输出'
+    })
+    expect(await setup.service.submit({
+      partnerId: run.partnerId,
+      contentNodes: [{ kind: 'text', text: '新消息' }],
+      mainModel: run.mainModel
+    })).toMatchObject({ success: false, error: '应用正在退出' })
+    await setup.service.failInterruptedRuns()
+    expect(await setup.storage.aiRun.getRun(run.id)).toMatchObject({
+      failureCode: 'process_interrupted', partialAnswer: '已有输出'
+    })
+  })
+
   it('startup-recovery-marks-interrupted-runs-failed', async () => {
     const setup = await createTestService()
     await seedPartner(setup.storage)

@@ -90,6 +90,7 @@ export class ScheduledTaskService {
     Omit<ScheduledTaskServiceDeps, 'setTimer' | 'clearTimer' | 'now'>
   private timer: TimerHandle | null = null
   private running = false
+  private stopped = false
   public constructor(deps: ScheduledTaskServiceDeps) {
     this.deps = {
       setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
@@ -99,10 +100,12 @@ export class ScheduledTaskService {
     }
   }
   public async start(): Promise<void> {
+    this.stopped = false
     await this.reconcileMissed()
     await this.scheduleNext()
   }
   public stop(): void {
+    this.stopped = true
     if (this.timer !== null) this.deps.clearTimer(this.timer)
     this.timer = null
   }
@@ -192,11 +195,12 @@ export class ScheduledTaskService {
     return { success: true, task: updated }
   }
   public async runDue(): Promise<void> {
-    if (this.running) return
+    if (this.stopped || this.running) return
     this.running = true
     try {
       const now = this.deps.now()
       for (const task of await this.deps.taskStore.listEnabled()) {
+        if (this.stopped) break
         if (task.nextRunAt === null || now < task.nextRunAt) continue
         if (now - task.nextRunAt <= MISFIRE_GRACE_MS) await this.execute(task, now, true)
         else await this.advanceNextRun(task, now)
@@ -264,6 +268,7 @@ export class ScheduledTaskService {
       return { success: false, error: PARTNER_BUSY_ERROR }
     }
     const state = await this.deps.getPartnerUiState?.(task.partnerId)
+    if (this.stopped) return { success: false, error: '定时任务服务已停止' }
     const mainModel = state?.composer.modelSelection.mainModel
     if (!state || !mainModel?.configId || !mainModel.modelName)
       return { success: false, error: '伙伴尚未选择主模型' }
@@ -303,13 +308,14 @@ export class ScheduledTaskService {
     })
   }
   private async scheduleNext(): Promise<void> {
+    if (this.stopped) return
     if (this.timer !== null) this.deps.clearTimer(this.timer)
     this.timer = null
     const next = (await this.deps.taskStore.listEnabled())
       .map((task) => task.nextRunAt)
       .filter((value): value is number => value !== null)
       .sort((a, b) => a - b)[0]
-    if (next !== undefined)
+    if (!this.stopped && next !== undefined)
       this.timer = this.deps.setTimer(() => void this.runDue(), Math.max(0, next - this.deps.now()))
   }
 }

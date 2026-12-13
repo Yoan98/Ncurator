@@ -180,6 +180,7 @@ const appendArtifact = (artifacts: AiArtifactRef[] | undefined, artifact: AiArti
 }
 
 export class ChatRunService {
+  private stopping = false
   private readonly activeRuns = new Map<string, ActiveRun>()
   private readonly executions = new Map<string, Promise<void>>()
   private readonly activeApprovals = new Map<string, ActiveApproval[]>()
@@ -189,6 +190,27 @@ export class ChatRunService {
   private readonly contextUsageSamples = new Map<string, ContextUsageSample>()
 
   public constructor(private readonly deps: ChatRunServiceDeps) {}
+
+  public beginShutdown(): void {
+    this.stopping = true
+    // Preserve the interrupted state for failInterruptedRuns on the next launch.
+    for (const [runId, entry] of this.activeRuns) {
+      entry.abortController.abort()
+      this.activeQuestions.get(runId)?.resolve({ accepted: false, error: '应用正在退出' })
+    }
+  }
+
+  public async flushInterruptedRuns(): Promise<void> {
+    await Promise.all(Array.from(this.activeRuns.values(), (entry) => this.flushInterruptedRun(entry)))
+  }
+
+  private async flushInterruptedRun(entry: ActiveRun): Promise<void> {
+    const runId = entry.run.id
+    await this.flushRunEvents(runId)
+    if (!entry.projectionFlushTimer) return
+    this.clearProjectionFlush(runId)
+    await this.deps.aiRunStore.saveRun(entry.run)
+  }
 
   public getContextUsageSample(partnerId: string): ContextUsageSample | undefined {
     const normalizedPartnerId = String(partnerId || '').trim()
@@ -483,6 +505,7 @@ export class ChatRunService {
   }
 
   public async submit(payload: ChatSubmitRequest): Promise<ChatSubmitResponse> {
+    if (this.stopping) return { success: false, error: '应用正在退出' }
     const partnerId = String(payload?.partnerId || '').trim()
     if (!Array.isArray(payload?.contentNodes) || payload.contentNodes.length === 0)
       return { success: false, error: '请输入你的想法后再发送' }
@@ -623,6 +646,7 @@ export class ChatRunService {
     }
 
     const workspaces = await this.deps.workspaceStore.listWorkspaces()
+    if (this.stopping) return { success: false, error: '应用正在退出' }
     if (managed?.session.aborted) return stoppedManagedSubmission
     if (
       this.activeRuns.get(run.id) !== activeRun ||
@@ -1114,6 +1138,7 @@ export class ChatRunService {
       runId
     })
     if (!validation.ok) return { success: false, error: validation.error }
+    if (this.stopping) return { success: false, error: '应用正在退出' }
     if (managed?.session.aborted) return stoppedManagedSubmission
 
     const createdAt = Date.now()
@@ -1219,6 +1244,7 @@ export class ChatRunService {
   }
 
   private launchRun(runId: string): void {
+    if (this.stopping) return
     const execution = this.startAiRun(runId)
       .catch((error) => {
         console.error('[CHAT-RUN] start failed:', error)
@@ -1253,6 +1279,7 @@ export class ChatRunService {
 
     try {
       const humanRuntimeOverrides = await this.deps.resolveHumanRuntimeOverrides?.(run)
+      if (this.stopping) return
       const execute = () => AiRunService.getInstance().run(
         {
           runId,
@@ -1288,7 +1315,7 @@ export class ChatRunService {
           },
           listFileChangeRecords: async (request) =>
             (await this.deps.aiFileChangeService.listRecords(request)).items,
-          isCancelled: () => Boolean(this.activeRuns.get(runId)?.cancelled),
+          isCancelled: () => this.stopping || Boolean(this.activeRuns.get(runId)?.cancelled),
           prepareFileChangeFinalization: (allowContinuation) =>
             this.prepareFileChangeFinalization(runId, allowContinuation),
           hasPendingUserMessages: () => this.hasPendingContinuation(entry),
@@ -1324,20 +1351,21 @@ export class ChatRunService {
       )
 
       let result = await execute()
-      while (result.status === 'continued' && !entry.cancelled) {
+      while (result.status === 'continued' && !entry.cancelled && !this.stopping) {
         await this.flushRunEvents(runId)
-        if (entry.cancelled) break
+        if (entry.cancelled || this.stopping) break
         run.status = 'continued'
         run.artifacts = result.finalArtifacts.reduce(appendArtifact, run.artifacts || [])
         run.updatedAt = Date.now()
         await this.deps.aiRunStore.saveRun(run)
         await this.queueRunEvent(runId, { type: 'run_completed', runId })
         if (entry.run.status !== 'running') return
-        if (entry.cancelled) break
+        if (entry.cancelled || this.stopping) break
         // The queued continuation was withdrawn after the graph yielded. Keep the original task.
         result = await execute()
       }
       await this.flushRunEvents(runId)
+      if (this.stopping) return
       if (this.activeRuns.get(runId)?.cancelled && result.status !== 'cancelled') {
         await this.queueRunEvent(runId, { type: 'run_cancelled', runId })
         return
@@ -1377,6 +1405,7 @@ export class ChatRunService {
       await this.flushRunEvents(runId)
       await this.queueRunEvent(runId, { type: 'run_completed', runId })
     } catch (error) {
+      if (this.stopping) return
       if (this.activeRuns.get(runId)?.cancelled) {
         await this.queueRunEvent(runId, {
           type: 'run_cancelled',
@@ -1409,7 +1438,8 @@ export class ChatRunService {
       const question = this.activeQuestions.get(runId)
       question?.resolve({ accepted: false, error: 'run closed' })
       this.activeQuestions.delete(runId)
-      await this.flushRunEvents(runId)
+      if (this.stopping) await this.flushInterruptedRun(entry)
+      else await this.flushRunEvents(runId)
       this.clearProjectionFlush(runId)
       this.activeRuns.delete(runId)
     }
@@ -1685,7 +1715,7 @@ export class ChatRunService {
   }
 
   private queueRunEvent(runId: string, event: AiRunEvent): Promise<void> {
-    if (this.activeRuns.get(runId)?.deleted) return Promise.resolve()
+    if (this.stopping || this.activeRuns.get(runId)?.deleted) return Promise.resolve()
     return this.queueRunOperation(runId, () => this.persistProjectAndBroadcastEvent(runId, event))
   }
 

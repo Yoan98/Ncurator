@@ -448,6 +448,7 @@ export class ManagedWebCrawlerService implements WebCrawlerServiceContract {
   private child?: ChildProcessWithoutNullStreams
   private childStartupPromise?: Promise<ChildProcessWithoutNullStreams>
   private closed = false
+  private cancelStartup?: () => void
   private readonly queue = new SerialRequestQueue()
   private pending = new Map<string, PendingRequest>()
   private stdoutInterface?: readline.Interface
@@ -510,6 +511,7 @@ export class ManagedWebCrawlerService implements WebCrawlerServiceContract {
     this.closed = true
     this.queue.close()
     this.rejectAllPending(new Error('web crawler sidecar closed'))
+    this.cancelStartup?.()
     await this.childStartupPromise?.catch(() => undefined)
     await this.stopChild()
     if (this.temporaryWorkingDirectory) {
@@ -541,12 +543,17 @@ export class ManagedWebCrawlerService implements WebCrawlerServiceContract {
     if (!resolveCdpConnection) {
       throw new Error('missing isolated Electron CDP connection resolver for web crawler sidecar')
     }
+    let timer: NodeJS.Timeout | undefined
     const connection = await Promise.race([
       resolveCdpConnection(),
-      new Promise<WebCrawlerCdpConnection>((_, reject) => {
-        setTimeout(() => reject(new Error('web crawler CDP connection timed out')), 20_000)
+      new Promise<never>((_, reject) => {
+        this.cancelStartup = () => reject(new Error('web crawler sidecar is closed'))
+        timer = setTimeout(() => reject(new Error('web crawler CDP connection timed out')), 20_000)
       })
-    ])
+    ]).finally(() => {
+      clearTimeout(timer)
+      this.cancelStartup = undefined
+    })
     if (this.closed) {
       throw new Error('web crawler sidecar is closed')
     }
@@ -646,6 +653,7 @@ export class ManagedWebCrawlerService implements WebCrawlerServiceContract {
     signal?: AbortSignal
   ): Promise<JsonObject> {
     const child = await this.ensureChild()
+    if (this.closed) throw new Error('web crawler sidecar is closed')
     if (signal?.aborted) throw Object.assign(new Error('已取消'), { code: 'CANCELLED' })
     return await new Promise<JsonObject>((resolve, reject) => {
       const timer = setTimeout(() => {
