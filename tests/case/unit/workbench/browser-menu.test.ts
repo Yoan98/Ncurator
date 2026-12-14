@@ -39,6 +39,11 @@ describe('browser menu position', () => {
     expect(offset.x + 286).toBeLessThanOrEqual(896)
     expect(offset.y + 8).toBe(button.bottom + 4)
   })
+  it('reserves the import row only when the entry is visible', () => {
+    const hidden = browserMenuBounds(parent, area, 470, 80, 1.25)
+    const visible = browserMenuBounds(parent, area, 470, 80, 1.25, true)
+    expect(visible).toEqual({ ...hidden, height: hidden.height + 40 })
+  })
   it('keeps the menu inside the app when there is spare space to its right', () => {
     const box = browserMenuBounds(parent, area, parent.width - 9, 80, 1)
     expect(box.x + box.width).toBe(parent.x + parent.width)

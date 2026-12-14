@@ -1,8 +1,8 @@
 import type { Rectangle } from 'electron'
 import { BROWSER_MENU_INSET, BROWSER_MENU_WIDTH } from '../../../shared/browserActions'
 
-// Two actions, the zoom row with margins, and 6px padding + 1px border on each side.
-const MENU_HEIGHT = 2 * 32 + 42 + 2 * 4 + 2 * (6 + 1 + BROWSER_MENU_INSET)
+// Zoom row with margins, plus the menu padding, border and shadow on both sides.
+const MENU_CHROME_HEIGHT = 42 + 2 * 4 + 2 * (6 + 1 + BROWSER_MENU_INSET)
 
 function fit(
   start: number,
@@ -24,10 +24,12 @@ export function browserMenuBounds(
   workArea: Rectangle,
   left: number,
   top: number,
-  zoom: number
+  zoom: number,
+  showImport = false
 ): Rectangle {
   const width = Math.ceil(BROWSER_MENU_WIDTH * zoom)
-  const height = Math.ceil(MENU_HEIGHT * zoom)
+  const rows = showImport ? 3 : 2
+  const height = Math.ceil((MENU_CHROME_HEIGHT + rows * 32) * zoom)
   return {
     width,
     height,

@@ -25,6 +25,9 @@ type BrowserMenuOpenOptions = {
 
 const MIN_ZOOM_PERCENT = 50
 const MAX_ZOOM_PERCENT = 200
+// Keep the entry hidden until at least one direct import is verified.
+const SHOW_BROWSER_IMPORT = false
+
 const renderMenuHtml = (state: BrowserTabState, theme: AppResolvedTheme): string => {
   const c = OVERLAY_PALETTE[theme]
   return `<!doctype html>
@@ -104,6 +107,7 @@ const renderMenuHtml = (state: BrowserTabState, theme: AppResolvedTheme): string
           </svg>
         </a>
       </div>
+      ${SHOW_BROWSER_IMPORT ? `<a class="action" href="ncurator-browser-menu://import" target="_blank">${mainText('importBrowserData')}</a>` : ''}
       <a class="action" href="ncurator-browser-menu://clear" target="_blank">${mainText('clearBrowser')}</a>
     </div>
   </body>
@@ -143,7 +147,7 @@ export class BrowserMenuWindowService {
       const parsed = new URL(url)
       if (parsed.protocol !== 'ncurator-browser-menu:') return { action: 'deny' }
       const action = parsed.hostname
-      if (action === 'find' || action === 'clear') {
+      if (action === 'find' || action === 'clear' || (SHOW_BROWSER_IMPORT && action === 'import')) {
         setImmediate(() => {
           this.close()
           options.actions.command(action)
@@ -169,7 +173,14 @@ export class BrowserMenuWindowService {
     const display = screen.getDisplayNearestPoint(anchor)
     const menuWindow = new BrowserWindow({
       parent: this.mainWindow,
-      ...browserMenuBounds(parent, display.workArea, offsetX, offsetY, zoomFactor),
+      ...browserMenuBounds(
+        parent,
+        display.workArea,
+        offsetX,
+        offsetY,
+        zoomFactor,
+        SHOW_BROWSER_IMPORT
+      ),
       show: false,
       frame: false,
       transparent: true,

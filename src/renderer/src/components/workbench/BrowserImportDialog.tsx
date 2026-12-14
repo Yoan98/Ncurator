@@ -5,18 +5,24 @@ import { t } from '../../i18n'
 
 type Category = 'passwords' | 'sessions'
 
-// The UI receives category names and results only. No source is enabled until
-// its direct import path has been verified in the built-in browser.
+// The dialog only receives display metadata and category-level results.
 export type BrowserImportSource = {
   id: string
   label: string
   categories: readonly Category[]
-  run: (selected: Category[]) => Promise<readonly Category[]>
+  run?: (selected: Category[]) => Promise<readonly Category[]>
 }
+
+// These choices keep the form usable without claiming that a profile was
+// detected. Only a connected source can enable the import button.
+const browserChoices: readonly BrowserImportSource[] = [
+  { id: 'chrome', label: 'Google Chrome', categories: ['passwords', 'sessions'] },
+  { id: 'edge', label: 'Microsoft Edge', categories: ['passwords', 'sessions'] }
+]
 
 type Props = { sources?: readonly BrowserImportSource[]; onClose: () => void }
 
-export default function BrowserImportDialog({ sources = [], onClose }: Props) {
+export default function BrowserImportDialog({ sources = browserChoices, onClose }: Props) {
   const text = t(($) => $.workbench.browserData, { returnObjects: true })
   const available = sources.filter((entry) => entry.categories.length)
   const [sourceId, setSourceId] = useState(available[0]?.id)
@@ -49,7 +55,7 @@ export default function BrowserImportDialog({ sources = [], onClose }: Props) {
   }
 
   const run = async () => {
-    if (busy || !remaining.length) return
+    if (!source.run || busy || !remaining.length) return
     setBusy(true)
     setResults(true)
     try {
@@ -91,7 +97,7 @@ export default function BrowserImportDialog({ sources = [], onClose }: Props) {
         ) : (
           <>
             <Button onClick={onClose}>{text.cancel}</Button>
-            <Button type="primary" disabled={!selected.length} onClick={run}>
+            <Button type="primary" disabled={!source.run || !selected.length} onClick={run}>
               {text.start}
             </Button>
           </>
@@ -148,6 +154,9 @@ export default function BrowserImportDialog({ sources = [], onClose }: Props) {
           )
         })}
       </div>
+      {!source.run && (
+        <p className="mt-3 text-[13px] text-[var(--notion-text-soft)]">{text.unavailable}</p>
+      )}
     </Modal>
   )
 }
