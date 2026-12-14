@@ -1,6 +1,10 @@
 import { bindPasswordMenu, clearBrowserPasswords } from './BrowserPasswords'
 import { randomUUID } from 'node:crypto'
-import type { BrowserFindRequest, BrowserCommand } from '../../../shared/browserActions'
+import {
+  browserMenuCommand,
+  type BrowserFindRequest,
+  type BrowserCommand
+} from '../../../shared/browserActions'
 import { session, shell, WebContentsView } from 'electron'
 import type { BrowserWindow, Rectangle, WebContents } from 'electron'
 import fs from 'node:fs/promises'
@@ -760,8 +764,9 @@ export class BrowserEmbedService implements BrowserUseService {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
   }
 
-  private command(tabId: string, command: BrowserCommand): void {
-    if (this.presentedTabId !== tabId || this.mainWindow.isDestroyed()) return
+  private command(tabId: string, action: BrowserCommand): void {
+    const command = browserMenuCommand(this.presentedTabId, tabId, action)
+    if (!command || this.mainWindow.isDestroyed()) return
     this.mainWindow.webContents.focus()
     this.mainWindow.webContents.send('browser-command', tabId, command)
   }

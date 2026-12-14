@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { browserMenuBounds } from '../../../../src/main/services/browser/browserMenuBounds'
-import { BROWSER_MENU_INSET, BROWSER_MENU_WIDTH } from '../../../../src/shared/browserActions'
+import {
+  BROWSER_MENU_INSET,
+  browserMenuCommand,
+  browserMenuPosition
+} from '../../../../src/shared/browserActions'
+
+describe('browser menu commands', () => {
+  it('keeps stale import and unknown commands out of the clear path', () => {
+    expect(browserMenuCommand('a', 'a', 'import')).toBe('import')
+    expect(browserMenuCommand('a', 'a', 'other')).toBeNull()
+    expect(browserMenuCommand('a', 'b', 'clear')).toBeNull()
+    expect(browserMenuCommand('a', 'a', 'find')).toBe('find')
+    expect(browserMenuCommand('a', 'a', 'clear')).toBe('clear')
+  })
+})
 
 describe('browser menu position', () => {
   const area = { x: -1800, y: 24, width: 1800, height: 1020 }
@@ -9,8 +23,8 @@ describe('browser menu position', () => {
     'aligns to the trigger at zoom %s on a secondary display',
     (zoom) => {
       const right = parent.width / zoom - 9
-      const offset = right - BROWSER_MENU_WIDTH + BROWSER_MENU_INSET
-      const box = browserMenuBounds(parent, area, offset, 92, zoom)
+      const offset = browserMenuPosition({ right, bottom: 96 }, false)
+      const box = browserMenuBounds(parent, area, offset.x, offset.y, zoom)
       expect(
         Math.abs(box.x + box.width - BROWSER_MENU_INSET * zoom - (parent.x + right * zoom))
       ).toBeLessThanOrEqual(1)
@@ -18,6 +32,13 @@ describe('browser menu position', () => {
       expect(box.x + box.width).toBeLessThanOrEqual(parent.x + parent.width)
     }
   )
+  it('aligns with a 286 DIP native menu left running during renderer hot reload', () => {
+    const button = { right: 886, bottom: 111 }
+    const offset = browserMenuPosition(button, true)
+    expect(offset.x + 286 - 8).toBe(button.right)
+    expect(offset.x + 286).toBeLessThanOrEqual(896)
+    expect(offset.y + 8).toBe(button.bottom + 4)
+  })
   it('keeps the menu inside the app when there is spare space to its right', () => {
     const box = browserMenuBounds(parent, area, parent.width - 9, 80, 1)
     expect(box.x + box.width).toBe(parent.x + parent.width)

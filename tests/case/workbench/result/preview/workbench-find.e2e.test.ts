@@ -150,7 +150,11 @@ describe('workbench find', () => {
             expect(bounds.menu.x + bounds.menu.width).toBeLessThanOrEqual(
               bounds.owner.x + bounds.owner.width
             )
+            expect(bounds.menu.x).toBeGreaterThanOrEqual(bounds.owner.x)
+            expect(menuRight).toBeLessThan(bounds.owner.x + bounds.owner.width)
+            expect(await popup.locator('a[href*="://import"]').count()).toBe(0)
             expect(await popup.getByText('导入浏览器数据').count()).toBe(0)
+            expect(await page.getByRole('dialog').count()).toBe(0)
             return popup
           }
           const openClearDialog = async () => {

@@ -548,6 +548,18 @@ export const en = {
   },
   workbench: {
     browserData: {
+      importTitle: 'Import from a browser',
+      unavailable: 'This version cannot directly import passwords or sign-in sessions.',
+      choose: 'Choose what to import into the built-in browser',
+      from: 'From',
+      passwords: 'Saved passwords',
+      sessions: 'Sign-in sessions',
+      start: 'Import',
+      importing: 'Importing',
+      complete: 'Import complete',
+      partial: 'Some items were imported',
+      failed: 'Import failed',
+      done: 'Done',
       cancel: 'Cancel',
       clearTitle: 'Clear browsing data?',
       clearBody:

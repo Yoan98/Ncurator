@@ -1,4 +1,5 @@
-import { BROWSER_MENU_INSET, BROWSER_MENU_WIDTH } from '../../../../shared/browserActions'
+import { browserMenuCommand, browserMenuPosition } from '../../../../shared/browserActions'
+import BrowserImportDialog from './BrowserImportDialog'
 import ClearBrowserDataDialog from './ClearBrowserDataDialog'
 import { useFindTarget } from './useFindTarget'
 import type { FindTarget } from './findText'
@@ -63,7 +64,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
   const [state, setState] = useState<BrowserTabState>(() => createEmptyState(tabId))
   const [address, setAddress] = useState('')
   const [editing, setEditing] = useState(false)
-  const [confirmClear, setConfirmClear] = useState(false)
+  const [dialog, setDialog] = useState<'clear' | 'import' | null>(null)
   const host = React.useMemo(() => {
     try {
       return new URL(state.url).host
@@ -72,14 +73,16 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
     }
   }, [state.url])
   useEffect(() => {
-    setConfirmClear(false)
-    return window.api.onBrowserCommand((id, command) => {
-      if (id !== tabId) return
-      if (command === 'find') window.dispatchEvent(new Event('ncurator:find-resource'))
-      else {
-        window.dispatchEvent(new Event('ncurator:close-find'))
-        setConfirmClear(true)
+    setDialog(null)
+    return window.api.onBrowserCommand((id, action) => {
+      const command = browserMenuCommand(tabId, id, action)
+      if (!command) return
+      if (command === 'find') {
+        window.dispatchEvent(new Event('ncurator:find-resource'))
+        return
       }
+      window.dispatchEvent(new Event('ncurator:close-find'))
+      setDialog(command)
     })
   }, [tabId])
   useFindTarget(
@@ -169,7 +172,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
   }, [state.isLoading])
 
   useEffect(() => {
-    if (!presentationEnabled || confirmClear) return
+    if (!presentationEnabled || dialog) return
     let cancelled = false
     let activePresentationId: number | null = null
     let observer: ResizeObserver | null = null
@@ -239,7 +242,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
         void window.api.browserPanelHide({ presentationId: activePresentationId })
       }
     }
-  }, [presentationEnabled, tabId, confirmClear])
+  }, [presentationEnabled, tabId, dialog])
 
   const runStateAction = async (
     action: () => Promise<{ success: boolean; state?: BrowserTabState; error?: string }>
@@ -261,8 +264,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
     setMenuOpen(true)
     const response = await window.api.browserPanelOpenMenu({
       tabId,
-      x: rect.right - BROWSER_MENU_WIDTH + BROWSER_MENU_INSET,
-      y: rect.bottom + 4 - BROWSER_MENU_INSET
+      ...browserMenuPosition(rect, 'browserImportPasswords' in window.api)
     })
     setMenuOpen(false)
     if (!response.success)
@@ -386,7 +388,8 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
           />
         </div>
       </div>
-      {confirmClear && <ClearBrowserDataDialog onClose={() => setConfirmClear(false)} />}
+      {dialog === 'import' && <BrowserImportDialog onClose={() => setDialog(null)} />}
+      {dialog === 'clear' && <ClearBrowserDataDialog onClose={() => setDialog(null)} />}
       {error ? (
         <div className="shrink-0 border-b border-[var(--notion-red)] px-3 py-1.5 text-xs text-[var(--notion-red)]">
           {error}

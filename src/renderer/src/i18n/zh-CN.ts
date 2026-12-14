@@ -524,6 +524,18 @@ export const zh = {
   },
   workbench: {
     browserData: {
+      importTitle: '从浏览器导入',
+      unavailable: '当前版本暂不支持直接导入密码或登录状态。',
+      choose: '选择要导入到内置浏览器的数据',
+      from: '从',
+      passwords: '已保存的密码',
+      sessions: '登录状态',
+      start: '导入',
+      importing: '正在导入',
+      complete: '导入完成',
+      partial: '部分导入成功',
+      failed: '未能导入',
+      done: '完成',
       cancel: '取消',
       clearTitle: '清除浏览数据？',
       clearBody: '将退出内置浏览器中已登录的网站，并清除保存的密码和缓存。',
