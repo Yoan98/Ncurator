@@ -64,29 +64,24 @@ export const createSubagentDispatcher = (
   ctx: AiRunContext,
   run: (payload: AiRunStartPayload, deps: AiRunDeps) => Promise<AiRunState>
 ) => {
-  const prepare = async (
-    assignments: SubagentAssignment[],
-    toolCallId: string,
-    internal?: Parameters<AiRunContext['delegateToSubagent']>[2]
-  ) => {
+  const prepare = async (assignments: SubagentAssignment[], toolCallId: string) => {
     if (payload.parentToolCallId) throw new SubagentBlockedError('子任务不能再次派发')
     if (!assignments.length) throw new Error('子助手分配列表不能为空')
     const modelConfig = await ctx.getLlmConfig()
     ctx.checkCancelled()
     const agents = deps.subagentStore.enqueue(payload.partnerId, assignments)
-    const sourceSignal = internal?.signal ?? deps.abortSignal
+    const sourceSignal = deps.abortSignal
     const children: SubagentUpdate[] = []
     const results = Promise.allSettled(
       assignments.map(async (assignment, index): Promise<SubagentUpdate> => {
         const agent = agents[index]
-        const childRunId = internal?.executionId ?? randomUUID()
+        const childRunId = randomUUID()
         let base: SubagentUpdate = {
           agentId: agent.agentId,
           toolCallId,
           childRunId,
           name: agent.name,
           task: agent.task,
-          profile: internal?.profile,
           status: 'queued'
         }
         children.push(base)
@@ -97,23 +92,21 @@ export const createSubagentDispatcher = (
         }
         sourceSignal?.addEventListener('abort', cancel, { once: true })
         if (sourceSignal?.aborted) cancel()
-        if (!internal) {
-          ctx.backgroundTasks.register(
-            {
-              id: childRunId,
-              partnerId: payload.partnerId,
-              runId: payload.runId,
-              ownerRunId: ctx.ownerRunId,
-              name: agent.name,
-              avatarSeed: agent.agentId,
-              kind: 'subagent',
-              status: 'queued',
-              createdAt: Date.now(),
-              messages: [{ id: childRunId, kind: 'request', text: assignment.instruction }]
-            },
-            cancel
-          )
-        }
+        ctx.backgroundTasks.register(
+          {
+            id: childRunId,
+            partnerId: payload.partnerId,
+            runId: payload.runId,
+            ownerRunId: ctx.ownerRunId,
+            name: agent.name,
+            avatarSeed: agent.agentId,
+            kind: 'subagent',
+            status: 'queued',
+            createdAt: Date.now(),
+            messages: [{ id: childRunId, kind: 'request', text: assignment.instruction }]
+          },
+          cancel
+        )
         let updates = Promise.resolve()
         let blocker: string | undefined
         const actions = new Map<string, { text: string; messageId: string }>()
@@ -166,7 +159,7 @@ export const createSubagentDispatcher = (
               }
             : {}
         try {
-          if (!internal) await ctx.waitForToolReceipt(toolCallId, controller.signal)
+          await ctx.waitForToolReceipt(toolCallId, controller.signal)
           await publish(base)
           const result = await ctx.backgroundTasks.runSubagent(
             payload.partnerId,
@@ -221,20 +214,11 @@ export const createSubagentDispatcher = (
                     userMessageId: randomUUID(),
                     assistantMessageId: randomUUID(),
                     input,
-                    contentNodes: undefined,
-                    ...(internal
-                      ? {
-                          agentProfile: internal.profile,
-                          selectedReferences: undefined,
-                          attachments: undefined
-                        }
-                      : {})
+                    contentNodes: undefined
                   },
                   {
                     ...deps,
                     modelConfig,
-                    ...(internal ? { terminalEnvironment: internal.environment } : {}),
-                    delegateToSubagent: undefined,
                     hasPendingUserMessages: undefined,
                     waitForPendingUserMessageSubmissions: undefined,
                     abortSignal: controller.signal,
@@ -439,71 +423,54 @@ export const createSubagentDispatcher = (
               }
             }
           )
-          if (!internal) {
-            const snapshot = ctx.backgroundTasks.get(childRunId)
-            const messages: BackgroundTask['messages'] = [
-              ...(snapshot?.messages ?? []),
-              {
-                id: `${childRunId}:result`,
-                kind: 'result',
-                text: result.result || ''
-              }
-            ]
-            await ctx.backgroundTasks.finish(
-              childRunId,
-              result.status === 'completed' || result.status === 'cancelled'
-                ? result.status
-                : 'failed',
-              {
-                messages,
-                artifacts: result.artifacts
-              }
-            )
-          }
+          const snapshot = ctx.backgroundTasks.get(childRunId)
+          const messages: BackgroundTask['messages'] = [
+            ...(snapshot?.messages ?? []),
+            {
+              id: `${childRunId}:result`,
+              kind: 'result',
+              text: result.result || ''
+            }
+          ]
+          await ctx.backgroundTasks.finish(
+            childRunId,
+            result.status === 'completed' || result.status === 'cancelled'
+              ? result.status
+              : 'failed',
+            {
+              messages,
+              artifacts: result.artifacts
+            }
+          )
           return result
         } catch (error) {
-          if (!internal) {
-            const snapshot = ctx.backgroundTasks.get(childRunId)
-            await ctx.backgroundTasks.finish(
-              childRunId,
-              controller.signal.aborted ? 'cancelled' : 'failed',
-              {
-                messages: [
-                  ...(snapshot?.messages ?? []),
-                  {
-                    id: `${childRunId}:result`,
-                    kind: 'result',
-                    text: error instanceof Error ? error.message : String(error)
-                  }
-                ]
-              }
-            )
-          }
+          const snapshot = ctx.backgroundTasks.get(childRunId)
+          await ctx.backgroundTasks.finish(
+            childRunId,
+            controller.signal.aborted ? 'cancelled' : 'failed',
+            {
+              messages: [
+                ...(snapshot?.messages ?? []),
+                {
+                  id: `${childRunId}:result`,
+                  kind: 'result',
+                  text: error instanceof Error ? error.message : String(error)
+                }
+              ]
+            }
+          )
           throw error
         } finally {
           sourceSignal?.removeEventListener('abort', cancel)
         }
       })
     )
-    const completion = results.then((settled) => {
-      if (internal)
-        for (const agent of agents) deps.subagentStore.remove(payload.partnerId, agent.agentId)
-      return settled.map((result) => {
-        if (result.status === 'rejected') throw result.reason
-        return result.value
-      })
+    void results.then((settled) => {
+      for (const result of settled) {
+        if (result.status === 'rejected') console.error('[SUBAGENT]', result.reason)
+      }
     })
-    return { children, completion }
+    return children
   }
-  return {
-    delegate: async (...args: Parameters<AiRunContext['delegateToSubagent']>) =>
-      await (
-        await prepare(...args)
-      ).completion,
-    start: async (assignments: SubagentAssignment[], toolCallId: string) => {
-      const { children, completion } = await prepare(assignments, toolCallId)
-      void completion.catch((error) => console.error('[SUBAGENT]', error))
-      return children
-    }
-  }
+  return { start: prepare }
 }

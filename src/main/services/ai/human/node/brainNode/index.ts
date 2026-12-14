@@ -320,16 +320,20 @@ export const createBrainNode = (input: {
       const schemaInvalidCalls: Array<{ id: string; name: string; errorMessage: string }> = []
       const executableCalls: Parameters<typeof buildDispatchQueue>[0] = []
       for (const call of dispatchableCalls) {
-        const args = normalizeToolCallArgs(call.args ?? {})
-        if (NODE_OWNED_TOOL_NAMES.has(call.name)) {
-          executableCalls.push({ ...call, args })
-          continue
-        }
-        const schema = schemaByToolName.get(call.name)
+        const raw = call.args ?? {}
+        const schema = NODE_OWNED_TOOL_NAMES.has(call.name)
+          ? undefined
+          : schemaByToolName.get(call.name)
         if (!schema) {
-          executableCalls.push({ ...call, args })
+          executableCalls.push({ ...call, args: normalizeToolCallArgs(raw) })
           continue
         }
+        // File content and replacement text can themselves be valid JSON documents.
+        if (schema.safeParse(raw).success) {
+          executableCalls.push({ ...call, args: raw })
+          continue
+        }
+        const args = normalizeToolCallArgs(raw)
         const parsed = schema.safeParse(args)
         if (parsed.success) {
           executableCalls.push({ ...call, args })

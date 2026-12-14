@@ -33,7 +33,7 @@ type PartnerAvatarProps = {
   title?: string
   animationSeed?: string
   animated?: boolean
-  activity?: 'run' | 'paint'
+  activity?: 'run'
   /** 表情状态；不传等于 idle。 */
   mood?: PartnerAvatarMood
   /** 是否画腮红（tickled 时由内部自动打开，也可单独控制）。 */
@@ -274,12 +274,6 @@ const PartnerAvatar: React.FC<PartnerAvatarProps> = ({
           </svg>
         </div>
       </div>
-      {activity === 'paint' ? (
-        <span className="nc-partner-paint-props" aria-hidden="true">
-          <span className="nc-partner-paint-paper" />
-          <span className="nc-partner-paint-brush"><span /></span>
-        </span>
-      ) : null}
     </div>
   )
 }

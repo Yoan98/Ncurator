@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { createCanvas } from '@napi-rs/canvas'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiRunContext } from '../../../../src/main/services/ai/types'
-import { isToolAllowed } from '../../../../src/main/services/ai/run/toolPolicy'
 import { executeToolCall } from '../../../../src/main/services/ai/human/node/handNode/toolExecutor'
 import { createHumanRuntimeCache } from '../../../../src/main/services/ai/human/node/utils/runtimeCache'
 import { buildModelToolResultDelivery } from '../../../../src/main/services/ai/human/shared/modelToolResult'
@@ -80,12 +79,6 @@ function receipt() {
 }
 
 describe('managed image generation', () => {
-  it('keeps generative images separate from the drawing agent', () => {
-    expect(isToolAllowed({ isSubagent: true, agentProfile: 'drawing' }, 'generate_image')).toBe(
-      false
-    )
-  })
-
   it('blocks model image generation even with a previously enabled preference and loaded toolset', async () => {
     const args = { prompt: '横幅', outputPath: join(directory, 'disabled.png') }
     const result = await executeToolCall({

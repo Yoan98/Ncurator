@@ -1826,7 +1826,6 @@ export type SubagentUpdate = {
   childRunId: string
   name: string
   task: string
-  profile?: 'drawing'
   status: SubagentTaskStatus
   action?: SubagentAction
   message?: string

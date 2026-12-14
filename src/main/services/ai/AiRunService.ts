@@ -76,8 +76,7 @@ export class AiRunService {
     try {
       const ctx = createAiRunContext(payload, {
         ...deps,
-        startSubagents: (agents, toolCallId) => dispatch.start(agents, toolCallId),
-        delegateToSubagent: (agents, toolCallId, internal) => dispatch.delegate(agents, toolCallId, internal)
+        startSubagents: (agents, toolCallId) => dispatch.start(agents, toolCallId)
       })
       const dispatch = createSubagentDispatcher(
         payload,

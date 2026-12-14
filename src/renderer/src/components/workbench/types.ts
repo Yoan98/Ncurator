@@ -118,7 +118,6 @@ export type AssistantProcessToolsetKey =
   | 'terminal'
   | 'web-search'
   | 'browser'
-  | 'drawing'
   | 'image-read'
   | 'toolset_loading'
   | 'skill_loading'

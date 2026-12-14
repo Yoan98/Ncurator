@@ -14,14 +14,15 @@ import { createRealAiHarness } from './realAiHarness'
 import { createAiServiceTestRunner } from './aiServiceHarness'
 import { EventCollector } from '../core/eventCollector'
 import { buildBrainSystemPrompt } from '../../../src/main/services/ai/human/prompts/brain'
-import { DRAWING_SYSTEM_PREFIX } from '../../../src/main/services/ai/human/prompts/drawing'
-import { createDrawing } from '../../../src/main/services/ai/human/tools/drawing/runtime'
+import { terminalSessionManager } from '../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
+import { openDrawingCommand } from '../../../src/main/services/media/engine/terminal'
 import { sceneManifestSchema } from '../../../src/main/services/media/engine/protocol'
 import { loadVideoRecipe } from '../../../src/main/services/media/video/VideoEditingService'
 import { recipeDuration } from '../../../src/main/services/media/video/recipe'
 import type { AiRunEvent, VideoFeedbackNode } from '../../../src/shared/types'
 import { UserSkillService } from '../../../src/main/services/skills/UserSkillService'
 import { verifyVideoEditing } from './videoEditingContract'
+import { runDrawingLive } from './drawingLive'
 import { runVideoEditLive } from './videoEditLive'
 import type { MediaScenarioResult } from './mediaRuntimeRunner'
 import { loadLiveLlmConfigFromEnv } from './llmConfig'
@@ -93,10 +94,10 @@ const main = async (): Promise<void> => {
         `let canvas,ctx,picture;export async function initialize({container,resources}){const face=await new FontFace('CustomSceneFont','url('+resources.font+')').load();document.fonts.add(face);picture=new Image();picture.src=resources.picture;await picture.decode();canvas=document.createElement('canvas');canvas.width=320;canvas.height=180;container.append(canvas);ctx=canvas.getContext('2d')}export async function renderAt(t){ctx.clearRect(0,0,320,180);ctx.fillStyle='#2f5f8f';ctx.fillRect(20+t*200,50,40,40);ctx.drawImage(picture,10,10);ctx.font='20px CustomSceneFont';ctx.fillText('馆长',20,150)}export async function dispose(){canvas.remove()}`
       )
       const environment = { ...process.env, ...(await host.open()), ELECTRON_RUN_AS_NODE: '1' }
-      const cli = async (args: string[], signal?: AbortSignal) => {
+      const cli = async (args: string[]) => {
         const started = Date.now()
         try {
-          return await runMediaProcess(process.execPath, [engine, ...args], signal, environment)
+          return await runMediaProcess(process.execPath, [engine, ...args], undefined, environment)
         } finally {
           diagnostics.push(`${args[0]} ${args.at(-1)}: ${Date.now() - started}ms`)
         }
@@ -105,7 +106,7 @@ const main = async (): Promise<void> => {
       const frameResult = JSON.parse(
         await cli([
           'frames',
-          '--scene',
+          '--source',
           path.join(source, 'scene.json'),
           '--times',
           '0.8,0,0.8',
@@ -129,9 +130,9 @@ const main = async (): Promise<void> => {
       for (const operation of ['frames', 'render']) {
         checks.outRequired &&= await cli([
           operation,
-          '--scene',
+          '--source',
           path.join(source, 'scene.json'),
-          ...(operation === 'frames' ? ['--times', '0'] : ['--format', 'png'])
+          ...(operation === 'frames' ? ['--times', '0'] : [])
         ]).then(
           () => false,
           (error: Error) => error.message.includes('--out')
@@ -139,7 +140,7 @@ const main = async (): Promise<void> => {
       }
       checks.sceneFramesNoOverwrite = await cli([
         'frames',
-        '--scene',
+        '--source',
         path.join(source, 'scene.json'),
         '--times',
         '0.3,0',
@@ -157,7 +158,7 @@ const main = async (): Promise<void> => {
         ))
       await cli([
         'frames',
-        '--scene',
+        '--source',
         path.join(source, 'scene.json'),
         '--times',
         '0.2',
@@ -168,25 +169,17 @@ const main = async (): Promise<void> => {
       for (const extension of ['png', 'jpg', 'webp', 'mp4', 'webm']) {
         const output = path.join(directory, `drawing.${extension}`)
         const rendered = JSON.parse(
-          await cli([
-            'render',
-            '--scene',
-            path.join(source, 'scene.json'),
-            '--format',
-            extension === 'jpg' ? 'jpeg' : extension,
-            '--out',
-            output
-          ])
-        ) as { scenePath: string; outputPath: string }
+          await cli(['render', '--source', path.join(source, 'scene.json'), '--out', output])
+        ) as { outputPath: string }
         checks[`result-${extension}`] =
-          rendered.scenePath === path.join(source, 'scene.json') && rendered.outputPath === output
+          Object.keys(rendered).length === 1 && rendered.outputPath === output
         outputs.push(output)
         checks[`encoded-${extension}`] = (await fs.stat(output)).size > 100
       }
       const mediaFrames = path.join(directory, 'media-checks')
       await cli([
         'frames',
-        '--media',
+        '--source',
         path.join(directory, 'drawing.mp4'),
         '--times',
         '0.5,0.9',
@@ -197,7 +190,7 @@ const main = async (): Promise<void> => {
       const protectedHash = hash(await fs.readFile(protectedFrame))
       checks.mediaFramesNoOverwrite = await cli([
         'frames',
-        '--media',
+        '--source',
         path.join(directory, 'drawing.mp4'),
         '--times',
         '0.4,0.9',
@@ -229,15 +222,7 @@ const main = async (): Promise<void> => {
       const bitmap = nativeImage.createFromPath(alpha).toBitmap()
       checks.alpha = bitmap[3] === 0
       const before = hash(await fs.readFile(outputs[0]))
-      await cli([
-        'render',
-        '--scene',
-        path.join(source, 'scene.json'),
-        '--format',
-        'png',
-        '--out',
-        outputs[0]
-      ]).then(
+      await cli(['render', '--source', path.join(source, 'scene.json'), '--out', outputs[0]]).then(
         () => {
           checks.noOverwrite = false
         },
@@ -246,23 +231,36 @@ const main = async (): Promise<void> => {
         }
       )
       checks.noOverwrite &&= before === hash(await fs.readFile(outputs[0]))
-      const system = buildBrainSystemPrompt({ ctx: { ...ctx, agentProfile: 'drawing' } })
-      checks.systemPrefix =
-        system.startsWith(DRAWING_SYSTEM_PREFIX) && system.split(DRAWING_SYSTEM_PREFIX).length === 2
+      const system = buildBrainSystemPrompt({ ctx })
+      checks.systemHint = system.split('ncurator-drawing --help').length === 2
       const manifest = JSON.parse(await fs.readFile(path.join(source, 'scene.json'), 'utf8'))
       manifest.durationSeconds = 30
       await fs.writeFile(path.join(source, 'scene.json'), JSON.stringify(manifest))
+      host.close()
+      const terminal = async (command: string, abortSignal?: AbortSignal) => {
+        const bridge = await openDrawingCommand({ ...ctx, abortSignal })
+        if (!bridge) throw Error('Missing drawing host')
+        try {
+          const result = await terminalSessionManager.run({
+            chatSessionId: partnerId,
+            runId,
+            platform: ctx.platform,
+            workspaceId: '',
+            workspaceRootPath: source,
+            environment: { ...bridge.environment, NCURATOR_NODE: process.execPath },
+            command,
+            maxWaitSeconds: 30
+          })
+          if (result.exitCode !== 0) throw Error(JSON.stringify(result))
+          return result.output
+        } finally {
+          bridge.close()
+          await terminalSessionManager.closeByChatSession(partnerId)
+        }
+      }
       const controller = new AbortController()
-      const rendering = cli(
-        [
-          'render',
-          '--scene',
-          path.join(source, 'scene.json'),
-          '--format',
-          'mp4',
-          '--out',
-          path.join(directory, 'cancelled.mp4')
-        ],
+      const rendering = terminal(
+        `ncurator-drawing render --source "${path.join(source, 'scene.json')}" --out "${path.join(directory, 'cancelled.mp4')}"`,
         controller.signal
       ).then(
         () => {
@@ -272,6 +270,7 @@ const main = async (): Promise<void> => {
           checks.cancelled = true
         }
       )
+      checks.cancelAfterEncodingStarted = false
       for (let attempt = 0; attempt < 150; attempt++) {
         const partial = (await fs.readdir(directory)).find(
           (name) => name.startsWith('.') && name.endsWith('.part.mp4')
@@ -284,7 +283,9 @@ const main = async (): Promise<void> => {
       }
       controller.abort()
       await rendering
-      host.close()
+      checks.partialRemoved = !(await fs.readdir(directory)).some((name) =>
+        name.endsWith('.part.mp4')
+      )
       await new Promise((resolve) => setTimeout(resolve, 150))
       checks.hostReleased = BrowserWindow.getAllWindows().length === 1
       checks.cancelled &&= !(await fs.access(path.join(directory, 'cancelled.mp4')).then(
@@ -295,42 +296,40 @@ const main = async (): Promise<void> => {
       manifest.durationSeconds = 1
       await fs.writeFile(path.join(source, 'scene.json'), JSON.stringify(manifest))
       const chosenOutput = path.join(directory, 'custom project', 'delivered.png')
-      const taskResult = `成品（供预览、剪辑）：${chosenOutput}；场景入口（供继续编辑）：${path.join(source, 'scene.json')}`
-      const drawn = await createDrawing(
-        {
-          ...ctx,
-          delegateToSubagent: async (assignments, _id, internal) => {
-            checks.taskInput =
-              assignments[0].instruction.includes('输出格式：png') &&
-              assignments[0].instruction.includes('供预览、剪辑') &&
-              !assignments[0].instruction.includes('引擎启动命令')
-            checks.oneDrawingPage = BrowserWindow.getAllWindows().length === 2
-            const quote = (value: string) =>
-              `'${value.replaceAll("'", process.platform === 'win32' ? "''" : "'\\''")}'`
-            const command = `ncurator-drawing render --scene ${quote(path.join(source, 'scene.json'))} --format png --out ${quote(chosenOutput)}`
-            await runMediaProcess(
-              process.platform === 'win32' ? 'powershell.exe' : '/bin/sh',
-              process.platform === 'win32' ? ['-NoProfile', '-Command', command] : ['-c', command],
-              undefined,
-              { ...process.env, ...internal?.environment }
-            )
-            return [
-              {
-                agentId: 'drawing-child',
-                toolCallId: _id,
-                childRunId: 'drawing-contract-child',
-                name: assignments[0].name,
-                task: assignments[0].instruction,
-                status: 'completed',
-                result: taskResult
-              }
-            ]
-          }
-        },
-        { name: '墨汁鲸', prompt: '在已有场景中继续绘制，保留场景与素材。', format: 'png' },
-        'drawing-contract'
+      const project = path.join(source, '静态 图.json')
+      await fs.writeFile(
+        project,
+        JSON.stringify({ entry: 'disc.js', canvas: { width: 96, height: 96 } })
       )
-      checks.resultDelivery = drawn.result === taskResult
+      await fs.writeFile(path.join(source, 'color.mjs'), "export const fill = 'blue'")
+      await fs.writeFile(
+        path.join(source, 'disc.js'),
+        `import {fill} from './color.mjs'
+        export function initialize({container}) {
+          container.innerHTML = '<svg width="96" height="96"><circle cx="48" cy="48" r="32" fill="'+fill+'"/></svg>'
+        }
+        export function renderAt() {}`
+      )
+      const help = await terminal('ncurator-drawing --help')
+      checks.help =
+        help.includes('renderAt') &&
+        help.includes('--source') &&
+        BrowserWindow.getAllWindows().length === 1
+      const dimensions = await terminal(
+        `ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "${outputs[0]}"`
+      )
+      checks.probeFromTerminal = dimensions.includes('320,180')
+      const checked = await terminal(
+        `ncurator-drawing frames --source "${project}" --times 0 --out "${frames}"`
+      )
+      checks.noFrameArtifact =
+        checked.includes('0-0.000.png') && !(await ctx.listFileChangeRecords()).length
+      const rendered = await terminal(
+        `ncurator-drawing render --source "${project}" --out "${chosenOutput}"`
+      )
+      checks.resultDelivery =
+        rendered.includes(chosenOutput) &&
+        nativeImage.createFromPath(chosenOutput).getSize().width === 96
       checks.artifact = (await ctx.listFileChangeRecords()).some(
         (record) => record.path === chosenOutput && !!record.afterSnapshotPath
       )
@@ -353,7 +352,7 @@ const main = async (): Promise<void> => {
         runtime.storageService.partnerSkills,
         path.join(directory, 'skills')
       )
-      const rounds: ReturnType<typeof createAiServiceTestRunner>[] = []
+      const rounds: Awaited<ReturnType<typeof createAiServiceTestRunner>>[] = []
       const run = async (input: string, nodes?: VideoFeedbackNode[], abortSignal?: AbortSignal) => {
         const runner = await createAiServiceTestRunner(runtime, {
           partnerId,
@@ -364,30 +363,39 @@ const main = async (): Promise<void> => {
           abortSignal,
           observeEvent: (event) => events.push(event)
         })
-        rounds.push(Promise.resolve(runner))
-        const result = await runner.run()
+        rounds.push(runner)
+        const result = await runner.run().catch(async (error: Error) => {
+          await fs.writeFile(
+            path.join(directory, 'failure.json'),
+            JSON.stringify({ message: error.message, io: runner.io, events }, null, 2)
+          )
+          throw error
+        })
         diagnostics.push(result.status)
         await fs.writeFile(
           path.join(directory, `round-${rounds.length}-io.json`),
           JSON.stringify(runner.io, null, 2)
         )
         if (result.status !== 'completed' && !abortSignal?.aborted)
-          throw new Error(`Media task round ${rounds.length} did not complete: ${result.status}`)
+          throw new Error(
+            `Media task round ${rounds.length} did not complete: ${result.status} ${runner.io.at(-1)?.reason || ''}`
+          )
         return result
       }
-      if (scenario === 'human-video-edit-live') {
+      if (scenario === 'human-drawing-live') {
+        const result = await runDrawingLive(directory, async (message) => {
+          await run(message)
+        })
+        Object.assign(checks, result.checks)
+        diagnostics.push(`First drawing round: ${result.firstRoundMs}ms`)
+        outputs.push(...result.outputs)
+      } else if (scenario === 'human-video-edit-live') {
         const result = await runVideoEditLive(directory, partnerId, async (message, nodes) => {
           await run(message, nodes)
         })
         Object.assign(checks, result.checks)
         outputs.push(...result.outputs)
-        checks.noSkill =
-          skills.list().length === 0 &&
-          !events.some(
-            (e) => e.type === 'tool_call_result' && e.toolName === 'load_skill' && e.result?.ok
-          )
-        const calls = (await Promise.all(rounds)).flatMap((r) => r.io)
-        checks.noSkill &&= calls.every((c) => !/<skill\s+name=/u.test(c.system))
+        const calls = rounds.flatMap((r) => r.io)
         checks.feedbackReachesModel = calls.some(
           (c) =>
             JSON.stringify(c.requestWire?.messages ?? []).includes('image_url') ||
@@ -414,7 +422,7 @@ const main = async (): Promise<void> => {
         const checksDir = path.join(directory, 'feedback-checks')
         await runMediaProcess(
           process.execPath,
-          [engine, 'frames', '--media', first, '--times', '0.5', '--out', checksDir],
+          [engine, 'frames', '--source', first, '--times', '0.5', '--out', checksDir],
           undefined,
           environment
         )
@@ -442,17 +450,8 @@ const main = async (): Promise<void> => {
         await fs.access(final)
         outputs.push(first, second, final)
         checks.tools = events.some(
-          (event) => event.type === 'tool_call_started' && event.toolName === 'drawing'
+          (event) => event.type === 'tool_call_started' && event.toolName === 'terminal_run'
         )
-        checks.noSkill =
-          scenario !== 'human-video-animation-live' ||
-          (skills.list().length === 0 &&
-            !events.some(
-              (event) =>
-                event.type === 'tool_call_result' &&
-                event.toolName === 'load_skill' &&
-                event.result?.ok
-            ))
         const finalRecipe = await loadVideoRecipe(final)
         checks.sources = !!finalRecipe.clips.length
         if (scenario === 'human-video-animation-live') {
@@ -471,7 +470,7 @@ const main = async (): Promise<void> => {
               [
                 engine,
                 'frames',
-                '--media',
+                '--source',
                 file,
                 '--times',
                 '0,0.1,0.5,1,1.5,1.9',
@@ -520,7 +519,7 @@ const main = async (): Promise<void> => {
             for (const entry of await fs.readdir(root, { withFileTypes: true }).catch(() => [])) {
               const file = path.join(root, entry.name)
               if (entry.isDirectory()) found.push(...(await findScenes(file)))
-              else if (entry.name === 'scene.json') found.push(file)
+              else if (entry.name.endsWith('.json')) found.push(file)
             }
             return found
           }
@@ -571,6 +570,29 @@ const main = async (): Promise<void> => {
             BrowserWindow.getAllWindows().length === 1
         }
       }
+      const io = rounds.flatMap((r) => r.io)
+      const tools = events.filter((e) => e.type === 'tool_call_started')
+      checks.noSkill =
+        skills.list().length === 0 &&
+        !tools.some((e) => e.toolName === 'load_skill') &&
+        io.every((c) => !/<skill\s+name=/u.test(c.system))
+      checks.noDrawingTask = !tools.some((e) => e.toolName === 'drawing')
+      const commands = tools
+        .filter((e) => e.toolName === 'terminal_run')
+        .map((e) => String(e.input.command))
+      const metrics = {
+        calls: io.length,
+        tokens: io.map((c) => c.usage?.totalTokens),
+        durationMs: io.map((c) => c.durationMs),
+        edits: tools.filter((e) => e.toolName === 'file_edit').length,
+        rewrites: tools.filter((e) => e.toolName === 'file_edit' && e.input.action === 'rewrite')
+          .length,
+        imageReads: tools.filter((e) => e.toolName === 'read_image').length,
+        renders: commands.filter((c) => c.includes('ncurator-drawing render')).length,
+        polls: tools.filter((e) => e.toolName === 'terminal_read' || e.toolName === 'list_agent')
+          .length
+      }
+      diagnostics.push(JSON.stringify(metrics))
       const messages = await runtime.storageService.chatMessageLog.list(partnerId)
       await fs.writeFile(path.join(directory, 'messages.json'), JSON.stringify(messages, null, 2))
       diagnostics.push('视觉及听感需单独复核，技术断言不代替质量结论')

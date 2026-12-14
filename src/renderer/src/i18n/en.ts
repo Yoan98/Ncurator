@@ -656,7 +656,7 @@ export const en = {
     executionFailed: 'Execution failed',
     stopped: 'Terminated',
     backgroundTasks: {
-      terminal: 'Terminal', subagent: 'Subagent', drawing: 'Drawing',
+      terminal: 'Terminal', subagent: 'Subagent',
       open: '{{value1}} · {{count}} active', terminate: 'Terminate {{value1}}',
       queued: 'Queued', running: 'Running', waiting_approval: 'Awaiting approval', terminating: 'Terminating',
       completed: 'Completed', failed: 'Failed', cancelled: 'Terminated', interrupted: 'Interrupted',

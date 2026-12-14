@@ -627,7 +627,7 @@ export const zh = {
     executionFailed: '执行失败',
     stopped: '已终止',
     backgroundTasks: {
-      terminal: '终端', subagent: '子 agent', drawing: '绘画',
+      terminal: '终端', subagent: '子 agent',
       open: '{{value1}} · {{count}} 项后台任务', terminate: '终止{{value1}}',
       queued: '排队中', running: '运行中', waiting_approval: '待审批', terminating: '正在终止',
       completed: '已完成', failed: '执行失败', cancelled: '已终止', interrupted: '已中断',

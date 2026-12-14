@@ -11,17 +11,39 @@ export const terminalToolFamily = createWorkspaceBoundToolFamily({
       ctx: {
         runId: ctx.runId,
         ownerPartnerId: partnerId,
+        openCommandRuntime: async () => {
+          if (!process.versions.electron) return
+          try {
+            const { openDrawingCommand } = await import('../../../../media/engine/terminal')
+            return await openDrawingCommand(ctx)
+          } catch (error) {
+            // Launcher or loopback failures must not disable ordinary shell commands.
+            console.error('[DRAWING] Terminal integration unavailable', error)
+            return undefined
+          }
+        },
         observeTerminal: ({ terminalId, command, startedAt, terminate }) => {
-          ctx.backgroundTasks.register({
-            id: terminalId, partnerId, runId: ctx.isSubagent ? ctx.ownerRunId : ctx.runId,
-            ownerRunId: ctx.ownerRunId,
-            kind: 'terminal', name: '终端', status: 'running',
-            createdAt: startedAt, startedAt, messages: [{ id: terminalId, kind: 'request', text: command }]
-          }, terminate)
+          ctx.backgroundTasks.register(
+            {
+              id: terminalId,
+              partnerId,
+              runId: ctx.isSubagent ? ctx.ownerRunId : ctx.runId,
+              ownerRunId: ctx.ownerRunId,
+              kind: 'terminal',
+              name: '终端',
+              status: 'running',
+              createdAt: startedAt,
+              startedAt,
+              messages: [{ id: terminalId, kind: 'request', text: command }]
+            },
+            terminate
+          )
           return {
-            append: text => ctx.backgroundTasks.appendOutput(terminalId, text),
-            finish: status => {
-              void ctx.backgroundTasks.finish(terminalId, status).catch(error => console.error('[TERMINAL-OUTPUT]', error))
+            append: (text) => ctx.backgroundTasks.appendOutput(terminalId, text),
+            finish: (status) => {
+              void ctx.backgroundTasks
+                .finish(terminalId, status)
+                .catch((error) => console.error('[TERMINAL-OUTPUT]', error))
             }
           }
         },
@@ -31,8 +53,7 @@ export const terminalToolFamily = createWorkspaceBoundToolFamily({
         terminalEnvironment: {
           NCURATOR_NODE: process.execPath,
           NCURATOR_FFMPEG: mediaBinaries().ffmpeg,
-          NCURATOR_FFPROBE: mediaBinaries().ffprobe,
-          ...ctx.terminalEnvironment
+          NCURATOR_FFPROBE: mediaBinaries().ffprobe
         },
         sendEvent: ctx.sendEvent
       },

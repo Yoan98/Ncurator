@@ -1095,7 +1095,7 @@ describe('unit ai persistence backend', () => {
       createdAt: Date.now(), messages: []
     }, () => {})
     registry.register({
-      ...owner, id: 'paint', kind: 'drawing', name: '墨汁鲸', status: 'running',
+      ...owner, id: 'paint', kind: 'subagent', name: '墨汁鲸', status: 'running',
       createdAt: Date.now(), messages: []
     }, () => {})
     await registry.finish('check', 'completed', {
@@ -1119,10 +1119,10 @@ describe('unit ai persistence backend', () => {
       ? [entry.content] : [])
     expect(outputs).toHaveLength(2)
     expect(outputs[0]).toBe('子 agent「查验」已完成，交付如下。\n\n查验完毕')
-    expect(outputs[1]).toContain('绘画伙伴「墨汁鲸」已完成。\n\n绘制完毕')
-    expect(outputs[1]).toContain(`[查看成品](<${pathToFileURL(paintPath).href}>)`)
+    expect(outputs[1]).toContain('子 agent「墨汁鲸」已完成，交付如下。\n\n绘制完毕')
+    expect(outputs[1]).toContain(`[paint.png](<${pathToFileURL(paintPath).href}>)`)
     const visible = (await service.listPartnerMessages(run.partnerId))
-      .filter(message => message.inputSource === 'subagent' || message.inputSource === 'drawing')
+      .filter(message => message.inputSource === 'subagent')
     expect(visible.map(message => message.content)).toEqual(outputs)
     expect(setup.storage.aiRun.listBackgroundInputs(run.partnerId)).toHaveLength(0)
   })

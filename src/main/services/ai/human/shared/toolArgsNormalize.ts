@@ -75,8 +75,8 @@ const normalizeValue = (value: unknown): unknown => {
 
 /**
  * Normalize tool-call args after the outer `arguments` JSON parse.
- * Single shared entry for all tools: expand nested fields that models
- * (incorrectly) re-encode as JSON strings, then callers run schema validation.
+ * Only expand nested fields after the original payload fails validation,
+ * or when a downstream node owns the schema. Valid JSON text must stay text.
  */
 export const normalizeToolCallArgs = (args: Record<string, unknown>): Record<string, unknown> => {
   const normalized = normalizeValue(args)

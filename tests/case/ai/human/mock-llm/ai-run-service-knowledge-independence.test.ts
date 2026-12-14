@@ -90,12 +90,16 @@ describe('AI runs independent of knowledge configuration', () => {
               'docx_search'
             ).totalMatchCount
           ).toBeGreaterThan(0)
-          expect(childReadConfirmed).toBe(true)
-          expect(
-            runner.events.some(
-              (e) => e.type === 'subagent_updated' && e.update.status === 'completed'
+          await expect
+            .poll(
+              () =>
+                runner.events.some(
+                  (e) => e.type === 'subagent_updated' && e.update.status === 'completed'
+                ),
+              { timeout: 15_000 }
             )
-          ).toBe(true)
+            .toBe(true)
+          expect(childReadConfirmed).toBe(true)
           expect(childCalls).toBeGreaterThan(0)
           expect(runtime.embeddingService.getStatus()).toBe('uninitialized')
           expect(await fs.readdir(modelsPath)).toEqual([])

@@ -132,13 +132,6 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     ownerRunId,
     listAgents: () => deps.subagentStore.list(payload.partnerId),
     isSubagent: Boolean(payload.parentToolCallId),
-    agentProfile: payload.agentProfile,
-    terminalEnvironment: deps.terminalEnvironment,
-    delegateToSubagent:
-      deps.delegateToSubagent ||
-      (async () => {
-        throw new Error('当前运行不支持派发')
-      }),
     acquireFile: (sourcePath) => acquireRunFile(payload.runId, sourcePath),
     runId: payload.runId,
     partnerId: payload.partnerId,

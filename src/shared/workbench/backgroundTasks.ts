@@ -1,6 +1,6 @@
 import type { AiArtifactRef, AiRunEvent } from '../types'
 
-export type BackgroundTaskKind = 'terminal' | 'subagent' | 'drawing'
+export type BackgroundTaskKind = 'terminal' | 'subagent'
 export type BackgroundTaskStatus =
   | 'queued'
   | 'running'
@@ -64,7 +64,7 @@ export type BackgroundOutputRequest = BackgroundTaskRequest & { offset: number }
 export type BackgroundOutputPage = { output: string; nextOffset: number; hasMore: boolean }
 
 export type RunInputSource = {
-  kind: 'question_reply' | 'subagent' | 'drawing' | 'termination'
+  kind: 'question_reply' | 'subagent' | 'termination'
   runId: string
   taskId: string
 }

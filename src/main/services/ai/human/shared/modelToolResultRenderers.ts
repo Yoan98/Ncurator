@@ -40,14 +40,6 @@ export const renderDelegateToSubagentModelResult: ModelResultRenderer = ({ data,
   return `已将任务派发给子 agent${names.map(name => `「${name}」`).join('、')}，完成后会收到结果，你可以先继续其他事项。`
 }
 
-export const renderDrawingModelResult: ModelResultRenderer = ({ data, locale }) => {
-  const name = isObject(data) && typeof data.name === 'string' ? data.name : ''
-  if (locale === 'en') {
-    return `Drawing task “${name}” has been accepted. You'll receive the result when it's complete. You can continue with other work.`
-  }
-  return `绘画任务「${name}」已受理，完成后会收到结果，你可以先继续其他事项。`
-}
-
 export const renderGenericModelError: ModelResultRenderer = ({ toolName, data }) =>
   renderToolError(toolName, data)
 

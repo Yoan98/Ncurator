@@ -280,16 +280,32 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
           })
 
           let result
+          let runtime
           try {
+            runtime = await input.ctx.openCommandRuntime?.()
+            const commandRuntime = runtime
+            const observe = input.ctx.observeTerminal
             result = await input.sessionManager.run({
               chatSessionId: input.partnerId,
               ownerPartnerId: input.ctx.ownerPartnerId,
-              observe: input.ctx.observeTerminal,
+              observe: commandRuntime
+                ? (info) => {
+                    const observer = observe?.(info)
+                    return {
+                      append: (text) => observer?.append(text),
+                      finish: (status) => {
+                        commandRuntime.close()
+                        observer?.finish(status)
+                      }
+                    }
+                  }
+                : observe,
               checkCancelled: input.ctx.checkCancelled,
               workspaceId: input.workspaceId,
               workspaceRootPath: input.workspaceRootPath,
               environment: {
                 ...input.ctx.terminalEnvironment,
+                ...runtime?.environment,
                 ...input.ctx.humanRuntimeOverrides?.terminalEnvironment
               },
               platform: input.ctx.platform,
@@ -298,6 +314,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
               maxWaitSeconds
             })
           } catch (error) {
+            runtime?.close()
             const message = error instanceof Error ? error.message : String(error)
             const failure =
               message === SESSION_LIMIT_ERROR

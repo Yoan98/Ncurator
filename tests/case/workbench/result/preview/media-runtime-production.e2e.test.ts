@@ -81,7 +81,7 @@ describe('production media runtime', () => {
           try {
             const composer = page.getByTestId(workbenchSelectors.input)
             await composer.fill(
-              `做两份视频：先做1秒、320×180、10帧每秒的小动画，卡通纸飞机沿弧线从左下飞到右上，留下逐渐消失的点状尾迹，白底、固定黑色标题“出发”，保存为 ${motion}；然后以这份动画为素材，只保留前0.8秒，加上底部中文字幕“完成”，正式成片保存为 ${final}。动画源码放在 ${drawingDir}，剪辑工程保存为 ${editPath}。这些就是全部要求，直接制作即可。`
+              `做两份视频：先做1秒、320×180、10帧每秒的小动画，卡通纸飞机沿弧线从左下飞到右上，留下逐渐消失的点状尾迹，白底、固定黑色标题“出发”，保存为 ${motion}；然后以这份动画为素材，只保留前0.8秒，加上底部中文字幕“完成”，正式成片保存为 ${final}。动画源码放在 ${drawingDir}，场景入口配置命名为 motion.json，剪辑工程保存为 ${editPath}。这些就是全部要求，直接制作即可。`
             )
             await composer.press('Enter')
             const evidence = await waitForWorkbenchAiRunCompletion(
@@ -96,7 +96,7 @@ describe('production media runtime', () => {
               .filter((event) => event.type === 'tool_call_started')
               .map((event) => event.toolName)
             const readJson = async (file: string) => JSON.parse(await fs.readFile(file, 'utf8'))
-            const scene = await readJson(path.join(drawingDir, 'scene.json'))
+            const scene = await readJson(path.join(drawingDir, 'motion.json'))
             const origin = await readJson(final + '.origin.json')
             const snapshotRecipe = await readJson(origin.editPath)
             const recipe = await readJson(editPath)
@@ -182,11 +182,11 @@ describe('production media runtime', () => {
           await runtime.assertThat(
             result.sources &&
               result.snapshotLabel &&
-              result.tools.includes('drawing') &&
+              result.tools.includes('terminal_run') &&
               result.tools.some((name) => name.startsWith('video_')),
             {
               name: 'production-media-tools',
-              message: '实际绘画与剪辑工具交付带长期来源的媒体。',
+              message: '普通终端和剪辑工具交付带长期来源的媒体。',
               data: result
             }
           )

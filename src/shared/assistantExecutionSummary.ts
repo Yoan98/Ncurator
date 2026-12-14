@@ -41,7 +41,6 @@ export type AssistantExecutionToolsetKey =
   | 'terminal'
   | 'web-search'
   | 'browser'
-  | 'drawing'
   | 'image-read'
   | 'toolset_loading'
   | 'skill_loading'
@@ -113,7 +112,6 @@ const TOOL_UI_KINDS = {
   web_search: 'web-search',
   browser_use: 'browser',
   generate_image: 'generic',
-  drawing: 'drawing',
   video_clip_edit: 'generic',
   video_visual_edit: 'generic',
   video_audio_edit: 'generic',
@@ -154,7 +152,7 @@ export const getAssistantToolIconKind = (
   if (toolsetKey === 'ppt-edit' || toolsetKey === 'excel-edit') return 'edit'
   if (toolsetKey === 'kb') return 'knowledge'
   if (toolsetKey === 'browser') return 'browser'
-  if (toolsetKey === 'drawing' || toolsetKey === 'image-read') return 'image'
+  if (toolsetKey === 'image-read') return 'image'
   if (toolsetKey === 'toolset_loading') return 'toolset_loading'
   if (toolsetKey === 'skill_loading') return 'skill_loading'
   if (toolsetKey === 'terminal') return 'terminal'
@@ -299,14 +297,6 @@ export const getAssistantToolSummaryText = (
       completed: `已操作浏览器 ${normalizedCount} 次`,
       partial_failed: '部分浏览器操作失败',
       failed: '浏览器操作失败'
-    })
-  }
-  if (toolsetKey === 'drawing') {
-    return statusText(status, {
-      running: '正在生成图片',
-      completed: '已生成图片',
-      partial_failed: '部分图片生成失败',
-      failed: '图片生成失败'
     })
   }
   if (toolsetKey === 'toolset_loading') {

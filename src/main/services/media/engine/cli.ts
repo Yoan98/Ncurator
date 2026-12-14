@@ -1,20 +1,20 @@
 import { readFile, mkdir, writeFile, access, rm, realpath, stat, lstat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import path from 'node:path'
-import { parseArgs } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chromium, type Page, type Browser } from 'playwright'
+import type { Page, Browser } from 'playwright'
 import {
-  drawingFormatSchema,
+  parseDrawingArgs,
+  parseTimes,
   sceneManifestSchema,
   type SceneManifest,
   type DrawingFormat
 } from './protocol'
 import { mediaBinaries, runMediaProcess } from '../MediaProcess'
-import { renderSvgImage } from './svg'
+import { drawingHelp } from './help'
 
 const ORIGIN = 'http://ncurator-drawing.local'
 const mime: Record<string, string> = {
@@ -131,14 +131,13 @@ const createSceneResources = async () => {
 const prepareScene = async (
   page: Page,
   entryPath: string,
-  server: Awaited<ReturnType<typeof createSceneResources>>
+  server: Awaited<ReturnType<typeof createSceneResources>>,
+  movie: boolean
 ): Promise<SceneManifest> => {
-  const manifestPath =
-    path.extname(entryPath) === '.json'
-      ? entryPath
-      : path.join(path.dirname(entryPath), 'scene.json')
-  const root = path.dirname(manifestPath)
-  const manifest = sceneManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')))
+  const root = await realpath(path.dirname(entryPath))
+  const parsed = sceneManifestSchema.parse(JSON.parse(await readFile(entryPath, 'utf8')))
+  if (movie && parsed.durationSeconds === undefined) throw Error('Video requires durationSeconds')
+  const manifest = { ...parsed, durationSeconds: parsed.durationSeconds ?? 1 }
   const entry = await safeLocal(root, manifest.entry)
   const resources: Record<string, string> = {}
   for (const [key, file] of Object.entries(manifest.resources))
@@ -150,19 +149,8 @@ const prepareScene = async (
     resources,
     seed: manifest.seed
   }
-  const staticSvg =
-    path.extname(entry).toLowerCase() === '.svg'
-      ? await renderSvgImage({
-          svg: await readFile(entry, 'utf8'),
-          outputPath: 'scene.png',
-          fontPath: path.join(path.dirname(process.argv[1]), 'scene-sans.otf')
-        })
-      : undefined
-  const sceneImport = staticSvg
-    ? `const image=new Image();image.src='data:image/png;base64,${staticSvg.toString('base64')}';await image.decode();const scene={initialize:async({container})=>{image.style.cssText='width:100%;height:100%;object-fit:contain';container.append(image)},renderAt:async()=>{},dispose:async()=>image.remove()};`
-    : `const scene=await import(${JSON.stringify(entryUrl)});`
-
-  const html = `<!doctype html><meta charset="utf-8"><script type="importmap">{"imports":{"@ncurator/drawing":"/sdk.mjs"}}</script><style>@font-face{font-family:NcuratorSceneSans;src:url(/scene-sans.otf)}html,body{margin:0;overflow:hidden;background:transparent}#stage{position:relative;width:${manifest.canvas.width}px;height:${manifest.canvas.height}px;overflow:hidden;font-family:NcuratorSceneSans,sans-serif}canvas{display:block}</style><div id="stage"></div><script type="module">try{${sceneImport}for(const key of ['initialize','renderAt','dispose'])if(typeof scene[key]!=='function')throw Error('Missing scene export '+key);await document.fonts.load('24px NcuratorSceneSans');await scene.initialize({...${JSON.stringify(data)},container:document.getElementById('stage')});await document.fonts.ready;window.drawingScene=scene;window.drawingReady=true}catch(error){window.drawingError=String(error.stack||error)}</script>`
+  const sceneImport = `const scene=await import(${JSON.stringify(entryUrl)});`
+  const html = `<!doctype html><meta charset="utf-8"><script type="importmap">{"imports":{"@ncurator/drawing":"/sdk.mjs"}}</script><style>@font-face{font-family:NcuratorSceneSans;src:url(/scene-sans.otf)}html,body{margin:0;overflow:hidden;background:transparent}#stage{position:relative;width:${manifest.canvas.width}px;height:${manifest.canvas.height}px;overflow:hidden;font-family:NcuratorSceneSans,sans-serif}canvas{display:block}</style><div id="stage"></div><script type="module">try{${sceneImport}for(const key of ['initialize','renderAt'])if(typeof scene[key]!=='function')throw Error('Missing scene export '+key);await document.fonts.load('24px NcuratorSceneSans');await scene.initialize({...${JSON.stringify(data)},container:document.getElementById('stage')});await document.fonts.ready;window.drawingScene=scene;window.drawingReady=true}catch(error){window.drawingError=String(error.stack||error)}</script>`
   await page.route('**/*', async (route) => {
     try {
       const url = new URL(route.request().url())
@@ -249,39 +237,32 @@ const capture = async (page: Page, seconds: number, opaque = false): Promise<Buf
 }
 
 export const runDrawingCli = async (argv = process.argv.slice(2)): Promise<void> => {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    options: {
-      scene: { type: 'string' },
-      media: { type: 'string' },
-      times: { type: 'string' },
-      out: { type: 'string' },
-      format: { type: 'string' },
-      at: { type: 'string' }
-    }
-  })
-  const operation = positionals[0]
-  if (
-    !['frames', 'render'].includes(operation) ||
-    !values.out ||
-    Boolean(values.scene) === Boolean(values.media)
-  )
-    throw new Error(
-      'Usage: frames (--scene entry | --media video) --times seconds --out directory; render --scene entry --format png|jpeg|webp|mp4|webm --out file [--at seconds]'
-    )
-  if (!path.isAbsolute(values.out)) throw new Error('Output must be an absolute path')
-  if (!path.isAbsolute(values.scene || values.media || ''))
-    throw new Error('Input must be an absolute path')
-  if (operation === 'render' && !values.scene) throw new Error('Rendering requires --scene')
-  const format = operation === 'render' ? drawingFormatSchema.parse(values.format) : undefined
-  if (format) {
-    const extension = path.extname(values.out).slice(1).toLowerCase()
-    if (extension !== format && !(format === 'jpeg' && extension === 'jpg'))
-      throw new Error('Output extension must match --format')
+  if (argv.length === 1 && argv[0] === '--help') {
+    process.stdout.write(drawingHelp() + '\n')
+    return
+  }
+  const { operation, source, out, format, movie, media, values } = parseDrawingArgs(argv)
+  if (process.env.NCURATOR_DRAWING_REQUEST) {
+    const text = await new Promise<string>((resolve, reject) => {
+      const req = request(process.env.NCURATOR_DRAWING_REQUEST!, { method: 'POST' }, (response) => {
+        let body = ''
+        response.setEncoding('utf8')
+        response.on('data', (chunk) => {
+          body += chunk
+        })
+        response.on('error', reject)
+        response.on('end', () =>
+          response.statusCode === 200 ? resolve(body) : reject(Error(body))
+        )
+      })
+      req.on('error', reject)
+      req.end(JSON.stringify(argv))
+    })
+    process.stdout.write(text)
+    return
   }
   const binaries = mediaBinaries()
-  if (operation === 'frames' && values.media) {
+  if (media) {
     const times = parseTimes(values.times)
     const info = JSON.parse(
       await runMediaProcess(binaries.ffprobe, [
@@ -291,13 +272,13 @@ export const runDrawingCli = async (argv = process.argv.slice(2)): Promise<void>
         'format=duration',
         '-of',
         'json',
-        values.media
+        source
       ])
     ) as { format?: { duration?: string } }
     const duration = Number(info.format?.duration)
     if (!Number.isFinite(duration) || duration <= 0 || times.some((time) => time >= duration))
       throw new Error('Check time is outside media duration')
-    const frames = await prepareFrames(values.out, times)
+    const frames = await prepareFrames(out, times)
     for (const { timeSeconds: seconds, path: file } of frames) {
       await runMediaProcess(binaries.ffmpeg, [
         '-nostdin',
@@ -306,7 +287,7 @@ export const runDrawingCli = async (argv = process.argv.slice(2)): Promise<void>
         '-ss',
         String(seconds),
         '-i',
-        values.media,
+        source,
         '-frames:v',
         '1',
         '-n',
@@ -317,11 +298,11 @@ export const runDrawingCli = async (argv = process.argv.slice(2)): Promise<void>
     process.stdout.write(JSON.stringify({ frames }) + '\n')
     return
   }
-  if (!values.scene) throw new Error('Rendering requires --scene')
   const endpoint = process.env.NCURATOR_DRAWING_CDP
   const marker = process.env.NCURATOR_DRAWING_MARKER
   if (!endpoint || !marker)
     throw new Error('Drawing CLI requires the running NCurator drawing host')
+  const { chromium } = await import('playwright')
   const resourceServer = await createSceneResources()
   let browser: Browser | undefined
   let page: Page | undefined
@@ -332,42 +313,25 @@ export const runDrawingCli = async (argv = process.argv.slice(2)): Promise<void>
       pages.find((candidate) => candidate.url() === marker) ||
       (pages.length === 1 ? pages[0] : undefined)
     if (!page) throw new Error('Drawing target is unavailable')
-    const manifest = await prepareScene(page, values.scene, resourceServer)
+    const manifest = await prepareScene(page, source, resourceServer, movie)
     if (operation === 'frames') {
       const times = parseTimes(values.times)
       if (times.some((time) => time >= manifest.durationSeconds))
         throw new Error('Check time is outside scene duration')
-      const frames = await prepareFrames(values.out, times)
+      const frames = await prepareFrames(out, times)
       for (const { timeSeconds: seconds, path: file } of frames) {
         await writeFile(file, await capture(page, seconds), { flag: 'wx' })
       }
       process.stdout.write(JSON.stringify({ frames }) + '\n')
     } else {
-      await renderOutput(
-        page,
-        manifest,
-        values.out,
-        Number(values.at || 0),
-        binaries.ffmpeg,
-        format!
-      )
-      const scenePath =
-        path.extname(values.scene) === '.json'
-          ? values.scene
-          : path.join(path.dirname(values.scene), 'scene.json')
-      const result = { scenePath: await realpath(scenePath), outputPath: values.out }
-      if (process.env.NCURATOR_DRAWING_RECEIPT) {
-        const response = await fetch(process.env.NCURATOR_DRAWING_RECEIPT, {
-          method: 'POST',
-          body: JSON.stringify(result),
-          signal: AbortSignal.timeout(10000)
-        })
-        if (!response.ok) throw new Error(`成品已生成，但文件登记失败：${await response.text()}`)
-      }
+      await renderOutput(page, manifest, out, Number(values.at || 0), binaries.ffmpeg, format!)
+      const result = { outputPath: out }
       process.stdout.write(JSON.stringify(result) + '\n')
     }
   } finally {
-    await page?.evaluate('(async () => { await window.drawingScene?.dispose() })()').catch(() => {})
+    await page
+      ?.evaluate('(async () => { await window.drawingScene?.dispose?.() })()')
+      .catch(() => {})
     await page?.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {})
     await browser?.close().catch(() => {})
     await resourceServer.close()
@@ -393,16 +357,6 @@ const prepareFrames = async (directory: string, times: number[]) => {
   return frames
 }
 
-const parseTimes = (raw?: string): number[] => {
-  if (!raw) throw new Error('--times requires a comma-separated list of seconds')
-  const parts = raw.split(',')
-  if (parts.some((part) => !part.trim())) throw new Error('Invalid check time')
-  const times = parts.map(Number)
-  if (times.some((time) => !Number.isFinite(time) || time < 0))
-    throw new Error('Invalid check time')
-  return times
-}
-
 const renderOutput = async (
   page: Page,
   manifest: SceneManifest,
@@ -422,7 +376,9 @@ const renderOutput = async (
     throw new Error('Output already exists; choose a new version path')
   const extension = '.' + format
   await mkdir(path.dirname(output), { recursive: true })
-  const temporary = path.join(path.dirname(output), `.${randomUUID()}.part${extension}`)
+  const temporary =
+    process.env.NCURATOR_DRAWING_TEMP ||
+    path.join(path.dirname(output), `.${randomUUID()}.part${extension}`)
   try {
     if (extension === '.png') await writeFile(temporary, await capture(page, at))
     else {
@@ -497,13 +453,31 @@ const renderOutput = async (
               )
             )
           )
-            await once(encoder.stdin, 'drain')
+            await Promise.race([once(encoder.stdin, 'drain'), completed])
         }
         encoder.stdin.end()
         await completed
       } finally {
         if (encoder.exitCode === null) encoder.kill('SIGKILL')
       }
+    }
+    if (process.env.NCURATOR_DRAWING_TEMP) {
+      // Verify the encoded frame before publication, so a failed or stopped command cannot publish a broken file.
+      await runMediaProcess(ffmpeg, [
+        '-nostdin',
+        '-v',
+        'error',
+        '-xerror',
+        '-i',
+        temporary,
+        '-map',
+        '0:v:0',
+        '-frames:v',
+        '1',
+        '-f',
+        'null',
+        '-'
+      ])
     }
     // link publishes without overwriting a concurrent creator, even on POSIX.
     const { link } = await import('node:fs/promises')

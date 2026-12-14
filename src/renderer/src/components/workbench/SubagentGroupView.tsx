@@ -224,9 +224,9 @@ const SubagentGroupView: React.FC<{ group: AssistantProcessGroup }> = ({ group }
             >
               <span className={child.status === 'queued' ? 'grayscale opacity-40' : undefined}>
                 <PartnerAvatar
-                  {...(child.profile === 'drawing' ? { shape: 'cloud', color: 'orange' } : getSubagentAvatar(child.agentId || child.id))}
+                  {...getSubagentAvatar(child.agentId || child.id)}
                   size={32}
-                  activity={child.profile === 'drawing' ? 'paint' : 'run'}
+                  activity="run"
                   animated={child.status === 'running'}
                   animationSeed={child.agentId || child.id}
                 />

@@ -36,11 +36,9 @@ export const BackgroundTaskIcon = ({
     </span>
   ) : (
     <PartnerAvatar
-      {...(task.kind === 'drawing'
-        ? { shape: 'cloud', color: 'orange' }
-        : getSubagentAvatar(task.avatarSeed || task.id))}
+      {...getSubagentAvatar(task.avatarSeed || task.id)}
       size={size}
-      activity={animated ? (task.kind === 'drawing' ? 'paint' : 'run') : undefined}
+      activity={animated ? 'run' : undefined}
       animated={animated && task.status === 'running'}
     />
   )
@@ -55,7 +53,7 @@ export const BackgroundTaskButtons = ({
   onOpen: (task: BackgroundTask) => void
 }) => (
   <div className="workbench-no-drag flex shrink-0 items-center gap-0.5">
-    {(['terminal', 'subagent', 'drawing'] as const).map((kind) => {
+    {(['terminal', 'subagent'] as const).map((kind) => {
       const active = tasks
         .filter((task) => task.kind === kind && isBackgroundTaskActive(task.status))
         .sort((left, right) => right.createdAt - left.createdAt)

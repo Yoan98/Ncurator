@@ -2,7 +2,6 @@ import type { AiToolFamilyId, ToolFamilyDefinition } from './types'
 import { docxToolFamily } from './docx'
 import { excelToolFamily } from './excel'
 import { imageGenerationToolFamily } from './imageGeneration'
-import { drawingToolFamily } from './drawing'
 import { videoEditingToolFamily } from './videoEditing'
 import { pdfToolFamily } from './pdf'
 import { pptToolFamily } from './ppt'
@@ -29,7 +28,6 @@ export const TOOL_FAMILY_DEFINITIONS: Record<AiToolFamilyId, ToolFamilyDefinitio
   excel: excelToolFamily,
   web: webToolFamily,
   'image-generation': imageGenerationToolFamily,
-  drawing: drawingToolFamily,
   'video-editing': videoEditingToolFamily,
   'agent-control': agentControlToolFamily,
   'scheduled-tasks': scheduledTasksToolFamily,

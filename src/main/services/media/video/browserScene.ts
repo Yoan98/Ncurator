@@ -1,7 +1,23 @@
 import type { Clip } from './recipe'
 import type { Transform } from '../../ai/human/tools/videoEditing/toolSchemas'
-import { loadImage, loadVideo, seekVideo, mediaFit, lerp, clamp } from '../engine/browserSdk'
+import { loadImage, loadVideo, seekVideo } from '../engine/browserSdk'
 import { sourceTime } from './timeMap'
+
+const clamp = (value: number, min = 0, max = 1): number => Math.max(min, Math.min(max, value))
+const lerp = (from: number, to: number, t: number): number => from + (to - from) * t
+
+const mediaFit = (
+  sw: number,
+  sh: number,
+  tw: number,
+  th: number,
+  mode = 'contain'
+): { x: number; y: number; width: number; height: number } => {
+  const scale = (mode === 'cover' ? Math.max : Math.min)(tw / sw, th / sh)
+  const width = sw * scale
+  const height = sh * scale
+  return { x: (tw - width) / 2, y: (th - height) / 2, width, height }
+}
 
 type Box = NonNullable<Transform['crop']>
 type Keys = NonNullable<Transform['keyframes']>

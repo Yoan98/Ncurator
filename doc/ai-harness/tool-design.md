@@ -6,7 +6,7 @@ AI 通过工具操作本地环境。工具应像「手」：模型指定**位置
 
 1. **锚点，非重建** — 读写通过稳定引用（nodeId、路径、行号等）定位；不要求模型一次生成深层结构树。
 2. **读写分离、职责单一** — 发现用 read，变更用 write；同一领域少量工具 + `operation` 区分，不为小能力膨胀工具数。
-3. **Schema 即契约** — 参数扁平、语义必填、字段带 describe；校验失败返回可修复错误，不做语义猜测。模型偶发把嵌套 object/array 再编码成 JSON 字符串时，brain 在 schema 校验前经统一的 `normalizeToolCallArgs` 展开（全工具单一入口），不改变业务校验语义。
+3. **Schema 即契约** — 参数扁平、语义必填、字段带 describe；校验失败返回可修复错误，不做语义猜测。模型偶发把嵌套 object/array 再编码成 JSON 字符串时，brain 在原始参数校验失败后经统一的 `normalizeToolCallArgs` 展开，不改变业务校验语义。
 4. **结果双通道** — 结构化结果是真相；面向模型的文本是投影，不承担 ID / 锚点解析职责。工具级成败只放在 `ToolCallResult.ok`（由返回 payload 是否含 `error` 推导）；工具 `return` 的领域 payload **不得**再带 `ok` / `success`。
 5. **原子与可预期** — 一次调用一个 operation；成功或整次失败；同类输入语义稳定。
 6. **描述声明边界，不教流程** — toolset / tool 描述只说明能做什么、不能做什么；组合策略由模型自主决定。
@@ -69,7 +69,7 @@ HumanToolSpec = {
 
 **registry 完整性**：`ALL_TOOL_SPECS` 须覆盖全部 `RuntimeToolName`；编译期 `MissingToolSpecName extends never` 断言。每个工具必须提供 `modelResult.renderSuccess`。
 
-**family 组织**：docx / pdf / ppt / excel / text-file / kb / web / terminal / drawing / video-editing / agent-control 等；`getToolSpec(name, platform?)` 为唯一查表入口（terminal_run 可按平台变体）。
+**family 组织**：docx / pdf / ppt / excel / text-file / kb / web / terminal / video-editing / agent-control 等；`getToolSpec(name, platform?)` 为唯一查表入口（terminal_run 可按平台变体）。
 
 单工具完整输入、输出与渲染例子由契约源码维护，使用 `pnpm doc:ai-tool-prompt-audit` 按需生成对照，生成产物不入库。
 
@@ -79,7 +79,7 @@ HumanToolSpec = {
 
 ### 4.1 normalizeToolCallArgs
 
-brain 在 hand 前、schema 校验前，对**全部** tool call 统一调用：
+brain 先按工具 schema 校验原始参数。校验通过时保留原值，包括文件正文中完整的 JSON 文本。校验失败或由节点自行校验时，再调用 `normalizeToolCallArgs`。
 
 - 递归展开「被 JSON 字符串化的 object/array」（最多 3 层 unwrap）；
 - 普通 prose、路径、非容器标量**不改写**；
@@ -146,7 +146,7 @@ boolean 并重新校验。修复成功后按正常工具调用执行，不产生
 | `update_plan`       | 由 `plan` 节点直接写 ToolMessage（计划项列表 `[status] title`），不走 `buildModelToolResultDelivery`                            |
 | `read_image`        | 路径列表 + 尺寸；`images[]` 进 log 供多模态（human-harness 第 3.5 节）                                                          |
 | `ask_user_question` | 立即返回自然语言回执，交互 ID 用于内部关联。后续按题追加问题和可读答案 |
-| `delegate_to_subagent` / `drawing` | 立即返回包含伙伴名称的自然语言回执。任务 ID 用于内部关联，后台在回执持久化后启动，结果和产物通过追加消息投递 |
+| `delegate_to_subagent` | 立即返回包含伙伴名称的自然语言回执。任务 ID 用于内部关联，后台在回执持久化后启动，结果和产物通过追加消息投递 |
 
 ### 6.2 写工具输出
 

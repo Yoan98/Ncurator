@@ -106,14 +106,6 @@ export const RUNTIME_TOOLSET_CATALOG = {
     description: '使用生图模型创作图片，也可根据参考图生成修改后的图片。'
   },
   */
-  drawing: {
-    familyId: 'drawing',
-    source: 'external',
-    countsTowardToolBudget: true,
-    title: '绘画引擎',
-    description:
-      '绘制静态画面和动画，支持基于已有绘画作品继续修改，导出图片或视频并保留可编辑来源。'
-  },
   'video-editing': {
     familyId: 'video-editing',
     source: 'external',

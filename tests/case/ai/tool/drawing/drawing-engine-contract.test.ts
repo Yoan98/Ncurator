@@ -15,7 +15,7 @@ describe('AI media', () => {
         groups: ['drawing'],
         harnessMode: 'tool-real',
         knowledge: 'none',
-        description: '真实生产工具、来源、媒体编码与 Electron 绘图宿主。',
+        description: '普通终端运行随包绘画命令，检查真实编码、文件交付及停止清理。',
         fixtures: ['tests/fixtures/workspace/media'],
         outputFiles: ['electron-host/evidence.zip', 'electron-host/result.json'],
         runMode: 'single',

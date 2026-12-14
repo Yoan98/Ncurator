@@ -71,7 +71,6 @@ export type AiRunState = z.infer<typeof aiRunStateContractSchema>
 export type AiRuntimePlatform = 'macos' | 'windows'
 
 export type AiRunStartPayload = {
-  agentProfile?: 'drawing'
   subagentId?: string
   ownerRunId?: string
   parentToolCallId?: string
@@ -322,13 +321,7 @@ export type { SubagentAssignment }
 
 export type AiRunDeps = {
   backgroundTasks?: import('./run/BackgroundTasks').BackgroundTasks
-  terminalEnvironment?: Record<string, string>
   modelConfig?: LlmRuntimeConfig
-  delegateToSubagent?: (
-    agents: SubagentAssignment[],
-    toolCallId: string,
-    internal?: { profile: 'drawing'; environment: Record<string, string>; executionId?: string; signal?: AbortSignal }
-  ) => Promise<import('../../../shared/types').SubagentUpdate[]>
   startSubagents?: (agents: SubagentAssignment[], toolCallId: string) => Promise<import('../../../shared/types').SubagentUpdate[]>
   releaseRun?: (runId: string) => Promise<void>
   defaultStreamingMode?: AiLlmStreamingMode
@@ -388,16 +381,9 @@ export type AiRunContext = {
   backgroundTasks: import('./run/BackgroundTasks').BackgroundTasks
   waitForToolReceipt: (toolCallId: string, signal: AbortSignal) => Promise<void>
   startSubagents: NonNullable<AiRunDeps['startSubagents']>
-  agentProfile?: 'drawing'
-  terminalEnvironment?: Record<string, string>
   ownerRunId: string
   isSubagent: boolean
   listAgents: () => SubagentInfo[]
-  delegateToSubagent: (
-    agents: SubagentAssignment[],
-    toolCallId: string,
-    internal?: { profile: 'drawing'; environment: Record<string, string>; executionId?: string; signal?: AbortSignal }
-  ) => Promise<import('../../../shared/types').SubagentUpdate[]>
   acquireFile: (sourcePath: string) => void
   runId: string
   partnerId: string
@@ -505,9 +491,10 @@ export type TerminalToolContext = Pick<
   | 'checkCancelled'
   | 'sendEvent'
   | 'humanRuntimeOverrides'
-  | 'terminalEnvironment'
 > & {
+  terminalEnvironment?: Record<string, string>
   ownerPartnerId?: string
+  openCommandRuntime?: () => Promise<{ environment: Record<string, string>; close: () => void } | undefined>
   observeTerminal?: import('./human/tools/terminal/TerminalSessionManager').TerminalCommandObserver
 }
 

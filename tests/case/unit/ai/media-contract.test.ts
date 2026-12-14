@@ -14,12 +14,9 @@ import {
   validateProject
 } from '../../../../src/main/services/media/video/editProject'
 import { snapVideoTime } from '../../../../src/shared/videoFeedback'
-import {
-  DRAWING_SYSTEM_PREFIX,
-  buildDrawingTaskInput
-} from '../../../../src/main/services/ai/human/prompts/drawing'
-import { drawingSchema } from '../../../../src/main/services/ai/human/tools/drawing/toolSchemas'
-import { DRAWING_TOOL_SPEC } from '../../../../src/main/services/ai/human/tools/drawing/toolSpecs'
+import { drawingHelp } from '../../../../src/main/services/media/engine/help'
+import { parseDrawingArgs } from '../../../../src/main/services/media/engine/protocol'
+import { resolve } from 'node:path'
 import {
   videoAudioEditSchema,
   videoClipEditSchema,
@@ -209,26 +206,21 @@ describe('media timeline and context invariants', () => {
     })
     expect(() => validateProject(p)).toThrow(/Circular audio/)
   })
-  it('keeps one fixed drawing prefix through rebuilt System prompts', () => {
+  it('keeps one drawing CLI hint through rebuilt System prompts', () => {
     const ctx = {
       platform: 'macos',
       partnerId: 'p',
       partnerName: '测试',
       workspaceRoots: [],
-      agentProfile: 'drawing',
       preference: 'default',
       executionPermission: 'review',
       referenceScope: { selectedReferences: [], attachments: [] }
     } as AiRunContext
     const initial = buildBrainSystemPrompt({ ctx }),
       rebuilt = buildBrainSystemPrompt({ ctx: { ...ctx, runId: 'resume' } })
-    expect(initial.startsWith(DRAWING_SYSTEM_PREFIX)).toBe(true)
-    expect(initial.split(DRAWING_SYSTEM_PREFIX)).toHaveLength(2)
+    expect(initial.split('ncurator-drawing --help')).toHaveLength(2)
+    expect(initial).not.toContain('renderAt(')
     expect(rebuilt).toBe(initial)
-    expect(initial).not.toContain('优先使用 drawing')
-    expect(buildBrainSystemPrompt({ ctx: { ...ctx, agentProfile: undefined } })).not.toContain(
-      DRAWING_SYSTEM_PREFIX
-    )
   })
   it('projects screenshot references into the actual user multimodal message', () => {
     const node = {
@@ -247,52 +239,27 @@ describe('media timeline and context invariants', () => {
     expect(message.content).toHaveLength(2)
     expect(JSON.stringify(message.content)).not.toContain('x1')
   })
-  it('accepts a named drawing companion, task and format, and preserves the child instructions', () => {
-    const task = { name: '  墨汁鲸  ', prompt: '按项目说明保存；继续修改 /project/scene.json', format: 'webm' as const }
-    expect(drawingSchema.parse(task)).toEqual({ ...task, name: '墨汁鲸' })
-    expect(drawingSchema.parse({ ...task, name: '  墨汁鲸画面设计师  ' }).name).toBe(
-      '墨汁鲸画面设计师'
-    )
-    for (const name of [undefined, '', ' ', '墨'.repeat(9)])
-      expect(drawingSchema.safeParse({ ...task, name }).success).toBe(false)
-    for (const name of ['references', 'inputPath', 'outputPath', 'renderPath'])
-      expect(drawingSchema.safeParse({ ...task, [name]: '/ignored' }).success).toBe(false)
-    expect(drawingSchema.safeParse({ ...task, format: 'gif' }).success).toBe(false)
-    const message = buildDrawingTaskInput(task)
-    expect(message.startsWith(task.prompt)).toBe(true)
-    expect(message).toContain('输出格式：webm')
-    expect(message).toContain('成品文件（供预览、剪辑）')
-    expect(message).toContain('scene.json 场景入口（供继续编辑）')
-    const receipt = { toolName: 'drawing', args: task, data: { taskId: 'drawing-1', name: '墨汁鲸', status: 'accepted' } }
-    expect(DRAWING_TOOL_SPEC.modelResult.renderSuccess(receipt)).toBe(
-      '绘画任务「墨汁鲸」已受理，完成后会收到结果，你可以先继续其他事项。'
-    )
-    expect(DRAWING_TOOL_SPEC.modelResult.renderSuccess({ ...receipt, locale: 'en' })).toBe(
-      'Drawing task “墨汁鲸” has been accepted. You\'ll receive the result when it\'s complete. You can continue with other work.'
-    )
-  })
-  it('describes actual scene inputs without embedding runtime launch configuration', () => {
-    expect(DRAWING_SYSTEM_PREFIX).toContain('entry: string（可选，默认 "scene.mjs"）')
-    expect(DRAWING_SYSTEM_PREFIX).toContain('canvas.width: integer（必填')
-    expect(DRAWING_SYSTEM_PREFIX).toContain('canvas.fps: number（可选，默认 30')
-    expect(DRAWING_SYSTEM_PREFIX).toContain('resources: Record<string, string>')
-    expect(DRAWING_SYSTEM_PREFIX.split('--out: string（必填）')).toHaveLength(3)
-    expect(DRAWING_SYSTEM_PREFIX).not.toContain('覆盖')
-    for (const block of ['scene', 'code', 'assets', 'render', 'review']) {
-      expect(DRAWING_SYSTEM_PREFIX.split(`<${block}>`)).toHaveLength(2)
-      expect(DRAWING_SYSTEM_PREFIX).toContain(`</${block}>`)
-    }
-    expect(DRAWING_SYSTEM_PREFIX).not.toMatch(
-      /NCURATOR_|ELECTRON_RUN_AS_NODE|@ncurator|版本 1|本次渲染输出|未指定时自行选择/
-    )
-  })
-  it('keeps nested video rendering out of the drawing task render lease', () => {
-    const drawing = { isSubagent: true, agentProfile: 'drawing' as const }
-    expect(isToolAllowed(drawing, 'video_export')).toBe(false)
-    expect(isToolAllowed(drawing, 'video_visual_edit')).toBe(false)
-    expect(isToolAllowed(drawing, 'terminal_run')).toBe(true)
-    expect(isToolAllowed(drawing, 'file_edit')).toBe(true)
-    expect(isToolAllowed(drawing, 'read_image')).toBe(true)
+  it('documents the CLI, validates the operation and infers format from the file name', () => {
+    const help = drawingHelp()
+    for (const word of [
+      '--source',
+      '--times',
+      '--at',
+      'canvas.width: integer',
+      'initialize(context)',
+      'renderAt(seconds',
+      'loadImage',
+      'seekVideo'
+    ])
+      expect(help).toContain(word)
+    const args = ['--source', resolve('scene.json'), '--out', resolve('art.jpg')]
+    expect(parseDrawingArgs(['render', ...args]).format).toBe('jpeg')
+    expect(() => parseDrawingArgs(['frames', ...args])).toThrow('--times')
+    expect(() => parseDrawingArgs(['render', ...args, '--format', 'png'])).toThrow()
+    expect(() => parseDrawingArgs(['render', ...args, '--times', '1'])).toThrow()
+    expect(() =>
+      parseDrawingArgs(['render', ...args.slice(0, -1), resolve('out.mp4'), '--at', '1'])
+    ).toThrow()
     expect(isToolAllowed({ isSubagent: true }, 'video_export')).toBe(true)
   })
 })

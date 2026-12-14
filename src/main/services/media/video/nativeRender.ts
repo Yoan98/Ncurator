@@ -145,10 +145,8 @@ export async function renderPicture(
     [
       path.join(app.getAppPath(), 'out/main/drawingCli.js'),
       'render',
-      '--scene',
+      '--source',
       entry,
-      '--format',
-      'mp4',
       '--out',
       output
     ],

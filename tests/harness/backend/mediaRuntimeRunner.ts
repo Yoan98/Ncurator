@@ -71,6 +71,9 @@ export const runElectronMediaScenario = async (
   ])
   const environment = {
     ...process.env,
+    ...(scenario === 'drawing-engine-contract' && process.platform === 'darwin'
+      ? { PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }
+      : {}),
     NCURATOR_BETTER_SQLITE3_NATIVE_BINDING: binding.stdout.trim().split(/\r?\n/u).at(-1),
     NCURATOR_USER_DATA_PATH: path.join(directory, 'user-data')
   }
@@ -134,7 +137,7 @@ export const runElectronMediaScenario = async (
       if (!partner.isDirectory()) continue
       const assets = path.join(partners, partner.name, 'runtime', 'assets')
       for (const task of await fs.readdir(assets, { withFileTypes: true }).catch(() => []))
-        if (task.isDirectory() && /^(drawing|video)-/u.test(task.name))
+        if (task.isDirectory() && /^video-/u.test(task.name))
           await collect(
             path.join(assets, task.name),
             `runtime-assets/${partner.name}/${task.name}/`

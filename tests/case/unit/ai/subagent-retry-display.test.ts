@@ -6,7 +6,6 @@ import {
   emitToolProcessCompleted
 } from '../../../../src/main/services/ai/events/processEvents'
 import type { BackgroundTask } from '../../../../src/shared/workbench/backgroundTasks'
-import { projectBackgroundTurn } from '../../../../src/renderer/src/components/workbench/assistantTurn'
 import { createSubagentDispatcher } from '../../../../src/main/services/ai/run/subagents'
 import type {
   AiRunDeps,
@@ -53,7 +52,13 @@ const createDispatcher = (
     } as Parameters<typeof createSubagentDispatcher>[2],
     run
   )
-  return { dispatch: dispatch.delegate, updates, snapshots }
+  const start = async (...args: Parameters<typeof dispatch.start>) => {
+    const children = await dispatch.start(...args)
+    expect(children).toHaveLength(1)
+    expect(children[0].status).toBe('queued')
+    await vi.waitFor(() => expect(['completed', 'failed']).toContain(snapshots.at(-1)?.status))
+  }
+  return { dispatch: start, updates, snapshots }
 }
 
 describe('ai unit subagent retry display', () => {
@@ -68,7 +73,7 @@ describe('ai unit subagent retry display', () => {
         partnerId: 'partner',
         runId: 'parent',
         ownerRunId: 'parent',
-        kind: 'drawing',
+        kind: 'subagent',
         name: '小画家',
         status: 'running',
         createdAt: 10,
@@ -93,7 +98,7 @@ describe('ai unit subagent retry display', () => {
     }
   })
 
-  it('replays the public conversation with the primary tool renderer after cleanup', async () => {
+  it('retains the public process events and final delivery after cleanup', async () => {
     const { dispatch, snapshots } = createDispatcher(async ({ runId }, { sendEvent }) => {
       sendEvent({
         type: 'assistant_brain_stream_delta',
@@ -118,16 +123,17 @@ describe('ai unit subagent retry display', () => {
     })
     await dispatch([{ name: 'rv2', instruction: '审核视频' }], 'delegate-3')
     const running = snapshots.find((task) => task.processEvents?.length === 2)!
-    expect(projectBackgroundTurn(running).processGroups[0]?.status).toBe('running')
+    expect(running.status).toBe('running')
     const saved = snapshots.at(-1)!
     expect(saved.processEvents).toHaveLength(3)
     expect(JSON.stringify(saved)).not.toContain('ignored-body')
     expect(JSON.stringify(snapshots)).not.toContain('partial')
-    const turn = projectBackgroundTurn(saved)
-    expect(turn.processThoughts).toHaveLength(1)
-    expect(turn.processGroups).toHaveLength(1)
-    expect(turn.processGroups[0].items[0].status).toBe('completed')
-    expect(turn.finalAnswerMarkdown).toBe('审核完成')
+    expect(saved.processEvents?.map(event => event.type)).toEqual([
+      'assistant_process_thought',
+      'assistant_process_item_started',
+      'assistant_process_item_completed'
+    ])
+    expect(saved.messages.at(-1)).toMatchObject({ kind: 'result', text: '审核完成' })
   })
 
   it('publishes retry state while the child model call is retrying and clears it afterwards', async () => {
@@ -153,7 +159,7 @@ describe('ai unit subagent retry display', () => {
       } as unknown as AiRunState
     })
 
-    const children = await dispatch([{ name: 'rv2', instruction: '审核视频' }], 'delegate-1')
+    await dispatch([{ name: 'rv2', instruction: '审核视频' }], 'delegate-1')
 
     const retryUpdates = updates.filter((update) => update.retry !== undefined)
     expect(retryUpdates.map((update) => update.retry)).toEqual([
@@ -161,9 +167,8 @@ describe('ai unit subagent retry display', () => {
       { attempt: 2, maxAttempts: 5 },
       null
     ])
-    expect(children).toHaveLength(1)
-    expect(children[0]?.status).toBe('completed')
-    expect(children[0]?.retry).toBeUndefined()
+    expect(updates.at(-1)?.status).toBe('completed')
+    expect(updates.at(-1)?.retry).toBeUndefined()
   })
 
   it('returns a failed child result after retries are exhausted', async () => {
@@ -176,11 +181,9 @@ describe('ai unit subagent retry display', () => {
         }) as unknown as AiRunState
     )
 
-    const children = await dispatch([{ name: 'rv2', instruction: '审核视频' }], 'delegate-2')
+    await dispatch([{ name: 'rv2', instruction: '审核视频' }], 'delegate-2')
 
     expect(updates.at(-1)?.status).toBe('failed')
-    expect(children).toHaveLength(1)
-    expect(children[0]).toMatchObject({ status: 'failed' })
-    expect(children[0]?.result).toBe('模型请求失败：llm_call_timeout')
+    expect(updates.at(-1)?.result).toBe('模型请求失败：llm_call_timeout')
   })
 })

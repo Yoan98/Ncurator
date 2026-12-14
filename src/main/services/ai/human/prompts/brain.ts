@@ -16,7 +16,6 @@ import {
 } from '../../../assets/WorkspaceAssetService'
 import type { HumanState } from '../types'
 import { renderToolsetCatalog } from '../toolsets'
-import { DRAWING_SYSTEM_PREFIX } from './drawing'
 
 export const renderLocalContextText = (
   ctx: Pick<AiRunContext, 'partnerId' | 'platform' | 'userSkillService'>
@@ -24,6 +23,7 @@ export const renderLocalContextText = (
   [
     '<本机信息与文件约定>',
     `操作系统：${{ macos: 'macOS', windows: 'Windows', linux: 'Linux' }[ctx.platform]}`,
+    '绘画引擎：终端内置 ncurator-drawing，支持使用浏览器技术绘制图片和动画，执行 ncurator-drawing --help 查看使用说明。',
     `临时脚本目录：${getPartnerScriptsRootDir(ctx.partnerId)}`,
     `运行资源目录：${getPartnerAssetsRootDir(ctx.partnerId)}`,
     `skill 目录：${ctx.userSkillService?.getRootDirectory() ?? getSkillRootDirectory()}`,
@@ -69,12 +69,11 @@ export const buildBrainSystemPrompt = (input: {
   ctx: Pick<
     AiRunContext,
     'partnerId' | 'partnerName' | 'platform' | 'userSkillService' | 'partnerMemory'
-  > & { isSubagent?: boolean; agentProfile?: 'drawing' }
+  >
   loadedSkills?: readonly LoadedUserSkill[]
 }): string => {
   const partnerName = input.ctx.partnerName.trim() || PRODUCT_NAME_ZH
-  return `${input.ctx.agentProfile === 'drawing' ? DRAWING_SYSTEM_PREFIX : ''}
-身份：
+  return `身份：
 - 用户给你的名字，你叫${partnerName}
 - 你需要根据已有信息自主决策下一步工具的使用来推进任务，完成用户诉求
 

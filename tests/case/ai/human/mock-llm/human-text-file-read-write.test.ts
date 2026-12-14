@@ -24,9 +24,11 @@ describe('ai human mock-llm text backend', () => {
       execute: async (runtime) => {
         const sourcePath = path.join(runtime.workspaceRoot, 'notes.md')
         const filePath = sourcePath
+        const scene = path.join(runtime.workspaceRoot, 'motion.json')
+        const config = '{\n  "canvas": {"width": 320, "height": 180}\n}\n'
         await fs.writeFile(filePath, '# Status\n\nOwner: TBD\n', 'utf8')
         const runner = await createAiServiceTestRunner(runtime, {
-          userInput: '把 notes.md 的负责人从 TBD 更新为 Alice，并确认内容。',
+          userInput: '把 notes.md 的负责人从 TBD 更新为 Alice，并确认内容。另存一份 motion.json 场景配置。',
           llmScript: {
             'human.brain': [
               {
@@ -61,6 +63,13 @@ describe('ai human mock-llm text backend', () => {
                 })
               },
               {
+                output: buildToolDecision({
+                  toolName: 'file_edit',
+                  args: { sourcePath: scene, action: 'create', content: config },
+                  summary: '创建场景配置'
+                })
+              },
+              {
                 output: buildCompleteTaskDecision({
                   summary: '文本已更新。',
                   deliveryMarkdown: '负责人已更新为 Alice。'
@@ -73,6 +82,7 @@ describe('ai human mock-llm text backend', () => {
         return {
           output,
           events: runtime.eventCollector.snapshot(),
+          preservedJson: (await fs.readFile(scene, 'utf8')) === config,
           content: await fs.readFile(filePath, 'utf8')
         }
       },
@@ -83,6 +93,7 @@ describe('ai human mock-llm text backend', () => {
           result.output.status === 'completed' &&
             starts.filter((event) => event.toolName === 'file_read').length === 2 &&
             starts.some((event) => event.toolName === 'file_edit') &&
+            result.preservedJson &&
             result.content.includes('Owner: Alice') &&
             !result.content.includes('Owner: TBD') &&
             fileArtifacts.some((event) => event.capability === 'text_file'),

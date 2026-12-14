@@ -674,7 +674,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - Oracle：同一 childRunId 在决定后继续；允许只执行一次，拒绝/指导不执行原命令；等待前磁盘无副作用；子审批独立于主任务，可在主任务交付后决定；两个子审批 FIFO、第三项仍排队；事务提交后执行，重复/过期决定无效；取消清理全部等待并保留先前文件；子 brain 上下文独立，审核使用当前子任务输入，共用主运行的审核入口；文件归属隔离；规则直通、AI 自动通过、审核异常转人工及完全访问均覆盖。
 
 - 补证：`subagent-retry-display.test.ts` 核对公开过程、重试、失败和交付快照，验证子任务详情可复用主对话投影，未完成的文字流与文件正文不写入快照。
-- 补证：`chat-run-service-contract` 使用真实后台注册表与 SQLite 验证子 agent 和绘画的早到与重复结果、同批续接，验证终止与自然完成竞态、终端分页读取、退出时清理及保留终态，并核对用户和模型看到相同的终端 ID 与实际交付正文。
+- 补证：`chat-run-service-contract` 使用真实后台注册表与 SQLite 验证子 agent 的早到与重复结果、同批续接，验证终止与自然完成竞态、终端分页读取、退出时清理及保留终态，并核对用户和模型看到相同的终端 ID 与实际交付正文。
 
 ##### `human-document-reference-context`
 
@@ -701,7 +701,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：human 能读取普通文本、修改并交付结果。
 - Why：Text File 目前只有 tool 与 live，缺少可快速定位 graph/runtime 问题的 mock 层。
 - How：通过生产 `AiRunService.run` 包含真正主 run 的文件收尾；脚本化 LLM 决策，真实执行 text read/write 和修改记录链路。
-- Oracle：修改落盘且可复读；artifact 和最终答复包含正确文件。
+- Oracle：修改落盘且可复读，JSON 文件正文按原始字符串写入，artifact 和最终答复包含正确文件。
 
 ##### `human-text-file-search-locate-read`
 
@@ -868,8 +868,8 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend / mock-llm`
 - What：同一伙伴的多轮 human run 能复用已加载工具包记忆；在 `HUMAN_MAX_ACTIVE_TOOLS=30` 下加载到上限后会 FIFO 淘汰，被淘汰 toolset 可重新加载回来。
 - Why：工具包记忆是 AI 架构跨轮次协作的核心；active tool 上限下的遗忘与重新加载必须由真实 toolset_loading 链路守住，不能只靠 unit 算法。
-- How：跨五轮逐步加载 DOCX、PDF、Excel、PPT 和图片工具包；第四轮加载 `excel-read + drawing + docx-write` 挤爆预算；第五轮重新加载被淘汰的 `docx-read`。
-- Oracle：工具包跨 run 保留；第三轮的 DOCX/PDF/Excel/PPT 工具包均保留。第四轮包含新请求的 `excel-read/drawing/docx-write`，最早加载的 `docx-read` 按 FIFO 淘汰，`pdf-read` 仍保留；第五轮真实重新加载 `docx-read` 且最终快照包含它。
+- How：跨五轮逐步加载 DOCX、PDF、Excel、PPT 和 Skill 管理工具包；第四轮加载 `excel-read + skill-management + docx-write` 挤爆预算；第五轮重新加载被淘汰的 `docx-read`。
+- Oracle：工具包跨 run 保留；第三轮的 DOCX/PDF/Excel/PPT 工具包均保留。第四轮包含新请求的 `excel-read/skill-management/docx-write`，最早加载的 `docx-read` 按 FIFO 淘汰，`pdf-read` 仍保留；第五轮真实重新加载 `docx-read` 且最终快照包含它。
 
 ##### `plan-memory-maintenance`
 
@@ -1219,8 +1219,8 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：backend。
 - What：真实 Electron 绘图页面、CLI、编码、可编辑来源及取消。
 - Why：防止额外浏览器依赖、静态伪动画、透明丢失和进程泄漏。
-- How：生产引擎 CLI 经过正式包同配置混淆后加载项目场景，通过固定命令取帧并显式指定格式生成图片、视频和透明动画；加载场景图片和自备字体，检查结构化路径返回；通过生产绘画工具在自主选择的目录中续改并登记成品，中止真实编码任务。
-- Oracle：Schema 类型与默认值说明一致；两个命令的 `--out` 均必填，检查图确实落盘且 JSON 时间、路径正确，同名检查图和成品均拒绝覆盖，已有目录可继续存放新文件；尺寸、动作、字体、alpha、原版本保护及原子输出正确。绘画任务接收简短绘画伙伴名称、要求和格式，交付区分成品与源码入口，不创建专用项目或隐藏源码目录；释放页面与子进程，失败源稿保留。
+- How：生产引擎 CLI 经过正式包同配置混淆后加载项目场景，通过普通终端执行 --help、render 与 frames，检查自定义路径、素材、字体、透明视频、取帧和取消，验证无全局 FFprobe 时的成品检查。
+- Oracle：帮助信息与 Schema 一致，输出按扩展名编码，静态图不要求时长，正式成品按终端归属登记，检查帧不登记。失败时保护源稿与已有输出，停止时释放队列、页面及进程。
 
 ##### `video-editing-contract`
 
@@ -1238,12 +1238,20 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - How：生产 AiRunService 从空 Skill 目录启动。使用有动作的多段素材、叠图、音乐、校对字幕完成粗剪，再根据真实视频反馈局部定格与调整取景、改节奏与转场、调整声音，按旧预览返修，交付横竖版和字幕。模型自行决定调用顺序。
 - Oracle：核对实际画面运动、字幕与音频同步、版本定位、原文件、横竖版交付文件与各自可编辑工程的对应关系。归档输入输出、帧、用量和耗时，视觉听感另行复核。
 
+##### `human-drawing-live`
+
+- 测试类型：backend / live。
+- What：无 Skill 的自然语言绘图、局部返修和参考图处理。
+- Why：核实首次成图、无效重复调用和修改范围。
+- How：真实模型制作像素风场景，调整猫尾颜色，再依据图片制作戴绿色耳机的像素风头像。
+- Oracle：核对可解码成品、未改区域和原图保护，归档调用、用量、耗时和实图，单独复核视觉效果。
+
 ##### `human-video-animation-live`
 
 - 测试类型：backend / live。
 - What：无 Skill 创作动画，引用旧版修改后参与视频制作。
-- Why：证明绘画引擎独立可用，子 Agent 能实际制作和检查画面。
-- How：真实模型、生产 drawing 与 Electron 绘图页面，自然语言说明动作、项目保存约定和局部修改；依据交付的源码入口继续编辑，另行触发取消。
+- Why：证明绘画引擎独立可用，真实模型能制作和检查画面。
+- How：真实模型、普通终端与 Electron 绘图页面，自然语言说明动作、项目保存约定和局部修改；依据交付的源码入口继续编辑，另行触发取消。
 - Oracle：真实动作及结束状态、未修改内容、来源、定位一致性与停止清理有效；技术断言与实际视觉复核分别归档。
 
 ## 5. 覆盖边界

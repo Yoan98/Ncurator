@@ -21,7 +21,7 @@
 - `file-preview-actions` 当前按生产真实索引能力覆盖 `pdf/docx/md/txt/xlsx/xlsm/xltx/xltm`：连续打开的文件要分别保留为资源 Tab，并能切回旧 Tab；Excel 普通预览覆盖可写 XLSX 编辑保存与撤销、宏/模板只读、切 Sheet 和拖列宽后仍可用。`workspace-file-explorer-open-refresh` 覆盖列表打开/焦点刷新、右键行内新建和确认移到回收站，以及删除后禁止自动保存重建。`file-preview-external-change-auto-refresh` 另行覆盖所有实时预览的统一磁盘监听：以普通文本、DOCX、PPTX、XLSX 为代表验证，文件地址内的文件和 `userData/partners/{id}/runtime/assets` 中的真实附件复用同一预览刷新链路；审核 Diff 快照不监听；仅文件内容变化才提示“已自动刷新”，打开外部应用或仅元数据变化不提示。WPS 刷新分两条：`wps-sync-dispatch-on-write-and-revert` 覆盖馆长对 docx / xlsx / pptx 的 `/status` dispatch，不打开 WPS；真窗口刷新 `wps-office-reload-on-write-and-revert`（路径 `result/wps-office/`，`pnpm test:workbench:wps-office`）覆盖已授权 WPS 窗口，因本机授权弹窗可能卡住自动化。加载项与 `publish.xml` / `authaddin` 合并由 unit 覆盖；用户行为见 `WB-WPS-001`。
 - docx apply case 需要真实 docx 输入、真实 AI 编辑、真实写回记录、真实预览和真实回退。
 - text-file apply case 需要真实 Markdown 或代码文件、真实 `file_edit`、真实结构化 diff、独立 `TextFileDiffViewer` 和按原始 bytes 回退。
-- 绘画与动画使用真实子 Agent、内置引擎与 Electron 页面，生成可解码媒体并保留来源；视频工作台用例须把实际截图投递给模型。
+- 绘画与动画使用普通终端、内置引擎与 Electron 页面，生成可解码媒体并保留来源；视频工作台用例须把实际截图投递给模型。
 - `browser-use-task-panel` 需要真实 AI run 触发 `browser_use` 并驱动内置浏览器完成本地内容输入与 hover-退出网页任务（observe→actionId act，支持 text 注入）；必须在无进程级远程调试口下完成。同时验证多个浏览器 Tab 独立历史、共享持久站点数据、切换文件后网页状态不销毁，以及同 URL 标签不会让 Stagehand 串页，不能用 fake browser 替代。
 - `web_search` 单独覆盖：搜索 case 验证 type=search 后 type=fetch 读取网页正文；直接 URL case 使用正文由 JavaScript 渲染的真实本地页面，验证冻结网页后台进程连接浏览器并取得正文，不设置本地地址绕过抓取的测试配置。两类 case 均验证结果只回模型、不自动展开右侧面板，对齐 `WB-CORE-007-AC4`；正式包从系统真实入口启动，规则见 `doc/test.md`。
 - Workbench 附件链路不限制文件扩展名、大小、数量或目录大小；点击 `+` 直接打开可选择文件或目录的系统选择器，拖放接受文件与目录并保留源绝对路径，目录不递归扫描；附件卡片采用紧凑内边距，文件夹、音频和视频分别使用对应图标；图片保持灯箱预览，支持右侧文件预览的文档打开资源 Tab，文件夹打开系统文件管理器，音视频和其他不支持右侧预览的文件定位到系统文件所在位置；粘贴文件保存到 `userData/partners/{id}/runtime/assets/<assetBucketId>/`。`assetBucketId` 为输入草稿 UUID，发送给 AI 时只传附件名称与路径，不做发送前识图或文件解析；文件是否可被 AI 工具处理由 AI 工具层自行判断。无伙伴时空态 Composer 不接受附件。
@@ -494,15 +494,15 @@ pnpm test:update:e2e
 - Why：终端后台服务、浏览器联动和进程清理的完整用户路径，静态事件或 fake tool result 无法覆盖。
 - How：先通过当前平台可用的 Python 命令解析实际解释器路径；在真实临时目录创建带唯一标记的 HTML，经设置页添加为文件地址并创建伙伴；通过可见 Electron Workbench 发送包含解释器路径和明确服务目录的请求，真实审批 terminal 命令，使用真实 PTY 启动 Python HTTP server，真实 browser_use 打开页面。
 - Oracle：事件包含 terminal_command_yielded、terminal_run 和 browser_use；最终答复包含页面唯一标记；完成后通过页头打开黑底只读输出，核对真实请求、内部命令包装过滤和减少动态效果下的光标后终止服务，终端入口消失，原页签保持选中，既有输出继续可读，对齐 `WB-BACKGROUND-001-AC2/AC3`。不存在 fake AI/tool/browser 信号。
-- Oracle：人工验收 `WB-BACKGROUND-001-AC1` 和 `WB-BACKGROUND-001-AC2`。分别派发子 agent 和绘画，核对动效、减少动态效果、静态页签、键盘终止、终止后保留内容，以及绘画预览。
+- Oracle：人工验收 `WB-BACKGROUND-001-AC1` 和 `WB-BACKGROUND-001-AC2`。派发子 agent，核对动效、减少动态效果、静态页签、键盘终止、终止后保留内容，以及文件预览。
 
 #### `background-delegation-and-drawing`
 
 - 测试类型：`e2e / live`
-- What：真实子 agent 和绘画任务在页头有独立入口，详情保持静态头像、任务对话和结果。
-- Why：任务终态会移除顶部入口，已打开的右侧页签和内容仍需保留。
-- How：通过真实模型派发一项子任务和绘画任务，展开子任务的工具摘要查看真实命令，聚焦主对话中的子任务头像并测量云内可见区域为整行且最多三行，通过详情底栏的图标按钮终止。第二次绘制渲染已知的简单场景，查看成品和可编辑来源。
-- Oracle：键盘可终止指定任务，原页签选中，其他类型任务独立运行。绘画自然完成后显示使用已分配伙伴名称的交付消息、PNG 预览及场景入口，对齐 `WB-BACKGROUND-001-AC1` 和 `WB-BACKGROUND-001-AC2`。
+- What：真实子 agent 在页头提供任务入口，绘画沿用终端和文件预览。
+- Why：终止后的页签与内容应保留，绘画产物应可打开。
+- How：真实派发子任务，展开工具详情并从键盘终止，随后由普通终端渲染已知场景。
+- Oracle：终止后保留原页签，PNG 可预览，无专属绘画入口，对齐 `WB-BACKGROUND-001-AC1` 和 `WB-BACKGROUND-001-AC2`。
 
 #### `terminal-unicode-file-list`
 
@@ -1056,5 +1056,5 @@ pnpm test:update:e2e
 ### 视频制作验收证据边界
 
 - `WB-VIDEO-001-AC1/AC2/AC3`：由 AI `video-editing-contract`、`human-video-edit-live` 验证可编辑多轨工程、引用版本对应的对象与时间、原素材保护和正式编码；实际视觉、听感与正式包释放仍单独核对。
-- `WB-IMAGE-001-AC1/AC2/AC3/AC4`：引擎编码、透明度、来源、新版本和停止边界由 `drawing-engine-contract`、`human-video-animation-live` 补证；静态图片预览与回退仍需独立人工核对。
+- `WB-IMAGE-001-AC1/AC2/AC3/AC4`：引擎编码、透明度、来源、新版本和停止边界由 `drawing-engine-contract`、`human-drawing-live`、`human-video-animation-live` 补证；静态图片预览与回退仍需独立人工核对。
 - `WB-APPLY-002-AC7`、`WB-APPLY-003-AC7`：绘画新建结果沿用文件交付与回退；原图片修改以新版本交付。视频工作台验证媒体交付与历史定位，不能代替静态图片回退的 UI 证据。
