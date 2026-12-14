@@ -128,6 +128,7 @@ const PlainTextEditor: React.FC<{ filePath: string; allowSelection?: boolean }> 
           testId={workbenchSelectors.lineNumberOverlay}
         />
         <pre
+          data-find-mirror
           ref={setMirror}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-0 m-0 overflow-hidden whitespace-pre-wrap break-words px-8 py-6 font-mono text-[13px] leading-6 text-transparent"

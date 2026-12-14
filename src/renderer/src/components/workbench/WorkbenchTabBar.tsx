@@ -102,13 +102,14 @@ const WorkbenchTabBar = ({
           <div className="flex h-full min-w-full items-center gap-1">
             {tabs.map((tab) => {
               const active = tab.id === activeTabId
+              const numberedTerminal = tab.state.kind === 'background_task' && tab.state.terminalNumber
               const tabNode = (
                 <div
                   ref={(element) => {
                     if (element) tabRefs.current.set(tab.id, element)
                     else tabRefs.current.delete(tab.id)
                   }}
-                  className={`group flex h-8 min-w-[90px] flex-1 basis-0 items-center gap-1.5 overflow-hidden rounded-[8px] px-2 text-left text-[13px] transition-colors ${
+                  className={`group flex h-8 flex-1 basis-0 items-center gap-1.5 overflow-hidden rounded-[8px] px-2 text-left text-[13px] transition-colors ${numberedTerminal ? 'min-w-[128px]' : 'min-w-[90px]'} ${
                     active
                       ? 'bg-[var(--notion-surface)] font-medium text-[var(--notion-text)]'
                       : 'text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface-sunken)] hover:text-[var(--notion-text)]'

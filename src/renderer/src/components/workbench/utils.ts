@@ -516,7 +516,6 @@ const completeProcessItem = (
     itemId: string
     status: AssistantProcessStatus
     error?: string
-    failureStartedAt?: number
     display?: AssistantProcessDisplay
     sourceEventType: AssistantProcessGroupItem['sourceEventType']
   }
@@ -537,7 +536,6 @@ const completeProcessItem = (
             input.status
           ),
           error: input.error,
-          failureStartedAt: input.failureStartedAt,
           completedText: input.display
             ? getDisplayItemText(input.display, 'completed')
             : item.completedText,
@@ -620,35 +618,6 @@ export const reduceAssistantProcessGroups = (
   current: AssistantProcessGroup[],
   event: AiRunEvent
 ): AssistantProcessGroup[] => {
-  if (event.type === 'subagent_stream') {
-    const groupId = `${event.runId}:tool:${event.toolCallId}`
-    return current.map((group) =>
-      group.id !== groupId
-        ? group
-        : {
-            ...group,
-            subagents: group.subagents?.map((child) => {
-              if (child.childRunId !== event.childRunId || child.status !== 'running') return child
-              if (!event.reset && event.delta === undefined && child.messageId !== event.messageId)
-                return child
-              const replace = event.reset || child.messageId !== event.messageId
-              const message = (replace ? '' : child.message || '') + (event.delta || '')
-              const newVisibleMessage = message.trim() && (replace || !child.message?.trim())
-              return {
-                ...child,
-                message,
-                messageId: event.messageId,
-                streaming: event.streaming ?? child.streaming,
-                messageStartedAt: newVisibleMessage
-                  ? event.createdAt
-                  : replace
-                    ? undefined
-                    : child.messageStartedAt
-              }
-            })
-          }
-    )
-  }
   if (event.type === 'subagent_updated') {
     const groupId = `${event.runId}:tool:${event.update.toolCallId}`
     const group =
@@ -661,52 +630,7 @@ export const reduceAssistantProcessGroups = (
         createdAt: event.createdAt,
         sourceEventType: event.type
       })
-    const previous = group.subagents?.find((child) => child.childRunId === event.update.childRunId)
-    const actions = [...(previous?.actions || [])]
-    if (event.update.action) {
-      const index = actions.findIndex((action) => action.id === event.update.action?.id)
-      if (index < 0) actions.push(event.update.action)
-      else actions[index] = { ...actions[index], ...event.update.action }
-    }
-    const active =
-      event.update.status === 'running' ||
-      event.update.status === 'queued' ||
-      event.update.status === 'waiting_approval'
-    const action = event.update.action
-    const actionMessageId = event.update.messageId || action?.id
-    // A tool finishing must not replace a newer public message with its old action copy.
-    const actionMessage =
-      action && (action.status === 'running' || previous?.messageId === actionMessageId)
-        ? action.text
-        : undefined
-    const message = active
-      ? (event.update.message ?? actionMessage ?? previous?.message)
-      : event.update.result ||
-        (event.update.status === 'failed' ? t(($) => $.common.unknownError) : undefined)
-    const messageId = active
-      ? event.update.message !== undefined
-        ? event.update.messageId
-        : actionMessage !== undefined
-          ? actionMessageId
-          : previous?.messageId
-      : message === previous?.message
-        ? previous?.messageId
-        : `result:${event.update.childRunId}`
-    const newVisibleMessage =
-      message?.trim() && (messageId !== previous?.messageId || !previous?.message?.trim())
-    const child = {
-      ...previous,
-      ...event.update,
-      id: event.update.agentId,
-      actions,
-      message,
-      messageId,
-      messageStartedAt: newVisibleMessage ? event.createdAt : previous?.messageStartedAt,
-      streaming:
-        event.update.status === 'running' && event.update.message === undefined
-          ? previous?.streaming
-          : false
-    }
+    const child = { ...event.update, id: event.update.agentId }
     const subagents = group.subagents?.some((item) => item.childRunId === child.childRunId)
       ? group.subagents.map((item) => (item.childRunId === child.childRunId ? child : item))
       : [...(group.subagents || []), child]
@@ -879,7 +803,6 @@ export const reduceAssistantProcessGroups = (
       itemId: event.itemId,
       status: 'failed',
       error: isRetryProcessEvent(event) ? presentRunFailureText(event.error) : event.error,
-      failureStartedAt: event.failedAt,
       display: event.display,
       sourceEventType: event.type
     })
@@ -966,10 +889,6 @@ export const getAssistantAnswerMarkdown = (turn?: AssistantTurnViewModel): strin
   return answer.endsWith(suffix) ? answer.slice(0, -suffix.length) : answer
 }
 
-export const shouldShowAssistantApplyTargets = (input: {
-  runFinished: boolean
-  applyTargetCount: number
-}): boolean => input.runFinished && input.applyTargetCount > 0
 export { isAssistantActivityToolGroup } from '../../../../shared/assistantProcessLiveness'
 
 export const dedupeFileRefs = (items: WorkbenchFileRef[]): WorkbenchFileRef[] => {

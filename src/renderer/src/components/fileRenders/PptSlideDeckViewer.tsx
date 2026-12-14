@@ -1,3 +1,11 @@
+import { useFindTarget } from '../workbench/useFindTarget'
+import {
+  indexedMatches,
+  matchRanges,
+  paintMatches,
+  clearHighlights,
+  type FindTarget
+} from '../workbench/findText'
 import { t } from '../../i18n'
 import { useOfficeReviewNavigation } from '../workbench/OfficeReviewContext'
 import DocumentSelectionLayer from './selection/DocumentSelectionLayer'
@@ -136,6 +144,44 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
       return true
     },
     [slides]
+  )
+  const slideContent = useRef<HTMLDivElement>(null)
+  useFindTarget(
+    useMemo<FindTarget | null>(
+      () =>
+        !isReview
+          ? (query, report) => {
+              const hits = visibleSlides.flatMap((slide) => {
+                if (!slide.svg) return []
+                const svg = new DOMParser().parseFromString(slide.svg, 'image/svg+xml')
+                return matchRanges(svg.documentElement, query).map((_, index) => ({
+                  id: slide.id,
+                  index
+                }))
+              })
+              let frame = 0
+              return indexedMatches(
+                hits,
+                report,
+                ({ id, index }) => {
+                  selectSlide(id)
+                  cancelAnimationFrame(frame)
+                  frame = requestAnimationFrame(() => {
+                    const ranges = slideContent.current
+                      ? matchRanges(slideContent.current, query)
+                      : []
+                    if (ranges[index]) paintMatches(ranges, ranges[index])
+                  })
+                },
+                () => {
+                  cancelAnimationFrame(frame)
+                  clearHighlights()
+                }
+              )
+            }
+          : null,
+      [isReview, visibleSlides, selectSlide]
+    )
   )
   const [selectionAdapter, setSelectionAdapter] = useState<SelectionAdapter | null>(null)
   React.useEffect(() => {
@@ -333,8 +379,9 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
                     : reviewMarkup.after || reviewMarkup.before) || ''
               }}
             />
-          ) : selectionFilePath && activeSlide?.svg ? (
+          ) : !isReview && activeSlide?.svg ? (
             <div
+              ref={slideContent}
               data-ppt-interactive
               className="h-full w-full [&>svg]:h-full [&>svg]:w-full [&>svg]:select-none"
               onClick={(event) => event.preventDefault()}

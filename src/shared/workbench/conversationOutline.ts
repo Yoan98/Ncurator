@@ -6,6 +6,7 @@
  */
 
 import type { ChatMessage } from '../types'
+import { isTaskReceipt, isUserAuthoredMessage } from './backgroundTasks'
 import { startOfLocalDay } from './messageTimeline'
 
 export type ConversationOutlineItemKind = 'user' | 'assistant'
@@ -91,7 +92,7 @@ export const buildConversationOutline = (input: {
     { message: ChatMessage; title: string; length: number; reply?: OutlineReply }
   >()
   for (const message of messages) {
-    if (message.role !== 'user' || startOfLocalDay(message.timestamp) !== scopeDay) continue
+    if (!isUserAuthoredMessage(message) || startOfLocalDay(message.timestamp) !== scopeDay) continue
     const content =
       message.content.trim() ||
       message.attachments?.map((item) => item.name).join(' ') ||
@@ -103,11 +104,13 @@ export const buildConversationOutline = (input: {
       length: collapseWhitespace(content).length
     })
   }
+  const receipts = new Set(messages.filter(isTaskReceipt).map((message) => message.id))
   let previousUserId: string | undefined
   for (const message of messages) {
-    if (message.role === 'user') previousUserId = message.id
+    if (isUserAuthoredMessage(message)) previousUserId = message.id
     if (message.role !== 'assistant') continue
-    const group = groups.get(message.userMessageId || previousUserId || '')
+    const owner = message.userMessageId
+    const group = groups.get(owner && !receipts.has(owner) ? owner : previousUserId || '')
     if (!group) continue
     const { text, final } = resolveReply?.(message) ?? defaultReply(message)
     if (text.trim()) group.length += collapseWhitespace(text).length + Number(group.length > 0)
@@ -137,10 +140,10 @@ export const resolveConversationQuestion = (
 ): ChatMessage | undefined => {
   const index = messages.findIndex((message) => message.id === messageId)
   const message = messages[index]
-  if (!message || message.role === 'user') return message
-  if (message.userMessageId) return messages.find((item) => item.id === message.userMessageId)
-  return messages
-    .slice(0, index)
-    .reverse()
-    .find((item) => item.role === 'user')
+  if (!message || isUserAuthoredMessage(message)) return message
+  if (message.userMessageId) {
+    const owner = messages.find((item) => item.id === message.userMessageId)
+    if (!owner || !isTaskReceipt(owner)) return owner
+  }
+  return messages.slice(0, index).findLast(isUserAuthoredMessage)
 }

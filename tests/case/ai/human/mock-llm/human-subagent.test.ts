@@ -259,7 +259,7 @@ describe('temporary subagents through production AiRunService', () => {
           }
         }
 
-        // Two retained executors fill the quota. A third starts after a user decision.
+        // All three executors can request approval, but only one decision is presented at a time.
         const targets = ['FIRST', 'SECOND', 'THIRD'].map((name) => ({
           name,
           path: path.join(runtime.workspaceRoot, name)
@@ -323,9 +323,9 @@ describe('temporary subagents through production AiRunService', () => {
                 (record) =>
                   record.entry.kind === 'annotation' &&
                   record.entry.eventType === 'approval_requested'
-              ).length === 2
+              ).length === 3
           )
-          expect(childCalls.has('THIRD')).toBe(false)
+          expect(childCalls.size).toBe(3)
           expect(
             runner.events.filter((event) => event.type === 'approval_batch_required')
           ).toHaveLength(1)
@@ -342,15 +342,12 @@ describe('temporary subagents through production AiRunService', () => {
               })
             ).success
           ).toBe(true)
-          await waitFor(
-            async () =>
-              childCalls.has('THIRD') &&
-              (await runtime.storageService.chatMessageLog.listByRun(run.runId)).filter(
-                (record) =>
-                  record.entry.kind === 'annotation' &&
-                  record.entry.eventType === 'approval_requested'
-              ).length === 3
-          )
+          await waitFor(async () => {
+            const pending = (await runtime.storageService.aiRun.getRun(run.runId))?.pendingApproval
+            return !!pending && pending.batchId !== current.batchId
+          })
+          await waitForChildUpdates(runner.events, 'completed', 1)
+          expect(await exists(targets.find((item) => item.name === current.source!.name)!.path)).toBe(true)
           const pending = (await runtime.storageService.aiRun.getRun(run.runId))!.pendingApproval!
           expect(pending.source!.childRunId).not.toBe(current.source!.childRunId)
           const snapshot = await runner.service.getPartnerSnapshot(runner.partnerId)
@@ -438,8 +435,13 @@ describe('temporary subagents through production AiRunService', () => {
         let peak = 0
         const started = new Set<string>()
         let releaseChildren: () => void = () => {}
-        const bothStarted = new Promise<void>((resolve) => {
-          releaseChildren = resolve
+        const allStarted = new Promise<void>((resolve) => {
+          // Release the barrier on regressions too, so the peak assertion reports the actual cap.
+          const timeout = setTimeout(resolve, 5000)
+          releaseChildren = () => {
+            clearTimeout(timeout)
+            resolve()
+          }
         })
         const runner = await createAiServiceTestRunner(runtime, {
           userInput: 'PARENT_SECRET 只存在主聊天',
@@ -481,8 +483,8 @@ describe('temporary subagents through production AiRunService', () => {
               active += 1
               peak = Math.max(peak, active)
               started.add(task)
-              if (started.size === 2) releaseChildren()
-              await bothStarted
+              if (started.size === 12) releaseChildren()
+              await allStarted
               active -= 1
               return complete(`RESULT_${task} 核对完成`)
             })
@@ -513,7 +515,7 @@ describe('temporary subagents through production AiRunService', () => {
               record.entry.error.includes('name')
           )
         ).toBe(true)
-        expect(result.peak).toBe(2)
+        expect(result.peak).toBe(12)
         expect(result.inputs.every((input) => !input.includes('PARENT_SECRET'))).toBe(true)
         const terminal = result.records.filter(
           (record) =>
@@ -546,38 +548,15 @@ describe('temporary subagents through production AiRunService', () => {
           '狐狸',
           ...Array.from({ length: 8 }, (_, index) => `飞鸟${index + 1}`)
         ])
-        const released = result.events.findIndex(
+        const firstCompletion = result.events.findIndex(
           (event) => event.type === 'subagent_updated' && event.update.status === 'completed'
         )
-        const third = result.events.findIndex(
-          (event) =>
-            event.type === 'subagent_updated' &&
-            event.update.status === 'running' &&
-            event.update.name === '松鼠'
+        expect(firstCompletion).toBeGreaterThan(0)
+        const activeIds = result.events.slice(0, firstCompletion).flatMap((event) =>
+          event.type === 'subagent_updated' && event.update.status === 'running'
+            ? [event.update.childRunId] : []
         )
-        expect(third).toBeGreaterThan(released)
-        const streams = result.events.filter((event) => event.type === 'subagent_stream')
-        for (const ended of terminal) {
-          if (ended.entry.kind !== 'annotation' || ended.entry.eventType !== 'subagent_updated')
-            continue
-          const own = streams.filter((event) => event.childRunId === ended.entry.payload.childRunId)
-          expect(
-            own
-              .filter((event) => event.delta)
-              .map((event) => event.delta)
-              .join('')
-          ).toBe(ended.entry.payload.result)
-          expect(own.some((event) => event.streaming === true)).toBe(true)
-          expect(own.at(-1)?.streaming).toBe(false)
-        }
-        expect(
-          result.records.filter(
-            (record) =>
-              record.entry.kind === 'annotation' &&
-              record.entry.eventType === 'subagent_updated' &&
-              record.entry.payload.status === 'queued'
-          )
-        ).toHaveLength(12)
+        expect(new Set(activeIds).size).toBe(12)
         runtime.assertThat(
           result.records.some(
             (record) =>
@@ -789,34 +768,16 @@ describe('temporary subagents through production AiRunService', () => {
         }
         expect(root.some((record) => record.user.includes('PUBLIC_ACTION_'))).toBe(false)
         for (const childRunId of children) {
-          const own = result.events.filter(
-            (event) => event.type === 'subagent_stream' && event.childRunId === childRunId
-          )
-          expect(own.filter((event) => event.delta && event.reset && event.streaming)).toHaveLength(
-            3
-          )
-          const messageIds = [
-            ...new Set(own.filter((event) => event.delta).map((event) => event.messageId))
-          ]
-          expect(messageIds).toHaveLength(3)
           const snapshots = result.events.filter(
             (event) =>
               event.type === 'subagent_updated' &&
               event.update.childRunId === childRunId &&
               event.update.message !== undefined
           )
-          expect(snapshots.map((event) => event.update.messageId)).toEqual(messageIds)
-          for (const snapshot of snapshots) {
-            expect(
-              own
-                .filter((event) => event.messageId === snapshot.update.messageId)
-                .map((event) => event.delta || '')
-                .join('')
-            ).toBe(snapshot.update.message)
-          }
+          expect(snapshots).toHaveLength(3)
+          expect(new Set(snapshots.map((event) => event.update.messageId)).size).toBe(3)
           expect(snapshots[0].update.message).toBe(snapshots[1].update.message)
           expect(snapshots[0].update.messageId).not.toBe(snapshots[1].update.messageId)
-          expect(own.at(-1)?.streaming).toBe(false)
         }
         runtime.assertThat(true, {
           name: 'subagent-prefix-stable',
@@ -881,7 +842,7 @@ describe('temporary subagents through production AiRunService', () => {
                     ? [
                         { name: '海豹3', instruction: `PHASE_3 等待取消 ${file}` },
                         { name: '水獭3', instruction: `PHASE_3 等待取消 ${file}` },
-                        { name: '排队狐狸', instruction: 'PHASE_QUEUED 不应该开始' }
+                        { name: '狐狸3', instruction: 'PHASE_3 等待取消' }
                       ]
                     : [{ name: `海豹${phase}`, instruction: `PHASE_${phase} 修改 ${file}` }]
                 )
@@ -1000,7 +961,7 @@ describe('temporary subagents through production AiRunService', () => {
           (event) => event.type === 'subagent_updated' && event.update.status === 'cancelled'
         )
         expect(cancelled).toHaveLength(3)
-        expect(result.io.some(record => record.ownerRunId && /<用户诉求>\nPHASE_QUEUED/.test(record.user))).toBe(false)
+        expect(new Set(cancelled.map((event) => event.update.childRunId)).size).toBe(3)
         for (const event of result.events)
           if (event.type === 'subagent_updated') {
             // No idle or running child terminal session may survive disposal.
@@ -1063,7 +1024,7 @@ describe('temporary subagents through production AiRunService', () => {
               childRunId: 'child-b',
               name: agents[1].name,
               task: agents[1].instruction,
-              status: 'queued'
+              status: 'running'
             }
           }
         ]
@@ -1101,7 +1062,7 @@ describe('temporary subagents through production AiRunService', () => {
         expect(resumedRepair.map((message) => String(message.content)).join('\n')).toContain(
           'historical-b'
         )
-        const childInfo = runtime.storageService.subagent.enqueue(runner.payload.partnerId, [
+        const childInfo = runtime.storageService.subagent.start(runner.payload.partnerId, [
           { name: '海豹', instruction: '独立任务继续' }
         ])[0]
         const memory = createSqliteTranscript(
@@ -1167,39 +1128,39 @@ describe('temporary subagents through production AiRunService', () => {
         )
         const output = await runner.run()
         const after = await runtime.storageService.chatMessageLog.list(runner.payload.partnerId)
-        let queuedAgentId = ''
-        let queuedParentRound = 0
-        const queuedRunner = await createChatServiceTestRunner(runtime, {
-          partnerId: 'queued-resume-partner',
-          userInput: 'ROOT_QUEUED_RESUME 继续未开始的子任务',
+        let unstartedAgentId = ''
+        let unstartedParentRound = 0
+        const unstartedRunner = await createChatServiceTestRunner(runtime, {
+          partnerId: 'unstarted-resume-partner',
+          userInput: 'ROOT_UNSTARTED_RESUME 继续未开始的子任务',
           llmScript: {
             'human.brain': steps((call) => {
-              if (call.user.includes('原任务：CHILD_QUEUED_ORIGINAL')) {
-                expect(call.user).toContain('本次任务：CHILD_QUEUED_CONTINUE')
-                return complete('排队任务已交付')
+              if (call.user.includes('原任务：CHILD_UNSTARTED_ORIGINAL')) {
+                expect(call.user).toContain('本次任务：CHILD_UNSTARTED_CONTINUE')
+                return complete('未开始的任务已交付')
               }
-              if (++queuedParentRound === 1)
+              if (++unstartedParentRound === 1)
                 return buildToolDecision({
                   toolName: 'delegate_to_subagent',
                   args: {
-                    agents: [{ agentId: queuedAgentId, instruction: 'CHILD_QUEUED_CONTINUE' }]
+                    agents: [{ agentId: unstartedAgentId, instruction: 'CHILD_UNSTARTED_CONTINUE' }]
                   },
-                  summary: '继续排队任务'
+                  summary: '继续未开始的任务'
                 })
               return complete('主任务交付完成')
             })
           }
         })
-        queuedAgentId = runtime.storageService.subagent.enqueue(queuedRunner.partnerId, [
-          { name: '排队海豹', instruction: 'CHILD_QUEUED_ORIGINAL' }
+        unstartedAgentId = runtime.storageService.subagent.start(unstartedRunner.partnerId, [
+          { name: '海豹', instruction: 'CHILD_UNSTARTED_ORIGINAL' }
         ])[0].agentId
         runtime.storageService.subagent.interruptActive()
-        const queuedResume = await queuedRunner.submit()
-        expect((await queuedResume.wait())?.status).toBe('completed')
-        await waitForChildUpdates(queuedRunner.events, 'completed', 1)
-        await queuedRunner.service.disposeBackgroundTasks()
-        expect(queuedRunner.io.filter((record) => record.agentId === queuedAgentId)).toHaveLength(1)
-        expect(runtime.storageService.subagent.list(queuedRunner.partnerId)).toEqual([])
+        const unstartedResume = await unstartedRunner.submit()
+        expect((await unstartedResume.wait())?.status).toBe('completed')
+        await waitForChildUpdates(unstartedRunner.events, 'completed', 1)
+        await unstartedRunner.service.disposeBackgroundTasks()
+        expect(unstartedRunner.io.filter((record) => record.agentId === unstartedAgentId)).toHaveLength(1)
+        expect(runtime.storageService.subagent.list(unstartedRunner.partnerId)).toEqual([])
         return {
           output,
           repaired: repaired.map((message) => String(message.content)),

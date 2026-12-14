@@ -419,7 +419,8 @@ describe('sqlite storage core and stores', () => {
       { version: 24, name: 'office_diff_preference' },
       { version: 25, name: 'partner_memory' },
       { version: 26, name: 'skill_identity' },
-      { version: 27, name: 'image_generation_preference' }
+      { version: 27, name: 'image_generation_preference' },
+      { version: 28, name: 'background_tasks' }
     ])
 
     const legacyTables = sqlite
@@ -1405,7 +1406,9 @@ describe('persistent child transcript boundaries', () => {
       await partners.savePartner(createPartner('subagent-owner'))
       const logs = new ChatMessageLogStore(core)
       const agents = new AiSubagentStore(core)
-      const child = agents.enqueue('subagent-owner', [{ name: '海豹', instruction: '原任务' }])[0]
+      const child = agents.start('subagent-owner', [{ name: '海豹', instruction: '原任务' }])[0]
+      expect(child.status).toBe('running')
+      expect(agents.list('subagent-owner')).toEqual([child])
       const entry = { kind: 'assistant' as const, content: '事实', toolCalls: [] }
       await logs.appendBatch({ partnerId: 'subagent-owner', runId: 'R', entries: [entry] })
       await logs.appendBatch({
@@ -1431,10 +1434,10 @@ describe('persistent child transcript boundaries', () => {
       const update = { ...child, childRunId: 'S2', toolCallId: 'D', status: 'cancelled' as const }
       agents.publish(logs, 'subagent-owner', 'R', update)
       expect(() =>
-        agents.enqueue('another-partner', [{ agentId: child.agentId, instruction: '续接' }])
+        agents.start('another-partner', [{ agentId: child.agentId, instruction: '续接' }])
       ).toThrow('不属于')
       expect(() =>
-        agents.enqueue('subagent-owner', [
+        agents.start('subagent-owner', [
           { agentId: child.agentId, instruction: '续接' },
           { agentId: child.agentId, instruction: '重复' }
         ])
@@ -1454,7 +1457,7 @@ describe('persistent child transcript boundaries', () => {
       expect((await logs.list('subagent-owner')).length).toBe(before)
       expect(await logs.list('subagent-owner', child.agentId)).toHaveLength(2)
       core.exec('DROP TRIGGER reject_child_delete')
-      agents.enqueue('subagent-owner', [{ agentId: child.agentId, instruction: '续接' }])
+      agents.start('subagent-owner', [{ agentId: child.agentId, instruction: '续接' }])
       agents.interruptActive()
       expect(agents.list('subagent-owner')[0]).toMatchObject({
         task: '原任务',

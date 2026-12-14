@@ -1,0 +1,120 @@
+.nc-browser-toolbar {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 50px;
+  padding: 0 9px;
+  color: var(--notion-text);
+  border-bottom: 1px solid var(--notion-line);
+}
+
+.nc-browser-toolbar svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.6;
+}
+
+.nc-browser-toolbar button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.nc-browser-toolbar button:disabled {
+  opacity: 0.32;
+}
+
+.nc-browser-toolbar button:enabled:hover,
+.nc-browser-toolbar button[aria-expanded='true'] {
+  background: var(--notion-surface-hover);
+}
+
+.nc-browser-nav,
+.nc-browser-toolbar .nc-browser-more,
+.nc-browser-address {
+  height: 34px;
+  border: 1px solid var(--notion-line);
+  border-radius: 9px;
+}
+
+.nc-browser-nav,
+.nc-browser-toolbar .nc-browser-more {
+  flex: none;
+  background: var(--notion-page);
+  box-shadow: 0 2px 6px #00000007;
+}
+
+.nc-browser-nav {
+  display: flex;
+  align-items: center;
+  color: var(--notion-text-soft);
+  padding: 2px;
+}
+
+.nc-browser-toolbar .nc-browser-more {
+  width: 34px;
+}
+
+.nc-browser-address {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  margin: 0 3px;
+  background: var(--notion-surface);
+  font-size: 13px;
+  text-align: center;
+}
+
+.nc-browser-address:focus-within {
+  background: var(--notion-page);
+  border-color: var(--notion-accent-blue);
+}
+
+.nc-browser-globe {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+}
+
+.nc-browser-address input {
+  width: 100%;
+  height: 100%;
+  padding: 0 35px;
+  background: transparent;
+  outline: none;
+  color: transparent;
+  text-align: center;
+}
+
+.nc-browser-address input:focus {
+  color: inherit;
+  text-align: left;
+}
+
+.nc-browser-address input::placeholder {
+  color: var(--notion-text-faint);
+}
+
+.nc-browser-host {
+  position: absolute;
+  inset-inline: 35px;
+  pointer-events: none;
+}
+
+.nc-browser-external {
+  position: absolute;
+  right: 3px;
+  background: var(--notion-surface-hover);
+}
+
+.nc-browser-toolbar .nc-browser-external:enabled:hover {
+  background: var(--notion-line-strong);
+}

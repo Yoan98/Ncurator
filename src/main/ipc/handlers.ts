@@ -25,7 +25,7 @@ import type { OpenDialogOptions } from 'electron'
 import { IngestionService } from '../services/ingestion/loader'
 import { EmbeddingService } from '../services/vector/EmbeddingService'
 import type { EmbeddingModelService } from '../services/vector/EmbeddingModelService'
-import type { RemoteEmbeddingModelInput } from '../../shared/embeddingModels'
+import { localEmbeddingRepo, type RemoteEmbeddingModelInput } from '../../shared/embeddingModels'
 import { ensureEmbeddingReady } from '../services/vector/ensureEmbeddingReady'
 import { StorageService } from '../services/storage/StorageService'
 import { ModelService } from '../services/model/ModelService'
@@ -2853,7 +2853,12 @@ export function registerHandlers(services: {
     mutateEmbeddingModel(() => requireEmbeddingModels().saveRemote(input))
   )
   ipcMain.handle('embedding-model-select', (_event, id: string) =>
-    mutateEmbeddingModel(() => requireEmbeddingModels().select(id))
+    mutateEmbeddingModel(async () => {
+      const repo = localEmbeddingRepo(id)
+      if (repo && !modelService.isModelDownloaded(repo))
+        throw new Error(mainText('modelNotInstalled'))
+      return requireEmbeddingModels().select(id)
+    })
   )
   ipcMain.handle('embedding-model-delete', (_event, id: string) =>
     mutateEmbeddingModel(() => requireEmbeddingModels().deleteRemote(id))
@@ -3026,6 +3031,21 @@ export function registerHandlers(services: {
       }
     }
   )
+
+  ipcMain.handle(
+    'browser-find',
+    (_event, request: import('../../shared/browserActions').BrowserFindRequest) =>
+      browserEmbedService?.find(request) ?? -1
+  )
+  ipcMain.handle('browser-clear-data', async (event) => {
+    if (
+      !browserEmbedService ||
+      services.currentWindow()?.webContents !== event.sender ||
+      event.senderFrame !== event.sender.mainFrame
+    )
+      throw new Error('browser unavailable')
+    await browserEmbedService.clearData()
+  })
 
   ipcMain.handle('browser-panel-close-menu', (): BrowserPanelMutationResponse => {
     if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
@@ -3220,7 +3240,11 @@ export function registerHandlers(services: {
       payload?: ListAiFileChangeRecordsRequest
     ): Promise<ListAiFileChangeRecordsResponse> => {
       try {
-        return await aiFileChangeService.listRecords(payload)
+        const pending = chatRunService.pendingFileChangeOwners()
+        const result = await aiFileChangeService.listRecords(payload)
+        if (!pending.size) return result
+        const items = result.items.filter(record => !pending.has(record.runId))
+        return { items, total: items.length }
       } catch (e: unknown) {
         console.error('[AI-FILE-CHANGE-LIST] Error:', e)
         return { items: [], total: 0 }

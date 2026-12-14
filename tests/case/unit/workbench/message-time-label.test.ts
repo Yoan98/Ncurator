@@ -31,12 +31,13 @@ describe('messageTimeLabel', () => {
     expect(shouldShowUserMessageTime(late, earlyNext)).toBe(true)
   })
 
-  it('ignores assistant messages when collecting ids', () => {
+  it('ignores assistant messages and receipts when collecting ids', () => {
     const first = at(2026, 8, 8, 10, 0)
     const ids = collectUserMessageTimeIds([
       { id: 'u1', role: 'user', timestamp: first },
       { id: 'a1', role: 'assistant', timestamp: first + 60_000 },
       { id: 'u2', role: 'user', timestamp: first + 5 * 60_000 },
+      { id: 'receipt', role: 'user', inputSource: 'subagent', timestamp: first + 20 * 60_000 },
       { id: 'u3', role: 'user', timestamp: first + 5 * 60_000 + USER_MESSAGE_TIME_GAP_MS }
     ])
     expect([...ids]).toEqual(['u1', 'u3'])

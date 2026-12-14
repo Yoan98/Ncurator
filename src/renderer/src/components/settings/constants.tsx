@@ -12,6 +12,8 @@ import {
 import deepseekLogo from '../../assets/img/deepseek.png'
 import qianwenLogo from '../../assets/img/qianwen.png'
 import zhipuLogo from '../../assets/img/zhipu.png'
+import kimiLogo from '../../assets/img/kimi.png'
+import minimaxLogo from '../../assets/img/minimax.svg'
 import mimoLogo from '../../assets/img/mimo.png'
 
 export const SETTINGS_SECTION_ORDER: SettingsSectionValue[] = [
@@ -59,9 +61,13 @@ export const SETTINGS_SECTION_META: Record<SettingsSectionValue, SettingsSection
 const PROVIDER_LOGO_MAP: Partial<Record<LlmProviderId, ReactNode>> = {
   deepseek: <img src={deepseekLogo} alt="DeepSeek" className="w-4 h-4" />,
   dashscope: <img src={qianwenLogo} alt="Qianwen" className="w-4 h-4" />,
+  kimi: <img src={kimiLogo} alt="Kimi" className="w-4 h-4" />,
+  minimax: <img src={minimaxLogo} alt="MiniMax" className="w-4 h-4" />,
   mimo: <img src={mimoLogo} alt="MiMo" className="w-4 h-4" />,
   zhipu: <img src={zhipuLogo} alt="Zhipu" className="w-4 h-4" />
 }
 
 export const getProviderLogo = (providerId: LlmProviderId): ReactNode =>
-  PROVIDER_LOGO_MAP[providerId] ?? <HiSparkles className="w-4 h-4 text-[var(--notion-text-faint)]" />
+  PROVIDER_LOGO_MAP[providerId] ?? (
+    <HiSparkles className="w-4 h-4 text-[var(--notion-text-faint)]" />
+  )

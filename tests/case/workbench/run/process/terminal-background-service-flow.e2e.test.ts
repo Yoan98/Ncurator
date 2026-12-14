@@ -12,7 +12,8 @@ import {
   decideWorkbenchApprovalBatch,
   recordWorkbenchAiEvidence,
   sendWorkbenchMessage,
-  setupWorkbenchWithTempWorkspace
+  setupWorkbenchWithTempWorkspace,
+  workbenchSelectors
 } from '../../../../harness/e2e/workbench'
 
 const CASE_ID = 'terminal-background-service-flow'
@@ -44,7 +45,7 @@ describe('workbench terminal e2e', () => {
         suite: 'run',
         groups: ['process'],
         description: '真实 AI 启动持久终端 HTTP 服务、让出控制权并用浏览器验证页面。',
-        fixtures: ['tests/fixtures/workspace'],
+        fixtures: [],
         knowledge: 'cached',
         serviceMode: 'real',
         execution: 'live',
@@ -60,7 +61,8 @@ describe('workbench terminal e2e', () => {
           const quotePath = (value: string): string =>
             "'" + value.replaceAll("'", isWindows ? "''" : "'\\''") + "'"
           const setup = await setupWorkbenchWithTempWorkspace(runtime.page, {
-            caseId: CASE_ID
+            caseId: CASE_ID,
+            workspaceContents: 'empty'
           })
           const port = await reservePort()
           await fs.writeFile(
@@ -115,7 +117,7 @@ describe('workbench terminal e2e', () => {
             name: 'background-terminal-running',
             message: '运行中的只读终端与固定底栏。'
           })
-          const selectedTab = runtime.page.locator('[aria-current="page"]').filter({ hasText: '终端' })
+          const selectedTab = runtime.page.locator('[aria-current="page"]').filter({ hasText: /^终端 1$/ })
           await expect.poll(() => selectedTab.count()).toBe(1)
           await runtime.page.getByTestId('workbench-background-task-terminate').press('Enter')
           const taskStatus = runtime.page.getByTestId('workbench-background-task-status')
@@ -123,11 +125,66 @@ describe('workbench terminal e2e', () => {
           await expect.poll(() => terminalEntry.count()).toBe(0)
           const terminal = events.find(event => event.type === 'terminal_command_yielded')
           if (!terminal) throw new Error('找不到终端退出前的执行 ID')
-          await runtime.page.getByRole('button', {
-            name: '用户已终止终端任务（terminalId=' + terminal.terminalId + '）。'
-          }).waitFor()
+          const notice = runtime.page.getByText(
+            '用户已终止终端任务（terminalId=' + terminal.terminalId + '）。',
+            { exact: true }
+          )
           await expect.poll(() => selectedTab.count()).toBe(1)
           await expect.poll(() => output.textContent()).toContain('GET /terminal-service.html')
+          expect(await notice.count()).toBe(0)
+          await runtime.page.getByRole('button', { name: '关闭 终端 1', exact: true }).click()
+          await expect.poll(() => selectedTab.count()).toBe(0)
+          const receipt = runtime.page.getByTestId(workbenchSelectors.taskReceipt)
+          const toggle = runtime.page
+            .locator(`[data-testid^="${workbenchSelectors.assistantProcessTogglePrefix}-"]`)
+            .first()
+          await expect.poll(() => toggle.getAttribute('aria-expanded')).toBe('false')
+          expect(await receipt.count()).toBe(0)
+          await toggle.click()
+          await expect.poll(() => receipt.count()).toBe(1)
+          expect(await receipt.getAttribute('data-task-id')).toBe(terminal.terminalId)
+          expect(await receipt.textContent()).toContain('http.server')
+          expect(await receipt.textContent()).toContain('已终止')
+          expect(await receipt.textContent()).not.toContain(terminal.terminalId)
+          const terminatedIcon = '[data-process-icon-kind="terminal-terminated"]'
+          expect(await receipt.locator(terminatedIcon).count()).toBe(1)
+          expect(await runtime.page.locator(terminatedIcon).count()).toBe(1)
+          await runtime.captureScreenshot({
+            name: 'background-terminal-terminated',
+            message: '手动终止的终端回传使用带 × 的图标，普通执行行保留原图标。'
+          })
+          const commandLabel = receipt.locator('button > span').first()
+          expect(await commandLabel.evaluate((label) => {
+            const style = getComputedStyle(label)
+            return label.clientWidth <= 204 && label.scrollWidth > label.clientWidth &&
+              style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap'
+          })).toBe(true)
+          await receipt.getByRole('button').focus()
+          const tooltip = runtime.page.locator('[data-testid="task-process-tooltip"]:visible')
+          await tooltip.waitFor({ state: 'visible' })
+          expect(await tooltip.textContent()).toBe('你已手动终止此终端')
+          await runtime.captureScreenshot({
+            name: 'background-terminal-termination-tooltip',
+            message: '终端回传提示仅说明用户手动终止。'
+          })
+          await receipt.getByRole('button').press('Enter')
+          await tooltip.waitFor({ state: 'hidden' })
+          await expect.poll(() => output.textContent()).toContain('GET /terminal-service.html')
+          await toggle.click()
+          expect(await receipt.count()).toBe(0)
+          expect(await selectedTab.count()).toBe(1)
+          await runtime.page.getByRole('button', { name: '关闭 终端 1', exact: true }).click()
+          await toggle.click()
+          expect(await receipt.count()).toBe(1)
+          const commandLink = runtime.page.locator(`[data-terminal-task-id="${terminal.terminalId}"]`)
+          const details = runtime.page.locator('details').filter({ has: commandLink }).last()
+          await details.locator('summary').first().click()
+          expect(await commandLink.textContent()).toContain('已终止')
+          await commandLink.press('Enter')
+          await expect.poll(() => selectedTab.count()).toBe(1)
+          await expect.poll(() => taskStatus.textContent()).toBe('已终止')
+          await expect.poll(() => output.textContent()).toContain('GET /terminal-service.html')
+          expect(await notice.count()).toBe(0)
 
           const finalAnswerText =
             events

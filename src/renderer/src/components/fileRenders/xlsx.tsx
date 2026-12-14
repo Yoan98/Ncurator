@@ -1,3 +1,5 @@
+import { useFindTarget } from '../workbench/useFindTarget'
+import { indexedMatches, type FindTarget } from '../workbench/findText'
 import type { FUniver } from '@univerjs/core/facade'
 import { message } from 'antd'
 import { createOfficeAutosave, type DocumentSaveStatus } from './officeAutosave'
@@ -164,6 +166,53 @@ const CustomXlsxRenderer = ({ mainState }: DocRendererProps) => {
   themeRef.current = appearance.resolved
   /** 表格实例创建后保留 API，供主题切换时同步，不必重建工作簿。 */
   const univerApiRef = useRef<FUniver | null>(null)
+  useFindTarget(
+    useMemo<FindTarget | null>(
+      () =>
+        ready
+          ? (query, report) => {
+              const book = univerApiRef.current?.getActiveWorkbook()
+              const matches: Array<{ sheetId: string; row: number; column: number }> = []
+              const data = book?.save()
+              const needle = query.toLowerCase()
+              for (const sheetId of data?.sheetOrder || []) {
+                const sheet = book?.getSheetBySheetId(sheetId)
+                if (!sheet) continue
+                for (const [r, cells] of Object.entries(data?.sheets[sheetId]?.cellData || {})) {
+                  for (const c of Object.keys(cells)) {
+                    const row = Number(r),
+                      column = Number(c)
+                    const value = sheet.getRange(row, column).getDisplayValue()
+                    if (
+                      String(value ?? '')
+                        .toLowerCase()
+                        .includes(needle)
+                    )
+                      matches.push({ sheetId, row, column })
+                  }
+                }
+              }
+              let mark: { dispose: () => void } | undefined
+              return indexedMatches(
+                matches,
+                report,
+                ({ sheetId, row, column }) => {
+                  const sheet = book?.getSheetBySheetId(sheetId)
+                  if (!book || !sheet) return
+                  mark?.dispose()
+                  book.setActiveSheet(sheet)
+                  const cell = sheet.getRange(row, column)
+                  sheet.scrollToCell(row, column, 0)
+                  sheet.setActiveRange(cell)
+                  mark = cell.highlight({ stroke: '#0B6BCB', fill: 'rgba(11,107,203,0.15)' })
+                },
+                () => mark?.dispose()
+              )
+            }
+          : null,
+      [ready]
+    )
+  )
 
   /**
    * 主题切换：Univer 自己维护 canvas 配色，CSS 变量管不到它，必须显式调用。

@@ -1,4 +1,9 @@
-export const LOCAL_EMBEDDING_MODEL_ID = 'local:jinaai/jina-embeddings-v2-base-zh'
+export const JINA_REPO = 'jinaai/jina-embeddings-v2-base-zh'
+export const QWEN_REPO = 'onnx-community/Qwen3-Embedding-0.6B-ONNX'
+export const LOCAL_EMBEDDING_MODEL_ID = `local:${JINA_REPO}`
+export function localEmbeddingRepo(id: string): string | undefined {
+  return [JINA_REPO, QWEN_REPO].find((repo) => id === `local:${repo}`)
+}
 
 export const DEFAULT_EMBEDDING_INPUT_TOKENS = 512
 export const MIN_EMBEDDING_INPUT_TOKENS = 32
@@ -51,6 +56,7 @@ export type RemoteEmbeddingModelInput = Omit<RemoteEmbeddingModel, 'id' | 'apiKe
 }
 
 export type EmbeddingIndexSnapshot = {
+  hasIndex?: boolean
   staleFileCount: number
   staleWebCount: number
   running: boolean

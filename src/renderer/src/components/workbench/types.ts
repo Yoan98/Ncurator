@@ -4,7 +4,6 @@ import type {
   AiPreference,
   AiExecutionPermission,
   AiRunEvent,
-  AiFileChangeStatus,
   IpcJsonObject,
   RuntimeToolsetId,
   UserQuestion,
@@ -127,7 +126,6 @@ export type AssistantProcessGroupItem = {
   id: string
   status: AssistantProcessStatus
   error?: string
-  failureStartedAt?: number
   terminalReviewState?: 'reviewing' | 'ready_to_execute' | 'waiting_approval' | 'not_executed'
   terminalReviewDecision?: 'auto_approve' | 'needs_human_review'
   runningText: AssistantRichTextSegment[]
@@ -154,10 +152,6 @@ export type SubagentTaskView = Omit<
   id: string
   agentId?: string
   childRunId?: string
-  streaming?: boolean
-  // Live first-visible-character time; historical projection leaves it unset.
-  messageStartedAt?: number
-  actions: import('../../../../shared/types').SubagentAction[]
   /** 派发前校验失败时子会话从未创建；执行失败才带真实 childRunId。 */
   failurePhase?: 'startup' | 'execution'
 }
@@ -187,17 +181,6 @@ export type AssistantProcessThought = {
   sourceEventType: Extract<AiRunEvent['type'], 'assistant_process_thought'>
 }
 
-export type AssistantTurnApplyTarget = {
-  changeId: string
-  title: string
-  sourcePath?: string
-  operation?: 'created' | 'updated' | 'deleted' | 'renamed'
-  changeCount: number
-  insertCount: number
-  deleteCount: number
-  status?: AiFileChangeStatus
-}
-
 export type AssistantArtifactItem = WorkbenchFileRef & {
   operation?: 'created' | 'updated' | 'deleted' | 'renamed'
 }
@@ -220,7 +203,7 @@ export type AssistantTurnViewModel = {
   streamingRole: 'answer' | 'thought'
   plan: import('../../../../shared/types').ChatMessageLogPlanItem[]
   artifacts: AssistantArtifactItem[]
-  applyTargets: AssistantTurnApplyTarget[]
+  continuing?: boolean
   waitingApproval: boolean
   waitingInteraction: boolean
   pendingApprovalItems: import('../../../../shared/types').AiApprovalBatchItem[]
@@ -257,7 +240,7 @@ export type WorkbenchContentPanelState =
       browserTabId: string
     }
   | { kind: 'new_tab'; title: string }
-  | { kind: 'background_task'; title: string; taskId: string }
+  | { kind: 'background_task'; title: string; taskId: string; terminalNumber?: number }
 
 export type WorkbenchResourceTab = {
   id: string

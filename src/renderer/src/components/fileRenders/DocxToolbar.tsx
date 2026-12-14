@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useFindTarget } from '../workbench/useFindTarget'
+import type { FindTarget } from '../workbench/findText'
+import { useMemo, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Dropdown, Input, InputNumber, Modal, Select, Tooltip, message } from 'antd'
 import {
   PiArrowCounterClockwise,
@@ -98,7 +100,36 @@ export default function DocxToolbar({
   const capture = () => {
     selection.current = editor?.ui.selection.getSnapshot().selectionTarget ?? null
   }
+  const inWorkbench = useFindTarget(
+    useMemo<FindTarget | null>(
+      () =>
+        editor
+          ? (query, report) => {
+              setSearch(null)
+              const api = editor.ui.search
+              const observe = api.observe((snapshot) => {
+                if (snapshot.query === query)
+                  report(snapshot.total ? snapshot.activeIndex + 1 : 0, snapshot.total)
+              })
+              api.open()
+              api.find(query, { regex: false, caseSensitive: false })
+              return {
+                move(backward) {
+                  if (backward) api.previous()
+                  else api.next()
+                },
+                dispose() {
+                  observe()
+                  api.close()
+                }
+              }
+            }
+          : null,
+      [editor]
+    )
+  )
   const openSearch = (mode: 'find' | 'replace') => {
+    if (inWorkbench) window.dispatchEvent(new Event('ncurator:close-find'))
     capture()
     setSearch(mode)
   }
@@ -131,7 +162,7 @@ export default function DocxToolbar({
     const shortcut = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return
       const key = event.key.toLowerCase()
-      if (key !== 'f' && !(key === 'h' && writable && !event.metaKey)) return
+      if ((key !== 'f' || inWorkbench) && !(key === 'h' && writable && !event.metaKey)) return
       if (!container.getClientRects().length) return
       const target = event.target
       if (
@@ -144,6 +175,7 @@ export default function DocxToolbar({
       event.preventDefault()
       event.stopImmediatePropagation()
       selection.current = editor.ui.selection.getSnapshot().selectionTarget
+      if (inWorkbench) window.dispatchEvent(new Event('ncurator:close-find'))
       setSearch(key === 'h' ? 'replace' : 'find')
       // A repeated shortcut must refocus the same strip, too.
       requestAnimationFrame(() =>
@@ -152,7 +184,7 @@ export default function DocxToolbar({
     }
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
-  }, [editor, container, writable])
+  }, [editor, container, writable, inWorkbench])
   useEffect(() => {
     if (!editor || !container || !writable) return
     const painter = editor.ui.formatPainter
@@ -209,7 +241,7 @@ export default function DocxToolbar({
       window.removeEventListener('keyup', keyup)
       window.removeEventListener('blur', cancel)
     }
-  }, [editor, container, writable])
+  }, [editor, container, writable, inWorkbench])
   const state = (id: BuiltInCommandId) => editor?.ui.commands.get(id).getState()
   const run = async (
     id: BuiltInCommandId,

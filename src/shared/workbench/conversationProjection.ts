@@ -43,7 +43,7 @@ export const projectAiConversationMessages = (input: {
       messages.push({
         id: messageId,
         partner_id: input.partnerId,
-        role: record.entry.context.source && record.entry.context.source !== 'question_reply' ? 'system' : 'user',
+        role: 'user',
         inputSource: record.entry.context.source,
         inputTaskId: record.entry.context.sourceTaskId,
         processAnchor: record.entry.context.processAnchor,
@@ -136,7 +136,7 @@ export const projectAiConversationMessages = (input: {
       messages.push({
         id: pending.id,
         partner_id: input.partnerId,
-        role: pending.source && pending.source.kind !== 'question_reply' ? 'system' : 'user',
+        role: 'user',
         inputSource: pending.source?.kind,
         inputTaskId: pending.source?.taskId,
         processAnchor: pending.processAnchor,

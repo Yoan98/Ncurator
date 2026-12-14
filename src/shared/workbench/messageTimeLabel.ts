@@ -1,3 +1,4 @@
+import { isUserAuthoredMessage, type RunInputSource } from './backgroundTasks'
 import { startOfLocalDay } from './messageTimeline'
 
 export const USER_MESSAGE_TIME_GAP_MS = 30 * 60 * 1000
@@ -28,12 +29,17 @@ export const shouldShowUserMessageTime = (
 }
 
 export const collectUserMessageTimeIds = (
-  messages: readonly { id: string; role: string; timestamp: number }[]
+  messages: readonly {
+    id: string
+    role: string
+    timestamp: number
+    inputSource?: RunInputSource['kind']
+  }[]
 ): Set<string> => {
   const ids = new Set<string>()
   let previousUserTimestamp: number | null = null
   for (const message of messages) {
-    if (message.role !== 'user') continue
+    if (!isUserAuthoredMessage(message)) continue
     if (shouldShowUserMessageTime(previousUserTimestamp, message.timestamp)) {
       ids.add(message.id)
     }

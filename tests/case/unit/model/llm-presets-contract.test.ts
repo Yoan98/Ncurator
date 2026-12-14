@@ -41,7 +41,8 @@ describe('shared llm presets catalog', () => {
       getPresetProviderByBaseUrl('https://dashscope.aliyuncs.com/compatible-mode/v1')?.providerId
     ).toBe('dashscope')
     expect(getPresetProviderByBaseUrl('https://api.xiaomimimo.com/v1')?.providerId).toBe('mimo')
-    expect(getPresetProviderByBaseUrl('https://api.moonshot.cn/v1')).toBeNull()
+    expect(getPresetProviderByBaseUrl('https://api.moonshot.cn/v1')?.providerId).toBe('kimi')
+    expect(getPresetProviderByBaseUrl('https://api.minimaxi.com/v1')?.providerId).toBe('minimax')
     expect(getPresetProviderByBaseUrl('https://open.bigmodel.cn/api/paas/v4')?.providerId).toBe(
       'zhipu'
     )
@@ -112,6 +113,28 @@ describe('shared llm presets catalog', () => {
     expect(merged[0].models[0].contextWindowTokens).toBe(1_000_000)
   })
 
+  it('allows the new BYOK catalogs without exposing GLM 5.3 Flash', () => {
+    const model = (id: string) => ({
+      id,
+      label: id,
+      description: '',
+      iconUrl: 'https://example.org/icon.png',
+      capabilities: ['text' as const],
+      priceTier: 'mid' as const
+    })
+    const providers = mergePresetCatalogProviders([
+      { providerId: 'kimi', models: [model('kimi-k3.1-pro')] },
+      { providerId: 'minimax', models: [model('MiniMax-M4'), model('MiniMax-M3.1-Flash')] },
+      { providerId: 'zhipu', models: [model('glm-5.3-flash'), model('glm-5.4')] }
+    ])
+    expect(providers.flatMap((item) => item.models.map((row) => row.id))).toEqual([
+      'kimi-k3.1-pro',
+      'MiniMax-M4',
+      'MiniMax-M3.1-Flash',
+      'glm-5.4'
+    ])
+  })
+
   it('skips remote catalog models without iconUrl', () => {
     const merged = mergePresetCatalogProviders([
       {
@@ -172,7 +195,7 @@ describe('shared llm presets mode derivation', () => {
     ).toBeNull()
     expect(
       resolvePresetModeProvider(
-        buildConfig({ name: 'Kimi', base_url: 'https://api.moonshot.cn/v1' })
+        buildConfig({ name: 'My Kimi', base_url: 'https://api.moonshot.cn/v1' })
       )
     ).toBeNull()
     expect(

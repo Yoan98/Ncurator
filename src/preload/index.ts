@@ -1,3 +1,4 @@
+import type { BrowserCommand, BrowserFindResult } from '../shared/browserActions'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { WpsIntegrationNotice } from '../shared/wpsIntegration'
 import { electronAPI } from '@electron-toolkit/preload'
@@ -497,6 +498,23 @@ const api: DesktopApi = {
     return ipcRenderer.invoke('ai-run-human-interaction-submit', payload)
   },
   aiContextUsageGet: (payload) => ipcRenderer.invoke('ai-context-usage-get', payload),
+  browserFind: (payload) => ipcRenderer.invoke('browser-find', payload),
+  browserClearData: () => ipcRenderer.invoke('browser-clear-data'),
+  onBrowserCommand: (fn) => {
+    const listener = (_event: Electron.IpcRendererEvent, id: string, command: BrowserCommand) =>
+      fn(id, command)
+    ipcRenderer.on('browser-command', listener)
+    return () => {
+      ipcRenderer.removeListener('browser-command', listener)
+    }
+  },
+  onBrowserFindResult: (fn) => {
+    const listener = (_event: Electron.IpcRendererEvent, result: BrowserFindResult) => fn(result)
+    ipcRenderer.on('browser-find-result', listener)
+    return () => {
+      ipcRenderer.removeListener('browser-find-result', listener)
+    }
+  },
   browserPanelSetBounds: (payload) => ipcRenderer.invoke('browser-panel-set-bounds', payload),
   browserPanelSetFollow: (payload) => ipcRenderer.send('browser-panel-set-follow', payload),
   browserTabList: (payload) => ipcRenderer.invoke('browser-tab-list', payload),

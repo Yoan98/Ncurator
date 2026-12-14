@@ -264,6 +264,7 @@ export const workbenchSelectors = {
   mentionPanel: 'workbench-mention-panel',
   messageList: 'workbench-message-list',
   userMessagePrefix: 'workbench-user-message',
+  taskReceipt: 'workbench-task-receipt',
   userMessageTimePrefix: 'workbench-user-message-time',
   userMessageActionsPrefix: 'workbench-user-message-actions',
   userMessageFoldTogglePrefix: 'workbench-user-message-fold-toggle',

@@ -22,13 +22,14 @@ export const terminalToolFamily = createWorkspaceBoundToolFamily({
             return undefined
           }
         },
-        observeTerminal: ({ terminalId, command, startedAt, terminate }) => {
+        observeTerminal: (toolCallId) => ({ terminalId, command, startedAt, terminate }) => {
           ctx.backgroundTasks.register(
             {
               id: terminalId,
               partnerId,
               runId: ctx.isSubagent ? ctx.ownerRunId : ctx.runId,
               ownerRunId: ctx.ownerRunId,
+              toolCallId: ctx.isSubagent ? undefined : toolCallId,
               kind: 'terminal',
               name: '终端',
               status: 'running',

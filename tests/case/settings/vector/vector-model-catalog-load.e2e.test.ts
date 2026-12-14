@@ -109,16 +109,19 @@ describe('settings vector e2e', () => {
           const localDelete = selectedLocalCard.locator(
             `[data-testid^="${vectorSelectors.deleteButtonPrefix}-"]`
           )
-          expect(await localDelete.innerText()).toMatch(/^(删除|Delete)$/)
+          expect(await localDelete.count()).toBe(0)
+          expect(initialActiveLabel).toContain('Jina Embeddings v2 Base ZH')
+          expect(await localList.innerText()).toContain('Qwen3-Embedding-0.6B')
+          const badge = selectedLocalCard.getByText(/当前使用|In use/)
           expect(await vectorPage.getByRole('button', { name: /更多|More/ }).count()).toBe(0)
           const nameBox = await activeModel.boundingBox()
           const installedBox = await installedBadge.boundingBox()
-          const deleteBox = await localDelete.boundingBox()
+          const deleteBox = await badge.boundingBox()
           expect(installedBox!.y).toBeGreaterThanOrEqual(nameBox!.y + nameBox!.height)
           expect(deleteBox!.x).toBeGreaterThan(installedBox!.x + installedBox!.width)
           await runtime.captureScreenshot({
             name: 'vector-row-installed',
-            message: '模型名称旁标记当前选择，安装状态放在辅助信息行，右侧直接显示删除。'
+            message: '当前使用的模型高亮，右侧显示使用状态并隐藏删除。'
           })
           const originalViewport =
             page.viewportSize() ||
@@ -129,7 +132,7 @@ describe('settings vector e2e', () => {
               .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
               .toBe(true)
             const narrowCard = await selectedLocalCard.boundingBox()
-            const narrowDelete = await localDelete.boundingBox()
+            const narrowDelete = await badge.boundingBox()
             expect(narrowDelete!.x + narrowDelete!.width).toBeLessThanOrEqual(
               narrowCard!.x + narrowCard!.width
             )
@@ -324,6 +327,7 @@ describe('settings vector e2e', () => {
           await modal.waitFor({ state: 'hidden' })
 
           await getSettingsLocator(page, `${vectorSelectors.selectButtonPrefix}-${firstId}`).click()
+          await page.locator('.ant-popconfirm:visible .ant-btn-primary').click()
           await expect
             .poll(() => activeModel.innerText(), { timeout: 10_000 })
             .toContain('Catalogue remote A edited')
@@ -332,7 +336,7 @@ describe('settings vector e2e', () => {
             await getSettingsLocator(
               page,
               `${vectorSelectors.remoteDeleteButtonPrefix}-${firstId}`
-            ).isDisabled()
+            ).isHidden()
           ).toBe(true)
 
           const staleNotice = getSettingsLocator(page, vectorSelectors.staleNotice)
@@ -370,6 +374,7 @@ describe('settings vector e2e', () => {
             staleWebCount: 0
           })
           await getSettingsLocator(page, `${vectorSelectors.selectButtonPrefix}-${firstId}`).click()
+          await page.locator('.ant-popconfirm:visible .ant-btn-primary').click()
           await staleNotice.waitFor({ state: 'visible' })
           const secondId = await addRemote('Catalogue remote B', 'catalogue-remote-b')
           expect((await readSnapshot()).activeModelId).toBe(firstId)
@@ -378,6 +383,7 @@ describe('settings vector e2e', () => {
             page,
             `${vectorSelectors.selectButtonPrefix}-${secondId}`
           ).click()
+          await page.locator('.ant-popconfirm:visible .ant-btn-primary').click()
           await expect
             .poll(() => activeModel.innerText(), { timeout: 10_000 })
             .toContain('Catalogue remote B')
@@ -386,7 +392,7 @@ describe('settings vector e2e', () => {
             await getSettingsLocator(
               page,
               `${vectorSelectors.remoteDeleteButtonPrefix}-${secondId}`
-            ).isDisabled()
+            ).isHidden()
           ).toBe(true)
           await getSettingsLocator(
             page,

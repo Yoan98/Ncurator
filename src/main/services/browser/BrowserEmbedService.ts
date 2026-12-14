@@ -1,5 +1,7 @@
+import { bindPasswordMenu, clearBrowserPasswords } from './BrowserPasswords'
 import { randomUUID } from 'node:crypto'
-import { shell, WebContentsView } from 'electron'
+import type { BrowserFindRequest, BrowserCommand } from '../../../shared/browserActions'
+import { session, shell, WebContentsView } from 'electron'
 import type { BrowserWindow, Rectangle, WebContents } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -523,8 +525,8 @@ export class BrowserEmbedService implements BrowserUseService {
     this.hydrateOwner(ownerId)
     const results = new Map<string, { url: string; title: string }>()
     const tabs = [...this.tabs.values()]
-      .map(tab => tab.persisted)
-      .filter(tab => tab.ownerId === ownerId)
+      .map((tab) => tab.persisted)
+      .filter((tab) => tab.ownerId === ownerId)
       .sort((a, b) => b.updatedAt - a.updatedAt)
     for (const tab of tabs) {
       const entries = [tab, ...(tab.history?.entries ?? []).slice().reverse()]
@@ -755,7 +757,38 @@ export class BrowserEmbedService implements BrowserUseService {
   public openExternal(tabId: string): void {
     const runtime = this.requireTab(tabId)
     const url = runtime.view?.webContents.getURL() || runtime.persisted.url
-    if (url) void shell.openExternal(url)
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+  }
+
+  private command(tabId: string, command: BrowserCommand): void {
+    if (this.presentedTabId !== tabId || this.mainWindow.isDestroyed()) return
+    this.mainWindow.webContents.focus()
+    this.mainWindow.webContents.send('browser-command', tabId, command)
+  }
+
+  public find({ tabId, query, direction }: BrowserFindRequest): number {
+    const contents = this.tabs.get(tabId)?.view?.webContents
+    if (!contents || contents.isDestroyed()) return -1
+    if (!query) {
+      contents.stopFindInPage('clearSelection')
+      return -1
+    }
+    if (tabId !== this.presentedTabId) return -1
+    return contents.findInPage(query, { forward: direction !== 'previous', findNext: !direction })
+  }
+
+  public async clearData(): Promise<void> {
+    const partition = session.fromPartition(EMBEDDED_BROWSER_PARTITION)
+    await clearBrowserPasswords()
+    await Promise.all([
+      partition.clearStorageData(),
+      partition.clearCache(),
+      partition.clearAuthCache()
+    ])
+    for (const tab of this.tabs.values()) {
+      const contents = tab.view?.webContents
+      if (contents && !contents.isDestroyed()) contents.reload()
+    }
   }
 
   public async popupMenu(tabId: string, x: number, y: number): Promise<void> {
@@ -765,6 +798,7 @@ export class BrowserEmbedService implements BrowserUseService {
       y,
       state: this.toState(runtime),
       actions: {
+        command: (action) => this.command(tabId, action),
         zoomIn: () => this.zoomIn(tabId),
         zoomOut: () => this.zoomOut(tabId),
         zoomReset: () => this.zoomReset(tabId)
@@ -1041,6 +1075,7 @@ export class BrowserEmbedService implements BrowserUseService {
     view.setBounds({ x: 0, y: 0, width: 1280, height: 800 })
     runtime.view = view
     runtime.attached = false
+    bindPasswordMenu(this.mainWindow, view.webContents)
     this.bindViewEvents(runtime, view)
     this.applyAllVisibility()
     try {
@@ -1073,6 +1108,28 @@ export class BrowserEmbedService implements BrowserUseService {
   }
 
   private bindViewEvents(runtime: BrowserTabRuntime, view: WebContentsView): void {
+    view.webContents.on('before-input-event', (event, input) => {
+      if (
+        input.type === 'keyDown' &&
+        (input.meta || input.control) &&
+        !input.shift &&
+        !input.alt &&
+        !input.isComposing &&
+        input.key.toLowerCase() === 'f'
+      ) {
+        event.preventDefault()
+        this.command(runtime.persisted.id, 'find')
+      }
+    })
+    view.webContents.on('found-in-page', (_event, result) => {
+      if (runtime.view !== view || !result.finalUpdate || this.mainWindow.isDestroyed()) return
+      this.mainWindow.webContents.send('browser-find-result', {
+        tabId: runtime.persisted.id,
+        requestId: result.requestId,
+        current: result.activeMatchOrdinal,
+        total: result.matches
+      })
+    })
     view.webContents.on('render-process-gone', (_event, details) => {
       if (details.reason === 'clean-exit' || runtime.view !== view) return
       this.errorLogService?.write({

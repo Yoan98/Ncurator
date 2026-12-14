@@ -270,16 +270,13 @@ export const projectProcessGroups = (input: {
       group.subagents = group.subagents.map((child) =>
         input.runFinished &&
         (child.status === 'running' ||
-          child.status === 'queued' ||
           child.status === 'waiting_approval')
           ? {
               ...child,
-              messageStartedAt: undefined,
-              requesting: false,
               status: 'interrupted',
               result: t(($) => $.workbench.executionWasInterruptedBeforeACompleteResultWasReceived)
             }
-          : { ...child, messageStartedAt: undefined }
+          : child
       )
   }
   const processGroups = input.runFinished

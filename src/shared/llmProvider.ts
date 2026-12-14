@@ -41,6 +41,20 @@ export const LLM_PROVIDER_REGISTRY: LlmProviderRegistryEntry[] = [
     defaultBaseUrl: 'https://api.xiaomimimo.com/v1'
   },
   {
+    id: 'kimi',
+    label: 'Kimi',
+    hosts: ['api.moonshot.cn', 'api.moonshot.ai'],
+    providerKind: 'openai-compatible',
+    defaultBaseUrl: 'https://api.moonshot.cn/v1'
+  },
+  {
+    id: 'minimax',
+    label: 'MiniMax',
+    hosts: ['api.minimaxi.com', 'api.minimax.io'],
+    providerKind: 'openai-compatible',
+    defaultBaseUrl: 'https://api.minimaxi.com/v1'
+  },
+  {
     id: 'zhipu',
     label: '智谱 GLM',
     hosts: ['open.bigmodel.cn', 'api.z.ai'],

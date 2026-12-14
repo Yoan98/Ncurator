@@ -25,8 +25,6 @@ const outputPath = (task: BackgroundTask) =>
 
 export class BackgroundTasks {
   private readonly active = new Map<string, ActiveTask>()
-  private readonly subagentSlots = new Map<string, { running: number; queued: Array<() => void> }>()
-
   constructor(
     private readonly onUpdate: (task: BackgroundTask) => void = () => {},
     private readonly onStream?: (task: BackgroundTask) => void
@@ -59,40 +57,6 @@ export class BackgroundTasks {
     this.onUpdate(snapshot)
   }
 
-  runSubagent<T>(
-    partnerId: string,
-    limit: number,
-    signal: AbortSignal,
-    work: () => Promise<T>
-  ): Promise<T> {
-    const slots = this.subagentSlots.get(partnerId) ?? { running: 0, queued: [] }
-    this.subagentSlots.set(partnerId, slots)
-    return new Promise<T>((resolve, reject) => {
-      const run = () => {
-        signal.removeEventListener('abort', cancel)
-        slots.running += 1
-        void work()
-          .then(resolve, reject)
-          .finally(() => {
-            slots.running -= 1
-            slots.queued.shift()?.()
-            if (!slots.running && !slots.queued.length) this.subagentSlots.delete(partnerId)
-          })
-      }
-      const cancel = () => {
-        const index = slots.queued.indexOf(run)
-        if (index < 0) return
-        slots.queued.splice(index, 1)
-        void work().then(resolve, reject)
-      }
-      if (slots.running < limit || signal.aborted) run()
-      else {
-        slots.queued.push(run)
-        signal.addEventListener('abort', cancel, { once: true })
-      }
-    })
-  }
-
   update(
     id: string,
     patch: Partial<
@@ -116,6 +80,14 @@ export class BackgroundTasks {
 
   get(id: string): BackgroundTask | undefined {
     return this.active.get(id)?.snapshot
+  }
+
+  fileChangeOwners(): Set<string> {
+    const owners = new Set<string>()
+    for (const { snapshot } of this.active.values()) {
+      if (snapshot.kind !== 'terminal') owners.add(snapshot.ownerRunId)
+    }
+    return owners
   }
 
   hasWorkFromRun(runId: string): boolean {

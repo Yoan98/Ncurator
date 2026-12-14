@@ -155,6 +155,8 @@ export class VectorModelDownloadService {
         !this.deps.embeddingService.isRemote() &&
         repoId === this.deps.embeddingService.getModelName()
       ) {
+        if (this.deps.modelService.isModelDownloaded(repoId))
+          return { success: false, error: 'Switch models before deleting the active model.' }
         await this.deps.embeddingService.reset()
       }
       await this.deps.modelService.deleteModel(repoId)

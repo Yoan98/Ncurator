@@ -65,11 +65,7 @@ export const presentSubagentGroups = (groups: AssistantProcessGroup[]): Assistan
           task: readString(assignment, 'instruction') || '',
           status: 'failed',
           failurePhase: 'startup',
-          result,
-          message: result,
-          messageId: `failure:${item.id}`,
-          messageStartedAt: item.failureStartedAt,
-          actions: []
+          result
         })
       }
     }

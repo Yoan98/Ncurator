@@ -2,7 +2,12 @@ import type { AppSettingsErrorCode } from '../../../shared/appErrors'
 import { createInstance } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { zh, en } from './resources'
-import { contactUrl, manualUrl, productName, type AppRuntimeSnapshot } from '../../../shared/appPreferences'
+import {
+  contactUrl,
+  manualUrl,
+  productName,
+  type AppRuntimeSnapshot
+} from '../../../shared/appPreferences'
 
 const i18n = createInstance()
 let runtime: AppRuntimeSnapshot = {
@@ -44,6 +49,8 @@ export const providerDisplayName = (id: string, fallback: string): string => {
       {
         dashscope: 'Qwen',
         mimo: 'Xiaomi MiMo',
+        kimi: 'Kimi',
+        minimax: 'MiniMax',
         zhipu: 'Zhipu GLM',
         deepseek: 'DeepSeek'
       } as Record<string, string>

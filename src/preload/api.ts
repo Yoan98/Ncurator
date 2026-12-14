@@ -1,4 +1,9 @@
 import type {
+  BrowserCommand,
+  BrowserFindResult,
+  BrowserFindRequest
+} from '../shared/browserActions'
+import type {
   EmbeddingModelsSnapshot,
   EmbeddingModelMutationResponse,
   EmbeddingModelTestResponse,
@@ -17,7 +22,12 @@ import type {
   UserSkillResourcePreview
 } from '../shared/userSkills'
 import type { AppSettingsErrorCode } from '../shared/appErrors'
-import type { BackgroundOutputPage, BackgroundOutputRequest, BackgroundTask, BackgroundTaskRequest } from '../shared/workbench/backgroundTasks'
+import type {
+  BackgroundOutputPage,
+  BackgroundOutputRequest,
+  BackgroundTask,
+  BackgroundTaskRequest
+} from '../shared/workbench/backgroundTasks'
 import type {
   PreviewResource,
   VideoPreviewSnapshot,
@@ -389,6 +399,10 @@ export type DesktopApi = {
     payload: AiRunHumanInteractionRequest
   ) => Promise<AiRunHumanInteractionResponse>
   aiContextUsageGet: (payload: AiContextUsageRequest) => Promise<AiContextUsageResponse>
+  browserFind: (request: BrowserFindRequest) => Promise<number>
+  onBrowserFindResult: (fn: (result: BrowserFindResult) => void) => () => void
+  onBrowserCommand: (fn: (tabId: string, command: BrowserCommand) => void) => () => void
+  browserClearData: () => Promise<void>
   browserPanelSetBounds: (
     payload: BrowserPanelBoundsRequest
   ) => Promise<BrowserPanelMutationResponse>

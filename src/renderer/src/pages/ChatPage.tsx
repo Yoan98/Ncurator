@@ -18,7 +18,6 @@ import {
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { App as AntdApp, Input, Modal, Tooltip } from 'antd'
 import {
-  HiChevronRight,
   HiOutlineArrowDown,
   HiOutlineClipboardDocument,
   HiOutlineClock,
@@ -78,6 +77,7 @@ import { dismissBootSplash } from '../utils/bootSplash'
 import { HiOutlineCog6Tooth } from 'react-icons/hi2'
 import { createAssistantTurn } from '../components/workbench/assistantTurn'
 import AssistantTurnCard from '../components/workbench/AssistantTurnCard'
+import WorkbenchFind from '../components/workbench/WorkbenchFind'
 import UserMessageBody from '../components/workbench/UserMessageBody'
 import { FullAccessConfirmModal } from '../components/workbench/FullAccessConfirmModal'
 import WorkbenchComposer from '../components/workbench/WorkbenchComposer'
@@ -103,9 +103,9 @@ import {
 } from '../../../shared/workbench/messageTimeline'
 import { collectUserMessageTimeIds } from '../../../shared/workbench/messageTimeLabel'
 import WorkbenchContentPanel from '../components/workbench/WorkbenchContentPanel'
-import { BackgroundTaskButtons } from '../components/workbench/BackgroundTaskPanel'
+import { BackgroundTaskButtons, BackgroundTaskReceipt } from '../components/workbench/BackgroundTaskPanel'
 import { useBackgroundTasks } from '../components/workbench/useBackgroundTasks'
-import type { BackgroundTask } from '../../../shared/workbench/backgroundTasks'
+import { isTaskReceipt, isUserAuthoredMessage, type BackgroundTask } from '../../../shared/workbench/backgroundTasks'
 import ClearChatIcon from '../components/workbench/ClearChatIcon'
 import UserSkillsView from '../components/userSkills/UserSkillsView'
 import PartnerSkillPicker from '../components/userSkills/PartnerSkillPicker'
@@ -188,9 +188,13 @@ import {
 } from '../components/workbench/messageLogProjection'
 import { resumeAssistantTurnFromLive } from '../components/workbench/partnerLiveTurns'
 import {
-  groupApplyTargetsByRunId,
-  mergeApplyTargets
-} from '../components/workbench/applyTargetUtils'
+  conversationProcessState,
+  groupConversationChanges,
+  indexTerminalTasks,
+  terminalTabNumber,
+  projectConversationProcesses
+} from '../components/workbench/conversationProcesses'
+import ConversationFileChanges from '../components/workbench/ConversationFileChanges'
 import {
   filterVisibleFileChangeRecords,
   isInternalRuntimePath
@@ -233,7 +237,7 @@ const queryDayJumpMessage = (
   if (ofDay.length === 0) return null
   // 跳到当天第一条用户消息：它的时间标签就在顶部，读者能对上「这一天」；
   // 只有助手消息（比如跨天收尾的轮次）时才退回当天最早的一条。
-  const ofDayUsers = ofDay.filter((item) => item.role === 'user')
+  const ofDayUsers = ofDay.filter(isUserAuthoredMessage)
   const pool = ofDayUsers.length > 0 ? ofDayUsers : ofDay
   return pool.reduce((current, item) => (item.timestamp < current.timestamp ? item : current))
 }
@@ -339,23 +343,6 @@ const createSearchAssistantTurn = (messageId: string): AssistantTurnViewModel =>
   runFinished: true
 })
 
-const artifactToApplyTarget = (
-  artifact: AiArtifactRef
-): AssistantTurnViewModel['applyTargets'][number] | null => {
-  if (artifact.kind !== 'file' || !artifact.applyId || isInternalRuntimePath(artifact.path))
-    return null
-  return {
-    changeId: artifact.applyId,
-    title: artifact.fileName,
-    sourcePath: artifact.path,
-    operation: artifact.operation,
-    changeCount: 0,
-    insertCount: 0,
-    deleteCount: 0,
-    status: 'applied'
-  }
-}
-
 const buildSearchTurnFromProjectedMessage = (message: ChatMessage): AssistantTurnViewModel => ({
   ...createSearchAssistantTurn(message.id),
   status: message.error ? 'failed' : 'completed',
@@ -372,10 +359,7 @@ const buildSearchTurnFromProjectedMessage = (message: ChatMessage): AssistantTur
     operation: artifact.operation,
     format:
       artifact.capability === 'docx' ? 'docx' : artifact.capability === 'ppt' ? 'pptx' : undefined
-  })),
-  applyTargets: (message.artifacts || [])
-    .map(artifactToApplyTarget)
-    .filter((target): target is AssistantTurnViewModel['applyTargets'][number] => Boolean(target))
+  }))
 })
 
 const formatRunFailureTitle = (event: Extract<AiRunEvent, { type: 'run_failed' }>): string =>
@@ -411,7 +395,14 @@ const reduceAssistantTurnByRunEvent = (
   }
 
   if (event.type === 'run_started') {
-    next = { ...next, startedAt: next.startedAt ?? event.createdAt, finishedAt: undefined }
+    next = {
+      ...next,
+      runId: event.runId,
+      startedAt: next.startedAt ?? event.createdAt,
+      finishedAt: undefined,
+      runFinished: false,
+      status: 'running'
+    }
   }
 
   if (event.type === 'tool_call_result') {
@@ -442,19 +433,7 @@ const reduceAssistantTurnByRunEvent = (
           format:
             event.capability === 'docx' ? 'docx' : event.capability === 'ppt' ? 'pptx' : undefined
         }
-      ]),
-      applyTargets: event.applyId
-        ? mergeApplyTargets(next.applyTargets, {
-            changeId: event.applyId,
-            title: event.fileName,
-            sourcePath: event.path,
-            operation: event.operation,
-            changeCount: event.changeCount ?? 0,
-            insertCount: event.insertCount ?? 0,
-            deleteCount: event.deleteCount ?? 0,
-            status: 'applied'
-          })
-        : next.applyTargets
+      ])
     }
   }
 
@@ -670,6 +649,7 @@ const reduceAssistantTurnByRunEvent = (
       ...next,
       isBrainThinking: false,
       runFinished: true,
+      continuing: Boolean(event.continuationRunId),
       status: next.status === 'failed' || next.status === 'cancelled' ? next.status : 'completed',
       waitingApproval: false,
       waitingInteraction: false,
@@ -733,11 +713,6 @@ const applyRunRecordToTurn = (
               : undefined
       }))
     ]),
-    applyTargets: artifacts.reduce<AssistantTurnViewModel['applyTargets']>((items, artifact) => {
-      const target = artifactToApplyTarget(artifact)
-      if (!target || items.some((item) => item.changeId === target.changeId)) return items
-      return [...items, target]
-    }, turn.applyTargets),
     waitingApproval: !runFinished && Boolean(run.pendingApproval),
     waitingInteraction: !runFinished && Boolean(run.pendingInteraction),
     pendingApprovalItems: runFinished
@@ -930,7 +905,9 @@ const ChatPage: React.FC = () => {
   const [currentPartnerId, setCurrentPartnerId] = useState<string | null>(null)
   const backgroundTasks = useBackgroundTasks(currentPartnerId)
   const [expandedProcesses, setExpandedProcesses] = useState<Record<string, boolean>>({})
-  const [currentMessages, setCurrentMessages] = useState<ChatMessage[]>([])
+  const [currentMessages, setMessageLog] = useState<ChatMessage[]>([])
+  const tasksById = useMemo(() => new Map(backgroundTasks.map(task => [task.id, task])), [backgroundTasks])
+  const terminalsByRun = useMemo(() => indexTerminalTasks(backgroundTasks), [backgroundTasks])
   const [switchingPartnerId, setSwitchingPartnerId] = useState<string | null>(null)
   const [hasMoreMessagesBefore, setHasMoreMessagesBefore] = useState(false)
   /** 全量历史覆盖的日期（来自主进程），与「已加载到第几页」解耦。 */
@@ -1516,7 +1493,7 @@ const ChatPage: React.FC = () => {
     [currentPartnerId, partners]
   )
   const latestUserMessageId = useMemo(
-    () => [...currentMessages].reverse().find((item) => item.role === 'user')?.id || null,
+    () => currentMessages.findLast(isUserAuthoredMessage)?.id || null,
     [currentMessages]
   )
   const clearContextVisible = useMemo(
@@ -1722,13 +1699,15 @@ const ChatPage: React.FC = () => {
     []
   )
 
+  const pauseFollowForSearch = useCallback(() => {
+    shouldAutoScrollRef.current = false
+  }, [])
   const loadOlderMessages = useCallback(async (): Promise<void> => {
     if (
       !currentPartnerId ||
       !hasMoreMessagesBefore ||
       loadingOlderMessages ||
-      switchingPartnerId ||
-      currentMessages.length === 0
+      switchingPartnerId
     ) {
       return
     }
@@ -1742,13 +1721,13 @@ const ChatPage: React.FC = () => {
         limit: 30,
         beforeTimestamp
       })
-      if (currentPartnerId !== requestPartnerId) return
+      if (currentPartnerIdRef.current !== requestPartnerId) return
       setHasMoreMessagesBefore(opened.hasMoreBefore)
-      setCurrentMessages((previous) => appendMessagesDedupe(opened.messages, previous))
+      setMessageLog((previous) => appendMessagesDedupe(opened.messages, previous))
     } catch (error) {
       console.error('Failed to load older messages', error)
     } finally {
-      if (currentPartnerId === requestPartnerId) setLoadingOlderMessages(false)
+      if (currentPartnerIdRef.current === requestPartnerId) setLoadingOlderMessages(false)
     }
   }, [
     currentMessages,
@@ -2144,19 +2123,24 @@ const ChatPage: React.FC = () => {
   )
 
   const openBackgroundTask = useCallback((task: BackgroundTask) => {
-    const title = task.kind === 'terminal' ? t($ => $.workbench.backgroundTasks.terminal) : task.name
+    const terminalNumber = task.kind === 'terminal'
+      ? terminalTabNumber(tabWorkspace.tabs, task.id)
+      : undefined
+    const title = terminalNumber
+      ? t($ => $.workbench.backgroundTasks.terminalTab, { number: terminalNumber })
+      : task.name
     openResourceTab({
       id: `background:${task.id}`,
       kind: 'background_task',
       title,
-      state: { kind: 'background_task', title, taskId: task.id }
+      state: { kind: 'background_task', title, taskId: task.id, terminalNumber }
     })
-  }, [openResourceTab])
+  }, [openResourceTab, tabWorkspace.tabs])
 
   const openBackgroundTaskById = useCallback((taskId: string) => {
-    const task = backgroundTasks.find(item => item.id === taskId)
+    const task = tasksById.get(taskId)
     if (task) openBackgroundTask(task)
-  }, [backgroundTasks, openBackgroundTask])
+  }, [tasksById, openBackgroundTask])
 
   const openingTabs = useRef(new Set<string>())
   const openBrowserTab = useCallback(
@@ -2458,7 +2442,7 @@ const ChatPage: React.FC = () => {
       ) {
         void loadApplyRecordRef.current({ applyId: restoredActiveTab.state.applyId })
       }
-      setCurrentMessages(opened.messages)
+      setMessageLog(opened.messages)
       setPendingQuestions(opened.pendingQuestions || [])
       setPendingApprovals(opened.pendingApprovals || opened.activeRuns.flatMap(snapshot =>
         snapshot.pendingApproval && !snapshot.pendingApproval.internal ? [snapshot.pendingApproval] : []
@@ -2471,7 +2455,7 @@ const ChatPage: React.FC = () => {
       void window.api.partnerRunSummaries({ partnerId }).then((summary) => {
         if (partnerSwitchRequestRef.current !== requestId) return
         hydratePartnerView(partnerId, opened.messages, summary.runs, opened.activeRuns)
-        void hydrateFileChangeTargetsForPartner(partnerId, opened.messages)
+        void hydrateFileChangeTargetsForPartner(partnerId)
       })
     } catch (error) {
       if (partnerSwitchRequestRef.current === requestId) setSwitchingPartnerId(null)
@@ -2952,9 +2936,6 @@ const ChatPage: React.FC = () => {
         if (attempt < maxAttempts - 1) await delay(150)
       }
 
-      const applyTargetsByRunId = groupApplyTargetsByRunId(
-        filterVisibleFileChangeRecords(allRecords, getUserAttachmentPaths(currentMessages))
-      )
       if (
         fileChangeLoadRequestRef.current !== requestId ||
         currentPartnerIdRef.current !== partnerId
@@ -2964,18 +2945,6 @@ const ChatPage: React.FC = () => {
       if (partnerFileChangeLoadRequestRef.current === partnerRecordsRequestId) {
         setPartnerFileChangeRecords(partnerRecords)
       }
-
-      setAssistantTurns((previous) => {
-        const nextTurns: Record<string, AssistantTurnViewModel> = { ...previous }
-        Object.values(previous).forEach((turn) => {
-          if (!turn.runId || turn.runId !== runId) return
-          nextTurns[turn.messageId] = {
-            ...turn,
-            applyTargets: applyTargetsByRunId.get(turn.runId) || []
-          }
-        })
-        return nextTurns
-      })
 
       const currentPanel = contentPanelRef.current
       const selectedApplyId =
@@ -3035,10 +3004,7 @@ const ChatPage: React.FC = () => {
   }
   loadFileChangesForPartnerRef.current = loadFileChangesForPartner
 
-  const hydrateFileChangeTargetsForPartner = async (
-    partnerId: string,
-    messages = currentMessages
-  ): Promise<void> => {
+  const hydrateFileChangeTargetsForPartner = async (partnerId: string): Promise<void> => {
     const requestId = ++partnerFileChangeLoadRequestRef.current
     try {
       const response = await window.api.aiFileChangeList({ partnerId })
@@ -3052,23 +3018,6 @@ const ChatPage: React.FC = () => {
           (item) => item.status !== 'failed' || item.error !== NO_EFFECTIVE_FILE_CHANGE_MESSAGE
         )
       )
-      const applyTargetsByRunId = groupApplyTargetsByRunId(
-        filterVisibleFileChangeRecords(
-          sortFileChangeRecords(response.items),
-          getUserAttachmentPaths(messages)
-        )
-      )
-      setAssistantTurns((previous) => {
-        const nextTurns: Record<string, AssistantTurnViewModel> = { ...previous }
-        Object.values(previous).forEach((turn) => {
-          if (!turn.runId) return
-          nextTurns[turn.messageId] = {
-            ...turn,
-            applyTargets: applyTargetsByRunId.get(turn.runId) || []
-          }
-        })
-        return nextTurns
-      })
     } catch (error) {
       console.error('Failed to hydrate file change targets', error)
     }
@@ -3586,7 +3535,7 @@ const ChatPage: React.FC = () => {
         } else {
           currentPartnerIdRef.current = null
           setCurrentPartnerId(null)
-          setCurrentMessages([])
+          setMessageLog([])
           setAssistantTurns({})
           setAiRunId(null)
           setLoading(false)
@@ -4047,11 +3996,11 @@ const ChatPage: React.FC = () => {
           activeRunMessageIdsRef.current[event.runId] = id
           setAiRunId(event.runId)
           setLoading(true)
-          setCurrentMessages(previous => appendMessagesDedupe(previous.filter(item => !replaced.has(item.id)), [
+          setMessageLog(previous => appendMessagesDedupe(previous.filter(item => !replaced.has(item.id)), [
             ...additions, {
               id, role: 'assistant', partner_id: event.partnerId, userMessageId: additions.at(-1)?.id,
               runId: event.runId, conversationRunId: event.conversationRunId || event.runId,
-              content: '', timestamp: event.createdAt
+              content: '', timestamp: Math.max(event.createdAt, additions.at(-1)?.timestamp ?? 0)
             }
           ]))
         }
@@ -4059,10 +4008,16 @@ const ChatPage: React.FC = () => {
       const eventPartnerId = event.partnerId || activeRunPartnerIdsRef.current[event.runId]
 
       if (event.type === 'background_task_updated' || event.type === 'background_task_stream') return
+      if (event.type === 'file_changes_finalized') {
+        if (event.partnerId === currentPartnerIdRef.current) {
+          void hydrateFileChangeTargetsForPartner(event.partnerId)
+        }
+        return
+      }
       if (event.type === 'run_input_queued') {
         if (event.message.partner_id === currentPartnerIdRef.current) {
-          setCurrentMessages(previous => appendMessagesDedupe(previous, [event.message]))
-          scrollToBottom()
+          setMessageLog(previous => appendMessagesDedupe(previous, [event.message]))
+          if (isUserAuthoredMessage(event.message)) scrollToBottom()
         }
         return
       }
@@ -4107,7 +4062,7 @@ const ChatPage: React.FC = () => {
 
       if (event.type === 'run_pending_messages_parked') {
         if (eventPartnerId === currentPartnerIdRef.current) {
-          setCurrentMessages((previous) =>
+          setMessageLog((previous) =>
             previous.map((item) =>
               item.pending && event.messageIds.includes(item.id)
                 ? { ...item, pending: false }
@@ -4124,7 +4079,9 @@ const ChatPage: React.FC = () => {
         event.type === 'run_cancelled'
       ) {
         if (eventPartnerId) {
-          setPartnerRunningState(eventPartnerId, false)
+          if (event.type !== 'run_completed' || !event.continuationRunId) {
+            setPartnerRunningState(eventPartnerId, false)
+          }
           delete activeRunPartnerIdsRef.current[event.runId]
           void refreshContextUsage(eventPartnerId)
         }
@@ -4180,7 +4137,7 @@ const ChatPage: React.FC = () => {
           operation: event.operation,
           applyId: event.applyId
         })
-        setCurrentMessages((previous) =>
+        setMessageLog((previous) =>
           previous.map((item) =>
             item.id === messageId
               ? { ...item, artifacts: assistantArtifactsRef.current[messageId] || [] }
@@ -4206,7 +4163,7 @@ const ChatPage: React.FC = () => {
         event.type === 'human_interaction_resolved') return
 
       if (event.type === 'answer_token') {
-        setCurrentMessages((previous) =>
+        setMessageLog((previous) =>
           previous.map((item) =>
             item.id === messageId
               ? { ...item, content: `${item.content || ''}${event.token}` }
@@ -4218,7 +4175,7 @@ const ChatPage: React.FC = () => {
       }
 
       if (event.type === 'answer_completed') {
-        setCurrentMessages((previous) =>
+        setMessageLog((previous) =>
           previous.map((item) => (item.id === messageId ? { ...item, content: event.text } : item))
         )
         return
@@ -4230,7 +4187,7 @@ const ChatPage: React.FC = () => {
         setAiRunId(null)
         setCancellingRun(false)
         setPendingApprovals(previous => previous.filter(item => item.runId !== event.runId || item.source))
-        setCurrentMessages((previous) =>
+        setMessageLog((previous) =>
           previous.map((item) =>
             item.id === messageId
               ? {
@@ -4244,7 +4201,7 @@ const ChatPage: React.FC = () => {
           )
         )
         if (eventPartnerId && eventPartnerId === currentPartnerIdRef.current) {
-          void loadFileChangesForPartnerRef.current(eventPartnerId, event.runId)
+          void loadFileChangesForPartnerRef.current(eventPartnerId, event.conversationRunId || event.runId)
           const requestId = partnerSwitchRequestRef.current + 1
           partnerSwitchRequestRef.current = requestId
           void loadPartnerOpen(eventPartnerId, requestId)
@@ -4258,7 +4215,7 @@ const ChatPage: React.FC = () => {
         setAiRunId(null)
         setCancellingRun(false)
         setPendingApprovals(previous => previous.filter(item => item.runId !== event.runId || item.source))
-        setCurrentMessages((previous) =>
+        setMessageLog((previous) =>
           previous.map((item) =>
             item.id === messageId
               ? {
@@ -4269,7 +4226,7 @@ const ChatPage: React.FC = () => {
           )
         )
         if (eventPartnerId && eventPartnerId === currentPartnerIdRef.current) {
-          void loadFileChangesForPartnerRef.current(eventPartnerId, event.runId)
+          void loadFileChangesForPartnerRef.current(eventPartnerId, event.conversationRunId || event.runId)
           const requestId = partnerSwitchRequestRef.current + 1
           partnerSwitchRequestRef.current = requestId
           void loadPartnerOpen(eventPartnerId, requestId)
@@ -4279,12 +4236,16 @@ const ChatPage: React.FC = () => {
       }
 
       if (event.type === 'run_completed') {
+        if (event.continuationRunId) {
+          setAiRunId(event.continuationRunId)
+          return
+        }
         setLoading(false)
         setAiRunId(null)
         setCancellingRun(false)
         setPendingApprovals(previous => previous.filter(item => item.runId !== event.runId || item.source))
         if (eventPartnerId && eventPartnerId === currentPartnerIdRef.current) {
-          void loadFileChangesForPartnerRef.current(eventPartnerId, event.runId, {
+          void loadFileChangesForPartnerRef.current(eventPartnerId, event.conversationRunId || event.runId, {
             notifyNoEffectiveChange: true
           })
         }
@@ -4441,7 +4402,7 @@ const ChatPage: React.FC = () => {
     const failOptimisticSubmit = (error: string): void => {
       const normalized = normalizeUserFacingError(error)
       if (queueAttempt) {
-        setCurrentMessages((previous) => removeOptimisticMessages(previous))
+        setMessageLog((previous) => removeOptimisticMessages(previous))
         if (currentPartnerIdRef.current === submitPartnerId) {
           saveComposerDraftForPartner(submitPartnerId, submittedDraft)
           applyComposerDraft(submittedDraft, `queue-failed:${submitPartnerId}`)
@@ -4450,7 +4411,7 @@ const ChatPage: React.FC = () => {
         return
       }
       setLoading(false)
-      setCurrentMessages((previous) =>
+      setMessageLog((previous) =>
         previous.map((item) =>
           item.id === optimisticAssistantMessage.id
             ? {
@@ -4505,7 +4466,7 @@ const ChatPage: React.FC = () => {
           : item
       )
     )
-    setCurrentMessages((previous) =>
+    setMessageLog((previous) =>
       appendMessagesDedupe(
         previous,
         queueAttempt ? [optimisticUserMessage] : [optimisticUserMessage, optimisticAssistantMessage]
@@ -4544,7 +4505,7 @@ const ChatPage: React.FC = () => {
       })
       if (response.success && response.queued && response.userMessage) {
         clearAcceptedDraft()
-        setCurrentMessages((previous) =>
+        setMessageLog((previous) =>
           appendMessagesDedupe(removeOptimisticMessages(previous), [response.userMessage!])
         )
         void loadPartners()
@@ -4565,7 +4526,7 @@ const ChatPage: React.FC = () => {
       activeRunMessageIdsRef.current[run.id] = assistantMessageId
       activeRunPartnerIdsRef.current[run.id] = run.partnerId
       assistantArtifactsRef.current[assistantMessageId] = []
-      setCurrentMessages((previous) =>
+      setMessageLog((previous) =>
         appendMessagesDedupe(removeOptimisticMessages(previous), [
           response.userMessage,
           response.assistantMessage
@@ -4639,7 +4600,7 @@ const ChatPage: React.FC = () => {
         if (!response.success)
           return response.error || t(($) => $.workbench.couldNotClearMessageHistory)
         if (currentPartnerIdRef.current === partnerId) {
-          setCurrentMessages([])
+          setMessageLog([])
           setHasMoreMessagesBefore(false)
           setActiveTimelineDayStart(null)
           setAssistantTurns({})
@@ -4947,7 +4908,7 @@ const ChatPage: React.FC = () => {
           selectedReferences: chatReferences(getUserMessageContentNodes(messageItem)),
           attachments: messageItem.attachments || []
         }
-        setCurrentMessages(currentMessages.slice(0, targetIndex))
+        setMessageLog(currentMessages.slice(0, targetIndex))
         followingAssistantIds.forEach((assistantMessageId) => {
           delete assistantArtifactsRef.current[assistantMessageId]
         })
@@ -4967,7 +4928,7 @@ const ChatPage: React.FC = () => {
             userMessageId: messageItem.id
           })
           if (!response.success || !response.userMessage) {
-            setCurrentMessages(previousMessages)
+            setMessageLog(previousMessages)
             setAssistantTurns(previousAssistantTurns)
             assistantArtifactsRef.current = previousAssistantArtifacts
             if (composerDraftValueRef.current.input === draft.input) {
@@ -4978,7 +4939,7 @@ const ChatPage: React.FC = () => {
             return
           }
 
-          setCurrentMessages(response.messages)
+          setMessageLog(response.messages)
           if (response.runId) {
             delete activeRunMessageIdsRef.current[response.runId]
           }
@@ -4993,7 +4954,7 @@ const ChatPage: React.FC = () => {
           void refreshContextUsage(currentPartnerId)
         } catch (error) {
           console.error(error)
-          setCurrentMessages(previousMessages)
+          setMessageLog(previousMessages)
           setAssistantTurns(previousAssistantTurns)
           assistantArtifactsRef.current = previousAssistantArtifacts
           if (composerDraftValueRef.current.input === draft.input) {
@@ -5007,6 +4968,21 @@ const ChatPage: React.FC = () => {
   }
 
   const renderUserMessage = (messageItem: ChatMessage): React.ReactNode => {
+    if (isTaskReceipt(messageItem)) {
+      const task = messageItem.inputTaskId ? tasksById.get(messageItem.inputTaskId) : undefined
+      if (!processes.anchored.has(messageItem.id)) {
+        const group = processes.receiptGroup(messageItem, task)
+        if (group && !conversationProcessState(group, expandedProcesses).expanded) return null
+      }
+      return (
+        <BackgroundTaskReceipt
+          key={messageItem.id}
+          message={messageItem}
+          task={task}
+          onOpen={openBackgroundTask}
+        />
+      )
+    }
     const contentNodes = getUserMessageContentNodes(messageItem)
     const canEdit =
       Boolean(currentPartnerId) &&
@@ -5168,65 +5144,16 @@ const ChatPage: React.FC = () => {
     )
   }
 
-  const conversationProcesses = useMemo(() => {
-    const turns = new Map<string, { firstId: string; startedAt: number; finishedAt?: number; alive: boolean }>()
-    for (const item of currentMessages) {
-      if (item.role !== 'assistant') continue
-      const turn = assistantTurns[item.id]
-      if (!turn?.startedAt) continue
-      const id = item.conversationRunId || turn.runId || item.id
-      const current = turns.get(id)
-      turns.set(id, {
-        firstId: current?.firstId || item.id,
-        startedAt: Math.min(current?.startedAt ?? turn.startedAt, turn.startedAt),
-        finishedAt: Math.max(current?.finishedAt || 0, turn.finishedAt || 0) || undefined,
-        alive: Boolean(current?.alive || !turn.runFinished)
-      })
-    }
-    return turns
-  }, [assistantTurns, currentMessages])
-
-  const anchoredMessages = useMemo(() => {
-    const runIds = new Set(currentMessages.flatMap(item =>
-      item.role === 'assistant' && assistantTurns[item.id]?.startedAt
-        ? [assistantTurns[item.id].runId]
-        : []))
-    const byRun = new Map<string, ChatMessage[]>()
-    const ids = new Set<string>()
-    for (const item of currentMessages) {
-      const anchor = item.processAnchor
-      if (!anchor || !runIds.has(anchor.runId)) continue
-      const siblings = byRun.get(anchor.runId) ?? []
-      siblings.push(item)
-      byRun.set(anchor.runId, siblings)
-      ids.add(item.id)
-    }
-    return { byRun, ids }
-  }, [assistantTurns, currentMessages])
-
-  const renderSystemMessage = (item: ChatMessage): React.ReactNode => {
-    const task = backgroundTasks.find(candidate => candidate.id === item.inputTaskId)
-    const [title, ...lines] = item.content.split('\n')
-    const details = lines.join('\n').trim()
-    return (
-      <div key={item.id} data-message-id={item.id} className="text-sm text-[var(--notion-text-soft)]">
-        {task ? (
-          <button type="button" onClick={() => openBackgroundTask(task)}
-            className="inline-flex items-center gap-1 rounded text-left hover:text-[var(--notion-text)]">
-            {title} <HiChevronRight className="size-3.5 shrink-0" aria-hidden />
-          </button>
-        ) : title}
-        {details ? (
-          <MarkdownRenderer
-            content={details}
-            variant="thought"
-            onOpenReference={handleOpenMarkdownReference}
-            onOpenImage={setPreviewImage}
-          />
-        ) : null}
-      </div>
-    )
-  }
+  const processes = useMemo(
+    () => projectConversationProcesses(currentMessages, assistantTurns),
+    [currentMessages, assistantTurns]
+  )
+  const changesByConversation = useMemo(
+    () => groupConversationChanges(
+      filterVisibleFileChangeRecords(partnerFileChangeRecords, getUserAttachmentPaths(currentMessages))
+    ),
+    [partnerFileChangeRecords, currentMessages]
+  )
 
   const renderAssistantMessage = (messageItem: ChatMessage): React.ReactNode => {
     const turn = assistantTurns[messageItem.id]
@@ -5249,10 +5176,16 @@ const ChatPage: React.FC = () => {
       )
     }
 
-    const groupId = messageItem.conversationRunId || turn.runId || messageItem.id
-    const group = conversationProcesses.get(groupId)
-    const expanded = expandedProcesses[groupId] ?? group?.alive ?? false
-    const inputs = turn.runId && anchoredMessages.byRun.get(turn.runId)
+    const group = processes.byMessage.get(messageItem.id)
+    const running = group?.finishedAt === undefined
+    const processState = group && conversationProcessState(group, expandedProcesses)
+    const runId = turn.runId || messageItem.runId || messageItem.id
+    const inputs = processes.inputs.get(runId)?.filter(
+      (item) => processState?.expanded || isUserAuthoredMessage(item)
+    )
+    const changes = group && !running && group.lastId === messageItem.id
+      ? changesByConversation.get(group.id)
+      : undefined
     return (
       <div key={messageItem.id} {...hoverProps}>
         <AssistantTurnCard
@@ -5260,20 +5193,33 @@ const ChatPage: React.FC = () => {
           turn={turn}
           isStreaming={loading && Boolean(turn.runId && turn.runId === aiRunId)}
           isLatestMessage={currentMessages.at(-1)?.id === messageItem.id}
-          onOpenApply={openFileChange}
-          workspaces={workspaces}
+          fileChanges={changes?.length ? (
+            <ConversationFileChanges
+              messageId={messageItem.id}
+              records={changes}
+              workspaces={workspaces}
+              onOpen={openFileChange}
+            />
+          ) : null}
           onOpenReference={handleOpenMarkdownReference}
           onPreviewImage={setPreviewImage}
           onOpenTask={openBackgroundTaskById}
-          process={group ? {
+          tasksById={tasksById}
+          terminalTasks={terminalsByRun.get(runId)}
+          process={group && processState ? {
             showHeader: group.firstId === messageItem.id,
-            expanded, startedAt: group.startedAt, finishedAt: group.alive ? undefined : group.finishedAt,
+            retained: group.retained,
+            expanded: processState.expanded,
+            startedAt: group.startedAt,
+            finishedAt: group.finishedAt,
             inputs: inputs ? inputs.map(item => ({
               id: item.id,
               createdAt: item.processAnchor?.at ?? item.timestamp,
-              node: item.role === 'user' ? renderUserMessage(item) : renderSystemMessage(item)
+              node: renderUserMessage(item)
             })) : undefined,
-            toggle: () => setExpandedProcesses(previous => ({ ...previous, [groupId]: !(previous[groupId] ?? group.alive) }))
+            toggle: () => setExpandedProcesses(previous => ({
+              ...previous, [processState.key]: !(previous[processState.key] ?? running)
+            }))
           } : undefined}
         />
       </div>
@@ -5820,7 +5766,28 @@ const ChatPage: React.FC = () => {
             }}
           />
         ) : (
-          <>
+          <WorkbenchFind
+            resource={
+              !contentPanelShellVisible
+                ? null
+                : contentPanel.kind === 'browser'
+                  ? 'web'
+                  : contentPanel.kind === 'file_preview' || contentPanel.kind === 'apply_workspace'
+                    ? 'file'
+                    : null
+            }
+            resourceId={tabWorkspace.activeTabId}
+            partnerId={currentPartnerId}
+            panel={contentPanelShellRef}
+            chat={messageListRef}
+            oldest={currentMessages[0]?.id}
+            loadEarlier={
+              hasMoreMessagesBefore && !loadingOlderMessages && !switchingPartnerId
+                ? loadOlderMessages
+                : undefined
+            }
+            onSearchChat={pauseFollowForSearch}
+          >
             <div className="nc-main-split flex h-full min-h-0 overflow-hidden" ref={mainSplitRef}>
               <div className="relative flex min-w-0 flex-1 flex-col">
                 {isNewSession ? (
@@ -5988,9 +5955,8 @@ const ChatPage: React.FC = () => {
                               </div>
                             ) : null}
                             {currentMessages.map((messageItem) => {
-                              if (anchoredMessages.ids.has(messageItem.id)) return null
+                              if (processes.anchored.has(messageItem.id)) return null
                               if (messageItem.role === 'user') return renderUserMessage(messageItem)
-                              if (messageItem.role === 'system') return renderSystemMessage(messageItem)
                               return renderAssistantMessage(messageItem)
                             })}
                           </div>
@@ -6296,7 +6262,7 @@ const ChatPage: React.FC = () => {
                 </>
               ) : null}
             </div>
-          </>
+          </WorkbenchFind>
         )}
         <Modal
           open={Boolean(applyRevertConfirm)}

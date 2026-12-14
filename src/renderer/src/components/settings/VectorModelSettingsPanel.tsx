@@ -17,6 +17,7 @@ import {
   message
 } from 'antd'
 import {
+  QWEN_REPO,
   DEFAULT_EMBEDDING_INPUT_TOKENS,
   MAX_EMBEDDING_INPUT_TOKENS,
   MIN_EMBEDDING_INPUT_TOKENS
@@ -32,7 +33,8 @@ import {
   HiExclamationCircle,
   HiOutlineQuestionMarkCircle,
   HiPlus,
-  HiTrash
+  HiPencilSquare,
+  HiOutlineTrash
 } from 'react-icons/hi2'
 import { MODEL_SOURCES, type ModelSource } from '../../../../shared/modelSources'
 import type {
@@ -73,7 +75,6 @@ const TEXT = {
   ),
   confirmDelete: t(($) => $.settings.confirmDeletion),
   cancelDelete: t(($) => $.common.cancel),
-  installed: t(($) => $.settings.installed),
   delete: t(($) => $.common.delete),
   cancelDownload: t(($) => $.settings.embedding.cancelDownload),
   cancelDownloadTitle: t(($) => $.settings.embedding.cancelDownloadTitle),
@@ -313,25 +314,48 @@ const VectorModelSettingsPanel: React.FC = () => {
     }
   }
 
-  const selectedBadge = (id: string): React.ReactNode =>
-    snapshot?.activeModelId === id ? (
-      <Tag className="!m-0 !border-none !bg-[var(--notion-surface)] !text-[12px] !font-normal !text-[var(--notion-text-soft)]">
-        {t(($) => $.settings.embedding.current)}
-      </Tag>
-    ) : null
-
-  const selectButton = (id: string, ready = true): React.ReactNode =>
-    !ready || snapshot?.activeModelId === id ? null : (
+  const rowStyle = (selected: boolean): React.CSSProperties | undefined =>
+    selected
+      ? {
+          background: 'var(--notion-blue-bg)',
+          boxShadow: 'inset 3px 0 var(--notion-accent-blue)'
+        }
+      : undefined
+  const selectButton = (id: string, ready = true): React.ReactNode => {
+    if (!ready) return null
+    if (snapshot?.activeModelId === id)
+      return (
+        <span className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--notion-accent-blue)]">
+          <HiCheckCircle className="h-4 w-4" />
+          {t(($) => $.settings.embedding.current)}
+        </span>
+      )
+    const select = () => mutate(`select-${id}`, () => window.api.embeddingModelSelect(id))
+    const confirm = snapshot?.index.hasIndex && snapshot.index.restoreModelId !== id
+    const button = (
       <Button
         size="small"
         disabled={!snapshot || Boolean(snapshotError) || Boolean(pending) || snapshot.index.running}
         loading={pending === `select-${id}`}
-        onClick={() => void mutate(`select-${id}`, () => window.api.embeddingModelSelect(id))}
+        onClick={confirm ? undefined : () => void select()}
         data-testid={`${vectorSelectors.selectButtonPrefix}-${id}`}
       >
         {t(($) => $.settings.embedding.use)}
       </Button>
     )
+    return confirm ? (
+      <Popconfirm
+        title={t(($) => $.settings.embedding.switchHint)}
+        onConfirm={select}
+        okText={t(($) => $.settings.embedding.use)}
+        cancelText={t(($) => $.common.cancel)}
+      >
+        {button}
+      </Popconfirm>
+    ) : (
+      button
+    )
+  }
 
   const fetchModels = useCallback(async (): Promise<void> => {
     setLoading(true)
@@ -588,45 +612,38 @@ const VectorModelSettingsPanel: React.FC = () => {
                 Boolean(pending) || Boolean(snapshot?.index.running && isSelected)
               return (
                 <List.Item
-                  className="!block !px-5 !py-5"
+                  className="!block !px-5 !py-4"
+                  style={rowStyle(isSelected)}
                   data-testid={`${vectorSelectors.cardPrefix}-${item.id}`}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
                     <div className="min-w-0 flex-1 basis-64">
                       <div
-                        className="flex min-h-8 flex-wrap items-center gap-2 text-[14px] font-medium text-[var(--notion-text)]"
+                        className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-[var(--notion-text)]"
                         data-testid={isSelected ? vectorSelectors.activeModel : undefined}
                       >
                         <span>{item.name}</span>
-                        {selectedBadge(id)}
+                        {item.id === QWEN_REPO && (
+                          <span className="rounded px-1.5 py-0.5 text-xs font-normal text-[var(--notion-green)] bg-[var(--notion-green-bg)]">
+                            {t(($) => $.settings.embedding.recommended)}
+                          </span>
+                        )}
                       </div>
-                      <p className="mt-1 text-[13px] leading-5 text-[var(--notion-text-soft)]">
-                        {item.description}
+                      <p
+                        className="mt-1 text-[13px] leading-5 text-[var(--notion-text-soft)]"
+                        data-testid={
+                          item.isDownloaded
+                            ? `${vectorSelectors.installedBadgePrefix}-${item.id}`
+                            : undefined
+                        }
+                      >
+                        {item.description} · {item.tags.join(' · ')}
                       </p>
-                      <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-[var(--notion-text-soft)]">
-                        {item.tags.length ? <span>{item.tags.join(' · ')}</span> : null}
-                        {item.isDownloaded ? (
-                          <>
-                            {item.tags.length ? <span aria-hidden="true">·</span> : null}
-                            <span
-                              className="inline-flex items-center gap-1 text-[var(--notion-green)]"
-                              data-testid={`${vectorSelectors.installedBadgePrefix}-${item.id}`}
-                            >
-                              <HiCheckCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                              {TEXT.installed}
-                            </span>
-                          </>
-                        ) : !isDownloading && !hasError ? (
-                          <>
-                            {item.tags.length ? <span aria-hidden="true">·</span> : null}
-                            <span>{t(($) => $.settings.embedding.notDownloaded)}</span>
-                          </>
-                        ) : null}
-                      </div>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {selectButton(id, item.isDownloaded)}
-                      {item.isDownloaded || isDownloading ? (
+                      {item.isDownloaded && isSelected ? null : item.isDownloaded ||
+                        isDownloading ? (
                         <Popconfirm
                           title={isDownloading ? TEXT.cancelDownloadTitle : TEXT.deleteConfirmTitle}
                           description={
@@ -648,17 +665,18 @@ const VectorModelSettingsPanel: React.FC = () => {
                           <Button
                             size="small"
                             type={isDownloading ? 'default' : 'text'}
-                            danger={!isDownloading}
+                            aria-label={isDownloading ? TEXT.cancelDownload : TEXT.delete}
+                            className={isDownloading ? '' : 'nc-model-delete'}
                             disabled={deleteDisabled}
                             loading={pending === `delete-${item.id}`}
                             icon={
                               isDownloading ? undefined : (
-                                <HiTrash className="h-4 w-4" aria-hidden="true" />
+                                <HiOutlineTrash className="h-4 w-4" aria-hidden="true" />
                               )
                             }
                             data-testid={`${vectorSelectors.deleteButtonPrefix}-${item.id}`}
                           >
-                            {isDownloading ? TEXT.cancelDownload : TEXT.delete}
+                            {isDownloading ? TEXT.cancelDownload : null}
                           </Button>
                         </Popconfirm>
                       ) : hasError ? (
@@ -694,7 +712,7 @@ const VectorModelSettingsPanel: React.FC = () => {
                       </div>
                       <Progress
                         percent={downloadProgress}
-                        strokeColor="#37352F"
+                        strokeColor="var(--notion-accent-blue)"
                         strokeWidth={4}
                         showInfo={false}
                         className="!my-2"
@@ -756,18 +774,18 @@ const VectorModelSettingsPanel: React.FC = () => {
             snapshot.remoteModels.map((model) => (
               <div
                 key={model.id}
-                className="nc-list-row flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-5 py-5"
+                style={rowStyle(snapshot.activeModelId === model.id)}
+                className="nc-list-row flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-5"
                 data-testid={`${vectorSelectors.remoteCardPrefix}-${model.id}`}
               >
                 <div className="min-w-0 flex-1 basis-48">
                   <div
-                    className="flex min-h-8 flex-wrap items-center gap-2 break-words text-[14px] font-medium"
+                    className="flex flex-wrap items-center gap-2 break-words text-[14px] font-medium"
                     data-testid={
                       snapshot.activeModelId === model.id ? vectorSelectors.activeModel : undefined
                     }
                   >
                     <span>{model.name}</span>
-                    {selectedBadge(model.id)}
                   </div>
                   <div className="mt-1 break-all text-[12px] text-[var(--notion-text-soft)]">
                     {model.modelName} · {model.baseUrl}
@@ -782,52 +800,42 @@ const VectorModelSettingsPanel: React.FC = () => {
                       Boolean(snapshotError) ||
                       Boolean(snapshot.index.running && snapshot.activeModelId === model.id)
                     }
+                    type="text"
+                    icon={<HiPencilSquare className="h-4 w-4" />}
+                    aria-label={t(($) => $.common.edit)}
                     onClick={() => openEditor(model)}
                     data-testid={`${vectorSelectors.remoteEditButtonPrefix}-${model.id}`}
-                  >
-                    {t(($) => $.common.edit)}
-                  </Button>
-                  <Tooltip
-                    title={
-                      snapshot.activeModelId === model.id
-                        ? t(($) => $.settings.embedding.switchBeforeDelete)
-                        : undefined
-                    }
-                  >
-                    <span>
-                      <Popconfirm
-                        title={t(($) => $.settings.embedding.deleteTitle)}
-                        disabled={
-                          Boolean(pending) ||
-                          Boolean(snapshotError) ||
-                          snapshot.activeModelId === model.id
-                        }
-                        onConfirm={() =>
-                          mutate(`delete-${model.id}`, () =>
-                            window.api.embeddingModelDelete(model.id)
-                          )
-                        }
-                        okText={t(($) => $.common.delete)}
-                        cancelText={t(($) => $.common.cancel)}
-                        okButtonProps={{
-                          'data-testid': `${vectorSelectors.remoteDeleteConfirmButtonPrefix}-${model.id}`
-                        }}
-                      >
-                        <Button
-                          size="small"
-                          danger
-                          disabled={
-                            Boolean(pending) ||
-                            Boolean(snapshotError) ||
-                            snapshot.activeModelId === model.id
-                          }
-                          data-testid={`${vectorSelectors.remoteDeleteButtonPrefix}-${model.id}`}
-                        >
-                          {t(($) => $.common.delete)}
-                        </Button>
-                      </Popconfirm>
-                    </span>
-                  </Tooltip>
+                  />
+                  {snapshot.activeModelId !== model.id && (
+                    <Popconfirm
+                      title={t(($) => $.settings.embedding.deleteTitle)}
+                      disabled={
+                        Boolean(pending) ||
+                        Boolean(snapshotError) ||
+                        snapshot.activeModelId === model.id
+                      }
+                      onConfirm={() =>
+                        mutate(`delete-${model.id}`, () =>
+                          window.api.embeddingModelDelete(model.id)
+                        )
+                      }
+                      okText={t(($) => $.common.delete)}
+                      cancelText={t(($) => $.common.cancel)}
+                      okButtonProps={{
+                        'data-testid': `${vectorSelectors.remoteDeleteConfirmButtonPrefix}-${model.id}`
+                      }}
+                    >
+                      <Button
+                        size="small"
+                        type="text"
+                        className="nc-model-delete"
+                        icon={<HiOutlineTrash className="h-4 w-4" />}
+                        aria-label={TEXT.delete}
+                        disabled={Boolean(pending) || Boolean(snapshotError)}
+                        data-testid={`${vectorSelectors.remoteDeleteButtonPrefix}-${model.id}`}
+                      />
+                    </Popconfirm>
+                  )}
                 </div>
               </div>
             ))

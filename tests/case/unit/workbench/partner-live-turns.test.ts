@@ -17,7 +17,6 @@ const createTurn = (overrides: Partial<AssistantTurnViewModel> = {}): AssistantT
   streamingRole: 'answer',
   plan: [],
   artifacts: [],
-  applyTargets: [],
   waitingApproval: false,
   pendingApprovalItems: [],
   approvalReviews: [],

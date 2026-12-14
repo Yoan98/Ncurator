@@ -563,11 +563,11 @@ if (!singleInstanceLock) {
       settingsStore: storageService.embeddingSettings,
       documentsStore: storageService.documents,
       embeddingService,
-      createLocalExecutor: async () =>
+      createLocalExecutor: async (modelName) =>
         new EmbeddingRuntimeClient({
           entryPath: fileURLToPath(new URL('./embeddingRuntimeProcess.js', import.meta.url)),
           modelsPath: getModelsPath(),
-          modelName: DEFAULT_EMBEDDING_MODEL_NAME,
+          modelName,
           threadBudget: resolveOrtThreadBudget(
             (await storageService.appSettings.get()).knowledgeIndexSpeed
           ),

@@ -27,6 +27,8 @@ describe('owner run file review lifecycle', () => {
       execute: async (runtime) => {
         const source = path.join(runtime.workspaceRoot, 'continued.txt')
         await fs.writeFile(source, 'A\nprotected\n')
+        const restored = path.join(runtime.workspaceRoot, 'restored.txt')
+        await fs.writeFile(restored, 'original')
         const owner = `${runtime.runId}-owner`
         let queued = false
         const first = await createAiServiceTestRunner(runtime, {
@@ -53,15 +55,23 @@ describe('owner run file review lifecycle', () => {
         const second = await createAiServiceTestRunner(runtime, {
           runId: `${owner}-continuation`,
           ownerRunId: owner,
-          userInput: '把 B 继续改为 B2',
+          userInput: '把 B 继续改为 B2，并将另一份文件修改后还原',
           llmScript: {
             'human.brain': [
               { output: edit(source, 'B', 'B2') },
+              { output: edit(restored, 'original', 'temporary') },
+              { output: edit(restored, 'temporary', 'original') },
               { output: buildCompleteTaskDecision({ summary: '完成' }) }
             ]
           }
         })
         expect((await second.run()).status).toBe('completed')
+        expect(
+          second.events.filter(event =>
+            event.type === 'tool_call_result' && event.toolName === 'file_edit' && event.result?.ok
+          )
+        ).toHaveLength(3)
+        expect(await fs.readFile(restored, 'utf8')).toBe('original')
         const records = (await runtime.storageService.aiFileChange.listRecords({ runId: owner }))
           .items
         expect(records).toHaveLength(1)

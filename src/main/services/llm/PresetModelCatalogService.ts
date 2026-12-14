@@ -87,6 +87,14 @@ const parseResponse = (value: unknown): PresetModelsCatalogResponse | null => {
   if (!Array.isArray(row.providers)) return null
   const remote: PresetCatalogProviderPayload[] = []
   for (const item of row.providers) {
+    if (
+      item &&
+      typeof item === 'object' &&
+      'providerId' in item &&
+      typeof item.providerId === 'string' &&
+      !isLlmPresetProviderId(item.providerId)
+    )
+      continue
     const parsed = parseRemoteProvider(item)
     if (!parsed) return null
     remote.push(parsed)

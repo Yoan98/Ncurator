@@ -2,7 +2,11 @@ import type { EmbeddingExecutor, EmbeddingResult, EmbeddingThreadBudget } from '
 import { toEmbeddingInitializationMessage } from './embeddingError'
 import { resolveOrtThreadBudget } from './indexSpeed'
 import { splitEmbeddingText } from './runtime/embeddingInputBudget'
-import { DEFAULT_EMBEDDING_INPUT_TOKENS } from '../../../shared/embeddingModels'
+import {
+  DEFAULT_EMBEDDING_INPUT_TOKENS,
+  JINA_REPO,
+  QWEN_REPO
+} from '../../../shared/embeddingModels'
 import type {
   EmbeddingRuntimeSnapshot,
   EmbeddingServiceStatus,
@@ -11,7 +15,7 @@ import type {
 
 export type { EmbeddingExecutor, EmbeddingResult } from './runtime/types'
 
-export const DEFAULT_EMBEDDING_MODEL_NAME = 'jinaai/jina-embeddings-v2-base-zh'
+export const DEFAULT_EMBEDDING_MODEL_NAME = JINA_REPO
 
 export class EmbeddingService {
   private executor: EmbeddingExecutor
@@ -167,7 +171,10 @@ export class EmbeddingService {
     }
   }
 
-  public async embed(texts: string | string[]): Promise<EmbeddingResult> {
+  public async embed(
+    texts: string | string[],
+    purpose: 'query' | 'document' = 'document'
+  ): Promise<EmbeddingResult> {
     const version = this.configurationVersion
     const executor = this.executor
     const identity = this.identity
@@ -182,7 +189,15 @@ export class EmbeddingService {
         )
       }
       const inputTexts = Array.isArray(texts) ? texts : [texts]
-      const result = await executor.embed(inputTexts)
+      const isQwenQuery = purpose === 'query' && identity === `local:${QWEN_REPO}`
+      const result = await executor.embed(
+        isQwenQuery
+          ? inputTexts.map(
+              (text) =>
+                `Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:${text}`
+            )
+          : inputTexts
+      )
       this.assertConfiguration(version)
       return { ...result, modelIdentity: identity }
     } catch (error) {

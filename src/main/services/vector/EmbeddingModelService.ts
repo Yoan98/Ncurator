@@ -6,14 +6,14 @@ import type {
   RemoteEmbeddingModelInput
 } from '../../../shared/embeddingModels'
 import {
-  LOCAL_EMBEDDING_MODEL_ID,
+  localEmbeddingRepo,
   defaultEmbeddingInputTokens,
   embeddingInputBudget,
   EMBEDDING_INPUT_POLICY_VERSION
 } from '../../../shared/embeddingModels'
 import type { DocumentsStore } from '../storage/domains/DocumentsStore'
 import type { EmbeddingSettingsStore } from '../storage/domains/EmbeddingSettingsStore'
-import { DEFAULT_EMBEDDING_MODEL_NAME, type EmbeddingService } from './EmbeddingService'
+import type { EmbeddingService } from './EmbeddingService'
 import type { EmbeddingExecutor } from './runtime/types'
 import { RemoteEmbeddingExecutor, resolveEmbeddingUrl } from './runtime/RemoteEmbeddingExecutor'
 import type { KnowledgeIndexSpeed } from '../../../shared/types'
@@ -60,7 +60,7 @@ export class EmbeddingModelService {
       settingsStore: EmbeddingSettingsStore
       documentsStore: DocumentsStore
       embeddingService: EmbeddingService
-      createLocalExecutor: () => EmbeddingExecutor | Promise<EmbeddingExecutor>
+      createLocalExecutor: (modelName: string) => EmbeddingExecutor | Promise<EmbeddingExecutor>
     }
   ) {
     const settings = deps.settingsStore.get()
@@ -94,11 +94,12 @@ export class EmbeddingModelService {
 
   private async applyActiveModel(): Promise<void> {
     const { embeddingService } = this.deps
-    if (this.settings.activeModelId === LOCAL_EMBEDDING_MODEL_ID) {
+    const repo = localEmbeddingRepo(this.settings.activeModelId)
+    if (repo) {
       await embeddingService.configure({
-        executor: await this.deps.createLocalExecutor(),
-        modelName: DEFAULT_EMBEDDING_MODEL_NAME,
-        identity: LOCAL_EMBEDDING_MODEL_ID,
+        executor: await this.deps.createLocalExecutor(repo),
+        modelName: repo,
+        identity: this.settings.activeModelId,
         kind: 'local'
       })
     } else {
@@ -168,7 +169,7 @@ export class EmbeddingModelService {
 
   public async select(id: string): Promise<EmbeddingModelsSnapshot> {
     return this.serialize(async () => {
-      if (id !== LOCAL_EMBEDDING_MODEL_ID) this.getRemote(id)
+      if (!localEmbeddingRepo(id)) this.getRemote(id)
       if (id !== this.settings.activeModelId) {
         await this.assertIndexIdle()
         this.settings = { ...this.settings, activeModelId: id }
@@ -211,8 +212,8 @@ export class EmbeddingModelService {
     const state = this.deps.documentsStore.getEmbeddingIndexState(identity)
     const restoreModelId =
       state.completeIdentity && state.completeIdentity !== identity
-        ? state.completeIdentity === LOCAL_EMBEDDING_MODEL_ID
-          ? LOCAL_EMBEDDING_MODEL_ID
+        ? localEmbeddingRepo(state.completeIdentity)
+          ? state.completeIdentity
           : this.settings.remoteModels.find(
               (model) => remoteEmbeddingIdentity(model) === state.completeIdentity
             )?.id
@@ -224,6 +225,7 @@ export class EmbeddingModelService {
         hasApiKey: Boolean(apiKey)
       })),
       index: {
+        hasIndex: Boolean(state.completeIdentity || state.staleFileCount || state.staleWebCount),
         staleFileCount: state.staleFileCount,
         staleWebCount: state.staleWebCount,
         running: await this.deps.indexJobStore.hasRunningPrepareJob(),

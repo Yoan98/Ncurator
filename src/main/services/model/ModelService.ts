@@ -1,3 +1,4 @@
+import { JINA_REPO, QWEN_REPO } from '../../../shared/embeddingModels'
 import { getAppRuntime } from '../app/AppRuntime'
 import fs from 'fs'
 import path from 'path'
@@ -45,12 +46,19 @@ type ModelDownloadState = {
   updatedAt: number
 }
 
+const qwenFiles = [
+  'config.json',
+  'special_tokens_map.json',
+  'tokenizer.json',
+  'tokenizer_config.json',
+  'onnx/model_int8.onnx'
+]
 const MODEL_DEFINITIONS: readonly ModelDefinition[] = [
   {
-    id: 'jinaai/jina-embeddings-v2-base-zh',
-    name: '中文模型 ',
-    description: '专为中文语境优化，适合大多数中文知识库场景。',
-    tags: ['中文优化', '1.12GB'],
+    id: JINA_REPO,
+    name: 'Jina Embeddings v2 Base ZH',
+    description: '适合以中文为主的资料，也支持英文',
+    tags: ['644 MB'],
     requiredFiles: [
       '1_Pooling/config.json',
       'config.json',
@@ -77,6 +85,14 @@ const MODEL_DEFINITIONS: readonly ModelDefinition[] = [
       'tokenizer_config.json',
       'vocab.json'
     ]
+  },
+  {
+    id: QWEN_REPO,
+    name: 'Qwen3-Embedding-0.6B',
+    description: '适合中英文混合资料，支持跨语言搜索',
+    tags: ['625 MB'],
+    requiredFiles: qwenFiles,
+    downloadFiles: qwenFiles
   }
 ]
 
@@ -492,7 +508,13 @@ export class ModelService {
   public getModels(): ModelInfo[] {
     return MODEL_DEFINITIONS.map((m) => {
       const isDownloaded = this.isModelDownloaded(m.id)
-      return { ...m, isDownloaded }
+      const description =
+        getAppRuntime().locale === 'zh-CN'
+          ? m.description
+          : m.id === QWEN_REPO
+            ? 'For mixed Chinese and English sources and cross-language searches'
+            : 'For primarily Chinese sources, with English support'
+      return { id: m.id, name: m.name, description, tags: m.tags, isDownloaded }
     })
   }
 

@@ -284,7 +284,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
           try {
             runtime = await input.ctx.openCommandRuntime?.()
             const commandRuntime = runtime
-            const observe = input.ctx.observeTerminal
+            const observe = input.ctx.observeTerminal?.(session.toolCallId)
             result = await input.sessionManager.run({
               chatSessionId: input.partnerId,
               ownerPartnerId: input.ctx.ownerPartnerId,

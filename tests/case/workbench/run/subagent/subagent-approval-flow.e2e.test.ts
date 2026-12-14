@@ -222,7 +222,7 @@ describe('subagent approvals through the shared execution chain', () => {
               `[data-testid="subagent-task"][data-child-run-id="${first.source!.childRunId}"]`
             )
             expect(await row.locator('.nc-partner-avatar-animated').count()).toBe(0)
-            const cloud = runtime.page.locator('[data-testid="subagent-thought"]:visible')
+            const tooltip = runtime.page.locator('[data-testid="task-process-tooltip"]:visible')
             await waitUntil(async () => {
               expect(
                 await getWorkbenchLocator(
@@ -232,13 +232,12 @@ describe('subagent approvals through the shared execution chain', () => {
               ).toBe(`告诉${first.source!.name}该怎么做`)
               await runtime.page.mouse.move(0, 0)
               await row.hover()
-              return cloud.isVisible()
+              return tooltip.isVisible()
             }, 10_000)
-            expect(await cloud.textContent()).toContain('等待你审核操作')
-            expect(await cloud.getByTestId('subagent-stream-dot').count()).toBe(0)
+            expect(await tooltip.textContent()).toContain('待审批')
             await runtime.captureScreenshot({
               name: `subagent-approval-${mode}`,
-              message: '审批来源、静止头像与等待气泡'
+              message: '审批来源、静止头像与待审批提示'
             })
             expect(
               await getWorkbenchLocator(
@@ -274,7 +273,7 @@ describe('subagent approvals through the shared execution chain', () => {
             if (mode === 'stop' || mode === 'crash') {
               if (mode === 'stop') {
                 await runtime.page
-                  .getByRole('button', { name: '停止本次运行', exact: true })
+                  .getByRole('button', { name: '终止本次运行', exact: true })
                   .click()
                 await waitUntil(async () => !(await readActiveRun()))
                 await waitUntil(async () => {

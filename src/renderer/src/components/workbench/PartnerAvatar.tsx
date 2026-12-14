@@ -189,7 +189,7 @@ const PartnerAvatar: React.FC<PartnerAvatarProps> = ({
     <div
       className={`nc-partner-avatar-stage ${animated ? 'nc-partner-avatar-animated' : ''} ${
         tickled ? 'nc-partner-avatar-tickled' : ''
-      } ${activity ? `nc-partner-avatar-${activity}` : ''} ${className || ''}`.trim()}
+      } ${animated && activity ? `nc-partner-avatar-${activity}` : ''} ${className || ''}`.trim()}
       role="img"
       aria-hidden={title ? undefined : true}
       aria-label={title}

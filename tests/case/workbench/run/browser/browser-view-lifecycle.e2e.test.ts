@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_E2E_TIMEOUT_MS,
@@ -66,8 +66,7 @@ describe('workbench browser lifecycle e2e', () => {
         groups: ['browser'],
         description:
           '使用真实窗口像素验证浏览器初次显示、折叠恢复、原生菜单覆盖和会话切换期间持续运行。',
-        fixtures: ['tests/fixtures/workspace'],
-        knowledge: 'cached',
+        fixtures: [],
         serviceMode: 'real',
         execution: 'exclusive',
         windowMode: 'visible',
@@ -128,7 +127,8 @@ describe('workbench browser lifecycle e2e', () => {
 
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceName: WORKSPACE_NAME
+            workspaceName: WORKSPACE_NAME,
+            workspaceContents: 'empty'
           })
           const liveEnv = setup.env
           const sessionStartedAt = Date.now()
@@ -141,6 +141,12 @@ describe('workbench browser lifecycle e2e', () => {
             { page }
           )
           checkpoint('session-ready')
+          await page.keyboard.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f')
+          const chatSearch = page.getByRole('search')
+          const query = chatSearch.getByRole('textbox', { name: '搜索聊天…' })
+          await query.fill('Do not use tools.', { timeout: 5000 })
+          await expect.poll(() => chatSearch.locator('[aria-live]').textContent()).toBe('1/1')
+          await query.press('Escape')
           const originalSessionTestId = await page
             .locator(
               `[data-testid^="${workbenchSelectors.sessionItemPrefix}-"].nc-sidebar-item-active`
@@ -171,8 +177,8 @@ describe('workbench browser lifecycle e2e', () => {
 
           const browserPanel = getWorkbenchLocator(page, workbenchSelectors.browserPanel)
           const addressInput = browserPanel.getByRole('textbox', { name: /浏览器地址/u })
-          const goButton = browserPanel.getByRole('button', { name: /前往/u })
-          const emptyGoDisabled = await goButton.isDisabled()
+          const externalButton = getWorkbenchLocator(page, workbenchSelectors.browserOpenExternal)
+          const emptyExternalDisabled = await externalButton.isDisabled()
           const enterUrl = `${server.url}?enter=1`
           await addressInput.fill(enterUrl)
           await addressInput.press('Enter')
@@ -184,7 +190,8 @@ describe('workbench browser lifecycle e2e', () => {
             { tabId: browserTabId, url: enterUrl }
           )
           await addressInput.fill(server.url)
-          await goButton.click()
+          expect(await addressInput.inputValue()).toBe(server.url)
+          await addressInput.press('Enter')
           await page.waitForFunction(
             async ({ tabId, url }) => {
               const response = await window.api.browserPanelStateGet({ tabId })
@@ -356,6 +363,7 @@ describe('workbench browser lifecycle e2e', () => {
           const backgroundUrl = `${server.url}?background=1`
           await panelToggle.click()
           await addressInput.fill(backgroundUrl)
+          expect(await addressInput.inputValue()).toBe(backgroundUrl)
           await addressInput.press('Enter')
           await panelToggle.click()
           await page.waitForFunction(
@@ -588,7 +596,7 @@ describe('workbench browser lifecycle e2e', () => {
           const ownerUrl = `${server.url}?owner-delete=1`
           const ownerBrowserPanel = getWorkbenchLocator(page, workbenchSelectors.browserPanel)
           await ownerBrowserPanel.getByRole('textbox', { name: /浏览器地址/u }).fill(ownerUrl)
-          await ownerBrowserPanel.getByRole('button', { name: /前往/u }).click()
+          await ownerBrowserPanel.getByRole('textbox', { name: /浏览器地址/u }).press('Enter')
           await page.waitForFunction(
             async ({ tabId, url }) => {
               const response = await window.api.browserPanelStateGet({ tabId })
@@ -645,7 +653,7 @@ describe('workbench browser lifecycle e2e', () => {
             backgroundUrl,
             menuZoom: menuState.state?.zoomPercent,
             restoreSamples,
-            emptyGoDisabled,
+            emptyExternalDisabled,
             openExternalButton: openExternalVisible && openExternalLabel === '将打开外部浏览器',
             closedTabDestroyed,
             deletedOwnerDestroyed
@@ -682,7 +690,7 @@ describe('workbench browser lifecycle e2e', () => {
               viewportRects.every(isUsableViewport) &&
               result.restoredZoom === 100 &&
               result.menuZoom === 100 &&
-              result.emptyGoDisabled &&
+              result.emptyExternalDisabled &&
               result.openExternalButton,
             {
               name: 'embedded-browser-native-pixels-remain-visible',

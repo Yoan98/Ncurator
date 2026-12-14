@@ -21,7 +21,6 @@ export const createAssistantTurn = (messageId: string): AssistantTurnViewModel =
   streamingRole: 'answer',
   plan: [],
   artifacts: [],
-  applyTargets: [],
   waitingApproval: false,
   waitingInteraction: false,
   pendingApprovalItems: [],

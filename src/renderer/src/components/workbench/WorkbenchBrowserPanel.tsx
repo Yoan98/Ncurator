@@ -1,15 +1,20 @@
+import { BROWSER_MENU_INSET, BROWSER_MENU_WIDTH } from '../../../../shared/browserActions'
+import ClearBrowserDataDialog from './ClearBrowserDataDialog'
+import { useFindTarget } from './useFindTarget'
+import type { FindTarget } from './findText'
 import { t } from '../../i18n'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'antd'
 import {
-  HiArrowLeft,
-  HiArrowPath,
-  HiArrowRight,
-  HiArrowTopRightOnSquare,
-  HiEllipsisVertical,
-  HiGlobeAlt,
-  HiXMark
-} from 'react-icons/hi2'
+  LuArrowLeft,
+  LuRotateCw,
+  LuArrowRight,
+  LuArrowUpRight,
+  LuEllipsis,
+  LuGlobe,
+  LuX
+} from 'react-icons/lu'
+import './browser.css'
 import type { BrowserTabState } from '../../../../shared/types'
 import { workbenchSelectors } from '../../testing/selectors'
 
@@ -57,6 +62,62 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
   const boundsFrameRef = useRef<number | null>(null)
   const [state, setState] = useState<BrowserTabState>(() => createEmptyState(tabId))
   const [address, setAddress] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const host = React.useMemo(() => {
+    try {
+      return new URL(state.url).host
+    } catch {
+      return state.url
+    }
+  }, [state.url])
+  useEffect(() => {
+    setConfirmClear(false)
+    return window.api.onBrowserCommand((id, command) => {
+      if (id !== tabId) return
+      if (command === 'find') window.dispatchEvent(new Event('ncurator:find-resource'))
+      else {
+        window.dispatchEvent(new Event('ncurator:close-find'))
+        setConfirmClear(true)
+      }
+    })
+  }, [tabId])
+  useFindTarget(
+    React.useMemo<FindTarget>(
+      () => (query, report) => {
+        if (!state.url || state.isLoading) {
+          report(0, 0)
+          return { move: () => {}, dispose: () => {} }
+        }
+        let sequence = 0
+        let request: Promise<number>
+        const stop = window.api.onBrowserFindResult((result) => {
+          if (result.tabId !== tabId) return
+          const version = sequence
+          void request.then((id) => {
+            if (version === sequence && id === result.requestId)
+              report(Math.max(0, result.current), result.total)
+          })
+        })
+        const run = (direction?: 'next' | 'previous') => {
+          sequence++
+          request = window.api.browserFind({ tabId, query, direction }).catch(() => -1)
+        }
+        run()
+        return {
+          move(backward) {
+            run(backward ? 'previous' : 'next')
+          },
+          dispose() {
+            sequence++
+            stop()
+            void window.api.browserFind({ tabId, query: '' })
+          }
+        }
+      },
+      [tabId, state.url, state.isLoading]
+    )
+  )
   const [error, setError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -67,7 +128,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
     (next: BrowserTabState): void => {
       if (next.id !== tabId) return
       setState(next)
-      setAddress(next.url)
+
       onStateChange?.(next)
     },
     [onStateChange, tabId]
@@ -108,7 +169,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
   }, [state.isLoading])
 
   useEffect(() => {
-    if (!presentationEnabled) return
+    if (!presentationEnabled || confirmClear) return
     let cancelled = false
     let activePresentationId: number | null = null
     let observer: ResizeObserver | null = null
@@ -178,7 +239,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
         void window.api.browserPanelHide({ presentationId: activePresentationId })
       }
     }
-  }, [presentationEnabled, tabId])
+  }, [presentationEnabled, tabId, confirmClear])
 
   const runStateAction = async (
     action: () => Promise<{ success: boolean; state?: BrowserTabState; error?: string }>
@@ -200,8 +261,8 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
     setMenuOpen(true)
     const response = await window.api.browserPanelOpenMenu({
       tabId,
-      x: Math.max(0, rect.right - 278),
-      y: rect.bottom + 4
+      x: rect.right - BROWSER_MENU_WIDTH + BROWSER_MENU_INSET,
+      y: rect.bottom + 4 - BROWSER_MENU_INSET
     })
     setMenuOpen(false)
     if (!response.success)
@@ -213,114 +274,103 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
       className="flex h-full min-h-0 flex-col bg-[var(--notion-page)]"
       data-testid={workbenchSelectors.browserPanel}
     >
-      <div className="relative flex h-11 shrink-0 items-center gap-1 border-b border-[var(--notion-line)] px-2">
-        <Tooltip title={t(($) => $.workbench.back)}>
-          <button
-            type="button"
-            className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface)] disabled:text-[var(--notion-text-faint)]"
-            disabled={!state.canGoBack}
-            aria-label={t(($) => $.workbench.back)}
-            onClick={() => void runStateAction(() => window.api.browserTabBack({ tabId }))}
-          >
-            <HiArrowLeft className="h-4 w-4" />
-          </button>
-        </Tooltip>
-        <Tooltip title={t(($) => $.workbench.forward)}>
-          <button
-            type="button"
-            className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface)] disabled:text-[var(--notion-text-faint)]"
-            disabled={!state.canGoForward}
-            aria-label={t(($) => $.workbench.forward)}
-            onClick={() => void runStateAction(() => window.api.browserTabForward({ tabId }))}
-          >
-            <HiArrowRight className="h-4 w-4" />
-          </button>
-        </Tooltip>
-        <Tooltip title={state.isLoading ? t(($) => $.common.stop) : t(($) => $.common.refresh)}>
-          <button
-            type="button"
-            className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface)] disabled:text-[var(--notion-text-faint)]"
-            disabled={!state.url}
-            aria-label={
-              state.isLoading ? t(($) => $.workbench.stopLoading) : t(($) => $.common.refresh)
-            }
-            onClick={() =>
-              void (state.isLoading
-                ? window.api.browserPanelStop({ tabId })
-                : window.api.browserPanelReload({ tabId }))
-            }
-          >
-            {state.isLoading ? (
-              <HiXMark className="h-4 w-4" />
-            ) : (
-              <HiArrowPath className="h-4 w-4" />
-            )}
-          </button>
-        </Tooltip>
+      <div className="nc-browser-toolbar">
+        <div className="nc-browser-nav">
+          <Tooltip title={t(($) => $.workbench.back)}>
+            <button
+              type="button"
+              disabled={!state.canGoBack}
+              aria-label={t(($) => $.workbench.back)}
+              onClick={() => void runStateAction(() => window.api.browserTabBack({ tabId }))}
+            >
+              <LuArrowLeft />
+            </button>
+          </Tooltip>
+          <Tooltip title={t(($) => $.workbench.forward)}>
+            <button
+              type="button"
+              disabled={!state.canGoForward}
+              aria-label={t(($) => $.workbench.forward)}
+              onClick={() => void runStateAction(() => window.api.browserTabForward({ tabId }))}
+            >
+              <LuArrowRight />
+            </button>
+          </Tooltip>
+          <span className="mx-0.5 h-4 border-l border-[var(--notion-line)]" />
+          <Tooltip title={state.isLoading ? t(($) => $.common.stop) : t(($) => $.common.refresh)}>
+            <button
+              type="button"
+              disabled={!state.url}
+              aria-label={
+                state.isLoading ? t(($) => $.workbench.stopLoading) : t(($) => $.common.refresh)
+              }
+              onClick={() =>
+                void (state.isLoading
+                  ? window.api.browserPanelStop({ tabId })
+                  : window.api.browserPanelReload({ tabId }))
+              }
+            >
+              {state.isLoading ? <LuX /> : <LuRotateCw />}
+            </button>
+          </Tooltip>
+        </div>
         <form
-          className="relative mx-1 min-w-0 flex-1"
+          className="nc-browser-address"
           onSubmit={(event) => {
             event.preventDefault()
             void navigate()
+            event.currentTarget.querySelector('input')?.blur()
           }}
         >
+          <LuGlobe className="nc-browser-globe" />
           <input
-            value={address}
+            value={editing ? address : state.url}
             onChange={(event) => setAddress(event.target.value)}
-            onFocus={(event) => event.currentTarget.select()}
+            onFocus={(event) => {
+              setEditing(true)
+              setAddress(state.url)
+              event.currentTarget.select()
+            }}
+            onBlur={() => setEditing(false)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') event.currentTarget.blur()
+            }}
             placeholder={t(($) => $.workbench.enterAUrl)}
             aria-label={t(($) => $.workbench.browserAddress)}
-            className="h-7 w-full rounded-[7px] border border-transparent bg-[var(--notion-surface-sunken)] pr-8 pl-3 text-left text-[13px] text-[var(--notion-text)] outline-none placeholder:text-[var(--notion-text-faint)] focus:border-[var(--notion-line-strong)] focus:bg-[var(--notion-page)]"
+            className="truncate"
           />
-          <Tooltip title={t(($) => $.workbench.go)}>
+          {!editing && host && (
+            <span aria-hidden="true" className="nc-browser-host truncate">
+              {host}
+            </span>
+          )}
+          <Tooltip title={t(($) => $.workbench.opensInAnExternalBrowser)}>
             <button
-              type="submit"
-              className="absolute top-0 right-0 flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface-hover)] hover:text-[var(--notion-text)] disabled:text-[var(--notion-text-faint)]"
-              aria-label={t(($) => $.workbench.go)}
-              disabled={!address.trim()}
+              type="button"
+              className="nc-browser-external"
+              aria-label={t(($) => $.workbench.opensInAnExternalBrowser)}
+              data-testid={workbenchSelectors.browserOpenExternal}
+              disabled={!/^https?:\/\//i.test(state.url)}
+              onClick={async () => {
+                setError('')
+                const response = await window.api.browserPanelOpenExternal({ tabId })
+                if (!response.success)
+                  setError(response.error || t(($) => $.workbench.couldNotOpenTheExternalBrowser))
+              }}
             >
-              <HiArrowRight className="h-4 w-4" />
+              <LuArrowUpRight />
             </button>
           </Tooltip>
         </form>
-        <Tooltip title={t(($) => $.workbench.opensInAnExternalBrowser)}>
-          <button
-            type="button"
-            className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface)] disabled:text-[var(--notion-text-faint)]"
-            aria-label={t(($) => $.workbench.opensInAnExternalBrowser)}
-            data-testid={workbenchSelectors.browserOpenExternal}
-            disabled={!state.url && !address.trim()}
-            onClick={() => {
-              setError('')
-              const open = async (): Promise<void> => {
-                if (state.url) {
-                  const response = await window.api.browserPanelOpenExternal({ tabId })
-                  if (!response.success)
-                    setError(response.error || t(($) => $.workbench.couldNotOpenTheExternalBrowser))
-                  return
-                }
-                const raw = address.trim()
-                if (!raw) return
-                const withProtocol = /^[a-z][a-z\d+.-]*:/iu.test(raw) ? raw : `https://${raw}`
-                const response = await window.api.openExternal(withProtocol)
-                if (!response.success)
-                  setError(response.error || t(($) => $.workbench.couldNotOpenTheExternalBrowser))
-              }
-              void open()
-            }}
-          >
-            <HiArrowTopRightOnSquare className="h-4 w-4" />
-          </button>
-        </Tooltip>
         <button
           type="button"
-          className="flex h-7 w-7 items-center justify-center rounded-[6px] text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface)]"
+          className="nc-browser-more"
           aria-label={t(($) => $.workbench.moreBrowserActions)}
           aria-expanded={menuOpen}
           data-testid={workbenchSelectors.browserMenu}
           onClick={(event) => void openMenu(event.currentTarget)}
         >
-          <HiEllipsisVertical className="h-4 w-4" />
+          <LuEllipsis />
         </button>
         <div
           className="pointer-events-none absolute right-0 bottom-0 left-0 h-[2px] overflow-hidden"
@@ -328,7 +378,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
         >
           <div
             data-testid={workbenchSelectors.browserProgress}
-            className="h-full bg-[#8AB4F8] shadow-[0_0_6px_rgba(138,180,248,0.7)] transition-[width,opacity] duration-150 ease-linear"
+            className="h-full bg-[var(--notion-accent-blue)] transition-[width,opacity] duration-150 ease-linear"
             style={{
               width: `${progress}%`,
               opacity: progressVisible ? 1 : 0
@@ -336,6 +386,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
           />
         </div>
       </div>
+      {confirmClear && <ClearBrowserDataDialog onClose={() => setConfirmClear(false)} />}
       {error ? (
         <div className="shrink-0 border-b border-[var(--notion-red)] px-3 py-1.5 text-xs text-[var(--notion-red)]">
           {error}
@@ -356,7 +407,11 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
         ) : !state.url ? (
           <div className="absolute inset-0 flex items-center justify-center">
             <div className="text-center">
-              <HiGlobeAlt className="mx-auto h-10 w-10 text-[var(--notion-text-faint)]" />
+              <LuGlobe
+                size={32}
+                strokeWidth={1.5}
+                className="mx-auto text-[var(--notion-text-faint)]"
+              />
               <div className="mt-4 text-[18px] font-semibold text-[var(--notion-text)]">
                 {t(($) => $.workbench.startBrowsing)}
               </div>

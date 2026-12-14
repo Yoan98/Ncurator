@@ -115,6 +115,20 @@ describe('buildConversationOutline', () => {
     ])
   })
 
+  it('keeps receipts out of the outline and associates continuation replies with a real question', () => {
+    const messages: ChatMessage[] = [
+      { ...message('q', 'user', '问题和回答', DAY), inputSource: 'question_reply' },
+      { ...message('report', 'user', '完整交付', DAY + 1), inputSource: 'subagent' },
+      { ...message('answer', 'assistant', '核对完毕', DAY + 2), userMessageId: 'report' },
+      { ...message('stop', 'user', 'terminalId=xxx', DAY + 3), inputSource: 'termination' }
+    ]
+    expect(buildConversationOutline({ messages, dayStart: null })).toEqual([
+      expect.objectContaining({ id: 'q', title: '问题和回答', snippet: '核对完毕' })
+    ])
+    expect(resolveConversationQuestion(messages, 'stop')?.id).toBe('q')
+    expect(resolveConversationQuestion(messages, 'answer')?.id).toBe('q')
+  })
+
   it('buckets tick length by content size', () => {
     const items = buildConversationOutline({
       dayStart: startOfLocalDay(DAY),

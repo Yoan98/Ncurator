@@ -112,6 +112,8 @@ it('remote-vector-rebuild-recovery', async () => {
           .toBe(true)
         const saved = (await readIndex()).remoteModels.find((model) => model.name === name)!
         await getSettingsLocator(page, vectorSelectors.selectButtonPrefix + '-' + saved.id).click()
+        if ((await readIndex()).index.hasIndex)
+          await page.locator('.ant-popconfirm:visible .ant-btn-primary').click()
         await expect.poll(async () => (await readIndex()).activeModelId).toBe(saved.id)
         return saved.id
       }

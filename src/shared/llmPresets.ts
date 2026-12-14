@@ -56,7 +56,14 @@ export type PresetModelsSnapshot = {
   providers: LlmPresetProvider[]
 }
 
-const PRESET_PROVIDER_IDS = new Set<LlmPresetProviderId>(['deepseek', 'dashscope', 'mimo', 'zhipu'])
+const PRESET_PROVIDER_IDS = new Set<LlmPresetProviderId>([
+  'deepseek',
+  'dashscope',
+  'mimo',
+  'zhipu',
+  'kimi',
+  'minimax'
+])
 
 export const isLlmPresetProviderId = (value: string): value is LlmPresetProviderId =>
   PRESET_PROVIDER_IDS.has(value as LlmPresetProviderId)
@@ -123,7 +130,13 @@ export const mergePresetCatalogProviders = (
       const label = String(model.label || '').trim()
       const iconUrl = String(model.iconUrl || '').trim()
       const priceTier = model.priceTier
-      if (!id || !label || !iconUrl) continue
+      if (
+        !id ||
+        !label ||
+        !iconUrl ||
+        (entry.providerId === 'zhipu' && id.toLowerCase() === 'glm-5.3-flash')
+      )
+        continue
       if (priceTier !== 'low' && priceTier !== 'mid' && priceTier !== 'high') continue
       const capabilities = Array.isArray(model.capabilities)
         ? model.capabilities.filter(

@@ -55,6 +55,7 @@ const UserMessageBody: React.FC<UserMessageBodyProps> = ({
     <div className="flex w-full min-w-0 flex-col items-end">
       <div className="relative box-border w-fit max-w-[66%] min-w-0 rounded-[22px] bg-[var(--notion-surface)] px-4 py-[10px] text-[14px] leading-6 text-[var(--notion-text)] [overflow-wrap:anywhere]">
         <div
+          data-find-chat="user"
           ref={contentRef}
           id={textId}
           className={`min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${

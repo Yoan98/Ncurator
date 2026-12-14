@@ -82,7 +82,6 @@ export const repairInterruptedToolCalls = (
                             return { ...completed, result: describeCancelledChild(completed) }
                           return completed &&
                             completed.status !== 'running' &&
-                            completed.status !== 'queued' &&
                             completed.status !== 'waiting_approval'
                             ? completed
                             : {

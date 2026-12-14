@@ -1,13 +1,15 @@
 import { Dropdown, Tooltip, App } from 'antd'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LuChevronRight } from 'react-icons/lu'
+import TaskProcessRow from './TaskProcessRow'
+import { TerminalTaskIcon } from './TerminalTaskIcon'
 import { HiStop } from 'react-icons/hi2'
 import { t } from '../../i18n'
 import AssistantTurnCard from './AssistantTurnCard'
 import { projectBackgroundTurn } from './assistantTurn'
 import type { OpenableMarkdownReference } from '../markdownReference'
 import type { ImageLightboxImage } from './ImageLightbox'
-import type { AiArtifactRef } from '../../../../shared/types'
+import type { AiArtifactRef, ChatMessage } from '../../../../shared/types'
+import { workbenchSelectors } from '../../testing/selectors'
 import {
   isBackgroundTaskActive,
   type BackgroundTask,
@@ -27,13 +29,7 @@ export const BackgroundTaskIcon = ({
   size: number
 }) =>
   task.kind === 'terminal' ? (
-    <span
-      className="nc-terminal-icon"
-      data-running={animated && task.status === 'running'}
-      aria-hidden
-    >
-      <LuChevronRight size={12} strokeWidth={3} />
-    </span>
+    <TerminalTaskIcon running={Boolean(animated) && task.status === 'running'} />
   ) : (
     <PartnerAvatar
       {...getSubagentAvatar(task.avatarSeed || task.id)}
@@ -44,6 +40,45 @@ export const BackgroundTaskIcon = ({
   )
 
 const labelForKind = (kind: BackgroundTaskKind) => t(($) => $.workbench.backgroundTasks[kind])
+
+export const BackgroundTaskReceipt = ({
+  message,
+  task,
+  onOpen
+}: {
+  message: ChatMessage
+  task?: BackgroundTask
+  onOpen: (task: BackgroundTask) => void
+}) => {
+  const terminal = task?.kind === 'terminal'
+  const label = terminal
+    ? task.messages[0]?.text.trim().replace(/\s+/gu, ' ') || labelForKind('terminal')
+    : task?.name
+  const status = message.inputSource === 'termination' ? 'cancelled' : task?.status
+  const state = status
+    ? t(($) => $.workbench.backgroundTasks[status])
+    : t(($) => $.workbench.backgroundTasks.detailsUnavailable)
+  return (
+    <div
+      className="w-full min-w-0 [container-type:inline-size]"
+      data-message-id={message.id}
+      data-testid={workbenchSelectors.taskReceipt}
+      data-task-id={message.inputTaskId}
+      data-status={status}
+    >
+      <TaskProcessRow
+        label={label}
+        terminal={terminal}
+        avatarSeed={!terminal && task ? task.avatarSeed || task.id : undefined}
+        state={state}
+        showStatus
+        failed={status === 'failed'}
+        detail={status === 'failed' ? task?.messages.findLast((entry) => entry.kind === 'result')?.text : undefined}
+        onClick={task ? () => onOpen(task) : undefined}
+      />
+    </div>
+  )
+}
 
 export const BackgroundTaskButtons = ({
   tasks,

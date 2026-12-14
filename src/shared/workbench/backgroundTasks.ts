@@ -1,8 +1,7 @@
-import type { AiArtifactRef, AiRunEvent } from '../types'
+import type { AiArtifactRef, AiRunEvent, ChatMessage } from '../types'
 
 export type BackgroundTaskKind = 'terminal' | 'subagent'
 export type BackgroundTaskStatus =
-  | 'queued'
   | 'running'
   | 'waiting_approval'
   | 'terminating'
@@ -12,7 +11,6 @@ export type BackgroundTaskStatus =
   | 'interrupted'
 
 export const isBackgroundTaskActive = (status: BackgroundTaskStatus): boolean =>
-  status === 'queued' ||
   status === 'running' ||
   status === 'waiting_approval' ||
   status === 'terminating'
@@ -45,6 +43,8 @@ export type BackgroundTask = {
   partnerId: string
   runId: string
   ownerRunId: string
+  /** Originating terminal_run call, scoped to runId. */
+  toolCallId?: string
   kind: BackgroundTaskKind
   name: string
   avatarSeed?: string
@@ -68,3 +68,11 @@ export type RunInputSource = {
   runId: string
   taskId: string
 }
+
+export const isTaskReceipt = (message: Pick<ChatMessage, 'inputSource'>): boolean =>
+  message.inputSource === 'subagent' || message.inputSource === 'termination'
+
+export const isUserAuthoredMessage = (message: {
+  role: string
+  inputSource?: RunInputSource['kind']
+}): boolean => message.role === 'user' && !isTaskReceipt(message)

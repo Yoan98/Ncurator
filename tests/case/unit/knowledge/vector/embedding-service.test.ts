@@ -16,6 +16,7 @@ import {
 import {
   defaultEmbeddingInputTokens,
   embeddingInputBudget,
+  QWEN_REPO,
   LOCAL_EMBEDDING_MODEL_ID,
   type EmbeddingModelSettings,
   type RemoteEmbeddingModel
@@ -728,6 +729,33 @@ function createModelFixture(model: RemoteEmbeddingModel = remoteModel) {
 }
 
 describe('EmbeddingModelService unit configuration contracts', () => {
+  it('keeps Qwen indexes separate and applies instructions only to Qwen queries', async () => {
+    const { service, embeddingService, settingsStore, local, documentsStore } = createModelFixture()
+    const qwenId = `local:${QWEN_REPO}`
+    await service.initialize()
+    await service.select(qwenId)
+    expect(settingsStore.get().activeModelId).toBe(qwenId)
+    expect(embeddingService.getModelName()).toBe(QWEN_REPO)
+    expect(local.embed).not.toHaveBeenCalled()
+    await embeddingService.embed(['原文'])
+    expect(local.embed).toHaveBeenLastCalledWith(['原文'])
+    await embeddingService.embed('question', 'query')
+    expect(local.embed).toHaveBeenLastCalledWith([
+      expect.stringMatching(/^Instruct: .*\nQuery:question$/)
+    ])
+    documentsStore.getEmbeddingIndexState.mockReturnValue({
+      staleFileCount: 1,
+      staleWebCount: 0,
+      completeIdentity: qwenId
+    })
+    const jina = await service.select(LOCAL_EMBEDDING_MODEL_ID)
+    expect(jina.index.restoreModelId).toBe(qwenId)
+    await embeddingService.embed('question', 'query')
+    expect(local.embed).toHaveBeenLastCalledWith(['question'])
+    await expect(service.select('local:unknown')).rejects.toThrow()
+    expect(settingsStore.get().activeModelId).toBe(LOCAL_EMBEDDING_MODEL_ID)
+  })
+
   it('never starts embeddings on initialization, model selection or reopening', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
     vi.stubGlobal('fetch', fetch)

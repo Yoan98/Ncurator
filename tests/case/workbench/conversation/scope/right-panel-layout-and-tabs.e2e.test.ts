@@ -629,7 +629,7 @@ describe('workbench conversation e2e', () => {
                 result.browserMenuLayout.viewportBeforeMenu.height -
                   result.browserMenuLayout.viewportAfterMenu.height
               ) < 1 &&
-              result.browserGoButtonVisible &&
+              !result.browserGoButtonVisible &&
               !result.hoverOverflow.horizontal &&
               !result.hoverOverflow.vertical &&
               result.restoreButtonRightOffset >= 0 &&

@@ -602,6 +602,7 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
       ) : null}
       <div
         className="min-h-0 flex-1 bg-[var(--notion-page)]"
+        data-find-file
         data-testid={workbenchSelectors.documentView}
       >
         {isDeletedCreatedFile && !content ? (
@@ -1093,9 +1094,10 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
   const handleExplorerFileChanged = (filePath: string): void => {
     if (filePath === activePathRef.current) setPreviewRevision((current) => current + 1)
   }
-  const backgroundTask = state.kind === 'background_task'
-    ? backgroundTasks?.find(task => task.id === state.taskId)
-    : undefined
+  const backgroundTask =
+    state.kind === 'background_task'
+      ? backgroundTasks?.find((task) => task.id === state.taskId)
+      : undefined
 
   return (
     <aside

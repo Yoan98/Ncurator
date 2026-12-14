@@ -104,7 +104,7 @@ Workbench 伙伴。
 
 ### `partner_ui_state`
 
-伙伴 UI 快照。
+伙伴 UI 快照。终端编号随右侧页签保存在对应伙伴的 UI 状态中。
 
 | 字段         | 类型    | 说明                                                                     |
 | ------------ | ------- | ------------------------------------------------------------------------ |
@@ -148,7 +148,7 @@ Workbench 单例 UI。
 | `partner_id` | TEXT    | 所属伙伴，级联删除                             |
 | `name`       | TEXT    | 名称                                           |
 | `task`       | TEXT    | 首次原任务，续接不覆盖                         |
-| `status`     | TEXT    | 排队、运行、审批等待及未完成终态；完成事务删除 |
+| `status`     | TEXT    | 运行、审批等待及未完成终态，完成时同事务删除   |
 | `created_at` | INTEGER | 创建时间                                       |
 | `updated_at` | INTEGER | 更新时间                                       |
 
@@ -203,7 +203,7 @@ Workbench 单例 UI。
 ### `ai_background_task`
 
 - 作用：保存后台终端、子任务及绘画的可见快照。
-- 字段：`id`（主键）、`partner_id`（伙伴归属）、`created_at`（创建时间）、`snapshot_json`（执行归属、状态、委托、公开过程事件和交付，不含未完成的文字流）。
+- 字段：`id`（主键）、`partner_id`（伙伴归属）、`created_at`（创建时间）、`snapshot_json`（执行归属、主伙伴终端的工具调用 ID、状态、委托、公开过程事件和交付，不含未完成的文字流）。
 
 ### `ai_background_input`
 

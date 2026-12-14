@@ -271,15 +271,11 @@ describe('unit ai persistence backend', () => {
     const before = await storage.aiRun.getRun('owner-stream')
     const internal = service as ChatRunServicePrivate
     await internal.queueRunEvent('owner-stream', {
-      type: 'subagent_stream',
-      messageId: 'public-message',
+      type: 'background_task_stream',
       runId: 'owner-stream',
-      toolCallId: 'delegate',
-      childRunId: 'child-stream',
-      delta: '子任务公开文字',
-      reset: true,
-      requesting: true,
-      createdAt: 2000
+      partnerId: 'partner-1',
+      taskId: 'child-stream',
+      stream: { text: '子任务公开文字', role: 'answer' }
     })
     await internal.queueRunEvent('owner-stream', {
       type: 'llm_request_state',
@@ -290,7 +286,7 @@ describe('unit ai persistence backend', () => {
     })
     expect(await storage.aiRun.getRun('owner-stream')).toEqual(before)
     expect(await storage.chatMessageLog.list('partner-1')).toHaveLength(0)
-    expect(events.map((event) => event.type)).toEqual(['subagent_stream', 'llm_request_state'])
+    expect(events.map((event) => event.type)).toEqual(['background_task_stream', 'llm_request_state'])
   })
 
   it('keeps the real ring value during a second send and refreshes after one direct answer', async () => {
@@ -1109,6 +1105,11 @@ describe('unit ai persistence backend', () => {
     await expect(registry.finish('check', 'completed')).resolves.toBeUndefined()
     await waitForCondition(async () =>
       (await setup.storage.aiRun.getRun(run.id))?.pendingMessages?.length === 2)
+    const queued = setup.events.flatMap(event =>
+      event.type === 'run_input_queued' ? [event.message] : [])
+    expect(queued.map(message => [message.role, message.inputTaskId])).toEqual([
+      ['user', 'check'], ['user', 'paint']
+    ])
     const staged = setup.storage.aiRun.listBackgroundInputs(run.partnerId)
     expect(staged.map(({ input }) => input.source?.taskId)).toEqual(['check', 'paint'])
     await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
@@ -1124,6 +1125,9 @@ describe('unit ai persistence backend', () => {
     const visible = (await service.listPartnerMessages(run.partnerId))
       .filter(message => message.inputSource === 'subagent')
     expect(visible.map(message => message.content)).toEqual(outputs)
+    expect(visible.map(message => [message.role, message.inputTaskId])).toEqual([
+      ['user', 'check'], ['user', 'paint']
+    ])
     expect(setup.storage.aiRun.listBackgroundInputs(run.partnerId)).toHaveLength(0)
   })
 
@@ -1161,7 +1165,7 @@ describe('unit ai persistence backend', () => {
     expect(transcript.find(({ entry }) => entry.kind === 'user' && entry.context.source === 'termination')?.entry)
       .toMatchObject({ input: notice, content: notice })
     const visible = (await service.listPartnerMessages(run.partnerId)).find(message => message.inputTaskId === 'close')
-    expect(visible?.content).toBe(notice)
+    expect(visible).toMatchObject({ role: 'user', inputSource: 'termination', content: notice })
     await service.disposeBackgroundTasks()
     expect(service.listBackgroundTasks(run.partnerId).find(task => task.id === 'exit')?.status).toBe('interrupted')
   })
@@ -1564,6 +1568,55 @@ describe('unit ai persistence backend', () => {
     expect(storedRun?.error).toContain('运行已中断')
     expect(assistantMessage?.content).toContain('运行已中断')
     expect(assistantMessage?.error).toBe(true)
+  })
+
+  it('keeps the last human input editable after a failed task wakes a continuation', async () => {
+    const setup = await createTestService()
+    const run = await submitAiRun(setup)
+    const service = setup.service as ChatRunServicePrivate
+    const { partnerId } = run
+    service.backgroundTasks.register({
+      id: 'check', kind: 'subagent', name: '核对', status: 'running', partnerId,
+      runId: run.id, ownerRunId: run.id, createdAt: Date.now(), messages: []
+    }, () => {})
+    await service.backgroundTasks.finish('check', 'failed', {
+      messages: [{ id: 'error', kind: 'result', text: '找不到原视频' }]
+    })
+    await waitForCondition(async () =>
+      (await setup.storage.aiRun.getRun(run.id))?.pendingMessages?.length === 1)
+    await service.queueRunEvent(run.id, { type: 'run_completed', runId: run.id })
+    const receipt = (await service.listPartnerMessages(partnerId)).find(m => m.inputTaskId === 'check')!
+    expect(receipt.role).toBe('user')
+    expect(receipt.content).toContain('找不到原视频')
+    await service.queueRunEvent(receipt.runId!, { type: 'run_completed', runId: receipt.runId! })
+    expect((await service.retractLatestTurn({ partnerId, userMessageId: receipt.id })).success).toBe(false)
+    const edited = await service.retractLatestTurn({ partnerId, userMessageId: run.userMessageId })
+    expect(edited.success).toBe(true)
+    expect(edited.messages).toEqual([])
+  })
+
+  it('preserves a late receipt from an unrelated turn when editing the latest user message', async () => {
+    const setup = await createTestService()
+    await seedPartner(setup.storage)
+    const service = setup.service as ChatRunServicePrivate
+    const partnerId = 'partner-1'
+    for (const id of ['older', 'latest']) {
+      await seedAiTurn(setup.storage, {
+        runId: id, userMessageId: id + '-user', assistantMessageId: id + '-assistant',
+        userContent: id, assistantContent: 'done', createdAt: id === 'older' ? 10 : 20
+      })
+    }
+    const registry = service.backgroundTasks
+    registry.register({
+      id: 'late', kind: 'terminal', name: '终端', status: 'running', partnerId,
+      runId: 'older', ownerRunId: 'older', createdAt: 12, messages: []
+    }, async () => { await registry.finish('late', 'cancelled') })
+    await service.terminateBackgroundTask({ partnerId, taskId: 'late' })
+    const edited = await service.retractLatestTurn({ partnerId, userMessageId: 'latest-user' })
+    expect(edited.success).toBe(true)
+    expect(edited.messages.map(m => m.id)).toEqual([
+      'older-user', 'older-assistant', 'background-termination-late'
+    ])
   })
 
   it('retract-latest-turn-guards-running-and-non-latest-user-message', async () => {

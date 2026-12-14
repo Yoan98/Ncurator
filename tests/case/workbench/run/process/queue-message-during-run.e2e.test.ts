@@ -17,9 +17,9 @@ import {
 
 const CASE_ID = 'queue-message-during-run'
 const FIRST_INPUT =
-  '请阅读 handoff-a.txt、handoff-b.txt 和 handoff-c.txt，比较三个项目的负责人及各自下一步，并给我一个简短汇总。'
+  '请用 file_read 阅读 handoff-a.txt、handoff-b.txt 和 handoff-c.txt，比较三个项目的负责人及各自下一步，并给我一个简短汇总。读取前先用一句话告诉我你会看哪些资料。'
 const FIRST_QUEUED_INPUT = '补充：把需要其他团队配合的事项单独列出来。'
-const SECOND_QUEUED_INPUT = '再补充：按项目分别写出负责人和下一步。'
+const SECOND_QUEUED_INPUT = '再补充：按项目分别写出负责人和下一步。核对资料前请先用一句话告诉我你打算怎么核对。'
 
 const isTerminalForRun = (event: AiRunEvent, runId: string): boolean =>
   event.runId === runId &&
@@ -36,14 +36,17 @@ describe('workbench run e2e', () => {
         groups: ['process'],
         description:
           '真实模型读取资料过程中追加两条消息，验证单一主按钮切换、浅灰待处理态及安全边界后的 FIFO 续接。',
-        fixtures: ['tests/fixtures/workspace'],
+        fixtures: [],
         knowledge: 'cached',
         serviceMode: 'real',
         execution: 'live',
         windowMode: 'visible',
         runMode: 'single',
         execute: async (runtime) => {
-          const setup = await setupWorkbenchWithTempWorkspace(runtime.page, { caseId: CASE_ID })
+          const setup = await setupWorkbenchWithTempWorkspace(runtime.page, {
+            caseId: CASE_ID,
+            workspaceContents: 'empty'
+          })
           for (const [name, content] of [
             ['handoff-a.txt', '项目 A：负责人 Alice；下一步完成接口联调；需要法务团队确认条款。'],
             ['handoff-b.txt', '项目 B：负责人 Bob；下一步补齐测试；需要数据团队提供样本。'],
@@ -58,13 +61,22 @@ describe('workbench run e2e', () => {
             name: 'initial-run-started',
             matches: (event) => event.type === 'run_started' && event.input === FIRST_INPUT
           })
+          const processToggles = runtime.page.locator(
+            `[data-testid^="${workbenchSelectors.assistantProcessTogglePrefix}-"]`
+          )
+          // An explicit expand during execution must not override terminal folding.
+          await processToggles.first().click()
+          await processToggles.first().click()
           const readStarted = await waitForWorkbenchAiEvent(runtime, {
             name: 'initial-run-file-read-started',
             matches: (event) =>
-              event.type === 'tool_call_started' &&
               event.runId === firstRunStarted.runId &&
-              event.toolName === 'file_read'
+              ((event.type === 'tool_call_started' && event.toolName === 'file_read') ||
+                isTerminalForRun(event, firstRunStarted.runId))
           })
+          if (readStarted.type !== 'tool_call_started') {
+            throw new Error('Initial run ended without reading the test files')
+          }
           const firstRunDurationTestId = await runtime.page
             .waitForFunction(
               (prefix) =>
@@ -215,10 +227,34 @@ describe('workbench run e2e', () => {
             }
           )
 
-          const processToggles = runtime.page.locator(`[data-testid^="${workbenchSelectors.assistantProcessTogglePrefix}-"]`)
           const foldCount = await processToggles.count()
+          const autoCollapsed = await processToggles.first().getAttribute('aria-expanded') === 'false'
+          const border = await processToggles.first().evaluate(node => getComputedStyle(node).borderBottomWidth)
+          const context = runtime.page.getByTestId(workbenchSelectors.assistantThoughts)
+          const collapsedText = await context.allTextContents()
+          await processToggles.first().scrollIntoViewIfNeeded()
+          await runtime.captureScreenshot({
+            name: 'follow-up-context',
+            message: '整轮完成后保留补发消息和相邻文案。'
+          })
           await processToggles.first().click()
           const expanded = await processToggles.first().getAttribute('aria-expanded')
+          const adjacentText = await runtime.page.evaluate(({ thought, user, answer }) => {
+            const nodes = Array.from(document.querySelectorAll(
+              `[data-testid="${thought}"],[data-message-id][data-testid^="${user}-"],[data-testid^="${answer}-"]`
+            ))
+            const isFollowUp = (node?: Element) =>
+              node && node !== nodes[0] && node.getAttribute('data-testid')?.startsWith(user)
+            return nodes.flatMap((node, index) =>
+              node.getAttribute('data-testid') === thought &&
+              (isFollowUp(nodes[index - 1]) || isFollowUp(nodes[index + 1]))
+                ? [node.textContent] : []
+            )
+          }, {
+            thought: workbenchSelectors.assistantThoughts,
+            user: workbenchSelectors.userMessagePrefix,
+            answer: workbenchSelectors.assistantFinalAnswerPrefix
+          })
           await processToggles.first().click()
           const collapsed = await processToggles.first().getAttribute('aria-expanded')
           const preserved = await runtime.page.locator(
@@ -229,7 +265,9 @@ describe('workbench run e2e', () => {
           const reloadedMessages = runtime.page.locator('[data-message-id][data-testid^="' + workbenchSelectors.userMessagePrefix + '-"]')
           await reloadedMessages.filter({ hasText: SECOND_QUEUED_INPUT }).waitFor({ timeout: 15_000 })
           const reloadedOrder = await reloadedMessages.allTextContents()
+          await processToggles.first().waitFor({ state: 'visible' })
           const reloadedFoldCount = await processToggles.count()
+          const reloadedText = await context.allTextContents()
 
           const events = await collectWorkbenchAiRunEvents(runtime)
           const scopedEvents = events.filter(
@@ -274,6 +312,9 @@ describe('workbench run e2e', () => {
             firstRunDurationText,
             firstRunUserBeforeAssistant,
             foldCount, expanded, collapsed, preserved, reloadedOrder, reloadedFoldCount,
+            autoCollapsed, border, adjacentText, collapsedText, reloadedText,
+            sameConversation: firstRunTerminal.continuationRunId === continuationStarted.runId &&
+              continuationTerminal.conversationRunId === firstRunStarted.runId,
             firstQueuedInput: FIRST_QUEUED_INPUT,
             secondQueuedInput: SECOND_QUEUED_INPUT,
             toolResults: toolResults.map((event) => ({
@@ -298,6 +339,9 @@ describe('workbench run e2e', () => {
               result.continuationInput === SECOND_QUEUED_INPUT &&
               /^用时\s*(?:[1-9]\d*分钟)?\d+秒$/u.test(result.firstRunDurationText.trim()) &&
               result.firstRunUserBeforeAssistant &&
+              result.autoCollapsed && result.border === '0px' && result.sameConversation &&
+              JSON.stringify(result.collapsedText) === JSON.stringify(result.adjacentText) &&
+              JSON.stringify(result.collapsedText) === JSON.stringify(result.reloadedText) &&
               result.foldCount === 1 && result.expanded === 'true' && result.collapsed === 'false' &&
               result.reloadedFoldCount === 1 &&
               result.reloadedOrder.some(text => text.includes(FIRST_QUEUED_INPUT)) &&

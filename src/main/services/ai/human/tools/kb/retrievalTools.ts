@@ -207,7 +207,8 @@ export const buildKbCapabilityTools = (input: {
             }
             const identity = ctx.embeddingService.getIndexIdentity()
             const { data: vec, modelIdentity } = await ctx.embeddingService.embed(
-              prepared.queryText
+              prepared.queryText,
+              'query'
             )
             if (
               modelIdentity !== identity ||

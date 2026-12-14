@@ -1,4 +1,3 @@
-import { SUBAGENT_EXECUTION_CONCURRENCY } from '../../../../src/main/services/ai/constants'
 import { describe, it, expect } from 'vitest'
 import { assertToolAllowed, isToolAllowed } from '../../../../src/main/services/ai/run/toolPolicy'
 import { acquireRunFile, releaseRunFiles } from '../../../../src/main/services/ai/run/fileLease'
@@ -25,7 +24,7 @@ describe('subagent policy and file leases', () => {
     expect(isToolAllowed({ isSubagent: true }, 'browser_use')).toBe(true)
     expect(isToolAllowed({ isSubagent: true }, 'terminal_run')).toBe(true)
   })
-  it('accepts batches beyond execution concurrency and guards short names', () => {
+  it('accepts large batches and guards short names', () => {
     expect(LIST_AGENT_SCHEMA.safeParse({}).success).toBe(true)
     expect(LIST_AGENT_SCHEMA.safeParse({ agentId: 'a' }).success).toBe(false)
     expect(
@@ -40,7 +39,7 @@ describe('subagent policy and file leases', () => {
     expect(DELEGATE_TO_SUBAGENT_SCHEMA.safeParse({ agents: [] }).success).toBe(false)
     expect(
       DELEGATE_TO_SUBAGENT_SCHEMA.safeParse({
-        agents: Array.from({ length: SUBAGENT_EXECUTION_CONCURRENCY + 1 }, () => ({
+        agents: Array.from({ length: 12 }, () => ({
           name: '海豹',
           instruction: '任务'
         }))

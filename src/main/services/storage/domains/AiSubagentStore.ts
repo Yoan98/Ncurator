@@ -20,7 +20,7 @@ const info = (row: SubagentRow): SubagentInfo => ({
   task: row.task,
   status: row.status
 })
-const active = new Set<SubagentUpdate['status']>(['queued', 'running', 'waiting_approval'])
+const active = new Set<SubagentUpdate['status']>(['running', 'waiting_approval'])
 
 export class AiSubagentStore {
   public constructor(private readonly sqlite: SqliteCore) {}
@@ -35,7 +35,7 @@ export class AiSubagentStore {
     ).map(info)
   }
 
-  public enqueue(partnerId: string, assignments: SubagentAssignment[]): SubagentInfo[] {
+  public start(partnerId: string, assignments: SubagentAssignment[]): SubagentInfo[] {
     return this.sqlite.transaction(() => {
       const now = Date.now()
       return assignments.map((assignment) => {
@@ -46,23 +46,23 @@ export class AiSubagentStore {
             )
             .get(assignment.agentId, partnerId) as SubagentRow | undefined
           if (!row) throw new Error('子 agent 不存在或不属于当前伙伴')
-          if (active.has(row.status)) throw new Error('子 agent 正在执行、排队或等待审批')
+          if (active.has(row.status)) throw new Error('子 agent 正在执行或等待审批')
           this.sqlite
-            .prepare("UPDATE ai_subagent SET status = 'queued', updated_at = ? WHERE id = ?")
+            .prepare("UPDATE ai_subagent SET status = 'running', updated_at = ? WHERE id = ?")
             .run(now, row.id)
-          return { ...info(row), status: 'queued' as const }
+          return { ...info(row), status: 'running' as const }
         }
         const agentId = randomUUID()
         this.sqlite
           .prepare(
             'INSERT INTO ai_subagent (id, partner_id, name, task, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
           )
-          .run(agentId, partnerId, assignment.name, assignment.instruction, 'queued', now, now)
+          .run(agentId, partnerId, assignment.name, assignment.instruction, 'running', now, now)
         return {
           agentId,
           name: assignment.name!,
           task: assignment.instruction,
-          status: 'queued' as const
+          status: 'running' as const
         }
       })
     })

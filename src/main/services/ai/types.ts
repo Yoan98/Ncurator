@@ -495,7 +495,7 @@ export type TerminalToolContext = Pick<
   terminalEnvironment?: Record<string, string>
   ownerPartnerId?: string
   openCommandRuntime?: () => Promise<{ environment: Record<string, string>; close: () => void } | undefined>
-  observeTerminal?: import('./human/tools/terminal/TerminalSessionManager').TerminalCommandObserver
+  observeTerminal?: (toolCallId: string) => import('./human/tools/terminal/TerminalSessionManager').TerminalCommandObserver
 }
 
 export type KnowledgeRetrievalContext = Pick<

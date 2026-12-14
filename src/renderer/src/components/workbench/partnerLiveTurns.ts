@@ -23,7 +23,6 @@ export const resumeAssistantTurnFromLive = (
       ? [...live.processGroups]
       : longerList(live.processGroups, snapshot.processGroups),
     artifacts: longerList(live.artifacts, snapshot.artifacts),
-    applyTargets: longerList(live.applyTargets, snapshot.applyTargets),
     streamingMarkdown: live.streamingMarkdown || snapshot.streamingMarkdown,
     finalAnswerMarkdown: live.finalAnswerMarkdown || snapshot.finalAnswerMarkdown,
     isBrainThinking: liveRetryRunning

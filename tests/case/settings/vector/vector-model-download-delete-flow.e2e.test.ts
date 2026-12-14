@@ -1,3 +1,4 @@
+import { QWEN_REPO as MODEL_ID } from '../../../../src/shared/embeddingModels'
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -7,7 +8,6 @@ import { runE2ECase } from '../../../harness/e2e/run-e2e-case'
 import { getSettingsLocator, navigateToSettingsSection } from '../../../harness/e2e/settings'
 
 const CASE_ID = 'vector-model-download-delete-flow'
-const MODEL_ID = 'jinaai/jina-embeddings-v2-base-zh'
 const VECTOR_DOWNLOAD_E2E_TIMEOUT_MS = 20 * 60 * 1000
 
 const modelLocator = (testIdPrefix: string) => `${testIdPrefix}-${MODEL_ID}`

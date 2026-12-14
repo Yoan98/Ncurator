@@ -6,6 +6,7 @@
 - LanceDB 保存按模型身份与维度隔离的完整 chunk 索引，位于 `userData/lancedb`；正文、FTS 和向量共同存放。
 - 文件资源保存附件、工具结果、备份、工作版本与审核产物，SQLite 保存其业务关联及校验。
 - 同一业务状态不能同时以 SQLite 和 LanceDB 为真相；完整表字段见 [数据表目录](tables.md)。
+- 内置浏览器各标签共享独立的持久会话，登录有效期由网站决定。已有的 `userData/browser-passwords.enc` 仅供主进程在用户选择同源 HTTPS 网页的密码填入操作时使用，密码不返回工作台或工具。确认清除浏览数据时同时移除该文件。
 
 ## 2. 数据库存储
 
@@ -74,7 +75,7 @@ SQLite 使用 `better-sqlite3`。启动时 `SqliteCore` 负责：
 
 ### 数据边界与检索
 
-本地 Jina（身份 `local:jinaai/jina-embeddings-v2-base-zh`、768 维）使用 `vector_chunk`。其他组合使用 `vector_chunk_<sha256(identity)>_<dim>`，维度必须为正整数。每张表均保存完整 chunk 正文、来源、generation、顺序、元数据与固定维度向量，并具备全文索引；不另设只有向量的补充表。支持批量写入、向量及全文搜索、按 document／workspace／generation 删除，以及 optimize。业务状态只存 SQLite。
+本地 Jina（身份 `local:jinaai/jina-embeddings-v2-base-zh`、768 维）使用 `vector_chunk`。Qwen3-Embedding-0.6B 使用独立身份 `local:onnx-community/Qwen3-Embedding-0.6B-ONNX` 和 1024 维向量。其他组合使用 `vector_chunk_<sha256(identity)>_<dim>`，维度必须为正整数。每张表均保存完整 chunk 正文、来源、generation、顺序、元数据与固定维度向量，并具备全文索引；不另设只有向量的补充表。支持批量写入、向量及全文搜索、按 document／workspace／generation 删除，以及 optimize。业务状态只存 SQLite。
 
 SQLite 的 `document.embedding_identity`、`embedding_dim` 与 `active_generation_id` 决定每份资料当前有效的表和 generation。向量和全文检索只查询当前模型的有效表；混合检索使用该表原生 RRF，不能跨模型拼接或回退。查询保留 `document_id`、`source_type`、`workspace_id` 的范围约束，并在返回前重新检查有效 generation；来源路径或 URL 由 SQLite 补齐。资料列表来自 SQLite，但与全部 KB 搜索共用模型及索引有效性门禁。
 
@@ -129,7 +130,7 @@ LanceDB fragment 是一次或多次写入形成的数据片段，不等于一行
 
 ### 后台任务与终端输出
 
-SQLite 保存按伙伴隔离的任务快照和待投递输入，在收到工具回执后启动后台执行。子任务快照保留公开过程事件与交付，清理子会话后仍可展开工具详情。正在流式输出的片段只存于内存。终端输出写入所属伙伴的工具结果目录 `terminal/{taskId}.log`，面板使用独立的字节游标读取，进程结束后仍可查阅。清空消息或删除伙伴释放相关日志和快照。重启将未结束任务标记中断，保留已接收的输入记录供后续查看。
+SQLite 保存按伙伴隔离的任务快照和待投递输入，在收到工具回执后启动后台执行。子任务快照保留公开过程事件与交付，清理子会话后仍可展开工具详情。正在流式输出的片段只存于内存。主伙伴的终端快照记录发起命令的工具调用 ID，结合执行 ID 关联对应的过程行。终端输出写入所属伙伴的工具结果目录 `terminal/{taskId}.log`，面板使用独立的字节游标读取，进程结束后仍可查阅。清空消息或删除伙伴释放相关日志和快照。重启将未结束任务标记中断，保留已接收的输入记录供后续查看。
 
 ### 测试索引计算缓存
 
@@ -190,7 +191,7 @@ file-changes/{ownerRunId}/{changeId}/
 └── review/{artifactId}/        自包含审核，长期
 ```
 
-文件会话与结构身份是 Main 内部元数据，不新增业务表。`ai_file_change` 保存首次 A 的备份路径、确认 B 的校验、审核路径、统计、撤销状态和错误；Word 应用记录通过统一记录投影，共用基线及撤销。
+文件会话与结构身份是 Main 内部元数据，不新增业务表。`ai_file_change` 保存首次 A 的备份路径、确认 B 的校验、审核路径、统计、撤销状态和错误；Word 应用记录通过统一记录投影，共用基线及撤销。运行中续接沿用首段的文件归属。面向工作台的修改列表在归属任务及其后台写入收尾前隐藏中间记录，后台审核封存后通知工作台重读。
 
 每条修改独立保存原始字节、备份与审核，SQLite 保存路径及校验，不依赖共享对象仓库。每次确认使用新工作版本路径，确认后清理上一份；审核使用独立产物路径并更新记录引用，避免覆盖与缓存陈旧。
 

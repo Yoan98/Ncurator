@@ -1,6 +1,5 @@
 import { constants } from 'node:fs'
 import { createHash } from 'node:crypto'
-import type { Locator } from 'playwright'
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -208,8 +207,8 @@ const verifyScreenshotDelivery = (() => {
 const CASE_ID = 'subagent-delegation-browser-sidecar'
 const TASK_SCOPE =
   '所有参与者只做本次列出的工作；完成目标后简短交付，不追加多重交叉验证、BOM/字节/哈希/字符数统计或额外验证脚本。必要事实核对一次即可。'
-const ACTIVE_CLOUD_SELECTOR =
-  '.ant-tooltip:not(.ant-tooltip-hidden):not([class*="-leave"]) [data-testid="subagent-thought"]:visible'
+const TASK_TOOLTIP =
+  '.ant-tooltip:not(.ant-tooltip-hidden):not([class*="-leave"]) [data-testid="task-process-tooltip"]:visible'
 const waitUntil = async (check: () => Promise<boolean>, timeout = 240_000): Promise<void> => {
   const deadline = Date.now() + timeout
   while (!(await check())) {
@@ -224,56 +223,6 @@ const updates = async (runtime: E2ETestRuntime, started: number) => {
     (event): event is Extract<AiRunEvent, { type: 'subagent_updated' }> =>
       event.type === 'subagent_updated' && event.runId === run?.runId
   )
-}
-
-const readCloudSnapshot = async (cloud: Locator) =>
-  await cloud.evaluateAll((elements) => {
-    if (elements.length !== 1) return null
-    const element = elements[0]
-    const tooltip = element.closest<HTMLElement>('.ant-tooltip')
-    if (
-      !tooltip ||
-      tooltip.matches('.ant-tooltip-hidden, [class*="-leave"]') ||
-      Number(getComputedStyle(tooltip).opacity) !== 1
-    )
-      return null
-    const lines = element.querySelector<HTMLElement>('.nc-subagent-thought-lines')
-    const outline = element.querySelector<SVGPathElement>('.nc-subagent-thought-outline path')
-    const matrix = outline?.getScreenCTM()
-    if (!lines || !outline || !matrix) return null
-    const determinant = matrix.a * matrix.d - matrix.b * matrix.c
-    if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-10) return null
-    const inverse = matrix.inverse()
-    const bounds = lines.getBoundingClientRect()
-    const corners = [
-      [bounds.left, bounds.top],
-      [bounds.right, bounds.top],
-      [bounds.left, bounds.bottom],
-      [bounds.right, bounds.bottom]
-    ]
-    const dot = element.querySelector('[data-testid="subagent-stream-dot"]')
-    return {
-      childRunId: element.getAttribute('data-child-run-id'),
-      message: element.querySelector('[data-testid="subagent-message"]')?.textContent || '',
-      streamAnimation: dot ? getComputedStyle(dot).animationName : null,
-      inside:
-        corners.every(([x, y]) =>
-          outline.isPointInFill(new DOMPoint(x, y).matrixTransform(inverse))
-        ) &&
-        lines.scrollWidth <= lines.clientWidth &&
-        getComputedStyle(lines).overflowX === 'hidden'
-    }
-  })
-
-const assertCloudTextInside = async (cloud: Locator): Promise<void> => {
-  const deadline = Date.now() + 10_000
-  let snapshot = await readCloudSnapshot(cloud)
-  while (!snapshot) {
-    if (Date.now() > deadline) throw new Error('子任务云未进入可测量的稳定可见状态')
-    await new Promise<void>((resolve) => setTimeout(resolve, 50))
-    snapshot = await readCloudSnapshot(cloud)
-  }
-  expect(snapshot.inside).toBe(true)
 }
 
 // Real website input: forms send server receipts, source facts are rendered by JavaScript.
@@ -363,7 +312,7 @@ describe('subagent browser and sidecar real UI', () => {
         domain: 'workbench',
         suite: 'run',
         groups: ['subagent'],
-        description: '子任务独立标签、sidecar、头像气泡与统一回退、停止与崩溃续聊',
+        description: '子任务独立标签、sidecar、头像状态提示与统一回退、停止与崩溃续聊',
         fixtures: ['tests/fixtures/workspace'],
         knowledge: 'cached',
         serviceMode: 'real',
@@ -413,168 +362,23 @@ describe('subagent browser and sidecar real UI', () => {
             10_000
           )
           await runtime.page.mouse.move(0, 0)
-          // Read-only DOM observer checks repeated automatic messages in the same child,
-          // plus a full two-second hold. Hover/focus observations are excluded.
-          const autoCycle = runtime.page.evaluate(
-            () =>
-              new Promise<{
-                elapsedMs: number
-                messages: Array<{ childRunId: string; messageId: string }>
-              }>((resolve, reject) => {
-                const messages = new Map<string, { childRunId: string; messageId: string }>()
-                let elapsedMs: number | undefined
-                let cycle: { key: string; streamed?: boolean; endedAt?: number } | undefined
-                const transitions: string[] = []
-                let lastState = ''
-                const started = performance.now()
-                const timer = window.setInterval(() => {
-                  if (performance.now() - started > 240_000) {
-                    window.clearInterval(timer)
-                    reject(
-                      new Error(
-                        `未观察到同一子任务多轮自动云及完整隐藏周期：${JSON.stringify({ elapsedMs, messages: [...messages.values()], transitions })}`
-                      )
-                    )
-                    return
-                  }
-                  const cloud = [
-                    ...document.querySelectorAll<HTMLElement>('[data-testid="subagent-thought"]')
-                  ].find(
-                    (element) =>
-                      element.getClientRects().length > 0 && !element.closest('.ant-tooltip-hidden')
-                  )
-                  const manual =
-                    [
-                      ...document.querySelectorAll<HTMLElement>('[data-testid="subagent-task"]')
-                    ].some((row) => row.matches(':hover, :focus')) ||
-                    Boolean(cloud?.matches(':hover'))
-                  const key = cloud?.dataset.messageId
-                    ? `${cloud.dataset.childRunId}:${cloud.dataset.messageId}`
-                    : undefined
-                  const text = cloud
-                    ?.querySelector('[data-testid="subagent-message"]')
-                    ?.textContent?.trim()
-                  const streaming = Boolean(
-                    cloud?.querySelector('[data-testid="subagent-stream-dot"]')
-                  )
-                  const state = `${key || 'hidden'}:${streaming ? 'stream' : 'ended'}:${manual ? 'manual' : 'auto'}`
-                  if (state !== lastState) {
-                    transitions.push(state)
-                    if (transitions.length > 20) transitions.shift()
-                    lastState = state
-                  }
-                  if (manual) {
-                    cycle = undefined
-                    return
-                  }
-                  if (cloud && key && text) {
-                    if (streaming)
-                      messages.set(key, {
-                        childRunId: cloud.dataset.childRunId!,
-                        messageId: cloud.dataset.messageId!
-                      })
-                    if (cycle?.key !== key) cycle = { key }
-                    if (streaming) {
-                      cycle.streamed = true
-                      cycle.endedAt = undefined
-                    } else cycle.endedAt ??= performance.now()
-                  } else if (cycle?.endedAt && !cloud) {
-                    if (cycle.streamed) elapsedMs ??= performance.now() - cycle.endedAt
-                    cycle = undefined
-                  } else if (key !== cycle?.key) {
-                    cycle = undefined
-                  }
-                  const counts = new Map<string, number>()
-                  for (const message of messages.values())
-                    counts.set(message.childRunId, (counts.get(message.childRunId) || 0) + 1)
-                  if (elapsedMs !== undefined && [...counts.values()].some((count) => count >= 2)) {
-                    window.clearInterval(timer)
-                    resolve({ elapsedMs, messages: [...messages.values()] })
-                  }
-                }, 25)
-              })
-          )
-          // Handle rejection immediately even if another UI assertion fails first.
-          void autoCycle.catch(() => {})
           const started = Date.now()
           await sendWorkbenchMessage(
             runtime.page,
             `${TASK_SCOPE}\n请一次派发三位临时帮手分头处理，每位开始操作前先简短告诉我正在做什么，网页帮手在提交表单后、核验资料数字后分别用一句话报告进展，并由你最后整合：第一位在内置浏览器打开 ${site.url}，填写 ALPHA_731 并提交，提交后用内置浏览器截图，再用现有 terminal_run 将该次截图工具返回的 PNG 资产复制到 ${screenshot}；这次生成的截图资产允许作为复制源，保留原图，不读取或复制其他文件，并保留表单页面，另外用网页资料抓取读取 ${site.url}/facts?marker=31415 并核对该数字，最后用文本编辑工具将 ${config} 中 timeoutMs 改为 3000，其他字段不动；第二位独立在内置浏览器打开同一个 ${site.url}，填写 BETA_892 并提交，提交后保留表单页面，另外用网页资料抓取读取 ${site.url}/facts?marker=27182 核对该数字；第三位搜索 Python 官方 csv reader 说明返回官方来源链接。网页帮手各自使用自己的标签。你用文本编辑工具把两个提交结果、资料数字和官方来源写到 ${report}，检查后交付。`
           )
-          const pendingRow = runtime.page
-            .locator('[data-testid="subagent-task"][data-status="running"]')
-            .first()
-          await pendingRow.waitFor({ state: 'visible', timeout: 120_000 })
-          await pendingRow.hover()
+          const running = runtime.page.locator('[data-testid="subagent-task"][data-status="running"]')
+          await running.nth(2).waitFor({ state: 'visible', timeout: 120_000 })
           const delegatedChildRunIds = new Set(
-            (await updates(runtime, started)).map((event) => event.update.childRunId)
+            await running.evaluateAll(rows => rows.map(row => row.getAttribute('data-child-run-id')!))
           )
           expect(delegatedChildRunIds.size).toBeGreaterThanOrEqual(3)
-          const pendingChildRunId = await pendingRow.getAttribute('data-child-run-id')
-          const pendingCloud = runtime.page.locator(
-            `[data-testid="subagent-thought"][data-child-run-id="${pendingChildRunId}"]:visible`
-          )
-          await pendingCloud.waitFor({ state: 'visible' })
-          expect(await pendingCloud.getByTestId('subagent-message').textContent()).toBe(
-            '我在思考中'
-          )
-          expect(await pendingCloud.getByTestId('subagent-stream-dot').count()).toBe(0)
-          await assertCloudTextInside(pendingCloud)
-          await runtime.captureScreenshot({
-            name: 'subagent-cloud-thinking',
-            message: '首段文字尚未到达时悬浮显示思考提示，无空白云或文字流黑球'
-          })
-          await runtime.page.mouse.move(0, 0)
-          await waitUntil(
-            async () => !(await pendingRow.evaluate((row) => row.matches(':hover, :focus'))),
-            5000
-          )
-          await waitUntil(async () =>
-            (await updates(runtime, started)).some((event) => event.update.status === 'running')
-          )
-          const queuedRow = runtime.page
-            .locator('[data-testid="subagent-task"][data-status="queued"]')
-            .last()
-          await queuedRow.waitFor({ state: 'visible', timeout: 120_000 })
-          expect(await queuedRow.locator('.nc-partner-avatar-animated').count()).toBe(0)
-          expect(await queuedRow.locator('.grayscale').count()).toBe(1)
-          const queuedChildRunId = await queuedRow.getAttribute('data-child-run-id')
-          await queuedRow.hover()
-          const queuedCloud = runtime.page.locator(
-            `[data-testid="subagent-thought"][data-child-run-id="${queuedChildRunId}"]:visible`
-          )
-          await queuedCloud.waitFor({ state: 'visible' })
-          expect(await queuedCloud.getAttribute('data-child-run-id')).toBe(
-            await queuedRow.getAttribute('data-child-run-id')
-          )
-          expect(await queuedCloud.getByTestId('subagent-message').textContent()).toBe('我在排队')
-          await assertCloudTextInside(queuedCloud)
-          expect(await queuedCloud.getByTestId('subagent-stream-dot').count()).toBe(0)
-          await runtime.captureScreenshot({
-            name: 'subagent-cloud-queued',
-            message: '灰色排队行及排队云提示'
-          })
-          await runtime.page.mouse.move(0, 0)
-          await queuedCloud.waitFor({ state: 'hidden' })
-          // No hover: the real public text stream opens the cloud and shows its trailing dot.
-          const automaticCloud = runtime.page.locator(ACTIVE_CLOUD_SELECTOR)
-          const automaticDeadline = Date.now() + 120_000
-          let automaticSnapshot = await readCloudSnapshot(automaticCloud)
-          while (
-            !automaticSnapshot ||
-            automaticSnapshot.streamAnimation === null ||
-            !automaticSnapshot.message.trim()
-          ) {
-            if (Date.now() > automaticDeadline) throw new Error('未观察到唯一的自动文字流云')
-            await runtime.page.waitForTimeout(50)
-            automaticSnapshot = await readCloudSnapshot(automaticCloud)
-          }
-          expect(automaticSnapshot.inside).toBe(true)
-          expect(automaticSnapshot.streamAnimation).toBe('nc-live-dot-breathe')
-          await runtime.captureScreenshot({
-            name: 'subagent-cloud-auto',
-            message: '未悬浮时最新公开消息自动显示，文字及黑球位于云内'
-          })
+          const tooltip = runtime.page.locator(TASK_TOOLTIP)
+          expect(await tooltip.count()).toBe(0)
+          expect(await running.locator('.nc-partner-avatar-stage').evaluateAll((avatars) =>
+            avatars.length >= 3 && avatars.every(avatar => avatar.clientWidth === 16 &&
+              getComputedStyle(avatar).filter === 'none')
+          )).toBe(true)
           let previewChildRunId = ''
           await waitUntil(async () => {
             const action = (await updates(runtime, started)).find((event) =>
@@ -594,49 +398,19 @@ describe('subagent browser and sidecar real UI', () => {
               .first()
               .evaluate((group) => getComputedStyle(group).flexDirection)
           ).toBe('column')
-          await waitUntil(async () => {
-            const visible = await readCloudSnapshot(runtime.page.locator(ACTIVE_CLOUD_SELECTOR))
-            if (visible?.childRunId === previewChildRunId) return true
-            await runtime.page.mouse.move(0, 0)
-            await childRow.hover()
-            return false
-          }, 10_000)
-          const liveCloud = runtime.page.locator(
-            `[data-testid="subagent-thought"][data-child-run-id="${previewChildRunId}"]:visible`
-          )
-          expect(await liveCloud.getByTestId('subagent-message').count()).toBe(1)
-          expect(
-            (await liveCloud.getByTestId('subagent-message').textContent())?.trim()
-          ).toBeTruthy()
-          await assertCloudTextInside(liveCloud)
-          await waitUntil(
-            async () =>
-              liveCloud
-                .locator('.nc-subagent-thought-lines')
-                .evaluate(
-                  (lines) =>
-                    Math.abs(lines.scrollHeight - lines.clientHeight - lines.scrollTop) <= 2
-                ),
-            10_000
-          )
+          await childRow.hover()
+          await tooltip.waitFor({ state: 'visible' })
+          expect(await tooltip.textContent()).toContain(await childRow.innerText())
           await runtime.captureScreenshot({
-            name: 'subagent-cloud-running',
-            message: '运行中的竖排头像列表与最新消息云朵气泡'
+            name: 'subagent-tooltip-running',
+            message: '三项子任务同时执行，使用紧凑的彩色头像和状态提示。'
           })
           await runtime.page.mouse.move(0, 0)
-          await liveCloud.waitFor({ state: 'hidden' })
+          await tooltip.waitFor({ state: 'hidden' })
           await childRow.focus()
-          await liveCloud.waitFor({ state: 'visible' })
+          await tooltip.waitFor({ state: 'visible' })
           await getWorkbenchLocator(runtime.page, workbenchSelectors.input).focus()
-          await liveCloud.waitFor({ state: 'hidden' })
-          const cycle = await autoCycle
-          expect(cycle.elapsedMs).toBeGreaterThanOrEqual(1800)
-          expect(cycle.elapsedMs).toBeLessThan(3500)
-          runtime.signal({
-            name: 'subagent-auto-cloud-hold',
-            message: '同一子任务连续新文案均自动开云，真实文字流结束后云停留约两秒隐藏',
-            data: cycle
-          })
+          await tooltip.waitFor({ state: 'hidden' })
           const panelToggle = getWorkbenchLocator(
             runtime.page,
             workbenchSelectors.contentPanelToggle
@@ -739,7 +513,7 @@ describe('subagent browser and sidecar real UI', () => {
             )
             if (
               latest.size >= delegatedChildRunIds.size &&
-              [...latest.values()].every((status) => status !== 'running' && status !== 'queued')
+              [...latest.values()].every((status) => status !== 'running' && status !== 'waiting_approval')
             )
               return true
             expect(await panelToggle.getAttribute('aria-label')).toBe('展开右侧栏')
@@ -818,11 +592,10 @@ describe('subagent browser and sidecar real UI', () => {
                 .map((event) => event.update.childRunId)
             )
           ).toEqual(finalChildRunIds)
-          const childStreams = (await collectWorkbenchAiRunEvents(runtime)).filter(
-            (event) => event.type === 'subagent_stream' && event.runId === subagentEvents[0].runId
-          )
-          expect(childStreams.filter((event) => event.delta).length).toBeGreaterThan(3)
-          expect(childStreams.some((event) => event.delta && !event.reset)).toBe(true)
+          const streamed = new Set((await collectWorkbenchAiRunEvents(runtime))
+            .flatMap((event) => event.type === 'background_task_stream' && event.stream?.text
+              ? [event.taskId] : []))
+          for (const childRunId of delegatedChildRunIds) expect(streamed.has(childRunId)).toBe(true)
           expect(
             firstUpdates.filter(
               (event) =>
@@ -848,54 +621,14 @@ describe('subagent browser and sidecar real UI', () => {
           expect(await completedChild.textContent()).not.toMatch(/干活中|已干完/)
           expect(await completedChild.locator('.nc-partner-avatar-animated').count()).toBe(0)
           await completedChild.hover()
-          const completedCloud = runtime.page.locator(
-            `[data-testid="subagent-thought"][data-child-run-id="${previewChildRunId}"]:visible`
-          )
-          await completedCloud.waitFor({ state: 'visible' })
-          const completedResult = firstUpdates.find(
-            (event) =>
-              event.update.childRunId === previewChildRunId && event.update.status === 'completed'
-          )?.update.result
-          expect(completedResult).toBeTruthy()
-          expect(await completedCloud.getByTestId('subagent-message').textContent()).toBe('已完成')
-          expect(await completedCloud.getByTestId('subagent-message').count()).toBe(1)
-          expect(await completedCloud.getByTestId('subagent-stream-dot').count()).toBe(0)
-          await assertCloudTextInside(completedCloud)
-          expect(
-            await completedCloud.evaluate((cloud) => {
-              const lines = cloud.querySelector('.nc-subagent-thought-lines')!
-              const style = getComputedStyle(lines)
-              const bounds = cloud.getBoundingClientRect()
-              return (
-                bounds.width <= 252.05 &&
-                bounds.height <= 110.05 &&
-                lines.clientHeight % parseFloat(style.lineHeight) === 0 &&
-                style.whiteSpace === 'pre-wrap' &&
-                style.scrollbarWidth === 'none'
-              )
-            })
-          ).toBe(true)
-          await waitUntil(
-            async () =>
-              completedCloud
-                .locator('.nc-subagent-thought-lines')
-                .evaluate(
-                  (lines) =>
-                    Math.abs(lines.scrollHeight - lines.clientHeight - lines.scrollTop) <= 2
-                ),
-            10_000
-          )
+          await tooltip.waitFor({ state: 'visible' })
+          expect(await tooltip.textContent()).toBe((await completedChild.innerText()) + ' · 已完成')
           await runtime.captureScreenshot({
-            name: 'subagent-cloud-completed',
-            message: '完成后的实际交付消息、紧凑云面与自动滚底'
+            name: 'subagent-tooltip-completed',
+            message: '已完成的助手恢复正面，悬浮只显示名称与状态。'
           })
           await runtime.page.mouse.move(0, 0)
-          await waitUntil(
-            async () =>
-              (await runtime.page.locator('[data-testid="subagent-thought"]:visible').count()) ===
-              0,
-            10_000
-          )
+          await tooltip.waitFor({ state: 'hidden' })
           expect(
             await getWorkbenchPrefixLocator(
               runtime.page,
@@ -935,14 +668,7 @@ describe('subagent browser and sidecar real UI', () => {
             )
             await runtime.page.mouse.move(0, 0)
             await getWorkbenchLocator(runtime.page, workbenchSelectors.input).focus()
-            // The genuine pending navigation leaves a gap after text output; no test delay
-            // is added to the model or tool. Auto clouds must expire while the tool still runs.
-            await waitUntil(
-              async () =>
-                (await runtime.page.locator('[data-testid="subagent-thought"]:visible').count()) ===
-                0,
-              10_000
-            )
+            await tooltip.waitFor({ state: 'hidden' })
             const before = await updates(runtime, start)
             const completed = before.find((event) => event.update.status === 'completed')!
             expect(await fs.readFile(saved, 'utf8')).toContain(crash ? 'SAVED_CRASH' : 'SAVED_STOP')
@@ -961,9 +687,7 @@ describe('subagent browser and sidecar real UI', () => {
                 .locator('[data-testid="subagent-task"][data-status="interrupted"]')
                 .last()
                 .waitFor({ state: 'visible' })
-              expect(
-                await runtime.page.locator('[data-testid="subagent-thought"]:visible').count()
-              ).toBe(0)
+              expect(await tooltip.count()).toBe(0)
               expect(
                 await runtime.page
                   .locator(`[data-child-run-id="${completed.update.childRunId}"]`)
@@ -984,22 +708,14 @@ describe('subagent browser and sidecar real UI', () => {
                 .locator('[data-testid="subagent-task"][data-status="running"]')
                 .last()
               await pendingChild.hover()
-              const pendingChildRunId = await pendingChild.getAttribute('data-child-run-id')
-              const pendingCloud = runtime.page.locator(
-                `[data-testid="subagent-thought"][data-child-run-id="${pendingChildRunId}"]:visible`
-              )
-              await pendingCloud.waitFor({ state: 'visible' })
-              expect(await pendingCloud.getByTestId('subagent-stream-dot').count()).toBe(0)
-              await assertCloudTextInside(pendingCloud)
-              // Manual reading survives longer than the automatic two-second hold.
-              await runtime.page.waitForTimeout(2200)
-              expect(await pendingCloud.isVisible()).toBe(true)
+              await tooltip.waitFor({ state: 'visible' })
+              expect(await tooltip.textContent()).toContain('运行中')
               await runtime.page.mouse.move(0, 0)
               await waitUntil(
                 async () => !(await pendingChild.evaluate((row) => row.matches(':hover, :focus'))),
                 5000
               )
-              await runtime.page.getByRole('button', { name: '停止本次运行', exact: true }).click()
+              await runtime.page.getByRole('button', { name: '终止本次运行', exact: true }).click()
               await waitUntil(async () => {
                 const latest = new Map(
                   (await updates(runtime, start)).map((event) => [
@@ -1011,7 +727,7 @@ describe('subagent browser and sidecar real UI', () => {
                   latest.size >= 2 &&
                   [...latest.values()].includes('cancelled') &&
                   [...latest.values()].every(
-                    (status) => status !== 'running' && status !== 'queued'
+                    (status) => status !== 'running' && status !== 'waiting_approval'
                   )
                 )
               })
@@ -1093,8 +809,8 @@ describe('subagent browser and sidecar real UI', () => {
       domain: 'workbench',
       suite: 'run',
       groups: ['subagent'],
-      description: '派发只显示助手，失败云保留真实错误并支持刷新恢复',
-      fixtures: ['tests/fixtures/workspace'],
+      description: '派发只显示助手，失败提示保留真实错误并支持刷新恢复',
+      fixtures: [],
       knowledge: 'cached',
       serviceMode: 'real',
       execution: 'live',
@@ -1103,12 +819,13 @@ describe('subagent browser and sidecar real UI', () => {
       execute: async (runtime) => {
         const setup = await setupWorkbenchWithTempWorkspace(runtime.page, {
           caseId: 'subagent-delegation-display',
+          workspaceContents: 'empty',
           workspaceName: '派发展示'
         })
         await createPartnerThroughWorkbenchUi(runtime.page, '派发失败')
         await selectWorkbenchModel(runtime.page, setup.env.modelName)
         await selectWorkbenchExecutionPermission(runtime.page, '完全访问')
-        const missingAgentId = 'missing-subagent-cloud-e2e'
+        const missingAgentId = 'missing-subagent-tooltip-e2e'
         const failureStart = Date.now()
         await sendWorkbenchMessage(
           runtime.page,
@@ -1125,7 +842,7 @@ describe('subagent browser and sidecar real UI', () => {
         })
         if (failure.type !== 'assistant_process_item_failed') throw new Error('缺少派发失败事实')
         await waitForWorkbenchAiRunCompletion(runtime, failureStart, setup.env.modelName, 120_000)
-        const showFailureCloud = async (): Promise<void> => {
+        const showFailureTooltip = async (): Promise<void> => {
           const toggle = getWorkbenchPrefixLocator(
             runtime.page,
             workbenchSelectors.assistantProcessTogglePrefix
@@ -1140,15 +857,9 @@ describe('subagent browser and sidecar real UI', () => {
           expect(await row.getAttribute('data-child-run-id')).toBeNull()
           expect(await row.innerText()).toBe('临时帮手')
           await row.hover()
-          await waitUntil(async () => {
-            const cloud = runtime.page.locator('[data-testid="subagent-thought"]:visible')
-            return (
-              (await cloud.count()) === 1 &&
-              (await cloud.getAttribute('data-message-id')) === `failure:${failure.itemId}` &&
-              (await cloud.getByTestId('subagent-message').innerText()) ===
-                `启动失败：${failure.error}`
-            )
-          }, 10_000)
+          const tooltip = runtime.page.locator(TASK_TOOLTIP)
+          await tooltip.waitFor({ state: 'visible' })
+          expect(await tooltip.innerText()).toContain('启动失败：' + failure.error)
           expect(
             await getWorkbenchPrefixLocator(runtime.page, workbenchSelectors.assistantProcessPrefix)
               .locator('details > summary')
@@ -1156,13 +867,13 @@ describe('subagent browser and sidecar real UI', () => {
               .count()
           ).toBe(0)
         }
-        await showFailureCloud()
+        await showFailureTooltip()
         await runtime.captureScreenshot({
-          name: 'subagent-cloud-dispatch-failed',
-          message: '派发启动前失败在云中显示实际原因，无 Activity'
+          name: 'subagent-tooltip-dispatch-failed',
+          message: '派发启动前失败在悬浮提示中显示实际原因，无 Activity'
         })
         await runtime.page.reload()
-        await showFailureCloud()
+        await showFailureTooltip()
 
         await runtime.page.mouse.move(0, 0)
         const successStart = Date.now()
@@ -1183,16 +894,15 @@ describe('subagent browser and sidecar real UI', () => {
         })
         expect('tasks' in dispatch.input).toBe(false)
         await waitForWorkbenchAiRunCompletion(runtime, successStart, setup.env.modelName, 120_000)
-        const children = await updates(runtime, successStart)
-        expect(
-          children.some(
+        await waitUntil(async () =>
+          (await updates(runtime, successStart)).some(
             (event) => event.update.status === 'completed' && event.update.result?.includes('42')
-          )
-        ).toBe(true)
+          ), 60_000
+        )
         const toggle = getWorkbenchPrefixLocator(
           runtime.page,
           workbenchSelectors.assistantProcessTogglePrefix
-        ).last()
+        ).nth(1)
         if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
         expect(
           await runtime.page

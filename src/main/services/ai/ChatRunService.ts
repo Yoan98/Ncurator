@@ -65,7 +65,14 @@ import { buildBrainUserMessageForInput } from './human/prompts/brain'
 import { currentDomesticDesktopAccount } from '../officialApi/desktopAccount'
 import { isManagedModelConfigId, resolveManagedRuntimeConfig } from '../officialApi/managedModel'
 import { BackgroundTasks } from './run/BackgroundTasks'
-import type { BackgroundOutputRequest, BackgroundTask, BackgroundTaskRequest, RunInputSource } from '../../../shared/workbench/backgroundTasks'
+import {
+  isTaskReceipt,
+  isUserAuthoredMessage,
+  type BackgroundOutputRequest,
+  type BackgroundTask,
+  type BackgroundTaskRequest,
+  type RunInputSource
+} from '../../../shared/workbench/backgroundTasks'
 
 type ManagedRunBinding = {
   session: AbortSignal
@@ -99,6 +106,7 @@ type ActiveRun = {
   contentNodes?: ChatMessageContentNode[]
   cancelled: boolean
   finalizing: boolean
+  deferredFileReview?: boolean
   deleted: boolean
   abortController: AbortController
   eventQueue: Promise<void>
@@ -202,10 +210,17 @@ export class ChatRunService {
       type: 'background_task_updated', runId: task.runId, task: this.backgroundTasks.withStream(task)
     })
     if (result) this.scheduleBackgroundDelivery(task.partnerId)
-    if (task.finishedAt && task.kind !== 'terminal' && !this.backgroundFinalizations.has(task.ownerRunId)) {
+    if (task.finishedAt && task.kind !== 'terminal' && this.canFinalizeBackgroundFiles(task)) {
       const work = this.finalizeBackgroundFileChanges(task)
         .catch(error => console.error('[FILE-REVIEW-BACKGROUND]', error))
-        .finally(() => this.backgroundFinalizations.delete(task.ownerRunId))
+        .finally(() => {
+          this.backgroundFinalizations.delete(task.ownerRunId)
+          if (!this.disposing && !this.deletingPartners.has(task.partnerId)) {
+            this.broadcastEvent({
+              type: 'file_changes_finalized', partnerId: task.partnerId, runId: task.ownerRunId
+            })
+          }
+        })
       this.backgroundFinalizations.set(task.ownerRunId, { partnerId: task.partnerId, work })
     }
     if (task.finishedAt) this.pruneBackgroundBinding(task.runId)
@@ -266,11 +281,16 @@ export class ChatRunService {
       }))
   }
 
+  private canFinalizeBackgroundFiles(task: BackgroundTask): boolean {
+    return !this.deletingPartners.has(task.partnerId) &&
+      !this.backgroundFinalizations.has(task.ownerRunId) &&
+      !this.backgroundTasks.hasWork(task.partnerId, task.ownerRunId, false) &&
+      ![...this.activeRuns.values()].some(entry =>
+        (entry.fileChangeOwnerRunId || entry.run.id) === task.ownerRunId &&
+        isActiveRunRecord(entry.run) && !entry.deferredFileReview)
+  }
+
   private async finalizeBackgroundFileChanges(task: BackgroundTask): Promise<void> {
-    if (this.deletingPartners.has(task.partnerId) || this.backgroundTasks.hasWork(task.partnerId, task.ownerRunId, false)) return
-    if ([...this.activeRuns.values()].some(entry =>
-      entry.run.partnerId === task.partnerId && (entry.fileChangeOwnerRunId || entry.run.id) === task.ownerRunId &&
-      isActiveRunRecord(entry.run) && !entry.finalizing)) return
     const records = await this.deps.aiFileChangeService.sessions.finalize(task.partnerId, task.ownerRunId)
     if (!records.length) return
     await this.queueRunOperation(task.ownerRunId, async () => {
@@ -507,6 +527,17 @@ export class ChatRunService {
     )
   }
 
+  // A write is durable before its review diff is materialized. Never publish that
+  // intermediate record as a completed review, including during a handoff.
+  public pendingFileChangeOwners(): Set<string> {
+    const owners = this.backgroundTasks.fileChangeOwners()
+    for (const id of this.backgroundFinalizations.keys()) owners.add(id)
+    for (const entry of this.activeRuns.values()) {
+      if (isActiveRunRecord(entry.run)) owners.add(entry.fileChangeOwnerRunId || entry.run.id)
+    }
+    return owners
+  }
+
   public hasPartnerFilesInUse(partnerId: string): boolean {
     return this.hasActivePartnerRun(partnerId) || this.backgroundTasks.hasWork(partnerId) ||
       this.deliveryJobs.has(partnerId) ||
@@ -674,22 +705,29 @@ export class ChatRunService {
     }
 
     const runs = await this.deps.aiRunStore.listRunsByPartner(partnerId)
-    const latestRun = [...runs].sort((left, right) => right.createdAt - left.createdAt)[0]
-    if (!latestRun || latestRun.userMessageId !== userMessageId) {
-      const messages = await this.loadProjectedPartnerMessages(partnerId)
+    const messages = await this.loadProjectedPartnerMessages(partnerId)
+    const target = messages.findLast(isUserAuthoredMessage)
+    const run = runs.find((item) => item.id === target?.runId)
+    if (!target || target.id !== userMessageId || run?.userMessageId !== userMessageId) {
       return { success: false, messages, error: '只能编辑最新一条用户消息' }
     }
 
-    const messages = await this.loadProjectedPartnerMessages(partnerId)
-    const target = messages.find((message) => message.id === userMessageId)
-    if (!target || target.role !== 'user') {
-      return { success: false, messages, error: '只能撤回用户消息' }
+    // A receipt can own a continuation, but never the edit action. Only retract
+    // continuations of this turn, leaving unrelated late deliveries intact.
+    const receipts = new Set(messages.filter(isTaskReceipt).map((message) => message.id))
+    const retract = new Set([run.id])
+    const conversation = run.conversationRunId || run.id
+    for (const candidate of [...runs].sort((a, b) => a.createdAt - b.createdAt)) {
+      if (candidate.createdAt < run.createdAt || !receipts.has(candidate.userMessageId)) continue
+      if (
+        candidate.conversationRunId === conversation ||
+        (candidate.originRunId && retract.has(candidate.originRunId))
+      ) {
+        retract.add(candidate.id)
+      }
     }
-
-    const run = latestRun
     const assistantMessage = messages.find((message) => message.id === run.assistantMessageId)
-
-    await this.deps.aiRunStore.deleteRunsByIds([run.id])
+    await this.deps.aiRunStore.deleteRunsByIds([...retract])
     this.contextUsageSamples.delete(partnerId)
     const nextMessages = await this.loadProjectedPartnerMessages(partnerId)
 
@@ -871,7 +909,12 @@ export class ChatRunService {
       entry.finalizing = false
       return false
     }
-    return !this.backgroundTasks.hasWork(entry.run.partnerId, entry.fileChangeOwnerRunId || runId, false)
+    // Only release ownership after pending submissions and continuations have
+    // settled. A background task can finish while the handoff is being saved.
+    entry.deferredFileReview = this.backgroundTasks.hasWork(
+      entry.run.partnerId, entry.fileChangeOwnerRunId || runId, false
+    )
+    return !entry.deferredFileReview
   }
 
   private async enqueueMessage(
@@ -1163,7 +1206,7 @@ export class ChatRunService {
   private projectQueuedMessage(run: AiRunRecord, input: PendingChatMessage): ChatMessage {
     return {
       id: input.id, partner_id: run.partnerId,
-      role: input.source && input.source.kind !== 'question_reply' ? 'system' : 'user', content: input.input,
+      role: 'user', content: input.input,
       inputSource: input.source?.kind, runId: run.id,
       inputTaskId: input.source?.taskId,
       processAnchor: input.processAnchor,
@@ -2185,6 +2228,10 @@ export class ChatRunService {
       projectedEvent.type === 'run_cancelled'
     ) {
       projectedEvent.finishedAt = run.finishedAt
+      projectedEvent.conversationRunId = run.conversationRunId || run.id
+      if (projectedEvent.type === 'run_completed' && continuation) {
+        projectedEvent.continuationRunId = continuation.run.id
+      }
     }
     this.broadcastEvent(projectedEvent)
     if (continuation && this.deps.autoStartRuns !== false) {
@@ -2200,7 +2247,7 @@ export class ChatRunService {
 
   private async projectEvent(runId: string, run: AiRunRecord, event: AiRunEvent): Promise<void> {
     // Child streaming and request markers only affect live presentation, never the owner run row.
-    if (event.type === 'subagent_stream' || event.type === 'llm_request_state') return
+    if (event.type === 'background_task_stream' || event.type === 'llm_request_state') return
     const entry = this.activeRuns.get(runId)
     const now = Date.now()
     const saveImmediately = event.type !== 'answer_token'

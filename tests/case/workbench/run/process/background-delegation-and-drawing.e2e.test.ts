@@ -9,6 +9,7 @@ import {
   sendWorkbenchMessage,
   setupWorkbenchWithTempWorkspace,
   waitForApplyEntryByFileName,
+  waitForWorkbenchAiEvent,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
 
@@ -57,6 +58,22 @@ describe('Workbench background tasks', () => {
           const status = page.getByTestId('workbench-background-task-status')
           const terminate = page.getByTestId('workbench-background-task-terminate')
           const conversation = page.getByTestId('workbench-background-conversation')
+          const chat = page.getByTestId(workbenchSelectors.messageList)
+          const toggles = chat.locator(
+            `[data-testid^="${workbenchSelectors.assistantProcessTogglePrefix}-"]`
+          )
+          const avatarPose = (name: string) =>
+            chat
+              .getByTestId('subagent-task')
+              .filter({ hasText: name })
+              .evaluate((row) => ({
+                status: row.getAttribute('data-status'),
+                eyes: getComputedStyle(row.querySelector('.nc-partner-avatar-orbit')!).transform,
+                hop: getComputedStyle(row.querySelector('.nc-partner-avatar-hop')!).animationName
+              }))
+          const expectFront = async (name: string, status: 'completed' | 'cancelled') => {
+            await expect.poll(() => avatarPose(name)).toEqual({ status, eyes: 'none', hop: 'none' })
+          }
           const end = async (name: string) => {
             const entry = page.getByTestId('workbench-background-subagent')
             await entry.waitFor({ state: 'visible', timeout: 90_000 })
@@ -67,6 +84,11 @@ describe('Workbench background tasks', () => {
             await page.emulateMedia({ reducedMotion: 'reduce' })
             await expect.poll(animation).toBe('none')
             await page.emulateMedia({ reducedMotion: 'no-preference' })
+            // The live task outlasts the foreground response and must survive history projection.
+            await chat.locator('[data-testid^="' + workbenchSelectors.assistantFinalAnswerPrefix + '-"]')
+              .last().waitFor({ state: 'visible' })
+            await page.reload()
+            await entry.waitFor({ state: 'visible' })
             await entry.click()
             const selected = page.locator('[aria-current="page"]').filter({ hasText: name })
             await expect.poll(() => selected.count()).toBe(1)
@@ -78,21 +100,24 @@ describe('Workbench background tasks', () => {
               .filter({ hasText: sleep })
               .first()
               .waitFor({ state: 'visible' })
-            const toggle = page
-              .locator(`[data-testid^="${workbenchSelectors.assistantProcessTogglePrefix}-"]`)
-              .first()
+            const toggle = toggles.first()
             if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
             const avatar = page.getByTestId('subagent-task').filter({ hasText: name }).first()
-            await avatar.focus()
-            const cloud = page.getByTestId('subagent-thought')
-            await cloud.waitFor({ state: 'visible', timeout: 5000 })
-            const lines = cloud.locator('.nc-subagent-thought-lines')
-            expect(
-              await lines.evaluate((element) => {
-                const height = parseFloat(getComputedStyle(element).lineHeight)
-                return element.clientHeight % height === 0 && element.clientHeight <= height * 3
+            await expect
+              .poll(() => avatarPose(name))
+              .toEqual({
+                status: 'running',
+                eyes: expect.not.stringMatching(/^none$/),
+                hop: 'nc-partner-side-hop'
               })
-            ).toBe(true)
+            await avatar.focus()
+            const tooltip = page.locator('[data-testid="task-process-tooltip"]:visible')
+            await tooltip.waitFor({ state: 'visible', timeout: 5000 })
+            expect(await tooltip.textContent()).toBe(name + ' · 运行中')
+            expect(await avatar.locator('.nc-partner-avatar-stage').evaluate((element) => ({
+              size: element.clientWidth,
+              filter: getComputedStyle(element).filter
+            }))).toEqual({ size: 16, filter: 'none' })
             await runtime.captureScreenshot({
               name: 'background-subagent-running',
               message: '右侧详情保留静态标签与底部终止按钮。'
@@ -102,6 +127,29 @@ describe('Workbench background tasks', () => {
             await expect.poll(() => entry.count()).toBe(0)
             await expect.poll(() => selected.count()).toBe(1)
             expect(await conversation.isVisible()).toBe(true)
+            const receipt = page.getByTestId(workbenchSelectors.taskReceipt)
+            if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+            await expect.poll(() => receipt.count()).toBe(1)
+            await expectFront(name, 'cancelled')
+            expect(await receipt.textContent()).toBe(name + '· 已终止')
+            expect(
+              await page.getByText(`用户已终止子 agent「${name}」。`, { exact: true }).count()
+            ).toBe(0)
+            await toggle.click()
+            expect(await receipt.count()).toBe(0)
+            expect(await selected.count()).toBe(1)
+            await page.getByRole('button', { name: '关闭 ' + name, exact: true }).click()
+            await expect.poll(() => selected.count()).toBe(0)
+            await toggle.click()
+            await receipt.waitFor({ state: 'visible' })
+            await receipt.getByRole('button').press('Enter')
+            await tooltip.waitFor({ state: 'hidden' })
+            await expect.poll(() => selected.count()).toBe(1)
+            await expect.poll(() => status.textContent()).toBe('已终止')
+            await runtime.captureScreenshot({
+              name: 'background-subagent-receipt',
+              message: '展开整轮过程后，从左侧回传行打开对应子任务。'
+            })
           }
           const sleep = process.platform === 'win32' ? 'Start-Sleep -Seconds 45' : 'sleep 45'
           await sendWorkbenchMessage(
@@ -125,6 +173,71 @@ describe('Workbench background tasks', () => {
           await runtime.captureScreenshot({
             name: 'terminal-drawing-result',
             message: '终端绘制的 PNG 使用通用文件预览'
+          })
+          const dispatchToggle = toggles.nth(await toggles.count())
+          await sendWorkbenchMessage(
+            page,
+            '现在用 delegate_to_subagent 派发唯一一个名为「校对鲸」的子任务，进行消息回传测试，让它原样回复纯文本「已收到测试编号 WB-727」。收到回传后你只回复「核对结束」。'
+          )
+          const delivery = await waitForWorkbenchAiEvent(runtime, {
+            name: 'completed-subagent-result',
+            matches: (event) =>
+              event.type === 'background_task_updated' &&
+              event.task.name === '校对鲸' &&
+              event.task.status === 'completed'
+          })
+          if (delivery.type !== 'background_task_updated') throw new Error('缺少子任务完成记录')
+          const resultText = delivery.task.messages
+            .find((item) => item.kind === 'result')
+            ?.text.trim()
+          if (!resultText?.includes('WB-727')) throw new Error('子任务未返回测试编号')
+          const receipts = page.getByTestId(workbenchSelectors.taskReceipt)
+          const completed = receipts.filter({ hasText: '校对鲸' })
+          const finalAnswer = chat
+            .locator(`[data-testid^="${workbenchSelectors.assistantFinalAnswerPrefix}-"]`)
+            .filter({ hasText: '核对结束' })
+            .last()
+          const expandCompleted = async () => {
+            await finalAnswer.waitFor({ state: 'visible', timeout: 90_000 })
+            await expect.poll(() => toggles.last().getAttribute('aria-expanded')).toBe('false')
+            expect(await completed.count()).toBe(0)
+            await toggles.last().click()
+            await completed.waitFor({ state: 'visible', timeout: 10_000 })
+            expect(await completed.count()).toBe(1)
+            // The return may have woken a new run. Also inspect the original dispatch row.
+            if ((await dispatchToggle.getAttribute('aria-expanded')) === 'false')
+              await dispatchToggle.click()
+            await expectFront('校对鲸', 'completed')
+            expect(
+              await completed.evaluate((row) => {
+                const button = row.querySelector('button')!
+                return (
+                  Math.abs(button.getBoundingClientRect().left - row.getBoundingClientRect().left) <
+                    1 && getComputedStyle(button).backgroundColor === 'rgba(0, 0, 0, 0)'
+                )
+              })
+            ).toBe(true)
+          }
+          await expandCompleted()
+          expect(await completed.textContent()).toBe('校对鲸· 已完成')
+          await completed.getByRole('button').click()
+          await expect.poll(() => status.textContent()).toBe('已完成')
+          const result = conversation.locator(
+            '[data-testid^="' + workbenchSelectors.assistantFinalAnswerPrefix + '-"]'
+          )
+          await expect.poll(() => result.last().textContent()).toContain(resultText)
+          const order = await receipts.allTextContents()
+          expect(order).toEqual(['核对海豹· 已终止', '校对鲸· 已完成'])
+          await page.reload()
+          await expandCompleted()
+          expect(await receipts.allTextContents()).toEqual(['校对鲸· 已完成'])
+          await toggles.first().click()
+          await expect.poll(() => receipts.allTextContents()).toEqual(order)
+          await completed.getByRole('button').click()
+          await expect.poll(() => result.last().textContent()).toContain(resultText)
+          await runtime.captureScreenshot({
+            name: 'background-completed-receipt',
+            message: '刷新后展开过程，左侧显示单行回传，完整结果显示在右侧。'
           })
           return { imageBytes: (await fs.stat(png)).size }
         },

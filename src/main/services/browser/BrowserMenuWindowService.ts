@@ -1,3 +1,5 @@
+import { BROWSER_MENU_INSET, BROWSER_MENU_WIDTH } from '../../../shared/browserActions'
+import { browserMenuBounds } from './browserMenuBounds'
 import { mainText } from '../app/i18n'
 import { getAppRuntime } from '../app/AppRuntime'
 import { BrowserWindow, screen } from 'electron'
@@ -8,6 +10,7 @@ import { OVERLAY_PALETTE } from '../app/OverlayPalette'
 import type { AppResolvedTheme } from '../../../shared/appPreferences'
 
 type BrowserMenuActions = {
+  command: (action: import('../../../shared/browserActions').BrowserCommand) => void
   zoomIn: () => BrowserTabState
   zoomOut: () => BrowserTabState
   zoomReset: () => BrowserTabState
@@ -20,16 +23,8 @@ type BrowserMenuOpenOptions = {
   actions: BrowserMenuActions
 }
 
-const MENU_WIDTH = 286
-const MENU_HEIGHT = 68
 const MIN_ZOOM_PERCENT = 50
 const MAX_ZOOM_PERCENT = 200
-type MenuWindowOptions = {
-  width: number
-  height: number
-  hasShadow?: boolean
-}
-
 const renderMenuHtml = (state: BrowserTabState, theme: AppResolvedTheme): string => {
   const c = OVERLAY_PALETTE[theme]
   return `<!doctype html>
@@ -44,7 +39,7 @@ const renderMenuHtml = (state: BrowserTabState, theme: AppResolvedTheme): string
       * { box-sizing: border-box; }
       html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
       body {
-        padding: 8px;
+        padding: ${BROWSER_MENU_INSET}px;
         color: ${c.text};
         font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
@@ -53,30 +48,34 @@ const renderMenuHtml = (state: BrowserTabState, theme: AppResolvedTheme): string
         height: 100%;
         overflow: hidden;
         border: 1px solid ${c.line};
-        border-radius: 8px;
+        border-radius: 10px;
+        padding: 6px;
+        box-shadow: 0 3px 8px #0000000d;
         background: ${c.page};
       }
-      .zoom-row { height: 51px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
-      .label { color: ${c.textSoft}; }
-      .controls { height: 30px; display: flex; overflow: hidden; border: 1px solid ${c.lineStrong}; border-radius: 7px; background: ${c.surface}; }
-      .control {
+      a { color: inherit; text-decoration: none; }
+      a:hover { background: ${c.surfaceHover}; }
+      a:focus-visible { outline-offset: -2px; }
+      .action { display: flex; align-items: center; height: 32px; border-radius: 6px; padding: 0 10px; }
+      .zoom-row {
+        border-block: 1px solid ${c.line};
+        height: 42px;
+        margin: 4px 6px;
+        padding: 0 2px 0 4px;
         display: flex;
-        height: 100%;
-        min-width: 32px;
         align-items: center;
-        justify-content: center;
-        border: 0;
-        color: ${c.textSoft};
-        text-decoration: none;
-        user-select: none;
       }
-      .control:hover { background: ${c.surfaceHover}; color: ${c.text}; }
+      .label { flex: 1; }
+      .controls { height: 26px; display: flex; overflow: hidden; border-radius: 6px; background: ${c.surface}; }
+      .control { display: grid; place-items: center; width: 28px; font-size: 16px; user-select: none; }
       .control[data-disabled="true"] { color: ${c.textFaint}; pointer-events: none; }
-      .percent { min-width: 58px; border-right: 1px solid ${c.lineStrong}; border-left: 1px solid ${c.lineStrong}; font-variant-numeric: tabular-nums; }
+      .percent { width: 50px; border-inline: 1px solid ${c.lineStrong}; font-variant-numeric: tabular-nums; font-size: 12px; }
+      #zoom-reset { margin-left: 4px; width: 24px; height: 26px; border-radius: 6px; }
     </style>
   </head>
   <body>
     <div class="menu" role="menu" aria-label="${mainText('browserActions')}">
+      <a class="action" href="ncurator-browser-menu://find" target="_blank">${mainText('findOnPage')}</a>
       <div class="zoom-row">
         <span class="label">${mainText('pageZoom')}</span>
         <div class="controls" data-testid="workbench-browser-zoom-controls">
@@ -88,13 +87,7 @@ const renderMenuHtml = (state: BrowserTabState, theme: AppResolvedTheme): string
             aria-label="${mainText('zoomOut')}"
             data-disabled="${state.zoomPercent <= MIN_ZOOM_PERCENT}"
           >−</a>
-          <a
-            id="zoom-reset"
-            class="control percent"
-            href="ncurator-browser-menu://zoom-reset"
-            target="_blank"
-            aria-label="${mainText('resetZoom')}"
-          >${state.zoomPercent}%</a>
+          <span id="zoom-percent" class="control percent">${state.zoomPercent}%</span>
           <a
             id="zoom-in"
             class="control"
@@ -104,7 +97,14 @@ const renderMenuHtml = (state: BrowserTabState, theme: AppResolvedTheme): string
             data-disabled="${state.zoomPercent >= MAX_ZOOM_PERCENT}"
           >+</a>
         </div>
+        <a id="zoom-reset" class="control" href="ncurator-browser-menu://zoom-reset" target="_blank"
+          aria-label="${mainText('resetZoom')}" data-disabled="${state.zoomPercent === 100}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5"/>
+          </svg>
+        </a>
       </div>
+      <a class="action" href="ncurator-browser-menu://clear" target="_blank">${mainText('clearBrowser')}</a>
     </div>
   </body>
 </html>`
@@ -119,22 +119,20 @@ export class BrowserMenuWindowService {
     private readonly errorLogService?: AppErrorLogService
   ) {
     this.mainWindow.on('move', this.close)
+    this.mainWindow.on('resize', this.close)
     this.mainWindow.on('closed', this.close)
   }
 
   public async open(options: BrowserMenuOpenOptions): Promise<void> {
-    const menuWindow = this.createWindow(options.x, options.y, {
-      width: MENU_WIDTH,
-      height: MENU_HEIGHT,
-      hasShadow: false
-    })
+    const menuWindow = this.createWindow(options.x, options.y)
     if (!menuWindow) return
 
     const updateZoom = (state: BrowserTabState): void => {
       if (menuWindow.isDestroyed()) return
       const script = `(() => {
         const percent = ${JSON.stringify(`${state.zoomPercent}%`)};
-        document.getElementById('zoom-reset').textContent = percent;
+        document.getElementById('zoom-percent').textContent = percent;
+        document.getElementById('zoom-reset').dataset.disabled = String(${state.zoomPercent === 100});
         document.getElementById('zoom-out').dataset.disabled = String(${state.zoomPercent <= MIN_ZOOM_PERCENT});
         document.getElementById('zoom-in').dataset.disabled = String(${state.zoomPercent >= MAX_ZOOM_PERCENT});
       })()`
@@ -142,7 +140,15 @@ export class BrowserMenuWindowService {
     }
 
     menuWindow.webContents.setWindowOpenHandler(({ url }) => {
-      const action = new URL(url).hostname
+      const parsed = new URL(url)
+      if (parsed.protocol !== 'ncurator-browser-menu:') return { action: 'deny' }
+      const action = parsed.hostname
+      if (action === 'find' || action === 'clear') {
+        setImmediate(() => {
+          this.close()
+          options.actions.command(action)
+        })
+      }
       if (action === 'zoom-out') updateZoom(options.actions.zoomOut())
       if (action === 'zoom-reset') updateZoom(options.actions.zoomReset())
       if (action === 'zoom-in') updateZoom(options.actions.zoomIn())
@@ -151,37 +157,24 @@ export class BrowserMenuWindowService {
     await this.present(menuWindow, renderMenuHtml(options.state, getResolvedAppTheme()))
   }
 
-  private createWindow(
-    offsetX: number,
-    offsetY: number,
-    options: MenuWindowOptions
-  ): BrowserWindow | null {
+  private createWindow(offsetX: number, offsetY: number): BrowserWindow | null {
     this.close()
     if (this.mainWindow.isDestroyed()) return null
-    const contentBounds = this.mainWindow.getContentBounds()
-    const display = screen.getDisplayMatching(contentBounds)
-    const { width, height, hasShadow = true } = options
-    const desiredX = contentBounds.x + Math.round(offsetX)
-    const desiredY = contentBounds.y + Math.round(offsetY)
-    const x = Math.min(
-      Math.max(display.workArea.x, desiredX),
-      display.workArea.x + display.workArea.width - width
-    )
-    const y = Math.min(
-      Math.max(display.workArea.y, desiredY),
-      display.workArea.y + display.workArea.height - height
-    )
+    const parent = this.mainWindow.getContentBounds()
+    const zoomFactor = this.mainWindow.webContents.getZoomFactor()
+    const anchor = {
+      x: parent.x + Math.round((offsetX + BROWSER_MENU_WIDTH - BROWSER_MENU_INSET) * zoomFactor),
+      y: parent.y + Math.round((offsetY + BROWSER_MENU_INSET) * zoomFactor)
+    }
+    const display = screen.getDisplayNearestPoint(anchor)
     const menuWindow = new BrowserWindow({
       parent: this.mainWindow,
-      width,
-      height,
-      x,
-      y,
+      ...browserMenuBounds(parent, display.workArea, offsetX, offsetY, zoomFactor),
       show: false,
       frame: false,
       transparent: true,
       backgroundColor: '#00000000',
-      hasShadow,
+      hasShadow: false,
       resizable: false,
       movable: false,
       minimizable: false,
@@ -190,6 +183,7 @@ export class BrowserMenuWindowService {
       skipTaskbar: true,
       roundedCorners: true,
       webPreferences: {
+        zoomFactor,
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: true,
@@ -197,6 +191,10 @@ export class BrowserMenuWindowService {
       }
     })
     this.menuWindow = menuWindow
+    // Chromium may restore a previous data: page zoom during navigation.
+    menuWindow.webContents.once('dom-ready', () => {
+      if (!menuWindow.isDestroyed()) menuWindow.webContents.setZoomFactor(zoomFactor)
+    })
     menuWindow.webContents.once('render-process-gone', (_event, details) => {
       this.errorLogService?.write({
         module: 'embedded-browser-menu',
@@ -280,6 +278,7 @@ export class BrowserMenuWindowService {
     this.close()
     if (!this.mainWindow.isDestroyed()) {
       this.mainWindow.removeListener('move', this.close)
+      this.mainWindow.removeListener('resize', this.close)
       this.mainWindow.removeListener('closed', this.close)
     }
   }

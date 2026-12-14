@@ -549,7 +549,7 @@ export type EmbeddingRuntimeSnapshot = EmbeddingRuntimeProcessInfo & {
   status: EmbeddingServiceStatus
 }
 export type LlmProviderKind = 'openai' | 'deepseek' | 'openai-compatible'
-export type LlmProviderId = 'deepseek' | 'dashscope' | 'mimo' | 'zhipu' | 'local' | 'custom'
+export type LlmProviderId = 'deepseek' | 'dashscope' | 'mimo' | 'zhipu' | 'kimi' | 'minimax' | 'local' | 'custom'
 export interface LLMConfig {
   id: string
   name: string
@@ -887,7 +887,7 @@ export type PartnerUiPanelState =
   | { kind: 'apply_workspace'; title: string; applyId: string | null }
   | { kind: 'browser'; title: string; browserTabId: string }
   | { kind: 'new_tab'; title: string }
-  | { kind: 'background_task'; title: string; taskId: string }
+  | { kind: 'background_task'; title: string; taskId: string; terminalNumber?: number }
 
 export type PartnerUiResourceTab = {
   id: string
@@ -1797,7 +1797,6 @@ export type AiRunFailureCode =
 export type AiRunFailureSource = 'provider' | 'internal'
 
 export type SubagentTaskStatus =
-  | 'queued'
   | 'running'
   | 'waiting_approval'
   | 'completed'
@@ -1853,17 +1852,6 @@ type AiRunEventPayload =
       runId: string
       callId: string
       requesting: boolean
-      createdAt: number
-    }
-  | {
-      type: 'subagent_stream'
-      runId: string
-      toolCallId: string
-      childRunId: string
-      messageId: string
-      delta?: string
-      reset?: boolean
-      streaming?: boolean
       createdAt: number
     }
   | { type: 'subagent_updated'; runId: string; update: SubagentUpdate; createdAt: number }
@@ -2228,13 +2216,22 @@ type AiRunEventPayload =
       createdAt: number
     }
   | {
+      type: 'file_changes_finalized'
+      runId: string
+      partnerId: string
+    }
+  | {
       type: 'run_completed'
       runId: string
+      /** The foreground conversation continues without entering the idle state. */
+      continuationRunId?: string
+      conversationRunId?: string
       finishedAt?: number
     }
   | {
       type: 'run_failed'
       runId: string
+      conversationRunId?: string
       finishedAt?: number
       source: AiRunFailureSource
       message: string
@@ -2246,6 +2243,7 @@ type AiRunEventPayload =
   | {
       type: 'run_cancelled'
       runId: string
+      conversationRunId?: string
       finishedAt?: number
     }
   | { type: 'run_pending_messages_parked'; runId: string; messageIds: string[] }

@@ -1,3 +1,4 @@
+import { QWEN_REPO } from '../../../../shared/embeddingModels'
 import type { EmbeddingExecutor, EmbeddingResult, EmbeddingThreadBudget } from './types'
 import { resolveOrtThreadBudget, toOrtSessionOptions } from '../indexSpeed'
 
@@ -8,7 +9,7 @@ type FeatureExtractorResult = {
 
 type FeatureExtractor = ((
   texts: string[],
-  options: { pooling: 'mean'; normalize: true }
+  options: { pooling: 'mean' | 'last_token'; normalize: true }
 ) => Promise<FeatureExtractorResult>) & {
   dispose?: () => Promise<void>
 }
@@ -88,12 +89,12 @@ export class TransformersEmbeddingExecutor implements EmbeddingExecutor {
       const createExtractor = pipeline as (
         task: string,
         model: string,
-        options: { dtype: 'fp32'; session_options: ReturnType<typeof toOrtSessionOptions> }
+        options: { dtype: 'fp32' | 'int8'; session_options: ReturnType<typeof toOrtSessionOptions> }
       ) => Promise<FeatureExtractor>
       const sessionOptions = toOrtSessionOptions(this.threadBudget)
       this.appliedSessionOptions = sessionOptions
       this.extractor = await createExtractor('feature-extraction', this.modelName, {
-        dtype: 'fp32',
+        dtype: this.modelName === QWEN_REPO ? 'int8' : 'fp32',
         session_options: sessionOptions
       })
     })().finally(() => {
@@ -107,8 +108,21 @@ export class TransformersEmbeddingExecutor implements EmbeddingExecutor {
     if (!this.extractor) {
       throw new Error('embedding runtime is not initialized')
     }
+    // INT8 dynamic quantization and padding can change a vector with the other texts
+    // in its batch. Keep document and single-query inference consistent.
+    if (this.modelName === QWEN_REPO && texts.length > 1) {
+      const first = await this.embed([texts[0]])
+      const width = first.dims[1]
+      const data = new Float32Array(texts.length * width)
+      data.set(first.data)
+      for (let index = 1; index < texts.length; index++) {
+        const row = await this.embed([texts[index]])
+        data.set(row.data, index * width)
+      }
+      return { data, dims: [texts.length, width] }
+    }
     const output = await this.extractor(texts, {
-      pooling: 'mean',
+      pooling: this.modelName === QWEN_REPO ? 'last_token' : 'mean',
       normalize: true
     })
     return {
