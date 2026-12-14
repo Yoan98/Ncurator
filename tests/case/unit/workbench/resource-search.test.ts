@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  getWebAddress,
-  resourceChoices
-} from '../../../../src/renderer/src/components/workbench/resourceSearch'
+import { getWebAddress, resourceChoices } from '../../../../src/shared/workbench/resourceSearch'
 import type { FileReference } from '../../../../src/shared/types'
 
 const file: FileReference = {

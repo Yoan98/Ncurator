@@ -11,7 +11,7 @@ import {
 } from 'react-icons/lu'
 import type { FileReference } from '../../../../shared/types'
 import { t } from '../../i18n'
-import { resourceChoices, type HistoryItem, type ResourceChoice } from './resourceSearch'
+import { resourceChoices, type HistoryItem, type ResourceChoice } from '../../../../shared/workbench/resourceSearch'
 
 type Props = {
   ownerId: string

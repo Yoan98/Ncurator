@@ -1,4 +1,4 @@
-import type { BrowserTabListResponse, FileReference } from '../../../../shared/types'
+import type { BrowserTabListResponse, FileReference } from '../types'
 
 export type HistoryItem = NonNullable<BrowserTabListResponse['history']>[number]
 export type ResourceChoice =

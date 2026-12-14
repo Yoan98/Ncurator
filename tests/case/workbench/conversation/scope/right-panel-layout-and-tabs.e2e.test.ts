@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { Event } from 'electron'
 import {
   partnerMemorySelectors,
@@ -125,6 +125,22 @@ describe('workbench conversation e2e', () => {
           const emptyTitlebarIcons = await readTitlebarIcons()
 
           await ensureWorkbenchContentPanelExpanded(page)
+          const tabs = getWorkbenchPrefixLocator(page, workbenchSelectors.resourceTabPrefix)
+          const newTab = page.getByTestId('workbench-new-tab')
+          const assertDefaultTab = async () => {
+            await newTab.getByRole('combobox').waitFor({ state: 'visible' })
+            expect(await tabs.count()).toBe(1)
+            expect(await tabs.locator('[aria-current="page"]').textContent()).toBe('新标签页')
+          }
+          await assertDefaultTab()
+          const firstTabId = await tabs.first().getAttribute('data-testid')
+          await tabs.first().locator('button[aria-label^="关闭 "]').click()
+          await getWorkbenchLocator(page, workbenchSelectors.contentPanelShell).waitFor({
+            state: 'detached'
+          })
+          await ensureWorkbenchContentPanelExpanded(page)
+          await assertDefaultTab()
+          expect(await tabs.first().getAttribute('data-testid')).not.toBe(firstTabId)
           await page.mouse.move(500, 300)
           await page.waitForTimeout(300)
           const expandedTitlebarIcons = await readTitlebarIcons()
@@ -189,7 +205,6 @@ describe('workbench conversation e2e', () => {
           const fileResizeHandles = await inspectResizeHandles()
           const launcher = await openWorkbenchResourceTab(runtime, 'browser')
 
-          const tabs = getWorkbenchPrefixLocator(page, workbenchSelectors.resourceTabPrefix)
           await tabs.first().waitFor({ state: 'visible' })
           const browserResizeHandles = await inspectResizeHandles()
           const nativeResizeCursors = await cursorObserver.evaluate((observer) => observer.events)

@@ -302,6 +302,16 @@ const createEmptyPanel = (): WorkbenchContentPanelState => ({
   description: ''
 })
 
+const createNewResourceTab = (): WorkbenchResourceTab => {
+  const title = t(($) => $.workbench.newTab2)
+  return {
+    id: 'new:' + crypto.randomUUID(),
+    kind: 'new_tab',
+    title,
+    state: { kind: 'new_tab', title }
+  }
+}
+
 const EMPTY_TAB_WORKSPACE: WorkbenchTabWorkspaceState = {
   tabs: [],
   activeTabId: null,
@@ -1439,6 +1449,15 @@ const ChatPage: React.FC = () => {
         activeTabId: state.panel.activeTabId,
         panelCollapsed: state.panel.collapsed
       }
+      if (
+        !workspace.panelCollapsed &&
+        workspace.tabs.length === 0 &&
+        state.panel.fallbackState.kind === 'empty'
+      ) {
+        const tab = createNewResourceTab()
+        workspace.tabs = [tab]
+        workspace.activeTabId = tab.id
+      }
       tabWorkspacesRef.current = { ...tabWorkspacesRef.current, [key]: workspace }
       setTabWorkspaces(tabWorkspacesRef.current)
       panelFallbackByKeyRef.current[key] = state.panel.fallbackState as WorkbenchContentPanelState
@@ -2059,14 +2078,6 @@ const ChatPage: React.FC = () => {
     setPanelCollapsedForSession(tabWorkspaceKey, false)
     setContentPanelCollapsed(false)
   }, [setPanelCollapsedForSession, tabWorkspaceKey])
-
-  const restoreCollapsedContentPanel = useCallback((): void => {
-    // A collapsed BrowserView is detached from the native window, where capturePage can hang.
-    // The transition image is captured before collapsing, so restoring needs no second capture.
-    setBrowserTransitionImage(null)
-    setContentPanelShellMounted(true)
-    expandContentPanel()
-  }, [expandContentPanel])
 
   const showContentPanel = useCallback(
     (nextState: WorkbenchContentPanelState): void => {
@@ -3813,15 +3824,15 @@ const ChatPage: React.FC = () => {
     [collapseContentPanel, tabWorkspace, tabWorkspaceKey]
   )
 
-  const addTab = useCallback(() => {
-    const title = t($ => $.workbench.newTab2)
-    openResourceTab({
-      id: 'new:' + crypto.randomUUID(),
-      kind: 'new_tab',
-      title,
-      state: { kind: 'new_tab', title }
-    })
-  }, [openResourceTab])
+  const addTab = useCallback(() => openResourceTab(createNewResourceTab()), [openResourceTab])
+
+  const restoreCollapsedContentPanel = useCallback((): void => {
+    // Reuse the existing selection without capturing a detached BrowserView.
+    setBrowserTransitionImage(null)
+    setContentPanelShellMounted(true)
+    if (tabWorkspace.tabs.length === 0) addTab()
+    else expandContentPanel()
+  }, [addTab, expandContentPanel, tabWorkspace.tabs.length])
 
   const addBrowserTab = useCallback((url?: string) => {
     const sourceId = tabWorkspace.activeTabId

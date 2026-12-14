@@ -103,7 +103,6 @@ describe('workbench browser navigate e2e', () => {
             return shell instanceof HTMLElement && shell.getBoundingClientRect().width > 100
           }, workbenchSelectors.contentPanelShell)
 
-          await getWorkbenchLocator(page, workbenchSelectors.resourceTabAddButton).click()
           const launcher = page.getByTestId('workbench-new-tab')
           const query = launcher.getByRole('combobox')
           await query.fill(bareHost)

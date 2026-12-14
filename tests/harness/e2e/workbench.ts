@@ -205,17 +205,17 @@ export const openWorkbenchResourceTab = async (
 ): Promise<{ fileVisible: boolean; browserVisible: boolean }> => {
   await dismissWorkbenchLlmConfigMissingNotification(runtime.page)
   await ensureWorkbenchContentPanelExpanded(runtime.page)
-  const initialTabCount = await getWorkbenchPrefixLocator(
-    runtime.page,
-    workbenchSelectors.resourceTabPrefix
-  ).count()
-  const addButton = getWorkbenchLocator(runtime.page, workbenchSelectors.resourceTabAddButton)
-  await addButton.waitFor({ state: 'visible' })
-  await addButton.click()
   const launcher = runtime.page.getByTestId('workbench-new-tab')
+  if (!(await launcher.isVisible())) {
+    await getWorkbenchLocator(runtime.page, workbenchSelectors.resourceTabAddButton).click()
+  }
   const fileItem = launcher.getByTestId('workbench-new-tab-file')
   const browserItem = launcher.getByTestId('workbench-new-tab-browser')
   await fileItem.waitFor({ state: 'visible', timeout: 10_000 })
+  const tabCount = await getWorkbenchPrefixLocator(
+    runtime.page,
+    workbenchSelectors.resourceTabPrefix
+  ).count()
   const result = {
     fileVisible: await fileItem.isVisible(),
     browserVisible: await browserItem.isVisible()
@@ -223,9 +223,9 @@ export const openWorkbenchResourceTab = async (
   await (kind === 'file' ? fileItem : browserItem).click()
   await launcher.waitFor({ state: 'hidden', timeout: 10_000 })
   await runtime.page.waitForFunction(
-    ({ prefix, initialCount }) =>
-      document.querySelectorAll(`[data-testid^="${prefix}-"]`).length === initialCount + 1,
-    { prefix: workbenchSelectors.resourceTabPrefix, initialCount: initialTabCount },
+    ({ prefix, tabCount }) =>
+      document.querySelectorAll(`[data-testid^="${prefix}-"]`).length === tabCount,
+    { prefix: workbenchSelectors.resourceTabPrefix, tabCount },
     { timeout: 10_000 }
   )
   return result
