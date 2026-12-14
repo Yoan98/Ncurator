@@ -1,11 +1,25 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { BackgroundTasks } from '../../../../src/main/services/ai/run/BackgroundTasks'
+import {
+  emitAssistantProcessThought,
+  emitToolProcessStarted,
+  emitToolProcessCompleted
+} from '../../../../src/main/services/ai/events/processEvents'
+import type { BackgroundTask } from '../../../../src/shared/workbench/backgroundTasks'
+import { projectBackgroundTurn } from '../../../../src/renderer/src/components/workbench/assistantTurn'
 import { createSubagentDispatcher } from '../../../../src/main/services/ai/run/subagents'
-import type { AiRunDeps, AiRunStartPayload, AiRunState } from '../../../../src/main/services/ai/types'
+import type {
+  AiRunDeps,
+  AiRunStartPayload,
+  AiRunState
+} from '../../../../src/main/services/ai/types'
 import type { AiRunEvent, SubagentUpdate } from '../../../../src/shared/types'
 
 const createDispatcher = (
   run: (payload: AiRunStartPayload, deps: AiRunDeps) => Promise<AiRunState>
-): { dispatch: ReturnType<typeof createSubagentDispatcher>; updates: SubagentUpdate[] } => {
+) => {
+  const snapshots: BackgroundTask[] = []
+  const backgroundTasks = new BackgroundTasks((task) => snapshots.push(task))
   const updates: SubagentUpdate[] = []
   const controller = new AbortController()
   const payload = {
@@ -30,13 +44,92 @@ const createDispatcher = (
   const dispatch = createSubagentDispatcher(
     payload,
     deps,
-    async () => ({}) as never,
+    {
+      backgroundTasks,
+      ownerRunId: payload.runId,
+      getLlmConfig: async () => ({}),
+      checkCancelled: () => {},
+      waitForToolReceipt: async () => {}
+    } as Parameters<typeof createSubagentDispatcher>[2],
     run
   )
-  return { dispatch, updates }
+  return { dispatch: dispatch.delegate, updates, snapshots }
 }
 
 describe('ai unit subagent retry display', () => {
+  it('coalesces live text, restores it on open and cancels pending updates at finish', async () => {
+    vi.useFakeTimers()
+    try {
+      const save = vi.fn()
+      const stream = vi.fn()
+      const tasks = new BackgroundTasks(save, stream)
+      const task: BackgroundTask = {
+        id: 'child',
+        partnerId: 'partner',
+        runId: 'parent',
+        ownerRunId: 'parent',
+        kind: 'drawing',
+        name: '小画家',
+        status: 'running',
+        createdAt: 10,
+        messages: []
+      }
+      tasks.register(task, () => {})
+      tasks.setStream(task.id, { text: '生成', role: 'thought' })
+      tasks.setStream(task.id, { text: '生成草图', role: 'thought' })
+      expect(tasks.withStream(task).stream?.text).toBe('生成草图')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(stream).toHaveBeenCalledTimes(1)
+      expect(stream.mock.calls[0][0].stream.text).toBe('生成草图')
+      expect(save).toHaveBeenCalledTimes(1)
+      tasks.setStream(task.id, { text: '成品', role: 'answer' })
+      await tasks.finish(task.id, 'completed')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(stream).toHaveBeenCalledTimes(1)
+      expect(tasks.withStream(task).stream).toBeUndefined()
+      expect(save.mock.calls[1][0]).not.toHaveProperty('stream')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('replays the public conversation with the primary tool renderer after cleanup', async () => {
+    const { dispatch, snapshots } = createDispatcher(async ({ runId }, { sendEvent }) => {
+      sendEvent({
+        type: 'assistant_brain_stream_delta',
+        runId,
+        roundId: 'r',
+        text: 'partial',
+        createdAt: 1
+      })
+      emitAssistantProcessThought({ runId, sendEvent, text: '开始检查', createdAt: 2 })
+      const tool = { runId, sendEvent, toolName: 'terminal_run', toolCallId: 'c' }
+      emitToolProcessStarted({
+        ...tool,
+        args: { command: 'pwd', content: 'ignored-body' },
+        createdAt: 3
+      })
+      emitToolProcessCompleted({ ...tool, ok: true, completedAt: 4 })
+      return {
+        status: 'completed',
+        finalDeliveryMarkdown: '审核完成',
+        finalArtifacts: []
+      } as AiRunState
+    })
+    await dispatch([{ name: 'rv2', instruction: '审核视频' }], 'delegate-3')
+    const running = snapshots.find((task) => task.processEvents?.length === 2)!
+    expect(projectBackgroundTurn(running).processGroups[0]?.status).toBe('running')
+    const saved = snapshots.at(-1)!
+    expect(saved.processEvents).toHaveLength(3)
+    expect(JSON.stringify(saved)).not.toContain('ignored-body')
+    expect(JSON.stringify(snapshots)).not.toContain('partial')
+    const turn = projectBackgroundTurn(saved)
+    expect(turn.processThoughts).toHaveLength(1)
+    expect(turn.processGroups).toHaveLength(1)
+    expect(turn.processGroups[0].items[0].status).toBe('completed')
+    expect(turn.finalAnswerMarkdown).toBe('审核完成')
+  })
+
   it('publishes retry state while the child model call is retrying and clears it afterwards', async () => {
     const { dispatch, updates } = createDispatcher(async (childPayload, childDeps) => {
       childDeps.sendEvent({

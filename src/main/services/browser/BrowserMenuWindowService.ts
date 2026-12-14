@@ -20,19 +20,10 @@ type BrowserMenuOpenOptions = {
   actions: BrowserMenuActions
 }
 
-type ResourceMenuOpenOptions = {
-  x: number
-  y: number
-  onSelect: (kind: 'file' | 'browser') => void
-}
-
 const MENU_WIDTH = 286
 const MENU_HEIGHT = 68
 const MIN_ZOOM_PERCENT = 50
 const MAX_ZOOM_PERCENT = 200
-const RESOURCE_MENU_WIDTH = 166
-const RESOURCE_MENU_HEIGHT = 104
-
 type MenuWindowOptions = {
   width: number
   height: number
@@ -119,47 +110,6 @@ const renderMenuHtml = (state: BrowserTabState, theme: AppResolvedTheme): string
 </html>`
 }
 
-const renderResourceMenuHtml = (theme: AppResolvedTheme): string => {
-  const c = OVERLAY_PALETTE[theme]
-  return `<!doctype html>
-<html lang="${getAppRuntime().locale}">
-  <head>
-    <meta charset="UTF-8" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'unsafe-inline'; navigate-to ncurator-resource-menu:"
-    />
-    <style>
-      * { box-sizing: border-box; }
-      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: transparent; }
-      body { padding: 8px; color: ${c.text}; font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-      .menu { width: 100%; height: 100%; padding: 5px; border: 1px solid ${c.line}; border-radius: 8px; background: ${c.page}; }
-      a { display: flex; height: 37px; align-items: center; gap: 10px; padding: 0 10px; border-radius: 6px; color: ${c.text}; text-decoration: none; user-select: none; }
-      a:hover { background: ${c.surface}; }
-      svg { width: 17px; height: 17px; flex: 0 0 auto; color: ${c.textSoft}; }
-    </style>
-  </head>
-  <body>
-    <div class="menu" role="menu" aria-label="${mainText('newTab')}">
-      <a href="ncurator-resource-menu://file" target="_blank" role="menuitem">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <path d="M14 2v6h6" />
-        </svg>
-        <span>${mainText('file')}</span>
-      </a>
-      <a href="ncurator-resource-menu://browser" target="_blank" role="menuitem">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-        </svg>
-        <span>${mainText('browser')}</span>
-      </a>
-    </div>
-  </body>
-</html>`
-}
-
 export class BrowserMenuWindowService {
   private menuWindow: BrowserWindow | null = null
   private closeResolver: (() => void) | null = null
@@ -199,22 +149,6 @@ export class BrowserMenuWindowService {
       return { action: 'deny' }
     })
     await this.present(menuWindow, renderMenuHtml(options.state, getResolvedAppTheme()))
-  }
-
-  public async openResourceMenu(options: ResourceMenuOpenOptions): Promise<void> {
-    const menuWindow = this.createWindow(options.x, options.y, {
-      width: RESOURCE_MENU_WIDTH,
-      height: RESOURCE_MENU_HEIGHT,
-      hasShadow: false
-    })
-    if (!menuWindow) return
-    menuWindow.webContents.setWindowOpenHandler(({ url }) => {
-      const action = new URL(url).hostname
-      if (action === 'file' || action === 'browser') options.onSelect(action)
-      this.close()
-      return { action: 'deny' }
-    })
-    await this.present(menuWindow, renderResourceMenuHtml(getResolvedAppTheme()))
   }
 
   private createWindow(

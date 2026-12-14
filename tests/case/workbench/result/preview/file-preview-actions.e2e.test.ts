@@ -29,7 +29,7 @@ import {
   openWorkbenchWorkspaceFile,
   prepareWorkbenchWorkspaceThroughUi,
   createPartnerThroughWorkbenchUi,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   setWorkbenchInput,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
@@ -618,7 +618,7 @@ describe('workbench result e2e', () => {
           const resourceTabs = getWorkbenchPrefixLocator(page, workbenchSelectors.resourceTabPrefix)
           await resourceTabs.filter({ hasText: 'workbench-preview.md' }).first().click()
           const reopenedMarkdownVisible = await waitForMarkdownPreview(page)
-          await selectWorkbenchResourceMenuItem(runtime, 'file')
+          await openWorkbenchResourceTab(runtime, 'file')
           const fileLauncherVisible = await page
             .getByText('从右侧工作区文件列表中选择')
             .waitFor({ state: 'visible', timeout: 10_000 })

@@ -4,7 +4,7 @@ import {
   WORKBENCH_E2E_TIMEOUT_MS,
   getWorkbenchLocator,
   createPartnerThroughWorkbenchUi,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   startLocalWorkbenchHttpServer,
   setWorkbenchInput,
   navigateToWorkbench,
@@ -56,7 +56,7 @@ describe('workbench conversation e2e', () => {
           const partnerA = partners.find((item) => item.name === '后台 A')
           const partnerB = partners.find((item) => item.name === '当前 B')
           if (!partnerA || !partnerB) throw new Error('created partners missing')
-          await selectWorkbenchResourceMenuItem(runtime, 'browser')
+          await openWorkbenchResourceTab(runtime, 'browser')
           const tab = page
             .locator(`[data-testid^="${workbenchSelectors.resourceTabPrefix}-browser-"]`)
             .last()

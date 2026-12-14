@@ -673,6 +673,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - How：生产 ChatRunService → AiRunService，透传既有 AiLlmDriver，只脚本化 brain 与 terminal_review；真实 SQLite、审批入口、终端、文件和资源管理。通过生产决定入口操作，不替换执行器或审批服务。
 - Oracle：同一 childRunId 在决定后继续；允许只执行一次，拒绝/指导不执行原命令；等待前磁盘无副作用；子审批独立于主任务，可在主任务交付后决定；两个子审批 FIFO、第三项仍排队；事务提交后执行，重复/过期决定无效；取消清理全部等待并保留先前文件；子 brain 上下文独立，审核使用当前子任务输入，共用主运行的审核入口；文件归属隔离；规则直通、AI 自动通过、审核异常转人工及完全访问均覆盖。
 
+- 补证：`subagent-retry-display.test.ts` 核对公开过程、重试、失败和交付快照，验证子任务详情可复用主对话投影，未完成的文字流与文件正文不写入快照。
 - 补证：`chat-run-service-contract` 使用真实后台注册表与 SQLite 验证子 agent 和绘画的早到与重复结果、同批续接，验证终止与自然完成竞态、终端分页读取、退出时清理及保留终态，并核对用户和模型看到相同的终端 ID 与实际交付正文。
 
 ##### `human-document-reference-context`

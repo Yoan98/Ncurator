@@ -1,9 +1,12 @@
 import { Dropdown, Tooltip, App } from 'antd'
-import { useEffect, useRef, useState } from 'react'
-import { LuTerminal } from 'react-icons/lu'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { LuChevronRight } from 'react-icons/lu'
 import { HiStop } from 'react-icons/hi2'
 import { t } from '../../i18n'
-import MarkdownRenderer from '../MarkdownRenderer'
+import AssistantTurnCard from './AssistantTurnCard'
+import { projectBackgroundTurn } from './assistantTurn'
+import type { OpenableMarkdownReference } from '../markdownReference'
+import type { ImageLightboxImage } from './ImageLightbox'
 import type { AiArtifactRef } from '../../../../shared/types'
 import {
   isBackgroundTaskActive,
@@ -13,48 +16,6 @@ import {
 import PartnerAvatar from './PartnerAvatar'
 import { getSubagentAvatar } from './utils'
 import ImageAttachmentPreview from './composer/AttachmentFileIcon'
-
-export const useBackgroundTasks = (partnerId: string | null) => {
-  const [snapshot, setSnapshot] = useState<{ partnerId: string; tasks: BackgroundTask[] }>()
-  useEffect(() => {
-    if (!partnerId) return
-    let disposed = false
-    const received = new Set<string>()
-    const unsubscribe = window.api.onAiRunEvent((event) => {
-      if (event.type !== 'background_task_updated' || event.task.partnerId !== partnerId) return
-      received.add(event.task.id)
-      setSnapshot((previous) => ({
-        partnerId,
-        tasks: [
-          ...(previous?.partnerId === partnerId
-            ? previous.tasks.filter((task) => task.id !== event.task.id)
-            : []),
-          event.task
-        ]
-      }))
-    })
-    void window.api
-      .backgroundTaskList(partnerId)
-      .then((tasks) => {
-        if (disposed) return
-        setSnapshot((previous) => ({
-          partnerId,
-          tasks: [
-            ...tasks.filter((task) => !received.has(task.id)),
-            ...(previous?.partnerId === partnerId
-              ? previous.tasks.filter((task) => received.has(task.id))
-              : [])
-          ]
-        }))
-      })
-      .catch((error) => console.error('[BACKGROUND-TASKS]', error))
-    return () => {
-      disposed = true
-      unsubscribe()
-    }
-  }, [partnerId])
-  return snapshot?.partnerId === partnerId ? snapshot?.tasks || [] : []
-}
 
 export const BackgroundTaskIcon = ({
   task,
@@ -66,7 +27,13 @@ export const BackgroundTaskIcon = ({
   size: number
 }) =>
   task.kind === 'terminal' ? (
-    <LuTerminal aria-hidden className="shrink-0" size={size} />
+    <span
+      className="nc-terminal-icon"
+      data-running={animated && task.status === 'running'}
+      aria-hidden
+    >
+      <LuChevronRight size={12} strokeWidth={3} />
+    </span>
   ) : (
     <PartnerAvatar
       {...(task.kind === 'drawing'
@@ -136,7 +103,7 @@ export const BackgroundTaskButtons = ({
   </div>
 )
 
-export const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
+const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
   const { message } = App.useApp()
   const [now, setNow] = useState(Date.now)
   const active = isBackgroundTaskActive(task.status)
@@ -150,13 +117,15 @@ export const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
     0,
     Math.floor(((task.finishedAt || now) - (task.startedAt || task.createdAt)) / 1000)
   )
-  const title = t(($) => $.workbench.backgroundTasks.terminate, { value1: task.name })
+  const title = t(($) => $.workbench.backgroundTasks.terminate, {
+    value1: task.kind === 'terminal' ? labelForKind(task.kind) : task.name
+  })
   return (
-    <div className="flex shrink-0 items-center gap-1 whitespace-nowrap text-xs tabular-nums text-[var(--notion-text-soft)]">
+    <div className="nc-task-controls" data-status={task.status}>
+      <span className="nc-task-signal" aria-hidden />
       <span data-testid="workbench-background-task-status">
         {t(($) => $.workbench.backgroundTasks[task.status])}
       </span>
-      <span aria-hidden>·</span>
       <span>
         {Math.floor(duration / 60)}:{String(duration % 60).padStart(2, '0')}
       </span>
@@ -167,7 +136,7 @@ export const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
             aria-label={title}
             disabled={task.status === 'terminating'}
             data-testid="workbench-background-task-terminate"
-            className="inline-flex size-7 items-center justify-center rounded-md hover:bg-[var(--notion-red-bg)] hover:text-[var(--notion-red)] disabled:opacity-50"
+            className="nc-task-terminate"
             onClick={() =>
               void window.api
                 .backgroundTaskTerminate({ partnerId: task.partnerId, taskId: task.id })
@@ -189,8 +158,7 @@ const TerminalOutput = ({ task }: { task: BackgroundTask }) => {
   const [failed, setFailed] = useState(false)
   const viewport = useRef<HTMLPreElement>(null)
   const offset = useRef(0)
-  const latest = useRef(task)
-  latest.current = task
+  const active = isBackgroundTaskActive(task.status)
   useEffect(() => {
     let disposed = false
     let timer: number | undefined
@@ -212,7 +180,7 @@ const TerminalOutput = ({ task }: { task: BackgroundTask }) => {
               if (viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight
             })
         }
-        if (page.hasMore || isBackgroundTaskActive(latest.current.status)) {
+        if (page.hasMore || active) {
           timer = window.setTimeout(() => void read(), page.hasMore ? 16 : 350)
         }
       } catch {
@@ -224,15 +192,15 @@ const TerminalOutput = ({ task }: { task: BackgroundTask }) => {
       disposed = true
       window.clearTimeout(timer)
     }
-  }, [task.id, task.partnerId])
+  }, [task.id, task.partnerId, active])
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-3">
+    <div className="flex min-h-0 flex-1 flex-col bg-[#101112]">
       <pre
         ref={viewport}
         tabIndex={0}
         aria-label={t(($) => $.workbench.backgroundTasks.output)}
         data-testid="workbench-background-terminal-output"
-        className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all rounded-md bg-[#101010] p-3 font-mono text-xs leading-6 text-[#d5d5d5]"
+        className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-all px-[18px] py-4 font-mono text-[12.5px] leading-[23px] text-[#d6d7d9]"
       >
         {task.messages[0]?.text ? (
           <>
@@ -242,6 +210,7 @@ const TerminalOutput = ({ task }: { task: BackgroundTask }) => {
           </>
         ) : null}
         {output}
+        {task.status === 'running' ? <span className="nc-terminal-caret" aria-hidden /> : null}
       </pre>
       {failed || task.outputUnavailable ? (
         <p className="text-xs text-[var(--notion-text-soft)]">
@@ -288,49 +257,93 @@ const TaskArtifact = ({ file, onOpen }: { file: AiArtifactRef; onOpen: () => voi
   )
 }
 
-export const BackgroundTaskPanel = ({
-  task,
-  onOpenFile
-}: {
-  task: BackgroundTask
+export type BackgroundPreviewProps = {
+  onOpenReference: (reference: OpenableMarkdownReference) => void
+  onPreviewImage: (image: ImageLightboxImage) => void
   onOpenFile: (filePath: string, fileName: string) => void
-}) =>
-  task.kind === 'terminal' ? (
-    <TerminalOutput key={task.id} task={task} />
-  ) : (
+  task: BackgroundTask
+}
+
+const TaskConversation = ({
+  task,
+  onOpenFile,
+  onOpenReference,
+  onPreviewImage
+}: BackgroundPreviewProps) => {
+  const viewport = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  const { id, status, messages, processEvents, stream } = task
+  const snapshot = useMemo(
+    () => projectBackgroundTurn({ id, status, messages, processEvents }),
+    [id, status, messages, processEvents]
+  )
+  const turn =
+    stream && status === 'running'
+      ? { ...snapshot, streamingMarkdown: stream.text, streamingRole: stream.role }
+      : snapshot
+  useLayoutEffect(() => {
+    const element = viewport.current
+    if (!element) return
+    const scroll = () => {
+      if (follow.current) element.scrollTop = element.scrollHeight
+    }
+    scroll()
+    const observer = new ResizeObserver(scroll)
+    observer.observe(element.firstElementChild!)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
     <div
-      className="flex h-full flex-col gap-3 overflow-auto px-4 py-3 text-sm"
+      className="min-h-0 flex-1 overflow-auto text-sm"
       data-testid="workbench-background-conversation"
+      ref={viewport}
+      onScroll={({ currentTarget: view }) => {
+        follow.current = view.scrollHeight - view.scrollTop - view.clientHeight < 24
+      }}
     >
-      {task.messages.map((item) => (
-        <div
-          key={item.id}
-          className={
-            item.kind === 'request'
-              ? 'max-w-[92%] self-end whitespace-pre-wrap break-words rounded-xl bg-[var(--notion-surface)] px-3 py-2'
-              : 'whitespace-pre-wrap break-words'
-          }
-        >
-          {item.kind === 'result' ? (
-            <MarkdownRenderer
-              content={item.text}
-              variant="thought"
-              onOpenReference={(reference) => {
-                const file = task.artifacts?.find((artifact) => artifact.path === reference.path)
-                if (file) onOpenFile(file.path, file.fileName)
-              }}
-            />
-          ) : (
-            item.text
-          )}
+      <div className="flex flex-col gap-4 px-5 py-4">
+        <div className="max-w-[88%] self-end whitespace-pre-wrap break-words rounded-xl bg-[var(--notion-surface)] px-3 py-2 leading-6">
+          {task.messages[0]?.text}
         </div>
-      ))}
-      {task.artifacts?.map((file) => (
-        <TaskArtifact
-          key={file.path}
-          file={file}
-          onOpen={() => onOpenFile(file.path, file.fileName)}
+        {!task.processEvents &&
+          task.messages
+            .filter((item) => item.kind === 'progress')
+            .map((item) => (
+              <div
+                key={item.id}
+                className="whitespace-pre-wrap break-words text-[var(--notion-text-soft)]"
+              >
+                {item.text}
+              </div>
+            ))}
+        <AssistantTurnCard
+          compact
+          messageId={task.id}
+          turn={turn}
+          isStreaming={task.status === 'running'}
+          onOpenReference={onOpenReference}
+          onPreviewImage={onPreviewImage}
         />
-      ))}
+        {task.artifacts?.map((file) => (
+          <TaskArtifact
+            key={file.path}
+            file={file}
+            onOpen={() => onOpenFile(file.path, file.fileName)}
+          />
+        ))}
+      </div>
     </div>
   )
+}
+
+export const BackgroundTaskPanel = (props: BackgroundPreviewProps) => (
+  <div className="nc-task-panel" data-kind={props.task.kind}>
+    {props.task.kind === 'terminal' ? (
+      <TerminalOutput task={props.task} />
+    ) : (
+      <TaskConversation {...props} />
+    )}
+    <BackgroundTaskControls task={props.task} />
+  </div>
+)

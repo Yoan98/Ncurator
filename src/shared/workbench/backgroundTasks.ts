@@ -1,4 +1,4 @@
-import type { AiArtifactRef } from '../types'
+import type { AiArtifactRef, AiRunEvent } from '../types'
 
 export type BackgroundTaskKind = 'terminal' | 'subagent' | 'drawing'
 export type BackgroundTaskStatus =
@@ -23,6 +23,23 @@ export type BackgroundTaskMessage = {
   text: string
 }
 
+export type BackgroundProcessEvent = Extract<
+  AiRunEvent,
+  {
+    type:
+      | 'assistant_process_thought'
+      | 'assistant_process_item_started'
+      | 'assistant_process_item_completed'
+      | 'assistant_process_item_failed'
+      | 'assistant_process_group_started'
+      | 'assistant_process_group_completed'
+      | 'assistant_process_group_failed'
+      | 'terminal_review_started'
+      | 'terminal_review_resolved'
+      | 'terminal_review_blocked'
+  }
+>
+
 export type BackgroundTask = {
   id: string
   partnerId: string
@@ -36,6 +53,8 @@ export type BackgroundTask = {
   startedAt?: number
   finishedAt?: number
   messages: BackgroundTaskMessage[]
+  processEvents?: BackgroundProcessEvent[]
+  stream?: { text: string; role: 'answer' | 'thought' }
   artifacts?: AiArtifactRef[]
   outputUnavailable?: boolean
 }

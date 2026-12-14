@@ -1,5 +1,193 @@
 @import './base.css';
 
+.nc-terminal-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 18px;
+  height: 15px;
+  border-radius: 4px;
+  background: #373a3b;
+  color: white;
+}
+[data-theme='dark'] .nc-terminal-icon { background: #515455; }
+.nc-terminal-icon::after {
+  content: '';
+  width: 5px;
+  height: 2px;
+  margin: 7px 0 0 -3px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.nc-terminal-icon[data-running='true']::after,
+.nc-terminal-caret {
+  background: #a7e4b4;
+  animation: nc-terminal-blink 1.25s steps(1) infinite;
+}
+.nc-terminal-caret {
+  display: inline-block;
+  width: 6px;
+  height: 12px;
+  vertical-align: middle;
+}
+@keyframes nc-terminal-blink { 60% { opacity: .18; } }
+.nc-task-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+.nc-task-controls {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 9px;
+  padding: 0 12px 0 18px;
+  height: 44px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--notion-text-soft);
+  border-top: 1px solid var(--notion-line);
+}
+.nc-task-panel[data-kind='terminal'] .nc-task-controls {
+  background: #101112;
+  color: #b2b5b6;
+  border-color: #292a2c;
+  --notion-surface: #2d2f30;
+  --notion-text: #e3e5e4;
+  --notion-red-bg: #492224;
+  --notion-red: #ff9b90;
+}
+.nc-task-signal {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.nc-task-controls[data-status='running'] .nc-task-signal {
+  color: #359966;
+  animation: nc-task-pulse 1.9s ease-out infinite;
+}
+.nc-task-controls[data-status='failed'] .nc-task-signal { color: var(--notion-red); }
+.nc-task-controls[data-status='waiting_approval'] .nc-task-signal { color: var(--notion-warning); }
+@keyframes nc-task-pulse {
+  0% { box-shadow: 0 0 0 0 #35996660; }
+  75%, 100% { box-shadow: 0 0 0 5px transparent; }
+}
+.nc-task-terminate {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--notion-surface);
+  color: var(--notion-text);
+}
+.nc-task-terminate:is(:hover,:focus-visible) {
+  background: var(--notion-red-bg);
+  color: var(--notion-red);
+}
+.nc-task-terminate:disabled { opacity: .5; }
+@media (prefers-reduced-motion: reduce) {
+  .nc-terminal-icon[data-running='true']::after,
+  .nc-terminal-caret,
+  .nc-task-controls[data-status='running'] .nc-task-signal,
+  .nc-task-panel .workbench-thinking-shimmer,
+  .nc-task-panel .nc-live-dot { animation: none; }
+}
+
+.nc-new-tab {
+  container-type: inline-size;
+  height: 100%;
+  overflow: auto;
+  color: var(--notion-text);
+}
+
+.nc-new-tab-body {
+  width: min(438px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: min(25cqw, 25vh, 154px) 0 16px;
+}
+
+.nc-new-tab-search,
+.nc-new-tab button,
+.nc-new-tab-match {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nc-new-tab svg {
+  flex: none;
+  color: var(--notion-text-faint);
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.7;
+}
+
+.nc-new-tab-search {
+  height: 46px;
+  padding: 0 10px 0 15px;
+  border: 1px solid var(--notion-line-strong);
+  border-radius: 13px;
+  box-shadow: 0 3px 12px #14140e08;
+}
+
+.nc-new-tab-search:focus-within {
+  border-color: color-mix(in srgb, var(--notion-line-strong) 70%, var(--notion-text-faint));
+  box-shadow: 0 3px 14px #1212120d;
+}
+
+.nc-new-tab-search input {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+}
+
+.nc-new-tab-search input::placeholder { color: var(--notion-text-faint); }
+.nc-new-tab-search button { padding: 6px; border-radius: 6px; }
+.nc-new-tab-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+.nc-new-tab-links button {
+  height: 52px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--notion-surface);
+  font-size: 13px;
+  font-weight: 500;
+}
+.nc-new-tab-links svg:first-child { width: 18px; height: 18px; }
+.nc-new-tab button svg:last-child { margin-left: auto; width: 14px; height: 14px; }
+.nc-new-tab button:hover { background: var(--notion-surface-hover); }
+.nc-new-tab-options {
+  margin-top: 6px;
+  max-height: 332px;
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--notion-line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-md);
+}
+.nc-new-tab-options button {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  text-align: left;
+  font-size: 13px;
+}
+.nc-new-tab-options button[aria-selected="true"] { background: var(--notion-surface); }
+.nc-new-tab-match { flex: 1; align-items: baseline; gap: 8px; }
+.nc-new-tab-match small { flex: 1 3 0; min-width: 42px; color: var(--notion-text-faint); font-size: 12px; }
+@container (max-width: 390px) {
+  .nc-new-tab-match { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .nc-new-tab-search input { font-size: 13px; }
+  .nc-new-tab-links button { gap: 6px; padding: 0 10px; }
+}
+
 .nc-workbench-interaction-inline-input.ant-input:not(:focus) {
   border-color: transparent;
   box-shadow: none;
@@ -7,7 +195,7 @@
 
 /* A small thought cloud uses the same white surface and quiet grey text as the process area. */
 .ant-tooltip.nc-subagent-thought-tooltip {
-  max-width: min(220px, calc(100vw - 24px)) !important;
+  max-width: min(252px, calc(100vw - 32px)) !important;
 }
 .ant-tooltip.nc-subagent-thought-tooltip .ant-tooltip-inner {
   padding: 0 !important;
@@ -20,9 +208,9 @@
 
 .nc-subagent-thought-cloud {
   position: relative;
-  width: min(220px, calc(100vw - 24px));
-  max-height: 96px;
-  padding: 26px 30px 22px;
+  width: min(252px, calc(100vw - 32px));
+  max-height: 110px;
+  padding: 29px 35px 27px;
   isolation: isolate;
   color: var(--notion-text-soft, #787774);
   font-size: 12px;
@@ -42,19 +230,29 @@
 .nc-subagent-thought-cloud::before {
   width: 10px;
   height: 10px;
-  left: 23px;
-  bottom: -12px;
+  left: -5px;
+  top: 53%;
 }
 
 .nc-subagent-thought-cloud::after {
   width: 5px;
   height: 5px;
-  left: 16px;
-  bottom: -20px;
+  left: -13px;
+  top: calc(53% + 8px);
+}
+
+.nc-subagent-thought-tooltip.ant-tooltip-placement-left .nc-subagent-thought-cloud::before {
+  left: auto;
+  right: -5px;
+}
+
+.nc-subagent-thought-tooltip.ant-tooltip-placement-left .nc-subagent-thought-cloud::after {
+  left: auto;
+  right: -13px;
 }
 
 .nc-subagent-thought-lines {
-  max-height: 48px;
+  max-height: 54px;
   min-height: 18px;
   min-width: 0;
   overflow-x: hidden;

@@ -10,7 +10,7 @@ import {
   navigateToWorkbench,
   openWorkbenchWorkspaceFile,
   prepareWorkbenchWorkspaceThroughUi,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   selectWorkbenchWorkspace,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
@@ -69,7 +69,7 @@ describe('workbench result e2e', () => {
           if ((await panelToggle.getAttribute('aria-label')) === '展开右侧栏') {
             await panelToggle.click()
           }
-          await selectWorkbenchResourceMenuItem(runtime, 'file')
+          await openWorkbenchResourceTab(runtime, 'file')
 
           await openWorkbenchWorkspaceFile(runtime, 'notes-crlf.txt')
           const textEditor = getWorkbenchLocator(page, workbenchSelectors.plainTextEditor)
@@ -96,7 +96,20 @@ describe('workbench result e2e', () => {
           const lineNumbersShown =
             gutterText.includes('1') && gutterText.includes('2') && gutterText.includes('3')
 
-          await openWorkbenchWorkspaceFile(runtime, 'config.json')
+          await getWorkbenchLocator(page, workbenchSelectors.resourceTabAddButton).click()
+          const launcher = page.getByTestId('workbench-new-tab')
+          const query = launcher.getByRole('combobox')
+          await query.waitFor({ state: 'visible' })
+          await runtime.captureScreenshot({ name: 'resource-launcher', message: '新标签页的统一搜索框与浅色图标。' })
+          await query.fill('config')
+          await launcher.locator('[data-kind="file"]').filter({ hasText: 'config.json' }).first().waitFor()
+          await launcher.locator('[data-kind="search"][aria-selected="true"]').waitFor()
+          await query.press('ArrowDown')
+          await launcher.locator('[data-kind="file"][aria-selected="true"]').waitFor()
+          await runtime.captureScreenshot({ name: 'file-search-options', message: '同一输入框展示网页搜索与工作区文件。' })
+          await query.fill('config.json')
+          await query.press('Enter')
+          await launcher.waitFor({ state: 'hidden' })
           const jsonEditor = getWorkbenchLocator(page, workbenchSelectors.plainTextEditor)
           await page.waitForFunction(
             (testId) =>

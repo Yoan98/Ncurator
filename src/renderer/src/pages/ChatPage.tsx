@@ -76,6 +76,7 @@ import { shouldAnimateScroll } from '../utils/renderPreferences'
 import { nextScrollToLatestVisible } from '../utils/scrollToLatest'
 import { dismissBootSplash } from '../utils/bootSplash'
 import { HiOutlineCog6Tooth } from 'react-icons/hi2'
+import { createAssistantTurn } from '../components/workbench/assistantTurn'
 import AssistantTurnCard from '../components/workbench/AssistantTurnCard'
 import UserMessageBody from '../components/workbench/UserMessageBody'
 import { FullAccessConfirmModal } from '../components/workbench/FullAccessConfirmModal'
@@ -102,7 +103,8 @@ import {
 } from '../../../shared/workbench/messageTimeline'
 import { collectUserMessageTimeIds } from '../../../shared/workbench/messageTimeLabel'
 import WorkbenchContentPanel from '../components/workbench/WorkbenchContentPanel'
-import { BackgroundTaskButtons, useBackgroundTasks } from '../components/workbench/BackgroundTaskPanel'
+import { BackgroundTaskButtons } from '../components/workbench/BackgroundTaskPanel'
+import { useBackgroundTasks } from '../components/workbench/useBackgroundTasks'
 import type { BackgroundTask } from '../../../shared/workbench/backgroundTasks'
 import ClearChatIcon from '../components/workbench/ClearChatIcon'
 import UserSkillsView from '../components/userSkills/UserSkillsView'
@@ -315,25 +317,6 @@ const getFileTabTitle = (filePath: string): string => {
   const normalized = filePath.replace(/\\/g, '/').replace(/\/+$/, '')
   return normalized.split('/').filter(Boolean).pop() || normalized || t(($) => $.common.file)
 }
-
-const createAssistantTurn = (messageId: string): AssistantTurnViewModel => ({
-  messageId,
-  status: 'running',
-  runFinished: false,
-  isBrainThinking: false,
-  processThoughts: [],
-  processGroups: [],
-  finalAnswerMarkdown: '',
-  streamingMarkdown: '',
-  streamingRole: 'answer',
-  plan: [],
-  artifacts: [],
-  applyTargets: [],
-  waitingApproval: false,
-  waitingInteraction: false,
-  pendingApprovalItems: [],
-  approvalReviews: []
-})
 
 const createThinkingAssistantTurn = (messageId: string): AssistantTurnViewModel => ({
   ...createAssistantTurn(messageId),
@@ -1281,10 +1264,10 @@ const ChatPage: React.FC = () => {
             id: `browser:${browser.id}`,
             kind: 'browser',
             browserTabId: browser.id,
-            title: browser.title || (browser.url ? browser.url : t(($) => $.workbench.newTab2)),
+            title: browser.title || (browser.url ? browser.url : t(($) => $.workbench.browser)),
             state: {
               kind: 'browser',
-              title: browser.title || (browser.url ? browser.url : t(($) => $.workbench.newTab2)),
+              title: browser.title || (browser.url ? browser.url : t(($) => $.workbench.browser)),
               browserTabId: browser.id
             }
           }))
@@ -2119,7 +2102,7 @@ const ChatPage: React.FC = () => {
   }, [refreshScheduledTaskEnabledCount])
 
   const openResourceTab = useCallback(
-    (tab: WorkbenchResourceTab): void => {
+    (tab: WorkbenchResourceTab, replaceId?: string): void => {
       const switchingAwayFromBrowser =
         contentPanel.kind === 'browser' &&
         (tab.kind !== 'browser' || tab.browserTabId !== contentPanel.browserTabId)
@@ -2127,19 +2110,16 @@ const ChatPage: React.FC = () => {
         void window.api.browserPanelHide()
       }
       updateCurrentTabWorkspace((current) => {
-        const existingIndex = current.tabs.findIndex((item) => item.id === tab.id)
-        const launcherIndex =
-          tab.id !== 'file:launcher' &&
-          tab.kind === 'file' &&
-          current.activeTabId === 'file:launcher'
-            ? current.tabs.findIndex((item) => item.id === 'file:launcher')
-            : -1
-        const tabs =
-          launcherIndex >= 0
-            ? current.tabs.map((item, index) => (index === launcherIndex ? tab : item))
-            : existingIndex < 0
-              ? [...current.tabs, tab]
-              : current.tabs.map((item, index) => (index === existingIndex ? tab : item))
+        const currentTab = current.tabs.find(item => item.id === current.activeTabId)
+        const sourceId = replaceId ?? (currentTab?.state.kind === 'file_launcher' &&
+          tab.state.kind === 'file_preview' ? currentTab.id : undefined)
+        const existing = current.tabs.some(item => item.id === tab.id)
+        const tabs = current.tabs.flatMap(item => {
+          if (item.id === tab.id) return [tab]
+          if (item.id === sourceId) return existing ? [] : [tab]
+          return [item]
+        })
+        if (!existing && !tabs.includes(tab)) tabs.push(tab)
         return { ...current, tabs, activeTabId: tab.id, panelCollapsed: false }
       })
       setContentPanel(tab.state)
@@ -2167,8 +2147,9 @@ const ChatPage: React.FC = () => {
     if (task) openBackgroundTask(task)
   }, [backgroundTasks, openBackgroundTask])
 
+  const openingTabs = useRef(new Set<string>())
   const openBrowserTab = useCallback(
-    async (existingTabId?: string): Promise<void> => {
+    async (existingTabId?: string, sourceId?: string, url?: string): Promise<void> => {
       const ownerId = currentPartnerIdRef.current
       if (!ownerId && !existingTabId) {
         emitErrorMessage(t(($) => $.workbench.selectAPartnerFirst))
@@ -2182,17 +2163,27 @@ const ChatPage: React.FC = () => {
         return
       }
       const browser = response.state
+      if (sourceId && (currentPartnerIdRef.current !== ownerId ||
+        tabWorkspacesRef.current[ownerId || '']?.activeTabId !== sourceId)) {
+        await window.api.browserTabClose({ tabId: browser.id })
+        return
+      }
       openResourceTab({
         id: `browser:${browser.id}`,
         kind: 'browser',
         browserTabId: browser.id,
-        title: browser.title || t(($) => $.workbench.newTab2),
+        title: browser.title || t(($) => $.workbench.browser),
         state: {
           kind: 'browser',
-          title: browser.title || t(($) => $.workbench.newTab2),
+          title: browser.title || t(($) => $.workbench.browser),
           browserTabId: browser.id
         }
-      })
+      }, sourceId)
+      if (url) {
+        const result = await window.api.browserTabNavigate({ tabId: browser.id, url })
+        if (!result.success && currentPartnerIdRef.current === ownerId)
+          emitErrorMessage(result.error || t($ => $.common.couldNotOpenTheLink2))
+      }
     },
     [emitErrorMessage, openResourceTab]
   )
@@ -2243,7 +2234,7 @@ const ChatPage: React.FC = () => {
       void window.api.browserPanelStateGet({ tabId: browserTabId }).then((response) => {
         if (!response.success || !response.state) return
         const browser = response.state
-        const title = browser.title || browser.url || t(($) => $.workbench.newTab2)
+        const title = browser.title || browser.url || t(($) => $.workbench.browser)
         void updateBackgroundPanelState(partnerId, (state) => {
           const resourceId = `browser:${browser.id}`
           const tab: WorkbenchResourceTab = {
@@ -3606,8 +3597,9 @@ const ChatPage: React.FC = () => {
   }
 
   const openFile = useCallback(
-    async (file: WorkbenchFileRef, backTarget?: WorkbenchContentPanelState): Promise<void> => {
+    async (file: WorkbenchFileRef, backTarget?: WorkbenchContentPanelState, sourceId?: string): Promise<void> => {
       await flushAllTextFiles()
+      if (sourceId && tabWorkspacesRef.current[currentPartnerIdRef.current || '']?.activeTabId !== sourceId) return
       const state: Extract<WorkbenchContentPanelState, { kind: 'file_preview' }> = {
         kind: 'file_preview',
         title: t(($) => $.workbench.documentViewer),
@@ -3620,7 +3612,7 @@ const ChatPage: React.FC = () => {
         title: file.fileName || getFileTabTitle(file.path),
         filePath: file.path,
         state
-      })
+      }, sourceId)
     },
     [openResourceTab]
   )
@@ -3821,14 +3813,33 @@ const ChatPage: React.FC = () => {
     [collapseContentPanel, tabWorkspace, tabWorkspaceKey]
   )
 
-  const addBrowserTab = useCallback((): void => {
-    void openBrowserTab()
-  }, [openBrowserTab])
+  const addTab = useCallback(() => {
+    const title = t($ => $.workbench.newTab2)
+    openResourceTab({
+      id: 'new:' + crypto.randomUUID(),
+      kind: 'new_tab',
+      title,
+      state: { kind: 'new_tab', title }
+    })
+  }, [openResourceTab])
+
+  const addBrowserTab = useCallback((url?: string) => {
+    const sourceId = tabWorkspace.activeTabId
+    if (!sourceId || openingTabs.current.has(sourceId)) return
+    openingTabs.current.add(sourceId)
+    void openBrowserTab(undefined, sourceId, url)
+      .catch(error => emitErrorMessage(String(error)))
+      .finally(() => openingTabs.current.delete(sourceId))
+  }, [openBrowserTab, tabWorkspace.activeTabId, emitErrorMessage])
+
+  const selectFile = useCallback((path: string, fileName: string) => {
+    void openFile({ path, fileName, origin: 'preview' }, undefined, tabWorkspace.activeTabId ?? undefined)
+  }, [openFile, tabWorkspace.activeTabId])
 
   const handleBrowserStateChange = useCallback(
     (browser: BrowserTabState): void => {
       const resourceId = `browser:${browser.id}`
-      const title = browser.title || (browser.url ? browser.url : t(($) => $.workbench.newTab2))
+      const title = browser.title || (browser.url ? browser.url : t(($) => $.workbench.browser))
       setTabWorkspaces((current) => {
         const ownerKey = browser.ownerId || tabWorkspaceKey
         const workspace = current[ownerKey]
@@ -3868,13 +3879,14 @@ const ChatPage: React.FC = () => {
   )
 
   const addFileTab = useCallback((): void => {
+    if (!tabWorkspace.activeTabId) return
     openResourceTab({
-      id: 'file:launcher',
+      id: tabWorkspace.activeTabId,
       kind: 'file',
       title: t(($) => $.workbench.openFile),
       state: { kind: 'file_launcher', title: t(($) => $.workbench.openFile) }
     })
-  }, [openResourceTab])
+  }, [openResourceTab, tabWorkspace.activeTabId])
 
   const openWorkspaceFile = useCallback(
     (filePath: string, fileName: string): void => {
@@ -4035,7 +4047,7 @@ const ChatPage: React.FC = () => {
       }
       const eventPartnerId = event.partnerId || activeRunPartnerIdsRef.current[event.runId]
 
-      if (event.type === 'background_task_updated') return
+      if (event.type === 'background_task_updated' || event.type === 'background_task_stream') return
       if (event.type === 'run_input_queued') {
         if (event.message.partner_id === currentPartnerIdRef.current) {
           setCurrentMessages(previous => appendMessagesDedupe(previous, [event.message]))
@@ -6250,6 +6262,11 @@ const ChatPage: React.FC = () => {
                         onRevealPath={revealPathOrNotify}
                         onActivateTab={activateResourceTab}
                         onCloseTab={closeResourceTab}
+                        onOpenReference={handleOpenMarkdownReference}
+                        onPreviewImage={setPreviewImage}
+                        ownerId={tabWorkspaceKey}
+                        onAddTab={addTab}
+                        onSelectFile={selectFile}
                         onAddFileTab={addFileTab}
                         onAddBrowserTab={addBrowserTab}
                         onCollapse={() => collapseContentPanel()}

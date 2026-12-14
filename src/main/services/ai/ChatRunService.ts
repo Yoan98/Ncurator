@@ -198,7 +198,9 @@ export class ChatRunService {
       : snapshot
     const result = this.buildBackgroundResult(task)
     this.deps.aiRunStore.saveBackgroundTask(task, result)
-    this.broadcastEvent({ type: 'background_task_updated', runId: task.runId, task })
+    this.broadcastEvent({
+      type: 'background_task_updated', runId: task.runId, task: this.backgroundTasks.withStream(task)
+    })
     if (result) this.scheduleBackgroundDelivery(task.partnerId)
     if (task.finishedAt && task.kind !== 'terminal' && !this.backgroundFinalizations.has(task.ownerRunId)) {
       const work = this.finalizeBackgroundFileChanges(task)
@@ -207,7 +209,10 @@ export class ChatRunService {
       this.backgroundFinalizations.set(task.ownerRunId, { partnerId: task.partnerId, work })
     }
     if (task.finishedAt) this.pruneBackgroundBinding(task.runId)
+  }, ({ id, partnerId, runId, stream }) => {
+    this.broadcastEvent({ type: 'background_task_stream', taskId: id, partnerId, runId, stream })
   })
+
   private readonly backgroundFinalizations = new Map<string, { partnerId: string; work: Promise<void> }>()
   private readonly deliveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly deliveryJobs = new Map<string, Promise<void>>()
@@ -222,7 +227,7 @@ export class ChatRunService {
   public constructor(private readonly deps: ChatRunServiceDeps) {}
 
   public listBackgroundTasks(partnerId: string): BackgroundTask[] {
-    return this.deps.aiRunStore.listBackgroundTasks(partnerId)
+    return this.deps.aiRunStore.listBackgroundTasks(partnerId).map(task => this.backgroundTasks.withStream(task))
   }
 
   public async readBackgroundOutput(request: BackgroundOutputRequest) {

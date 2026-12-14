@@ -135,7 +135,6 @@ import type {
   BrowserPanelPresentationResponse,
   BrowserPanelShowRequest,
   BrowserPanelStateResponse,
-  BrowserResourceMenuRequest,
   BrowserTabCreateRequest,
   BrowserTabCreateResponse,
   BrowserTabListRequest,
@@ -2927,7 +2926,12 @@ export function registerHandlers(services: {
       try {
         if (!browserEmbedService)
           return { success: false, tabs: [], error: 'browser service unavailable' }
-        return { success: true, tabs: browserEmbedService.listTabs(String(payload?.ownerId || '')) }
+        const ownerId = String(payload?.ownerId || '')
+        return {
+          success: true,
+          tabs: browserEmbedService.listTabs(ownerId),
+          ...(payload?.includeHistory ? { history: browserEmbedService.listHistory(ownerId) } : {})
+        }
       } catch (e) {
         return { success: false, tabs: [], error: e instanceof Error ? e.message : String(e) }
       }
@@ -3028,22 +3032,6 @@ export function registerHandlers(services: {
     browserEmbedService.closePopupMenu()
     return { success: true }
   })
-
-  ipcMain.handle(
-    'browser-resource-menu-open',
-    async (_event, payload: BrowserResourceMenuRequest): Promise<BrowserPanelMutationResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        await browserEmbedService.popupResourceMenu(
-          Number(payload?.x || 0),
-          Number(payload?.y || 0)
-        )
-        return { success: true }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
 
   ipcMain.handle(
     'browser-panel-capture',

@@ -10,7 +10,7 @@ import {
   getWorkbenchLocator,
   getWorkbenchPrefixLocator,
   openWorkbenchPartnerDeleteConfirmation,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   setupWorkbenchWithTempWorkspace,
   startLocalWorkbenchHttpServer,
   workbenchSelectors
@@ -76,7 +76,7 @@ describe('workbench conversation e2e', () => {
             phase: 'before-app-close',
             dispose: server.close
           })
-          await selectWorkbenchResourceMenuItem(runtime, 'browser')
+          await openWorkbenchResourceTab(runtime, 'browser')
           const browserPanel = getWorkbenchLocator(page, workbenchSelectors.browserPanel)
           const address = browserPanel.getByRole('textbox', { name: /浏览器地址/u })
           await address.fill(server.url)

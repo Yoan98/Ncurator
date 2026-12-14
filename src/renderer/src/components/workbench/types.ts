@@ -257,17 +257,18 @@ export type WorkbenchContentPanelState =
       title: string
       browserTabId: string
     }
+  | { kind: 'new_tab'; title: string }
   | { kind: 'background_task'; title: string; taskId: string }
 
 export type WorkbenchResourceTab = {
   id: string
-  kind: 'file' | 'browser' | 'background_task'
+  kind: 'new_tab' | 'file' | 'browser' | 'background_task'
   title: string
   filePath?: string
   browserTabId?: string
   state: Extract<
     WorkbenchContentPanelState,
-    { kind: 'file_preview' | 'file_launcher' | 'apply_workspace' | 'browser' | 'background_task' }
+    { kind: 'new_tab' | 'file_preview' | 'file_launcher' | 'apply_workspace' | 'browser' | 'background_task' }
   >
 }
 

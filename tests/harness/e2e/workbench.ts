@@ -199,7 +199,7 @@ export const ensureWorkbenchContentPanelExpanded = async (page: Page): Promise<v
   )
 }
 
-export const selectWorkbenchResourceMenuItem = async (
+export const openWorkbenchResourceTab = async (
   runtime: E2ETestRuntime,
   kind: 'file' | 'browser'
 ): Promise<{ fileVisible: boolean; browserVisible: boolean }> => {
@@ -211,28 +211,20 @@ export const selectWorkbenchResourceMenuItem = async (
   ).count()
   const addButton = getWorkbenchLocator(runtime.page, workbenchSelectors.resourceTabAddButton)
   await addButton.waitFor({ state: 'visible' })
-  const menuWindowPromise = runtime.electronApp.waitForEvent('window')
   await addButton.click()
-  const menuPage = await menuWindowPromise
-  await menuPage.waitForLoadState('domcontentloaded')
-  const fileItem = menuPage.getByRole('menuitem', { name: '文件', exact: true })
-  const browserItem = menuPage.getByRole('menuitem', { name: '浏览器', exact: true })
+  const launcher = runtime.page.getByTestId('workbench-new-tab')
+  const fileItem = launcher.getByTestId('workbench-new-tab-file')
+  const browserItem = launcher.getByTestId('workbench-new-tab-browser')
   await fileItem.waitFor({ state: 'visible', timeout: 10_000 })
   const result = {
     fileVisible: await fileItem.isVisible(),
     browserVisible: await browserItem.isVisible()
   }
-  const closePromise = menuPage.waitForEvent('close').catch(() => undefined)
-  try {
-    await (kind === 'file' ? fileItem : browserItem).click()
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    if (!/Target page, context or browser has been closed/u.test(message)) throw error
-  }
-  await closePromise
+  await (kind === 'file' ? fileItem : browserItem).click()
+  await launcher.waitFor({ state: 'hidden', timeout: 10_000 })
   await runtime.page.waitForFunction(
     ({ prefix, initialCount }) =>
-      document.querySelectorAll(`[data-testid^="${prefix}-"]`).length > initialCount,
+      document.querySelectorAll(`[data-testid^="${prefix}-"]`).length === initialCount + 1,
     { prefix: workbenchSelectors.resourceTabPrefix, initialCount: initialTabCount },
     { timeout: 10_000 }
   )
@@ -278,7 +270,7 @@ export const openWorkbenchWorkspaceFile = async (
     if (await explorerToggle.isVisible().catch(() => false)) {
       await explorerToggle.click()
     } else {
-      await selectWorkbenchResourceMenuItem(runtime, 'file')
+      await openWorkbenchResourceTab(runtime, 'file')
     }
   }
   await filter.waitFor({ state: 'visible' })

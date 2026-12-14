@@ -107,6 +107,7 @@ Conversation 行（`user` / `assistant` / `tool`）进 `cache.messages` 只经 `
 - 主子共用 `AiRunService.run`、human graph、审批、工具、预算、消息投影与 compaction。子工具禁止查询/派发子 agent、主动提问、定时任务管理及 skill 管理；并发常量默认 2，其余 FIFO。
 - `ai_subagent` 只存身份、原任务和生命周期；完整 user/assistant/tool、计划、技能及压缩 checkpoint 使用同一 `chat_session_message_log`。SQLite transcript 在入口绑定 `{partnerId, subagentId?}`，graph 不区分读写实现。每个会话独立 seq，续接跨执行读取历史，复用 checkpoint 与原文 tail 后追加新 user。
 - agentId 为稳定会话 ID，childRunId 为本次执行 ID，ownerRunId 为本次父任务文件归属。派发支持创建与续接；续接校验伙伴归属并原子占用会话，活跃会话不能重复执行。具体参数由工具 schema 维护。
+- 右侧子任务与绘画详情从后台任务快照读取公开说明、工具展示事件、审核状态和交付，沿用主对话的过程分组与摘要。未完成的文字流仅推送界面，模型上下文不读取详情快照。
 - 子过程、结果及审批 annotation 保存到主日志用于 UI，执行前失败保留原始错误与输入。模型请求重试期间把 `attempt/maxAttempts` 与可选的连接问题标识作为子会话临时状态写入 annotation，重试结束即清空；该状态只用于 UI，不进入主上下文。子完整日志不进入主上下文。派发工具立即回执，子任务在工具回执写入后启动，终态与可见摘要通过追加通道交回；公开流与完成快照共用消息标识，每轮及重试替换使用独立标识，保留开始、替换与结束；工具动作沿用附带公开消息标识，单纯状态更新不产生新消息。不转发内部推理；诊断关联 agentId 与父子执行。
 - 审批共用父任务 FIFO 队列及生产提交入口；等待保留实例并占名额。决定落盘后恢复原 hand，拒绝/指导跳过原操作。旧审批不跨执行复用。
 - 创建和续接继承当前父配置。文件修改从产生时归本次 ownerRunId；历史修改不搬运，终端/浏览器控制及文档工作态不恢复。缺失工具结果由公共投影修复，不重放操作、不伪造真实结果。

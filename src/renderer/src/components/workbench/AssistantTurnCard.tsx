@@ -65,9 +65,10 @@ type AssistantTurnCardProps = {
   messageId: string
   turn?: AssistantTurnViewModel
   isStreaming?: boolean
-  isLatestMessage: boolean
-  onOpenApply: (changeId: string) => void
-  workspaces: WorkspaceSource[]
+  compact?: boolean
+  isLatestMessage?: boolean
+  onOpenApply?: (changeId: string) => void
+  workspaces?: WorkspaceSource[]
   onOpenReference: (reference: OpenableMarkdownReference) => void
   onPreviewImage?: (image: ImageLightboxImage) => void
   process?: {
@@ -636,7 +637,8 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
   messageId,
   turn,
   onOpenApply,
-  workspaces,
+  workspaces = [],
+  compact = false,
   isStreaming,
   isLatestMessage,
   onOpenReference,
@@ -647,10 +649,10 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
   const { message } = App.useApp()
   const [applyTargetsExpanded, setApplyTargetsExpanded] = useState(false)
   const [localExpanded, setProcessExpanded] = useState(() => !turn?.runFinished)
-  const processExpanded = process?.expanded ?? localExpanded
+  const processExpanded = compact || (process?.expanded ?? localExpanded)
   const startedAt = process?.startedAt ?? turn?.startedAt
   const finishedAt = process ? process.finishedAt : turn?.finishedAt
-  const showHeader = process?.showHeader ?? true
+  const showHeader = !compact && (process?.showHeader ?? true)
   const [currentTime, setCurrentTime] = useState(() => Date.now())
   const wasRunFinishedRef = useRef(Boolean(turn?.runFinished))
   const processThoughts = useMemo(() => turn?.processThoughts || [], [turn?.processThoughts])
@@ -682,7 +684,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
     [messageId, processGroups, processThoughts, process?.inputs, turn?.waitingApproval, turn?.waitingInteraction]
   )
   const lastEntry = timeline.findLast(entry => entry.kind !== 'input')
-  const runAlive = isAssistantRunAlive({
+  const runAlive = (!compact || isStreaming === true) && isAssistantRunAlive({
     runFinished: turn?.runFinished,
     waitingApproval: turn?.waitingApproval,
     waitingInteraction: turn?.waitingInteraction,
@@ -884,7 +886,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
             </div>
           ) : null}
 
-          {shouldShowAssistantApplyTargets({
+          {onOpenApply && shouldShowAssistantApplyTargets({
             runFinished: turn.runFinished,
             applyTargetCount: turn.applyTargets.length
           }) ? (
@@ -976,7 +978,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
               ) : null}
             </div>
           ) : null}
-          {turn.runFinished && hasFinalAnswer ? (
+          {!compact && turn.runFinished && hasFinalAnswer ? (
             <div
               className={`flex h-6 items-center gap-1 text-xs text-[var(--notion-text-faint)] ${
                 isLatestMessage

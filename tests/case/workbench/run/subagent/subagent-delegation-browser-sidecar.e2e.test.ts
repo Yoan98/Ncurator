@@ -867,8 +867,9 @@ describe('subagent browser and sidecar real UI', () => {
               const style = getComputedStyle(lines)
               const bounds = cloud.getBoundingClientRect()
               return (
-                bounds.width <= 220.05 &&
-                bounds.height <= 96.05 &&
+                bounds.width <= 252.05 &&
+                bounds.height <= 110.05 &&
+                lines.clientHeight % parseFloat(style.lineHeight) === 0 &&
                 style.whiteSpace === 'pre-wrap' &&
                 style.scrollbarWidth === 'none'
               )

@@ -1,6 +1,6 @@
 import { t } from '../../i18n'
 import { useCallback, useEffect, useRef, useState, type WheelEvent } from 'react'
-import { Tooltip, message } from 'antd'
+import { Tooltip } from 'antd'
 import { HiXMark } from 'react-icons/hi2'
 import { LuPlus } from 'react-icons/lu'
 import FileIcon from '../FileIcon'
@@ -9,7 +9,7 @@ import type { WorkbenchResourceTab } from './types'
 import { workbenchSelectors } from '../../testing/selectors'
 import SidebarPanelIcon from '../SidebarPanelIcon'
 import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
-import { BackgroundTaskControls, BackgroundTaskIcon } from './BackgroundTaskPanel'
+import { BackgroundTaskIcon } from './BackgroundTaskPanel'
 
 type WorkbenchTabBarProps = {
   tabs: WorkbenchResourceTab[]
@@ -17,15 +17,15 @@ type WorkbenchTabBarProps = {
   backgroundTasks?: BackgroundTask[]
   onActivateTab: (tabId: string) => void
   onCloseTab: (tabId: string) => void
-  onAddFileTab: () => void
-  onAddBrowserTab: () => void
+  onAddTab: () => void
   onCollapse: () => void
 }
 
 const getTabIcon = (tab: WorkbenchResourceTab, backgroundTasks: BackgroundTask[]) => {
+  if (tab.kind === 'new_tab') return <LuPlus className="size-4 shrink-0" aria-hidden />
   if (tab.state.kind === 'background_task') {
     const id = tab.state.taskId
-    const task = backgroundTasks.find(item => item.id === id)
+    const task = backgroundTasks.find((item) => item.id === id)
     return task ? <BackgroundTaskIcon task={task} size={18} /> : null
   }
   const kind =
@@ -41,14 +41,12 @@ const WorkbenchTabBar = ({
   backgroundTasks = [],
   onActivateTab,
   onCloseTab,
-  onAddFileTab,
-  onAddBrowserTab,
+  onAddTab,
   onCollapse
 }: WorkbenchTabBarProps) => {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const tabRefs = useRef(new Map<string, HTMLDivElement>())
   const [scrollEdges, setScrollEdges] = useState({ left: false, right: false })
-  const [addMenuOpen, setAddMenuOpen] = useState(false)
 
   const updateScrollEdges = useCallback(() => {
     const element = scrollRef.current
@@ -88,41 +86,12 @@ const WorkbenchTabBar = ({
     updateScrollEdges()
   }
 
-  useEffect(
-    () =>
-      window.api.onBrowserResourceMenuAction((action) => {
-        if (action === 'file') onAddFileTab()
-        if (action === 'browser') onAddBrowserTab()
-      }),
-    [onAddBrowserTab, onAddFileTab]
-  )
-
-  const openAddMenu = async (button: HTMLButtonElement): Promise<void> => {
-    const rect = button.getBoundingClientRect()
-    setAddMenuOpen(true)
-    try {
-      const response = await window.api.browserResourceMenuOpen({
-        x: Math.max(0, rect.right - 158),
-        y: rect.bottom + 4
-      })
-      if (!response.success)
-        void message.error(response.error || t(($) => $.workbench.couldNotOpenTheNewTabMenu))
-    } catch {
-      void message.error(t(($) => $.workbench.couldNotOpenTheNewTabMenu))
-    } finally {
-      setAddMenuOpen(false)
-    }
-  }
-
-  const selected = tabs.find(tab => tab.id === activeTabId)?.state
-  const activeTask = selected?.kind === 'background_task' ? backgroundTasks.find(task => task.id === selected.taskId) : undefined
-
   return (
     <div
       className="nc-resource-tabbar workbench-no-drag flex h-11 shrink-0 items-center bg-[var(--notion-page)] px-2"
       data-testid={workbenchSelectors.resourceTabBar}
     >
-      <div className="relative min-w-0 flex-1 self-stretch">
+      <div className="relative min-w-0 shrink self-stretch" style={{ width: tabs.length * 170 }}>
         <div
           ref={scrollRef}
           className="h-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -139,7 +108,7 @@ const WorkbenchTabBar = ({
                     if (element) tabRefs.current.set(tab.id, element)
                     else tabRefs.current.delete(tab.id)
                   }}
-                  className={`group flex h-8 min-w-[60px] max-w-[200px] flex-1 basis-0 items-center gap-1.5 overflow-hidden rounded-[8px] px-2 text-left text-[13px] transition-colors ${
+                  className={`group flex h-8 min-w-[90px] flex-1 basis-0 items-center gap-1.5 overflow-hidden rounded-[8px] px-2 text-left text-[13px] transition-colors ${
                     active
                       ? 'bg-[var(--notion-surface)] font-medium text-[var(--notion-text)]'
                       : 'text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface-sunken)] hover:text-[var(--notion-text)]'
@@ -159,7 +128,7 @@ const WorkbenchTabBar = ({
                     type="button"
                     aria-label={t(($) => $.workbench.close2, { value1: tab.title })}
                     className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--notion-line)] ${
-                      active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                      active ? 'opacity-100' : 'hidden group-hover:flex group-focus-within:flex'
                     }`}
                     onClick={(event) => {
                       event.stopPropagation()
@@ -184,31 +153,30 @@ const WorkbenchTabBar = ({
                 </Tooltip>
               )
             })}
-            <div
-              className="nc-resource-tabbar-drag-region"
-              data-testid={workbenchSelectors.resourceTabDragRegion}
-              aria-hidden="true"
-            />
           </div>
         </div>
         {scrollEdges.left ? (
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-white to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-[var(--notion-page)] to-transparent" />
         ) : null}
         {scrollEdges.right ? (
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-white to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-[var(--notion-page)] to-transparent" />
         ) : null}
       </div>
-      {activeTask ? <BackgroundTaskControls key={activeTask.id} task={activeTask} /> : null}
       <button
         type="button"
         className="nc-resource-tabbar-action ml-1"
         aria-label={t(($) => $.workbench.newTab)}
-        aria-expanded={addMenuOpen}
+        title={t(($) => $.workbench.newTab)}
         data-testid={workbenchSelectors.resourceTabAddButton}
-        onClick={(event) => void openAddMenu(event.currentTarget)}
+        onClick={onAddTab}
       >
         <LuPlus className="h-[18px] w-[18px]" aria-hidden="true" />
       </button>
+      <div
+        className="nc-resource-tabbar-drag-region"
+        data-testid={workbenchSelectors.resourceTabDragRegion}
+        aria-hidden="true"
+      />
       <button
         type="button"
         className="nc-resource-tabbar-action ml-1"

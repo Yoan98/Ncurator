@@ -11,7 +11,7 @@ import {
   getWorkbenchPrefixLocator,
   recordWorkbenchAiEvidence,
   sendWorkbenchMessage,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   openWorkbenchWorkspaceFile,
   setupWorkbenchWithTempWorkspace,
   startLocalWorkbenchHttpServer,
@@ -487,7 +487,7 @@ describe('workbench run e2e', () => {
           await questionCard.waitFor({ state: 'hidden', timeout: 30_000 })
           const taskBrowserBeforeBackground = await waitForTaskBrowserRuntime()
           await waitForBrowserTaskPause(runtime)
-          const resourceMenu = await selectWorkbenchResourceMenuItem(runtime, 'browser')
+          const resourceMenu = await openWorkbenchResourceTab(runtime, 'browser')
           const openFileMenuItemVisible = resourceMenu.fileVisible
           await resourceTabs
             .nth(initialResourceTabCount)

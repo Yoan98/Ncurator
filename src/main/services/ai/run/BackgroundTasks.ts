@@ -14,6 +14,8 @@ type ActiveTask = {
   complete: () => void
   settled: Promise<void>
   output?: Promise<void>
+  stream?: BackgroundTask['stream']
+  streamTimer?: ReturnType<typeof setTimeout>
 }
 
 const outputDirectory = (partnerId: string) =>
@@ -25,7 +27,28 @@ export class BackgroundTasks {
   private readonly active = new Map<string, ActiveTask>()
   private readonly subagentSlots = new Map<string, { running: number; queued: Array<() => void> }>()
 
-  constructor(private readonly onUpdate: (task: BackgroundTask) => void = () => {}) {}
+  constructor(
+    private readonly onUpdate: (task: BackgroundTask) => void = () => {},
+    private readonly onStream?: (task: BackgroundTask) => void
+  ) {}
+
+  // Keep the in-flight text available to a newly opened panel without writing every token to SQLite.
+  setStream(id: string, stream?: BackgroundTask['stream']): void {
+    const task = this.active.get(id)
+    if (!task || task.snapshot.status === 'terminating') return
+    task.stream = stream
+    if (!this.onStream || task.streamTimer) return
+    task.streamTimer = setTimeout(() => {
+      task.streamTimer = undefined
+      if (this.active.get(id) === task && task.snapshot.status === 'running')
+        this.onStream?.({ ...task.snapshot, stream: task.stream })
+    }, 80)
+  }
+
+  withStream(snapshot: BackgroundTask): BackgroundTask {
+    const stream = this.active.get(snapshot.id)?.stream
+    return stream && snapshot.status === 'running' ? { ...snapshot, stream } : snapshot
+  }
 
   register(snapshot: BackgroundTask, abort: ActiveTask['abort']): void {
     let complete = () => {}
@@ -73,7 +96,10 @@ export class BackgroundTasks {
   update(
     id: string,
     patch: Partial<
-      Pick<BackgroundTask, 'status' | 'startedAt' | 'messages' | 'artifacts' | 'outputUnavailable'>
+      Pick<
+        BackgroundTask,
+        'status' | 'startedAt' | 'messages' | 'processEvents' | 'artifacts' | 'outputUnavailable'
+      >
     >
   ): void {
     const task = this.active.get(id)
@@ -156,6 +182,7 @@ export class BackgroundTasks {
     try {
       await task.output
       if (!this.active.delete(id)) return
+      clearTimeout(task.streamTimer)
       const history = changes?.messages ?? task.snapshot.messages
       const result = history.findLast((message) => message.kind === 'result')?.text.trim()
       const messages = result

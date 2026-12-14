@@ -22,7 +22,7 @@ import {
   getWorkbenchLocator,
   getWorkbenchPrefixLocator,
   navigateToWorkbench,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
 
@@ -150,7 +150,7 @@ describe('workbench result e2e', () => {
           const composer = getWorkbenchLocator(page, workbenchSelectors.input)
           const draft = '添加文件目录后继续查看这份资料。'
           await composer.fill(draft)
-          await selectWorkbenchResourceMenuItem(runtime, 'file')
+          await openWorkbenchResourceTab(runtime, 'file')
           let tabs = getWorkbenchPrefixLocator(page, workbenchSelectors.resourceTabPrefix)
           const launcherId = await tabs.first().getAttribute('data-testid')
           let emptyState = getWorkbenchLocator(page, workbenchSelectors.workspaceFilesEmptyState)
@@ -657,7 +657,7 @@ describe('workbench result e2e', () => {
             .filter({ hasText: workspaceName })
             .click()
           const restartObserver = await observeExplorer(true)
-          await selectWorkbenchResourceMenuItem(runtime, 'file')
+          await openWorkbenchResourceTab(runtime, 'file')
           await openAllModeExplorer(page)
           const restoredFirstRoot = page.getByTitle(workspace.rootPath, { exact: true })
           const restoredSecondRoot = page.getByTitle(second.rootPath, { exact: true })

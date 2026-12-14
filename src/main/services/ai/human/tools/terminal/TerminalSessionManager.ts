@@ -79,6 +79,7 @@ type ActiveCommand = {
   command: string
   runId: string
   startedAt: number
+  outputStarted: boolean
   outputStartCursor: number
   commandFilePath: string
   exitCode: number | null
@@ -295,6 +296,7 @@ export class TerminalSessionManager {
         command: input.command,
         runId: input.runId,
         startedAt: Date.now(),
+        outputStarted: false,
         outputStartCursor: session.outputCursor,
         commandFilePath,
         exitCode: null,
@@ -765,7 +767,8 @@ export class TerminalSessionManager {
     event: TerminalProtocolEvent
   ): void {
     if (event.type === 'output') {
-      if (session.currentCommand) this.appendOutput(session, event.data)
+      // A PTY may echo the shell wrapper before emitting the command start marker.
+      if (session.currentCommand?.outputStarted) this.appendOutput(session, event.data)
       return
     }
     if (event.type === 'ready') {
@@ -781,6 +784,7 @@ export class TerminalSessionManager {
     }
     if (event.type === 'start') {
       if (session.currentCommand?.commandId === event.commandId) {
+        session.currentCommand.outputStarted = true
         session.currentCommand.outputStartCursor = session.outputCursor
       }
       return

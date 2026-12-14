@@ -52,8 +52,6 @@ import type {
   BrowserPanelMenuRequest,
   BrowserPanelMutationResponse,
   BrowserPanelCaptureResponse,
-  BrowserResourceMenuAction,
-  BrowserResourceMenuRequest,
   BrowserPanelPresentationResponse,
   BrowserPanelShowRequest,
   BrowserPanelStateResponse,
@@ -407,9 +405,6 @@ export type DesktopApi = {
   browserPanelOpenMenu: (payload: BrowserPanelMenuRequest) => Promise<BrowserPanelMutationResponse>
   browserPanelCloseMenu: () => Promise<BrowserPanelMutationResponse>
   browserPanelCapture: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelCaptureResponse>
-  browserResourceMenuOpen: (
-    payload: BrowserResourceMenuRequest
-  ) => Promise<BrowserPanelMutationResponse>
   browserPanelReload: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelMutationResponse>
   browserPanelStop: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelMutationResponse>
   browserPanelOpenExternal: (
@@ -420,7 +415,6 @@ export type DesktopApi = {
   browserPanelZoomOut: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelStateResponse>
   browserPanelZoomReset: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelStateResponse>
   onBrowserPanelStateChange: (cb: (state: BrowserTabState) => void) => () => void
-  onBrowserResourceMenuAction: (cb: (action: BrowserResourceMenuAction) => void) => () => void
   docxApplyGet: (payload: GetDocxApplyRecordRequest) => Promise<GetDocxApplyRecordResponse>
   aiFileChangeList: (
     payload?: ListAiFileChangeRecordsRequest

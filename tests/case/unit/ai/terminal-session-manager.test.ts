@@ -205,6 +205,7 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
   it('runs commands larger than the PTY input line limit', async () => {
     const manager = createManager(undefined, 1000)
     const root = await createRoot()
+    let observed = ''
     const longComment = `# ${'long-command-payload-'.repeat(1500)}`
     const result = await manager.run({
       chatSessionId: 'chat-long-command',
@@ -212,11 +213,16 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
       workspaceRootPath: root,
       platform: 'macos',
       runId: 'run-long-command',
+      observe: () => ({
+        append: text => { observed += text },
+        finish: () => {}
+      }),
       command: `${longComment}\nprintf '超长命令正常\\n'`
     })
 
     expect(result.exitCode).toBe(0)
     expect(result.output).toContain('超长命令正常')
+    expect(observed.trim()).toBe('超长命令正常')
   })
 
   it('keeps completed output readable until every chunk has been consumed', async () => {

@@ -519,6 +519,24 @@ export class BrowserEmbedService implements BrowserUseService {
       .map((tab) => this.toState(tab))
   }
 
+  public listHistory(ownerId: string): Array<{ url: string; title: string }> {
+    this.hydrateOwner(ownerId)
+    const results = new Map<string, { url: string; title: string }>()
+    const tabs = [...this.tabs.values()]
+      .map(tab => tab.persisted)
+      .filter(tab => tab.ownerId === ownerId)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+    for (const tab of tabs) {
+      const entries = [tab, ...(tab.history?.entries ?? []).slice().reverse()]
+      for (const { url, title } of entries) {
+        if (!/^https?:\/\//i.test(url) || results.has(url)) continue
+        results.set(url, { url, title: title || url })
+        if (results.size === 200) return [...results.values()]
+      }
+    }
+    return [...results.values()]
+  }
+
   public async createTab(ownerId: string, background = false): Promise<BrowserTabState> {
     const normalizedOwnerId = String(ownerId || '').trim() || '__browser__'
     this.hydrateOwner(normalizedOwnerId)
@@ -756,18 +774,6 @@ export class BrowserEmbedService implements BrowserUseService {
 
   public closePopupMenu(): void {
     this.menuWindowService.close()
-  }
-
-  public async popupResourceMenu(x: number, y: number): Promise<void> {
-    await this.menuWindowService.openResourceMenu({
-      x,
-      y,
-      onSelect: (kind) => {
-        if (!this.mainWindow.isDestroyed()) {
-          this.mainWindow.webContents.send('browser-resource-menu-action', kind)
-        }
-      }
-    })
   }
 
   public async capture(tabId: string): Promise<string | null> {

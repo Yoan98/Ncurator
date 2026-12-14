@@ -100,10 +100,21 @@ describe('workbench terminal e2e', () => {
           }
 
           const terminalEntry = runtime.page.getByTestId('workbench-background-terminal')
+          const cursor = terminalEntry.locator('.nc-terminal-icon')
+          const animation = () => cursor.evaluate(element => getComputedStyle(element, '::after').animationName)
+          await expect.poll(animation).toBe('nc-terminal-blink')
+          await runtime.page.emulateMedia({ reducedMotion: 'reduce' })
+          await expect.poll(animation).toBe('none')
+          await runtime.page.emulateMedia({ reducedMotion: 'no-preference' })
           await terminalEntry.click()
           const output = runtime.page.getByTestId('workbench-background-terminal-output')
           await expect.poll(() => output.textContent()).toContain('http.server')
           await expect.poll(() => output.textContent()).toContain('GET /terminal-service.html')
+          expect(await output.textContent()).not.toContain('__ncurator_')
+          await runtime.captureScreenshot({
+            name: 'background-terminal-running',
+            message: '运行中的只读终端与固定底栏。'
+          })
           const selectedTab = runtime.page.locator('[aria-current="page"]').filter({ hasText: '终端' })
           await expect.poll(() => selectedTab.count()).toBe(1)
           await runtime.page.getByTestId('workbench-background-task-terminate').press('Enter')

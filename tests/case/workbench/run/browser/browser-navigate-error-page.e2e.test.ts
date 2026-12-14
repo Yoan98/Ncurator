@@ -5,7 +5,6 @@ import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_E2E_TIMEOUT_MS,
   getWorkbenchLocator,
-  selectWorkbenchResourceMenuItem,
   setupWorkbenchWithTempWorkspace,
   startLocalWorkbenchHttpServer,
   workbenchSelectors
@@ -104,7 +103,12 @@ describe('workbench browser navigate e2e', () => {
             return shell instanceof HTMLElement && shell.getBoundingClientRect().width > 100
           }, workbenchSelectors.contentPanelShell)
 
-          await selectWorkbenchResourceMenuItem(runtime, 'browser')
+          await getWorkbenchLocator(page, workbenchSelectors.resourceTabAddButton).click()
+          const launcher = page.getByTestId('workbench-new-tab')
+          const query = launcher.getByRole('combobox')
+          await query.fill(bareHost)
+          await launcher.locator('[data-kind="address"][aria-selected="true"]').waitFor()
+          await query.press('Enter')
           const browserTab = page
             .locator(`[data-testid^="${workbenchSelectors.resourceTabPrefix}-browser-"]`)
             .last()
@@ -214,8 +218,6 @@ describe('workbench browser navigate e2e', () => {
             )
           }
 
-          await addressInput.fill(bareHost)
-          await addressInput.press('Enter')
           const bare = await waitForSnapshot(
             (state, snapshot) =>
               Boolean(state?.url.startsWith('https://')) &&
@@ -253,6 +255,16 @@ describe('workbench browser navigate e2e', () => {
             data: { url: httpReady.state?.url, title: httpReady.snapshot?.title, sawProgress }
           })
 
+          await getWorkbenchLocator(page, workbenchSelectors.resourceTabAddButton).click()
+          await query.fill(PAGE_TOKEN)
+          await launcher.locator('[data-kind="history"]').filter({ hasText: PAGE_TOKEN }).first().click()
+          await page.waitForFunction(({ prefix, url }) => {
+            const tabs = document.querySelectorAll('[data-testid^="' + prefix + '-browser-"]')
+            return tabs.length === 2 && [...document.querySelectorAll('input')].some(field => field.value === url)
+          }, { prefix: workbenchSelectors.resourceTabPrefix, url: httpUrl }, { timeout: 12000 })
+          await page.locator('[data-testid^="' + workbenchSelectors.resourceTabPrefix + '-browser-"]').last()
+            .locator('button[aria-label^="关闭 "]').click()
+          await browserTab.waitFor({ state: 'visible' })
           const ownerId = httpReady.state?.ownerId
           const runBrowser = async (
             payload: Record<string, unknown>

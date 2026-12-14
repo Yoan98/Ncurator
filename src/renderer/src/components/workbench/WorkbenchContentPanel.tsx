@@ -41,8 +41,9 @@ const TextFileDiffViewer = React.lazy(() =>
 import { OfficeFileReview } from './OfficeReviewNavigation'
 import { openWithExtension } from '../../../../shared/fileReview'
 import { flushReferencedTextFiles } from '../fileRenders/pendingTextSaves'
+import WorkbenchNewTab from './WorkbenchNewTab'
 import WorkbenchTabBar from './WorkbenchTabBar'
-import { BackgroundTaskPanel } from './BackgroundTaskPanel'
+import { BackgroundTaskPanel, type BackgroundPreviewProps } from './BackgroundTaskPanel'
 import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
 import WorkspaceFileExplorer, { type WorkspaceFileExplorerMode } from './WorkspaceFileExplorer'
 import WorkspaceFilesEmptyState from './WorkspaceFilesEmptyState'
@@ -72,8 +73,13 @@ type WorkbenchContentPanelProps = {
   onRevealPath: (filePath: string) => Promise<void>
   onActivateTab: (tabId: string) => void
   onCloseTab: (tabId: string) => void
+  onOpenReference: BackgroundPreviewProps['onOpenReference']
+  onPreviewImage: BackgroundPreviewProps['onPreviewImage']
+  ownerId: string
+  onAddTab: () => void
   onAddFileTab: () => void
-  onAddBrowserTab: () => void
+  onAddBrowserTab: (url?: string) => void
+  onSelectFile: (path: string, name: string) => void
   onCollapse: () => void
   onBrowserStateChange: (state: BrowserTabState) => void
   onOpenWorkspaceFile: (filePath: string, fileName: string) => void
@@ -673,6 +679,11 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
   onRevealPath,
   onActivateTab,
   onCloseTab,
+  onOpenReference,
+  onPreviewImage,
+  ownerId,
+  onAddTab,
+  onSelectFile,
   onAddFileTab,
   onAddBrowserTab,
   onCollapse,
@@ -1097,15 +1108,31 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
         backgroundTasks={backgroundTasks}
         onActivateTab={(id) => afterSave(() => onActivateTab(id))}
         onCloseTab={(id) => afterSave(() => onCloseTab(id))}
-        onAddFileTab={() => afterSave(onAddFileTab)}
-        onAddBrowserTab={() => afterSave(onAddBrowserTab)}
+        onAddTab={() => afterSave(onAddTab)}
         onCollapse={() => afterSave(onCollapse)}
       />
       <div className="min-h-0 flex-1 overflow-hidden">
         <div className="relative flex h-full min-h-0">
           <div className="min-w-0 flex-1 overflow-hidden">
             {state.kind === 'empty' ? <WorkbenchEmptyPanel /> : null}
-            {backgroundTask ? <BackgroundTaskPanel key={backgroundTask.id} task={backgroundTask} onOpenFile={onOpenWorkspaceFile} /> : null}
+            {state.kind === 'new_tab' ? (
+              <WorkbenchNewTab
+                key={activeTabId}
+                ownerId={ownerId}
+                onFiles={onAddFileTab}
+                onBrowser={onAddBrowserTab}
+                onFile={onSelectFile}
+              />
+            ) : null}
+            {backgroundTask ? (
+              <BackgroundTaskPanel
+                key={backgroundTask.id}
+                task={backgroundTask}
+                onOpenFile={onOpenWorkspaceFile}
+                onOpenReference={onOpenReference}
+                onPreviewImage={onPreviewImage}
+              />
+            ) : null}
             {state.kind === 'file_launcher' ? (
               hasWorkspace ? (
                 <div className="flex h-full items-center justify-center text-center">

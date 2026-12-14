@@ -19,7 +19,7 @@ import {
   recordWorkbenchAiEvidence,
   selectWorkbenchExecutionPermission,
   selectWorkbenchModel,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   sendWorkbenchMessage,
   setupWorkbenchWithTempWorkspace,
   startLocalWorkbenchHttpServer,
@@ -106,7 +106,7 @@ describe('workbench conversation e2e', () => {
             phase: 'before-app-close',
             dispose: server.close
           })
-          await selectWorkbenchResourceMenuItem(runtime, 'browser')
+          await openWorkbenchResourceTab(runtime, 'browser')
           const address = getWorkbenchLocator(page, workbenchSelectors.browserPanel).getByRole(
             'textbox',
             { name: /浏览器地址/u }

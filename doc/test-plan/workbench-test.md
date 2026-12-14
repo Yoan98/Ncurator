@@ -130,7 +130,7 @@ pnpm test:update:e2e
 - 测试类型：`e2e / exclusive`
 - What：内置浏览器上方的原生伙伴删除确认，以及关闭、取消和确认删除。
 - Why：伙伴删除是高风险操作，必须避免误删。
-- How：通过真实 Workbench UI 创建伙伴并从新增资源菜单打开内置浏览器；导航到持续发送心跳的本地网页；在原生确认子窗口中操作关闭、取消、Escape、遮罩与确认。只读采集子窗口父子关系、bounds、浏览器实例、可见性和网页心跳。
+- How：通过真实 Workbench UI 创建伙伴并从新标签页打开内置浏览器；导航到持续发送心跳的本地网页；在原生确认子窗口中操作关闭、取消、Escape、遮罩与确认。只读采集子窗口父子关系、bounds、浏览器实例、可见性和网页心跳。
 - Oracle：确认子窗口可见且完整覆盖主窗口内容区域；Windows 非整数 DPI 造成的边界外扩最多 2 DIP，不允许留出未覆盖区域；弹窗期间网页心跳继续、浏览器实例与视口不变且保持可见；关闭、取消、Escape、点击遮罩均保留伙伴并销毁子窗口；确认后伙伴与浏览器标签移除，对齐 `WB-SESSION-004`。 已核对的具体验收：`WB-SESSION-004-AC1`、`WB-SESSION-004-AC4`。
 
 #### `partner-pin-toggle`
@@ -214,7 +214,7 @@ pnpm test:update:e2e
 - 测试类型：`e2e`
 - What：正常关闭并使用同一用户目录重启后，恢复最后活动伙伴及其完整 UI 状态。
 - Why：只在内存中隔离会导致用户重启后看到错误伙伴或丢失未发送工作。
-- How：经 UI 创建伙伴、输入草稿并选择执行权限；经资源菜单创建浏览器，在地址栏依次导航两个真实本地页面，每次等待实际网页完成加载并确认两条真实历史后用工具栏放大；等待只读快照落盘后正常退出，用同一用户目录重启；只读记录重启前后的真实浏览器导航历史与加载状态。
+- How：经 UI 创建伙伴、输入草稿并选择执行权限；经新标签页创建浏览器，在地址栏依次导航两个真实本地页面，每次等待实际网页完成加载并确认两条真实历史后用工具栏放大；等待只读快照落盘后正常退出，用同一用户目录重启；只读记录重启前后的真实浏览器导航历史与加载状态。
 - Oracle：最后活动伙伴、草稿、执行权限、面板以及浏览器 URL / 历史 / 缩放恢复，对齐 `WB-SESSION-008-AC3`、`WB-PANEL-004-AC12`；不把这些断言扩展为全部 Composer 字段的重启矩阵。
 
 #### `background-partner-ui-event-isolation`
@@ -332,7 +332,7 @@ pnpm test:update:e2e
 - 测试类型：`e2e / exclusive`
 - What：空伙伴输入区布局、右侧默认无占位折叠、标签栏密度与折叠入口、Tab 溢出滚动、伙伴级标签和展开状态恢复、两条分隔线的左右调整光标、中间|右分隔条拖拽与阈值吸合、窗口缩放时主区比例同步、浏览器缩放菜单、地址栏“前往”与“将打开外部浏览器”按钮。
 - Why：右侧资源工作台和聊天输入区共享窗口高度与标题栏命中区域，普通功能测试无法发现输入框被推出窗口、折叠按钮放错区域、Tab 无法滚动、分隔条拖拽/吸合失效或原生浏览器遮挡浮层等视觉交互测试。
-- How：串行独占桌面焦点，直接进入真实 Workbench，先确认无伙伴空态右侧 shell 不存在并测量输入区位置；创建伙伴后展开右侧，在侧栏边界和中间|右边界分别通过真实鼠标悬停，读取命中元素与其计算光标，并监听 Electron 原生 cursor-changed 取证；文件选择器与原生浏览器两种面板均检查分隔线热区；拖拽中间|右分隔条确认宽度实时变化，拖至阈值以下确认立即吸合折叠；拉宽窗口确认中间与右侧按同一比例同步变宽；在 A/B 伙伴分别创建不同标签并设置不同活动标签和展开状态，来回切换；通过真实鼠标拖动分隔条将右侧面板收窄至 440px，再连续创建八个浏览器 Tab 验证溢出滚动、关闭标签后拖拽区恢复和菜单；在空会话与资源展开态读取真实 DOM 的图标、按钮尺寸和计算颜色；向原生菜单窗口发送 Electron 原生 Escape 按键输入，验证 before-input-event 关闭链路，等待窗口关闭与入口展开状态恢复后读取 viewport 和 zoom。
+- How：串行独占桌面焦点，直接进入真实 Workbench，先确认无伙伴空态右侧 shell 不存在并测量输入区位置；创建伙伴后展开右侧，在侧栏边界和中间|右边界分别通过真实鼠标悬停，读取命中元素与其计算光标，并监听 Electron 原生 cursor-changed 取证；文件选择器与原生浏览器两种面板均检查分隔线热区；拖拽中间|右分隔条确认宽度实时变化，拖至阈值以下确认立即吸合折叠；拉宽窗口确认中间与右侧按同一比例同步变宽；在 A/B 伙伴分别创建不同标签并设置不同活动标签和展开状态，来回切换；通过真实鼠标拖动分隔条将右侧面板收窄至 440px，确认加号紧跟最后一个标签、拖拽区位于加号右侧，再连续创建八个浏览器 Tab 验证溢出滚动、关闭标签后拖拽区恢复和菜单；在空会话与资源展开态读取真实 DOM 的图标、按钮尺寸和计算颜色；向原生菜单窗口发送 Electron 原生 Escape 按键输入，验证 before-input-event 关闭链路，等待窗口关闭与入口展开状态恢复后读取 viewport 和 zoom。
 - Oracle：两条分隔线热区实际命中拖动控件、光标为水平双向调整，原生浏览器不覆盖分隔线；各伙伴恢复自己的标签、活动状态和展开状态；右侧宽度比例、分隔条与吸合对齐 `WB-PANEL-001-AC10`（含 macOS 窗口边缘 live-resize 限帧与缩放期关闭面板 transition）；空会话的左右侧栏图标与记忆操作纵向居中，图标与记忆、导航创建加号统一为 18px、常态同色；顶栏纯图标按钮为 32px，展开资源面板后折叠图标与资源加号仍同尺寸同色，对齐 `WB-PANEL-001-AC9`；无消息时输入区保持居中并显示 AI 内容提示，有消息后输入区固定在主区底部，对齐 `WB-COMPOSER-009-AC11`；其余布局、动画、滚动和菜单要求不变，对齐 `WB-PANEL-001`、`WB-SESSION-008`。
 
 #### `windows-empty-titlebar-drag-region`
@@ -365,7 +365,7 @@ pnpm test:update:e2e
 - 测试类型：`e2e / exclusive`
 - What：伙伴有消息且空闲时，主区标题栏右端出现「清空消息记录」入口；hover tooltip 显示含伙伴名的清空消息提示，不附加无法恢复说明；点击先确认，取消不删；确认后消息列表为空，仍停留在同一伙伴，草稿不变。
 - Why：用户需要可理解的「清空对话」动作：确认后消息列表为空，下次发送不再带旧上下文；切换伙伴后只要仍有消息也应能清空。
-- How：创建伙伴，让真实 AI 文件工具修改临时工作目录的正式文件；检查入口文案与 tooltip，再通过资源菜单打开持续发送心跳的本地网页。读取真实顶栏中复合图标外框、气泡、橡皮的实际尺寸（18px、16px、10px），核对橡皮没有越框，按 viewBox 与显示尺寸计算两部分的可见线宽，须与记忆图标同为 1.5px、同色；截取常态与悬停的真实顶栏；悬停时核对橡皮遮底与按钮背景一致。操作真实原生确认子窗口，只读核对父子关系、内容区覆盖、浏览器可见性、视口和心跳。确认框默认不勾选，问号悬浮/聚焦按 PRD 文案显示源文件备份与删除后不可回退说明，点击问号不切换勾选；点击选项文字和键盘空格可切换。分别通过关闭、取消、Escape、遮罩退出，消息及历史仍在，重新打开恢复未勾选。默认确认清空，断言消息为空、备份与审核仍可读取、正式文件保持当前内容、仍在同一伙伴且输入草稿不变。再完成一次真实 AI run，点击选项行空白处勾选后清空，核对历史记录、备份及审核实际删除。只读 IPC 和磁盘读取用于核对，不注入业务状态。运行中不得出现清空入口。
+- How：创建伙伴，让真实 AI 文件工具修改临时工作目录的正式文件；检查入口文案与 tooltip，再通过新标签页打开持续发送心跳的本地网页。读取真实顶栏中复合图标外框、气泡、橡皮的实际尺寸（18px、16px、10px），核对橡皮没有越框，按 viewBox 与显示尺寸计算两部分的可见线宽，须与记忆图标同为 1.5px、同色；截取常态与悬停的真实顶栏；悬停时核对橡皮遮底与按钮背景一致。操作真实原生确认子窗口，只读核对父子关系、内容区覆盖、浏览器可见性、视口和心跳。确认框默认不勾选，问号悬浮/聚焦按 PRD 文案显示源文件备份与删除后不可回退说明，点击问号不切换勾选；点击选项文字和键盘空格可切换。分别通过关闭、取消、Escape、遮罩退出，消息及历史仍在，重新打开恢复未勾选。默认确认清空，断言消息为空、备份与审核仍可读取、正式文件保持当前内容、仍在同一伙伴且输入草稿不变。再完成一次真实 AI run，点击选项行空白处勾选后清空，核对历史记录、备份及审核实际删除。只读 IPC 和磁盘读取用于核对，不注入业务状态。运行中不得出现清空入口。
 - Oracle：有消息且空闲时可见对齐 `WB-SESSION-011-AC8`；确认后列表为空对齐 `WB-SESSION-011-AC1`；不换伙伴 / 草稿对齐 `WB-SESSION-011-AC2`；下次发送无旧上下文对齐 `WB-SESSION-011-AC3`（由清空后 message log 为空保证）；运行中不可用对齐 `WB-SESSION-011-AC4`；文案与 tooltip 对齐 `WB-SESSION-011-AC5`；原生确认完整覆盖父窗口内容区（Windows 非整数 DPI 边界外扩最多 2 DIP，不允许留缝）且不打断网页，关闭/取消/Escape/遮罩销毁子窗口并保留消息，对齐 `WB-SESSION-011-AC6`。换无关新话题用清空消息记录得到干净上下文，对齐 `WB-SESSION-005-AC3`、`WB-SESSION-005-AC4`、`WB-SESSION-011-AC3`。默认不勾选、帮助悬浮/聚焦且不误勾选、整行点击/键盘切换、取消后重置及两种清理范围由本 E2E 验证，对齐 `WB-SESSION-011-AC7`；Unit `clear-partner-context-deletes-messages-and-runs-keeps-file-changes` 和 `partner-cache-service` 补充后端清理、独立备份及正式文件边界。
 
 #### `docx-paginated-autosave`
@@ -493,7 +493,7 @@ pnpm test:update:e2e
 - What：真实 AI 使用终端启动本地 HTTP 服务、让出控制权、通过内置浏览器验证页面。
 - Why：终端后台服务、浏览器联动和进程清理的完整用户路径，静态事件或 fake tool result 无法覆盖。
 - How：先通过当前平台可用的 Python 命令解析实际解释器路径；在真实临时目录创建带唯一标记的 HTML，经设置页添加为文件地址并创建伙伴；通过可见 Electron Workbench 发送包含解释器路径和明确服务目录的请求，真实审批 terminal 命令，使用真实 PTY 启动 Python HTTP server，真实 browser_use 打开页面。
-- Oracle：事件包含 terminal_command_yielded、terminal_run 和 browser_use；最终答复包含页面唯一标记；完成后通过页头打开黑底只读输出并终止服务，终端入口消失，原页签保持选中，既有输出继续可读，对齐 `WB-BACKGROUND-001-AC2/AC3`。不存在 fake AI/tool/browser 信号。
+- Oracle：事件包含 terminal_command_yielded、terminal_run 和 browser_use；最终答复包含页面唯一标记；完成后通过页头打开黑底只读输出，核对真实请求、内部命令包装过滤和减少动态效果下的光标后终止服务，终端入口消失，原页签保持选中，既有输出继续可读，对齐 `WB-BACKGROUND-001-AC2/AC3`。不存在 fake AI/tool/browser 信号。
 - Oracle：人工验收 `WB-BACKGROUND-001-AC1` 和 `WB-BACKGROUND-001-AC2`。分别派发子 agent 和绘画，核对动效、减少动态效果、静态页签、键盘终止、终止后保留内容，以及绘画预览。
 
 #### `background-delegation-and-drawing`
@@ -501,7 +501,7 @@ pnpm test:update:e2e
 - 测试类型：`e2e / live`
 - What：真实子 agent 和绘画任务在页头有独立入口，详情保持静态头像、任务对话和结果。
 - Why：任务终态会移除顶部入口，已打开的右侧页签和内容仍需保留。
-- How：通过真实模型派发一项子任务和绘画任务，通过现有页签终止。第二次绘制渲染已知的简单场景，查看成品和可编辑来源。
+- How：通过真实模型派发一项子任务和绘画任务，展开子任务的工具摘要查看真实命令，聚焦主对话中的子任务头像并测量云内可见区域为整行且最多三行，通过详情底栏的图标按钮终止。第二次绘制渲染已知的简单场景，查看成品和可编辑来源。
 - Oracle：键盘可终止指定任务，原页签选中，其他类型任务独立运行。绘画自然完成后显示使用已分配伙伴名称的交付消息、PNG 预览及场景入口，对齐 `WB-BACKGROUND-001-AC1` 和 `WB-BACKGROUND-001-AC2`。
 
 #### `terminal-unicode-file-list`
@@ -584,7 +584,7 @@ pnpm test:update:e2e
 - 测试类型：`e2e`
 - What：地址栏输入什么协议就打开什么；裸主机只补 https 且失败不改 http；写明 http 能打开真实页；写明 https 失败停在馆长统一错误页并展示 Chromium 错误码、保留 tabId；加载中地址栏底边可见进度线，错误页出现后进度线淡出；AI `navigate` 等到真实内容再成功，失败把 `Error` 与 `tabId` 一并返回。
 - Why：用户倾向访问啥就是啥，不自动 https→http。WebContentsView 不会画出 Chrome 外壳那张 `chrome-error://` 页；主框架 `did-fail-load` 必须落到同一张馆长错误页，底部是 Chromium 给出的真实 `ERR_` 码，不能停在白屏。
-- How：启动只提供 HTTP 的本地页面。Workbench 打开浏览器 Tab：地址栏只填 `127.0.0.1:端口/path`，确认停在 https 错误页且没有改成 http；再填明确 `http://…` ，加载中可见浅蓝色底线，等到页面口令出现；再对同一 http 地址走 AI `navigate` 与 `screenshot`（Stagehand 连本机 CDP 桥）；另一次写明无法解析的 https 主机，确认错误页标题为「无法访问此站点」、含「无法加载」与 Chromium `ERR_` 错误码、地址栏仍是 https、工具失败含 `tabId`。页面第一屏故意空白、约 1.5s 后再出标题和输入框，覆盖验证页等待。
+- How：启动只提供 HTTP 的本地页面。Workbench 新标签页搜索框只填 `127.0.0.1:端口/path`，确认停在 https 错误页且没有改成 http；再填明确 `http://…` ，加载中可见浅蓝色底线，等到页面口令出现；新标签页输入口令后从历史打开并关闭该页；再对同一 http 地址走 AI `navigate` 与 `screenshot`（Stagehand 连本机 CDP 桥）；另一次写明无法解析的 https 主机，确认错误页标题为「无法访问此站点」、含「无法加载」与 Chromium `ERR_` 错误码、地址栏仍是 https、工具失败含 `tabId`。页面第一屏故意空白、约 1.5s 后再出标题和输入框，覆盖验证页等待。
 - Oracle：裸主机保持 https 并出现错误页，对齐 `WB-PANEL-004-AC15`；明确 http 打开含口令的页并对齐 `WB-PANEL-004-AC9`；加载中可见地址栏底边浅蓝色进度线，错误页出现后进度线必须淡出，对齐 `WB-PANEL-004-AC19`；对该 Tab 截图成功即证明 Stagehand 走按需 CDP 桥，对齐 `WB-PANEL-004-AC10`；明确 https 失败无 `chrome-error://`，错误页为馆长统一 Chrome 式「无法访问此站点」页并含 Chromium `ERR_` 错误码，对齐 `WB-PANEL-004-AC16`；AI `navigate` 成功含 `tabId` 与最终 http URL，失败含 `error` 与同一 `tabId`，对齐 `WB-PANEL-004-AC17`、`WB-PANEL-004-AC18`。Playwright 驱动窗口会自带 `--remote-debugging-port`，不作为本 case 失败条件。
 
 #### `browser-navigate-cnipa-https`
@@ -673,7 +673,7 @@ pnpm test:update:e2e
 - 测试类型：`e2e`
 - What：右侧打开真实 TXT / JSON / 代码等 UTF-8 文本后直接进入纯文本编辑框，输入与保存一致、不 markdown 化改写，编辑后自动落盘；保存保留 CRLF 与 UTF-8 BOM；编辑框每行前显示行号。
 - Why：普通用户也会编辑纯文本文件，若被 markdown 化改写或丢失换行/BOM 会造成内容损坏；行号是纯文本查看与定位的基础。
-- How：用空的真实临时文件地址创建带 BOM 的 CRLF TXT 文件与 JSON 文件，不创建伙伴，也不把知识库索引作为编辑前置；从文件列表展开默认折叠的文件地址根节点后打开，确认文本左侧 padding 区域显示 1/2/3… 行号且文本框可编辑；输入追加内容，等待约 500ms 后读取磁盘 bytes 校验内容一致、换行仍为 CRLF、BOM 保留；再对 JSON 文件编辑，等待自动落盘并确认无 markdown 语法改写。
+- How：用空的真实临时文件地址创建带 BOM 的 CRLF TXT 文件与 JSON 文件，不创建伙伴，也不把知识库索引作为编辑前置；从文件列表展开默认折叠的文件地址根节点后打开，确认文本左侧 padding 区域显示 1/2/3… 行号且文本框可编辑；输入追加内容，等待约 500ms 后读取磁盘 bytes 校验内容一致、换行仍为 CRLF、BOM 保留；在新标签页输入部分文件名核对网页搜索与文件候选，方向键切换后输入完整文件名并立即回车，再对 JSON 文件编辑，等待自动落盘并确认无 markdown 语法改写。
 - Oracle：纯文本编辑框不渲染 markdown 结构（`#`、`**` 保持字面量），编辑后自动落盘且磁盘字节与编辑结果一致并保留 CRLF/BOM，对齐 `WB-EDIT-001-AC3`、`WB-EDIT-001-AC4`、`WB-EDIT-001-AC6`；每行前显示从 1 开始的行号，对齐 `WB-EDIT-001-AC10`。
 
 #### `text-file-apply-preview-and-revert`
@@ -1012,7 +1012,7 @@ pnpm test:update:e2e
 | `WB-SCOPE-001-AC1/AC2/AC4`                                                  | 部分覆盖：`reference-token-lifecycle` 检查文件/网页分组与目录插入；无伙伴入口、两级边界及分页/滚动未覆盖全部分支。                                                                                                                                                                                                                        |
 | `WB-SCOPE-002-AC3/AC4/AC5`                                                  | 部分覆盖：`reference-token-lifecycle` 检查键盘删除、部分图标和发送 token；删除后发送范围、历史回显及所有格式图标矩阵待补。                                                                                                                                                                                                                |
 | `WB-BLOCKER-003-AC1/AC2`                                                    | 人工验收：真实上下文压缩过程提示；现有测试边界明确不强制 live 触发压缩。                                                                                                                                                                                                                                                                  |
-| `WB-PANEL-001-AC2/AC3/AC4/AC6/AC7/AC8/AC9`                                  | 部分覆盖：`right-panel-layout-and-tabs` 检查菜单、标签、原生浏览器菜单和分隔条；`text-file-apply-preview-and-revert` 检查同路径只保留一个 Tab。关闭活动/非活动/最后标签的完整矩阵和全部几何约束未逐项验证。                                                                                                                               |
+| `WB-PANEL-001-AC2/AC3/AC4/AC6/AC7/AC8/AC9`                                  | 部分覆盖：`right-panel-layout-and-tabs` 检查加号位置、新标签页、原生浏览器菜单和分隔条；`text-file-apply-preview-and-revert` 检查同路径只保留一个 Tab。关闭活动/非活动/最后标签的完整矩阵和全部几何约束未逐项验证。                                                                                                                               |
 | `WB-PANEL-003-AC1/AC2/AC3/AC4/AC5/AC6/AC7/AC8/AC9/AC10/AC11/AC12/AC15/AC16` | 部分覆盖：`file-preview-actions` 检查 PDF/DOCX/Markdown/TXT/Excel 预览、系统打开菜单及文件选择器；`text-file-apply-preview-and-revert` 检查预览/审核切换和文件列表。所列验收包含的其他细分交互不能仅凭需求级引用视作已测。                                                                                                                |
 | `WB-APPLY-002-AC1/AC2/AC3/AC4/AC5/AC6/AC8`                                  | 已有 UI 写回链路；累计基线和单一记录由 AI `file-change-immutable-review`、`ppt-create-read-edit-commit`、`excel-create-read-edit` 补充，文本原子校验由 `text-file-atomic-guards-and-format-preservation` 补充。WPS 证据按 `wps-office-reload-on-write-and-revert` 的实际组件授权状态判断，不能把跳过算通过。                              |
 | `WB-WPS-001-AC5`                                                            | 人工验收：首次组件授权提示与授权后不重复弹窗、已运行 WPS 的加载项更新。`wps-office-reload-on-write-and-revert` 使用已授权组件，不能证明此项首次安装体验。                                                                                                                                                                                 |

@@ -12,7 +12,7 @@ import {
   getWorkbenchLocator,
   getWorkbenchPrefixLocator,
   navigateToWorkbench,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
 
@@ -187,11 +187,7 @@ describe('workbench conversation e2e', () => {
             return result
           }
           const fileResizeHandles = await inspectResizeHandles()
-          const resourceMenu = await selectWorkbenchResourceMenuItem(runtime, 'browser')
-          const fileMenuLabelVisible = resourceMenu.fileVisible
-          const legacyFileMenuLabelCount = await page
-            .getByRole('menuitem', { name: '打开文件', exact: true })
-            .count()
+          const launcher = await openWorkbenchResourceTab(runtime, 'browser')
 
           const tabs = getWorkbenchPrefixLocator(page, workbenchSelectors.resourceTabPrefix)
           await tabs.first().waitFor({ state: 'visible' })
@@ -286,6 +282,8 @@ describe('workbench conversation e2e', () => {
                   dragWidth: dragRect.width,
                   dragHeight: dragRect.height,
                   dragRight: dragRect.right,
+                  dragLeft: dragRect.left,
+                  gap: addRect.left - scroller.getBoundingClientRect().right,
                   hitTestId: hit?.closest<HTMLElement>('[data-testid]')?.dataset.testid || null,
                   addLeft: addRect.left,
                   addRight: addRect.right,
@@ -312,7 +310,7 @@ describe('workbench conversation e2e', () => {
           const sparseDragLayout = await readTabDragLayout()
 
           for (let index = 0; index < 7; index += 1) {
-            await selectWorkbenchResourceMenuItem(runtime, 'browser')
+            await openWorkbenchResourceTab(runtime, 'browser')
           }
 
           await tabs.nth(7).waitFor({ state: 'visible' })
@@ -338,7 +336,7 @@ describe('workbench conversation e2e', () => {
           const recoveredDragLayout = await readTabDragLayout()
 
           for (let index = 0; index < 7; index += 1) {
-            await selectWorkbenchResourceMenuItem(runtime, 'browser')
+            await openWorkbenchResourceTab(runtime, 'browser')
           }
           await tabs.nth(7).waitFor({ state: 'visible' })
           await tabs.first().click()
@@ -491,8 +489,7 @@ describe('workbench conversation e2e', () => {
           return {
             emptyLayout,
             initialShellCount,
-            fileMenuLabelVisible,
-            legacyFileMenuLabelCount,
+            launcher,
             tabCount: await tabs.count(),
             sparseDragLayout,
             denseDragLayout,
@@ -544,8 +541,9 @@ describe('workbench conversation e2e', () => {
               Math.round(result.sparseDragLayout.dragHeight) === 44 &&
               result.sparseDragLayout.dragWidth > 40 &&
               result.sparseDragLayout.hitTestId === workbenchSelectors.resourceTabDragRegion &&
-              result.sparseDragLayout.dragRight <= result.sparseDragLayout.addLeft &&
-              result.sparseDragLayout.addRight <= result.sparseDragLayout.toggleLeft &&
+              result.sparseDragLayout.gap <= 8 &&
+              result.sparseDragLayout.dragLeft >= result.sparseDragLayout.addRight &&
+              result.sparseDragLayout.dragRight <= result.sparseDragLayout.toggleLeft &&
               result.denseDragLayout !== null &&
               result.denseDragLayout.appRegion === 'drag' &&
               result.denseDragLayout.dragWidth <= 1 &&
@@ -566,8 +564,8 @@ describe('workbench conversation e2e', () => {
             }
           )
           await runtime.assertThat(
-            result.fileMenuLabelVisible &&
-              result.legacyFileMenuLabelCount === 0 &&
+            result.launcher.fileVisible &&
+              result.launcher.browserVisible &&
               result.tabCount === 8 &&
               Math.round(result.chromeLayout?.tabbarHeight ?? 0) === 44 &&
               result.chromeLayout.tabbarBorderBottom === '0px' &&
@@ -579,8 +577,7 @@ describe('workbench conversation e2e', () => {
               name: 'right-panel-tabbar-is-compact-and-scrollable',
               message: '右侧 Tab 栏应为 44px、无下边线、折叠按钮位于栏内，并支持溢出横向滚动。',
               data: {
-                fileMenuLabelVisible: result.fileMenuLabelVisible,
-                legacyFileMenuLabelCount: result.legacyFileMenuLabelCount,
+                launcher: result.launcher,
                 tabCount: result.tabCount,
                 chromeLayout: result.chromeLayout
               }

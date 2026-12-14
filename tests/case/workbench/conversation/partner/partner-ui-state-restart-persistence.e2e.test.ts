@@ -4,7 +4,7 @@ import {
   WORKBENCH_E2E_TIMEOUT_MS,
   getWorkbenchLocator,
   createPartnerThroughWorkbenchUi,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   selectWorkbenchExecutionPermission,
   setWorkbenchInput,
   navigateToWorkbench,
@@ -62,7 +62,7 @@ describe('workbench conversation e2e', () => {
             (item) => item.name === '重启恢复伙伴'
           )
           if (!partner) throw new Error('created partner missing')
-          await selectWorkbenchResourceMenuItem(runtime, 'browser')
+          await openWorkbenchResourceTab(runtime, 'browser')
           const tab = page
             .locator(`[data-testid^="${workbenchSelectors.resourceTabPrefix}-browser-"]`)
             .last()

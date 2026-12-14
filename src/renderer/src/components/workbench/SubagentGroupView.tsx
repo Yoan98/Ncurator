@@ -192,8 +192,8 @@ const SubagentGroupView: React.FC<{ group: AssistantProcessGroup }> = ({ group }
           <Tooltip
             key={child.id}
             open={open}
-            placement="topLeft"
-            align={{ offset: [20, -12] }}
+            placement="right"
+            align={{ offset: [12, 0] }}
             trigger={['hover', 'focus']}
             arrow={false}
             color="transparent"

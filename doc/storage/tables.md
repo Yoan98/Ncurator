@@ -203,7 +203,7 @@ Workbench 单例 UI。
 ### `ai_background_task`
 
 - 作用：保存后台终端、子任务及绘画的可见快照。
-- 字段：`id`（主键）、`partner_id`（伙伴归属）、`created_at`（创建时间）、`snapshot_json`（执行归属、状态、公开过程和交付）。
+- 字段：`id`（主键）、`partner_id`（伙伴归属）、`created_at`（创建时间）、`snapshot_json`（执行归属、状态、委托、公开过程事件和交付，不含未完成的文字流）。
 
 ### `ai_background_input`
 

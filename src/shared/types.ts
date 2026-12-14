@@ -886,17 +886,18 @@ export type PartnerUiPanelState =
   | { kind: 'file_launcher'; title: string }
   | { kind: 'apply_workspace'; title: string; applyId: string | null }
   | { kind: 'browser'; title: string; browserTabId: string }
+  | { kind: 'new_tab'; title: string }
   | { kind: 'background_task'; title: string; taskId: string }
 
 export type PartnerUiResourceTab = {
   id: string
-  kind: 'file' | 'browser' | 'background_task'
+  kind: 'new_tab' | 'file' | 'browser' | 'background_task'
   title: string
   filePath?: string
   browserTabId?: string
   state: Extract<
     PartnerUiPanelState,
-    { kind: 'file_preview' | 'file_launcher' | 'apply_workspace' | 'browser' | 'background_task' }
+    { kind: 'new_tab' | 'file_preview' | 'file_launcher' | 'apply_workspace' | 'browser' | 'background_task' }
   >
 }
 
@@ -1692,13 +1693,6 @@ export type BrowserPanelMenuRequest = {
   y: number
 }
 
-export type BrowserResourceMenuAction = 'file' | 'browser'
-
-export type BrowserResourceMenuRequest = {
-  x: number
-  y: number
-}
-
 export type BrowserPanelMutationResponse = {
   success: boolean
   error?: string
@@ -1728,10 +1722,12 @@ export type BrowserPanelStateResponse = BrowserPanelMutationResponse & {
 }
 
 export type BrowserTabListRequest = {
+  includeHistory?: boolean
   ownerId: string
 }
 
 export type BrowserTabListResponse = BrowserPanelMutationResponse & {
+  history?: Array<{ url: string; title: string }>
   tabs: BrowserTabState[]
 }
 
@@ -1845,6 +1841,13 @@ export type SubagentUpdate = {
 
 type AiRunEventPayload =
   | { type: 'background_task_updated'; runId: string; task: BackgroundTask }
+  | {
+      type: 'background_task_stream'
+      runId: string
+      partnerId: string
+      taskId: string
+      stream: BackgroundTask['stream']
+    }
   | { type: 'run_input_queued'; runId: string; message: ChatMessage }
   | {
       type: 'llm_request_state'

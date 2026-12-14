@@ -7,7 +7,8 @@ import {
   assertNoWorkbenchFakeSignals,
   selectWorkbenchExecutionPermission,
   sendWorkbenchMessage,
-  setupWorkbenchWithTempWorkspace
+  setupWorkbenchWithTempWorkspace,
+  workbenchSelectors
 } from '../../../../harness/e2e/workbench'
 
 const CASE_ID = 'background-delegation-and-drawing'
@@ -68,6 +69,34 @@ describe('Workbench background tasks', () => {
             const selected = page.locator('[aria-current="page"]').filter({ hasText: name })
             await expect.poll(() => selected.count()).toBe(1)
             await expect.poll(() => conversation.textContent()).not.toBe('')
+            if (kind === 'subagent') {
+              const tools = conversation.locator('details').filter({ hasText: sleep }).last()
+              await tools.locator('summary').first().click({ timeout: 40_000 })
+              await tools
+                .locator('[data-process-item-id]')
+                .filter({ hasText: sleep })
+                .first()
+                .waitFor({ state: 'visible' })
+              const toggle = page
+                .locator(`[data-testid^="${workbenchSelectors.assistantProcessTogglePrefix}-"]`)
+                .first()
+              if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+              const avatar = page.getByTestId('subagent-task').filter({ hasText: name }).first()
+              await avatar.focus()
+              const cloud = page.getByTestId('subagent-thought')
+              await cloud.waitFor({ state: 'visible', timeout: 5000 })
+              const lines = cloud.locator('.nc-subagent-thought-lines')
+              expect(
+                await lines.evaluate((element) => {
+                  const height = parseFloat(getComputedStyle(element).lineHeight)
+                  return element.clientHeight % height === 0 && element.clientHeight <= height * 3
+                })
+              ).toBe(true)
+            }
+            await runtime.captureScreenshot({
+              name: 'background-' + kind + '-running',
+              message: '右侧详情保留静态标签与底部终止按钮。'
+            })
             await terminate.press('Enter')
             await expect.poll(() => status.textContent(), { timeout: 10_000 }).toBe('已终止')
             await expect.poll(() => entry.count()).toBe(0)
@@ -111,11 +140,12 @@ describe('Workbench background tasks', () => {
           await page.getByRole('button', { name: /绘画伙伴「墨汁鲸」已完成/ }).waitFor()
           await page.getByRole('link', { name: '查看成品' }).waitFor()
           await page.getByRole('link', { name: '打开可编辑场景' }).waitFor()
-          await conversation.getByRole('button', { name: 'blue-disc.png' }).waitFor()
+          const delivery = conversation.getByRole('button', { name: 'blue-disc.png', exact: true })
+          await delivery.waitFor()
           await conversation.getByRole('button', { name: 'scene.json' }).waitFor()
           await expect
             .poll(() =>
-              conversation
+              delivery
                 .locator('img')
                 .evaluate((element: HTMLImageElement) => element.naturalWidth)
             )

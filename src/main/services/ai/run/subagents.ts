@@ -1,4 +1,7 @@
-import { getAssistantToolItemCopy } from '../../../../shared/assistantToolCopy'
+import {
+  getAssistantToolItemCopy,
+  pickToolDisplayInput
+} from '../../../../shared/assistantToolCopy'
 import { resolveRuntimeToolName } from '../../../../shared/runtimeCapabilities'
 import { randomUUID } from 'node:crypto'
 import { SUBAGENT_EXECUTION_CONCURRENCY } from '../constants'
@@ -9,10 +12,51 @@ import type {
   AiRunState,
   SubagentAssignment
 } from '../types'
-import type { SubagentUpdate } from '../../../../shared/types'
-import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
+import type { AiRunEvent, SubagentUpdate } from '../../../../shared/types'
+import type {
+  BackgroundProcessEvent,
+  BackgroundTask
+} from '../../../../shared/workbench/backgroundTasks'
 import { terminalSessionManager } from '../human/tools/terminal/TerminalSessionManager'
 import { SubagentBlockedError } from './toolPolicy'
+
+function publicProcessEvent(event: AiRunEvent): BackgroundProcessEvent | undefined {
+  switch (event.type) {
+    case 'terminal_review_started':
+      return {
+        ...event,
+        commands: event.commands.map((command) => ({
+          ...command,
+          input: pickToolDisplayInput(command.input)
+        }))
+      }
+    case 'assistant_process_thought':
+    case 'terminal_review_resolved':
+    case 'terminal_review_blocked':
+      return event
+    case 'assistant_process_group_started':
+    case 'assistant_process_group_completed':
+    case 'assistant_process_group_failed':
+      // Tool items already create their group in the shared renderer.
+      if (
+        event.display?.kind === 'retry' ||
+        event.display?.kind === 'compaction' ||
+        event.groupId.endsWith(':llm-retry') ||
+        event.groupId.endsWith(':compaction')
+      )
+        return event
+      return
+    case 'assistant_process_item_started':
+    case 'assistant_process_item_completed':
+    case 'assistant_process_item_failed': {
+      if (event.display?.kind !== 'tool') return event
+      const input = pickToolDisplayInput(event.display.input)
+      return { ...event, display: { ...event.display, input } }
+    }
+    default:
+      return undefined
+  }
+}
 
 export const createSubagentDispatcher = (
   payload: AiRunStartPayload,
@@ -74,6 +118,9 @@ export const createSubagentDispatcher = (
         let blocker: string | undefined
         const actions = new Map<string, { text: string; messageId: string }>()
         let publicToolText = ''
+        const processEvents: BackgroundProcessEvent[] = []
+        let streamText = ''
+        let streamRole: 'answer' | 'thought' = 'answer'
         let finished = false
         let startedAt: number | undefined
         let lastAction: SubagentUpdate['action']
@@ -92,21 +139,11 @@ export const createSubagentDispatcher = (
               update,
               createdAt: Date.now()
             })
-            const background = ctx.backgroundTasks.get(childRunId)
-            const progress = update.message?.trim() || update.action?.text?.trim()
             if (
-              background &&
-              (update.status === 'running' || update.status === 'waiting_approval')
+              (update.status === 'running' || update.status === 'waiting_approval') &&
+              ctx.backgroundTasks.get(childRunId)?.status !== update.status
             ) {
-              const key = update.messageId ?? update.action?.id
-              const messages =
-                key && progress
-                  ? [
-                      ...background.messages.filter((message) => message.id !== key),
-                      { id: key, kind: 'progress' as const, text: progress }
-                    ]
-                  : background.messages
-              ctx.backgroundTasks.update(childRunId, { status: update.status, startedAt, messages })
+              ctx.backgroundTasks.update(childRunId, { status: update.status, startedAt })
             }
           })
           // A failed snapshot must not prevent persisting the subsequent failure state.
@@ -227,19 +264,49 @@ export const createSubagentDispatcher = (
                     sendEvent: (event) => {
                       // Tool cleanup may finish after cancellation or graph completion.
                       if (finished || controller.signal.aborted) return
+                      const visible = publicProcessEvent(event)
+                      if (visible) {
+                        if (visible.type === 'assistant_process_thought')
+                          ctx.backgroundTasks.setStream(childRunId)
+                        processEvents.push(visible)
+                        ctx.backgroundTasks.update(childRunId, {
+                          processEvents: processEvents.slice()
+                        })
+                      }
                       // The thought event is public assistant text accompanying this round of tool calls.
                       // Raw reasoning deltas, toolset state and lifecycle remain local.
                       if (event.type === 'assistant_brain_stream_started') {
                         replaceStream = true
                         messageId = event.roundId
+                        streamText = ''
+                        streamRole = 'answer'
+                        ctx.backgroundTasks.setStream(childRunId)
+                      } else if (event.type === 'assistant_brain_stream_classified') {
+                        streamRole = 'thought'
+                        ctx.backgroundTasks.setStream(childRunId, {
+                          text: streamText,
+                          role: streamRole
+                        })
                       } else if (event.type === 'assistant_brain_stream_reset') {
                         replaceStream = true
                         messageId = randomUUID()
+                        streamText = ''
+                        streamRole = 'answer'
+                        ctx.backgroundTasks.setStream(childRunId)
                         stream({ reset: true, streaming: false })
                       } else if (event.type === 'assistant_brain_stream_delta') {
+                        streamText += event.text
+                        ctx.backgroundTasks.setStream(childRunId, {
+                          text: streamText,
+                          role: streamRole
+                        })
                         stream({ delta: event.text, reset: replaceStream, streaming: true })
                         replaceStream = false
                       } else if (event.type === 'assistant_brain_stream_completed') {
+                        ctx.backgroundTasks.setStream(childRunId, {
+                          text: event.text,
+                          role: event.role
+                        })
                         stream({ streaming: false })
                         if (event.text.trim())
                           void publish({ ...base, messageId, message: event.text.slice(0, 12000) })

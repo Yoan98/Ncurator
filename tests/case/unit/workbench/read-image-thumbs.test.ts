@@ -1,3 +1,4 @@
+import { pickToolDisplayInput } from '../../../../src/shared/assistantToolCopy'
 import { describe, expect, it } from 'vitest'
 import {
   readImageDisplayName,
@@ -5,6 +6,12 @@ import {
 } from '../../../../src/shared/workbench/readImageThumbUtils'
 
 describe('read_image activity thumb helpers', () => {
+  it('retains image previews when replaying a background tool', () => {
+    const input = pickToolDisplayInput({ paths: ['/tmp/a.png'], content: 'omitted' })
+    expect(readImagePathsFromInput(input)).toEqual(['/tmp/a.png'])
+    expect(input).not.toHaveProperty('content')
+  })
+
   it('reads trimmed paths from tool input', () => {
     expect(
       readImagePathsFromInput({

@@ -43,30 +43,49 @@ const truncateMiddle = (value: string, maxLength: number): string => {
   return `${value.slice(0, keep)}…${value.slice(-keep)}`
 }
 
-export const readToolFileLabel = (input?: IpcJsonObject): string => {
-  if (!input) return '目标文件'
-  return (
-    readFirstStringValue(input, [
-      'fileName',
-      'file_name',
-      'sourceName',
-      'source_name',
-      'sourcePath',
-      'source_path',
-      'outputPath',
-      'path',
-      'filePath',
-      'file_path'
-    ]) || '目标文件'
-  )
-}
+const fileLabelKeys = [
+  'fileName',
+  'file_name',
+  'sourceName',
+  'source_name',
+  'sourcePath',
+  'source_path',
+  'outputPath',
+  'path',
+  'filePath',
+  'file_path'
+]
+const queryLabelKeys = ['queryText', 'query', 'keyword', 'sourceNameQuery']
 
-const readToolQueryLabel = (input?: IpcJsonObject): string => {
-  if (!input) return '相关内容'
-  return (
-    readFirstStringValue(input, ['queryText', 'query', 'keyword', 'sourceNameQuery']) || '相关内容'
-  )
-}
+// Keep the fields used to render a tool next to the copy definitions. Persist neither
+// the full edit payload nor the tool result in background task history.
+const displayKeys = new Set([
+  ...fileLabelKeys,
+  ...queryLabelKeys,
+  'paths',
+  'terminalId',
+  'command',
+  'type',
+  'action',
+  'actionId',
+  'tabId',
+  'url',
+  'instruction',
+  'range',
+  'skillNames',
+  'toolsetNames',
+  'loadingFailures',
+  'loadingSuccessfulNames'
+])
+
+export const pickToolDisplayInput = (input: IpcJsonObject): IpcJsonObject =>
+  Object.fromEntries(Object.entries(input).filter(([key]) => displayKeys.has(key)))
+
+export const readToolFileLabel = (input?: IpcJsonObject): string =>
+  (input && readFirstStringValue(input, fileLabelKeys)) || '目标文件'
+
+const readToolQueryLabel = (input?: IpcJsonObject): string =>
+  (input && readFirstStringValue(input, queryLabelKeys)) || '相关内容'
 
 const readCommandLabel = (input?: IpcJsonObject): string => {
   if (!input) return '一条本地命令'
@@ -189,8 +208,8 @@ const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
     ),
   terminal_stop: (input) =>
     toolCopy(
-      '停止终端',
-      sentence(text('停止终端 '), param(readStringValue(input || {}, 'terminalId') || '会话'))
+      '终止终端',
+      sentence(text('终止终端 '), param(readStringValue(input || {}, 'terminalId') || '会话'))
     ),
   file_read: (input) =>
     toolCopy('读取文件', sentence(text('读取文件 '), param(readToolFileLabel(input)))),

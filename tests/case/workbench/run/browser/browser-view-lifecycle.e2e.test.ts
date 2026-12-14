@@ -7,7 +7,7 @@ import {
   getWorkbenchLocator,
   openWorkbenchPartnerDeleteConfirmation,
   sendWorkbenchMessage,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   setupWorkbenchWithTempWorkspace,
   startLocalWorkbenchHttpServer,
   waitForWorkbenchAiRunCompletion,
@@ -160,7 +160,7 @@ describe('workbench browser lifecycle e2e', () => {
           }, workbenchSelectors.contentPanelShell)
           checkpoint('panel-visible')
 
-          await selectWorkbenchResourceMenuItem(runtime, 'browser')
+          await openWorkbenchResourceTab(runtime, 'browser')
           const browserTab = page
             .locator(`[data-testid^="${workbenchSelectors.resourceTabPrefix}-browser-"]`)
             .last()
@@ -456,7 +456,7 @@ describe('workbench browser lifecycle e2e', () => {
           await outsideMenuClosePromise
           checkpoint('outside-menu-closed')
 
-          await selectWorkbenchResourceMenuItem(runtime, 'file')
+          await openWorkbenchResourceTab(runtime, 'file')
           const fileTab = page
             .locator(`[data-testid^="${workbenchSelectors.resourceTabPrefix}-"]`)
             .last()
@@ -578,7 +578,7 @@ describe('workbench browser lifecycle e2e', () => {
           )
           checkpoint('browser-tab-closed')
 
-          await selectWorkbenchResourceMenuItem(runtime, 'browser')
+          await openWorkbenchResourceTab(runtime, 'browser')
           const ownerBrowserTab = page
             .locator(`[data-testid^="${workbenchSelectors.resourceTabPrefix}-browser-"]`)
             .last()

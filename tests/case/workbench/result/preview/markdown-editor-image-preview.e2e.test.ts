@@ -10,7 +10,7 @@ import {
   navigateToWorkbench,
   openWorkbenchWorkspaceFile,
   prepareWorkbenchWorkspaceThroughUi,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   selectWorkbenchWorkspace,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
@@ -72,7 +72,7 @@ describe('workbench result e2e', () => {
           if ((await panelToggle.getAttribute('aria-label')) === '展开右侧栏') {
             await panelToggle.click()
           }
-          await selectWorkbenchResourceMenuItem(runtime, 'file')
+          await openWorkbenchResourceTab(runtime, 'file')
 
           const fileFilter = page.getByPlaceholder('筛选文件…')
           await openWorkbenchWorkspaceFile(runtime, 'image-preview.md')

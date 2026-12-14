@@ -3,7 +3,7 @@ import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_E2E_TIMEOUT_MS,
   getWorkbenchLocator,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   setupWorkbenchWithTempWorkspace,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
@@ -47,7 +47,7 @@ describe('workbench browser cnipa e2e', () => {
             return shell instanceof HTMLElement && shell.getBoundingClientRect().width > 100
           }, workbenchSelectors.contentPanelShell)
 
-          await selectWorkbenchResourceMenuItem(runtime, 'browser')
+          await openWorkbenchResourceTab(runtime, 'browser')
           const browserTab = page
             .locator(`[data-testid^="${workbenchSelectors.resourceTabPrefix}-browser-"]`)
             .last()

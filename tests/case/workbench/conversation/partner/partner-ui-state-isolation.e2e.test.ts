@@ -6,7 +6,7 @@ import {
   createPartnerThroughWorkbenchUi,
   selectWorkbenchAiPreference,
   selectWorkbenchExecutionPermission,
-  selectWorkbenchResourceMenuItem,
+  openWorkbenchResourceTab,
   setWorkbenchInput,
   ensureWorkbenchContentPanelExpanded,
   navigateToWorkbench,
@@ -46,13 +46,13 @@ describe('workbench conversation e2e', () => {
           await setWorkbenchInput(page, 'A 独立草稿')
           await selectWorkbenchAiPreference(page, '严谨')
           await selectWorkbenchExecutionPermission(page, '完全访问')
-          await selectWorkbenchResourceMenuItem(runtime, 'file')
+          await openWorkbenchResourceTab(runtime, 'file')
           await page.waitForFunction(async (partnerId) => {
             const { uiState } = await window.api.partnerOpen({ partnerId })
             return (
               uiState?.composer.aiPreference === 'local_sources_strict' &&
               uiState.composer.executionPermission === 'full_access' &&
-              uiState.panel.activeTabId === 'file:launcher' &&
+              uiState.panel.tabs.some(tab => tab.id === uiState.panel.activeTabId && tab.state.kind === 'file_launcher') &&
               !uiState.panel.collapsed
             )
           }, partnerA.id)
@@ -148,7 +148,7 @@ describe('workbench conversation e2e', () => {
               result.secondB.input === result.collapsedB.input &&
               result.persisted.stateA?.composer.aiPreference === 'local_sources_strict' &&
               result.persisted.stateA?.composer.executionPermission === 'full_access' &&
-              result.persisted.stateA?.panel.activeTabId === 'file:launcher' &&
+              result.persisted.stateA?.panel.tabs.some(tab => tab.id === result.persisted.stateA?.panel.activeTabId && tab.state.kind === 'file_launcher') &&
               result.persisted.stateB?.composer.executionPermission === 'review' &&
               result.persisted.stateB?.panel.collapsed === false,
             {
