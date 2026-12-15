@@ -31,7 +31,6 @@ export type FileChangeWrite = {
   identity?: FileChangeIdentity
   expectedChecksum?: string
   created?: boolean
-  mediaOrigin?: { sourcePath?: string; editPath?: string }
 } & (
   | { buffer: Buffer; encodedFile?: never }
   | { encodedFile: string; buffer?: never; capability: 'video'; created: true }
@@ -208,13 +207,13 @@ export class FileChangeSessions {
               input.buffer ?? input.encodedFile
             )
           : undefined
-      if (mediaSnapshot && input.mediaOrigin) {
+      // Private review copies need the original filename for the preview.
+      // The editable project is resolved via the media's embedded snapshot ID.
+      if (mediaSnapshot && input.capability === 'video') {
         await fs
           .writeFile(
             `${mediaSnapshot.snapshotPath}.origin.json`,
             JSON.stringify({
-              version: 1,
-              ...input.mediaOrigin,
               outputPath: mediaSnapshot.snapshotPath,
               originalPath: input.sourcePath,
               sha256: checksum

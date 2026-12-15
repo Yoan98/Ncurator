@@ -171,7 +171,6 @@ describe('ai unit runtime toolset contract', () => {
       'ppt-write',
       'excel-read',
       'excel-write',
-      'video-editing',
       'scheduled-tasks',
       'skill-management'
     ])

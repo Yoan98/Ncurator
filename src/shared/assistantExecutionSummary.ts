@@ -114,10 +114,6 @@ const TOOL_UI_KINDS = {
   cua_run_code: 'generic',
   browser_use: 'browser',
   generate_image: 'generic',
-  video_clip_edit: 'generic',
-  video_visual_edit: 'generic',
-  video_audio_edit: 'generic',
-  video_export: 'generic',
 
   load_toolset: 'toolset_loading',
   load_skill: 'skill_loading',

@@ -113,14 +113,6 @@ export const RUNTIME_TOOLSET_CATALOG = {
     description: '使用生图模型创作图片，也可根据参考图生成修改后的图片。'
   },
   */
-  'video-editing': {
-    familyId: 'video-editing',
-    source: 'external',
-    countsTowardToolBudget: true,
-    title: '视频剪辑',
-    description:
-      '在多轨时间线上剪辑视频、图片和声音，调整画面、字幕与混音，导出预览或成片并保留可编辑工程。'
-  },
   'agent-control': {
     familyId: 'agent-control',
     source: 'builtin',

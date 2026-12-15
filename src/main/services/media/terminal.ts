@@ -4,26 +4,31 @@ import { createServer } from 'node:http'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod/v4'
-import { recordCreatedMedia } from '../../ai/fileChanges/recordCreatedMedia'
-import type { AiRunContext } from '../../ai/types'
-import { mediaBinaries, runMediaProcess } from '../MediaProcess'
-import { acquireMediaRender } from '../RenderQueue'
-import { ElectronDrawingHost } from './ElectronDrawingHost'
-import { parseDrawingArgs } from './protocol'
+import { recordCreatedMedia } from '../ai/fileChanges/recordCreatedMedia'
+import type { AiRunContext } from '../ai/types'
+import { mediaBinaries, runMediaProcess } from './MediaProcess'
+import { acquireMediaRender } from './RenderQueue'
+import { ElectronDrawingHost } from './engine/ElectronDrawingHost'
+import { parseDrawingArgs } from './engine/protocol'
+import { failure } from './video/protocol'
 
 let launcherDirectory: Promise<string> | undefined
 const launcher = async () => {
   const bin = path.join(app.getPath('userData'), 'runtime', 'bin')
   await fs.mkdir(bin, { recursive: true })
   const windows = process.platform === 'win32'
-  const file = path.join(bin, windows ? 'ncurator-drawing.cmd' : 'ncurator-drawing')
-  const script = windows
-    ? '@echo off\r\nsetlocal\r\nset "ELECTRON_RUN_AS_NODE=1"\r\n"%NCURATOR_NODE%" "%NCURATOR_DRAWING_CLI%" %*\r\n'
-    : '#!/bin/sh\nexport ELECTRON_RUN_AS_NODE=1\nexec "$NCURATOR_NODE" "$NCURATOR_DRAWING_CLI" "$@"\n'
-  if ((await fs.readFile(file, 'utf8').catch(() => '')) !== script) {
-    const staging = file + '.' + randomUUID()
-    await fs.writeFile(staging, script, { mode: 0o755 })
-    await fs.rename(staging, file)
+  for (const kind of ['drawing', 'video']) {
+    const file = path.join(bin, windows ? 'ncurator-' + kind + '.cmd' : 'ncurator-' + kind)
+    const script = (
+      windows
+        ? '@echo off\r\nsetlocal\r\nset "ELECTRON_RUN_AS_NODE=1"\r\n"%NCURATOR_NODE%" "%NCURATOR_DRAWING_CLI%" %*\r\n'
+        : '#!/bin/sh\nexport ELECTRON_RUN_AS_NODE=1\nexec "$NCURATOR_NODE" "$NCURATOR_DRAWING_CLI" "$@"\n'
+    ).replace('NCURATOR_DRAWING_CLI', 'NCURATOR_' + kind.toUpperCase() + '_CLI')
+    if ((await fs.readFile(file, 'utf8').catch(() => '')) !== script) {
+      const staging = file + '.' + randomUUID()
+      await fs.writeFile(staging, script, { mode: 0o755 })
+      await fs.rename(staging, file)
+    }
   }
   return bin
 }
@@ -57,8 +62,7 @@ const execute = async (ctx: AiRunContext, cli: string, argv: string[], signal: A
 
 // Each terminal command owns its capability until the PTY reports completion,
 // including commands that outlive terminal_run's initial wait.
-export async function openDrawingCommand(ctx: AiRunContext) {
-  if (!ElectronDrawingHost.available) return
+export async function openMediaCommands(ctx: AiRunContext) {
   launcherDirectory ??= launcher().catch((error) => {
     launcherDirectory = undefined
     throw error
@@ -67,7 +71,8 @@ export async function openDrawingCommand(ctx: AiRunContext) {
   const cli = path.join(app.getAppPath(), 'out', 'main', 'drawingCli.js')
   const route = '/' + randomUUID()
   const server = createServer(async (req, res) => {
-    if (req.method !== 'POST' || req.url !== route || req.headers.origin) {
+    const video = req.url === route + '/video'
+    if (req.method !== 'POST' || (!video && req.url !== route) || req.headers.origin) {
       res.writeHead(404).end()
       return
     }
@@ -78,15 +83,46 @@ export async function openDrawingCommand(ctx: AiRunContext) {
       req.setEncoding('utf8')
       for await (const chunk of req) {
         body += String(chunk)
-        if (body.length > 65536) throw Error('Drawing arguments too large')
+        if (body.length > 65536) throw Error('Media arguments too large')
       }
-      const args = z.array(z.string()).parse(JSON.parse(body))
       const signal = ctx.abortSignal
         ? AbortSignal.any([controller.signal, ctx.abortSignal])
         : controller.signal
-      res.end(await execute(ctx, cli, args, signal))
+      if (video) {
+        const { argv, cwd } = z
+          .strictObject({
+            argv: z.array(z.string()),
+            cwd: z.string().refine((s) => path.isAbsolute(s))
+          })
+          .parse(JSON.parse(body))
+        const { executeVideoCommand } = await import('./video/VideoEditingService')
+        let last = Date.now()
+        const progress = (message: string) => {
+          if (Date.now() - last < 5000 || signal.aborted) return
+          last = Date.now()
+          res.write(JSON.stringify({ progress: message }) + '\n')
+        }
+        const result = await executeVideoCommand(
+          { ...ctx, abortSignal: signal },
+          argv,
+          cwd,
+          progress
+        )
+        res.end(JSON.stringify(result) + '\n')
+      } else {
+        const args = z.array(z.string()).parse(JSON.parse(body))
+        res.end(await execute(ctx, cli, args, signal))
+      }
     } catch (error) {
-      res.writeHead(400).end(error instanceof Error ? error.message : String(error))
+      if (res.destroyed) return
+      if (!res.headersSent) res.writeHead(400)
+      res.end(
+        video
+          ? JSON.stringify(failure(error)) + '\n'
+          : error instanceof Error
+            ? error.message
+            : String(error)
+      )
     }
   })
   await new Promise<void>((resolve, reject) => {
@@ -94,7 +130,7 @@ export async function openDrawingCommand(ctx: AiRunContext) {
     server.listen(0, '127.0.0.1', resolve)
   })
   const address = server.address()
-  if (!address || typeof address === 'string') throw Error('Drawing endpoint unavailable')
+  if (!address || typeof address === 'string') throw Error('Media endpoint unavailable')
   const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH'
   // Keep installed commands first and make bundled media utilities available on clean systems.
   const { ffmpeg, ffprobe } = mediaBinaries()
@@ -103,6 +139,8 @@ export async function openDrawingCommand(ctx: AiRunContext) {
     environment: {
       [key]: searchPath.filter(Boolean).join(path.delimiter),
       NCURATOR_DRAWING_CLI: cli,
+      NCURATOR_VIDEO_CLI: path.join(app.getAppPath(), 'out', 'main', 'videoCli.js'),
+      NCURATOR_VIDEO_REQUEST: `http://127.0.0.1:${address.port}${route}/video`,
       NCURATOR_DRAWING_REQUEST: `http://127.0.0.1:${address.port}${route}`
     },
     close: () => {

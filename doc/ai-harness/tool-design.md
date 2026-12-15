@@ -69,7 +69,7 @@ HumanToolSpec = {
 
 **registry 完整性**：`ALL_TOOL_SPECS` 须覆盖全部 `RuntimeToolName`；编译期 `MissingToolSpecName extends never` 断言。每个工具必须提供 `modelResult.renderSuccess`。
 
-**family 组织**：docx / pdf / ppt / excel / text-file / kb / web / terminal / video-editing / agent-control 等；`getToolSpec(name, platform?)` 为唯一查表入口（terminal_run 可按平台变体）。
+**family 组织**：docx / pdf / ppt / excel / text-file / kb / web / terminal / agent-control 等；`getToolSpec(name, platform?)` 为唯一查表入口（terminal_run 可按平台变体）。
 
 单工具完整输入、输出与渲染例子由契约源码维护，使用 `pnpm doc:ai-tool-prompt-audit` 按需生成对照，生成产物不入库。
 

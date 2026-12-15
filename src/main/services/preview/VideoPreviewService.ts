@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { mkdir, stat, rename, rm, readdir, utimes, copyFile, writeFile } from 'node:fs/promises'
+import { mkdir, stat, rename, rm, readdir, utimes } from 'node:fs/promises'
 import path from 'node:path'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -14,8 +14,7 @@ import {
 } from '../../../shared/preview'
 import { PreviewResourceService } from './PreviewResourceService'
 import { runMediaProcess } from '../media/MediaProcess'
-import { readMediaOrigin, verifiedMediaOrigin } from '../media/MediaOrigin'
-import { getPartnerAssetsRootDir } from '../assets/WorkspaceAssetService'
+import { readMediaOrigin, freezeVideoReference } from '../media/MediaOrigin'
 
 const execFileAsync = promisify(execFile)
 const probeSchema = z.object({
@@ -81,6 +80,9 @@ export class VideoPreviewService {
   private readonly jobs = new Map<string, ConversionJob>()
   private readonly children = new Set<ChildProcess>()
   private readonly downloads = new Set<AbortController>()
+  // Opening a video should not hash a multi-GB file. Retain the first freeze's
+  // content identity so reopening the same preview can restore drafts.
+  private readonly knownVersions = new Map<string, string>()
   private readonly frozenVersions = new Map<
     string,
     Promise<{ version: string; versionPath: string }>
@@ -133,7 +135,7 @@ export class VideoPreviewService {
       width: info?.width,
       height: info?.height,
       duration: info?.duration,
-      version: digest(identity),
+      version: origin?.sha256 ?? this.knownVersions.get(identity) ?? digest(identity),
       fps: info?.fps
     }
     const entry: Entry = {
@@ -213,6 +215,8 @@ export class VideoPreviewService {
     const entry = this.entries.get(id)
     entry?.grants.forEach((grant) => this.deps.resources.release(grant))
     this.entries.delete(id)
+    for (const key of this.frozenVersions.keys())
+      if (key.endsWith(':' + id)) this.frozenVersions.delete(key)
   }
 
   async frames(id: string): Promise<VideoPreviewFrame[]> {
@@ -254,68 +258,36 @@ export class VideoPreviewService {
     id: string,
     partnerId: string
   ): Promise<{ version: string; versionPath: string }> {
-    const key = `${partnerId}:${id}`
-    const pending = this.frozenVersions.get(key)
-    if (pending) return pending
-    const task = this.copyVersion(id, partnerId)
-    this.frozenVersions.set(key, task)
-    try {
-      return await task
-    } finally {
-      this.frozenVersions.delete(key)
-    }
-  }
-
-  private async copyVersion(
-    id: string,
-    partnerId: string
-  ): Promise<{ version: string; versionPath: string }> {
     const entry = this.requireEntry(id)
     if (entry.remote) throw new Error('远程视频请先保存到本地再编辑')
-    const assets = getPartnerAssetsRootDir(partnerId)
-    if (
-      entry.source.startsWith(assets + path.sep) &&
-      /^video-reference-[a-f0-9]{64}$/u.test(path.basename(path.dirname(entry.source)))
-    )
-      return {
-        version: path.basename(path.dirname(entry.source)).slice('video-reference-'.length),
-        versionPath: entry.source
-      }
-    const current = await stat(entry.source)
-    const identity = `${entry.source}:${current.size}:${current.mtimeMs}:${current.ctimeMs}`
-    if (identity !== entry.identity) throw new Error('视频文件已经变化，请重新打开后添加意见')
-    const version = digest(identity),
-      root = path.join(getPartnerAssetsRootDir(partnerId), `video-reference-${version}`)
-    const versionPath = path.join(root, `video${path.extname(entry.source)}`)
-    if (!(await this.exists(versionPath))) {
-      await mkdir(root, { recursive: true })
-      const temporary = path.join(root, `${randomUUID()}.part`)
-      try {
-        await copyFile(entry.source, temporary)
-        const after = await stat(entry.source)
-        if (
-          after.size !== current.size ||
-          after.mtimeMs !== current.mtimeMs ||
-          after.ctimeMs !== current.ctimeMs
-        )
-          throw new Error('视频复制时发生变化，请重新打开')
-        const sourceOrigin = await verifiedMediaOrigin(entry.source, partnerId, temporary)
-        const originTemp = path.join(root, `${randomUUID()}.json`)
-        await writeFile(
-          originTemp,
-          JSON.stringify({ ...sourceOrigin, version: 1, outputPath: versionPath })
-        )
-        await rename(originTemp, path.join(root, 'origin.json'))
-        await rename(temporary, versionPath)
-      } finally {
-        await rm(temporary, { force: true })
-      }
+    const key = partnerId + ':' + id
+    const pending = this.frozenVersions.get(key)
+    if (pending) {
+      const current = await stat(entry.source)
+      if (
+        [entry.source, current.size, current.mtimeMs, current.ctimeMs].join(':') !== entry.identity
+      )
+        throw Error('视频文件已经变化，请重新打开后添加意见')
+      return pending
     }
-    return { version, versionPath }
+    const task = freezeVideoReference(entry.source, partnerId, entry.identity)
+    this.frozenVersions.set(key, task)
+    try {
+      const result = await task
+      entry.snapshot.version = result.version
+      this.knownVersions.set(entry.identity, result.version)
+      if (this.knownVersions.size > 128)
+        this.knownVersions.delete(this.knownVersions.keys().next().value!)
+      return result
+    } catch (error) {
+      this.frozenVersions.delete(key)
+      throw error
+    }
   }
 
   dispose(): void {
     this.disposed = true
+    this.knownVersions.clear()
     this.downloads.forEach((download) => download.abort())
     this.children.forEach((child) => child.kill())
     for (const id of this.entries.keys()) this.release(id)

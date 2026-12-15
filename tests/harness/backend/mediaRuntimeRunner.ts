@@ -25,7 +25,8 @@ export const runElectronMediaScenario = async (
   fixtureDirectory: string
 ): Promise<MediaScenarioResult> => {
   await fs.mkdir(directory, { recursive: true })
-  await fs.cp(fixtureDirectory, directory, { recursive: true })
+  const workspace = scenario === 'human-video-edit-live' ? path.join(directory, '素材') : directory
+  await fs.cp(fixtureDirectory, workspace, { recursive: true })
   await fs.symlink(
     path.resolve('node_modules'),
     path.join(directory, 'node_modules'),
@@ -45,7 +46,8 @@ export const runElectronMediaScenario = async (
       rollupOptions: {
         input: {
           host: path.resolve('tests/harness/backend/mediaRuntimeHost.ts'),
-          drawingCli: path.resolve('src/main/services/media/engine/cli.ts')
+          drawingCli: path.resolve('src/main/services/media/engine/cli.ts'),
+          videoCli: path.resolve('src/main/services/media/video/cli.ts')
         },
         external: (id) => !id.startsWith('.') && !path.isAbsolute(id),
         output: {
@@ -57,21 +59,20 @@ export const runElectronMediaScenario = async (
       }
     }
   })
-  if (scenario === 'drawing-engine-contract') {
-    const cli = path.join(directory, 'out/main/drawingCli.js')
-    await fs.writeFile(
-      cli,
-      obfuscateMainJavaScript(await fs.readFile(cli, 'utf8'), 'out/main/drawingCli.js')
-    )
+  if (scenario.endsWith('-contract')) {
+    const entry =
+      scenario === 'drawing-engine-contract' ? 'out/main/drawingCli.js' : 'out/main/videoCli.js'
+    const cli = path.join(directory, entry)
+    await fs.writeFile(cli, obfuscateMainJavaScript(await fs.readFile(cli, 'utf8'), entry))
   }
   const binding = await execute(process.execPath, [
     'scripts/build/native/better-sqlite3.mjs',
     'path',
     'electron'
   ])
-  const environment = {
+  const environment: NodeJS.ProcessEnv = {
     ...process.env,
-    ...(scenario === 'drawing-engine-contract' && process.platform === 'darwin'
+    ...(scenario.endsWith('-contract') && process.platform === 'darwin'
       ? { PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }
       : {}),
     NCURATOR_BETTER_SQLITE3_NATIVE_BINDING: binding.stdout.trim().split(/\r?\n/u).at(-1),
@@ -90,16 +91,20 @@ export const runElectronMediaScenario = async (
   await execute(process.execPath, ['scripts/build/native/node-pty.mjs', 'ensure', 'electron'])
   try {
     const hostStarted = Date.now()
-    await execute(require('electron') as string, [launcher, scenario, directory, result, runId], {
-      env: environment,
-      timeout:
-        scenario === 'human-video-edit-live'
-          ? 55 * 60_000
-          : scenario.includes('live')
-            ? 1200000
-            : 240000,
-      maxBuffer: 8 * 1024 * 1024
-    })
+    await execute(
+      require('electron') as string,
+      [launcher, scenario, directory, workspace, result, runId],
+      {
+        env: environment,
+        timeout:
+          scenario === 'human-video-edit-live'
+            ? 55 * 60_000
+            : scenario.includes('live')
+              ? 1200000
+              : 240000,
+        maxBuffer: 8 * 1024 * 1024
+      }
+    )
     const elapsed = Date.now() - hostStarted
     const report = await fs.readFile(result, 'utf8').catch((cause: NodeJS.ErrnoException) => {
       if (cause.code !== 'ENOENT') throw cause

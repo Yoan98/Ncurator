@@ -3,19 +3,18 @@ import fs from 'node:fs/promises'
 import { randomUUID, createHash } from 'node:crypto'
 import { app } from 'electron'
 import type { AiRunContext } from '../../ai/types'
-import type { ExportInput } from '../../ai/human/tools/videoEditing/toolSchemas'
+import type { ExportInput } from './schema'
 import { recipeDuration, endOf, fpsNumber, type Clip, type Project } from './recipe'
 import { hashMediaFile } from '../MediaProcess'
-import { videoSnapshotTag } from '../MediaOrigin'
+import { videoSnapshotTag, videoSnapshotDirectory } from '../MediaOrigin'
 import { ffmpeg, probe, frameTime } from './mediaInfo'
 import { renderPicture, type PictureSize } from './nativeRender'
 import { renderAudio } from './audioRender'
 import { getUserDataPath } from '../../../utils/userDataPath'
 import { getPartnerAssetsRootDir } from '../../assets/WorkspaceAssetService'
-import { ElectronDrawingHost } from '../engine/ElectronDrawingHost'
 import { acquireMediaRender } from '../RenderQueue'
 import { resolveSafeTextFilePath } from '../../ai/human/tools/textFile/textFileUtils'
-import { projectBytes } from './projectIO'
+import { plainText } from './recipe'
 import { validateProject } from './editProject'
 
 const hash = (v: Buffer | string) => createHash('sha256').update(v).digest('hex')
@@ -25,7 +24,7 @@ async function cached(
   ext: string,
   produce: (output: string) => Promise<void>
 ) {
-  const file = path.join(dir, hash(JSON.stringify([2, app.getVersion(), identity])) + ext)
+  const file = path.join(dir, hash(JSON.stringify([3, app.getVersion(), identity])) + ext)
   if (
     await fs.stat(file).then(
       (s) => s.size > 0,
@@ -66,21 +65,65 @@ async function movie(
   size: PictureSize,
   cache: string,
   work: string,
-  openHost: () => Promise<Record<string, string>>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  progress?: (message: string) => void
 ) {
   const first = Math.round(start * size.fps),
     last = Math.round(end * size.fps)
   if (last <= first) throw Error('Output interval shorter than one frame')
   const visible = p.clips
+    .map((c) => {
+      const track = p.tracks?.[c.track]
+      const effects = track?.visualEffects?.map((e) => ({
+        ...e,
+        range: e.range ? { start: e.range.start - c.start, end: e.range.end - c.start } : undefined
+      }))
+      return {
+        ...c,
+        style: c.text ? { ...track?.style, ...c.style } : c.style,
+        visualEffects: [...(c.visualEffects ?? []), ...(effects ?? [])]
+      }
+    })
     .filter((c) => c.track.startsWith('V'))
     .sort((a, b) => Number(a.track.slice(1)) - Number(b.track.slice(1)) || a.start - b.start)
+  const byId = new Map(visible.map((c) => [c.id, c]))
+  for (const c of visible) {
+    if (!c.transition || c.transition.ripple) continue
+    const left = byId.get(c.transition.fromId)
+    if (!left) throw Error('Missing transition source')
+    const extra = c.transition.duration
+    if (left.kind === 'video' && left.freezeAt === undefined) {
+      const head = left.reverse
+      const rate =
+        typeof left.rate === 'number' ? left.rate : (head ? left.rate[0] : left.rate.at(-1)!).rate
+      left.sourceRange = { ...left.sourceRange }
+      if (head) left.sourceRange.start -= extra * rate
+      else left.sourceRange.end += extra * rate
+      if (left.sourceRange.start < -1e-7 || left.sourceRange.end > left.mediaDuration! + 1e-7)
+        throw Error('Insufficient transition handles for ' + left.id)
+    }
+    left.duration += extra
+  }
   const edges = new Set([first, last])
+  for (const c of visible)
+    for (const { range } of c.visualEffects)
+      if (range)
+        for (const t of [range.start, range.end]) {
+          const n = Math.round((c.start + t) * size.fps)
+          if (n > first && n < last) edges.add(n)
+        }
   for (const c of visible)
     for (const time of [c.start, endOf(c)]) {
       const frame = Math.round(time * size.fps)
       if (frame > first && frame < last) edges.add(frame)
     }
+  const auxiliary = new Map<string, string>()
+  // A mask or LUT only affects cache entries for the shots using it.
+  const assetHash = async (file: string) => {
+    const digest = auxiliary.get(file) ?? (await hashMediaFile(file, signal))
+    auxiliary.set(file, digest)
+    return digest
+  }
   const parts: string[] = []
   const cuts = [...edges].sort((a, b) => a - b),
     stride = Math.max(1, Math.floor(size.fps * 8))
@@ -95,24 +138,24 @@ async function movie(
             Math.round(endOf(c) * size.fps) > frame
         )
         .map(visualClip)
+      progress?.('渲染画面 ' + Math.round((100 * (frame - first)) / (last - first)) + '%')
       const key = clips.map((c) => ({ ...c, start: c.start - offset }))
+      const dependencies = new Set<string>()
+      for (const clip of clips) {
+        const mask = clip.transform?.mask
+        if (mask && 'path' in mask) dependencies.add(mask.path)
+        for (const { effect } of clip.visualEffects ?? [])
+          if (effect.type === 'lut') dependencies.add(effect.path)
+      }
+      const hashes: string[] = []
+      for (const file of dependencies) hashes.push(await assetHash(file))
       parts.push(
         await cached(
           cache,
-          { picture: key, count, size, design: p.canvas },
+          { picture: key, count, size, design: p.canvas, auxiliary: hashes },
           '.mp4',
           async (file) => {
-            await renderPicture(
-              clips,
-              offset,
-              count,
-              size,
-              p.canvas.width,
-              file,
-              work,
-              openHost,
-              signal
-            )
+            await renderPicture(clips, offset, count, size, p.canvas.width, file, work, signal)
           }
         )
       )
@@ -166,13 +209,18 @@ export function subtitles(p: Project, track: string, start: number, end: number,
           ' --> ' +
           stamp(Math.min(end, endOf(c)) - start) +
           '\n' +
-          c.text +
+          plainText(c) +
           '\n'
       )
       .join('\n')
   )
 }
-export async function exportProject(ctx: AiRunContext, p: Project | undefined, a: ExportInput) {
+export async function exportProject(
+  ctx: AiRunContext,
+  p: Project | undefined,
+  a: ExportInput,
+  progress?: (message: string) => void
+) {
   const root = getPartnerAssetsRootDir(ctx.partnerId)
   await fs.mkdir(root, { recursive: true })
   const work = await fs.mkdtemp(path.join(root, 'render-')),
@@ -181,9 +229,6 @@ export async function exportProject(ctx: AiRunContext, p: Project | undefined, a
     await fs.rm(work, { recursive: true, force: true })
     throw e
   })
-  const host = new ElectronDrawingHost()
-  let environment: Promise<Record<string, string>> | undefined
-  const openHost = () => (environment ??= host.open())
   try {
     await fs.mkdir(cache, { recursive: true })
     await pruneRenderCache(cache)
@@ -207,10 +252,11 @@ export async function exportProject(ctx: AiRunContext, p: Project | undefined, a
         })
       )
       await fs.mkdir(directory, { recursive: true })
-      const frames = [] as { time: number; path: string }[],
+      const frames = [] as { timeSeconds: number; path: string }[],
         published: string[] = []
       try {
         for (let i = 0; i < a.times.length; i++) {
+          progress?.('取帧 ' + (i + 1) + '/' + a.times.length)
           const t = a.times[i],
             fps = p ? fpsNumber(p.canvas.fps) : 0
           if (p && t >= recipeDuration(p)) throw Error('Frame time outside project')
@@ -236,7 +282,6 @@ export async function exportProject(ctx: AiRunContext, p: Project | undefined, a
                   },
                   cache,
                   work,
-                  openHost,
                   ctx.abortSignal
                 )
               ]
@@ -255,11 +300,12 @@ export async function exportProject(ctx: AiRunContext, p: Project | undefined, a
             ctx.abortSignal
           )
           frames.push({
-            time: actual,
+            timeSeconds: actual,
             path: path.join(directory, i + '-' + actual.toFixed(3) + '.png')
           })
         }
         for (const [i, f] of frames.entries()) {
+          ctx.abortSignal?.throwIfAborted()
           ctx.checkCancelled()
           await fs.copyFile(path.join(work, i + '.png'), f.path, fs.constants.COPYFILE_EXCL)
           published.push(f.path)
@@ -306,6 +352,8 @@ export async function exportProject(ctx: AiRunContext, p: Project | undefined, a
       if (audible.length || a.kind === 'audio') {
         const tracks = audible.map((c) => ({
           id: c.id,
+          audioStream: c.audioStream,
+          track: c.track,
           fingerprint: c.fingerprint,
           start: c.start,
           duration: c.duration,
@@ -319,8 +367,19 @@ export async function exportProject(ctx: AiRunContext, p: Project | undefined, a
           fadeDuration: c.fadeDuration,
           effects: c.audioEffects
         }))
-        audio = await cached(cache, { tracks, master: p.master, duration }, '.wav', (file) =>
-          renderAudio(p, file, work, ctx.abortSignal)
+        progress?.('混合音轨')
+        audio = await cached(
+          cache,
+          {
+            tracks,
+            master: p.master,
+            duration,
+            settings: Object.entries(p.tracks ?? {})
+              .filter(([, t]) => t.mix || t.audioEffects)
+              .map(([track, t]) => [track, t.mix, t.audioEffects])
+          },
+          '.wav',
+          (file) => renderAudio(p, file, work, ctx.abortSignal)
         )
       }
       const sound = audio ? ['-ss', String(start), '-i', audio] : []
@@ -338,35 +397,45 @@ export async function exportProject(ctx: AiRunContext, p: Project | undefined, a
           ctx.abortSignal
         )
       else {
-        const scale =
-          a.quality === 'preview'
-            ? Math.min(1, 1280 / Math.max(p.canvas.width, p.canvas.height))
-            : 1
-        const size =
-          a.size ??
-          (scale === 1
-            ? p.canvas
-            : {
-                width: Math.max(2, Math.round((p.canvas.width * scale) / 2) * 2),
-                height: Math.max(2, Math.round((p.canvas.height * scale) / 2) * 2)
-              })
+        const requested = a.size ?? {
+          width: Math.ceil(p.canvas.width / 2) * 2,
+          height: Math.ceil(p.canvas.height / 2) * 2
+        }
         if (
-          size.width % 2 ||
-          size.height % 2 ||
-          Math.abs(size.width - (size.height * p.canvas.width) / p.canvas.height) > 2
+          a.size &&
+          (requested.width % 2 ||
+            requested.height % 2 ||
+            Math.abs(requested.width - (requested.height * p.canvas.width) / p.canvas.height) > 2)
         )
           throw Error('Video size must be even and match canvas aspect ratio')
+        const scale =
+          a.quality === 'preview'
+            ? Math.min(
+                1,
+                1280 / Math.max(requested.width, requested.height),
+                p.canvas.width / requested.width,
+                p.canvas.height / requested.height
+              )
+            : 1
+        const size =
+          scale === 1
+            ? requested
+            : {
+                width: Math.max(2, Math.round((requested.width * scale) / 2) * 2),
+                height: Math.max(2, Math.round((requested.height * scale) / 2) * 2)
+              }
         const fps = fpsNumber(a.fps ?? p.canvas.fps)
         const list = await movie(
           p,
           start,
           end,
-          { ...size, fps },
+          { width: size.width, height: size.height, fps },
           cache,
           work,
-          openHost,
-          ctx.abortSignal
+          ctx.abortSignal,
+          progress
         )
+        progress?.('封装成片')
         await ffmpeg(
           [
             '-f',
@@ -391,46 +460,39 @@ export async function exportProject(ctx: AiRunContext, p: Project | undefined, a
           ctx.abortSignal
         )
       }
-      await probe(temp, ctx.abortSignal)
+      const encoded = await probe(temp, ctx.abortSignal)
+      if (
+        !encoded.streams.some((s) => s.codec_type === a.kind) ||
+        !(Number(encoded.format.duration) > 0)
+      )
+        throw Error('Missing or empty ' + a.kind + ' stream')
+      if (a.kind === 'video' && audio && !encoded.streams.some((s) => s.codec_type === 'audio'))
+        throw Error('Missing encoded audio')
     }
+    ctx.abortSignal?.throwIfAborted()
     ctx.checkCancelled()
 
     if (a.kind === 'video') {
-      const state = { ...p, clips: p.clips.map((c) => ({ ...c })) }
-      const snapshotRoot = path.join(root, 'video-snapshots')
+      const snapshotRoot = videoSnapshotDirectory(ctx.partnerId)
       await fs.mkdir(snapshotRoot, { recursive: true })
       const sha256 = await hashMediaFile(temp, ctx.abortSignal)
-      const snap = path.join(snapshotRoot, snapshotId + '.json'),
-        meta = { projectPath: a.editPath, snapshotPath: snap, start, sha256 }
-      await fs.writeFile(snap, projectBytes(state, snap))
-      let sidecar = false
+      const snap = path.join(snapshotRoot, snapshotId + '.json')
+      await fs.writeFile(
+        snap,
+        JSON.stringify({ projectPath: a.editPath, start, sha256, project: p }),
+        { flag: 'wx' }
+      )
       try {
-        await fs.writeFile(snap + '.review.json', JSON.stringify(meta))
-        await fs.mkdir(path.dirname(out), { recursive: true })
-        await fs.writeFile(
-          out + '.origin.json',
-          JSON.stringify({
-            outputPath: out,
-            sha256,
-            editPath: snap
-          }),
-          { flag: 'wx' }
-        )
-        sidecar = true
+        ctx.abortSignal?.throwIfAborted()
         await ctx.writeFileChange({
           sourcePath: out,
           encodedFile: temp,
           capability: 'video',
-          created: true,
-          mediaOrigin: { editPath: snap }
+          created: true
         })
-      } catch (e) {
-        await Promise.all(
-          [snap, snap + '.review.json', ...(sidecar ? [out + '.origin.json'] : [])].map((f) =>
-            fs.rm(f, { force: true })
-          )
-        )
-        throw e
+      } catch (error) {
+        await fs.rm(snap, { force: true })
+        throw error
       }
     } else if (a.kind === 'audio')
       await ctx.writeFileChange({
@@ -446,9 +508,8 @@ export async function exportProject(ctx: AiRunContext, p: Project | undefined, a
         capability: 'text_file',
         created: true
       })
-    return {}
+    return { outputPath: out }
   } finally {
-    host.close()
     release()
     await fs.rm(work, { recursive: true, force: true })
   }

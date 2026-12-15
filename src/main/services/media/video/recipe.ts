@@ -5,19 +5,27 @@ import {
   styleSchema,
   visualEffect,
   audioEffect,
+  richTextSchema,
+  trackMixSchema,
+  trackSchema,
   masterSchema,
   rateSchema,
   rangeSchema,
   mixSchema,
   transitionType
-} from '../../ai/human/tools/videoEditing/toolSchemas'
+} from './schema'
 export { sourceTime, localTime, cropRate, playTime, rateAt } from './timeMap'
 
+const effectFields = { effectId: z.string(), range: rangeSchema.optional() }
+const effects = {
+  visualEffects: z.array(z.strictObject({ ...effectFields, effect: visualEffect })).optional(),
+  audioEffects: z.array(z.strictObject({ ...effectFields, effect: audioEffect })).optional()
+}
 export const clipSchema = z.strictObject({
   id: z.string().min(1),
   lineage: z.string().min(1),
   kind: z.enum(['video', 'image', 'audio', 'caption', 'title']),
-  track: z.string().regex(/^[VA][1-9]\d*$/),
+  track: trackSchema,
   start: z.number().nonnegative(),
   duration: z.number().positive(),
   path: z.string().optional(),
@@ -32,28 +40,41 @@ export const clipSchema = z.strictObject({
   includeAudio: z.boolean().optional(),
   followId: z.string().optional(),
   followRate: z.boolean().optional(),
-  text: z.string().optional(),
+  text: richTextSchema.optional(),
+  audioStream: z.number().int().nonnegative().optional(),
   style: styleSchema.optional(),
   transform: transformSchema.optional(),
-  visualEffects: z.array(visualEffect).optional(),
+  ...effects,
   mix: mixSchema.optional(),
-  audioEffects: z.array(audioEffect).optional(),
   animationOffset: z.number().nonnegative().optional(),
   loopOffset: z.number().nonnegative().optional(),
   mixOffset: z.number().nonnegative().optional(),
   fadeDuration: z.number().positive().optional(),
   transition: z
-    .strictObject({ fromId: z.string(), type: transitionType, duration: z.number().positive() })
+    .strictObject({
+      fromId: z.string(),
+      type: transitionType,
+      duration: z.number().positive(),
+      ripple: z.boolean().optional()
+    })
     .optional()
 })
 export const projectSchema = z.strictObject({
-  version: z.literal(2),
+  version: z.literal(3),
+  tracks: z
+    .record(
+      trackSchema,
+      z.strictObject({ ...effects, style: styleSchema.optional(), mix: trackMixSchema.optional() })
+    )
+    .optional(),
   canvas: canvasSchema,
   clips: z.array(clipSchema),
-  master: masterSchema.optional()
+  master: masterSchema.extend(trackMixSchema.shape).optional()
 })
 export type Clip = z.infer<typeof clipSchema>
 export type Project = z.infer<typeof projectSchema>
+export const plainText = (c: Clip) =>
+  Array.isArray(c.text) ? c.text.map((r) => r.text).join('') : c.text
 export const endOf = (c: Clip) => c.start + c.duration
 export const recipeDuration = (p: Project) => p.clips.reduce((end, c) => Math.max(end, endOf(c)), 0)
 export const fpsNumber = (fps: string) => {

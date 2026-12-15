@@ -1,5 +1,14 @@
+import { freezeVideoReference } from '../../../src/main/services/media/MediaOrigin'
+import {
+  plainText,
+  subtitleCues,
+  recipeDuration,
+  endOf
+} from '../../../src/main/services/media/video/recipe'
 import { localTime } from '../../../src/main/services/media/video/timeMap'
 import fs from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { VideoFeedbackNode } from '../../../src/shared/types'
@@ -11,6 +20,155 @@ import {
 } from '../../../src/main/services/media/MediaProcess'
 import { probe } from '../../../src/main/services/media/video/mediaInfo'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
+
+// Compare the actual soundtrack with the unedited recording. The known music
+// fixture has a continuous 220 Hz tone under the changing melody.
+async function checkSound(track: string, radio: string, expected: number) {
+  const sampleRate = 8000
+  async function decode(file: string) {
+    const { stdout } = await promisify(execFile)(
+      mediaBinaries().ffmpeg,
+      [
+        '-v',
+        'error',
+        '-i',
+        file,
+        '-t',
+        '12',
+        '-map',
+        '0:a:0',
+        '-ac',
+        '1',
+        '-ar',
+        String(sampleRate),
+        '-f',
+        'f32le',
+        '-'
+      ],
+      { encoding: 'buffer' }
+    )
+    return new Float32Array(stdout.buffer, stdout.byteOffset, stdout.byteLength / 4)
+  }
+  const audio = await decode(track),
+    source = await decode(radio)
+  let best = 0,
+    offset = 0,
+    gain = 0
+  const at = Math.round(expected * sampleRate)
+  for (let pos = at - 1200; pos <= at + 1200; pos++) {
+    let cross = 0,
+      energy = 0,
+      reference = 0
+    for (let n = 400; n < 5200; n += 4) {
+      const s = source[n],
+        x = audio[n + pos]
+      cross += s * x
+      energy += x * x
+      reference += s * s
+    }
+    const score = cross / Math.sqrt(reference * energy)
+    if (score > best) {
+      best = score
+      offset = pos
+      gain = cross / reference
+    }
+  }
+  function level(seconds: number) {
+    const start = Math.floor(seconds * sampleRate)
+    let x = 0,
+      y = 0
+    for (let i = 0; i < 800; i++) {
+      const angle = (2 * Math.PI * 220 * i) / sampleRate
+      // Remove the aligned radio signal before measuring the music.
+      const reference = start + i - offset
+      const v =
+        audio[start + i] - (reference >= 0 && reference < sampleRate ? gain * source[reference] : 0)
+      x += v * Math.cos(angle)
+      y += v * Math.sin(angle)
+    }
+    return Math.hypot(x, y) / 400
+  }
+  const bed = level(expected - 0.4),
+    speech = level(expected + 0.6),
+    recovery = level(expected + 1.65),
+    tail = level(audio.length / sampleRate - 0.11)
+  return { radioSeconds: offset / sampleRate, correlation: best, bed, speech, recovery, tail }
+}
+
+// Identify the source frame visually, independently of the production speed
+// integration. The 15 fps fixture fits inside the center of a 320x180 canvas.
+async function checkReplay(
+  film: string,
+  source: string,
+  start: number,
+  length: number,
+  dissolve: number
+) {
+  async function decode(file: string, scale: string) {
+    const { stdout } = await promisify(execFile)(
+      mediaBinaries().ffmpeg,
+      [
+        '-v',
+        'error',
+        '-i',
+        file,
+        '-t',
+        '12',
+        '-vf',
+        scale + 'crop=64:100:128:16,format=gray',
+        '-f',
+        'rawvideo',
+        '-'
+      ],
+      { encoding: 'buffer', maxBuffer: 4 * 1024 * 1024 }
+    )
+    return Array.from({ length: Math.floor(stdout.length / 6400) }, (_, i) =>
+      stdout.subarray(i * 6400, (i + 1) * 6400)
+    )
+  }
+  const original = await decode(source, 'scale=102:180,pad=320:180:109:0,')
+  const frames = await decode(film, '')
+  const distance = (a: Buffer, b: Buffer) =>
+    a.reduce((d, v, i) => d + Math.abs(v - b[i]), 0) / a.length
+  const begin = Math.round(start * 15),
+    skip = Math.round(dissolve * 15)
+  const segment = frames.slice(begin, begin + Math.round(length * 15))
+  const matches = segment.slice(skip).map((frame) => {
+    let index = -1,
+      error = Infinity
+    for (const [i, reference] of original.entries()) {
+      const difference = distance(frame, reference)
+      if (difference < error) {
+        index = i
+        error = difference
+      }
+    }
+    return { index, error }
+  })
+  const first = matches[0]?.index,
+    mid = matches[Math.floor(matches.length / 2)]?.index,
+    last = matches.at(-1)?.index
+  const middle = segment[Math.floor(skip / 2)]
+  const blended =
+    skip >= 2 &&
+    !!middle &&
+    !!segment[skip] &&
+    distance(middle, segment[0]) > 2 &&
+    distance(middle, segment[skip]) > 2 &&
+    distance(middle, segment[0]) < distance(segment[0], segment[skip])
+  return {
+    matches,
+    blended,
+    accelerating:
+      matches.length >= 6 &&
+      last !== undefined &&
+      first > mid &&
+      mid > last &&
+      (first - mid) / Math.floor(matches.length / 2) <
+        (mid - last) / Math.floor((matches.length - 1) / 2) &&
+      matches.filter(({ error }) => error < 15).length >= matches.length * 0.8
+  }
+}
 
 export async function runVideoEditLive(
   dir: string,
@@ -64,7 +222,7 @@ export async function runVideoEditLive(
     kind: 'video_feedback',
     id: randomUUID(),
     filePath: preview,
-    version: await hashMediaFile(preview),
+    ...(await freezeVideoReference(preview, partnerId)),
     timeSeconds: at,
     screenshotPath: screenshot,
     screenshotSize: { width: 320, height: 180, sizeBytes: (await fs.stat(screenshot)).size },
@@ -79,12 +237,14 @@ export async function runVideoEditLive(
     [node]
   )
   await run(
-    `接着剪 ${project}。把结尾飞行镜头改成倒放回看，速度从正常逐渐加快到两倍。中间插入半秒月面实拍细节，与后面的飞行画面用短叠化衔接。给我更新的小样 ${revision}。`
+    `接着剪 ${project}。在最前面插入1.6秒飞行镜头作为片头，片头也显示“登月现场”，原来的画面、字幕和小窗整体后移，保留原来那句同名字幕。把结尾飞行镜头改成倒放回看，速度从正常逐渐加快到两倍。在结尾飞行镜头前插入半秒月面实拍细节，与后面的飞行画面用短叠化衔接。给我更新的小样 ${revision}。`
   )
   const revised = await loadVideoRecipe(revision, partnerId)
-  const dissolve = revised.clips.find(
+  const revisionHash = await hashMediaFile(revision)
+  const replay = revised.clips.find(
     (c) => c.path === file('flight.mp4') && c.transition?.type === 'dissolve'
-  )?.transition
+  )
+  const dissolve = replay?.transition
   const detail = revised.clips.find(
     (c) =>
       c.id === dissolve?.fromId &&
@@ -92,19 +252,20 @@ export async function runVideoEditLive(
       c.start >= 0.5 &&
       Math.abs(c.duration - 0.5) < 0.12
   )
-  if (!detail) throw new Error('短叠化之前的半秒实拍插镜缺失')
+  if (!detail || !replay || !dissolve) throw new Error('短叠化之前的半秒实拍插镜缺失')
   const voiceStart = detail.start - 0.5
-  const anchors = [0.2, 1.7].map((time) => Number((voiceStart + time).toFixed(3)))
   await run(
-    `继续用同一工程。我看的是成片${Number(detail.start.toFixed(3))}秒切入的实拍细节，让电台提前半秒响起来。电台原声0.2秒和1.7秒分别对齐成片${anchors[0]}秒和${anchors[1]}秒。有说话的时候自动压低音乐，片尾音乐淡出。请保存这些声音修改。`
+    `继续用同一工程。让电台从刚才插入的实拍细节前半秒响起来，用电台开头的1.2秒，正常播放。有人说话时自动压低音乐，结束后恢复，片尾音乐淡出。保存这些声音修改，画面不要动。`
   )
   const before = await loadVideoRecipe(project)
   const sound = (p: typeof first) =>
-    JSON.stringify(
-      p.clips
+    JSON.stringify({
+      master: p.master,
+      tracks: Object.entries(p.tracks ?? {}).filter(([k]) => k.startsWith('A')),
+      audio: p.clips
         .filter((c) => c.kind === 'audio')
         .map((c) => [c.id, c.start, c.duration, c.rate, c.mix, c.audioEffects])
-    )
+    })
   await run(
     `回看的是第一版截图。只把这句“登月现场”改为“月面现场”，继续改现在的工程，保留刚调好的混音。`,
     [
@@ -126,23 +287,26 @@ export async function runVideoEditLive(
   const info = await probe(final),
     portrait = await probe(vertical)
   const text = await fs.readFile(captions, 'utf8')
-  const mixed = await runMediaProcess(mediaBinaries().ffmpeg, [
-    '-v',
-    'error',
-    '-i',
+  const playback = await checkReplay(
     final,
-    '-map',
-    '0:a',
-    '-af',
-    'astats=metadata=1:reset=0,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-',
-    '-f',
-    'null',
-    '-'
-  ])
+    file('flight.mp4'),
+    replay.start,
+    replay.duration,
+    dissolve.duration
+  )
+  await fs.writeFile(file('画面复核.json'), JSON.stringify(playback, null, 2))
+  const measured = await checkSound(final, file('radio.m4a'), voiceStart)
+  await fs.writeFile(file('声音复核.json'), JSON.stringify(measured, null, 2))
   const voice = adopted.clips.find((c) => c.path === file('radio.m4a') && c.kind === 'audio')
   const music = adopted.clips.find((c) => c.path === file('music.m4a') && c.kind === 'audio')
-  const samples = []
-  for (const t of [0.6, 1.2]) {
+  const cues = subtitleCues(text)
+  const hasSubtitle = (t: number, label: string) =>
+    cues.some((c) => c.range.start <= t && t < c.range.end && c.text.includes(label))
+  const sameCue = (p: typeof first, t: number, label: string) =>
+    p.clips.some((c) => c.start <= t && t < endOf(c) && plainText(c)?.includes(label))
+  const tracks = Object.values(adopted.tracks ?? {})
+  const samples: Uint8ClampedArray[] = []
+  for (const t of [2.2, 2.8]) {
     const frame = file('复核-' + t + '.png')
     await runMediaProcess(mediaBinaries().ffmpeg, [
       '-v',
@@ -171,11 +335,56 @@ export async function runVideoEditLive(
         }
     return sum / ((right - left) * (bottom - top) * 3)
   }
+  // A held frame and a still extracted from the recording are equivalent. Compare
+  // the *decoded composite* to the recording, excluding the redacted clock.
+  const monitorReference = file('复核-录屏.png')
+  const middle = Number((await probe(file('monitor.mp4'))).format.duration) / 2
+  await runMediaProcess(mediaBinaries().ffmpeg, [
+    '-v',
+    'error',
+    '-ss',
+    String(middle),
+    '-i',
+    file('monitor.mp4'),
+    '-frames:v',
+    '1',
+    monitorReference
+  ])
+  const monitor = await loadImage(monitorReference)
+  const overlayMatches = (p: typeof first) =>
+    p.clips.some((c) => {
+      if (
+        c.start > 2.2 ||
+        endOf(c) < 2.8 ||
+        !(c.kind === 'image' || (c.path === file('monitor.mp4') && c.freezeAt !== undefined))
+      )
+        return false
+      const placement = c.transform?.placement
+      if (
+        !placement ||
+        Math.abs(placement.x * 320 - 13) > 12 ||
+        Math.abs(placement.y * 180 - 12) > 12 ||
+        Math.abs(placement.width * 320 - 110) > 15 ||
+        Math.abs(placement.height * 180 - 62) > 15
+      )
+        return false
+      return [...(c.visualEffects ?? []), ...(p.tracks?.[c.track]?.visualEffects ?? [])].some(
+        (e) => e.effect.type === 'mosaic'
+      )
+    })
+  const ref = createCanvas(320, 180).getContext('2d')
+  ref.drawImage(monitor, 13, 12, 110, 62)
+  const expected = ref.getImageData(0, 0, 320, 180).data
+  let delta = 0
+  for (let y = 14; y < 72; y++)
+    for (let x = 15; x < 92; x++)
+      for (let k = 0; k < 3; k++) {
+        const i = (y * 320 + x) * 4 + k
+        delta += Math.abs(samples[0][i] - expected[i])
+      }
   const checks = {
     frozenPixels: difference(24, 22, 108, 61) < 2 && difference(130, 0, 305, 120) > 0.5,
-    voiceSync:
-      !!voice &&
-      [0.2, 1.7].every((t, i) => Math.abs(voice.start + localTime(voice, t) - anchors[i]) < 0.07),
+    voiceSync: !!voice && Math.abs(voice.start + localTime(voice, 0) - voiceStart) < 0.1,
     continuousBed:
       !!music &&
       (music.mix?.loop || adopted.clips.filter((c) => c.path === file('music.m4a')).length > 1) &&
@@ -184,36 +393,73 @@ export async function runVideoEditLive(
       (c) =>
         c.path === file('moonwalk.mp4') && c.sourceRange.start > 0 && Math.abs(c.duration - 3) < 0.1
     ),
-    realSound: info.streams.some((s) => s.codec_type === 'audio') && /RMS_level=-?\d/.test(mixed),
-    frozenOverlay: adopted.clips.some(
-      (c) =>
-        c.path === file('monitor.mp4') &&
-        c.freezeAt !== undefined &&
-        c.visualEffects?.some((e) => e.type === 'mosaic')
-    ),
-    replay: adopted.clips.some((c) => c.reverse && Array.isArray(c.rate)),
-    transition: adopted.clips.some((c) => c.transition?.type === 'dissolve'),
+    realSound:
+      info.streams.some((s) => s.codec_type === 'audio') &&
+      measured.correlation > 0.45 &&
+      Math.abs(measured.radioSeconds - voiceStart) < 0.1,
+    musicLevels:
+      measured.bed > 0.001 &&
+      measured.speech < measured.bed &&
+      measured.recovery > measured.speech &&
+      measured.tail < measured.recovery,
+    frozenOverlay: overlayMatches(adopted) && delta / (58 * 77 * 3) < 22,
+    replay: playback.accelerating && adopted.clips.some((c) => c.reverse && Array.isArray(c.rate)),
+    transition: playback.blended && adopted.clips.some((c) => c.transition?.type === 'dissolve'),
     voiceAndMusic:
-      adopted.clips.some((c) => c.audioEffects?.some((e) => e.type === 'duck')) &&
-      adopted.clips.some((c) => (c.mix?.fadeOut ?? 0) > 0),
+      [...adopted.clips, ...tracks].some((c) =>
+        c.audioEffects?.some((e) => e.effect.type === 'duck')
+      ) && [...adopted.clips, ...tracks].some((c) => (c.mix?.fadeOut ?? 0) > 0),
     mixPreserved: sound(before) === sound(corrected),
-    originalSubtitle: first.clips.some((c) => c.text === '登月现场'),
-    updatedSubtitle: text.includes('月面现场') && !text.includes('登月现场'),
+    originalSubtitle:
+      sameCue(first, 0.8, '登月现场') &&
+      sameCue(before, 0.8, '登月现场') &&
+      sameCue(before, 2.4, '登月现场'),
+    updatedSubtitle:
+      hasSubtitle(0.8, '登月现场') &&
+      hasSubtitle(2.4, '月面现场') &&
+      sameCue(adopted, 2.4, '月面现场'),
+    landscapeEditable: JSON.stringify(adopted) === JSON.stringify(await loadVideoRecipe(project)),
+    sameLength: Math.abs(recipeDuration(adopted) - recipeDuration(verticalState)) < 0.1,
     landscape:
       info.streams.some((s) => s.width === 320 && s.height === 180) && adopted.canvas.width === 320,
     portrait:
       portrait.streams.some((s) => s.width === 180 && s.height === 320) &&
       verticalState.canvas.height === 320 &&
-      verticalState.clips.some((c) => c.kind === 'caption' && c.text === '月面现场') &&
+      verticalState.clips.some((c) => c.kind === 'caption' && plainText(c)?.includes('月面现场')) &&
       verticalState.clips.some((c) => c.path === file('moonwalk.mp4')) &&
-      verticalState.clips.some((c) => c.path === file('monitor.mp4') && c.freezeAt !== undefined) &&
+      verticalState.clips.some(
+        (c) =>
+          (c.kind === 'image' || c.freezeAt !== undefined) &&
+          c.start <= 2.2 &&
+          endOf(c) >= 2.8 &&
+          c.path !== file('logo.png')
+      ) &&
       verticalState.clips.some((c) => c.path === file('music.m4a')),
     portraitEditable:
       JSON.stringify(verticalState) === JSON.stringify(await loadVideoRecipe(file('竖版.json'))),
-    originalVersions: (await hashMediaFile(preview)) === node.version,
+    originalVersions:
+      (await hashMediaFile(preview)) === node.version &&
+      (await hashMediaFile(revision)) === revisionHash,
     originalInputs: (await Promise.all(inputs.map((name) => hashMediaFile(file(name))))).every(
       (s, i) => s === hashes[i]
     )
   }
-  return { checks, outputs: [project, preview, screenshot, revision, final, vertical, captions] }
+  return {
+    checks,
+    outputs: [
+      project,
+      preview,
+      screenshot,
+      revision,
+      final,
+      vertical,
+      captions,
+      file('竖版.json'),
+      file('声音复核.json'),
+      file('画面复核.json'),
+      file('复核-2.2.png'),
+      file('复核-2.8.png'),
+      monitorReference
+    ]
+  }
 }

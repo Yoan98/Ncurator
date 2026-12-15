@@ -81,7 +81,7 @@ const listJavaScriptFiles = (rootDirectory) => {
       if (
         entry.isFile() &&
         JAVASCRIPT_EXTENSIONS.has(path.extname(entry.name).toLowerCase()) &&
-        !['drawing-sdk.mjs', 'video-scene.mjs'].includes(
+        !['drawing-sdk.mjs'].includes(
           // Browser resources are public engine assets, not Main-process modules.
           normalizeRelativePath(path.relative(rootDirectory, absolutePath))
         )

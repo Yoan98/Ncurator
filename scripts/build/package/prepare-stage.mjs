@@ -441,7 +441,7 @@ const main = async () => {
   const rootPackage = JSON.parse(fs.readFileSync(ROOT_PACKAGE_PATH, 'utf8'))
   const runtimeEntries = [
     ...listJavaScriptFiles(path.join(OUT_DIR, 'main')).filter(
-      (file) => !['drawing-sdk.mjs', 'video-scene.mjs'].includes(path.basename(file))
+      (file) => !['drawing-sdk.mjs'].includes(path.basename(file))
     ),
     ...listJavaScriptFiles(path.join(OUT_DIR, 'preload'))
   ]
@@ -580,7 +580,8 @@ const main = async () => {
 
   await prepareComputerUse()
   fs.cpSync(path.join(ROOT, 'resources/computer-use'), path.join(STAGE_DIR, 'resources/computer-use'), {
-    recursive: true
+    recursive: true,
+    filter: (source) => path.basename(source) !== '.DS_Store'
   })
 
   const audit = spawnSync(

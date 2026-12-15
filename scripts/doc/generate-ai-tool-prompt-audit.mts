@@ -507,10 +507,6 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
   ],
   excel_edit: [{ path: 'args.type', description: '决定文案，不读 data' }],
   generate_image: [{ path: 'actualSize?', description: '指定尺寸与成品不同时返回的实际像素宽x高' }],
-  video_clip_edit: [{ path: 'createdIds?', description: '本次新建对象的 ID，按输入顺序' }],
-  video_visual_edit: [{ path: 'createdIds?', description: '本次新建对象的 ID，按输入顺序' }],
-  video_audio_edit: [{ path: 'createdIds?', description: '本次新建对象的 ID，按输入顺序' }],
-  video_export: [{ path: 'frames?', description: '检查帧的命中时间及文件路径' }],
   load_toolset: [{ path: 'args.toolsetNames', description: '加载的工具包名称' }],
   load_skill: [
     {
@@ -1514,91 +1510,6 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       data: { error: '请提示用户登录后才能使用' }
     }
   ],
-  video_clip_edit: [
-    {
-      label: '创建对象',
-      input: { operation: 'split', editPath: '/workspace/film.json', id: 'v1', at: 2 },
-      ok: true,
-      data: { createdIds: ['v2'] }
-    },
-    {
-      label: '拆分失败',
-      input: { operation: 'split', editPath: '/workspace/film.json', id: 'v1', at: 0 },
-      ok: false,
-      data: { error: 'Split must lie inside object v1' }
-    }
-  ],
-  video_visual_edit: [
-    {
-      label: '更新画面',
-      input: { operation: 'transform', editPath: '/workspace/film.json', id: 'v1', opacity: 0.8 },
-      ok: true,
-      data: {}
-    },
-    {
-      label: '对象不存在',
-      input: {
-        operation: 'transform',
-        editPath: '/workspace/film.json',
-        id: 'missing',
-        opacity: 0.8
-      },
-      ok: false,
-      data: { error: 'Unknown object: missing' }
-    }
-  ],
-  video_audio_edit: [
-    {
-      label: '更新混音',
-      input: { operation: 'master', editPath: '/workspace/film.json', gainDb: -2 },
-      ok: true,
-      data: {}
-    },
-    {
-      label: '对象无音轨',
-      input: { operation: 'mix', editPath: '/workspace/film.json', id: 'v1', mute: true },
-      ok: false,
-      data: { error: 'Object has no audio: v1' }
-    }
-  ],
-  video_export: [
-    {
-      label: '导出视频',
-      input: {
-        kind: 'video',
-        editPath: '/workspace/film.json',
-        outputPath: '/workspace/preview.mp4'
-      },
-      ok: true,
-      data: {}
-    },
-    {
-      label: '提取检查帧',
-      input: {
-        kind: 'frames',
-        editPath: '/workspace/film.json',
-        times: [0, 2],
-        outputDir: '/workspace/frames'
-      },
-      ok: true,
-      data: {
-        frames: [
-          { time: 0, path: '/workspace/frames/0-0.000.png' },
-          { time: 2, path: '/workspace/frames/1-2.000.png' }
-        ]
-      }
-    },
-    {
-      label: '导出失败',
-      input: {
-        kind: 'video',
-        editPath: '/workspace/film.json',
-        outputPath: '/workspace/existing.mp4'
-      },
-      ok: false,
-      data: { error: 'Output already exists: /workspace/existing.mp4' }
-    }
-  ],
   load_toolset: [
     {
       label: '成功',
@@ -1851,7 +1762,9 @@ const buildDocument = (): string => {
   lines.push(`> \`pnpm doc:ai-tool-prompt-audit\` · ${new Date().toISOString()}`)
   lines.push('')
 
-  for (const toolsetId of Object.keys(RUNTIME_TOOLSET_CATALOG) as Array<keyof typeof RUNTIME_TOOLSET_CATALOG>) {
+  for (const toolsetId of Object.keys(RUNTIME_TOOLSET_CATALOG) as Array<
+    keyof typeof RUNTIME_TOOLSET_CATALOG
+  >) {
     const toolset = RUNTIME_TOOLSET_CATALOG[toolsetId]
     const toolNames = listRuntimeToolNamesForToolset(toolsetId)
     lines.push(`# Toolset: ${toolsetId}`)

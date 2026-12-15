@@ -24,7 +24,7 @@ prepare 必须在 Apple Silicon Mac；需已信任的 `Ncurator Update Signing` 
 - PDF.js 保留 Main 使用的 legacy 模块、worker 与配套资源；Renderer 的 PDF 代码和 worker 随前端构建固化。生产依赖移除未使用的浏览器发行目录和重复的压缩模块。Transformers 保留 Node ESM 入口，移除未使用的浏览器、CommonJS 和压缩发行副本；Google GenAI、LangChain 和 Fontkit 同样按精确路径裁剪未使用的发行副本或模块目录，保留实际 Node 入口、文档加载和字体能力；依赖追踪一旦引用待裁剪文件即构建失败。
 - 依赖内的运行时代码目录按精确路径保留，包括 ExcelJS 的 `lib/doc` 与 YAML 的 `dist/doc`；staging 校验 YAML 解析及序列化，实际安装包审计检查其关键运行时文件，不能按目录名将其当普通文档删除。
 - Windows x64 在 ONNX Runtime 与 Jieba 原生模块旁各自部署 VC++ 运行库，不要求用户预装系统运行库；安装包审计检查两处实际解包的二进制与 DLL，staging 实际加载 Jieba 默认词典并验证中文分词。
-- 视频预览随包携带当前平台的 FFmpeg 与 FFprobe 可执行文件，放在 ASAR 解包目录，源码与安装包使用同一入口；打包审计验证二进制存在并可运行，播放器与中文资源随前端打包。绘画 CLI、浏览器 SDK、视频场景与 SceneSans OTF 字体/OFL 随 Main 构建输出，字体解包供原生绘字与编码读取。CLI 使用客户端 Electron 的 Node 模式，渲染复用同一应用中的隔离页面；不安装全局 Node、Chrome 或外部视频工程。浏览器 SDK 与视频场景作为公开页面资源，不参与 Main 混淆；CLI 与其余 Main 模块仍走混淆审计。运行时 bundle 门禁禁止 CLI 引入 electron，并检查媒体资源完整。
+- 视频预览随包携带当前平台的 FFmpeg 与 FFprobe 可执行文件，放在 ASAR 解包目录，源码与安装包使用同一入口；打包审计验证二进制存在并可运行，播放器与中文资源随前端打包。绘画与剪辑 CLI、浏览器 SDK 和 SceneSans OTF 字体/OFL 随 Main 构建输出，字体解包供原生绘字与编码读取。CLI 使用客户端 Electron 的 Node 模式，仅绘画引擎使用隔离页面；不安装全局 Node、Chrome 或外部视频工程。浏览器 SDK 作为公开页面资源，不参与 Main 混淆；CLI 与其余 Main 模块仍走混淆审计。运行时 bundle 门禁禁止 CLI 引入 electron，并检查媒体资源完整。
 - `pnpm build:computer-use` 可单独准备源码运行所需的电脑操作组件。正式构建在暂存时自动准备。服务从独立锁文件安装 `@deepseek-ai/dsh@0.3.0-rc.2`，仅随包提供独立服务所需依赖。使用 Electron 44.11.5 内置 Node 24 启动，无需用户安装 Node 或首次联网安装依赖。SQLite 驱动从锁定的 `better-sqlite3` 包提取目标平台的 Node-API 预编译文件。
 - macOS arm64 用同版本 npm 包内的 Swift 源码和产品图标构建独立签名应用，核对实际运行副本的权限归属。Windows x64 用同版标签与固定提交构建面向 .NET Framework 4.8 的原生组件并随包携带依赖，锁定还原图并应用 `System.Text.Json` 11.0.1 补丁。升级时同步检查源码标识、补丁、许可回调和两端签名。
 - Mac 包签名前保留中文和英文的 Chromium 语言资源，并移除 ONNX 动态库的本地符号。

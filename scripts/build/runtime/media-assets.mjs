@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { build, transformWithEsbuild } from 'vite'
+import { transformWithEsbuild } from 'vite'
 
 export const mediaBrowserAssets = () => ({
   name: 'media-browser-assets',
@@ -21,22 +21,5 @@ export const mediaBrowserAssets = () => ({
       target: 'es2022'
     })
     this.emitFile({ type: 'asset', fileName: 'drawing-sdk.mjs', source: compiled.code })
-    const built = await build({
-      configFile: false,
-      logLevel: 'error',
-      build: {
-        write: false,
-        minify: false,
-        target: 'es2022',
-        lib: {
-          entry: path.resolve('src/main/services/media/video/browserScene.ts'),
-          formats: ['es']
-        }
-      }
-    })
-    const chunk = (Array.isArray(built) ? built[0] : built).output.find(
-      (item) => item.type === 'chunk' && item.isEntry
-    )
-    this.emitFile({ type: 'asset', fileName: 'video-scene.mjs', source: chunk.code })
   }
 })

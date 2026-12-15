@@ -2,7 +2,6 @@ import type { AiToolFamilyId, ToolFamilyDefinition } from './types'
 import { docxToolFamily } from './docx'
 import { excelToolFamily } from './excel'
 import { imageGenerationToolFamily } from './imageGeneration'
-import { videoEditingToolFamily } from './videoEditing'
 import { pdfToolFamily } from './pdf'
 import { pptToolFamily } from './ppt'
 import { buildKbCapabilityTools } from './kb/retrievalTools'
@@ -30,7 +29,6 @@ export const TOOL_FAMILY_DEFINITIONS: Record<AiToolFamilyId, ToolFamilyDefinitio
   web: webToolFamily,
   'computer-use': computerUseToolFamily,
   'image-generation': imageGenerationToolFamily,
-  'video-editing': videoEditingToolFamily,
   'agent-control': agentControlToolFamily,
   'scheduled-tasks': scheduledTasksToolFamily,
   'skill-management': skillManagementToolFamily

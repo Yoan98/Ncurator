@@ -1,0 +1,518 @@
+import { z } from 'zod/v4'
+
+const localPathSchema = z.string().trim().min(1).describe('本地路径，相对工程目录')
+const nameSchema = z.string().trim().min(1).max(160)
+const objectIdSchema = nameSchema
+  .regex(/^(?![VA][1-9]\d*$)/, '对象 ID 不能与轨道名相同')
+  .describe('工程中的对象 ID，不能使用轨道名')
+const secondsSchema = z.number().nonnegative().describe('时间，单位秒')
+const timelineTimeSchema = secondsSchema.describe('工程时间，单位秒')
+const durationSchema = z.number().positive().describe('时长，单位秒')
+export const frameRateSchema = z
+  .string()
+  .regex(/^\d+(?:\/\d+)?$/)
+  .refine((value) => {
+    const [numerator, denominator = 1] = value.split('/').map(Number)
+    return (
+      Number.isSafeInteger(numerator) &&
+      Number.isSafeInteger(denominator) &&
+      numerator > 0 &&
+      denominator > 0 &&
+      numerator / denominator <= 120
+    )
+  }, '帧率须为大于 0、至多 120 的整数或分数')
+  .describe('每秒帧数，如 30 或 30000/1001，最高 120')
+
+export const dimensionsSchema = z
+  .object({
+    width: z.number().int().min(2).max(8192).describe('宽度，单位像素'),
+    height: z.number().int().min(2).max(8192).describe('高度，单位像素')
+  })
+  .strict()
+export const canvasSchema = dimensionsSchema.extend({ fps: frameRateSchema })
+export const rangeSchema = z
+  .object({
+    start: secondsSchema.describe('区间起点，秒，包含'),
+    end: secondsSchema.describe('区间终点，秒，不包含')
+  })
+  .strict()
+  .refine(({ start, end }) => end > start, 'end must exceed start')
+const sourceRangeSchema = rangeSchema.describe('原素材的时间区间 [start,end)')
+const timelineRangeSchema = rangeSchema.describe('工程时间区间 [start,end)')
+
+export const trackSchema = z
+  .string()
+  .regex(/^[VA][1-9]\d*$/)
+  .describe('V1、V2…由下至上，A1、A2…同时混音')
+const audioTrackSchema = z
+  .string()
+  .regex(/^A[1-9]\d*$/)
+  .describe('音频轨道，如 A1')
+const rippleField = z.boolean().optional().describe('顺移同轨后续对象，默认 false')
+const followFields = {
+  followId: objectIdSchema.optional().describe('跟随的片段 ID，省略时固定在工程时间'),
+  followRate: z.boolean().optional().describe('默认 true 随内容剪裁变速，false 仅跟随时间点')
+}
+const easingField = z
+  .enum(['linear', 'hold', 'ease-in', 'ease-out', 'ease-in-out'])
+  .optional()
+  .describe('到下一关键帧的插值方式，默认 linear')
+const keyframeTimeSchema = secondsSchema.describe('距对象起点的秒数')
+const hasIncreasingTimes = (points: { at: number }[]) =>
+  points.every((point, index) => index === 0 || point.at > points[index - 1].at)
+
+const animatedNumberSchema = (value: z.ZodNumber) =>
+  z.union([
+    value,
+    z
+      .array(z.object({ at: keyframeTimeSchema, value, ease: easingField }).strict())
+      .min(1)
+      .refine(hasIncreasingTimes, '关键帧时间必须严格递增')
+  ])
+export const rateSchema = z
+  .union([
+    z.number().positive(),
+    z
+      .array(
+        z
+          .object({
+            sourceOffset: secondsSchema.describe('距素材入点的秒数，首点为 0，严格递增'),
+            rate: z.number().positive().describe('该点播放倍速，相邻点按素材时间线性插值')
+          })
+          .strict()
+      )
+      .min(1)
+      .refine(
+        (points) =>
+          points[0]?.sourceOffset === 0 &&
+          points.every(
+            (point, index) => index === 0 || point.sourceOffset > points[index - 1].sourceOffset
+          ),
+        'Source offsets must increase from zero'
+      )
+  ])
+  .describe('固定倍速或变速曲线，1 为原速。倒放时从素材出点向入点播放，依次经过曲线的末点到首点')
+
+const boxSchema = z
+  .object({
+    x: z.number().describe('左边缘的横坐标'),
+    y: z.number().describe('上边缘的纵坐标'),
+    width: z.number().positive().describe('宽度比例'),
+    height: z.number().positive().describe('高度比例')
+  })
+  .strict()
+const cropSchema = boxSchema.refine(
+  ({ x, y, width, height }) => x >= 0 && y >= 0 && x + width <= 1.000001 && y + height <= 1.000001,
+  'Box exceeds source'
+)
+const cropField = cropSchema.optional().describe('相对原素材的裁切框，左上为原点，边界在 0–1 内')
+const placementField = boxSchema
+  .optional()
+  .describe('相对输出画布的归一化放置框，左上为原点，允许超出边界')
+const transformKeyframeSchema = z
+  .object({
+    at: keyframeTimeSchema,
+    crop: cropField,
+    placement: placementField,
+    ease: easingField
+  })
+  .strict()
+  .refine(
+    ({ crop, placement }) => crop !== undefined || placement !== undefined,
+    '构图关键帧至少提供 crop 或 placement'
+  )
+
+export const transformSchema = z
+  .object({
+    crop: cropField,
+    placement: placementField,
+    fit: z
+      .enum(['contain', 'cover'])
+      .optional()
+      .describe('contain 完整显示并留边（默认），cover 填满放置框并裁去超出部分'),
+    rotation: animatedNumberSchema(z.number())
+      .optional()
+      .describe('旋转角度或角度关键帧，正值顺时针'),
+    opacity: animatedNumberSchema(z.number().min(0).max(1))
+      .optional()
+      .describe('不透明度或不透明度关键帧，0 透明，1 不透明'),
+    flipX: z.boolean().optional(),
+    flipY: z.boolean().optional(),
+    mask: z
+      .union([
+        z.strictObject({ path: localPathSchema.describe('透明 PNG 或 WebM') }),
+        z
+          .object({
+            shape: z.enum(['rectangle', 'ellipse', 'rounded']).describe('矩形、椭圆或圆角矩形'),
+            radius: z
+              .number()
+              .min(0)
+              .max(0.5)
+              .optional()
+              .describe('圆角半径占短边的比例，默认 0.08')
+          })
+          .strict()
+      ])
+      .nullable()
+      .optional()
+      .describe('画面遮罩，null 清除'),
+    keyframes: z
+      .array(transformKeyframeSchema)
+      .refine(hasIncreasingTimes, '关键帧时间必须严格递增')
+      .optional()
+      .describe('按时间递增的裁切或放置关键帧')
+  })
+  .strict()
+
+const colorSchema = z
+  .string()
+  .regex(/^#[a-f\d]{6}([a-f\d]{2})?$/i)
+  .describe('颜色，格式为 #RRGGBB 或 #RRGGBBAA')
+export const styleSchema = z
+  .object({
+    fontFamily: z.string().min(1).optional().describe('字体名称'),
+    fontSize: z.number().positive().optional().describe('原画布上的字号，单位像素'),
+    color: colorSchema.optional().describe('文字颜色，默认白色'),
+    background: colorSchema.optional().describe('文字框背景色，默认透明'),
+    strokeColor: colorSchema.optional().describe('文字描边颜色'),
+    strokeWidth: z.number().nonnegative().optional().describe('描边宽度，原画布像素，0 关闭'),
+    align: z.enum(['left', 'center', 'right']).optional().describe('文字对齐，默认居中'),
+    box: boxSchema.optional().describe('文字布局框，相对画布归一化，左上为原点')
+  })
+  .strict()
+const effectRegionField = cropSchema
+  .optional()
+  .describe('效果在原素材内的归一化区域，省略时作用于整幅画面')
+
+export const visualEffect = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('lut'), path: localPathSchema.describe('3D LUT 文件') }),
+  z
+    .object({
+      type: z.literal('color'),
+      brightness: z.number().min(-1).max(1).optional().describe('亮度调整量，0 保持原亮度'),
+      contrast: z.number().min(0).max(3).optional().describe('对比度倍率，1 保持原值'),
+      saturation: z.number().min(0).max(3).optional().describe('饱和度倍率，1 保持原值')
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('blur'),
+      radius: z.number().positive().describe('模糊半径，原画布像素'),
+      region: effectRegionField
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('mosaic'),
+      blockSize: z.number().int().positive().describe('马赛克块边长，原画布像素'),
+      region: effectRegionField
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('chroma_key'),
+      color: colorSchema.describe('要移除的颜色，格式为 #RRGGBB 或 #RRGGBBAA'),
+      tolerance: z.number().min(0).max(1).describe('颜色匹配容差，越大移除的颜色范围越广'),
+      softness: z.number().min(0).max(1).optional().describe('抠像边缘的过渡宽度')
+    })
+    .strict()
+])
+export const transitionType = z.enum(['cut', 'dissolve', 'wipe-left', 'wipe-right'])
+
+export const audioEffect = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('compressor'),
+    thresholdDb: z.number().min(-60).max(0),
+    ratio: z.number().min(1).max(20),
+    attackMs: z.number().positive().optional(),
+    releaseMs: z.number().positive().optional()
+  }),
+  z
+    .object({
+      type: z.literal('eq'),
+      frequencyHz: z.number().positive().lt(24000).describe('均衡器中心频率，单位 Hz'),
+      gainDb: z.number().describe('该频段增益，单位 dB'),
+      q: z.number().positive().optional().describe('均衡器品质因数，越大频带越窄')
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('limiter'),
+      ceilingDb: z.number().max(0).describe('峰值上限，单位 dBFS')
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('duck'),
+      sidechainId: nameSchema.describe('触发音量衰减的有声对象 ID 或轨道'),
+      thresholdDb: z.number().max(0).describe('触发衰减的阈值，单位 dB'),
+      ratio: z.number().min(1).max(20).describe('压缩比，如 4 表示 4:1'),
+      attackMs: z.number().positive().optional().describe('启动时间，毫秒，默认 20'),
+      releaseMs: z.number().positive().optional().describe('释放时间，毫秒，默认 250')
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('denoise'),
+      reductionDb: z.number().positive().max(97).describe('最大降噪幅度，单位 dB')
+    })
+    .strict()
+])
+export const mixSchema = z
+  .object({
+    gainDb: animatedNumberSchema(z.number()).optional().describe('增益 dB 或增益关键帧，默认 0 dB'),
+    mute: z.boolean().optional().describe('是否静音'),
+    fadeIn: secondsSchema.optional().describe('淡入时长，秒'),
+    fadeOut: secondsSchema.optional().describe('淡出时长，秒'),
+    pan: z.number().min(-1).max(1).optional().describe('声像，-1 左、0 中、1 右'),
+    loop: z.boolean().optional().describe('循环播放独立音频的所选源区间')
+  })
+  .strict()
+export const masterSchema = z
+  .object({
+    gainDb: z.number().optional().describe('总输出增益，单位 dB'),
+    targetLufs: z
+      .number()
+      .min(-70)
+      .max(-5)
+      .nullable()
+      .optional()
+      .describe('集成响度目标，单位 LUFS，null 取消'),
+    ceilingDbtp: z
+      .number()
+      .min(-9)
+      .max(0)
+      .nullable()
+      .optional()
+      .describe('真峰值上限，单位 dBTP，null 取消')
+  })
+  .strict()
+
+export const richTextSchema = z.union([
+  z.string().min(1),
+  z
+    .array(
+      z.strictObject({
+        text: z.string().min(1),
+        color: z
+          .union([
+            colorSchema,
+            z
+              .array(
+                z.strictObject({ at: keyframeTimeSchema, value: colorSchema, ease: easingField })
+              )
+              .min(1)
+              .refine(hasIncreasingTimes)
+          ])
+          .optional(),
+        opacity: animatedNumberSchema(z.number().min(0).max(1)).optional()
+      })
+    )
+    .min(1)
+])
+const item = z
+  .strictObject({
+    id: objectIdSchema.optional().describe('可自行命名，省略自动生成。字幕文件按条自动分配'),
+    path: localPathSchema.optional().describe('视频、图片、音频、SRT 或 VTT，和 text 二选一'),
+    text: richTextSchema.optional().describe('字幕内容或分段文字，支持颜色和透明度关键帧'),
+    style: styleSchema.optional(),
+    at: timelineTimeSchema
+      .optional()
+      .describe('省略时追加到该轨末尾，字幕文件默认从工程 0 秒按原时间展开'),
+    sourceRange: sourceRangeSchema.optional(),
+    duration: durationSchema.optional().describe('图片及直接输入的文字必填'),
+    includeAudio: z.boolean().optional().describe('保留原声，默认 true'),
+    audioStream: z.number().int().nonnegative().optional().describe('从 0 开始的音轨序号，默认 0'),
+    ...followFields
+  })
+  .refine((v) => !!v.path !== !!v.text, 'Specify exactly one of path or text')
+const timeRange = timelineRangeSchema.optional().describe('操作开始时的工程区间，默认整个对象')
+const timeEdit = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('remove'), range: timelineRangeSchema }),
+  z.strictObject({
+    type: z.literal('speed'),
+    range: timeRange,
+    rate: rateSchema,
+    preservePitch: z.boolean().optional().describe('默认保持音高'),
+    reverse: z.boolean().optional().describe('可同时指定倒放')
+  }),
+  z.strictObject({ type: z.literal('reverse'), range: timeRange }),
+  z.strictObject({
+    type: z.literal('freeze'),
+    duration: durationSchema,
+    at: timelineTimeSchema
+      .optional()
+      .describe('在此工程时间插入定格时需要 ripple:true，省略 at 时将整个对象换成定格'),
+    sourceAt: secondsSchema.optional().describe('指定原素材帧，省略时取定格点对应帧')
+  })
+])
+export const effectSchema = z.union([visualEffect, audioEffect])
+export const trackMixSchema = mixSchema.omit({ loop: true })
+const id = objectIdSchema
+const target = { id: id.optional(), track: trackSchema.optional() }
+const nonEmpty = <T extends object>(v: T, s: z.ZodRawShape) => Object.keys(s).some((k) => k in v)
+const exactlyOne = (v: { id?: string; track?: string; master?: boolean }) =>
+  [v.id, v.track, v.master].filter(Boolean).length === 1
+export const operations = [
+  z.strictObject({ op: z.literal('canvas'), ...canvasSchema.shape }).describe('设置画布尺寸及帧率'),
+  z
+    .strictObject({
+      op: z.literal('insert'),
+      track: trackSchema,
+      items: z.array(item).min(1),
+      ripple: rippleField
+    })
+    .describe('插入素材、文字或字幕文件'),
+  z
+    .strictObject({
+      op: z.literal('trim'),
+      id,
+      sourceRange: sourceRangeSchema,
+      ripple: rippleField
+    })
+    .describe('调整素材入出点，保持起点'),
+  z
+    .strictObject({ op: z.literal('split'), id, at: timelineTimeSchema, rightId: id.optional() })
+    .describe('拆分，左段保留原 ID'),
+  z
+    .strictObject({
+      op: z.literal('move'),
+      id,
+      track: trackSchema.optional(),
+      at: timelineTimeSchema.optional(),
+      followId: id.nullable().optional().describe('设为 null 解除跟随'),
+      followRate: followFields.followRate,
+      ripple: rippleField
+    })
+    .refine(
+      (v) => v.at != null || v.track || v.followId !== undefined || v.followRate !== undefined,
+      'Specify position, track or follow settings'
+    )
+    .describe('移动或调整跟随关系'),
+  z
+    .strictObject({
+      op: z.literal('duplicate'),
+      id,
+      at: timelineTimeSchema,
+      track: trackSchema.optional(),
+      newId: id.optional(),
+      ripple: rippleField
+    })
+    .describe('复制为独立对象，含跟随内容'),
+  z
+    .strictObject({ op: z.literal('remove'), ids: z.array(id).min(1), ripple: rippleField })
+    .describe('删除对象及跟随内容'),
+  z
+    .strictObject({
+      op: z.literal('replace'),
+      id,
+      path: localPathSchema,
+      sourceRange: sourceRangeSchema.optional()
+    })
+    .describe('替换素材，保持时长与设置'),
+  z
+    .strictObject({
+      op: z.literal('edit_time'),
+      id,
+      edits: z.array(timeEdit).min(1),
+      ripple: rippleField
+    })
+    .describe('按同一操作前的工程时间删除、变速、倒放或定格，区间不可重叠'),
+  z
+    .strictObject({ op: z.literal('transform'), id, ...transformSchema.shape })
+    .refine(
+      (v) => nonEmpty(v, transformSchema.shape),
+      'Specify crop, placement or another transform'
+    )
+    .describe('更新构图、旋转、翻转、透明度或遮罩'),
+  z
+    .strictObject({
+      op: z.literal('effect'),
+      ...target,
+      effectId: id.optional().describe('提供已有 ID 时替换该效果，新 ID 用于命名'),
+      range: timelineRangeSchema.optional(),
+      effect: effectSchema.nullable().describe('null 移除指定 effectId')
+    })
+    .refine(exactlyOne, 'Specify id or track')
+    .describe('添加、替换或移除画面或声音效果，指定对象 id 或轨道 track'),
+  z
+    .strictObject({
+      op: z.literal('transition'),
+      fromId: id,
+      toId: id,
+      type: transitionType,
+      duration: durationSchema.optional(),
+      ripple: rippleField.describe(
+        '默认沿用前一镜头的素材余量，转场从下一镜头起点开始。true 重叠顺移缩短总时长，cut 取消'
+      )
+    })
+    .describe('为同轨相邻镜头设置转场'),
+  z
+    .strictObject({
+      op: z.literal('text_update'),
+      ...target,
+      text: richTextSchema.optional(),
+      range: timelineRangeSchema.optional(),
+      style: styleSchema.optional()
+    })
+    .refine(
+      (v) =>
+        exactlyOne(v) &&
+        (v.track ? !!v.style && !v.text && !v.range : !!(v.style || v.text || v.range)),
+      'Set text, range or style on id, or style on track'
+    )
+    .describe('按 id 修改文字、时间、样式，或按 track 设置轨道默认样式'),
+  z
+    .strictObject({
+      op: z.literal('detach_audio'),
+      id,
+      track: audioTrackSchema,
+      audioId: id.optional()
+    })
+    .describe('将视频原声分离到声音轨道'),
+  z
+    .strictObject({
+      op: z.literal('mix'),
+      ...target,
+      master: z.literal(true).optional(),
+      ...mixSchema.shape,
+      duration: durationSchema.optional().describe('独立音频时长，可配合 loop 循环铺底'),
+      targetLufs: masterSchema.shape.targetLufs,
+      ceilingDbtp: masterSchema.shape.ceilingDbtp
+    })
+    .refine(
+      (v) =>
+        exactlyOne(v) &&
+        (nonEmpty(v, mixSchema.shape) || nonEmpty(v, masterSchema.shape) || v.duration != null),
+      'Choose id, track or master and set gainDb, mute or another mix field'
+    )
+    .describe('调整对象 id、轨道 track 或总输出 master，响度和真峰值仅用于总输出'),
+  z
+    .strictObject({
+      op: z.literal('sync'),
+      id,
+      anchors: z
+        .array(z.strictObject({ sourceAt: secondsSchema, timelineAt: timelineTimeSchema }))
+        .min(1)
+        .describe('原声和工程的对应秒数，两个以上锚点均须递增')
+    })
+    .describe('通过时间锚点对齐独立音轨')
+] as const
+export const operationSchema = z.discriminatedUnion('op', operations)
+export type Operation = z.infer<typeof operationSchema>
+export type Rate = z.infer<typeof rateSchema>
+export type Range = z.infer<typeof rangeSchema>
+export type Transform = z.infer<typeof transformSchema>
+export type Effect = z.infer<typeof effectSchema>
+export type ExportInput =
+  | { kind: 'frames'; sourcePath: string; times: number[]; outputDir: string }
+  | ({ editPath: string; outputPath: string; range?: Range } & (
+      | {
+          kind: 'video'
+          quality?: 'preview' | 'final'
+          fps?: string
+          size?: z.infer<typeof dimensionsSchema>
+        }
+      | { kind: 'audio' }
+      | { kind: 'subtitles'; track: string }
+    ))

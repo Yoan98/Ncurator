@@ -2,12 +2,13 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import type { AiRunContext } from '../../../src/main/services/ai/types'
-import {
-  executeVideoEdit,
-  loadVideoRecipe
-} from '../../../src/main/services/media/video/VideoEditingService'
-import { feedbackLocation } from '../../../src/main/services/media/video/projectIO'
-import { endOf, recipeDuration } from '../../../src/main/services/media/video/recipe'
+import { randomUUID } from 'node:crypto'
+import { openMediaCommands } from '../../../src/main/services/media/terminal'
+import { freezeVideoReference } from '../../../src/main/services/media/MediaOrigin'
+import { feedbackLocation, loadVideoRecipe } from '../../../src/main/services/media/video/projectIO'
+import type { Operation } from '../../../src/main/services/media/video/schema'
+import { terminalSessionManager } from '../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
+import { endOf } from '../../../src/main/services/media/video/recipe'
 import { ffmpeg, probe } from '../../../src/main/services/media/video/mediaInfo'
 import {
   hashMediaFile,
@@ -15,516 +16,658 @@ import {
   runMediaProcess
 } from '../../../src/main/services/media/MediaProcess'
 import { getUserDataPath } from '../../../src/main/utils/userDataPath'
-import type { JsonObject } from '../../../src/shared/types'
 import { loadImage, createCanvas } from '@napi-rs/canvas'
 
 export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
   const at = (name: string) => path.join(dir, name),
     editPath = at('cut.json')
-  const edit = (kind: Parameters<typeof executeVideoEdit>[1], args: JsonObject) =>
-    executeVideoEdit(ctx, kind, { editPath, ...args })
   const source = at('source-a.mp4'),
     other = at('source-b.mp4')
   const original = await hashMediaFile(source)
-  const { createdIds: clips } = await edit('clip', {
-    operation: 'create',
-    canvas: { width: 320, height: 180, fps: '10' },
-    clips: [
-      { path: source, sourceRange: { start: 0.5, end: 2.5 } },
-      { path: other, sourceRange: { start: 0, end: 1.5 } }
-    ]
-  })
-  const [a, b] = clips!
-  const { createdIds: text } = await edit('visual', {
-    operation: 'text_add',
-    items: [
-      { kind: 'caption', text: '出发', track: 'V3', range: { start: 0, end: 2 }, followId: a },
-      { kind: 'caption', text: '到达', track: 'V3', range: { start: 2, end: 3.5 }, followId: b }
-    ]
-  })
-  await edit('clip', { operation: 'speed', id: a, rate: 2, ripple: true })
-  let project = await loadVideoRecipe(editPath)
-  assert.equal(recipeDuration(project), 2.5)
-  assert.equal(project.clips.find((c) => c.id === text![1])!.start, 1)
-  const initial = await fs.readFile(editPath)
-  await assert.rejects(edit('clip', { operation: 'move', id: b, at: 0.5 }), /collision/i)
-  assert.deepEqual(await fs.readFile(editPath), initial)
-  const { createdIds: overlay } = await edit('clip', {
-    operation: 'insert',
-    items: [
-      {
-        path: other,
-        sourceRange: { start: 0.1, end: 0.7 },
-        at: 0.1,
-        track: 'V2',
-        includeAudio: false
-      }
-    ]
-  })
-  await edit('clip', { operation: 'freeze', id: overlay![0], sourceAt: 0.3, duration: 0.6 })
-  await edit('visual', {
-    operation: 'transform',
-    id: overlay![0],
-    placement: { x: 0, y: 0, width: 0.4, height: 0.4 },
-    mask: { shape: 'rounded' }
-  })
-  await edit('visual', {
-    operation: 'effects',
-    id: overlay![0],
-    effects: [{ type: 'mosaic', blockSize: 4 }]
-  })
-  await edit('visual', {
-    operation: 'text_update',
-    items: [{ id: text![0], range: { start: 0, end: 0.8 }, style: { color: '#ff8000' } }]
-  })
-  await edit('visual', {
-    operation: 'transition',
-    fromId: a,
-    toId: b,
-    type: 'dissolve',
-    duration: 0.2
-  })
-  await edit('audio', { operation: 'detach', id: b, track: 'A1' })
-  const sound = (await loadVideoRecipe(editPath)).clips.find((c) => c.track === 'A1')!
-  await edit('audio', {
-    operation: 'sync',
-    id: sound.id,
-    anchors: [
-      { timelineAt: 0.9, sourceAt: 0.2 },
-      { timelineAt: 1.7, sourceAt: 1 }
-    ]
-  })
-  const mix = (
-    await edit('clip', {
-      operation: 'insert',
-      items: [{ track: 'A2', at: 0, path: other, sourceRange: { start: 0, end: 0.5 } }]
-    })
-  ).createdIds![0]
-  await edit('audio', {
-    operation: 'mix',
-    id: mix,
-    loop: true,
-    gainDb: -20,
-    fadeIn: 0.05,
-    fadeOut: 0.3
-  })
-  await edit('audio', { operation: 'duration', id: mix, duration: 2.3 })
-  await edit('audio', {
-    operation: 'effects',
-    id: mix,
-    effects: [
-      { type: 'eq', frequencyHz: 500, gainDb: -2 },
-      { type: 'duck', sidechainId: sound.id, ratio: 4, thresholdDb: -30 }
-    ]
-  })
-  const preview = at('preview.mp4')
-  await edit('export', { kind: 'video', outputPath: preview, quality: 'preview' })
-  const cache = path.join(getUserDataPath(), 'preview-cache', 'video-edit')
-  const pictureCache = async () =>
-    Promise.all(
-      (await fs.readdir(cache))
-        .filter((f) => f.endsWith('.mp4'))
-        .sort()
-        .map(async (f) => [f, (await fs.stat(path.join(cache, f))).mtimeMs])
+
+  const bridge = await openMediaCommands(ctx)
+  const environment = {
+    ...process.env,
+    ...bridge.environment,
+    NCURATOR_NODE: process.execPath,
+    ELECTRON_RUN_AS_NODE: '1'
+  }
+  const invoke = (...args: string[]) =>
+    runMediaProcess(
+      process.execPath,
+      [bridge.environment.NCURATOR_VIDEO_CLI, ...args],
+      ctx.abortSignal,
+      environment,
+      dir
     )
-  const previous = await pictureCache()
-  await edit('audio', { operation: 'master', gainDb: -4, ceilingDbtp: -1 })
-  const final = at('final.mp4')
-  await edit('export', { kind: 'video', outputPath: final })
-  assert.deepEqual(await pictureCache(), previous)
-  await assert.rejects(edit('export', { kind: 'video', outputPath: final }), /exists/)
-  const wav = at('mix.wav'),
-    srt = at('cut.srt')
-  await edit('export', { kind: 'audio', outputPath: wav, range: { start: 0.2, end: 1 } })
-  await edit('export', {
-    kind: 'subtitles',
-    track: 'V3',
-    outputPath: srt,
-    range: { start: 0.3, end: 1.3 }
-  })
-  assert.match(await fs.readFile(srt, 'utf8'), /00:00:00,000 --> 00:00:00,500/)
-  const output = await edit('export', {
-    kind: 'frames',
-    times: [0.5, 0.2],
-    outputDir: at('preview-frames')
-  })
-  const raw = await executeVideoEdit(ctx, 'export', {
-    kind: 'frames',
-    sourcePath: source,
-    times: [0.53],
-    outputDir: at('source-frames')
-  })
-  assert.ok(raw.frames![0].time <= 0.53)
-  async function sample(file: string) {
-    const canvas = createCanvas(320, 180),
-      g = canvas.getContext('2d')
-    g.drawImage(await loadImage(await fs.readFile(file)), 0, 0)
-    return g.getImageData(0, 0, 320, 180).data
-  }
-  const [f1, f2] = await Promise.all(output.frames!.map((f) => sample(f.path)))
-  function difference(x1: number, y1: number, x2: number, y2: number) {
-    let diff = 0,
-      n = 0
-    for (let y = y1; y < y2; y++)
-      for (let x = x1; x < x2; x++)
-        for (let k = 0; k < 3; k++) {
-          const index = (y * 320 + x) * 4 + k
-          diff += Math.abs(f1[index] - f2[index])
-          n++
-        }
-    return diff / n
-  }
-  assert.ok(difference(10, 8, 110, 64) < 2, 'Only the overlay should be frozen')
-  assert.ok(difference(135, 10, 309, 130) > 2, 'The underlying footage should continue moving')
-  const transition = await executeVideoEdit(ctx, 'export', {
-    kind: 'frames',
-    sourcePath: final,
-    times: [0.8, 0.9, 1],
-    outputDir: at('transition')
-  })
-  const blue = await Promise.all(
-    transition.frames!.map(async (frame) => {
-      const pixels = await sample(frame.path)
-      let total = 0
-      for (let y = 80; y < 130; y++)
-        for (let x = 180; x < 280; x++) total += pixels[(320 * y + x) * 4 + 2]
-      return total / 5000
-    })
-  )
-  assert.ok(
-    blue[0] - blue[1] > 20 && blue[1] - blue[2] > 20,
-    'Dissolve midpoint must contain contributions from both shots'
-  )
-  const marks = await runMediaProcess(mediaBinaries().ffmpeg, [
-    '-v',
-    'error',
-    '-i',
-    wav,
-    '-af',
-    'astats=metadata=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-',
-    '-f',
-    'null',
-    '-'
-  ])
-  assert.match(marks, /RMS_level=-?\d/)
-  assert.ok((await probe(final)).streams.some((s) => s.width === 320 && s.height === 180))
-  const old = await loadVideoRecipe(preview)
-  const relocated = at('relocated.mp4')
-  await fs.copyFile(final, relocated)
-  const stale = JSON.parse(await fs.readFile(preview + '.origin.json', 'utf8'))
-  await fs.writeFile(
-    relocated + '.origin.json',
-    JSON.stringify({ ...stale, outputPath: relocated })
-  )
-  await assert.rejects(loadVideoRecipe(relocated), /No matching editable snapshot/)
-  assert.deepEqual(await loadVideoRecipe(relocated, ctx.partnerId), await loadVideoRecipe(final))
-  await assert.rejects(
-    loadVideoRecipe(relocated, 'unrelated-partner'),
-    /No matching editable snapshot/
-  )
-  await fs.appendFile(relocated, Buffer.from([0]))
-  await assert.rejects(loadVideoRecipe(relocated, ctx.partnerId), /No matching editable snapshot/)
-  await edit('clip', { operation: 'split', id: b, at: 1.6 })
-  const dup = (await edit('clip', { operation: 'duplicate', id: a, track: 'V1', at: 3 }))
-    .createdIds![0]
-  const feedback = feedbackLocation({
-    kind: 'video_feedback',
-    id: 'old',
-    filePath: preview,
-    version: await hashMediaFile(preview),
-    timeSeconds: 0.1,
-    frameText: '',
-    annotations: [],
-    screenshotPath: output.frames![0].path,
-    screenshotSize: { width: 320, height: 180, sizeBytes: 100 }
-  })
-  assert.ok(
-    feedback?.objects.some(
-      (o) => o.matches.some((c) => c.id === dup) && o.matches.some((c) => c.id === a)
-    ),
-    'Repeated source must return both candidates'
-  )
-  await edit('clip', { operation: 'remove', ids: [dup] })
-  await edit('clip', {
-    operation: 'replace',
-    id: a,
-    path: other,
-    sourceRange: { start: 0, end: 2 }
-  })
-  project = await loadVideoRecipe(editPath)
-  const clip = project.clips.find((c) => c.id === a)!
-  assert.equal(clip.rate, 2)
-  assert.equal(clip.path, other)
-  assert.equal(old.clips[0].path, source)
-  assert.equal(original, await hashMediaFile(source))
-  assert.equal(endOf(clip), 1)
-  const rgba = createCanvas(64, 64),
-    paint = rgba.getContext('2d')
-  paint.fillStyle = '#00ff00'
-  paint.fillRect(16, 16, 32, 32)
-  const stamp = at('stamp.png'),
-    alpha = at('alpha.webm')
-  await fs.writeFile(stamp, rgba.toBuffer('image/png'))
-  await ffmpeg([
-    '-loop',
-    '1',
-    '-framerate',
-    '10',
-    '-i',
-    stamp,
-    '-t',
-    '0.5',
-    '-c:v',
-    'libvpx-vp9',
-    '-pix_fmt',
-    'yuva420p',
-    '-auto-alt-ref',
-    '0',
-    alpha
-  ])
-  const layers = at('layers.json')
-  const layer = (kind: Parameters<typeof executeVideoEdit>[1], args: JsonObject) =>
-    executeVideoEdit(ctx, kind, { editPath: layers, ...args })
-  await layer('clip', {
-    operation: 'create',
-    clips: [{ path: source, sourceRange: { start: 0, end: 1 }, includeAudio: false }],
-    canvas: { width: 320, height: 180, fps: '10' }
-  })
-  const baseline = await layer('export', {
-    kind: 'frames',
-    times: [0, 0.5],
-    outputDir: at('plain')
-  })
-  const ids = (
-    await layer('clip', {
-      operation: 'insert',
-      items: [
-        { path: stamp, duration: 0.5, track: 'V2', at: 0 },
-        { path: alpha, track: 'V2', at: 0.5 }
-      ]
-    })
-  ).createdIds!
-  for (const id of ids)
-    await layer('visual', {
-      operation: 'transform',
-      id,
-      placement: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 }
-    })
-  const actual = await layer('export', {
-    kind: 'frames',
-    times: [0, 0.5],
-    outputDir: at('alpha-check')
-  })
-  for (const [i, f] of actual.frames!.entries()) {
-    const image = await sample(f.path),
-      background = await sample(baseline.frames![i].path)
-    const center = (90 * 320 + 160) * 4,
-      corner = (51 * 320 + 125) * 4
-    assert.ok(image[center + 1] > 210 && image[center] < 40, 'Opaque content on alpha layer')
-    for (let k = 0; k < 3; k++)
-      assert.ok(
-        Math.abs(image[corner + k] - background[corner + k]) < 18,
-        'Transparent area must reveal source'
-      )
-  }
-  const webm = at('silent.webm')
-  await layer('export', { kind: 'video', outputPath: webm, range: { start: 0.2, end: 0.7 } })
-  const movedWebm = at('moved.webm')
-  await fs.copyFile(webm, movedWebm)
-  assert.deepEqual(await loadVideoRecipe(movedWebm, ctx.partnerId), await loadVideoRecipe(webm))
-  const streams = (await probe(webm)).streams
-  assert.ok(
-    streams.some((s) => s.codec_name === 'vp9') && !streams.some((s) => s.codec_type === 'audio')
-  )
-  const audioProject = at('studio.json')
-  const studio = (kind: Parameters<typeof executeVideoEdit>[1], args: JsonObject) =>
-    executeVideoEdit(ctx, kind, { editPath: audioProject, ...args })
-  const tone = at('tone.wav'),
-    voice = at('voice.wav')
-  await ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=2:sample_rate=48000', tone])
-  await ffmpeg([
-    '-f',
-    'lavfi',
-    '-i',
-    'aevalsrc=0.55*sin(2*PI*1200*t)*between(t\\,0.2\\,0.8):s=48000:d=1',
-    voice
-  ])
-  await studio('clip', {
-    operation: 'create',
-    canvas: { width: 160, height: 90, fps: '30000/1001' }
-  })
-  const [music, narration] = (
-    await studio('clip', {
-      operation: 'insert',
-      items: [
-        { path: tone, track: 'A1', at: 0 },
-        { path: voice, track: 'A2', at: 0 }
-      ]
-    })
-  ).createdIds!
-  await studio('audio', {
-    operation: 'sync',
-    id: narration,
-    anchors: [
-      { timelineAt: 0.7, sourceAt: 0.2 },
-      { timelineAt: 1.3, sourceAt: 0.8 }
-    ]
-  })
-  await studio('audio', { operation: 'mix', id: music, fadeIn: 0.2, fadeOut: 0.2 })
-  await studio('audio', {
-    operation: 'effects',
-    id: music,
-    effects: [
-      {
-        type: 'duck',
-        sidechainId: narration,
-        thresholdDb: -32,
-        ratio: 10,
-        attackMs: 2,
-        releaseMs: 35
-      }
-    ]
-  })
-  const wave = at('studio.wav')
-  await studio('export', { kind: 'audio', outputPath: wave })
-  const pcm = at('signals.raw')
-  await ffmpeg(['-i', wave, '-ac', '1', '-ar', '48000', '-f', 'f32le', pcm])
-  const samples = await fs.readFile(pcm)
-  function amplitude(at: number, hz: number) {
-    let re = 0,
-      im = 0
-    const count = 1440,
-      offset = Math.round(at * 48000)
-    for (let i = 0; i < count; i++) {
-      const v = samples.readFloatLE((offset + i) * 4),
-        angle = (2 * Math.PI * hz * i) / 48000
-      re += v * Math.cos(angle)
-      im += v * Math.sin(angle)
+  const apply = async (file: string, ...operations: Operation[]) => {
+    const batch = at(randomUUID() + '.json')
+    await fs.writeFile(batch, JSON.stringify(operations))
+    return JSON.parse(await invoke('apply', file, '--file', batch)) as {
+      duration: number
+      createdIds?: string[]
     }
-    return (2 * Math.hypot(re, im)) / count
   }
-  assert.ok(
-    amplitude(0.35, 440) > 4 * amplitude(0.9, 440),
-    'Voice must actually duck background music'
-  )
-  assert.ok(
-    amplitude(0.9, 1200) > 10 * amplitude(0.56, 1200),
-    'Source cue must be aligned to timeline'
-  )
-  assert.ok(
-    amplitude(0.34, 440) > 2 * amplitude(0.012, 440) &&
-      amplitude(1.7, 440) > 2 * amplitude(1.96, 440),
-    'Fades must be audible on decoded PCM'
-  )
-  await studio('audio', { operation: 'master', targetLufs: -20, ceilingDbtp: -2 })
-  const normalized = at('master.wav')
-  await studio('export', { kind: 'audio', outputPath: normalized })
-  const levels = await runMediaProcess(mediaBinaries().ffmpeg, [
-    '-v',
-    'error',
-    '-i',
-    normalized,
-    '-af',
-    'ebur128=metadata=1:peak=true,ametadata=print:file=-',
-    '-f',
-    'null',
-    '-'
-  ])
-  const lufs = Number([...levels.matchAll(/lavfi\.r128\.I=([-\d.]+)/g)].at(-1)?.[1]),
-    peak = Number([...levels.matchAll(/lavfi\.r128\.true_peak=([\d.]+)/g)].at(-1)?.[1])
-  assert.ok(
-    Math.abs(lufs + 20) < 1.2 && peak > 0 && 20 * Math.log10(peak) < -1.8,
-    'Integrated loudness and true peak: ' + lufs + ', ' + peak
-  )
-  const variable = at('variable.mp4')
-  await ffmpeg([
-    '-f',
-    'lavfi',
-    '-i',
-    'testsrc2=s=160x90:r=10:d=1',
-    '-vf',
-    "select='eq(n,0)+eq(n,3)+eq(n,4)+eq(n,8)'",
-    '-vsync',
-    'vfr',
-    '-c:v',
-    'libx264',
-    variable
-  ])
-  const vfr = await executeVideoEdit(ctx, 'export', {
-    kind: 'frames',
-    sourcePath: variable,
-    times: [0.29, 0.39, 0.75],
-    outputDir: at('vfr')
-  })
-  assert.deepEqual(
-    vfr.frames!.map((f) => f.time),
-    [0, 0.3, 0.4]
-  )
-  const rotated = at('rotated.mp4'),
-    rotatedProject = at('rotated.json')
-  await ffmpeg(['-i', source, '-c', 'copy', '-metadata:s:v:0', 'rotate=90', rotated])
-  await executeVideoEdit(ctx, 'clip', {
-    editPath: rotatedProject,
-    operation: 'create',
-    clips: [{ path: rotated }]
-  })
-  const rotation = (await loadVideoRecipe(rotatedProject)).canvas
-  assert.equal(rotation.width, 180)
-  assert.equal(rotation.height, 320)
-  const cancelled = at('cancelled.mp4')
-  const controller = new AbortController()
-  const oldProject = await fs.readFile(editPath)
-  const running = executeVideoEdit({ ...ctx, abortSignal: controller.signal }, 'export', {
-    kind: 'video',
-    editPath,
-    outputPath: cancelled,
-    size: { width: 640, height: 360 }
-  })
-  const timer = setTimeout(() => controller.abort(), 30)
+  const edit = (...ops: Operation[]) => apply(editPath, ...ops)
+  const frames = async (file: string, times: string, out: string) =>
+    JSON.parse(await invoke('frames', '--source', file, '--times', times, '--out', at(out))) as {
+      frames: { path: string; timeSeconds: number }[]
+    }
+  const render = (file: string, out: string, ...args: string[]) =>
+    invoke('export', file, '--out', out, ...args)
+  const a = 'first-clip',
+    b = 'second-clip'
+  const canvas = { op: 'canvas', width: 320, height: 180, fps: '10' } as const
   try {
-    await assert.rejects(running, /cancel|abort/i)
-  } finally {
-    clearTimeout(timer)
-  }
-  assert.deepEqual(await fs.readFile(editPath), oldProject)
-  await assert.rejects(fs.stat(cancelled), { code: 'ENOENT' })
-  await Promise.all([
-    edit('audio', { operation: 'master', gainDb: -3 }),
-    edit('visual', { operation: 'transform', id: a, fit: 'cover' })
-  ])
-  const committed = await loadVideoRecipe(editPath)
-  assert.equal(committed.master?.gainDb, -3)
-  assert.equal(committed.clips.find((c) => c.id === a)?.transform?.fit, 'cover')
-  await fs.rename(editPath, at('renamed-project.json'))
-  const missingProject = feedbackLocation({
-    kind: 'video_feedback',
-    id: 'moved',
-    filePath: preview,
-    version: await hashMediaFile(preview),
-    timeSeconds: 0.1,
-    frameText: '',
-    annotations: [],
-    screenshotPath: output.frames![0].path,
-    screenshotSize: { width: 320, height: 180, sizeBytes: 100 }
-  })
-  assert.ok(missingProject?.snapshotPath && missingProject.objects.length)
-  await fs.rename(at('renamed-project.json'), editPath)
-  return {
-    outputs: [editPath, preview, final, wav, srt, ...output.frames!.map((f) => f.path)],
-    checks: {
-      timeline: true,
-      transaction: true,
-      cancellation: true,
-      concurrentWrites: true,
-      cacheReuse: true,
-      realEncoding: true,
-      transparency: true,
-      transitionMidpoint: true,
-      localizedFreeze: true,
-      history: true,
-      movedExportAndMissingProject: true,
-      audio: true,
-      originals: true
+    const help = await terminalSessionManager.run({
+      chatSessionId: ctx.partnerId,
+      runId: ctx.runId,
+      platform: ctx.platform,
+      workspaceId: '',
+      workspaceRootPath: dir,
+      environment: { ...bridge.environment, NCURATOR_NODE: process.execPath },
+      command: 'ncurator-video --help',
+      maxWaitSeconds: 30
+    })
+    assert.match(help.output, /apply/)
+    assert.match(await invoke('apply', '--help', 'insert'), /sourceRange/)
+    assert.ok(JSON.parse(await invoke('probe', source, '--audio')).duration)
+    const swap = at('swap.json')
+    await apply(
+      swap,
+      canvas,
+      {
+        op: 'insert',
+        track: 'V2',
+        items: [
+          { id: 'old', text: '旧字幕', at: 0, duration: 1 },
+          { id: 'new', text: '新字幕', at: 1, duration: 1 }
+        ]
+      },
+      { op: 'move', id: 'old', at: 1 },
+      { op: 'move', id: 'new', at: 0 }
+    )
+    assert.equal(JSON.parse(await invoke('timeline', swap, '--id', 'old')).start, 1)
+    const beforeSwap = await fs.readFile(swap)
+    await assert.rejects(
+      apply(swap, { op: 'move', id: 'old', at: 0 }, { op: 'text_update', id: 'new', text: '修改' }),
+      /"index":0/
+    )
+    assert.deepEqual(await fs.readFile(swap), beforeSwap)
+    const initialOps = await edit(
+      canvas,
+      {
+        op: 'insert',
+        track: 'V1',
+        items: [
+          { id: a, path: 'source-a.mp4', sourceRange: { start: 0.5, end: 2.5 } },
+          { id: b, path: other, sourceRange: { start: 0, end: 1.5 } }
+        ]
+      },
+      {
+        op: 'insert',
+        track: 'V3',
+        items: [
+          { id: 'first', text: '月面', duration: 2, at: 0, followId: a },
+          { id: 'second', text: '飞行', at: 2, duration: 1.5, followId: b }
+        ]
+      },
+      { op: 'edit_time', id: a, edits: [{ type: 'speed', rate: 2 }], ripple: true }
+    )
+    assert.equal(initialOps.duration, 2.5)
+    assert.ok(initialOps.createdIds?.includes(a))
+    let project = await loadVideoRecipe(editPath)
+    assert.equal(project.clips.find((c) => c.id === 'second')?.start, 1)
+    assert.equal(JSON.parse(await invoke('timeline', editPath, '--id', 'second')).start, 1)
+    assert.equal(
+      JSON.parse(await invoke('timeline', editPath, '--track', 'V1', '--range', '1,2')).total,
+      1
+    )
+    const initial = await fs.readFile(editPath)
+    await assert.rejects(
+      edit({ op: 'mix', master: true, gainDb: -4 }, { op: 'move', id: b, at: 0.5 }),
+      /"index":1/
+    )
+    assert.deepEqual(await fs.readFile(editPath), initial)
+    await edit(
+      {
+        op: 'insert',
+        track: 'V2',
+        items: [
+          {
+            id: 'overlay',
+            path: other,
+            at: 0.1,
+            sourceRange: { start: 0.1, end: 0.7 },
+            includeAudio: false
+          }
+        ]
+      },
+      { op: 'edit_time', id: 'overlay', edits: [{ type: 'freeze', sourceAt: 0.3, duration: 0.6 }] },
+      {
+        op: 'transform',
+        id: 'overlay',
+        placement: { x: 0, y: 0, width: 0.4, height: 0.4 },
+        mask: { shape: 'rounded' }
+      },
+      { op: 'effect', id: 'overlay', effect: { type: 'mosaic', blockSize: 4 } },
+      {
+        op: 'text_update',
+        id: 'first',
+        range: { start: 0, end: 0.8 },
+        style: { color: '#ff8000' }
+      },
+      { op: 'transition', fromId: a, toId: b, type: 'dissolve', duration: 0.2, ripple: true },
+      { op: 'detach_audio', id: b, track: 'A1', audioId: 'sound' },
+      {
+        op: 'sync',
+        id: 'sound',
+        anchors: [
+          { timelineAt: 0.9, sourceAt: 0.2 },
+          { timelineAt: 1.7, sourceAt: 1 }
+        ]
+      },
+      {
+        op: 'insert',
+        track: 'A2',
+        items: [{ id: 'music', path: other, sourceRange: { start: 0, end: 0.5 } }]
+      },
+      {
+        op: 'mix',
+        id: 'music',
+        loop: true,
+        duration: 2.3,
+        gainDb: -20,
+        fadeIn: 0.05,
+        fadeOut: 0.3
+      },
+      { op: 'effect', id: 'music', effect: { type: 'eq', frequencyHz: 500, gainDb: -2 } },
+      {
+        op: 'effect',
+        id: 'music',
+        effect: { type: 'duck', sidechainId: 'sound', ratio: 4, thresholdDb: -30 }
+      }
+    )
+    const preview = at('preview.mp4')
+    await render(editPath, preview, '--quality', 'preview', '--size', '1920x1080')
+    const stream = (await probe(preview)).streams.find((s) => s.codec_type === 'video')
+    assert.deepEqual([stream?.width, stream?.height], [canvas.width, canvas.height])
+    const cache = path.join(getUserDataPath(), 'preview-cache', 'video-edit')
+    const pictureCache = async () =>
+      Promise.all(
+        (await fs.readdir(cache))
+          .filter((f) => f.endsWith('.mp4'))
+          .sort()
+          .map(async (f) => [f, (await fs.stat(path.join(cache, f))).mtimeMs])
+      )
+    const previous = await pictureCache()
+
+    await edit({ op: 'mix', master: true, gainDb: -4, ceilingDbtp: -1 })
+    const final = at('final.mp4')
+    await render(editPath, final)
+    assert.deepEqual(await pictureCache(), previous)
+    await assert.rejects(render(editPath, final), /exists/i)
+    const wav = at('mix.wav'),
+      srt = at('subtitle.srt')
+    await render(editPath, wav, '--range', '0.2,1')
+    await render(editPath, srt, '--track', 'V3', '--range', '0.3,1.3')
+    assert.match(await fs.readFile(srt, 'utf8'), /00:00:00,000 --> 00:00:00,500/)
+
+    const output = await frames(editPath, '0.5,0.2', 'checks')
+    const raw = await frames(source, '0.53', 'media')
+    assert.ok(raw.frames[0].timeSeconds <= 0.53)
+    async function sample(file: string) {
+      const canvas = createCanvas(320, 180),
+        g = canvas.getContext('2d')
+      g.drawImage(await loadImage(await fs.readFile(file)), 0, 0)
+      return g.getImageData(0, 0, 320, 180).data
     }
+    const [f1, f2] = await Promise.all(output.frames!.map((f) => sample(f.path)))
+    function difference(x1: number, y1: number, x2: number, y2: number) {
+      let diff = 0,
+        n = 0
+      for (let y = y1; y < y2; y++)
+        for (let x = x1; x < x2; x++)
+          for (let k = 0; k < 3; k++) {
+            const index = (y * 320 + x) * 4 + k
+            diff += Math.abs(f1[index] - f2[index])
+            n++
+          }
+      return diff / n
+    }
+    assert.ok(difference(10, 8, 110, 64) < 2, 'Only the overlay should be frozen')
+    assert.ok(difference(135, 10, 309, 130) > 2, 'The underlying footage should continue moving')
+
+    const transition = await frames(final, '0.8,0.9,1', 'transition')
+    const blue = await Promise.all(
+      transition.frames!.map(async (frame) => {
+        const pixels = await sample(frame.path)
+        let total = 0
+        for (let y = 80; y < 130; y++)
+          for (let x = 180; x < 280; x++) total += pixels[(320 * y + x) * 4 + 2]
+        return total / 5000
+      })
+    )
+    assert.ok(
+      blue[0] - blue[1] > 20 && blue[1] - blue[2] > 20,
+      'Dissolve midpoint must contain contributions from both shots'
+    )
+    const marks = await runMediaProcess(mediaBinaries().ffmpeg, [
+      '-v',
+      'error',
+      '-i',
+      wav,
+      '-af',
+      'astats=metadata=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-',
+      '-f',
+      'null',
+      '-'
+    ])
+    assert.match(marks, /RMS_level=-?\d/)
+    assert.ok((await probe(final)).streams.some((s) => s.width === 320 && s.height === 180))
+
+    const old = await loadVideoRecipe(preview, ctx.partnerId)
+    const relocated = at('relocated.mp4')
+    await fs.copyFile(final, relocated)
+    await assert.rejects(fs.stat(final + '.origin.json'), { code: 'ENOENT' })
+    await assert.rejects(loadVideoRecipe(relocated, 'other-partner'))
+    assert.deepEqual(
+      await loadVideoRecipe(relocated, ctx.partnerId),
+      await loadVideoRecipe(final, ctx.partnerId)
+    )
+    await fs.appendFile(relocated, Buffer.from([0]))
+    await assert.rejects(loadVideoRecipe(relocated, ctx.partnerId))
+    const dup = 'independent'
+    await edit(
+      { op: 'split', id: b, at: 1.6 },
+      { op: 'duplicate', id: a, track: 'V1', at: 3, newId: dup }
+    )
+    const frozen = await freezeVideoReference(preview, ctx.partnerId)
+    assert.deepEqual(await freezeVideoReference(preview, ctx.partnerId), frozen)
+    const node = {
+      kind: 'video_feedback' as const,
+      id: 'old',
+      filePath: preview,
+      ...frozen,
+      timeSeconds: 0.1,
+      frameText: '',
+      annotations: [],
+      screenshotPath: output.frames[0].path,
+      screenshotSize: { width: 320, height: 180, sizeBytes: 100 }
+    }
+    const feedback = feedbackLocation(node, ctx.partnerId)
+    assert.equal(feedbackLocation(node, 'other-partner'), undefined)
+    assert.ok(feedback?.objects.some((o) => o.matches.some((c) => c.id === a)))
+    assert.ok(!feedback?.objects.some((o) => o.matches.some((c) => c.id === dup)))
+    await edit(
+      { op: 'remove', ids: [dup] },
+      { op: 'replace', id: a, path: other, sourceRange: { start: 0, end: 2 } }
+    )
+    project = await loadVideoRecipe(editPath)
+    const clip = project.clips.find((c) => c.id === a)!
+    assert.equal(clip.rate, 2)
+    assert.equal(clip.path, other)
+    assert.equal(old.clips[0].path, source)
+    assert.equal(original, await hashMediaFile(source))
+    assert.equal(endOf(clip), 1)
+    const rgba = createCanvas(64, 64),
+      paint = rgba.getContext('2d')
+    paint.fillStyle = '#00ff00'
+    paint.fillRect(16, 16, 32, 32)
+    const stamp = at('stamp.png'),
+      alpha = at('alpha.webm')
+    await fs.writeFile(stamp, rgba.toBuffer('image/png'))
+    await ffmpeg([
+      '-loop',
+      '1',
+      '-framerate',
+      '10',
+      '-i',
+      stamp,
+      '-t',
+      '0.5',
+      '-c:v',
+      'libvpx-vp9',
+      '-pix_fmt',
+      'yuva420p',
+      '-auto-alt-ref',
+      '0',
+      alpha
+    ])
+    const layers = at('layers.json')
+
+    await apply(layers, canvas, {
+      op: 'insert',
+      track: 'V1',
+      items: [{ path: source, sourceRange: { start: 0, end: 1 }, includeAudio: false }]
+    })
+    const baseline = await frames(layers, '0,0.5', 'plain')
+    const placement = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 }
+    await apply(
+      layers,
+      {
+        op: 'insert',
+        track: 'V2',
+        items: [
+          { id: 'logo', path: stamp, at: 0, duration: 0.5 },
+          { id: 'alpha', path: alpha, at: 0.5, sourceRange: { start: 0, end: 0.5 } }
+        ]
+      },
+      { op: 'transform', id: 'logo', placement },
+      { op: 'transform', id: 'alpha', placement }
+    )
+    const actual = await frames(layers, '0,0.5', 'alpha-check')
+    for (const [i, f] of actual.frames!.entries()) {
+      const image = await sample(f.path),
+        background = await sample(baseline.frames![i].path)
+      const center = (90 * 320 + 160) * 4,
+        corner = (51 * 320 + 125) * 4
+      assert.ok(image[center + 1] > 210 && image[center] < 40, 'Opaque content on alpha layer')
+      for (let k = 0; k < 3; k++)
+        assert.ok(
+          Math.abs(image[corner + k] - background[corner + k]) < 18,
+          'Transparent area must reveal source'
+        )
+    }
+    const webm = at('silent.webm')
+
+    await render(layers, webm, '--range', '.2,.7')
+    const movedWebm = at('moved.webm')
+    await fs.copyFile(webm, movedWebm)
+    assert.deepEqual(
+      await loadVideoRecipe(movedWebm, ctx.partnerId),
+      await loadVideoRecipe(webm, ctx.partnerId)
+    )
+    const streams = (await probe(webm)).streams
+    assert.ok(
+      streams.some((s) => s.codec_name === 'vp9') && !streams.some((s) => s.codec_type === 'audio')
+    )
+    const audioProject = at('studio.json')
+    const tone = at('tone.wav'),
+      voice = at('voice.wav')
+    await ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=440:duration=2:sample_rate=48000', tone])
+    await ffmpeg([
+      '-f',
+      'lavfi',
+      '-i',
+      'aevalsrc=0.55*sin(2*PI*1200*t)*between(t\\,0.2\\,0.8):s=48000:d=1',
+      voice
+    ])
+
+    await apply(
+      audioProject,
+      { op: 'canvas', width: 160, height: 90, fps: '30000/1001' },
+      { op: 'insert', track: 'A1', items: [{ id: 'music', path: tone }] },
+      { op: 'insert', track: 'A2', items: [{ id: 'voice', path: voice }] },
+      {
+        op: 'sync',
+        id: 'voice',
+        anchors: [
+          { timelineAt: 0.7, sourceAt: 0.2 },
+          { timelineAt: 1.3, sourceAt: 0.8 }
+        ]
+      },
+      { op: 'mix', id: 'music', fadeIn: 0.2, fadeOut: 0.2 },
+      {
+        op: 'effect',
+        id: 'music',
+        effect: {
+          type: 'duck',
+          sidechainId: 'A2',
+          thresholdDb: -32,
+          ratio: 10,
+          attackMs: 2,
+          releaseMs: 35
+        }
+      }
+    )
+    const wave = at('studio.wav')
+    await render(audioProject, wave)
+    const pcm = at('signals.raw')
+    await ffmpeg(['-i', wave, '-ac', '1', '-ar', '48000', '-f', 'f32le', pcm])
+    const samples = await fs.readFile(pcm)
+    function amplitude(at: number, hz: number) {
+      let re = 0,
+        im = 0
+      const count = 1440,
+        offset = Math.round(at * 48000)
+      for (let i = 0; i < count; i++) {
+        const v = samples.readFloatLE((offset + i) * 4),
+          angle = (2 * Math.PI * hz * i) / 48000
+        re += v * Math.cos(angle)
+        im += v * Math.sin(angle)
+      }
+      return (2 * Math.hypot(re, im)) / count
+    }
+    assert.ok(
+      amplitude(0.35, 440) > 4 * amplitude(0.9, 440),
+      'Voice must actually duck background music'
+    )
+    assert.ok(
+      amplitude(0.9, 1200) > 10 * amplitude(0.56, 1200),
+      'Source cue must be aligned to timeline'
+    )
+    assert.ok(
+      amplitude(0.34, 440) > 2 * amplitude(0.012, 440) &&
+        amplitude(1.7, 440) > 2 * amplitude(1.96, 440),
+      'Fades must be audible on decoded PCM'
+    )
+
+    await apply(audioProject, { op: 'mix', master: true, targetLufs: -20, ceilingDbtp: -2 })
+    const normalized = at('master.wav')
+    await render(audioProject, normalized)
+    const levels = await runMediaProcess(mediaBinaries().ffmpeg, [
+      '-v',
+      'error',
+      '-i',
+      normalized,
+      '-af',
+      'ebur128=metadata=1:peak=true,ametadata=print:file=-',
+      '-f',
+      'null',
+      '-'
+    ])
+    const lufs = Number([...levels.matchAll(/lavfi\.r128\.I=([-\d.]+)/g)].at(-1)?.[1]),
+      peak = Number([...levels.matchAll(/lavfi\.r128\.true_peak=([\d.]+)/g)].at(-1)?.[1])
+    assert.ok(
+      Math.abs(lufs + 20) < 1.2 && peak > 0 && 20 * Math.log10(peak) < -1.8,
+      'Integrated loudness and true peak: ' + lufs + ', ' + peak
+    )
+    const variable = at('variable.mp4')
+    await ffmpeg([
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=s=160x90:r=10:d=1',
+      '-vf',
+      "select='eq(n,0)+eq(n,3)+eq(n,4)+eq(n,8)'",
+      '-vsync',
+      'vfr',
+      '-c:v',
+      'libx264',
+      variable
+    ])
+
+    const vfr = await frames(variable, '0.29,0.39,0.75', 'vfr')
+    assert.deepEqual(
+      vfr.frames.map((f) => f.timeSeconds),
+      [0, 0.3, 0.4]
+    )
+    const rotated = at('rotated.mp4'),
+      rotatedProject = at('rotated.json')
+    await ffmpeg(['-i', source, '-c', 'copy', '-metadata:s:v:0', 'rotate=90', rotated])
+
+    await apply(rotatedProject, { op: 'insert', track: 'V1', items: [{ path: rotated }] })
+    const rotation = (await loadVideoRecipe(rotatedProject)).canvas
+    assert.equal(rotation.width, 180)
+    assert.equal(rotation.height, 320)
+    // Luma encodes the original frame number. These expectations are independent
+    // of the production speed, split, reverse and freeze calculations.
+    const numbered = at('帧序 40.mp4'),
+      sequence = at('剪辑 时间.json'),
+      cut = at('组合片段.mp4')
+    await ffmpeg([
+      '-f',
+      'lavfi',
+      '-i',
+      'nullsrc=size=160x90:rate=10:d=4,geq=lum=16+5*N:cb=128:cr=128',
+      '-c:v',
+      'libx264',
+      '-crf',
+      '0',
+      numbered
+    ])
+    await apply(
+      sequence,
+      { op: 'insert', track: 'V1', items: [{ path: numbered, id: 'sequence' }] },
+      {
+        op: 'edit_time',
+        id: 'sequence',
+        ripple: true,
+        edits: [
+          { type: 'remove', range: { start: 0.4, end: 0.8 } },
+          { type: 'speed', range: { start: 1.2, end: 2 }, rate: 2 },
+          { type: 'freeze', at: 2.4, duration: 0.3 },
+          { type: 'reverse', range: { start: 3, end: 4 } }
+        ]
+      }
+    )
+    await render(sequence, cut)
+    const luma = at('luma.raw')
+    await ffmpeg(['-i', cut, '-vf', 'extractplanes=y,scale=1:1', '-f', 'rawvideo', luma])
+    const decoded = Array.from(await fs.readFile(luma), (n) => Math.round((n - 16) / 5))
+    assert.deepEqual(
+      decoded,
+      [
+        0, 1, 2, 3, 8, 9, 10, 11, 12, 14, 16, 18, 20, 21, 22, 23, 24, 24, 24, 24, 25, 26, 27, 28,
+        29, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30
+      ]
+    )
+    const partial = at('区间.mp4')
+    await render(sequence, partial, '--range', '.8,1.2')
+    const partialNode = {
+      ...node,
+      filePath: partial,
+      ...(await freezeVideoReference(partial, ctx.partnerId)),
+      timeSeconds: 0.2
+    }
+    const originalReference = feedbackLocation(partialNode, ctx.partnerId)
+    assert.ok(
+      originalReference?.objects.some((o) => o.matches.some((m) => Math.abs(m.start - 1) < 1e-6))
+    )
+    const multi = at('双语.mkv')
+    await ffmpeg([
+      '-i',
+      numbered,
+      '-i',
+      tone,
+      '-f',
+      'lavfi',
+      '-i',
+      'aevalsrc=if(between(t\\,0.5\\,1.5)\\,sin(440*t*2*PI)\\,0):s=48000:d=2',
+      '-map',
+      '0:v',
+      '-map',
+      '1:a',
+      '-map',
+      '2:a',
+      '-c',
+      'copy',
+      multi
+    ])
+    const multiInfo = JSON.parse(await invoke('probe', multi))
+    assert.equal(multiInfo.audio.length, 2)
+    assert.ok(!multiInfo.analysis)
+    const multiProject = at('多音轨.json'),
+      multiOutput = at('二轨.wav')
+    await apply(multiProject, canvas, {
+      op: 'insert',
+      track: 'A1',
+      items: [{ path: multi, audioStream: 1, sourceRange: { start: 0, end: 2 } }]
+    })
+    await render(multiProject, multiOutput)
+    const analysis = JSON.parse(await invoke('probe', multiOutput, '--audio')).analysis
+    assert.equal(analysis.silence.length, 2)
+    assert.ok(
+      Math.abs(analysis.silence[0].end - 0.5) < 0.03 &&
+        Math.abs(analysis.silence[1].start - 1.5) < 0.03 &&
+        Number.isFinite(analysis.lufs) &&
+        Number.isFinite(analysis.peakDbtp)
+    )
+    const cancelled = at('cancelled.mp4')
+    const controller = new AbortController()
+    const oldProject = await fs.readFile(editPath)
+
+    const cancelling = await openMediaCommands({ ...ctx, abortSignal: controller.signal })
+    const running = runMediaProcess(
+      process.execPath,
+      [
+        cancelling.environment.NCURATOR_VIDEO_CLI,
+        'export',
+        editPath,
+        '--out',
+        cancelled,
+        '--fps',
+        '60'
+      ],
+      undefined,
+      { ...environment, ...cancelling.environment },
+      dir
+    )
+    const timer = setTimeout(() => controller.abort(), 320)
+    try {
+      await assert.rejects(running, /abort|cancel/i)
+    } finally {
+      clearTimeout(timer)
+      cancelling.close()
+    }
+    assert.deepEqual(await fs.readFile(editPath), oldProject)
+    await assert.rejects(fs.stat(cancelled), { code: 'ENOENT' })
+
+    await Promise.all([
+      edit({ op: 'mix', master: true, gainDb: -3 }),
+      edit({ op: 'transform', id: a, fit: 'cover' })
+    ])
+    const committed = await loadVideoRecipe(editPath)
+    assert.equal(committed.master?.gainDb, -3)
+    assert.equal(committed.clips.find((c) => c.id === a)?.transform?.fit, 'cover')
+    await fs.rename(editPath, at('renamed-project.json'))
+
+    const missingProject = feedbackLocation(node, ctx.partnerId)
+    assert.ok(missingProject?.snapshotPath && missingProject.objects.length)
+    const snapshot = missingProject.snapshotPath
+    const originalSnapshot = await fs.readFile(snapshot)
+    const adjust = { op: 'mix', master: true, gainDb: -7 } as const
+    await assert.rejects(apply(snapshot, adjust), /read-only/)
+    const restored = at('另存工程.json')
+    await fs.copyFile(snapshot, restored)
+    await apply(restored, adjust)
+    assert.equal((await loadVideoRecipe(restored)).master?.gainDb, -7)
+    assert.deepEqual(await fs.readFile(snapshot), originalSnapshot)
+    await fs.rename(at('renamed-project.json'), editPath)
+    return {
+      outputs: [editPath, preview, final, wav, srt, ...output.frames!.map((f) => f.path)],
+      checks: {
+        decodedFrameOrder: true,
+        multiStreamAudio: true,
+        rangeFeedback: true,
+        timeline: true,
+        transaction: true,
+        cancellation: true,
+        concurrentWrites: true,
+        cacheReuse: true,
+        realEncoding: true,
+        transparency: true,
+        transitionMidpoint: true,
+        localizedFreeze: true,
+        history: true,
+        movedExportAndMissingProject: true,
+        audio: true,
+        originals: true
+      }
+    }
+  } finally {
+    bridge.close()
+    await terminalSessionManager.closeByChatSession(ctx.partnerId)
   }
 }

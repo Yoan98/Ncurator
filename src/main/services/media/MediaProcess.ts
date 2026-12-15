@@ -15,7 +15,8 @@ export const runMediaProcess = (
   args: string[],
   signal?: AbortSignal,
   environment?: NodeJS.ProcessEnv,
-  cwd?: string
+  cwd?: string,
+  onOutput?: (chunk: string) => void
 ): Promise<string> =>
   new Promise((resolveResult, reject) => {
     signal?.throwIfAborted()
@@ -45,7 +46,8 @@ export const runMediaProcess = (
     }
     signal?.addEventListener('abort', abort, { once: true })
     child.stdout.on('data', (data: Buffer) => {
-      stdout = (stdout + data.toString()).slice(-4 * 1024 * 1024)
+      if (onOutput) onOutput(data.toString())
+      else stdout = (stdout + data.toString()).slice(-4 * 1024 * 1024)
     })
     child.stderr.on('data', (data: Buffer) => {
       stderr = (stderr + data.toString()).slice(-16000)

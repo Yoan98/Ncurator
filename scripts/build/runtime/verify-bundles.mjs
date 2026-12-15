@@ -32,14 +32,10 @@ assertNoImports('PDF worker', pdfWorkerGraph, [
   '@huggingface/transformers',
   'onnxruntime-node'
 ])
+assertNoImports('Video CLI', readBundleGraph(path.join(mainOutDir, 'videoCli.js')), ['electron'])
 const drawingGraph = readBundleGraph(path.join(mainOutDir, 'drawingCli.js'))
 assertNoImports('Drawing CLI', drawingGraph, ['electron'])
-for (const asset of [
-  'drawing-sdk.mjs',
-  'video-scene.mjs',
-  'scene-sans.otf',
-  'media-font-OFL.txt'
-]) {
+for (const asset of ['drawing-sdk.mjs', 'scene-sans.otf', 'media-font-OFL.txt']) {
   if (!fs.statSync(path.join(mainOutDir, asset)).isFile())
     throw new Error(`Missing media runtime asset: ${asset}`)
 }

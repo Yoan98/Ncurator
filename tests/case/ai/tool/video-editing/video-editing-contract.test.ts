@@ -15,7 +15,7 @@ describe('AI media', () => {
         groups: ['video-editing'],
         harnessMode: 'tool-real',
         knowledge: 'none',
-        description: '真实生产工具、来源、媒体编码与 Electron 绘图宿主。',
+        description: '内置终端、剪辑 CLI、多轨音画编码与历史版本定位，不启用绘图宿主。',
         fixtures: ['tests/fixtures/workspace/media'],
         outputFiles: ['electron-host/evidence.zip', 'electron-host/result.json'],
         runMode: 'single',

@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
@@ -47,6 +48,7 @@ describe('video feedback workbench', () => {
             .getByTestId('workbench-video-preview')
             .locator('[data-video-state="ready"]')
             .waitFor({ timeout: 30000 })
+          await page.getByTestId('workbench-video-preview').hover()
           await page
             .getByTestId('workbench-video-preview')
             .getByRole('button', { name: '编辑', exact: true })
@@ -219,8 +221,46 @@ describe('video feedback workbench', () => {
           const historyText = await history.innerText()
           const io = await collectWorkbenchLlmIoRecords(runtime)
           const multimodal = JSON.stringify(io).includes('image_url')
+          // Replace the temporary original after sending. Reopening must play the frozen bytes.
+          const source = path.join(setup.workspace.rootPath, 'source-a.mp4')
+          await fs.rename(source, source + '.saved')
+          await fs.copyFile(path.resolve('tests/fixtures/workspace/media/source-b.mp4'), source)
+          const previousUrl = await editor
+            .locator('video')
+            .evaluate((v: HTMLVideoElement) => v.currentSrc)
           await history.getByRole('button').first().click()
-          await editor.waitFor()
+          await page.waitForFunction(
+            ({ previousUrl, anchorTime }) => {
+              const video = document.querySelector<HTMLVideoElement>(
+                '[data-testid="video-workbench"] video'
+              )
+              return (
+                video &&
+                video.currentSrc !== previousUrl &&
+                !video.seeking &&
+                video.readyState >= 2 &&
+                Math.abs(video.currentTime - anchorTime) < 0.05
+              )
+            },
+            { previousUrl, anchorTime },
+            { timeout: 30000 }
+          )
+          // A paused frame can be presented one frame later than a seek to the
+          // same timestamp. Verify the full stream served to the reopened player.
+          const historyHash = await editor
+            .locator('video')
+            .evaluate(async (player: HTMLVideoElement) => {
+              const response = await fetch(player.currentSrc)
+              if (!response.ok) throw Error('历史视频读取失败 ' + response.status)
+              const bytes = await crypto.subtle.digest('SHA-256', await response.arrayBuffer())
+              return Array.from(new Uint8Array(bytes), (byte) =>
+                byte.toString(16).padStart(2, '0')
+              ).join('')
+            })
+          const historyMatches =
+            createHash('sha256')
+              .update(await fs.readFile(source + '.saved'))
+              .digest('hex') === historyHash
           await runtime.captureScreenshot({
             name: 'video-feedback-history',
             message: '已发送意见及历史视频定位。'
@@ -235,6 +275,7 @@ describe('video feedback workbench', () => {
             snapped,
             bypassed,
             historyText,
+            historyMatches,
             multimodal
           }
         },
@@ -255,7 +296,8 @@ describe('video feedback workbench', () => {
             }
           )
           await runtime.assertThat(
-            result.multimodal &&
+            result.historyMatches &&
+              result.multimodal &&
               result.historyText.includes('颜色保持') &&
               result.historyText.includes('保留原构图'),
             {

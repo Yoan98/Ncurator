@@ -24,6 +24,7 @@ export const renderLocalContextText = (
     '<本机信息与文件约定>',
     `操作系统：${{ macos: 'macOS', windows: 'Windows', linux: 'Linux' }[ctx.platform]}`,
     '绘画引擎：终端内置 ncurator-drawing，支持使用浏览器技术绘制图片和动画，执行 ncurator-drawing --help 查看使用说明。',
+    '剪辑引擎：终端内置 ncurator-video，支持视频、图片和音频素材的剪辑与合成，执行 ncurator-video --help 查看使用说明。',
     `存放临时脚本的目录：${getPartnerScriptsRootDir(ctx.partnerId)}`,
     `存放临时资源的目录：${getPartnerAssetsRootDir(ctx.partnerId)}`,
     `skill 目录：${ctx.userSkillService?.getRootDirectory() ?? getSkillRootDirectory()}`,

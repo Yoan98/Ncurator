@@ -8,9 +8,7 @@ import {
   type Clip
 } from '../../../../src/main/services/media/video/recipe'
 import {
-  editClips,
-  editVisual,
-  editAudio,
+  applyOperation,
   validateProject
 } from '../../../../src/main/services/media/video/editProject'
 import { snapVideoTime } from '../../../../src/shared/videoFeedback'
@@ -18,49 +16,55 @@ import { drawingHelp } from '../../../../src/main/services/media/engine/help'
 import { parseDrawingArgs } from '../../../../src/main/services/media/engine/protocol'
 import { resolve } from 'node:path'
 import {
-  videoAudioEditSchema,
-  videoClipEditSchema,
-  videoExportSchema,
-  videoVisualEditSchema
-} from '../../../../src/main/services/ai/human/tools/videoEditing/toolSchemas'
-import { isToolAllowed } from '../../../../src/main/services/ai/run/toolPolicy'
+  operationSchema,
+  operations,
+  type Operation
+} from '../../../../src/main/services/media/video/schema'
+import { parseVideoArgs } from '../../../../src/main/services/media/video/protocol'
+import { videoHelp } from '../../../../src/main/services/media/video/help'
 import { buildBrainSystemPrompt } from '../../../../src/main/services/ai/human/prompts/brain'
 import { videoFeedbackUserMessage } from '../../../../src/main/services/ai/human/memory/videoFeedback'
-import type { AiRunContext } from '../../../../src/main/services/ai/types'
 import type { VideoFeedbackNode } from '../../../../src/shared/types'
 
 describe('media timeline and context invariants', () => {
   it('requires a setting for partial edits and accepts zero, false and null as edits', () => {
-    const editPath = '/film.json'
-    const transform = { operation: 'transform', editPath, id: 'v1' }
-    const mix = { operation: 'mix', editPath, id: 'a1' }
-    const master = { operation: 'master', editPath }
-
-    expect(() => videoVisualEditSchema.parse(transform)).toThrow(/crop|placement/)
-    expect(() => videoAudioEditSchema.parse(mix)).toThrow(/gainDb|mute/)
-    expect(() => videoAudioEditSchema.parse(master)).toThrow(/targetLufs/)
-    expect(() =>
-      videoVisualEditSchema.parse({ operation: 'text_update', editPath, items: [{ id: 'title' }] })
-    ).toThrow(/text、range 或 style/)
-
-    expect(videoVisualEditSchema.safeParse({ ...transform, mask: null }).success).toBe(true)
-    expect(videoAudioEditSchema.safeParse({ ...mix, mute: false }).success).toBe(true)
-    expect(videoAudioEditSchema.safeParse({ ...mix, gainDb: 0 }).success).toBe(true)
-    expect(videoAudioEditSchema.safeParse({ ...master, targetLufs: null }).success).toBe(true)
+    const transform = { op: 'transform', id: 'v1' },
+      mix = { op: 'mix', id: 'a1' },
+      master = { op: 'mix', master: true }
+    for (const op of [
+      transform,
+      mix,
+      master,
+      { op: 'text_update', id: 'title' },
+      { op: 'edit_time', id: 'v1', edits: [{ type: 'speed', rate: [] }] }
+    ])
+      expect(operationSchema.safeParse(op).success).toBe(false)
+    for (const op of [
+      { ...transform, mask: null },
+      { ...mix, mute: false },
+      { ...mix, gainDb: 0 },
+      { ...master, targetLufs: null }
+    ])
+      expect(operationSchema.safeParse(op).success).toBe(true)
   })
-
-  it('rejects an empty speed curve and requires exactly one input for frame export', () => {
-    const editPath = '/film.json'
-    const sourcePath = '/source.mp4'
+  it('exposes the operations and their actual fields through help and validates command options', () => {
+    const overview = videoHelp(['apply', '--help'])
+    for (const operation of operations) {
+      const name = operation.shape.op.value
+      expect(overview).toContain(name)
+      const help = videoHelp(['apply', '--help', name])
+      for (const key of Object.keys(operation.shape)) expect(help).toContain(key)
+    }
+    const parse = (...args: string[]) => parseVideoArgs(args, resolve('.'))
+    expect(() => parse('frames', '--out', 'frames', '--times', '0')).toThrow()
+    expect(() =>
+      parse('frames', 'input.mp4', '--source', 'film.json', '--out', 'frames', '--times', '0')
+    ).toThrow()
+    expect(() => parse('export', 'film.json', '--out', 'file.mp4', '--range', '3,2')).toThrow()
+    expect(() => parse('timeline', 'film.json', '--audio')).toThrow()
     expect(
-      videoClipEditSchema.safeParse({ operation: 'speed', editPath, id: 'v1', rate: [] }).success
-    ).toBe(false)
-
-    const frames = { kind: 'frames', times: [0], outputDir: '/frames' }
-    expect(videoExportSchema.safeParse(frames).success).toBe(false)
-    expect(videoExportSchema.safeParse({ ...frames, editPath, sourcePath }).success).toBe(false)
-    expect(videoExportSchema.safeParse({ ...frames, editPath }).success).toBe(true)
-    expect(videoExportSchema.safeParse({ ...frames, sourcePath }).success).toBe(true)
+      parse('frames', '--source', '素材.mp4', '--out', 'frames', '--times', '0,1')
+    ).toMatchObject({ times: [0, 1], file: resolve('素材.mp4') })
   })
 
   it('snaps only within both limits and releases immediately or with Alt', () => {
@@ -107,32 +111,29 @@ describe('media timeline and context invariants', () => {
       sourceRange: { start: 0, end: 4 },
       rate: 1
     }
-    const p: Project = { version: 2, canvas: { width: 320, height: 180, fps: '10' }, clips: [base] }
-    const editPath = '/test.json'
-    const [caption] = await editVisual(p, {
-      editPath,
-      operation: 'text_add',
-      items: [{ kind: 'caption', text: '字幕', track: 'V2', range: { start: 0.5, end: 3 } }]
+    const p: Project = { version: 3, canvas: { width: 320, height: 180, fps: '10' }, clips: [base] }
+    const edit = (op: Operation) => applyOperation(p, op, '/')
+    const [caption] = await edit({
+      op: 'insert',
+      track: 'V2',
+      items: [{ text: '字幕', at: 0.5, duration: 2.5, followId: 'v' }]
     })
-    await editClips(p, { editPath, operation: 'bind', id: caption, followId: 'v' })
-    await editVisual(p, {
-      editPath,
-      operation: 'transform',
+    await edit({
+      op: 'transform',
       id: 'v',
       opacity: [
         { at: 0, value: 0 },
         { at: 4, value: 1 }
       ]
     })
-    const sound = editAudio(p, { editPath, operation: 'detach', id: 'v', track: 'A1' })[0]
-    const [right] = await editClips(p, { editPath, operation: 'split', id: 'v', at: 2.05 })
+    const [sound] = await edit({ op: 'detach_audio', id: 'v', track: 'A1' })
+    const [right] = await edit({ op: 'split', id: 'v', at: 2.05 })
     const r = p.clips.find((c) => c.id === right)!
     expect(r.start).toBe(2.1)
     expect(p.clips.filter((c) => c.kind === 'caption').map((c) => c.followId)).toEqual(['v', right])
     expect(r.animationOffset).toBe(2.1)
-    await editVisual(p, {
-      editPath,
-      operation: 'transform',
+    await edit({
+      op: 'transform',
       id: right,
       rotation: [
         { at: 0, value: 10 },
@@ -143,21 +144,15 @@ describe('media timeline and context invariants', () => {
       { at: 2.1, value: 10 },
       { at: 2.6, value: 20 }
     ])
-    await editClips(p, {
-      editPath,
-      operation: 'trim',
-      id: right,
-      sourceRange: { start: 2.2, end: 3.5 }
-    })
-    await editClips(p, { editPath, operation: 'move', id: right, at: 5 })
+    await edit({ op: 'trim', id: right, sourceRange: { start: 2.2, end: 3.5 } })
+    await edit({ op: 'move', id: right, at: 5 })
     validateProject(p)
     expect(p.clips.find((c) => c.followId === right)!.start).toBe(5)
     expect(p.clips.find((c) => c.id === sound)!.start).toBe(0)
-    await editClips(p, { editPath, operation: 'remove', ids: ['v', caption] })
+    await edit({ op: 'remove', ids: ['v', caption] })
     expect(p.clips.some((c) => c.id === caption)).toBe(false)
   })
   it('preserves the loop phase and rejects sidechain cycles and invalid clock anchors', async () => {
-    const editPath = '/test.json'
     const a: Clip = {
       id: 'sound',
       lineage: 'sound',
@@ -174,51 +169,47 @@ describe('media timeline and context invariants', () => {
       mix: { loop: true }
     }
     const p: Project = {
-      version: 2,
+      version: 3,
       canvas: { width: 320, height: 180, fps: '30000/1001' },
       clips: [a]
     }
-    const [id] = await editClips(p, { editPath, operation: 'split', id: 'sound', at: 1.25 })
+    const edit = (op: Operation) => applyOperation(p, op, '/')
+    const [id] = await edit({ op: 'split', id: 'sound', at: 1.25 })
     const right = p.clips.find((c) => c.id === id)!
     expect(sourceTime(right, 0)).toBeCloseTo(0.35)
-    await editClips(p, {
-      editPath,
-      operation: 'canvas',
-      canvas: { width: 180, height: 320, fps: '24' }
-    })
+    await edit({ op: 'canvas', width: 180, height: 320, fps: '24' })
     expect(right.start).toBe(1.25)
-    expect(() =>
-      editAudio(p, {
-        editPath,
-        operation: 'sync',
+    await expect(
+      edit({ op: 'sync', id, anchors: [{ sourceAt: 0.2, timelineAt: 1 }] })
+    ).rejects.toThrow(/independent audio/)
+    await edit({ op: 'mix', id, loop: false, duration: 1 })
+    await expect(
+      edit({
+        op: 'sync',
         id,
         anchors: [
           { sourceAt: 0.2, timelineAt: 1 },
           { sourceAt: 3, timelineAt: 4 }
         ]
       })
-    ).toThrow(/anchors/)
-    editAudio(p, {
-      editPath,
-      operation: 'effects',
+    ).rejects.toThrow(/anchor/i)
+    await edit({
+      op: 'effect',
       id,
-      effects: [{ type: 'duck', sidechainId: id, thresholdDb: -24, ratio: 3 }]
+      effect: { type: 'duck', sidechainId: id, thresholdDb: -24, ratio: 3 }
     })
     expect(() => validateProject(p)).toThrow(/Circular audio/)
   })
   it('keeps one drawing CLI hint through rebuilt System prompts', () => {
-    const ctx = {
+    const ctx: Parameters<typeof buildBrainSystemPrompt>[0]['ctx'] = {
       platform: 'macos',
       partnerId: 'p',
-      partnerName: '测试',
-      workspaceRoots: [],
-      preference: 'default',
-      executionPermission: 'review',
-      referenceScope: { selectedReferences: [], attachments: [] }
-    } as AiRunContext
+      partnerName: '测试'
+    }
     const initial = buildBrainSystemPrompt({ ctx }),
-      rebuilt = buildBrainSystemPrompt({ ctx: { ...ctx, runId: 'resume' } })
+      rebuilt = buildBrainSystemPrompt({ ctx: { ...ctx } })
     expect(initial.split('ncurator-drawing --help')).toHaveLength(2)
+    expect(initial.split('ncurator-video --help')).toHaveLength(2)
     expect(initial).not.toContain('renderAt(')
     expect(rebuilt).toBe(initial)
   })
@@ -260,6 +251,5 @@ describe('media timeline and context invariants', () => {
     expect(() =>
       parseDrawingArgs(['render', ...args.slice(0, -1), resolve('out.mp4'), '--at', '1'])
     ).toThrow()
-    expect(isToolAllowed({ isSubagent: true }, 'video_export')).toBe(true)
   })
 })

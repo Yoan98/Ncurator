@@ -1,9 +1,9 @@
-import { measureMotionFrame, checkMotionVersions } from './mediaVisualChecks'
+import { type MotionFrame, measureMotionFrame, checkMotionVersions } from './mediaVisualChecks'
 import { app, BrowserWindow, nativeImage } from 'electron'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { CdpEndpointService } from '../../../src/main/services/browser/CdpEndpointService'
 import {
   configureDrawingHost,
@@ -15,10 +15,7 @@ import { createAiServiceTestRunner } from './aiServiceHarness'
 import { EventCollector } from '../core/eventCollector'
 import { buildBrainSystemPrompt } from '../../../src/main/services/ai/human/prompts/brain'
 import { terminalSessionManager } from '../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
-import { openDrawingCommand } from '../../../src/main/services/media/engine/terminal'
-import { sceneManifestSchema } from '../../../src/main/services/media/engine/protocol'
-import { loadVideoRecipe } from '../../../src/main/services/media/video/VideoEditingService'
-import { recipeDuration } from '../../../src/main/services/media/video/recipe'
+import { openMediaCommands } from '../../../src/main/services/media/terminal'
 import type { AiRunEvent, VideoFeedbackNode } from '../../../src/shared/types'
 import { UserSkillService } from '../../../src/main/services/skills/UserSkillService'
 import { verifyVideoEditing } from './videoEditingContract'
@@ -27,21 +24,21 @@ import { runVideoEditLive } from './videoEditLive'
 import type { MediaScenarioResult } from './mediaRuntimeRunner'
 import { loadLiveLlmConfigFromEnv } from './llmConfig'
 
-const [scenario, directory, resultPath, runId] = process.argv.slice(-4)
+const [scenario, directory, workspace, resultPath, runId] = process.argv.slice(-5)
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 const main = async (): Promise<void> => {
   await app.whenReady()
   app.setPath('userData', path.join(directory, 'user-data'))
   const keepAlive = new BrowserWindow({ show: false })
   const endpoint = new CdpEndpointService()
-  configureDrawingHost(endpoint)
+  if (scenario.includes('drawing')) configureDrawingHost(endpoint)
   const collector = new EventCollector()
   const live = scenario.includes('live') ? loadLiveLlmConfigFromEnv() : undefined
   const harness = await createRealAiHarness({
     definition: { harnessMode: live ? 'live' : 'tool-real', runtimeModelName: live?.model_name },
     runId,
     taskId: runId,
-    workspaceRoot: directory,
+    workspaceRoot: workspace,
     fixtureBindings: [],
     eventCollector: collector,
     recordEvent: () => {}
@@ -221,6 +218,36 @@ const main = async (): Promise<void> => {
       ])
       const bitmap = nativeImage.createFromPath(alpha).toBitmap()
       checks.alpha = bitmap[3] === 0
+      const codePath = path.join(source, 'scene.mjs')
+      const code = await fs.readFile(codePath, 'utf8')
+      const versions: MotionFrame[][] = []
+      for (const color of ['blue', 'orange'] as const) {
+        await fs.writeFile(
+          codePath,
+          code
+            .replace('200,50,40', '200,70,40')
+            .replace('#2f5f8f', color === 'blue' ? '#2f5f8f' : '#ef9b21')
+        )
+        const checkDir = path.join(directory, color)
+        await cli([
+          'frames',
+          '--source',
+          path.join(source, 'scene.json'),
+          '--times',
+          '0,0.5,0.9',
+          '--out',
+          checkDir
+        ])
+        const samples: MotionFrame[] = []
+        for (const file of (await fs.readdir(checkDir)).sort()) {
+          const paint = createCanvas(320, 180).getContext('2d')
+          paint.drawImage(await loadImage(path.join(checkDir, file)), 0, 0)
+          samples.push(measureMotionFrame(paint.getImageData(0, 0, 320, 180).data, 320, 180, color))
+        }
+        versions.push(samples)
+      }
+      Object.assign(checks, checkMotionVersions(versions[0], versions[1]))
+      await fs.writeFile(codePath, code)
       const before = hash(await fs.readFile(outputs[0]))
       await cli(['render', '--source', path.join(source, 'scene.json'), '--out', outputs[0]]).then(
         () => {
@@ -238,7 +265,7 @@ const main = async (): Promise<void> => {
       await fs.writeFile(path.join(source, 'scene.json'), JSON.stringify(manifest))
       host.close()
       const terminal = async (command: string, abortSignal?: AbortSignal) => {
-        const bridge = await openDrawingCommand({ ...ctx, abortSignal })
+        const bridge = await openMediaCommands({ ...ctx, abortSignal })
         if (!bridge) throw Error('Missing drawing host')
         try {
           const result = await terminalSessionManager.run({
@@ -323,14 +350,14 @@ const main = async (): Promise<void> => {
         `ncurator-drawing frames --source "${project}" --times 0 --out "${frames}"`
       )
       checks.noFrameArtifact =
-        checked.includes('0-0.000.png') && !(await ctx.listFileChangeRecords()).length
+        checked.includes('0-0.000.png') && !(await ctx.listFileChangeRecords({ runId })).length
       const rendered = await terminal(
         `ncurator-drawing render --source "${project}" --out "${chosenOutput}"`
       )
       checks.resultDelivery =
         rendered.includes(chosenOutput) &&
         nativeImage.createFromPath(chosenOutput).getSize().width === 96
-      checks.artifact = (await ctx.listFileChangeRecords()).some(
+      checks.artifact = (await ctx.listFileChangeRecords({ runId })).some(
         (record) => record.path === chosenOutput && !!record.afterSnapshotPath
       )
       const assets = path.join(directory, 'user-data', 'partners', partnerId, 'runtime', 'assets')
@@ -390,186 +417,21 @@ const main = async (): Promise<void> => {
         diagnostics.push(`First drawing round: ${result.firstRoundMs}ms`)
         outputs.push(...result.outputs)
       } else if (scenario === 'human-video-edit-live') {
-        const result = await runVideoEditLive(directory, partnerId, async (message, nodes) => {
+        const result = await runVideoEditLive(workspace, partnerId, async (message, nodes) => {
           await run(message, nodes)
         })
         Object.assign(checks, result.checks)
         outputs.push(...result.outputs)
-        const calls = rounds.flatMap((r) => r.io)
-        checks.feedbackReachesModel = calls.some(
-          (c) =>
-            JSON.stringify(c.requestWire?.messages ?? []).includes('image_url') ||
-            JSON.stringify(c.requestWire?.messages ?? []).includes('input_image')
-        )
-        checks.productionTools = [
-          'video_clip_edit',
-          'video_visual_edit',
-          'video_audio_edit',
-          'video_export'
-        ].every((name) =>
-          events.some((e) => e.type === 'tool_call_result' && e.toolName === name && e.result?.ok)
-        )
-      } else {
-        const first = path.join(directory, 'preview-v1.mp4'),
-          second = path.join(directory, 'preview-v2.mp4'),
-          final = path.join(directory, 'final.mp4')
-        const sourceB = path.join(directory, 'source-b.mp4')
-        await run(
-          `请制作一段2秒、320×180、10帧每秒的简洁动画：白色背景，一个蓝色圆球从左边平滑移动到右边，结尾停住；黑色文字“出发”固定在顶部。保存到 ${first}，并保留可编辑来源。`
-        )
-        await fs.access(first)
-        const environment = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
-        const checksDir = path.join(directory, 'feedback-checks')
-        await runMediaProcess(
-          process.execPath,
-          [engine, 'frames', '--source', first, '--times', '0.5', '--out', checksDir],
-          undefined,
-          environment
-        )
-        const screenshot = path.join(checksDir, '0-0.500.png'),
-          screenshotBytes = await fs.readFile(screenshot)
-        const node: VideoFeedbackNode = {
-          kind: 'video_feedback',
-          id: randomUUID(),
-          filePath: first,
-          version: hash(await fs.readFile(first)),
-          timeSeconds: 0.5,
-          screenshotPath: screenshot,
-          screenshotSize: { width: 320, height: 180, sizeBytes: screenshotBytes.length },
-          frameText: '把圆球改成橙色，其他位置、动作、时长和顶部文字保持。',
-          annotations: []
-        }
-        await run(`按引用画面的意见修改 ${first}，保存新版本到 ${second}，不要覆盖旧版。`, [node])
-        checks.versions = await fs.access(second).then(
-          () => true,
-          () => false
-        )
-        await run(
-          `这个版本可以，采用 ${second}。先完整播放这段2秒动画，再接素材 ${sourceB} 的前1秒，顺序为动画在前、素材在后。保留动画与原素材的可编辑内容，再正式导出到 ${final}，尺寸320×180、10帧每秒。`
-        )
-        await fs.access(final)
-        outputs.push(first, second, final)
-        checks.tools = events.some(
-          (event) => event.type === 'tool_call_started' && event.toolName === 'terminal_run'
-        )
-        const finalRecipe = await loadVideoRecipe(final)
-        checks.sources = !!finalRecipe.clips.length
-        if (scenario === 'human-video-animation-live') {
-          checks.adoptedOrder =
-            finalRecipe.clips[0]?.path === second &&
-            finalRecipe.clips.at(-1)?.path === sourceB &&
-            Math.abs(recipeDuration(finalRecipe) - 3) < 0.12
-          const samples = []
-          for (const [name, file] of [
-            ['before', first],
-            ['after', second]
-          ] as const) {
-            const folder = path.join(directory, `visual-${name}`)
-            await runMediaProcess(
-              process.execPath,
-              [
-                engine,
-                'frames',
-                '--source',
-                file,
-                '--times',
-                '0,0.1,0.5,1,1.5,1.9',
-                '--out',
-                folder
-              ],
-              undefined,
-              environment
-            )
-            const frames = []
-            for (const entry of (await fs.readdir(folder)).sort()) {
-              const image = await loadImage(await fs.readFile(path.join(folder, entry))),
-                canvas = createCanvas(320, 180),
-                context = canvas.getContext('2d')
-              context.drawImage(image, 0, 0, 320, 180)
-              const pixels = context.getImageData(0, 0, 320, 180).data
-              frames.push(
-                measureMotionFrame(pixels, 320, 180, name === 'before' ? 'blue' : 'orange')
-              )
-            }
-            samples.push(frames)
-          }
-          Object.assign(checks, checkMotionVersions(samples[0], samples[1]))
-          checks.oldVersionPreserved = hash(await fs.readFile(first)) === node.version
-          const controller = new AbortController(),
-            cancelledOutput = path.join(directory, 'star-motion.mp4'),
-            cancelledProject = path.join(directory, 'star-project')
-          let finished = false
-          const cancelling = run(
-            `再创作一段全新30秒动画，不能沿用上一段素材：白底，一颗红色五角星沿正弦曲线从左向右移动，镜头固定，320×180，10帧每秒，保存到 ${cancelledOutput}，可编辑源稿放在 ${cancelledProject}。`,
-            undefined,
-            controller.signal
-          )
-            .then(
-              () => undefined,
-              (error: Error) => error
-            )
-            .finally(() => {
-              finished = true
-            })
-          let stopReady = false
-          let cancellationError: Error | undefined
-          let sourceFiles: string[] = []
-          const findScenes = async (root: string): Promise<string[]> => {
-            const found: string[] = []
-            for (const entry of await fs.readdir(root, { withFileTypes: true }).catch(() => [])) {
-              const file = path.join(root, entry.name)
-              if (entry.isDirectory()) found.push(...(await findScenes(file)))
-              else if (entry.name.endsWith('.json')) found.push(file)
-            }
-            return found
-          }
-          try {
-            for (let attempt = 0; attempt < 6000 && !finished; attempt++) {
-              for (const file of await findScenes(cancelledProject)) {
-                const manifest = await fs
-                  .readFile(file, 'utf8')
-                  .then((text) => sceneManifestSchema.parse(JSON.parse(text)))
-                  .catch(() => undefined)
-                if (
-                  manifest &&
-                  (
-                    await fs
-                      .stat(path.join(path.dirname(file), manifest.entry))
-                      .catch(() => undefined)
-                  )?.size
-                ) {
-                  sourceFiles = [file, path.join(path.dirname(file), manifest.entry)]
-                  stopReady = true
-                  break
-                }
-              }
-              if (stopReady) break
-              await new Promise((resolve) => setTimeout(resolve, 100))
-            }
-          } finally {
-            controller.abort()
-            cancellationError = await cancelling
-          }
-          if (cancellationError) throw cancellationError
-          checks.liveStop =
-            stopReady &&
-            (
-              await Promise.all(
-                sourceFiles.map((file) =>
-                  fs.access(file).then(
-                    () => true,
-                    () => false
-                  )
-                )
-              )
-            ).every(Boolean) &&
-            !(await fs.access(cancelledOutput).then(
-              () => true,
-              () => false
-            )) &&
-            BrowserWindow.getAllWindows().length === 1
-        }
-      }
+        const screenshot = await fs.readFile(path.join(workspace, '反馈-初剪.png'))
+        // The provider trace stores the digest of the complete data URL. Verify
+        // both feedback turns independently of any earlier read_image calls.
+        const digest = hash(Buffer.from('data:image/png;base64,' + screenshot.toString('base64')))
+        checks.feedbackReachesModel = [1, 4].every((index) => {
+          const messages = rounds[index]?.io[0]?.requestWire?.messages ?? []
+          const message = JSON.stringify(messages.at(-1) ?? {})
+          return message.includes(digest) && /image_url|input_image/.test(message)
+        })
+      } else throw Error('Unknown media scenario ' + scenario)
       const io = rounds.flatMap((r) => r.io)
       const tools = events.filter((e) => e.type === 'tool_call_started')
       checks.noSkill =
@@ -579,14 +441,22 @@ const main = async (): Promise<void> => {
       checks.noDrawingTask = !tools.some((e) => e.toolName === 'drawing')
       const commands = tools
         .filter((e) => e.toolName === 'terminal_run')
-        .map((e) => String(e.input.command))
+        .map((e) => ('command' in e.input ? String(e.input.command) : ''))
+      if (scenario === 'human-video-edit-live') {
+        checks.productionCli = ['apply', 'export'].every((command) =>
+          commands.some((c) =>
+            new RegExp('\\bncurator-video\\s+' + command + '\\s+(?!.*--help)').test(c)
+          )
+        )
+      }
       const metrics = {
         calls: io.length,
         tokens: io.map((c) => c.usage?.totalTokens),
         durationMs: io.map((c) => c.durationMs),
         edits: tools.filter((e) => e.toolName === 'file_edit').length,
-        rewrites: tools.filter((e) => e.toolName === 'file_edit' && e.input.action === 'rewrite')
-          .length,
+        rewrites: tools.filter(
+          (e) => e.toolName === 'file_edit' && 'action' in e.input && e.input.action === 'rewrite'
+        ).length,
         imageReads: tools.filter((e) => e.toolName === 'read_image').length,
         renders: commands.filter((c) => c.includes('ncurator-drawing render')).length,
         polls: tools.filter((e) => e.toolName === 'terminal_read' || e.toolName === 'list_agent')

@@ -14,11 +14,11 @@ export const terminalToolFamily = createWorkspaceBoundToolFamily({
         openCommandRuntime: async () => {
           if (!process.versions.electron) return
           try {
-            const { openDrawingCommand } = await import('../../../../media/engine/terminal')
-            return await openDrawingCommand(ctx)
+            const { openMediaCommands } = await import('../../../../media/terminal')
+            return await openMediaCommands(ctx)
           } catch (error) {
             // Launcher or loopback failures must not disable ordinary shell commands.
-            console.error('[DRAWING] Terminal integration unavailable', error)
+            console.error('[MEDIA] Terminal integration unavailable', error)
             return undefined
           }
         },

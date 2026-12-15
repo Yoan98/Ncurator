@@ -94,6 +94,7 @@ function renderVideoFeedbackLocation(location: FeedbackLocation | undefined): st
 }
 
 export const buildReferenceScope = (input: {
+  partnerId?: string
   contentNodes?: ChatMessageContentNode[]
   selectedReferences?: SelectedReference[]
   attachments?: ChatAttachment[]
@@ -102,7 +103,7 @@ export const buildReferenceScope = (input: {
   videoLocations: Object.fromEntries(
     videoFeedback(input.contentNodes || []).map((node) => [
       node.id,
-      renderVideoFeedbackLocation(feedbackLocation(node))
+      renderVideoFeedbackLocation(feedbackLocation(node, input.partnerId))
     ])
   ),
   selectedReferences: input.contentNodes

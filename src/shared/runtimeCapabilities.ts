@@ -9,7 +9,6 @@ export const AI_TOOL_FAMILY_IDS = [
   'web',
   'computer-use',
   'image-generation',
-  'video-editing',
   'agent-control',
   'scheduled-tasks',
   'skill-management'
@@ -53,10 +52,6 @@ export const RUNTIME_TOOL_CATALOG = {
   cua_run_code: { familyId: 'computer-use', toolsetId: 'computer-use' },
   browser_use: { familyId: 'web', toolsetId: 'web-browsing' },
   generate_image: { familyId: 'image-generation', toolsetId: 'image-generation' },
-  video_clip_edit: { familyId: 'video-editing', toolsetId: 'video-editing' },
-  video_visual_edit: { familyId: 'video-editing', toolsetId: 'video-editing' },
-  video_audio_edit: { familyId: 'video-editing', toolsetId: 'video-editing' },
-  video_export: { familyId: 'video-editing', toolsetId: 'video-editing' },
 
   load_toolset: { familyId: 'agent-control', toolsetId: 'agent-control' },
   load_skill: { familyId: 'agent-control', toolsetId: 'agent-control' },
@@ -114,7 +109,6 @@ const RUNTIME_TOOLSET_DISPLAY_NAMES = {
   'excel-read': 'Excel 阅读器',
   'excel-write': 'Excel 编辑器',
   'image-generation': '模型生图',
-  'video-editing': '视频剪辑',
   'agent-control': '任务控制',
   'scheduled-tasks': '定时任务',
   'skill-management': 'skill 管理'

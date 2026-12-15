@@ -1,4 +1,4 @@
-import type { Rate } from '../../ai/human/tools/videoEditing/toolSchemas'
+import type { Rate } from './schema'
 import type { Clip } from './recipe'
 export function rateAt(rate: Rate, x: number): number {
   if (typeof rate === 'number') return rate

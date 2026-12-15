@@ -41,6 +41,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
           input: {
             index: resolve('src/main/index.ts'),
             drawingCli: resolve('src/main/services/media/engine/cli.ts'),
+            videoCli: resolve('src/main/services/media/video/cli.ts'),
             workspacePrepareWorker: resolve(
               'src/main/services/workspace/worker/workspacePrepareWorker.ts'
             ),

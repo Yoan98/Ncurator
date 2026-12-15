@@ -990,7 +990,7 @@ pnpm test:update:e2e
 - 测试类型：e2e / live，源码与正式包共用。
 - What：真实应用内完成绘画、剪辑、编码和交付。
 - Why：验证 ASAR、离线字体、内置 Node、限定 CDP 和编码器在实际安装包中协作。
-- How：通过聊天要求一秒动画及裁切字幕成片，检查生成文件、长期来源和播放器；macOS 应用 PATH 排除全局 Node/Chrome，采样进程树内存并核对绘图窗口释放。
+- How：通过聊天要求一秒动画及裁切字幕成片，检查两个独立 CLI 的实际交付、容器标识与伙伴快照、可编辑来源和播放器；macOS 应用 PATH 排除全局 Node/Chrome，采样进程树内存并核对绘图窗口释放。
 - Oracle：`WB-IMAGE-001-AC1/AC2/AC4`、`WB-VIDEO-001-AC1/AC3`；以真实 Artifact、可解码媒体、来源和窗口生命周期为依据。
 
 #### `video-feedback-workbench`
@@ -998,7 +998,7 @@ pnpm test:update:e2e
 - 测试类型：e2e / live。
 - What：视频工作台意见与消息闭环。
 - Why：防止拖动、标注或截图与模型收到的版本不一致。
-- How：真实 UI 打开视频，用鼠标绘制、移动和调整框与箭头，编辑整帧文字，拖动缩略图与时间段，加入 Composer 并发送；重开历史引用。
+- How：真实 UI 打开视频，用鼠标绘制、移动和调整框与箭头，编辑整帧文字，拖动缩略图与时间段，加入 Composer 并发送；变更原文件后重开历史引用，验证冻结版本与时间。
 - Oracle：`WB-VIDEO-002-AC1/AC2/AC3/AC4/AC5`；验证吸附双阈值和 Alt、浮层不入截图、未发送同步、失败保留和已发送冻结。
 
 #### `official-skill-download`
@@ -1121,5 +1121,5 @@ pnpm test:update:e2e
 ### 视频制作验收证据边界
 
 - `WB-VIDEO-001-AC1/AC2/AC3`：由 AI `video-editing-contract`、`human-video-edit-live` 验证可编辑多轨工程、引用版本对应的对象与时间、原素材保护和正式编码；实际视觉、听感与正式包释放仍单独核对。
-- `WB-IMAGE-001-AC1/AC2/AC3/AC4`：引擎编码、透明度、来源、新版本和停止边界由 `drawing-engine-contract`、`human-drawing-live`、`human-video-animation-live` 补证；静态图片预览与回退仍需独立人工核对。
+- `WB-IMAGE-001-AC1/AC2/AC3/AC4`：引擎编码、透明度、来源、新版本和停止边界由 `drawing-engine-contract`、`human-drawing-live`、`media-runtime-production` 补证；静态图片预览与回退仍需独立人工核对。
 - `WB-APPLY-002-AC7`、`WB-APPLY-003-AC7`：绘画新建结果沿用文件交付与回退；原图片修改以新版本交付。视频工作台验证媒体交付与历史定位，不能代替静态图片回退的 UI 证据。
