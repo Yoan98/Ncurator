@@ -2,7 +2,7 @@ import { t } from '../../i18n'
 import { useCallback, useEffect, useRef, useState, type WheelEvent } from 'react'
 import { Tooltip } from 'antd'
 import { HiXMark } from 'react-icons/hi2'
-import { LuPlus } from 'react-icons/lu'
+import { LuPlus, LuSquareTerminal } from 'react-icons/lu'
 import FileIcon from '../FileIcon'
 import { getFileIconKind, getFileVisualSpec } from '../../utils/fileIcons'
 import type { WorkbenchResourceTab } from './types'
@@ -21,17 +21,23 @@ type WorkbenchTabBarProps = {
   onCollapse: () => void
 }
 
+const tabIconSize = 'size-[16px] shrink-0'
+const tabOutlineIcon = `${tabIconSize} stroke-[1.5] ${getFileVisualSpec('file').iconClassName}`
+
 const getTabIcon = (tab: WorkbenchResourceTab, backgroundTasks: BackgroundTask[]) => {
-  if (tab.kind === 'new_tab') return <LuPlus className="size-4 shrink-0" aria-hidden />
+  if (tab.kind === 'new_tab') return <LuPlus className={tabOutlineIcon} aria-hidden />
+  if (tab.kind === 'browser') return <FileIcon kind="web" className={tabOutlineIcon} />
   if (tab.state.kind === 'background_task') {
     const id = tab.state.taskId
     const task = backgroundTasks.find((item) => item.id === id)
-    return task ? <BackgroundTaskIcon task={task} size={18} /> : null
+    if (task?.kind === 'terminal' || tab.state.terminalNumber != null) {
+      return <LuSquareTerminal className={tabOutlineIcon} aria-hidden />
+    }
+    return task ? <BackgroundTaskIcon task={task} size={16} /> : null
   }
-  const kind =
-    tab.kind === 'browser' ? 'web' : tab.filePath ? getFileIconKind(tab.filePath) : 'directory'
+  const kind = tab.filePath ? getFileIconKind(tab.filePath) : 'directory'
   return (
-    <FileIcon kind={kind} className={`h-4 w-4 shrink-0 ${getFileVisualSpec(kind).iconClassName}`} />
+    <FileIcon kind={kind} className={`${tabIconSize} ${getFileVisualSpec(kind).iconClassName}`} />
   )
 }
 
@@ -102,7 +108,8 @@ const WorkbenchTabBar = ({
           <div className="flex h-full min-w-full items-center gap-1">
             {tabs.map((tab) => {
               const active = tab.id === activeTabId
-              const numberedTerminal = tab.state.kind === 'background_task' && tab.state.terminalNumber
+              const numberedTerminal =
+                tab.state.kind === 'background_task' && tab.state.terminalNumber
               const tabNode = (
                 <div
                   ref={(element) => {

@@ -65,7 +65,17 @@ describe('workbench find', () => {
             await expect.poll(() => count.textContent(), { timeout: 5000 }).toMatch(expected)
             expect(await bar.count()).toBe(1)
           }
+          const activeTabIcon = () =>
+            page
+              .getByTestId(workbenchSelectors.resourceTabBar)
+              .locator('[aria-current="page"] svg')
+              .evaluate((icon) => {
+                const { width, height } = icon.getBoundingClientRect()
+                return { width, height, color: getComputedStyle(icon).color }
+              })
           await check('human-input.txt', '[data-find-mirror]', 'HUMAN', '1/1')
+          const fileIcon = await activeTabIcon()
+          expect(fileIcon).toMatchObject({ width: 16, height: 16 })
           await bar.getByRole('button', { name: '搜索聊天…' }).click()
           await expect.poll(() => count.textContent(), { timeout: 5000 }).toBe('0/0')
           expect(await input.inputValue()).toBe('HUMAN')
@@ -116,6 +126,7 @@ describe('workbench find', () => {
             dispose: () => server.close()
           })
           await openWorkbenchResourceTab(runtime, 'browser')
+          expect(await activeTabIcon()).toEqual(fileIcon)
           const openMenu = async () => {
             const next = runtime.electronApp.waitForEvent('window', {
               timeout: 6000,
