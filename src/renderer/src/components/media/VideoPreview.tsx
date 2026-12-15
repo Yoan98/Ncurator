@@ -1,6 +1,6 @@
-import { VideoFeedbackContext } from '../workbench/composer/VideoFeedbackContext'
 import { useCallback, useEffect, useRef, useState, useContext } from 'react'
-import { App, Spin } from 'antd'
+import { createPortal } from 'react-dom'
+import { App, Spin, Tooltip } from 'antd'
 import {
   HiArrowTopRightOnSquare,
   HiOutlineExclamationCircle,
@@ -12,19 +12,33 @@ import '@videojs/react/i18n/locales/zh-CN/register'
 import '@videojs/react/video/neutral-skin.css'
 import { t, getRendererRuntime } from '../../i18n'
 import type { VideoPreviewSnapshot } from '../../../../shared/preview'
+import { VideoFeedbackContext } from '../workbench/composer/VideoFeedbackContext'
+import PreviewModeSwitch from '../workbench/PreviewModeSwitch'
 import './preview.css'
 import VideoWorkbench from './VideoWorkbench'
+import { VIDEO_RATES } from './videoNotes'
 
-type Props = { source: string; name?: string; inline?: boolean; unavailable?: boolean }
+type Props = {
+  source: string
+  name?: string
+  inline?: boolean
+  unavailable?: boolean
+  actionsContainer?: HTMLElement | null
+}
 
-export default function VideoPreview({ source, name, inline = false, unavailable = false }: Props) {
+export default function VideoPreview({
+  source,
+  name,
+  inline = false,
+  unavailable = false,
+  actionsContainer
+}: Props) {
   const { message } = App.useApp()
   const feedback = useContext(VideoFeedbackContext)
   const [snapshot, setSnapshot] = useState<VideoPreviewSnapshot | null>(null)
   const [failed, setFailed] = useState<'missing' | 'playback' | null>(null)
   const [loading, setLoading] = useState(true)
   const [retry, setRetry] = useState(0)
-  const [editing, setEditing] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
   const generationRef = useRef(0)
   const attemptsRef = useRef(0)
@@ -134,149 +148,123 @@ export default function VideoPreview({ source, name, inline = false, unavailable
     if (!result.success) void message.error(result.error || t(($) => $.workbench.couldNotOpen))
   }
   const converting = snapshot?.status === 'converting'
-  useEffect(() => {
-    if (
-      (feedback?.navigation?.node.filePath === source ||
-        feedback?.navigation?.node.versionPath === source) &&
-      !inline
-    )
-      setEditing(true)
-  }, [
-    feedback?.navigation?.requestId,
-    feedback?.navigation?.node.filePath,
-    feedback?.navigation?.node.versionPath,
-    source,
-    inline
-  ])
   const ready = snapshot?.status === 'ready'
-  if (editing && !inline && ready && snapshot && !failed)
+  const local = !/^https:\/\//iu.test(source)
+  const frame = (
+    <div
+      className="nc-video-frame"
+      data-video-state={failed || (converting ? 'converting' : loading ? 'loading' : 'ready')}
+    >
+      {ready && !failed ? (
+        <I18nProvider locale={getRendererRuntime().locale}>
+          <VideoPlayer defaultPlaybackRates={VIDEO_RATES}>
+            <NeutralVideoSkin className="nc-video-skin">
+              <Video
+                ref={videoRef}
+                src={snapshot.url}
+                crossOrigin={local ? 'anonymous' : undefined}
+                playsInline
+                preload="metadata"
+                aria-label={name || t(($) => $.editors.videoPreview)}
+                onPlay={() => {
+                  playbackRequestedRef.current = true
+                }}
+                onLoadedData={() => {
+                  setLoading(false)
+                  if (playbackRequestedRef.current) void videoRef.current?.play().catch(() => {})
+                }}
+                onError={() => {
+                  if (attemptsRef.current < 2) void convert(snapshot, generationRef.current)
+                  else setFailed('playback')
+                }}
+              />
+            </NeutralVideoSkin>
+          </VideoPlayer>
+        </I18nProvider>
+      ) : null}
+      {loading || converting || failed ? (
+        <div className="nc-video-overlay" role="status" aria-live="polite">
+          {failed ? (
+            <>
+              <HiOutlineExclamationCircle className="h-6 w-6" aria-hidden />
+              <strong>
+                {failed === 'missing'
+                  ? t(($) => $.editors.videoUnavailable)
+                  : t(($) => $.editors.videoCannotPlay)}
+              </strong>
+              <span>
+                {failed === 'missing'
+                  ? t(($) => $.editors.videoMayHaveMoved)
+                  : t(($) => $.editors.videoRetryOrOpen)}
+              </span>
+              {failed === 'playback' ? (
+                <div className="nc-video-error-actions">
+                  <button type="button" onClick={() => setRetry((value) => value + 1)}>
+                    <HiOutlineArrowPath className="h-3.5 w-3.5" />
+                    {t(($) => $.common.retry)}
+                  </button>
+                  <button type="button" onClick={() => void openSystem()}>
+                    {t(($) => $.editors.openVideoWithSystem)}
+                    <HiArrowTopRightOnSquare className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <Spin size="small" />
+              <span>
+                {converting ? t(($) => $.editors.preparingVideo) : t(($) => $.editors.loadingVideo)}
+              </span>
+              {converting && typeof snapshot.progress === 'number' ? (
+                <progress
+                  max={100}
+                  value={snapshot.progress}
+                  aria-label={t(($) => $.editors.preparingVideo)}
+                />
+              ) : null}
+              {converting && typeof snapshot.progress === 'number' ? (
+                <span>{Math.floor(snapshot.progress)}%</span>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+  if (!inline && local && feedback && ready && !failed) {
     return (
-      <div className="flex h-full w-full flex-col">
-        <div className="flex justify-end border-b border-[var(--notion-line)] px-4 py-2">
-          <button
-            type="button"
-            className="cursor-pointer rounded-md px-3 py-1 text-[13px] hover:bg-[var(--notion-surface-hover)]"
-            onClick={() => setEditing(false)}
-          >
-            预览
-          </button>
-          <span className="rounded-md bg-[var(--notion-blue-bg)] px-3 py-1 text-[13px] text-[var(--notion-blue)]">
-            编辑
-          </span>
-        </div>
-        <div className="min-h-0 flex-1">
-          <VideoWorkbench
-            source={source}
-            snapshot={snapshot}
-            onError={() => {
-              setEditing(false)
-              void convert(snapshot, generationRef.current)
-            }}
-          />
-        </div>
-      </div>
+      <VideoWorkbench
+        key={snapshot.id}
+        source={source}
+        snapshot={snapshot}
+        video={videoRef}
+        actionsContainer={actionsContainer}
+        feedback={feedback}
+      >
+        {frame}
+      </VideoWorkbench>
     )
+  }
   return (
     <div
       className={inline ? 'nc-video-inline' : 'nc-video-canvas'}
       data-testid="workbench-video-preview"
-      style={{ position: 'relative' }}
     >
-      {!inline && ready && !failed ? (
-        <button
-          type="button"
-          className="absolute right-4 top-3 z-30 cursor-pointer rounded-md border border-[var(--notion-line)] bg-[var(--notion-page)] px-3 py-1.5 text-[13px] text-[var(--notion-text)]"
-          disabled={/^https:\/\//iu.test(source)}
-          title={/^https:\/\//iu.test(source) ? '保存到本地后可编辑' : undefined}
-          onClick={() => {
-            videoRef.current?.pause()
-            setEditing(true)
-          }}
-        >
-          编辑
-        </button>
-      ) : null}
-      <div
-        className="nc-video-frame"
-        data-video-state={failed || (converting ? 'converting' : loading ? 'loading' : 'ready')}
-      >
-        {ready && !failed ? (
-          <I18nProvider locale={getRendererRuntime().locale}>
-            <VideoPlayer defaultPlaybackRates={[0.5, 1, 1.25, 1.5, 2]}>
-              <NeutralVideoSkin className="nc-video-skin">
-                <Video
-                  ref={videoRef}
-                  src={snapshot.url}
-                  playsInline
-                  preload="metadata"
-                  aria-label={name || t(($) => $.editors.videoPreview)}
-                  onPlay={() => {
-                    playbackRequestedRef.current = true
-                  }}
-                  onLoadedData={() => {
-                    setLoading(false)
-                    if (playbackRequestedRef.current) void videoRef.current?.play().catch(() => {})
-                  }}
-                  onError={() => {
-                    if (attemptsRef.current < 2) void convert(snapshot, generationRef.current)
-                    else setFailed('playback')
-                  }}
-                />
-              </NeutralVideoSkin>
-            </VideoPlayer>
-          </I18nProvider>
-        ) : null}
-        {loading || converting || failed ? (
-          <div className="nc-video-overlay" role="status" aria-live="polite">
-            {failed ? (
-              <>
-                <HiOutlineExclamationCircle className="h-6 w-6" aria-hidden />
-                <strong>
-                  {failed === 'missing'
-                    ? t(($) => $.editors.videoUnavailable)
-                    : t(($) => $.editors.videoCannotPlay)}
-                </strong>
-                <span>
-                  {failed === 'missing'
-                    ? t(($) => $.editors.videoMayHaveMoved)
-                    : t(($) => $.editors.videoRetryOrOpen)}
-                </span>
-                {failed === 'playback' ? (
-                  <div className="nc-video-error-actions">
-                    <button type="button" onClick={() => setRetry((value) => value + 1)}>
-                      <HiOutlineArrowPath className="h-3.5 w-3.5" />
-                      {t(($) => $.common.retry)}
-                    </button>
-                    <button type="button" onClick={() => void openSystem()}>
-                      {t(($) => $.editors.openVideoWithSystem)}
-                      <HiArrowTopRightOnSquare className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <>
-                <Spin size="small" />
-                <span>
-                  {converting
-                    ? t(($) => $.editors.preparingVideo)
-                    : t(($) => $.editors.loadingVideo)}
-                </span>
-                {converting && typeof snapshot.progress === 'number' ? (
-                  <progress
-                    max={100}
-                    value={snapshot.progress}
-                    aria-label={t(($) => $.editors.preparingVideo)}
-                  />
-                ) : null}
-                {converting && typeof snapshot.progress === 'number' ? (
-                  <span>{Math.floor(snapshot.progress)}%</span>
-                ) : null}
-              </>
-            )}
-          </div>
-        ) : null}
-      </div>
+      {!inline &&
+        !local &&
+        actionsContainer &&
+        ready &&
+        !failed &&
+        createPortal(
+          <Tooltip title={t(($) => $.editors.videoNotes.localOnly)}>
+            <div>
+              <PreviewModeSwitch mode="edit" active={false} />
+            </div>
+          </Tooltip>,
+          actionsContainer
+        )}
+      {frame}
     </div>
   )
 }

@@ -48,6 +48,8 @@ export const findApprovalReviewForProcessItem = (input: {
 
   const byId = input.reviews.find((review) => review.toolCallId === input.itemId)
   if (byId) return byId
+  // Desktop permission requests have their own IDs. A grant does not review every subsequent call.
+  if (toolName === 'cua_run_code') return undefined
 
   if (toolName === 'terminal_run') {
     const command = readCommandFromInput(input.itemInput)

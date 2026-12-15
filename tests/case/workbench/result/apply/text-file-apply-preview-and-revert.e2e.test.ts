@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
@@ -231,6 +231,69 @@ describe('workbench result e2e', () => {
             workbenchSelectors.documentModeToggle
           )
           const documentModeTag = getWorkbenchLocator(page, workbenchSelectors.documentModeTag)
+          const fileHeader = page.getByTestId(workbenchSelectors.documentToolbar)
+          expect(await fileHeader.locator('.nc-preview-mode button').allTextContents()).toEqual([
+            '预览',
+            '审核'
+          ])
+          expect(await documentModeTag.getAttribute('aria-pressed')).toBe('true')
+          const pathButton = fileHeader.locator('.nc-document-path')
+          expect(await pathButton.innerText()).toContain('workbench-preview.md')
+          expect(await pathButton.getAttribute('aria-label')).toBe(targetPath)
+          await pathButton.click()
+          await page.getByText(targetPath, { exact: true }).first().waitFor({ timeout: 4000 })
+          await pathButton.press('Escape')
+          expect(await pathButton.getAttribute('aria-expanded')).toBe('false')
+          const panel = page.getByTestId(workbenchSelectors.contentPanelShell)
+          const originalWidth = (await panel.boundingBox())!.width
+          const resizePanel = async (width: number) => {
+            const handle = (await page
+              .getByTestId(workbenchSelectors.contentPanelResizer)
+              .boundingBox())!
+            const x = handle.x + handle.width / 2
+            const y = handle.y + handle.height / 2
+            const delta = (await panel.boundingBox())!.width - width
+            await page.mouse.move(x, y)
+            await page.mouse.down()
+            await page.mouse.move(x + delta, y, { steps: 10 })
+            await page.mouse.up()
+            await expect
+              .poll(async () => Math.abs((await panel.boundingBox())!.width - width))
+              .toBeLessThan(2)
+          }
+          await resizePanel(360)
+          const narrowLayout = await fileHeader.evaluate((bar) => {
+            const rect = (selector: string) => bar.querySelector(selector)!.getBoundingClientRect()
+            const path = rect('.nc-document-path')
+            const counts = rect('.nc-document-counts')
+            const modes = rect('.nc-preview-mode')
+            return (
+              bar.scrollWidth <= bar.clientWidth &&
+              counts.left >= path.right &&
+              Math.max(path.bottom, counts.bottom) <= modes.top &&
+              rect('.nc-open-label').width === 0
+            )
+          })
+          expect(narrowLayout).toBe(true)
+          expect(await pathButton.innerText()).toContain('workbench-preview.md')
+          const openApp = fileHeader.getByTestId(workbenchSelectors.openWithButton)
+          const openTitle = await openApp.getAttribute('aria-label')
+          expect(openTitle).toContain(await openApp.textContent())
+          await openApp.hover()
+          await page
+            .getByRole('tooltip')
+            .filter({ hasText: openTitle! })
+            .waitFor({ state: 'visible' })
+          await page.mouse.move(0, 0)
+          await page
+            .getByRole('tooltip')
+            .filter({ hasText: openTitle! })
+            .waitFor({ state: 'hidden' })
+          await runtime.captureScreenshot({
+            name: 'narrow-file-toolbar',
+            message: '窄面板保留文件名与增删数，操作独立成行。'
+          })
+          await resizePanel(originalWidth)
           const initialToggleLabel = await documentModeToggle.getAttribute('aria-label')
           const initialModeTag = (await documentModeTag.textContent())?.trim()
           await fs.writeFile(targetPath, afterApply + '\nEXTERNAL_TEXT_C\n')
@@ -437,6 +500,11 @@ describe('workbench result e2e', () => {
           const explorerBackdropVisible = await workspaceExplorerBackdrop.isVisible()
           await workspaceExplorerBackdrop.click({ position: { x: 5, y: 5 } })
           await workspaceExplorerOverlay.waitFor({ state: 'hidden' })
+          await expect
+            .poll(() =>
+              workspaceExplorerToggle.evaluate((el) => getComputedStyle(el).backgroundColor)
+            )
+            .toBe('rgba(0, 0, 0, 0)')
           const explorerClosedByOutsideClick =
             (await getWorkbenchLocator(
               page,
@@ -461,27 +529,31 @@ describe('workbench result e2e', () => {
             await workspaceExplorerToggle.getAttribute('aria-label')
           const workspaceExplorerTogglePressedAfterOpen =
             await workspaceExplorerToggle.getAttribute('aria-pressed')
-          const workspaceExplorerToggleClassAfterOpen =
-            (await workspaceExplorerToggle.getAttribute('class')) || ''
-          // Verify the selected idle token, not the distinct pointer-hover token.
           await page.mouse.move(0, 0)
           await page.waitForFunction(
             (element) => element !== null && !element.matches(':hover'),
             await workspaceExplorerToggle.elementHandle(),
             { timeout: 5000 }
           )
-          const workspaceExplorerToggleBackgroundAfterOpen = await workspaceExplorerToggle.evaluate(
-            (element) => {
+          const selectedFolder = () =>
+            workspaceExplorerToggle.evaluate((element) => {
               const style = getComputedStyle(element)
-              const token = style.getPropertyValue('--notion-surface-hover').trim()
-              const probe = document.createElement('span')
-              probe.style.backgroundColor = token
-              element.appendChild(probe)
-              const expected = getComputedStyle(probe).backgroundColor
-              probe.remove()
-              return { actual: style.backgroundColor, expected, token }
-            }
-          )
+              const canvas = document.createElement('canvas').getContext('2d')!
+              const color = (value: string) => {
+                canvas.fillStyle = value
+                return canvas.fillStyle
+              }
+              return (
+                color(style.backgroundColor) ===
+                  color(style.getPropertyValue('--notion-blue-bg')) &&
+                color(style.color) === color(style.getPropertyValue('--notion-blue'))
+              )
+            })
+          await expect.poll(selectedFolder).toBe(true)
+          await runtime.captureScreenshot({
+            name: 'review-file-list',
+            message: '审核模式下的文件列表和选中状态。'
+          })
           const workspaceExplorerModeTextAfterOpen =
             (await workspaceExplorerModeSwitch.textContent()) || ''
           const currentSessionChanges = getWorkbenchPrefixLocator(
@@ -565,8 +637,6 @@ describe('workbench result e2e', () => {
             workspaceExplorerToggleIcon,
             workspaceExplorerToggleLabelAfterOpen,
             workspaceExplorerTogglePressedAfterOpen,
-            workspaceExplorerToggleClassAfterOpen,
-            workspaceExplorerToggleBackgroundAfterOpen,
             explorerFloatsBelowToolbar,
             explorerDoesNotResizePreview,
             explorerBackdropVisible,
@@ -637,10 +707,6 @@ describe('workbench result e2e', () => {
               result.workspaceExplorerToggleIcon === 'folder' &&
               result.workspaceExplorerToggleLabelAfterOpen === '收起文件列表' &&
               result.workspaceExplorerTogglePressedAfterOpen === 'true' &&
-              result.workspaceExplorerToggleBackgroundAfterOpen.token.length > 0 &&
-              result.workspaceExplorerToggleBackgroundAfterOpen.expected !== 'rgba(0, 0, 0, 0)' &&
-              result.workspaceExplorerToggleBackgroundAfterOpen.actual ===
-                result.workspaceExplorerToggleBackgroundAfterOpen.expected &&
               result.explorerFloatsBelowToolbar &&
               result.explorerDoesNotResizePreview &&
               result.explorerBackdropVisible &&

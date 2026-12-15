@@ -1,3 +1,4 @@
+import VideoFeedbackGroups from './composer/VideoFeedbackGroups'
 import { VideoFeedbackContext } from './composer/VideoFeedbackContext'
 import { t, getRendererRuntime } from '../../i18n'
 import FileIcon from '../FileIcon'
@@ -176,7 +177,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
   const [hasContent, setHasContent] = useState(false)
   const [attachmentPreviewUrls, setAttachmentPreviewUrls] = useState<Record<string, string>>({})
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     draftValueRef.current = draftValue
     setHasContent(hasComposerContent(draftValue.contentNodes))
   }, [draftValue])
@@ -313,8 +314,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
     }
     draftNodesRef.current = nodes
     setHasContent(hasComposerContent(nodes))
-    const draft = extractComposerDraftValue(nodes)
-    draft.attachments = draftValueRef.current.attachments || []
+    const draft = extractComposerDraftValue(nodes, draftValueRef.current)
     rememberScopes(nodes)
     onDraftChange(draft)
   }, [onDraftChange, rememberScopes, stripCaretPlaceholderFromEditor, ensureEditorHasCaretTarget])
@@ -873,7 +873,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
         onMouseDown={(event) => {
           const target = event.target
           if (!(target instanceof HTMLElement)) return
-          if (target.closest('[contenteditable="true"]')) return
+          if (target.closest('[contenteditable="true"], [data-role="video-feedback-group"]')) return
           if (target.closest('button') || target.closest('[data-workbench-select-root="true"]')) {
             return
           }
@@ -955,17 +955,6 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
                   className="absolute right-1 top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-[var(--notion-accent)] text-[var(--notion-accent-contrast)] shadow group-hover:flex"
                   data-testid={`${workbenchSelectors.attachmentRemoveButtonPrefix}-${attachment.id}`}
                   onClick={(event) => {
-                    const videoToken =
-                      event.target instanceof Element
-                        ? event.target.closest<HTMLElement>('[data-role="video-feedback-token"]')
-                        : null
-                    const feedback = videos?.nodes.find(
-                      (node) => node.id === videoToken?.dataset.feedbackId
-                    )
-                    if (feedback) {
-                      videos?.navigate(feedback)
-                      return
-                    }
                     event.preventDefault()
                     event.stopPropagation()
                     removeAttachment(attachment.id)
@@ -984,7 +973,14 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
           </div>
         ) : null}
 
-        <div className="relative min-h-[46px]">
+        {videos?.nodes.length ? (
+          <div className="mb-2.5 border-b border-[var(--notion-line-strong)] pb-2.5">
+            <div className="max-h-[min(280px,32dvh)] overflow-y-auto overscroll-contain">
+              <VideoFeedbackGroups nodes={videos.nodes} draft />
+            </div>
+          </div>
+        ) : null}
+        <div className={videos?.nodes.length ? 'relative min-h-8' : 'relative min-h-[46px]'}>
           <span
             ref={editorRef}
             contentEditable={!locked}
@@ -1054,7 +1050,9 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
               hasContent ? 'hidden' : ''
             }`}
           >
-            {buildComposerPlaceholder(partnerName)}
+            {videos?.nodes.length
+              ? t(($) => $.editors.videoNotes.supplement)
+              : buildComposerPlaceholder(partnerName)}
           </div>
         </div>
 

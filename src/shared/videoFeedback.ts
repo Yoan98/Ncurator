@@ -2,6 +2,19 @@ import type { ChatMessageContentNode, VideoFeedbackNode } from './types'
 
 export const videoFeedback = (nodes: readonly ChatMessageContentNode[]): VideoFeedbackNode[] =>
   nodes.filter((node): node is VideoFeedbackNode => node.kind === 'video_feedback')
+
+/** Keep first-seen order for both the UI and the interleaved model message. */
+export function groupVideoFeedback(nodes: readonly VideoFeedbackNode[]) {
+  const groups = new Map<string, Map<string, VideoFeedbackNode>>()
+  for (const node of nodes) {
+    const key = JSON.stringify([node.filePath, node.version])
+    const group = groups.get(key) ?? new Map<string, VideoFeedbackNode>()
+    group.set(node.id, node)
+    groups.set(key, group)
+  }
+  return Array.from(groups, ([key, notes]) => ({ key, notes: [...notes.values()] }))
+}
+
 export const videoFeedbackText = (node: VideoFeedbackNode): string =>
   [
     node.frameText,

@@ -3,7 +3,9 @@ import { HiChevronDown } from 'react-icons/hi2'
 import type { ChatMessageContentNode } from '../../../../shared/types'
 import { t } from '../../i18n'
 import { workbenchSelectors } from '../../testing/selectors'
+import { videoFeedback } from '../../../../shared/videoFeedback'
 import ChatContent from './composer/ChatContent'
+import VideoFeedbackGroups from './composer/VideoFeedbackGroups'
 
 /** 折叠上限：正文 7 行 × 24px。气泡再加 10px 上下内边距，折叠后总高 188px。 */
 const USER_MESSAGE_TEXT_MAX_HEIGHT = 168
@@ -21,6 +23,9 @@ const UserMessageBody: React.FC<UserMessageBodyProps> = ({
   actions,
   onToggle
 }) => {
+  const videos = videoFeedback(contentNodes)
+  const body = contentNodes.filter((node) => node.kind !== 'video_feedback')
+  const hasBody = body.some((node) => node.kind !== 'text' || node.text.length > 0)
   const [expanded, setExpanded] = useState(false)
   const [overflowing, setOverflowing] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -53,7 +58,19 @@ const UserMessageBody: React.FC<UserMessageBodyProps> = ({
 
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <div className="relative box-border w-fit max-w-[66%] min-w-0 rounded-[22px] bg-[var(--notion-surface)] px-4 py-[10px] text-[14px] leading-6 text-[var(--notion-text)] [overflow-wrap:anywhere]">
+      <div
+        className={`relative box-border min-w-0 rounded-[22px] bg-[var(--notion-surface)] px-4 text-[14px] leading-6 text-[var(--notion-text)] [overflow-wrap:anywhere] ${
+          videos.length ? 'w-[454px] max-w-full py-3.5' : 'w-fit max-w-[66%] py-[10px]'
+        }`}
+      >
+        {videos.length > 0 && (
+          <div
+            data-find-chat="user"
+            className={hasBody ? 'mb-2.5 border-b border-[var(--notion-line-strong)] pb-2.5' : ''}
+          >
+            <VideoFeedbackGroups nodes={videos} onToggle={onToggle} />
+          </div>
+        )}
         <div
           data-find-chat="user"
           ref={contentRef}
@@ -63,7 +80,7 @@ const UserMessageBody: React.FC<UserMessageBodyProps> = ({
           }`}
           data-testid={workbenchSelectors.userMessageReferences}
         >
-          <ChatContent nodes={contentNodes} />
+          <ChatContent nodes={body} />
         </div>
         {overflowing && !expanded ? (
           <div className="nc-user-message-fade" aria-hidden="true" />

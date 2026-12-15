@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import path from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
@@ -45,12 +45,32 @@ const countLiveSignals = async (scope: Locator): Promise<number> =>
 
 const HIDDEN_PROCESS_TOOLS = new Set(['update_plan'])
 
+// Observe a quick call after it has returned, while the model is deciding what to do next.
+const checkLiveActivity = async (root: Locator) => {
+  const live = root
+    .locator(
+      'details.nc-activity > summary[data-process-item-status]:not([data-process-item-status="running"]) .nc-activity-icon[data-active]'
+    )
+    .last()
+  await live.waitFor({ state: 'visible', timeout: 60000 })
+  expect(await root.locator('details.nc-activity .nc-activity-icon[data-active]').count()).toBe(1)
+  const current = root
+    .locator('details.nc-activity:has(> summary .nc-activity-icon[data-active])')
+    .last()
+  const heading = current.locator(':scope > summary')
+  if (await heading.locator('.nc-activity-chevron').count()) {
+    const id = await heading.getAttribute('data-process-item-id')
+    await heading.click()
+    expect(await current.evaluate((el) => el.hasAttribute('open'))).toBe(true)
+    expect(await heading.getAttribute('data-process-item-id')).toBe(id)
+    expect(await heading.locator('.nc-activity-icon[data-active]').count()).toBe(1)
+    expect(await current.locator(':scope > div .nc-activity-icon[data-active]').count()).toBe(0)
+    await heading.click()
+  }
+}
+
 const collectProcessRenderSnapshot = async (page: Page): Promise<ProcessRenderSnapshot> => {
-  const processRoot = getWorkbenchPrefixLocator(
-    page,
-    workbenchSelectors.assistantProcessPrefix
-  ).last()
-  await processRoot.waitFor({ state: 'visible', timeout: 30_000 })
+  const processRoot = await waitForLatestAssistantProcess(page)
   const processToggle = processRoot.locator(
     `[data-testid^="${workbenchSelectors.assistantProcessTogglePrefix}-"]`
   )
@@ -82,29 +102,59 @@ const collectProcessRenderSnapshot = async (page: Page): Promise<ProcessRenderSn
       continue
     }
 
-    if (
-      hasExpandableBody &&
-      !(await block.evaluate((element) => (element as HTMLDetailsElement).open))
+    const heading = block.locator(':scope > summary')
+    const chevron = heading.locator('.nc-activity-chevron')
+    const icons = '.nc-activity-icon'
+    const items = block.locator('[data-process-item-id]')
+    const itemIds = await items.evaluateAll((els) =>
+      els.map((el) => el.getAttribute('data-process-item-id'))
     )
-      await block.locator(':scope > summary').click()
-    const summaryText = ((await block.locator(':scope > summary').textContent()) || '').trim()
-    const headerColor = await block
-      .locator(':scope > summary > span')
-      .evaluate((element) => getComputedStyle(element).color)
-    const itemTexts = hasExpandableBody
-      ? (await body.locator(':scope > div').allTextContents())
-          .map((text) => text.trim())
-          .filter(Boolean)
-      : []
-    const failedItemColors = hasExpandableBody
-      ? await body
-          .locator(
-            '[data-process-item-status="failed"], [data-process-item-status="partial_failed"]'
-          )
-          .evaluateAll((elements) => elements.map((element) => getComputedStyle(element).color))
-      : []
-    const hasChevronAffordances = (await block.locator(':scope > summary svg').count()) >= 1
-    const summaryTruncates = (await block.locator(':scope > summary .truncate').count()) > 0
+    expect(new Set(itemIds).size).toBe(itemIds.length)
+    expect(itemIds[0]).toBe(await heading.getAttribute('data-process-item-id'))
+    const summaryText = ((await heading.locator('.nc-activity-label').textContent()) || '').trim()
+    const kind = await heading.locator(icons).getAttribute('data-process-icon-kind')
+    const headerColor = await heading.evaluate((el) => getComputedStyle(el).color)
+    const hasArrow = await chevron.count()
+    const hasChevronAffordances = hasExpandableBody ? hasArrow === 1 : hasArrow <= 1
+    const summaryTruncates = (await heading.locator('.truncate').count()) > 0
+    if (hasArrow) {
+      const opacity = () => chevron.evaluate((el) => getComputedStyle(el).opacity)
+      await processToggle.hover()
+      await expect.poll(opacity).toBe('0')
+      await heading.hover()
+      await expect.poll(opacity).toBe('1')
+      const gap = await heading.evaluate(
+        (el) =>
+          el.querySelector('.nc-activity-chevron')!.getBoundingClientRect().left -
+          el.querySelector('.nc-activity-label')!.getBoundingClientRect().right
+      )
+      expect(gap).toBeGreaterThanOrEqual(0)
+      expect(gap).toBeLessThanOrEqual(5)
+      await heading.click()
+      await processToggle.hover()
+      await expect.poll(opacity).toBe('1')
+      expect(await heading.locator(icons).getAttribute('data-process-icon-kind')).toBe(kind)
+      expect((await heading.locator('.nc-activity-label').textContent())?.trim()).toBe(summaryText)
+      if (hasExpandableBody) {
+        const line = await body.evaluate((el) => ({
+          width: getComputedStyle(el).borderLeftWidth,
+          left: el.getBoundingClientRect().left
+        }))
+        const icon = await heading.locator(icons).boundingBox()
+        expect(line.width).toBe('1px')
+        expect(Math.abs(line.left - (icon!.x + icon!.width / 2))).toBeLessThanOrEqual(1)
+      }
+    }
+    expect(await items.locator(icons).count()).toBe(itemIds.length)
+    expect(
+      await block.locator('.workbench-thinking-shimmer, .nc-activity-icon[data-active]').count()
+    ).toBe(0)
+    const itemTexts = (await items.allTextContents()).map((text) => text.trim()).filter(Boolean)
+    const failedItemColors = await block
+      .locator('[data-process-item-status="failed"], [data-process-item-status="partial_failed"]')
+      .evaluateAll((els) =>
+        els.map((el) => getComputedStyle(el.querySelector('.nc-activity-label') || el).color)
+      )
     activityPanels.push({
       summaryText,
       itemTexts,
@@ -143,32 +193,6 @@ const listVisibleToolNames = (events: AiRunEvent[]): string[] =>
         .map((event) => event.toolName)
     )
   )
-
-/** Activity header: merge by tool kind; ≤3 kinds → short text /「N 次」/comma; >3 kinds → 已完成 n 项. */
-const isCountOnlyActivityHeader = (summaryText: string): boolean =>
-  /^已完成\s*\d+\s*项$/u.test(summaryText) ||
-  /^\d+\s*项操作中有部分失败$/u.test(summaryText) ||
-  /^\d+\s*项操作执行失败$/u.test(summaryText)
-
-const isShortActivityHeader = (summaryText: string, itemCount: number): boolean => {
-  if (itemCount <= 0) return summaryText.length > 0
-  if (summaryText.includes('，')) return false
-  // Old wording must not appear.
-  if (/正在执行\s*\d+\s*项操作|已完成\s*\d+\s*项操作/u.test(summaryText)) return false
-
-  if (isCountOnlyActivityHeader(summaryText)) {
-    // Count form requires enough items to exceed 3 merged kinds.
-    return itemCount > 3
-  }
-
-  if (/项操作/u.test(summaryText)) return false
-
-  if (itemCount >= 2) {
-    // Same-kind merge uses「N 次」; 2–3 kinds use顿号 `、`.
-    return /、|\d+\s*次/u.test(summaryText)
-  }
-  return summaryText.length > 0
-}
 
 const RETRY_HEADING_RE =
   /正在重试\s*\d+\s*\/\s*\d+|已重试\s*\d+\s*\/\s*\d+|重试失败\s*\d+\s*\/\s*\d+|部分重试失败\s*\d+\s*\/\s*\d+/gu
@@ -272,6 +296,7 @@ describe('workbench run e2e', () => {
             (duration) => /^已处理\s*(?:[1-9]\d*分钟)?\d+秒$/u.test(duration)
           )
           const earlySample = await sampleLiveSignalEarly(page, processLocator)
+          await checkLiveActivity(processLocator)
           let runWatchDone = false
           const retryWatch = watchProcessRetryState(page, processLocator, () => runWatchDone)
           const evidence = await waitForWorkbenchAiRunCompletion(
@@ -392,12 +417,12 @@ describe('workbench run e2e', () => {
         assert: async (result, runtime) => {
           const panels = result.processRender.activityPanels
           const allItemTexts = panels.flatMap((panel) => panel.itemTexts)
-          const allSummaryTexts = panels.map((panel) => panel.summaryText)
           const hasTools = result.visibleToolNames.length > 0
           const hasLoadToolset = result.visibleToolNames.includes('load_toolset')
           const hasDocxTool = result.visibleToolNames.some((name) => name.startsWith('docx_'))
-          const headerRulesOk = panels.every((panel) =>
-            isShortActivityHeader(panel.summaryText, panel.itemTexts.length)
+          const headerRulesOk = panels.every(
+            (panel) =>
+              panel.summaryText.length > 0 && panel.itemTexts[0]?.startsWith(panel.summaryText)
           )
           const headersStayNeutral = panels.every(
             (panel) => panel.headerColor !== 'rgb(179, 38, 30)'
@@ -420,15 +445,8 @@ describe('workbench run e2e', () => {
                   panel.summaryTruncates
               ))
           const loadToolsetCopyOk =
-            !hasLoadToolset ||
-            allItemTexts.some((text) => /加载/u.test(text)) ||
-            allSummaryTexts.some((text) => /加载|已完成\s*\d+\s*项/u.test(text))
-          const docxCopyOk =
-            !hasDocxTool ||
-            allItemTexts.some((text) => text.includes('Word 文档')) ||
-            allSummaryTexts.some(
-              (text) => text.includes('Word 文档') || /已完成\s*\d+\s*项/u.test(text)
-            )
+            !hasLoadToolset || allItemTexts.some((text) => /加载/u.test(text))
+          const docxCopyOk = !hasDocxTool || allItemTexts.some((text) => text.includes('Word 文档'))
           const liveSignalOk =
             !result.retryAndLiveSignalCoexist &&
             !result.stackedRetryRows &&
@@ -466,7 +484,7 @@ describe('workbench run e2e', () => {
             {
               name: 'workbench-ai-process-activity-render-real',
               message:
-                '真实 AI run 应渲染 Thought/Activity 过程层（header 同类归并/逗号拼接/>3 类已完成 n 项、展开平铺、无收尾等待层、尾部黑球不残留到完成之后），并产出围绕工作区事实的最终 markdown，对齐 WB-COMPOSER-003、WB-COMPOSER-009、WB-COMPOSER-014、WB-CORE-005、WB-CORE-006。',
+                '真实 AI run 应渲染 Thought/Activity 过程层（首行始终显示最新工具，历史调用不重复、展开平铺、无收尾等待层、尾部黑球不残留到完成之后），并产出围绕工作区事实的最终 markdown，对齐 WB-COMPOSER-003、WB-COMPOSER-009、WB-COMPOSER-014、WB-CORE-005、WB-CORE-006。',
               data: result
             }
           )

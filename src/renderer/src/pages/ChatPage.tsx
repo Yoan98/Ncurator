@@ -1,6 +1,6 @@
-import { flushVideoFeedback } from '../components/media/pendingVideoFeedback'
 import {
   VideoFeedbackContext,
+  type VideoEditorHandle,
   type VideoFeedbackState
 } from '../components/workbench/composer/VideoFeedbackContext'
 import { videoFeedback } from '../../../shared/videoFeedback'
@@ -37,6 +37,7 @@ import type {
   ChatAttachment,
   ChatMessage,
   ChatMessageContentNode,
+  VideoFeedbackNode,
   DocumentSelectionNode,
   Partner,
   PartnerListItem,
@@ -138,10 +139,7 @@ import {
 } from '../../../shared/chatContent'
 import type { ImageLightboxImage } from '../components/workbench/ImageLightbox'
 import type { ComposerDraftValue } from '../components/workbench/composer/types'
-import {
-  hasComposerContent,
-  renumberComposerSelections
-} from '../components/workbench/composer/utils'
+import { renumberComposerSelections } from '../components/workbench/composer/utils'
 import {
   WORKBENCH_CONTENT_PANEL_COLLAPSE_WIDTH,
   WORKBENCH_CONTENT_PANEL_DEFAULT_RATIO,
@@ -1037,6 +1035,7 @@ const ChatPage: React.FC = () => {
   const [selectionNavigation, setSelectionNavigation] =
     useState<DocumentSelectionState['navigation']>(null)
   const [videoNavigation, setVideoNavigation] = useState<VideoFeedbackState['navigation']>(null)
+  const videoEditorRef = useRef<VideoEditorHandle>(null)
   const lastSubmittedInputRef = useRef('')
   const partnerSwitchRequestRef = useRef(0)
   const partnerListHydratedRef = useRef(false)
@@ -1413,6 +1412,7 @@ const ChatPage: React.FC = () => {
         composerDraftByPartnerIdRef.current[key] ||
         (storedDraft.formatVersion === 2 ? storedDraft : createEmptyComposerDraft())
       setSelectionNavigation(null)
+      setVideoNavigation(null)
       composerAiPreferenceRef.current = state.composer.aiPreference
       composerExecutionPermissionRef.current =
         state.composer.executionPermission === 'full_access' ? 'full_access' : 'review'
@@ -4307,7 +4307,7 @@ const ChatPage: React.FC = () => {
 
     submitInFlightRef.current = true
     try {
-      await flushVideoFeedback()
+      await videoEditorRef.current?.pending()
     } catch (error) {
       message.error(error instanceof Error ? error.message : String(error))
       return
@@ -5434,8 +5434,8 @@ const ChatPage: React.FC = () => {
       const existing = documentSelections(draft.contentNodes).find((item) => item.id === node.id)
       const saved: DocumentSelectionNode = { ...node, number: existing?.number || 0 }
       if (location) locations.set(saved.id, location)
-      const currentContent = hasComposerContent(draft.contentNodes) ? draft.contentNodes : []
-      const lastNode = currentContent.at(-1)
+      const currentContent = draft.contentNodes
+      const lastNode = currentContent.findLast((item) => item.kind !== 'video_feedback')
       const needsSeparator = lastNode && (lastNode.kind !== 'text' || !/\s$/.test(lastNode.text))
       const contentNodes: ChatMessageContentNode[] = existing
         ? draft.contentNodes.map((item) =>
@@ -5481,54 +5481,57 @@ const ChatPage: React.FC = () => {
     }
   }
 
+  const updateVideoFeedback = (id: string, replacement?: VideoFeedbackNode): void => {
+    if (
+      !currentPartnerId ||
+      currentPartnerIdRef.current !== currentPartnerId ||
+      submittingPartnerId === currentPartnerId
+    ) return
+    const draft = composerDraftValueRef.current
+    const notes = new Map(videoFeedback(draft.contentNodes).map((note) => [note.id, note]))
+    if (replacement) notes.set(id, replacement)
+    else notes.delete(id)
+    const contentNodes = [
+      ...notes.values(),
+      ...draft.contentNodes.filter((item) => item.kind !== 'video_feedback')
+    ]
+    handleComposerDraftChange({ ...draft, contentNodes, input: chatContentText(contentNodes) })
+  }
+
+  const afterVideoSave = (action: () => void): void => {
+    const pending = videoEditorRef.current?.pending()
+    if (!pending) return action()
+    // Capture reports its own failure. Never replay an action on the next partner.
+    void pending.then(() => {
+      if (currentPartnerIdRef.current === currentPartnerId && !submitInFlightRef.current) action()
+    }, () => {})
+  }
+
   const videoState: VideoFeedbackState = {
     partnerId: currentPartnerId || '',
+    editor: videoEditorRef,
     locked: !currentPartnerId || submittingPartnerId === currentPartnerId,
     nodes: videoFeedback(composerContentNodes),
     navigation: videoNavigation,
-    save: (node) => {
-      if (!currentPartnerId || submittingPartnerId === currentPartnerId) return
-      const draft = composerDraftValueRef.current
-      const existing = draft.contentNodes.some(
-        (item) => item.kind === 'video_feedback' && item.id === node.id
-      )
-      const contentNodes = existing
-        ? draft.contentNodes.map((item) =>
-            item.kind === 'video_feedback' && item.id === node.id ? node : item
-          )
-        : [...draft.contentNodes, { kind: 'text' as const, text: ' ' }, node]
-      const next = {
-        ...draft,
-        contentNodes,
-        input: chatContentText(contentNodes),
-        selectedReferences: chatReferences(contentNodes)
+    save: (node) => updateVideoFeedback(node.id, node),
+    remove: (id) => afterVideoSave(() => {
+      videoEditorRef.current?.discard(id)
+      setVideoNavigation((previous) => previous?.node.id === id ? null : previous)
+      updateVideoFeedback(id)
+    }),
+    previewImage: setPreviewImage,
+    navigate: (node, draft) => afterVideoSave(() => {
+      if (draft && videoEditorRef.current?.openDraft(node.id)) {
+        expandContentPanel()
+        return
       }
-      saveComposerDraftForPartner(currentPartnerId, next)
-      applyComposerDraft(next, `video:${node.id}`)
-    },
-    remove: (id) => {
-      if (!currentPartnerId || submittingPartnerId === currentPartnerId) return
-      const draft = composerDraftValueRef.current,
-        contentNodes = draft.contentNodes.filter(
-          (item) => item.kind !== 'video_feedback' || item.id !== id
-        )
-      const next = {
-        ...draft,
-        contentNodes,
-        input: chatContentText(contentNodes),
-        selectedReferences: chatReferences(contentNodes)
-      }
-      saveComposerDraftForPartner(currentPartnerId, next)
-      applyComposerDraft(next, `video-delete:${id}`)
-    },
-    navigate: (node) => {
       void openFile({
         path: node.versionPath || node.filePath,
         fileName: node.filePath.split(/[/\\]/u).pop() || node.filePath,
         origin: 'preview'
       })
       setVideoNavigation({ node, requestId: Date.now() })
-    }
+    })
   }
 
   const workbench = (

@@ -21,6 +21,7 @@
 | Windows 下载 | 馆长-{version}-Windows-x64.exe | NCurator-{version}-Windows-x64.exe |
 | macOS 下载   | 馆长-{version}-macos-arm64.dmg | NCurator-{version}-macos-arm64.dmg |
 | 安装后       | 馆长.exe / 馆长.app            | NCurator.exe / NCurator.app        |
+| 电脑操作组件 | 馆长电脑操作.app / 馆长电脑操作.exe | NCurator Computer Use.app / NCurator Computer Use.exe |
 | 发布位置     | COS 国内下载站、GitHub Releases | R2 国际下载站（暂停新发布）     |
 
 公开 URL 末段使用对应用户可见下载名；浏览器保存名与之相同。本地构建和 fragment 的 `storageName` 保持 ASCII，例如 `Ncurator-mac-arm64.dmg`；每个发行包通过独立产物目录隔离，不为展示名改动更新 zip、blockmap 的内部命名。

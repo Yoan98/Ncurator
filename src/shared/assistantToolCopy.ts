@@ -310,8 +310,10 @@ const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
     return toolCopy('搜索网页', sentence(text('搜索网页 '), param(readToolQueryLabel(input))))
   },
   cua_get_api_reference: () => toolCopy('电脑操作', sentence(text('查看电脑操作说明'))),
-  cua_run_code: (input) =>
-    toolCopy('电脑操作', sentence(text((input && readStringValue(input, 'description')) || '操作电脑'))),
+  cua_run_code: (input) => {
+    const description = input && readStringValue(input, 'description')
+    return toolCopy('电脑操作', sentence(description ? param(description) : text('操作电脑')))
+  },
   browser_use: (input) => {
     const action = input ? readStringValue(input, 'action') || '' : ''
     const urlLabel = readWebUrlLabel(input)

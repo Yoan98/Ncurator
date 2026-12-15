@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
-import { buildMac, buildWindows } from './native.mjs'
+import { buildMac, buildWindows, componentName } from './native.mjs'
 import { stageRuntime } from './runtime.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -20,14 +20,11 @@ const target = process.platform + '-' + process.arch
 // can prevent the embedded runtime or its program worker from starting.
 export async function verifyComputerUse(dir, name = '馆长', command) {
   const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'ncurator-cua-verify-'))
+  const title = componentName(name)
   const helper = path.join(
     dir,
     'native',
-    mac
-      ? name + '.app/Contents/MacOS/NCuratorComputerUse'
-      : name === '馆长'
-        ? '馆长电脑操作.exe'
-        : 'NCurator Computer Use.exe'
+    mac ? title + '.app/Contents/MacOS/NCuratorComputerUse' : title + '.exe'
   )
   const client = new Client(
     { name: 'ncurator', version: '1' },
@@ -40,7 +37,7 @@ export async function verifyComputerUse(dir, name = '馆长', command) {
         '--verify',
         '--deep',
         '--strict',
-        path.join(dir, 'native', name + '.app')
+        path.join(dir, 'native', title + '.app')
       ])
     const transport = new StdioClientTransport({
       command: command || (await import('electron')).default,
@@ -91,6 +88,7 @@ export async function prepareComputerUse(
   for (const file of [
     '../package/strip-source-maps.mjs',
     'native.mjs',
+    'ComputerUseMain.swift',
     'runtime.mjs',
     'prepare.mjs',
     'windows-json.patch',

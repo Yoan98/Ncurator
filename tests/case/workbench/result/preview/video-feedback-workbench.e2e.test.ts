@@ -48,29 +48,76 @@ describe('video feedback workbench', () => {
             .getByTestId('workbench-video-preview')
             .locator('[data-video-state="ready"]')
             .waitFor({ timeout: 30000 })
-          await page.getByTestId('workbench-video-preview').hover()
-          await page
-            .getByTestId('workbench-video-preview')
-            .getByRole('button', { name: '编辑', exact: true })
-            .click()
-          const editor = page.getByTestId('video-workbench'),
-            stage = editor.locator('.nc-video-stage')
-          await editor.locator('video').waitFor()
+          const toolbar = page.getByTestId(workbenchSelectors.documentToolbar)
+          const toggle = (name: string) =>
+            toolbar.getByRole('button', { name, exact: true }).click()
+          await toggle('编辑')
+          const editor = page.getByTestId('video-workbench')
+          const stage = editor.locator('.nc-video-stage')
+          const film = editor.getByRole('slider', { name: '视频时间线' })
+          const button = (name: string) => editor.getByRole('button', { name, exact: true })
           const frameOpinion = editor.getByRole('textbox', { name: '画面文字意见', exact: true })
+          const rangeOpinion = editor.getByRole('textbox', { name: '片段意见', exact: true })
+          const composer = page.getByTestId(workbenchSelectors.input)
+          const field = page.getByTestId(workbenchSelectors.referenceField)
+          const group = field.locator('[data-role="video-feedback-group"]')
+          const tokens = group.locator('[data-role="video-feedback"]')
+          const timeButton = '[data-role="video-feedback-time"]'
+          const playerUrl = () =>
+            editor.locator('video').evaluate((v: HTMLVideoElement) => v.currentSrc)
+          const pin = editor.locator('.nc-video-dot')
+          const bands = editor.locator('.nc-video-band')
+          const drag = async (x: number, y: number, dx: number, dy: number) => {
+            await page.mouse.move(x, y)
+            await page.mouse.down()
+            await page.mouse.move(x + dx, y + dy, { steps: 8 })
+            await page.mouse.up()
+          }
+          const dragHandle = async (locator: import('playwright').Locator, dx: number, dy = 0) => {
+            const b = (await locator.boundingBox())!
+            await drag(b.x + b.width / 2, b.y + b.height / 2, dx, dy)
+          }
+          const at = () =>
+            editor.locator('video').evaluate((player: HTMLVideoElement) => player.currentTime)
+          const save = async () => {
+            await button('保存').click()
+            await button('保存').waitFor({ state: 'hidden', timeout: 15000 })
+          }
+          await film.waitFor()
+          expect(await editor.getByRole('textbox').count()).toBe(0)
+          await button('文字意见').click()
+          expect(await button('保存').isDisabled()).toBe(true)
           await frameOpinion.fill('开头文字说明。')
-          await editor
-            .locator('.nc-video-text-opinion')
-            .getByRole('button', { name: '加入输入框', exact: true })
-            .click()
-          const initialComposer = page.getByTestId(workbenchSelectors.input)
-          await initialComposer.locator('[data-role="video-feedback-token"]').waitFor()
-          await initialComposer.fill('')
+          await save()
+          await tokens.waitFor()
+          await pin.click()
           await frameOpinion.fill('')
+          expect(await frameOpinion.inputValue()).toBe('')
+          expect(await button('保存').isDisabled()).toBe(true)
+          await button('取消').click()
+          expect(await tokens.innerText()).toContain('开头文字说明。')
+          await composer.fill('临时说明')
+          await composer.fill('')
+          expect(await tokens.innerText()).toContain('开头文字说明。')
+          expect(await page.getByTestId(workbenchSelectors.sendButton).isEnabled()).toBe(true)
+          await composer.fill('保留这句')
+          const initialUrl = await playerUrl()
+          await tokens.locator(timeButton).click()
+          await frameOpinion.waitFor()
+          expect(await playerUrl()).toBe(initialUrl)
+          await frameOpinion.fill('正在编辑的意见')
+          await tokens.hover()
+          await tokens.getByRole('button', { name: '移除这处意见' }).click()
+          await pin.waitFor({ state: 'hidden' })
+          expect(await frameOpinion.isVisible()).toBe(false)
+          expect(await group.count()).toBe(0)
+          expect(await composer.innerText()).toContain('保留这句')
+          await composer.fill('')
           await expect
             .poll(
               () =>
-                editor
-                  .locator('.nc-video-filmstrip img')
+                film
+                  .locator('img')
                   .evaluateAll(
                     (images) =>
                       images.filter(
@@ -82,129 +129,205 @@ describe('video feedback workbench', () => {
               { timeout: 30000 }
             )
             .toBe(12)
-          await editor.getByRole('button', { name: '下一帧', exact: true }).click()
-          const stepped = await editor
-            .locator('video')
-            .evaluate((video: HTMLVideoElement) => video.currentTime)
+          await button('下一帧').click()
+          const stepped = await at()
           await editor.getByLabel('播放速度').selectOption('1.5')
-          await editor.getByRole('button', { name: '播放', exact: true }).click()
-          await page.waitForFunction(
-            () =>
-              document.querySelector<HTMLVideoElement>('[data-testid="video-workbench"] video')!
-                .currentTime > 0.3
-          )
-          await editor.getByRole('button', { name: '暂停', exact: true }).click()
-          await editor.getByRole('button', { name: '框选', exact: true }).click()
+          await toggle('预览')
+          const preview = page.getByTestId('workbench-video-preview')
+          const resume = await preview
+            .locator('video')
+            .evaluate((v: HTMLVideoElement) => [v.currentTime, v.playbackRate])
+          expect(resume).toEqual([stepped, 1.5])
+          await toggle('编辑')
+          await button('播放').click()
+          await expect.poll(at).toBeGreaterThan(0.3)
+          await button('暂停').click()
+          await button('框选').click()
           const bounds = (await stage.boundingBox())!
-          await page.mouse.move(bounds.x + bounds.width * 0.18, bounds.y + bounds.height * 0.24)
-          await page.mouse.down()
-          await page.mouse.move(bounds.x + bounds.width * 0.48, bounds.y + bounds.height * 0.63, {
-            steps: 8
-          })
-          await page.mouse.up()
+          await drag(
+            bounds.x + bounds.width * 0.12,
+            bounds.y + bounds.height * 0.2,
+            bounds.width * 0.28,
+            bounds.height * 0.38
+          )
           const first = editor.getByRole('textbox', { name: '修改意见 1', exact: true })
           await first.waitFor()
           const empty = (await editor.locator('.empty-opinion').count()) === 1
           await first.fill('这个区域稍微提亮。')
           const filled = (await editor.locator('.has-opinion').count()) === 1
-          await editor
-            .locator('.nc-video-opinion-popover')
-            .getByRole('button', { name: '加入输入框', exact: true })
-            .click()
-          await page
-            .getByTestId(workbenchSelectors.input)
-            .locator('[data-role="video-feedback-token"] img')
-            .waitFor()
+          await runtime.captureScreenshot({ name: 'video-mark', message: '框选与编号旁的输入区。' })
+          await save()
+          await tokens.locator('img').waitFor()
+          await button('意见 1').click()
           await first.fill('这个区域稍微提亮，颜色保持。')
-          await editor.getByRole('button', { name: '意见 1', exact: true }).click()
+          await button('意见 1').click()
           await first.waitFor({ state: 'hidden' })
-          const rectangle = editor.locator('.nc-video-marks rect').first(),
-            beforeX = Number(await rectangle.getAttribute('x'))
-          const box = (await rectangle.boundingBox())!
-          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-          await page.mouse.down()
-          await page.mouse.move(box.x + box.width / 2 + 18, box.y + box.height / 2 + 6, {
-            steps: 6
-          })
-          await page.mouse.up()
+          await button('文字意见').click()
+          await frameOpinion.fill('保留当前画面。')
+          await save()
+          expect(await tokens.innerText()).not.toContain('颜色保持')
+          expect(await tokens.innerText()).toContain('保留当前画面。')
+          const rectangle = editor.locator('.nc-video-marks rect').first()
+          const beforeX = Number(await rectangle.getAttribute('x'))
+          await dragHandle(rectangle, 14, 5)
           const moved = Number(await rectangle.getAttribute('x')) > beforeX
-          const oldWidth = Number(await rectangle.getAttribute('width')),
-            handle = (await editor.locator('.nc-video-handle').nth(1).boundingBox())!
-          await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
-          await page.mouse.down()
-          await page.mouse.move(handle.x + 12, handle.y - 8, { steps: 5 })
-          await page.mouse.up()
+          // Moving a saved mark persists its new screenshot before editing resumes.
+          await expect.poll(() => first.isEnabled(), { timeout: 15000 }).toBe(true)
+          const oldWidth = Number(await rectangle.getAttribute('width'))
+          await dragHandle(editor.locator('.nc-video-handle.ne'), 10, -7)
           const resized = Number(await rectangle.getAttribute('width')) > oldWidth
-          await editor.getByRole('button', { name: '意见 1', exact: true }).click()
-          await editor.getByRole('button', { name: '箭头', exact: true }).click()
-          await page.mouse.move(bounds.x + bounds.width * 0.65, bounds.y + bounds.height * 0.18)
-          await page.mouse.down()
-          await page.mouse.move(bounds.x + bounds.width * 0.79, bounds.y + bounds.height * 0.63, {
-            steps: 8
-          })
-          await page.mouse.up()
-          await editor
-            .getByRole('textbox', { name: '修改意见 2', exact: true })
-            .fill('这个方向保持不变。')
-          const arrowEnd = editor.locator('.nc-video-handle').last(),
-            arrowLine = editor.locator('line[marker-end]').last(),
-            oldEnd = Number(await arrowLine.getAttribute('x2')),
-            endBounds = (await arrowEnd.boundingBox())!
-          await page.mouse.move(
-            endBounds.x + endBounds.width / 2,
-            endBounds.y + endBounds.height / 2
+          await save()
+          await button('箭头').click()
+          await drag(
+            bounds.x + bounds.width * 0.68,
+            bounds.y + bounds.height * 0.18,
+            bounds.width * 0.12,
+            bounds.height * 0.4
           )
-          await page.mouse.down()
-          await page.mouse.move(endBounds.x + 14, endBounds.y - 6, { steps: 5 })
-          await page.mouse.up()
+          const second = editor.getByRole('textbox', { name: '修改意见 2', exact: true })
+          await second.fill('这个方向保持不变。')
+          const arrowLine = editor.locator('.nc-video-marks line').first()
+          const oldEnd = Number(await arrowLine.getAttribute('x2'))
+          await dragHandle(editor.locator('.nc-video-handle.end'), 10, -6)
           const arrowAdjusted = Number(await arrowLine.getAttribute('x2')) > oldEnd
-          await editor
-            .locator('.nc-video-opinion-popover')
-            .getByRole('button', { name: '已加入输入框', exact: true })
-            .click()
-          await editor
-            .getByRole('textbox', { name: '画面文字意见', exact: true })
-            .fill('整帧不要裁切。')
-          await editor
-            .locator('.nc-video-text-opinion')
-            .getByRole('button', { name: '已加入输入框', exact: true })
-            .click()
-          await editor.getByRole('button', { name: /画面意见/ }).click()
-          await editor.getByRole('textbox', { name: '画面文字意见' }).waitFor({ state: 'hidden' })
-          const anchorTime = await editor
-            .locator('video')
-            .evaluate((video: HTMLVideoElement) => video.currentTime)
-          const strip = (await editor.locator('.nc-video-filmstrip').boundingBox())!
+          await save()
+          await button('文字意见').click()
+          await frameOpinion.fill('整帧不要裁切。')
+          await save()
+          expect(await tokens.count()).toBe(1)
+          expect(await tokens.innerText()).toContain('颜色保持')
+          const anchorTime = await at()
+          const strip = (await film.boundingBox())!
           const nearX = strip.x + (anchorTime / 4) * strip.width + 4
-          await page.mouse.click(nearX, strip.y + strip.height / 2)
+          const centerY = strip.y + strip.height / 2
+          await page.mouse.click(nearX, centerY)
           const snapped =
-            Math.abs(
-              Number(await editor.getByRole('slider').getAttribute('aria-valuenow')) - anchorTime
-            ) < 0.001
+            Math.abs(Number(await film.getAttribute('aria-valuenow')) - anchorTime) < 0.001
           await page.keyboard.down('Alt')
-          await page.mouse.click(nearX, strip.y + strip.height / 2)
+          await page.mouse.click(nearX, centerY)
           await page.keyboard.up('Alt')
           const bypassed =
-            Math.abs(
-              Number(await editor.getByRole('slider').getAttribute('aria-valuenow')) - anchorTime
-            ) > 0.001
-          await page.mouse.click(
-            strip.x + (anchorTime / 4) * strip.width,
-            strip.y + strip.height / 2
+            Math.abs(Number(await film.getAttribute('aria-valuenow')) - anchorTime) > 0.001
+          await pin.click()
+          await frameOpinion.fill('整帧不要裁切，保留原构图。')
+          await save()
+          await button('选段').click()
+          await rangeOpinion.fill('这个片段降低背景音乐。')
+          const start = editor.locator('.nc-video-grip').first(),
+            end = editor.locator('.nc-video-grip').last()
+          const heading = editor.locator('.nc-video-opinion-heading')
+          const startLabel = heading.getByRole('button', { name: '选段起点' })
+          const endLabel = heading.getByRole('button', { name: '选段终点' })
+          const initial = await startLabel.innerText()
+          await dragHandle(start, strip.width * 0.05)
+          expect(await startLabel.innerText()).not.toBe(initial)
+          await dragHandle(end, -strip.width * 0.36)
+          const beforeStep = await endLabel.innerText()
+          await end.press('ArrowLeft')
+          expect(await endLabel.innerText()).not.toBe(beforeStep)
+          await startLabel.click()
+          const inPoint = await at()
+          await endLabel.click()
+          const outPoint = await at()
+          expect(outPoint - inPoint).toBeGreaterThan(0.2)
+          await button('播放').click()
+          await expect
+            .poll(async () => editor.locator('video').evaluate((v: HTMLVideoElement) => v.paused), {
+              timeout: 5000
+            })
+            .toBe(true)
+          expect(await at()).toBeCloseTo(outPoint, 2)
+          await startLabel.click()
+          await runtime.captureScreenshot({
+            name: 'video-range',
+            message: '选段边界、时长与片段意见。'
+          })
+          await save()
+          await expect.poll(() => tokens.count()).toBe(2)
+          const rangeId = await tokens.last().getAttribute('data-feedback-id')
+          const rangeLabel = await tokens.last().innerText()
+          expect(rangeLabel).toContain('这个片段降低背景音乐')
+          await tokens.last().locator(timeButton).click()
+          expect(await rangeOpinion.inputValue()).toContain('降低背景音乐')
+          expect(await playerUrl()).toBe(initialUrl)
+          await dragHandle(bands, strip.width * 0.1)
+          await rangeOpinion.fill('不应保存的改动')
+          await button('取消').click()
+          expect(await tokens.last().innerText()).toBe(rangeLabel)
+          await bands.click()
+          expect(await rangeOpinion.inputValue()).toContain('降低背景音乐')
+          await startLabel.click()
+          expect(await at()).toBeCloseTo(inPoint, 2)
+          await dragHandle(bands, strip.width * 0.1)
+          await startLabel.click()
+          const shifted = await at()
+          expect(shifted).toBeGreaterThan(inPoint)
+          await endLabel.click()
+          expect((await at()) - shifted).toBeCloseTo(outPoint - inPoint, 2)
+          await startLabel.click()
+          await rangeOpinion.fill('这段背景音乐降低一半。')
+          await save()
+          expect(await tokens.count()).toBe(2)
+          expect(await tokens.last().getAttribute('data-feedback-id')).toBe(rangeId)
+          expect(await tokens.last().innerText()).toContain('降低一半')
+          await button('选段').click()
+          await rangeOpinion.fill('重叠片段的独立意见。')
+          await save()
+          await expect.poll(() => bands.count()).toBe(2)
+          expect((await bands.first().boundingBox())!.y).not.toBe(
+            (await bands.last().boundingBox())!.y
           )
-          await editor.getByRole('button', { name: /画面意见/ }).click()
-          await editor
-            .getByRole('textbox', { name: '画面文字意见', exact: true })
-            .fill('整帧不要裁切，保留原构图。')
-          // Send after immediately leaving the edited frame: the pending screenshot must still refresh.
-          await page.mouse.click(strip.x + strip.width * 0.9, strip.y + strip.height / 2)
-          const composer = page.getByTestId(workbenchSelectors.input)
+          const overlapping = editor.getByRole('button', { name: /编辑选段 .*重叠片段/ })
+          const savedY = await overlapping.evaluate((el: HTMLElement) => el.offsetTop)
+          await overlapping.click()
+          expect(await rangeOpinion.inputValue()).toBe('重叠片段的独立意见。')
+          expect(
+            await editor
+              .locator('.nc-video-band[aria-current=true]')
+              .evaluate((el: HTMLElement) => el.offsetTop)
+          ).toBe(savedY)
+          await button('删除这段意见').click()
+          await expect.poll(() => tokens.count()).toBe(2)
+          expect(await tokens.last().getAttribute('data-feedback-id')).toBe(rangeId)
+          await pin.click()
+          await button('文字意见').click()
+          const supplement = '这次先不要改文件，只根据截图简述画面和意见。'
           await composer.click()
-          await page.keyboard.press('ControlOrMeta+End')
-          await page.keyboard.insertText(' 这次先不要改文件，只根据截图简述画面和我的三条意见。')
+          await page.keyboard.insertText(supplement)
+          expect(await composer.innerText()).toBe(supplement)
+          expect(await group.count()).toBe(1)
+          const header = group.getByRole('button', { name: /source-a\.mp4.*2 处意见/ })
+          await header.click()
+          expect(await tokens.count()).toBe(0)
+          expect(await composer.innerText()).toBe(supplement)
+          await header.click()
+          await tokens.last().locator('img').waitFor()
+          await tokens.first().locator('img').click()
+          const previewModal = page.getByTestId(workbenchSelectors.attachmentPreviewModal)
+          await previewModal.waitFor()
+          await page.keyboard.press('Escape')
+          await previewModal.waitFor({ state: 'hidden' })
+          await composer.click()
+          const screenshots = await tokens
+            .locator('img')
+            .evaluateAll(async (images: HTMLImageElement[]) =>
+              Promise.all(
+                images.map(async (image) => {
+                  const bytes = await (await fetch(image.src)).blob()
+                  return new Promise<string>((resolve, reject) => {
+                    const reader = new FileReader()
+                    reader.onload = () => resolve(String(reader.result))
+                    reader.onerror = () => reject(reader.error)
+                    reader.readAsDataURL(bytes)
+                  })
+                })
+              )
+            )
+          const hashes = screenshots.map((url) => createHash('sha256').update(url).digest('hex'))
+          expect(new Set(hashes).size).toBe(2)
           await runtime.captureScreenshot({
             name: 'video-feedback-editing',
-            message: '视频标注、缩略图与 Composer 的实际界面。'
+            message: '同一视频的两处意见与独立补充说明。'
           })
           const started = Date.now()
           await composer.press('Enter')
@@ -216,19 +339,58 @@ describe('video feedback workbench', () => {
             { page, blockerPolicy: 'auto_approve' }
           )
           recordWorkbenchAiEvidence(runtime, evidence, 0.8)
-          const history = page.locator('[data-role="video-feedback"]').last()
+          expect(await group.count()).toBe(0)
+          const historyGroup = page.locator('[data-role="video-feedback-group"]')
+          const historyNotes = historyGroup.locator('[data-role="video-feedback"]')
+          const history = historyNotes.filter({ hasText: '保留原构图' }).last()
           await history.waitFor()
           const historyText = await history.innerText()
+          const rangeHistory = historyNotes.filter({ hasText: '降低一半' }).last()
+          await rangeHistory.waitFor()
+          expect(await historyGroup.count()).toBe(1)
+          expect(await historyGroup.locator('img').count()).toBe(2)
+          expect(await historyGroup.getByRole('button', { name: '移除这处意见' }).count()).toBe(0)
+          expect(
+            await page.getByTestId(workbenchSelectors.userMessageReferences).last().innerText()
+          ).toBe(supplement)
+          expect(await page.getByRole('button', { name: '展开全文', exact: true }).count()).toBe(0)
+          await historyGroup.scrollIntoViewIfNeeded()
+          await runtime.captureScreenshot({
+            name: 'video-feedback-message',
+            message: '发送后的整帧、编号和片段意见与用户补充说明。'
+          })
           const io = await collectWorkbenchLlmIoRecords(runtime)
-          const multimodal = JSON.stringify(io).includes('image_url')
+          const request = io
+            .flatMap((record) => record.requestWire?.messages || [])
+            .find((message) => message.role === 'human' && message.content.includes(supplement))
+          expect(request).toBeDefined()
+          const parts = JSON.parse(request!.content)
+          expect(parts).toEqual([
+            {
+              type: 'text',
+              text: expect.stringContaining(`<用户诉求>\n${supplement}\n</用户诉求>`)
+            },
+            { type: 'image_url', image_url: { url: expect.stringContaining(hashes[0]) } },
+            { type: 'text', text: expect.stringContaining('这段背景音乐降低一半。') },
+            { type: 'image_url', image_url: { url: expect.stringContaining(hashes[1]) } },
+            { type: 'text', text: expect.stringContaining('</视频修改意见>') }
+          ])
+          expect(parts[0].text).toContain(
+            '整帧不要裁切，保留原构图。\n1. 这个区域稍微提亮，颜色保持。\n2. 这个方向保持不变。'
+          )
+          expect(parts[1].image_url.url).toContain('data:image/png;base64')
+          expect(parts[2].text).toContain('时间段：[')
+          expect(parts[2].text).toContain('截图时间：')
+          expect(request!.content.match(/<视频修改意见>/g)).toHaveLength(1)
+          expect(request!.content.match(/保留原构图/g)).toHaveLength(1)
+          expect(request!.content).not.toMatch(/对应截图：|用户引用的文档|geometry/)
+          const multimodal = hashes.every((hash) => request!.content.includes(hash))
           // Replace the temporary original after sending. Reopening must play the frozen bytes.
           const source = path.join(setup.workspace.rootPath, 'source-a.mp4')
           await fs.rename(source, source + '.saved')
           await fs.copyFile(path.resolve('tests/fixtures/workspace/media/source-b.mp4'), source)
-          const previousUrl = await editor
-            .locator('video')
-            .evaluate((v: HTMLVideoElement) => v.currentSrc)
-          await history.getByRole('button').first().click()
+          const previousUrl = await playerUrl()
+          await history.locator(timeButton).click()
           await page.waitForFunction(
             ({ previousUrl, anchorTime }) => {
               const video = document.querySelector<HTMLVideoElement>(
@@ -265,6 +427,10 @@ describe('video feedback workbench', () => {
             name: 'video-feedback-history',
             message: '已发送意见及历史视频定位。'
           })
+          await rangeHistory.locator(timeButton).click()
+          await rangeOpinion.waitFor()
+          expect(await rangeOpinion.inputValue()).toContain('降低一半')
+          expect(await at()).toBeCloseTo(shifted, 2)
           return {
             stepped,
             empty,

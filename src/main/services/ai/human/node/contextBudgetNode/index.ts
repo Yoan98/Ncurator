@@ -78,12 +78,10 @@ export const createContextBudgetNode = (input: { ctx: AiRunContext; cache: Human
     }
 
     if (!input.cache.currentUserLogAppended) {
-      const builtText = String(
-        currentUser?.content ||
-          buildBrainUserMessage({
-            state,
-            ctx: input.ctx
-          })
+      const builtText = (
+        typeof currentUser?.content === 'string' && currentUser.content
+          ? currentUser.content
+          : buildBrainUserMessage({ state, ctx: input.ctx })
       ).trim()
       if (!builtText) {
         throw new Error('当前 build user 文本为空，无法写入消息日志。')

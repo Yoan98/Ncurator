@@ -38,6 +38,8 @@ import { isWpsOpenWithApplication } from '../../../../../src/renderer/src/compon
 import { WPS_INTEGRATION_MANUAL_URL } from '../../../../../src/shared/constants'
 
 const CASE_ID = 'file-preview-actions'
+const textFileName =
+  '视频创作工作台-多平台发布素材准备与剪辑校对-字幕时间轴与画面标注-完整版本变更记录-v12.txt'
 
 const setupPreviewWorkspace = async (
   page: Page
@@ -53,6 +55,10 @@ const setupPreviewWorkspace = async (
       await fs.rm(path.join(workspace.rootPath, entry), { recursive: true, force: true })
   }
   const notesPath = path.join(workspace.rootPath, '学习笔记')
+  await fs.rename(
+    path.join(workspace.rootPath, 'human-input.txt'),
+    path.join(workspace.rootPath, textFileName)
+  )
   for (const entry of await fs.readdir(notesPath)) {
     if (!['深度学习.pdf', '深度学习.docx'].includes(entry))
       await fs.rm(path.join(notesPath, entry), { recursive: true, force: true })
@@ -494,6 +500,10 @@ describe('workbench result e2e', () => {
           const workspace = await setupPreviewWorkspace(page)
           await openWorkbenchWorkspaceFile(runtime, '学习笔记/深度学习.pdf')
           const pdfPageVisible = await waitForPdfPreviewPage(page)
+          const toolbar = page.getByTestId(workbenchSelectors.documentToolbar)
+          const pathButton = toolbar.locator('.nc-document-path')
+          expect(await pathButton.textContent()).toContain('学习笔记')
+          expect(await pathButton.textContent()).toMatch(/深度学习\.pdf$/)
           await page.getByRole('button', { name: '选择打开应用' }).last().click()
           await page.getByRole('menuitem', { name: '打开所在文件夹' }).last().click()
           const pdfWpsHintVisible = await readWpsHintVisible(page)
@@ -508,11 +518,11 @@ describe('workbench result e2e', () => {
             workbenchSelectors.documentModeTag
           ).count()
           const docxPreviewStableWhileTyping = await verifyDocxPreviewStaysMountedWhileTyping(page)
-          const systemOpenVisible = await page
-            .getByRole('button', { name: '系统默认打开' })
-            .last()
-            .isVisible()
-            .catch(() => false)
+          const openButton = toolbar.getByTestId(workbenchSelectors.openWithButton)
+          const systemOpenVisible = await openButton.isVisible()
+          expect(await openButton.getAttribute('aria-label')).toContain(
+            await openButton.textContent()
+          )
           const docxOpenWithHasWps = await readOpenWithHasWps(page)
           const docxWpsHintVisible = await readWpsHintVisible(page)
           if (docxWpsHintVisible)
@@ -521,18 +531,35 @@ describe('workbench result e2e', () => {
           const markdownPreviewVisible = await waitForMarkdownPreview(page)
           const markdownWpsHintVisible = await readWpsHintVisible(page)
 
-          await openWorkbenchWorkspaceFile(runtime, 'human-input.txt')
+          await openWorkbenchWorkspaceFile(runtime, textFileName)
           const plainTextPreviewVisible = await waitForPlainTextPreview(page)
+          expect(await pathButton.innerText()).toMatch(/^视频创作.*….*-v12\.txt$/)
+          expect(await pathButton.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+          await pathButton.click()
+          const expandedPath = page
+            .locator('.ant-popover:visible')
+            .getByText(path.join(workspace.rootPath, textFileName), { exact: true })
+          await expandedPath.hover({ trial: true })
+          expect(await expandedPath.evaluate((el) => getComputedStyle(el).userSelect)).toBe('text')
+          await runtime.captureScreenshot({
+            name: 'full-file-path',
+            message: '保留长文件名两端，展开后可选择完整路径。'
+          })
+          await pathButton.press('Escape')
+          await expandedPath.waitFor({ state: 'hidden' })
           const txtWpsHintVisible = await readWpsHintVisible(page)
           const openWithMenuButton = page.getByRole('button', { name: '选择打开应用' }).last()
           await openWithMenuButton.click()
+          const visibleOpenWithMenu = page.locator(
+            '.workbench-open-with-menu [role="menu"]:visible'
+          )
           const openWithApplicationItems = getWorkbenchPrefixLocator(
             page,
             workbenchSelectors.openWithApplicationPrefix
           )
-          await openWithApplicationItems.first().waitFor({ state: 'visible', timeout: 15_000 })
+          // The menu can already have focus while still scaled down. Measure it once stable.
+          await openWithApplicationItems.first().hover({ trial: true, timeout: 15_000 })
           const openWithApplicationCount = await openWithApplicationItems.count()
-          const visibleOpenWithMenu = page.locator('[role="menu"]:visible').last()
           const openWithMenuHasHorizontalOverflow = await visibleOpenWithMenu.evaluate(
             (element) => element.scrollWidth > element.clientWidth
           )
@@ -561,13 +588,6 @@ describe('workbench result e2e', () => {
             })
           const applicationRowsHaveNoButtons =
             (await openWithApplicationItems.getByRole('button').count()) === 0
-          await page.waitForFunction(() =>
-            [...document.querySelectorAll('.workbench-open-with-menu')].every((popup) =>
-              popup
-                .getAnimations({ subtree: true })
-                .every((animation) => animation.playState !== 'running')
-            )
-          )
           const footerEntriesVisible = await visibleOpenWithMenu.evaluate((menu) => {
             const bounds = menu.getBoundingClientRect()
             return ['默认打开应用…', '打开所在文件夹'].every((label) => {
@@ -602,7 +622,7 @@ describe('workbench result e2e', () => {
               const result = await window.api.listOpenWithApplications({ filePath })
               return result.success ? result.preferredApplicationId : undefined
             },
-            path.join(workspace.rootPath, 'human-input.txt')
+            path.join(workspace.rootPath, textFileName)
           )
           await visibleOpenWithMenu.getByText('默认打开应用…', { exact: true }).click()
           await visibleOpenWithMenu.getByText('使用系统设置', { exact: true }).click()
@@ -612,7 +632,7 @@ describe('workbench result e2e', () => {
               const result = await window.api.listOpenWithApplications({ filePath })
               return result.success && !result.preferredApplicationId
             },
-            path.join(workspace.rootPath, 'human-input.txt')
+            path.join(workspace.rootPath, textFileName)
           )
           await page.keyboard.press('Escape')
           const resourceTabs = getWorkbenchPrefixLocator(page, workbenchSelectors.resourceTabPrefix)
@@ -648,6 +668,23 @@ describe('workbench result e2e', () => {
             await workspaceFileFilter.fill(fileName)
             await page.getByTitle(fileName, { exact: true }).click()
             excelPreviewResults.push(await waitForExcelPreview(page, fileName))
+            if (extension === 'xltx') {
+              const parent = await pathButton.locator('.nc-path-prefix').last().innerText()
+              expect(parent).toContain(path.basename(workspace.rootPath).slice(0, 6))
+              expect(await pathButton.innerText()).toContain(fileName)
+              if (parent.includes('…')) {
+                const unused = await pathButton.evaluate((el) => {
+                  const range = document.createRange()
+                  range.selectNodeContents(el)
+                  return el.getBoundingClientRect().right - range.getBoundingClientRect().right
+                })
+                expect(unused).toBeLessThan(20)
+              }
+              await runtime.captureScreenshot({
+                name: 'file-toolbar-long-parent',
+                message: '剩余空间展示长目录名，完整保留表格文件名。'
+              })
+            }
             await getWorkbenchLocator(page, workbenchSelectors.workspaceExplorerToggle).click()
             await workspaceFileFilter.waitFor({ state: 'hidden' })
             if (extension === 'xlsx') {

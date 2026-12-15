@@ -4,21 +4,30 @@ import type {
   DocumentSelectionNode,
   SelectedReference
 } from './types'
-import { videoFeedbackText, videoFeedbackLabel } from './videoFeedback'
+import { videoFeedback, videoFeedbackText, videoFeedbackLabel } from './videoFeedback'
 
 export const selectionLabel = (node: DocumentSelectionNode): string =>
   `${node.filePath.split(/[/\\]/).pop() || node.filePath} · ${node.number}`
 
-export const chatContentText = (nodes: readonly ChatMessageContentNode[]): string =>
+export const chatBodyText = (nodes: readonly ChatMessageContentNode[]): string =>
   nodes
     .map((node) => {
       if (node.kind === 'text') return node.text
       if (node.kind === 'reference') return `@${node.reference.name}`
-      if (node.kind === 'video_feedback')
-        return `[${videoFeedbackLabel(node)}] ${videoFeedbackText(node)}`
-      return `[${selectionLabel(node)}] ${chatContentText(node.children)}`
+      if (node.kind === 'video_feedback') return ''
+      return `[${selectionLabel(node)}] ${chatBodyText(node.children)}`
     })
     .join('')
+
+export const chatContentText = (nodes: readonly ChatMessageContentNode[]): string =>
+  [
+    ...videoFeedback(nodes).map(
+      (node) => `[${videoFeedbackLabel(node)}] ${videoFeedbackText(node)}`
+    ),
+    chatBodyText(nodes)
+  ]
+    .filter(Boolean)
+    .join('\n')
 
 export const chatInlineNodes = (
   nodes: readonly ChatMessageContentNode[]

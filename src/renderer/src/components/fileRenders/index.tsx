@@ -24,6 +24,7 @@ type FileRenderViewerProps = {
   emptyText?: string
   className?: string
   framed?: boolean
+  actionsContainer?: HTMLElement | null
 }
 
 type FileRenderProps = {
@@ -165,6 +166,7 @@ const FileRenderViewerBase: React.FC<FileRenderViewerProps> = ({
   documents,
   emptyText = t(($) => $.editors.selectAFileToViewItsContentsHere),
   className,
+  actionsContainer,
   framed = true
 }) => {
   const singleDocument = documents.length === 1 ? documents[0] : undefined
@@ -198,6 +200,7 @@ const FileRenderViewerBase: React.FC<FileRenderViewerProps> = ({
             key={`${source}:${singleDocument.contentRevision || 0}`}
             source={source}
             name={singleDocument.fileName}
+            actionsContainer={actionsContainer}
           />
         )}
       </div>
@@ -297,6 +300,7 @@ export const FileRenderViewer = React.memo(
     previous.emptyText === next.emptyText &&
     previous.className === next.className &&
     previous.framed === next.framed &&
+    previous.actionsContainer === next.actionsContainer &&
     getDocumentsSignature(previous.documents) === getDocumentsSignature(next.documents)
 )
 

@@ -9,7 +9,6 @@ export type AssistantExecutionIconKind =
   | 'web'
   | 'image'
   | 'knowledge'
-  | 'workflow'
   | 'terminal'
   | 'document'
   | 'edit'
@@ -24,6 +23,14 @@ export type AssistantExecutionIconKind =
   | 'window'
   | 'fetch'
   | 'question'
+  | 'computer'
+  | 'generate'
+  | 'plan'
+  | 'agent'
+  | 'memory'
+  | 'schedule'
+  | 'config'
+  | 'waiting'
   | 'default'
 
 export type AssistantExecutionToolsetKey =
@@ -50,38 +57,13 @@ export type AssistantExecutionTextSegment = {
   text: string
   emphasis?: boolean
   iconKind?: AssistantExecutionIconKind
-  /** Dynamic tool argument (path/command/query/url). Omitted from Activity header short text. */
+  /** Preserve dynamic arguments verbatim during localization. */
   param?: boolean
-}
-
-export type AssistantExecutionGroup = {
-  id: string
-  toolsetKey: AssistantExecutionToolsetKey
-  status: AssistantExecutionStatus
-  items: readonly {
-    toolName?: RuntimeToolName | 'unnamed'
-    targetLabel?: string
-    input?: IpcJsonObject
-    status?: AssistantExecutionStatus
-    runningText?: readonly AssistantExecutionTextSegment[]
-    completedText?: readonly AssistantExecutionTextSegment[]
-    failedText?: readonly AssistantExecutionTextSegment[]
-    partialFailedText?: readonly AssistantExecutionTextSegment[]
-    /** Standalone header verb phrase; preferred over stripping param segments. */
-    headerShortText?: string
-  }[]
 }
 
 const text = (value: string): AssistantExecutionTextSegment => ({ text: value })
 const sentence = (...segments: AssistantExecutionTextSegment[]): AssistantExecutionTextSegment[] =>
   segments
-
-const toHeaderShortSegments = (
-  segments: readonly AssistantExecutionTextSegment[]
-): AssistantExecutionTextSegment[] => {
-  const shortSegments = segments.filter((segment) => !segment.param)
-  return shortSegments.length > 0 ? [...shortSegments] : [...segments]
-}
 
 const TOOL_UI_KINDS = {
   terminal_run: 'terminal',
@@ -321,128 +303,21 @@ export const getAssistantToolSummaryText = (
   })
 }
 
-const getExecutionStatus = (groups: readonly AssistantExecutionGroup[]): AssistantExecutionStatus =>
-  getAssistantMixedStatus(groups.map((group) => group.status))
-
-const getItemSegments = (
-  item: AssistantExecutionGroup['items'][number],
-  fallbackStatus: AssistantExecutionStatus
-): AssistantExecutionTextSegment[] => {
-  const status = item.status || fallbackStatus
-  if (status === 'completed' && item.completedText) return [...item.completedText]
-  if (status === 'failed' && item.failedText) return [...item.failedText]
-  if (status === 'partial_failed' && item.partialFailedText) return [...item.partialFailedText]
-  if (status === 'running' && item.runningText) return [...item.runningText]
-  if (item.completedText) return [...item.completedText]
-  if (item.runningText) return [...item.runningText]
-  const kind = item.toolName ? getAssistantToolUiKind(item.toolName) : 'generic'
-  return getAssistantToolSummaryText(kind, status)
-}
-
-const getItemHeaderShortSegments = (
-  item: AssistantExecutionGroup['items'][number],
-  fallbackStatus: AssistantExecutionStatus
-): AssistantExecutionTextSegment[] => {
-  const short = item.headerShortText?.trim()
-  if (short) return sentence(text(short))
-  return trimHeaderSegments(toHeaderShortSegments(getItemSegments(item, fallbackStatus)))
-}
-
-const buildCountOnlySummary = (
-  status: AssistantExecutionStatus,
-  totalCount: number
-): AssistantExecutionTextSegment[] => {
-  if (status === 'partial_failed') {
-    return sentence(text(`${totalCount} 项操作中有部分失败`))
-  }
-  if (status === 'failed') {
-    return sentence(text(`${totalCount} 项操作执行失败`))
-  }
-  // Form 2: always completed tense (no running/completed flicker).
-  return sentence(text(`已完成 ${totalCount} 项`))
-}
-
-const trimHeaderSegments = (
-  segments: readonly AssistantExecutionTextSegment[]
-): AssistantExecutionTextSegment[] => {
-  if (segments.length === 0) return []
-  const next = segments.map((segment) => ({ ...segment }))
-  const last = next[next.length - 1]
-  if (last) last.text = last.text.replace(/\s+$/u, '')
-  const first = next[0]
-  if (first) first.text = first.text.replace(/^\s+/u, '')
-  return next.filter((segment) => segment.text.length > 0)
-}
-
-/**
- * Activity header from tool copy:
- * - prefer explicit headerShortText; else drop param segments (legacy)
- * - merge same tool UI kind / browser action; single = short sentence; count>1 append「N 次」
- * - ≤3 merged kinds join with `,`（无空格）；>3 kinds →「已完成 n 项」(n = total tools)
- */
-const readInputProperty = (input: IpcJsonObject | undefined, key: string): string => {
-  if (!input || typeof input !== 'object') return ''
-  const value = (input as Record<string, unknown>)[key]
-  return typeof value === 'string' ? value.trim() : ''
-}
-
-export const buildAssistantExecutionSummaryText = (
-  groups: readonly AssistantExecutionGroup[]
-): AssistantExecutionTextSegment[] => {
-  const status = getExecutionStatus(groups)
-  const list = groups.flatMap((group) =>
-    group.items.map((item) => ({ ...item, status: item.status || group.status }))
-  )
-  if (list.length === 0) {
-    return statusText(status, {
-      running: '正在处理任务',
-      completed: '已处理任务',
-      partial_failed: '部分任务处理失败',
-      failed: '处理任务失败'
-    })
-  }
-
-  const kindOrder: string[] = []
-  const itemsByKind = new Map<string, typeof list>()
-  for (const item of list) {
-    let kind: string = item.toolName ? getAssistantToolUiKind(item.toolName) : 'generic'
-    if (item.toolName === 'browser_use') {
-      const action = readInputProperty(item.input, 'action')
-      const headerShort = item.headerShortText || ''
-      kind = `browser-${action || headerShort || 'action'}`
-    } else if (item.toolName === 'web_search') {
-      const type = readInputProperty(item.input, 'type')
-      const headerShort = item.headerShortText || ''
-      if (type === 'fetch' || headerShort === '抓取网页') {
-        kind = 'web-fetch'
-      }
-    }
-    if (!itemsByKind.has(kind)) {
-      kindOrder.push(kind)
-      itemsByKind.set(kind, [])
-    }
-    itemsByKind.get(kind)?.push(item)
-  }
-
-  if (kindOrder.length > 3) {
-    return buildCountOnlySummary(status, list.length)
-  }
-
-  return kindOrder.flatMap((kind, index) => {
-    const kindItems = itemsByKind.get(kind) || []
-    const kindStatus = getAssistantMixedStatus(
-      kindItems.map((item) => item.status || status),
-      status
-    )
-    const representative = kindItems[0]
-    const shortSegments = trimHeaderSegments(getItemHeaderShortSegments(representative, kindStatus))
-    const prefix = index === 0 ? '' : '、'
-    const countSuffix =
-      kindItems.length > 1
-        ? [text(` ${kindItems.length} 次`)]
-        : ([] as AssistantExecutionTextSegment[])
-    return sentence(text(prefix), ...shortSegments, ...countSuffix)
-  })
+const toolIcons: Partial<Record<RuntimeToolName, AssistantExecutionIconKind>> = {
+  ask_user_question: 'question',
+  cua_run_code: 'computer',
+  cua_get_api_reference: 'computer',
+  generate_image: 'generate',
+  file_search: 'search',
+  docx_search: 'search',
+  pdf_search: 'search',
+  update_plan: 'plan',
+  list_agent: 'agent',
+  delegate_to_subagent: 'agent',
+  memory: 'memory',
+  scheduled_task_list: 'schedule',
+  scheduled_task_action: 'schedule',
+  skill_config: 'config'
 }
 
 export const resolveItemIconKind = (
@@ -453,9 +328,8 @@ export const resolveItemIconKind = (
   },
   fallbackToolsetKey?: AssistantExecutionToolsetKey
 ): AssistantExecutionIconKind => {
-  if (item.toolName === 'ask_user_question') return 'question'
   if (item.toolName === 'browser_use') {
-    const action = readInputProperty(item.input, 'action')
+    const action = item.input && 'action' in item.input ? item.input.action : undefined
     const headerShort = item.headerShortText || ''
     if (action === 'navigate' || headerShort === '打开网页') return 'web'
     if (action === 'observe' || headerShort === '查看页面') return 'eye'
@@ -468,33 +342,26 @@ export const resolveItemIconKind = (
     return 'browser'
   }
   if (item.toolName === 'web_search') {
-    const type = readInputProperty(item.input, 'type')
+    const type = item.input && 'type' in item.input ? item.input.type : undefined
     const headerShort = item.headerShortText || ''
     if (type === 'fetch' || headerShort === '抓取网页') return 'fetch'
     return 'search'
   }
   if (item.toolName && item.toolName !== 'unnamed') {
-    return getAssistantToolIconKind(getAssistantToolUiKind(item.toolName))
+    return (
+      toolIcons[item.toolName] ?? getAssistantToolIconKind(getAssistantToolUiKind(item.toolName))
+    )
   }
   return getAssistantToolIconKind(fallbackToolsetKey || 'generic')
 }
 
-export const resolveAssistantExecutionIcon = (
-  groups: readonly AssistantExecutionGroup[]
-): AssistantExecutionIconKind => {
-  const iconKinds = new Set<AssistantExecutionIconKind>()
-  for (const group of groups) {
-    if (group.items.length > 0) {
-      for (const item of group.items) {
-        iconKinds.add(resolveItemIconKind(item, group.toolsetKey))
-      }
-    } else {
-      iconKinds.add(getAssistantToolIconKind(group.toolsetKey))
-    }
-  }
-  if (iconKinds.size === 1) return [...iconKinds][0] || 'generic'
-  if (iconKinds.size === 2 && iconKinds.has('camera') && iconKinds.has('image')) {
-    return 'image'
-  }
-  return 'workflow'
+/** Display the newest action once, followed by previous calls in reverse chronological order. */
+export function activityRows<
+  T extends Parameters<typeof resolveItemIconKind>[0] & { createdAt: number }
+>(groups: readonly { items: readonly T[] }[]) {
+  return groups
+    .flatMap((group) => group.items)
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .reverse()
+    .map((item) => ({ item, icon: resolveItemIconKind(item) }))
 }

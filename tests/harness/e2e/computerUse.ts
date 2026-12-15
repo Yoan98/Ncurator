@@ -164,6 +164,54 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
       const consent = e.items[0].computerUse
       if (consent?.kind !== kind) throw new Error('授权类型与预期不同 ' + JSON.stringify(consent))
       await card.waitFor({ state: 'visible', timeout: 10000 })
+      if (caseId === 'computer-use-approval') {
+        const summary = page.getByTestId(workbenchSelectors.assistantApprovalWaiting).last()
+        const waiting = summary.locator('[data-process-icon-kind="waiting"]')
+        await waiting.waitFor({ state: 'visible', timeout: 10000 })
+        expect(await summary.locator('[data-active], .workbench-thinking-shimmer').count()).toBe(0)
+        expect(await card.getByRole('button', { name: /停止任务|Stop task/iu }).isVisible()).toBe(
+          true
+        )
+        await summary.click()
+        await summary
+          .locator('..')
+          .locator(':scope > div > [data-process-item-id]')
+          .first()
+          .waitFor({ state: 'visible' })
+        expect(await waiting.isVisible()).toBe(true)
+        expect(
+          await summary.locator('..').locator('[data-active], .workbench-thinking-shimmer').count()
+        ).toBe(0)
+        const invoked = (await events()).flatMap((event) =>
+          event.type === 'tool_call_started' &&
+          ['cua_get_api_reference', 'cua_run_code'].includes(event.toolName)
+            ? [event.toolCallId]
+            : []
+        )
+        const currentRows = page.locator('[data-process-item-id]')
+        const displayed = await currentRows.evaluateAll(
+          (elements, ids) =>
+            elements
+              .filter((el) => ids.includes(el.getAttribute('data-process-item-id')!))
+              .map((el) => ({
+                id: el.getAttribute('data-process-item-id'),
+                text: el.textContent || ''
+              })),
+          invoked
+        )
+        expect(displayed.map((row) => row.id).sort()).toEqual([...invoked].sort())
+        const currentIds = await summary
+          .locator('..')
+          .locator('[data-process-item-id]')
+          .evaluateAll((els) => els.map((el) => el.getAttribute('data-process-item-id')))
+        const positions = currentIds.flatMap((id) =>
+          id && invoked.includes(id) ? [invoked.indexOf(id)] : []
+        )
+        expect(positions).toEqual([...positions].sort((a, b) => b - a))
+        expect(displayed.some((row) => /^电脑操作\s*\d+\s*次$/u.test(row.text))).toBe(false)
+        await summary.click()
+        await waiting.waitFor({ state: 'visible' })
+      }
       if (consent.kind === 'application') {
         expect(consent.name).toMatch(target)
         expect(await card.innerText()).toContain(consent.name)

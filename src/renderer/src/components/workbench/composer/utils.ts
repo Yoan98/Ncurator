@@ -11,9 +11,7 @@ import type {
 } from '../../../../../shared/types'
 import type { ComposerDraftValue, ComposerNode } from './types'
 import { getReferenceKey } from '../../../utils/reference'
-import { videoFeedbackLabel, videoFeedbackText } from '../../../../../shared/videoFeedback'
-import type { VideoFeedbackNode } from '../../../../../shared/types'
-import { HiOutlineFilm } from 'react-icons/hi2'
+import { videoFeedback } from '../../../../../shared/videoFeedback'
 import {
   INLINE_TOKEN_LABEL_CLASS_NAME,
   REFERENCE_TOKEN_CLASS_NAME,
@@ -87,7 +85,10 @@ export const getScopeKey = (scope: SelectedReference): string => getReferenceKey
 /** Editor content includes whitespace; send validation separately requires user text. */
 export const hasComposerContent = (
   nodes: readonly (ComposerNode | ChatMessageContentNode)[]
-): boolean => nodes.some((node) => node.kind !== 'text' || node.text.length > 0)
+): boolean =>
+  nodes.some(
+    (node) => node.kind !== 'video_feedback' && (node.kind !== 'text' || node.text.length > 0)
+  )
 
 const normalizeComposerNodes = (nodes: ComposerNode[]): ComposerNode[] => {
   const nextNodes: ComposerNode[] = []
@@ -120,33 +121,37 @@ export const renumberComposerSelections = (draft: ComposerDraftValue): ComposerD
   return changed ? { ...draft, contentNodes, input: chatContentText(contentNodes) } : draft
 }
 
-export const extractComposerDraftValue = (nodes: ComposerNode[]): ComposerDraftValue => {
-  const contentNodes: ChatMessageContentNode[] = nodes.map((node) => {
+export const extractComposerDraftValue = (
+  nodes: ComposerNode[],
+  previous?: ComposerDraftValue
+): ComposerDraftValue => {
+  const body = nodes.map((node): ChatMessageContentNode => {
     if (node.kind === 'text') return { kind: 'text', text: node.text.replace(/\u00a0/g, ' ') }
     if (node.kind === 'scope') return { kind: 'reference', reference: node.scope }
-    if (node.kind === 'video') return node.feedback
     return node.selection
   })
+  const contentNodes = previous ? [...videoFeedback(previous.contentNodes), ...body] : body
   return renumberComposerSelections({
     input: chatContentText(contentNodes),
     contentNodes,
     selectedReferences: chatReferences(contentNodes),
-    attachments: []
+    attachments: previous?.attachments || [],
+    assetBucketId: previous?.assetBucketId
   })
 }
 
 export const createComposerNodesFromDraftValue = (draft: ComposerDraftValue): ComposerNode[] =>
   normalizeComposerNodes(
-    draft.contentNodes.map((node): ComposerNode => {
-      if (node.kind === 'text') return createTextNode(node.text)
-      if (node.kind === 'reference') return createScopeNode(node.reference)
-      if (node.kind === 'video_feedback') return { id: node.id, kind: 'video', feedback: node }
-      return { id: node.id, kind: 'selection', selection: node }
-    })
+    draft.contentNodes
+      .filter((node) => node.kind !== 'video_feedback')
+      .map((node): ComposerNode => {
+        if (node.kind === 'text') return createTextNode(node.text)
+        if (node.kind === 'reference') return createScopeNode(node.reference)
+        return { id: node.id, kind: 'selection', selection: node }
+      })
   )
 
 const selectionElements = new WeakMap<HTMLElement, DocumentSelectionNode>()
-const videoElements = new WeakMap<HTMLElement, VideoFeedbackNode>()
 const referenceElements = new WeakMap<HTMLElement, SelectedReference>()
 
 const updateSelectionToken = (token: HTMLElement, selection: DocumentSelectionNode): void => {
@@ -223,11 +228,6 @@ export const readComposerNodesFromEditor = (
         return
       }
       if (!(child instanceof HTMLElement)) return
-      if (child.dataset.role === 'video-feedback-token') {
-        const feedback = videoElements.get(child)
-        if (feedback) nodes.push({ id: feedback.id, kind: 'video', feedback })
-        return
-      }
       if (
         child.dataset.role === 'document-selection-token' ||
         child.dataset.role === 'composer-caret-anchor'
@@ -307,39 +307,7 @@ export const renderComposerNodesToEditor = (editor: HTMLElement, nodes: Composer
   nodes.forEach((node) => {
     if (node.kind === 'text') editor.appendChild(document.createTextNode(node.text))
     else if (node.kind === 'scope') editor.appendChild(createScopeTokenElement(node.scope))
-    else if (node.kind === 'video') {
-      const token = document.createElement('span')
-      token.contentEditable = 'false'
-      token.tabIndex = 0
-      token.setAttribute('role', 'button')
-      token.dataset.role = 'video-feedback-token'
-      token.dataset.feedbackId = node.feedback.id
-      token.className =
-        'mx-1 inline-flex max-w-full cursor-pointer flex-col gap-1 rounded-md bg-[var(--notion-blue-bg)] p-1.5 align-middle text-[var(--notion-blue)]'
-      token.title = videoFeedbackText(node.feedback)
-      const label = document.createElement('span')
-      label.className = 'inline-flex items-center gap-1'
-      const icon = document.createElement('span')
-      icon.innerHTML = renderToStaticMarkup(createElement(HiOutlineFilm, { size: 16 }))
-      label.append(icon, document.createTextNode(videoFeedbackLabel(node.feedback)))
-      const opinion = document.createElement('span')
-      opinion.textContent = videoFeedbackText(node.feedback)
-      opinion.className = 'whitespace-pre-wrap text-[var(--notion-text)]'
-      const preview = document.createElement('img')
-      preview.alt = videoFeedbackLabel(node.feedback)
-      preview.className = 'max-h-24 max-w-40 rounded-md object-contain'
-      const fragment = node.feedback
-      void window.api
-        .readFile(fragment.screenshotPath)
-        .then((bytes) => {
-          if (!token.isConnected) return
-          preview.src = `data:image/png;base64,${btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))}`
-        })
-        .catch(() => {})
-      token.append(label, preview, opinion)
-      videoElements.set(token, fragment)
-      editor.append(token)
-    } else {
+    else {
       const fragment = document.createElement('span')
       fragment.dataset.role = 'document-selection-fragment'
       fragment.dataset.selectionId = node.selection.id
@@ -421,12 +389,7 @@ export const removeComposerTokenAtCaret = (
     const index = selection.anchorOffset - (backward ? 1 : 0)
     anchor = anchor.childNodes[index] || adjacent(anchor)
   }
-  const roles = [
-    'scope-token',
-    'document-selection-token',
-    'document-selection-fragment',
-    'video-feedback-token'
-  ]
+  const roles = ['scope-token', 'document-selection-token', 'document-selection-fragment']
   while (anchor) {
     if (anchor instanceof Text) {
       if (anchor.data) return false

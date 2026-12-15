@@ -386,7 +386,7 @@ const main = async (): Promise<void> => {
           runId: `${runId}-${rounds.length}`,
           userInput: input,
           userSkillService: skills,
-          contentNodes: nodes,
+          contentNodes: nodes ? [...nodes, { kind: 'text', text: input }] : undefined,
           abortSignal,
           observeEvent: (event) => events.push(event)
         })

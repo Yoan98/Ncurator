@@ -9,6 +9,12 @@ import type {
   UserQuestion,
   AskUserQuestionAnswer
 } from '../../../../shared/types'
+import type {
+  AssistantExecutionIconKind,
+  AssistantExecutionStatus,
+  AssistantExecutionTextSegment,
+  AssistantExecutionToolsetKey
+} from '../../../../shared/assistantExecutionSummary'
 import type { RuntimeToolName } from '../../../../shared/runtimeCapabilities'
 
 export type WorkbenchAiPreference = AiPreference
@@ -57,42 +63,13 @@ export type WorkbenchFileRef = {
   isDirectory?: boolean
 }
 
-export type AssistantProcessStatus = 'running' | 'completed' | 'failed' | 'partial_failed'
+export type AssistantProcessStatus = AssistantExecutionStatus
 
 export type AssistantProcessSourceEventType = 'thinking' | AiRunEvent['type']
 
-export type AssistantRichTextSegment = {
-  text: string
-  emphasis?: boolean
-  iconKind?: AssistantProcessIconKind
-  /** Dynamic tool argument (path/command/query/url). Omitted from Activity header short text. */
-  param?: boolean
-}
-
+export type AssistantRichTextSegment = AssistantExecutionTextSegment
 export type AssistantToolName = RuntimeToolName | 'unnamed'
-
-export type AssistantProcessIconKind =
-  | 'search'
-  | 'browser'
-  | 'web'
-  | 'image'
-  | 'knowledge'
-  | 'workflow'
-  | 'terminal'
-  | 'document'
-  | 'edit'
-  | 'retry'
-  | 'toolset_loading'
-  | 'skill_loading'
-  | 'compaction'
-  | 'eye'
-  | 'camera'
-  | 'scroll'
-  | 'extract'
-  | 'window'
-  | 'fetch'
-  | 'question'
-  | 'default'
+export type AssistantProcessIconKind = AssistantExecutionIconKind
 
 export type AssistantProcessGroupKind =
   | 'thinking'
@@ -102,25 +79,7 @@ export type AssistantProcessGroupKind =
   | 'toolset_loading'
   | 'finalizing'
 
-export type AssistantProcessToolsetKey =
-  | 'docx-read'
-  | 'docx-edit'
-  | 'file-read'
-  | 'file-edit'
-  | 'pdf-read'
-  | 'ppt-read'
-  | 'ppt-search'
-  | 'ppt-edit'
-  | 'excel-read'
-  | 'excel-edit'
-  | 'kb'
-  | 'terminal'
-  | 'web-search'
-  | 'browser'
-  | 'image-read'
-  | 'toolset_loading'
-  | 'skill_loading'
-  | 'generic'
+export type AssistantProcessToolsetKey = AssistantExecutionToolsetKey
 
 export type AssistantProcessGroupItem = {
   id: string

@@ -2,13 +2,12 @@ import type { ReviewLocation } from '../../../../shared/fileReview'
 import { t, getManualUrl } from '../../i18n'
 import FileIcon from '../FileIcon'
 import React, { useEffect, useMemo, useState } from 'react'
-import { Button, Empty, Spin, Tooltip, message } from 'antd'
+import { Empty, Spin, Tooltip, message } from 'antd'
+import { LuChevronDown, LuUndo2 } from 'react-icons/lu'
 import {
   HiArrowLeft,
   HiArrowTopRightOnSquare,
-  HiArrowUturnLeft,
   HiArrowsRightLeft,
-  HiChevronDown,
   HiDocumentText,
   HiOutlineQuestionMarkCircle
 } from 'react-icons/hi2'
@@ -35,6 +34,8 @@ import { workbenchSelectors } from '../../testing/selectors'
 import ChangeCountBadges from './ChangeCountBadges'
 import FileOpenWithMenu from './FileOpenWithMenu'
 import WorkspacePathLabel from './WorkspacePathLabel'
+import PreviewModeSwitch from './PreviewModeSwitch'
+import './document-toolbar.css'
 const TextFileDiffViewer = React.lazy(() =>
   import('./TextFileDiffViewer').then((m) => ({ default: m.TextFileDiffViewer }))
 )
@@ -257,6 +258,7 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
   showStaleExternalApplicationHint = false,
   onInfoMessage
 }) => {
+  const [previewActions, setPreviewActions] = useState<HTMLDivElement | null>(null)
   const [openWithApplications, setOpenWithApplications] = useState<OpenWithApplication[]>([])
   const [preferredApplicationId, setPreferredApplicationId] = useState<string | undefined>()
   const [openWithLoading, setOpenWithLoading] = useState(false)
@@ -264,9 +266,16 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
   const isDeletedCreatedFile = mode === 'edit' && status === 'reverted' && operation === 'created'
   const isRemoteVideo = /^https:\/\//iu.test(filePath)
   const revealPath = isDeletedCreatedFile ? getParentPath(filePath) : filePath
+  const defaultApplication = openWithApplications.find((application) => application.isDefault)
+  const openWithLabel = defaultApplication?.name || t(($) => $.workbench.openWithSystemDefault)
   const openTitle = isDeletedCreatedFile
     ? t(($) => $.workbench.theFileWasDeletedAndCannotBeOpened)
-    : t(($) => $.workbench.openWithSystemDefault)
+    : defaultApplication?.name
+      ? t(($) => $.workbench.openWithApplication, { name: defaultApplication.name })
+      : openWithLabel
+  const folderTitle = explorerOpen
+    ? t(($) => $.workbench.collapseFileList)
+    : t(($) => $.workbench.expandFileList)
   const revertTitle =
     status === 'reverted'
       ? isDeletedCreatedFile
@@ -280,8 +289,6 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
         : t(($) => $.workbench.reverted)
       : null
   const showReviewActions = mode === 'edit' && (!onSwitchDisplayMode || displayMode === 'review')
-  const defaultApplication = openWithApplications.find((application) => application.isDefault)
-  const openWithLabel = defaultApplication?.name || t(($) => $.workbench.openWithSystemDefault)
   const showWpsOpenWithHint = shouldShowWpsOpenWithHint(filePath, openWithApplications)
   const showExternalApplicationHint = (): void => {
     if (showStaleExternalApplicationHint) {
@@ -401,96 +408,78 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
       data-testid={testId}
       data-file-change-status={mode === 'edit' ? status : undefined}
     >
-      <div
-        className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--notion-line)] bg-[var(--notion-page)] px-3"
-        data-testid={workbenchSelectors.documentToolbar}
-      >
+      <div className="nc-document-toolbar" data-testid={workbenchSelectors.documentToolbar}>
         {backTarget ? (
           <Tooltip title={t(($) => $.workbench.back2)}>
-            <Button
-              type="text"
-              size="small"
+            <button
+              type="button"
               aria-label={t(($) => $.workbench.back2)}
-              icon={<HiArrowLeft className="h-4 w-4" />}
-              className="!text-[var(--notion-text-soft)] hover:!bg-[var(--notion-surface)] hover:!text-[var(--notion-text)]"
+              className="nc-icon-button nc-document-back"
               onClick={() => onBackToPanelState(backTarget)}
-            />
+            >
+              <HiArrowLeft className="h-4 w-4" />
+            </button>
           </Tooltip>
         ) : null}
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <WorkspacePathLabel
-              filePath={filePath}
-              workspaces={workspaces}
-              className="min-w-0 text-[13px] font-semibold"
-              prefixClassName="text-[var(--notion-text-soft)]"
-              fileNameClassName="text-[var(--notion-text)]"
+        <WorkspacePathLabel filePath={filePath} workspaces={workspaces} toolbar />
+        {mode === 'edit' && onSwitchDisplayMode && (
+          <PreviewModeSwitch
+            mode="review"
+            active={displayMode === 'review'}
+            onSwitch={onSwitchDisplayMode}
+          />
+        )}
+        <div ref={setPreviewActions} className="flex empty:hidden" />
+        {showReviewActions ? (
+          <>
+            <ChangeCountBadges
+              insertCount={insertCount}
+              deleteCount={deleteCount}
+              className="nc-document-counts"
             />
-            {mode === 'edit' ? (
-              <>
-                {onSwitchDisplayMode ? (
-                  <span className="inline-flex shrink-0 items-center gap-0.5">
-                    <span
-                      className="inline-flex h-5 items-center rounded-[4px] bg-[var(--notion-surface)] px-1.5 text-[11px] font-medium text-[var(--notion-text-soft)]"
-                      data-testid={workbenchSelectors.documentModeTag}
-                    >
-                      {displayMode === 'review'
-                        ? t(($) => $.workbench.review)
-                        : t(($) => $.common.preview)}
-                    </span>
-                    <Tooltip
-                      title={
-                        displayMode === 'review'
-                          ? t(($) => $.workbench.switchToPreview)
-                          : t(($) => $.workbench.switchToReview)
-                      }
-                    >
-                      <Button
-                        type="text"
-                        size="small"
-                        aria-label={
-                          displayMode === 'review'
-                            ? t(($) => $.workbench.switchToPreview)
-                            : t(($) => $.workbench.switchToReview)
-                        }
-                        icon={<HiArrowsRightLeft className="h-3.5 w-3.5" />}
-                        className="!h-6 !w-6 !min-w-6 !rounded-[4px] !p-0 !text-[var(--notion-text-faint)] hover:!bg-[var(--notion-surface)] hover:!text-[var(--notion-text)]"
-                        data-testid={workbenchSelectors.documentModeToggle}
-                        onClick={onSwitchDisplayMode}
-                      />
-                    </Tooltip>
-                  </span>
-                ) : null}
-                {showReviewActions ? (
-                  <>
-                    <ChangeCountBadges insertCount={insertCount} deleteCount={deleteCount} />
-                    {statusBadgeLabel ? (
-                      <span className="inline-flex h-5 shrink-0 items-center rounded-[4px] bg-[var(--notion-surface)] px-1.5 text-[11px] font-medium text-[var(--notion-text-soft)]">
-                        {statusBadgeLabel}
-                      </span>
-                    ) : null}
-                  </>
-                ) : null}
-              </>
+            {statusBadgeLabel ? (
+              <span className="nc-document-status inline-flex h-5 items-center rounded-[4px] bg-[var(--notion-surface)] px-1.5 text-[11px] font-medium text-[var(--notion-text-soft)]">
+                {statusBadgeLabel}
+              </span>
             ) : null}
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {showWpsOpenWithHint ? (
-            <Tooltip title={WPS_OPEN_WITH_HINT} placement="bottom">
-              <button
-                type="button"
-                className="flex h-8 w-7 shrink-0 cursor-pointer items-center justify-center text-[var(--notion-text-faint)] transition-colors hover:text-[var(--notion-text)]"
-                onClick={() => {
-                  void window.api.openExternal(getManualUrl('#wps-integration'))
-                }}
-                aria-label={WPS_OPEN_WITH_HINT}
-                data-testid={workbenchSelectors.wpsOpenWithHint}
-              >
-                <HiOutlineQuestionMarkCircle className="h-4 w-4" />
-              </button>
-            </Tooltip>
-          ) : null}
+          </>
+        ) : null}
+        {showWpsOpenWithHint ? (
+          <Tooltip title={WPS_OPEN_WITH_HINT} placement="bottom">
+            <button
+              type="button"
+              className="nc-icon-button"
+              onClick={() => {
+                void window.api.openExternal(getManualUrl('#wps-integration'))
+              }}
+              aria-label={WPS_OPEN_WITH_HINT}
+              data-testid={workbenchSelectors.wpsOpenWithHint}
+            >
+              <HiOutlineQuestionMarkCircle className="h-4 w-4" />
+            </button>
+          </Tooltip>
+        ) : null}
+        <div className="nc-open-menu" data-testid={workbenchSelectors.openWithMenu}>
+          <Tooltip title={openTitle} trigger={['hover', 'focus']}>
+            <button
+              type="button"
+              aria-label={openTitle}
+              data-testid={workbenchSelectors.openWithButton}
+              disabled={!canOpen || isDeletedCreatedFile}
+              onClick={() => void openWithApplication()}
+            >
+              {defaultApplication?.iconDataUrl ? (
+                <img
+                  src={defaultApplication.iconDataUrl}
+                  alt=""
+                  className="h-4 w-4 object-contain"
+                />
+              ) : (
+                <HiArrowTopRightOnSquare className="h-4 w-4" />
+              )}
+              <span className="nc-open-label max-w-[104px] truncate">{openWithLabel}</span>
+            </button>
+          </Tooltip>
           <FileOpenWithMenu
             key={filePath}
             applications={openWithApplications}
@@ -508,92 +497,48 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
               void onRevealPath(revealPath)
             }}
           >
-            <div
-              className="flex h-8 shrink-0 items-stretch overflow-hidden rounded-[6px] border border-[var(--notion-line)] bg-[var(--notion-sidebar)] shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
-              data-testid={workbenchSelectors.openWithMenu}
+            <button
+              type="button"
+              aria-label={t(($) => $.workbench.chooseAnApplication)}
+              aria-haspopup="menu"
+              className="nc-open-choices"
+              data-testid={workbenchSelectors.applyOpenSystemButton}
+              disabled={isRemoteVideo}
             >
-              <Button
-                type="text"
-                size="small"
-                aria-label={openTitle}
-                icon={
-                  defaultApplication?.iconDataUrl ? (
-                    <img
-                      src={defaultApplication.iconDataUrl}
-                      alt=""
-                      className="h-4 w-4 object-contain"
-                    />
-                  ) : (
-                    <HiArrowTopRightOnSquare className="h-4 w-4" />
-                  )
-                }
-                className="!h-full !rounded-none !px-2.5 !text-[var(--notion-text)] hover:!bg-[var(--notion-surface-hover)] disabled:!text-[var(--notion-text-faint)]"
-                data-testid={workbenchSelectors.openWithButton}
-                disabled={!canOpen || isDeletedCreatedFile}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  if (!canOpen || isDeletedCreatedFile) return
-                  void openWithApplication()
-                }}
-              >
-                <span className="max-w-[104px] truncate text-[12px]">{openWithLabel}</span>
-              </Button>
-              <Button
-                type="text"
-                size="small"
-                aria-label={t(($) => $.workbench.chooseAnApplication)}
-                icon={<HiChevronDown className="h-3.5 w-3.5" />}
-                className="!h-full !rounded-none !border-l !border-l-[var(--notion-line)] !px-1.5 !text-[var(--notion-text-soft)] hover:!bg-[var(--notion-surface-hover)] disabled:!text-[var(--notion-text-faint)]"
-                data-testid={workbenchSelectors.applyOpenSystemButton}
-                disabled={isRemoteVideo}
-              />
-            </div>
+              <LuChevronDown className="h-3.5 w-3.5" />
+            </button>
           </FileOpenWithMenu>
-          {showReviewActions ? (
-            <Tooltip title={revertTitle}>
-              <Button
-                type="text"
-                size="small"
-                aria-label={t(($) => $.workbench.revertThisChange)}
-                icon={<HiArrowUturnLeft className="h-4 w-4" />}
-                className="!text-[var(--notion-text-soft)] hover:!bg-[var(--notion-surface)] hover:!text-[var(--notion-text)] disabled:!text-[var(--notion-text-faint)]"
-                loading={reverting}
-                disabled={!canRevert}
-                data-testid={workbenchSelectors.applyRevertButton}
-                onClick={onRevert}
-              />
-            </Tooltip>
-          ) : null}
-          {onToggleExplorer ? (
-            <Tooltip
-              title={
-                explorerOpen
-                  ? t(($) => $.workbench.collapseFileList)
-                  : t(($) => $.workbench.expandFileList)
-              }
-            >
-              <Button
-                type="text"
-                size="small"
-                aria-label={
-                  explorerOpen
-                    ? t(($) => $.workbench.collapseFileList)
-                    : t(($) => $.workbench.expandFileList)
-                }
-                aria-pressed={explorerOpen}
-                icon={<FileIcon kind="directory" expanded={explorerOpen} className="h-4 w-4" />}
-                className={`!h-8 !w-8 !rounded-[6px] !border !p-0 !text-[var(--notion-text-soft)] hover:!bg-[var(--notion-surface)] hover:!text-[var(--notion-text)] ${
-                  explorerOpen
-                    ? '!border-[var(--notion-line-strong)] !bg-[var(--notion-surface-hover)] !text-[var(--notion-text)]'
-                    : '!border-transparent !bg-transparent'
-                }`}
-                data-testid={workbenchSelectors.workspaceExplorerToggle}
-                data-icon="folder"
-                onClick={onToggleExplorer}
-              />
-            </Tooltip>
-          ) : null}
         </div>
+        {showReviewActions ? (
+          <Tooltip title={revertTitle}>
+            <button
+              type="button"
+              aria-label={t(($) => $.workbench.revertThisChange)}
+              className="nc-icon-button"
+              aria-busy={reverting}
+              disabled={!canRevert || reverting}
+              data-testid={workbenchSelectors.applyRevertButton}
+              onClick={onRevert}
+            >
+              {reverting ? <Spin size="small" /> : <LuUndo2 className="h-4 w-4" />}
+            </button>
+          </Tooltip>
+        ) : null}
+        {onToggleExplorer ? (
+          <Tooltip title={folderTitle}>
+            <button
+              type="button"
+              aria-label={folderTitle}
+              aria-pressed={explorerOpen}
+              className="nc-icon-button"
+              data-testid={workbenchSelectors.workspaceExplorerToggle}
+              data-icon="folder"
+              onClick={onToggleExplorer}
+            >
+              <FileIcon kind="directory" expanded={explorerOpen} className="h-4 w-4" />
+            </button>
+          </Tooltip>
+        ) : null}
       </div>
       {errorMessage ? (
         <div className="shrink-0 border-b border-[var(--notion-red)] bg-[var(--notion-page)] px-4 py-2.5 text-xs text-[var(--notion-red)]">
@@ -623,7 +568,12 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
         ) : content ? (
           content
         ) : (
-          <FileRenderViewer documents={documents} framed={false} emptyText={emptyText} />
+          <FileRenderViewer
+            documents={documents}
+            framed={false}
+            emptyText={emptyText}
+            actionsContainer={previewActions}
+          />
         )}
       </div>
     </div>
@@ -1113,8 +1063,8 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
         onAddTab={() => afterSave(onAddTab)}
         onCollapse={() => afterSave(onCollapse)}
       />
-      <div className="min-h-0 flex-1 overflow-hidden">
-        <div className="relative flex h-full min-h-0">
+      <div className="nc-document-container min-h-0 flex-1 overflow-hidden">
+        <div className="nc-document-region relative flex h-full min-h-0">
           <div className="min-w-0 flex-1 overflow-hidden">
             {state.kind === 'empty' ? <WorkbenchEmptyPanel /> : null}
             {state.kind === 'new_tab' ? (
@@ -1257,7 +1207,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
             <button
               type="button"
               aria-label={t(($) => $.workbench.closeFileList)}
-              className="absolute inset-x-0 bottom-0 top-11 z-10 cursor-default bg-transparent"
+              className="absolute inset-x-0 bottom-0 top-[var(--file-toolbar-height)] z-10 cursor-default bg-transparent"
               data-testid={workbenchSelectors.workspaceExplorerBackdrop}
               onClick={() => setExplorerOpen(false)}
             />
@@ -1268,7 +1218,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
               key="workspace-file-explorer"
               className={
                 floatingExplorer
-                  ? 'absolute bottom-0 right-0 top-11 z-20 w-[300px] max-w-[85%] overflow-hidden bg-[var(--notion-page)] shadow-[-8px_8px_24px_rgba(0,0,0,0.12)]'
+                  ? 'absolute bottom-0 right-0 top-[var(--file-toolbar-height)] z-20 w-[300px] max-w-[85%] overflow-hidden bg-[var(--notion-page)] shadow-[-8px_8px_24px_rgba(0,0,0,0.12)]'
                   : 'w-[min(38%,300px)] min-w-[240px] shrink-0'
               }
               data-testid={

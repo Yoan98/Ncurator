@@ -62,30 +62,74 @@ export async function readMacPermissions(helper: string, signal: AbortSignal) {
   }
 }
 
-export async function ensurePermissions(
-  helper: string,
-  call: ComputerUseCall,
-  signal: AbortSignal,
-  onTarget: (app?: string) => void
-): Promise<boolean> {
-  if (process.platform !== 'darwin') return true
-  const current = await readMacPermissions(helper, signal)
-  if (current.accessibility && current.screenRecording) return true
-  onTarget(current.application)
-  try {
-    const answer = await askConsent(
-      call,
-      {
-        kind: 'permissions',
-        accessibility: !current.accessibility,
-        screenRecording: !current.screenRecording
-      },
-      signal
-    )
-    if (answer === 'Deny') return false
-    const checked = await readMacPermissions(helper, signal)
-    return checked.accessibility && checked.screenRecording
-  } finally {
-    onTarget()
+const permissions = ['accessibility', 'screenRecording'] as const
+type MacPermission = (typeof permissions)[number]
+
+async function requestMacPermissions(
+  application: string,
+  missing: MacPermission[],
+  signal: AbortSignal
+) {
+  // LaunchServices must start the *standalone* bundle reported by the validated helper.
+  // Don't wait for the user's decision here. The workbench remains available to cancel or recheck.
+  await exec(
+    '/usr/bin/open',
+    ['-n', '-g', application, '--args', '--request-macos-permissions', ...missing],
+    {
+      signal,
+      timeout: 10_000
+    }
+  )
+}
+
+export function createMacPermissionCheck(
+  read = readMacPermissions,
+  request = requestMacPermissions
+) {
+  // Calls are serialized by ComputerUseService. Don't repeatedly prompt when the model retries.
+  const requested = new Set<MacPermission>()
+  return async (
+    helper: string,
+    call: ComputerUseCall,
+    signal: AbortSignal,
+    onTarget: (app?: string) => void
+  ): Promise<boolean> => {
+    let current = await read(helper, signal)
+    const missing = permissions.filter((key) => !current[key] && !requested.has(key))
+    if (missing.length) {
+      signal.throwIfAborted()
+      try {
+        await request(current.application, missing, signal)
+        for (const key of missing) requested.add(key)
+      } catch {
+        // Launch Services can reject a launch. Keep the manual Settings and Finder actions available.
+        signal.throwIfAborted()
+      }
+    }
+    if (current.accessibility && current.screenRecording) return true
+    try {
+      while (!current.accessibility || !current.screenRecording) {
+        signal.throwIfAborted()
+        onTarget(current.application)
+        const answer = await askConsent(
+          call,
+          {
+            kind: 'permissions',
+            name: path.basename(current.application, '.app'),
+            accessibility: !current.accessibility,
+            screenRecording: !current.screenRecording
+          },
+          signal
+        )
+        if (answer === 'Deny') return false
+        current = await read(helper, signal)
+      }
+      return true
+    } finally {
+      onTarget()
+    }
   }
 }
+
+export const ensurePermissions: ReturnType<typeof createMacPermissionCheck> =
+  process.platform === 'darwin' ? createMacPermissionCheck() : async () => true

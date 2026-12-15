@@ -1,0 +1,174 @@
+.nc-document-container {
+  container: document-panel / inline-size;
+}
+.nc-document-region {
+  --file-toolbar-height: 44px;
+}
+.nc-document-toolbar {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: var(--file-toolbar-height, 44px);
+  gap: 4px;
+  padding: 0 8px 0 10px;
+  border-bottom: 1px solid var(--notion-line);
+  background: var(--notion-page);
+}
+.nc-document-toolbar > .nc-icon-button {
+  flex: none;
+}
+.nc-document-toolbar .nc-icon-button[aria-pressed='true'] {
+  color: var(--notion-blue);
+  background: var(--notion-blue-bg);
+}
+.nc-document-toolbar button:focus-visible {
+  outline: 2px solid var(--notion-accent-blue);
+  outline-offset: 1px;
+}
+.nc-document-toolbar button:disabled {
+  color: var(--notion-text-faint);
+  cursor: default;
+}
+.nc-document-path {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--notion-text);
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nc-document-path:hover,
+.nc-document-path[aria-expanded='true'] {
+  background: var(--notion-surface-hover);
+}
+.nc-document-path .nc-path-prefix {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--notion-text-soft);
+}
+.nc-preview-mode {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  background: var(--notion-surface);
+  padding: 2px;
+  border-radius: 7px;
+  vertical-align: middle;
+}
+.nc-preview-mode button {
+  height: 24px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--notion-text-soft);
+  font-size: 12px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.nc-preview-mode button:not(:disabled):hover {
+  color: var(--notion-text);
+}
+.nc-preview-mode button[aria-pressed='true'] {
+  background: var(--notion-page);
+  color: var(--notion-text);
+  font-weight: 500;
+  cursor: default;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+.nc-document-counts {
+  margin: 0 6px;
+}
+.nc-document-status {
+  white-space: nowrap;
+}
+.nc-open-menu {
+  display: flex;
+  flex: none;
+  height: 28px;
+  margin-left: 4px;
+  border: 1px solid var(--notion-line);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--notion-surface) 42%, var(--notion-page));
+}
+.nc-open-menu button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 9px;
+  border-radius: 6px;
+  color: var(--notion-text);
+  font-size: 12px;
+}
+.nc-open-menu button:not(:disabled):hover {
+  background: var(--notion-surface-hover);
+}
+.nc-open-menu .nc-open-choices {
+  position: relative;
+  padding: 0 6px;
+  color: var(--notion-text-soft);
+}
+.nc-open-choices::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  inset-block: 5px;
+  width: 1px;
+  background: var(--notion-line-strong);
+}
+@container document-panel (max-width:570px) {
+  .nc-document-toolbar {
+    padding: 0 6px;
+    gap: 2px;
+  }
+  .nc-open-label {
+    display: none;
+  }
+  .nc-preview-mode button {
+    padding: 0 8px;
+  }
+  .nc-document-counts {
+    margin: 0 2px;
+  }
+  .nc-open-menu {
+    margin-left: 2px;
+  }
+}
+@container document-panel (max-width:430px) {
+  .nc-document-region:has(.nc-document-toolbar .nc-preview-mode) {
+    --file-toolbar-height: 68px;
+  }
+  .nc-document-toolbar:has(.nc-preview-mode) {
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 1px;
+  }
+  /* Keep the path and review summary together above the controls. */
+  .nc-document-toolbar:has(.nc-preview-mode)::before {
+    content: '';
+    flex-basis: 100%;
+  }
+  .nc-document-toolbar:has(.nc-preview-mode)
+    :is(.nc-document-back, .nc-document-path, .nc-document-counts, .nc-document-status) {
+    order: -1;
+  }
+  .nc-document-toolbar:has(.nc-preview-mode) .nc-open-menu {
+    margin-left: auto;
+  }
+  .nc-preview-mode button {
+    padding: 0 6px;
+  }
+  .nc-open-menu button {
+    padding: 0 6px;
+  }
+}

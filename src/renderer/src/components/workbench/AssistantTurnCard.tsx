@@ -4,29 +4,9 @@ import { App, Tooltip } from 'antd'
 import React, { useEffect, useMemo, useState } from 'react'
 import SubagentGroupView from './SubagentGroupView'
 import { presentSubagentGroups } from './subagentPresentation'
-import { FaSpider, FaBook } from 'react-icons/fa'
-import { PiBrowsers, PiEyes } from 'react-icons/pi'
-import { TbMoodConfuzed } from 'react-icons/tb'
-import {
-  HiChevronDown,
-  HiChevronRight,
-  HiArrowPath,
-  HiOutlineWrench,
-  HiOutlineArchiveBox,
-  HiOutlineArrowsUpDown,
-  HiOutlineBolt,
-  HiOutlineBookOpen,
-  HiOutlineCamera,
-  HiOutlineCommandLine,
-  HiOutlineCursorArrowRays,
-  HiOutlineDocumentText,
-  HiOutlineEye,
-  HiOutlineGlobeAlt,
-  HiOutlineMagnifyingGlass,
-  HiOutlinePhoto,
-  HiOutlinePencilSquare,
-  HiOutlineSquare2Stack
-} from 'react-icons/hi2'
+import { HiChevronDown, HiChevronRight, HiOutlineSquare2Stack } from 'react-icons/hi2'
+import ActivityIcon from './ActivityIcon'
+import { activityRows } from '../../../../shared/assistantExecutionSummary'
 import MarkdownRenderer from '../MarkdownRenderer'
 import type {
   AssistantProcessGroup,
@@ -42,16 +22,14 @@ import {
 } from '../../../../shared/workbench/approvalReview'
 import { workbenchSelectors } from '../../testing/selectors'
 import {
-  buildAssistantExecutionSummaryText,
   getAssistantAnswerMarkdown,
-  resolveAssistantExecutionIcon,
   resolveQuestionInteraction,
   isAssistantActivityToolGroup
 } from './utils'
 import {
   isAssistantRunAlive,
   resolveAssistantLiveTailOwner,
-  shouldActivityHeaderShimmer
+  isActivityItemRunning
 } from '../../../../shared/assistantProcessLiveness'
 import ReadImageThumbs from './ReadImageThumbs'
 import { readImagePathsFromInput } from '../../../../shared/workbench/readImageThumbUtils'
@@ -88,73 +66,6 @@ const getProcessStatusClassName = (status: AssistantProcessGroup['status']): str
   if (status === 'running') return 'text-[var(--notion-text)]'
   if (status === 'failed' || status === 'partial_failed') return 'text-[var(--notion-red)]'
   return 'text-[var(--notion-text)]'
-}
-
-const getLayerIconClassName = (iconKind: AssistantProcessIconKind): string => {
-  if (iconKind === 'toolset_loading') return 'text-[var(--notion-blue)]'
-  if (iconKind === 'skill_loading') return 'text-[var(--notion-purple)]'
-  if (iconKind === 'default') return 'text-[var(--notion-text-faint)]'
-  return 'text-[var(--notion-text-soft)]'
-}
-
-const LayerIcon: React.FC<{ iconKind: AssistantProcessIconKind; className?: string }> = ({
-  iconKind,
-  className
-}) => {
-  // CommandLine 光学中心偏上，单独微下调与同行文字对齐
-  const iconClassName = `block h-4 w-4 ${
-    iconKind === 'terminal' ? 'translate-y-[0.5px] ' : ''
-  }${getLayerIconClassName(iconKind)} ${className || ''}`
-  const iconProps = { className: iconClassName, 'data-process-icon-kind': iconKind }
-  const icon =
-    iconKind === 'toolset_loading' ? (
-      <HiOutlineWrench {...iconProps} />
-    ) : iconKind === 'skill_loading' ? (
-      <FaBook {...iconProps} />
-    ) : iconKind === 'compaction' ? (
-      <HiOutlineArchiveBox {...iconProps} />
-    ) : iconKind === 'document' ? (
-      <HiOutlineDocumentText {...iconProps} />
-    ) : iconKind === 'edit' ? (
-      <HiOutlinePencilSquare {...iconProps} />
-    ) : iconKind === 'search' ? (
-      <HiOutlineMagnifyingGlass {...iconProps} />
-    ) : iconKind === 'browser' ? (
-      <HiOutlineCursorArrowRays {...iconProps} />
-    ) : iconKind === 'web' ? (
-      <HiOutlineGlobeAlt {...iconProps} />
-    ) : iconKind === 'image' ? (
-      <HiOutlinePhoto {...iconProps} />
-    ) : iconKind === 'knowledge' ? (
-      <HiOutlineBookOpen {...iconProps} />
-    ) : iconKind === 'workflow' ? (
-      <HiOutlineBolt {...iconProps} />
-    ) : iconKind === 'terminal' ? (
-      <HiOutlineCommandLine {...iconProps} />
-    ) : iconKind === 'retry' ? (
-      <HiArrowPath {...iconProps} />
-    ) : iconKind === 'eye' ? (
-      <HiOutlineEye {...iconProps} />
-    ) : iconKind === 'camera' ? (
-      <HiOutlineCamera {...iconProps} />
-    ) : iconKind === 'scroll' ? (
-      <HiOutlineArrowsUpDown {...iconProps} />
-    ) : iconKind === 'extract' ? (
-      <PiEyes {...iconProps} />
-    ) : iconKind === 'window' ? (
-      <PiBrowsers {...iconProps} />
-    ) : iconKind === 'fetch' ? (
-      <FaSpider {...iconProps} />
-    ) : iconKind === 'question' ? (
-      <TbMoodConfuzed {...iconProps} />
-    ) : (
-      <HiOutlineDocumentText {...iconProps} />
-    )
-  return (
-    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
-      {icon}
-    </span>
-  )
 }
 
 const getGroupText = (group: AssistantProcessGroup): AssistantRichTextSegment[] => {
@@ -221,7 +132,7 @@ const renderSegments = (
           key={`${segment.param ? segment.text : localizeSystemText(segment.text)}-${index}`}
           className={`inline-flex items-center gap-1 ${textClassName}`}
         >
-          <LayerIcon iconKind={segment.iconKind} />
+          <ActivityIcon iconKind={segment.iconKind} />
           {segment.param ? segment.text : localizeSystemText(segment.text)}
         </span>
       )
@@ -249,17 +160,18 @@ const AssistantProcessThoughtView: React.FC<{
 
 const AssistantProcessGroupView: React.FC<{
   group: AssistantProcessGroup
+  active: boolean
   tasksById?: ReadonlyMap<string, BackgroundTask>
   onOpenTask?: (id: string) => void
-}> = ({ group, tasksById, onOpenTask }) => {
+}> = ({ group, active, tasksById, onOpenTask }) => {
   if (group.subagents?.length)
     return <SubagentGroupView group={group} tasksById={tasksById} onOpenTask={onOpenTask} />
-  const isRunning = group.status === 'running'
+  const isRunning = active && group.status === 'running'
   const groupText = getGroupText(group)
   const shouldShowIcon = group.kind === 'compaction' || group.kind === 'retry'
   return (
     <details
-      className="group/process"
+      className="group/process nc-activity"
       open={group.items.length === 0 ? true : undefined}
       data-testid={`${workbenchSelectors.assistantProcessItemPrefix}-${group.id}`}
     >
@@ -271,7 +183,7 @@ const AssistantProcessGroupView: React.FC<{
         <span
           className={`inline-flex min-w-0 max-w-full items-center gap-1 text-[14px] leading-7 ${getProcessStatusClassName(group.status)}`}
         >
-          {shouldShowIcon ? <LayerIcon iconKind={group.iconKind} /> : null}
+          {shouldShowIcon ? <ActivityIcon iconKind={group.iconKind} active={isRunning} /> : null}
           <span className={`min-w-0 truncate ${isRunning ? 'font-medium' : ''}`}>
             {renderSegments(groupText, { shimmer: isRunning })}
           </span>
@@ -416,97 +328,135 @@ const buildAssistantTimeline = (input: {
   return timeline
 }
 
-const WAITING_APPROVAL_SUMMARY: AssistantRichTextSegment[] = [
-  { text: t(($) => $.workbench.waitingForYourInput) }
-]
-const WAITING_INTERACTION_SUMMARY: AssistantRichTextSegment[] = [
-  { text: t(($) => $.workbench.waitingForYourInput) }
-]
-
-const AssistantActivityItemView: React.FC<TaskActions & {
+type ActivityItemProps = TaskActions & {
   item: AssistantProcessGroup['items'][number]
+  icon: AssistantProcessIconKind
+  heading?: boolean
+  hasHistory?: boolean
+  active?: boolean
   review?: AssistantApprovalReview
   onPreviewImage?: (image: ImageLightboxImage) => void
-}> = ({ item, review, onPreviewImage, terminalTasks, onOpenTask }) => {
+}
+
+const AssistantActivityItemView: React.FC<ActivityItemProps> = ({
+  item,
+  icon,
+  heading,
+  hasHistory,
+  active,
+  review,
+  onPreviewImage,
+  terminalTasks,
+  onOpenTask
+}) => {
   const failed =
     (item.status === 'failed' || item.status === 'partial_failed') &&
     item.terminalReviewState !== 'not_executed'
   const interaction = resolveQuestionInteraction(item)
   const task = item.toolName === 'terminal_run' ? terminalTasks?.get(item.id) : undefined
-  const text = renderSegments(getActivityItemText(item))
-  const toolText = task && onOpenTask ? (
-    <button
-      type="button"
-      title={t(($) => $.workbench.backgroundTasks.output)}
-      data-terminal-task-id={task.id}
-      className="max-w-full rounded text-left [overflow-wrap:anywhere] hover:underline focus-visible:underline"
-      onClick={() => onOpenTask(task.id)}
-    >
-      {text}
-      {task.status === 'cancelled' && (
-        <span className="whitespace-nowrap"> · {t(($) => $.workbench.backgroundTasks.cancelled)}</span>
-      )}
-    </button>
-  ) : text
-  const readImagePaths = item.toolName === 'read_image' ? readImagePathsFromInput(item.input) : []
-  const hasReviewResult = Boolean(review || item.terminalReviewDecision)
-  const thumbs =
-    readImagePaths.length > 0 ? (
-      <ReadImageThumbs paths={readImagePaths} onPreviewImage={onPreviewImage} />
-    ) : null
-
-  if (!hasReviewResult) {
-    return (
-      <div
-        data-process-item-id={item.id}
-        data-process-item-status={item.status}
-        data-terminal-review-state={item.terminalReviewState}
-        className={`${failed ? 'text-[var(--notion-red)]' : ''} ${item.toolName === 'load_toolset' || item.toolName === 'load_skill' ? 'whitespace-pre-wrap' : ''}`}
-      >
-        {toolText}
-        {interaction ? <InteractionResultView interaction={interaction} /> : null}
-        {thumbs}
-      </div>
-    )
-  }
-
+  const paths = item.toolName === 'read_image' ? readImagePathsFromInput(item.input) : []
+  const extra = Boolean(interaction || review || item.terminalReviewDecision || paths.length)
+  const expandable = heading && (hasHistory || extra)
+  const failureColor = !failed
+    ? ''
+    : expandable
+      ? 'group-open/execution:text-[var(--notion-red)]'
+      : 'text-[var(--notion-red)]'
+  const parts = getActivityItemText(item)
+  const text = renderSegments(parts, { shimmer: active && isActivityItemRunning(item) })
+  const Row = heading ? 'summary' : 'div'
   return (
-    <div
+    <Row
       data-testid={review ? workbenchSelectors.assistantApprovalReviewedItem : undefined}
       data-process-item-id={item.id}
       data-process-item-status={item.status}
       data-terminal-review-state={item.terminalReviewState}
       data-terminal-review-decision={item.terminalReviewDecision}
-      className={failed ? 'text-[var(--notion-red)]' : undefined}
+      className={
+        heading ? `nc-activity-heading ${expandable ? 'cursor-pointer' : ''}` : failureColor
+      }
+      onClick={heading && !expandable ? (event) => event.preventDefault() : undefined}
     >
-      <div className="min-w-0 leading-[22px]">{toolText}</div>
-      <div
-        data-testid={workbenchSelectors.assistantReviewResultRail}
-        className="mt-1 space-y-1 border-l border-[var(--notion-line-strong)] pl-3 text-xs text-[var(--notion-text-soft)]"
-      >
-        {item.terminalReviewDecision ? (
-          <div data-review-actor="ai">
-            {t(($) => $.workbench.aiReview)}
-            {item.terminalReviewDecision === 'auto_approve'
-              ? t(($) => $.workbench.approved)
-              : t(($) => $.workbench.humanReviewRequired)}
-          </div>
-        ) : null}
-        {review ? (
-          <div data-review-actor="human">
-            {t(($) => $.workbench.yourDecision)}
-            {review.action === 'approve'
-              ? t(($) => $.workbench.allowed)
-              : review.action === 'reject'
-                ? t(($) => $.workbench.rejected)
-                : t(($) => $.workbench.guidanceProvided, {
-                    value1: review.message ? `：${review.message}` : ''
-                  })}
-          </div>
-        ) : null}
-      </div>
-      {thumbs}
-    </div>
+      <span className={`flex min-w-0 items-start gap-[5px] ${active ? 'nc-activity-enter' : ''}`}>
+        <span className="mt-[3px] flex shrink-0 text-[var(--notion-text-faint)]">
+          <ActivityIcon iconKind={icon} active={active} />
+        </span>
+        <span className={`flex min-w-0 items-start gap-[2px] ${heading ? failureColor : ''}`}>
+          <span
+            className={
+              heading
+                ? 'nc-activity-label min-w-0 truncate'
+                : 'min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]'
+            }
+            title={
+              heading && !expandable
+                ? parts
+                    .map((part) => (part.param ? part.text : localizeSystemText(part.text)))
+                    .join('')
+                : undefined
+            }
+          >
+            {task && onOpenTask ? (
+              <button
+                type="button"
+                title={t(($) => $.workbench.backgroundTasks.output)}
+                data-terminal-task-id={task.id}
+                className="max-w-full rounded text-left hover:underline focus-visible:underline"
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  onOpenTask(task.id)
+                }}
+              >
+                {text}
+                {task.status === 'cancelled' && (
+                  <span className="whitespace-nowrap">
+                    {' '}
+                    · {t(($) => $.workbench.backgroundTasks.cancelled)}
+                  </span>
+                )}
+              </button>
+            ) : (
+              text
+            )}
+          </span>
+          {expandable && <HiChevronRight aria-hidden className="nc-activity-chevron mt-1" />}
+        </span>
+      </span>
+      {extra && (
+        <div className="nc-activity-extra ml-[21px] cursor-auto text-[var(--notion-text-soft)]">
+          {interaction && <InteractionResultView interaction={interaction} />}
+          {(review || item.terminalReviewDecision) && (
+            <div
+              data-testid={workbenchSelectors.assistantReviewResultRail}
+              className="mt-1 space-y-1 border-l border-[var(--notion-line-strong)] pl-3 text-xs text-[var(--notion-text-soft)]"
+            >
+              {item.terminalReviewDecision && (
+                <div data-review-actor="ai">
+                  {t(($) => $.workbench.aiReview)}
+                  {item.terminalReviewDecision === 'auto_approve'
+                    ? t(($) => $.workbench.approved)
+                    : t(($) => $.workbench.humanReviewRequired)}
+                </div>
+              )}
+              {review && (
+                <div data-review-actor="human">
+                  {t(($) => $.workbench.yourDecision)}
+                  {review.action === 'approve'
+                    ? t(($) => $.workbench.allowed)
+                    : review.action === 'reject'
+                      ? t(($) => $.workbench.rejected)
+                      : t(($) => $.workbench.guidanceProvided, {
+                          value1: review.message ? `：${review.message}` : ''
+                        })}
+                </div>
+              )}
+            </div>
+          )}
+          {paths.length > 0 && <ReadImageThumbs paths={paths} onPreviewImage={onPreviewImage} />}
+        </div>
+      )}
+    </Row>
   )
 }
 
@@ -532,18 +482,20 @@ const InteractionResultView: React.FC<{
   </div>
 )
 
-const AssistantActivityGroupView: React.FC<TaskActions & {
-  groups: AssistantProcessGroup[]
-  id: string
-  shimmerActive: boolean
-  waitingApproval?: boolean
-  waitingInteraction?: boolean
-  approvalReviews?: readonly AssistantApprovalReview[]
-  onPreviewImage?: (image: ImageLightboxImage) => void
-}> = ({
+const AssistantActivityGroupView: React.FC<
+  TaskActions & {
+    groups: AssistantProcessGroup[]
+    id: string
+    active: boolean
+    waitingApproval?: boolean
+    waitingInteraction?: boolean
+    approvalReviews?: readonly AssistantApprovalReview[]
+    onPreviewImage?: (image: ImageLightboxImage) => void
+  }
+> = ({
   groups,
   id,
-  shimmerActive,
+  active,
   waitingApproval = false,
   waitingInteraction = false,
   approvalReviews = [],
@@ -551,108 +503,75 @@ const AssistantActivityGroupView: React.FC<TaskActions & {
   onOpenTask,
   onPreviewImage
 }) => {
-  const items = groups
-    .flatMap((group) => group.items)
-    .sort((left, right) => left.createdAt - right.createdAt)
-  const reviewingCount = items.filter((item) => item.terminalReviewState === 'reviewing').length
-  const onlyNotExecutedTerminalItems =
-    items.length > 0 &&
-    items.every(
-      (item) => item.terminalReviewState === 'not_executed' && item.toolName === 'terminal_run'
-    )
-  const summaryGroups = groups
-    .map((group) => ({
-      id: group.id,
-      toolsetKey: group.toolsetKey,
-      status: group.status,
-      items: group.items
-        .filter((item) => item.terminalReviewState !== 'not_executed')
-        .map((item) => ({
-          toolName: item.toolName,
-          targetLabel: item.targetLabel,
-          input: item.input,
-          status: item.status,
-          runningText: item.runningText,
-          completedText: item.completedText,
-          failedText: item.failedText,
-          partialFailedText: item.partialFailedText,
-          headerShortText: item.headerShortText
-        }))
-    }))
-    .filter((group) => group.items.length > 0)
-  const waitingUser = waitingApproval || waitingInteraction
-  const summaryText = waitingApproval
-    ? WAITING_APPROVAL_SUMMARY
-    : waitingInteraction
-      ? WAITING_INTERACTION_SUMMARY
-      : reviewingCount > 0
-        ? [
-            {
-              text:
-                reviewingCount === 1
-                  ? t(($) => $.workbench.reviewingTerminalCommand)
-                  : t(($) => $.workbench.reviewingTerminalCommands, { value1: reviewingCount })
-            }
-          ]
-        : onlyNotExecutedTerminalItems
-          ? [{ text: t(($) => $.workbench.commandDidNotRun2) }]
-          : buildAssistantExecutionSummaryText(summaryGroups)
-  const iconKind =
-    waitingUser || reviewingCount > 0 ? 'terminal' : resolveAssistantExecutionIcon(groups)
-  // 等待用户操作时整轮停止动效：header 不再流光，文案回到中性灰。
-  const headerShimmer = !waitingUser && (reviewingCount > 0 || shimmerActive)
+  const rows = useMemo(() => activityRows(groups), [groups])
+  const latest = rows[0]
+  const waiting = waitingApproval || waitingInteraction
+  const reviewing = rows.filter(({ item }) => item.terminalReviewState === 'reviewing').length
+  const status = waiting
+    ? t(($) => $.workbench.waitingForYourInput)
+    : latest?.item.terminalReviewState === 'reviewing'
+      ? reviewing === 1
+        ? t(($) => $.workbench.reviewingTerminalCommand)
+        : t(($) => $.workbench.reviewingTerminalCommands, { value1: reviewing })
+      : undefined
+  const history = status ? rows : rows.slice(1)
+  const renderRow = ({ item, icon }: (typeof rows)[number], heading = false) => (
+    <AssistantActivityItemView
+      key={item.id}
+      item={item}
+      icon={icon}
+      heading={heading}
+      hasHistory={heading && history.length > 0}
+      active={heading && active && item.terminalReviewState !== 'waiting_approval'}
+      terminalTasks={terminalTasks}
+      onOpenTask={onOpenTask}
+      onPreviewImage={onPreviewImage}
+      review={findApprovalReviewForProcessItem({
+        itemId: item.id,
+        toolName: item.toolName,
+        itemInput: item.input,
+        reviews: approvalReviews
+      })}
+    />
+  )
   return (
     <details
-      className="group/execution"
+      className="group/execution nc-activity text-[13px] leading-[22px]"
       data-testid={`${workbenchSelectors.assistantProcessItemPrefix}-${id}`}
       data-approval-waiting={waitingApproval ? 'true' : undefined}
       data-interaction-waiting={waitingInteraction ? 'true' : undefined}
-      data-terminal-reviewing={reviewingCount > 0 ? 'true' : undefined}
+      data-terminal-reviewing={reviewing > 0 ? 'true' : undefined}
     >
-      <summary
-        className={`flex list-none items-center rounded-[8px] outline-none [&::-webkit-details-marker]:hidden ${
-          items.length > 0 ? 'cursor-pointer' : ''
-        }`}
-        data-testid={waitingApproval ? workbenchSelectors.assistantApprovalWaiting : undefined}
-      >
-        <span
-          className={`inline-flex min-w-0 max-w-full items-center gap-1 text-[13px] leading-[22px] transition-colors duration-200 ${
-            headerShimmer
-              ? 'text-[var(--notion-text)]'
-              : 'text-[var(--notion-text-faint)] group-hover/execution:text-[var(--notion-text)]'
-          }`}
+      {latest && !status ? (
+        renderRow(latest, true)
+      ) : (
+        <summary
+          className={`nc-activity-heading ${latest ? 'cursor-pointer' : ''}`}
+          onClick={latest ? undefined : (event) => event.preventDefault()}
+          data-testid={waitingApproval ? workbenchSelectors.assistantApprovalWaiting : undefined}
         >
-          <LayerIcon iconKind={iconKind} />
-          <span className={`min-w-0 truncate ${headerShimmer ? 'font-medium' : ''}`}>
-            {renderSegments(summaryText, { shimmer: headerShimmer })}
-          </span>
-          {items.length > 0 ? (
-            <>
-              <HiChevronRight className="h-4 w-4 shrink-0 text-[var(--notion-text-faint)] opacity-0 transition-all duration-200 group-hover/execution:opacity-100 group-open/execution:hidden" />
-              <HiChevronDown className="hidden h-4 w-4 shrink-0 text-[var(--notion-text-faint)] transition-all duration-200 group-open/execution:block" />
-            </>
-          ) : null}
-        </span>
-      </summary>
-      {items.length > 0 ? (
-        <div className="mt-1 space-y-0.5 pl-5 text-[13px] leading-[22px] text-[var(--notion-text-soft)]">
-          {items.map((item) => (
-            <AssistantActivityItemView
-              key={item.id}
-              item={item}
-              terminalTasks={terminalTasks}
-              onOpenTask={onOpenTask}
-              onPreviewImage={onPreviewImage}
-              review={findApprovalReviewForProcessItem({
-                itemId: item.id,
-                toolName: item.toolName,
-                itemInput: item.input,
-                reviews: approvalReviews
-              })}
+          <span className="flex min-w-0 items-center gap-[5px]">
+            <ActivityIcon
+              iconKind={
+                waiting ? 'waiting' : (latest?.icon ?? groups.at(-1)?.iconKind ?? 'default')
+              }
+              active={active && !waiting}
             />
-          ))}
+            <span className="min-w-0 truncate">
+              {renderSegments(
+                status ? [{ text: status }] : groups.length ? getGroupText(groups.at(-1)!) : [],
+                { shimmer: active && !waiting }
+              )}
+            </span>
+            {latest && <HiChevronRight aria-hidden className="nc-activity-chevron -ml-[3px]" />}
+          </span>
+        </summary>
+      )}
+      {history.length > 0 && (
+        <div className="mt-1 ml-2 space-y-[3px] border-l border-[var(--notion-line)] pl-[15px] text-[var(--notion-text-soft)]">
+          {history.map((row) => renderRow(row))}
         </div>
-      ) : null}
+      )}
     </details>
   )
 }
@@ -684,8 +603,6 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
   const visibleAnswerMarkdown = getAssistantAnswerMarkdown(turn)
   const hasFinalAnswer = visibleAnswerMarkdown.trim().length > 0
   const hasStreamingThought = streamingRole === 'thought' && streamingMarkdown.trim().length > 0
-  const hasNextAiContentForActivity =
-    hasFinalAnswer || hasStreamingThought || Boolean(turn?.runFinished)
   const processGroups = useMemo(
     () =>
       presentSubagentGroups(
@@ -700,18 +617,27 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
         groups: processGroups,
         waitingApproval: Boolean(turn?.waitingApproval),
         waitingInteraction: Boolean(turn?.waitingInteraction),
-        inserts: (process?.inputs || []).map(entry => ({ ...entry, kind: 'input' })),
+        inserts: (process?.inputs || []).map((entry) => ({ ...entry, kind: 'input' })),
         messageId
       }),
-    [messageId, processGroups, processThoughts, process?.inputs, turn?.waitingApproval, turn?.waitingInteraction]
+    [
+      messageId,
+      processGroups,
+      processThoughts,
+      process?.inputs,
+      turn?.waitingApproval,
+      turn?.waitingInteraction
+    ]
   )
-  const lastEntry = timeline.findLast(entry => entry.kind !== 'input')
-  const runAlive = (!compact || isStreaming === true) && isAssistantRunAlive({
-    runFinished: turn?.runFinished,
-    waitingApproval: turn?.waitingApproval,
-    waitingInteraction: turn?.waitingInteraction,
-    status: turn?.status
-  })
+  const lastEntry = timeline.at(-1)
+  const runAlive =
+    (!compact || isStreaming === true) &&
+    isAssistantRunAlive({
+      runFinished: turn?.runFinished,
+      waitingApproval: turn?.waitingApproval,
+      waitingInteraction: turn?.waitingInteraction,
+      status: turn?.status
+    })
   /** 底部行自带动效（运行中的重试 / 压缩 / 子任务头像）时不再补球。 */
   const lastEntrySelfAnimated = (() => {
     if (!lastEntry || lastEntry.kind !== 'group') return false
@@ -719,7 +645,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
     if (group.subagents?.length) return group.subagents.some((child) => child.status === 'running')
     return group.status === 'running'
   })()
-  /** 整轮只有这一处存活信号：文字尾部黑球 / header 流光 / 冷启动占位球。 */
+  /** 整轮只有这一处存活信号：文字尾部黑球 / 最新工具图标 / 冷启动占位球。 */
   const liveTailOwner = resolveAssistantLiveTailOwner({
     runAlive,
     hasFinalAnswer,
@@ -729,9 +655,13 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
   const approvalReviews = turn?.approvalReviews || []
   const visibleTimeline = processExpanded
     ? timeline
-    : timeline.filter(entry => entry.kind === 'input' ||
-        (entry.kind === 'decision' && process?.retained.has(entry.thought)))
-  const showTimeline = visibleTimeline.length > 0 || (processExpanded && (hasStreamingThought || runAlive))
+    : timeline.filter(
+        (entry) =>
+          entry.kind === 'input' ||
+          (entry.kind === 'decision' && process?.retained.has(entry.thought))
+      )
+  const showTimeline =
+    visibleTimeline.length > 0 || (processExpanded && (hasStreamingThought || runAlive))
 
   useEffect(() => {
     if (!startedAt || finishedAt || !showHeader) return
@@ -745,7 +675,10 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
   }
 
   return (
-    <div className="group/assistant-turn w-full" data-testid={`workbench-assistant-turn-${messageId}`}>
+    <div
+      className="group/assistant-turn w-full"
+      data-testid={`workbench-assistant-turn-${messageId}`}
+    >
       <div className="space-y-4">
         {(startedAt && showHeader) || showTimeline ? (
           <div data-testid={`${workbenchSelectors.assistantProcessPrefix}-${messageId}`}>
@@ -766,7 +699,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
                   <span
                     data-testid={`${workbenchSelectors.assistantRunDurationPrefix}-${messageId}`}
                   >
-                    {t($ => finishedAt ? $.workbench.duration : $.workbench.handled)}
+                    {t(($) => (finishedAt ? $.workbench.duration : $.workbench.handled))}
                     {formatRunDuration(startedAt, finishedAt ?? currentTime)}
                   </span>
                   {processExpanded ? (
@@ -789,7 +722,8 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
             {showTimeline ? (
               <div className="space-y-1.5">
                 {visibleTimeline.map((entry) => {
-                  if (entry.kind === 'input') return <React.Fragment key={entry.id}>{entry.node}</React.Fragment>
+                  if (entry.kind === 'input')
+                    return <React.Fragment key={entry.id}>{entry.node}</React.Fragment>
                   if (entry.kind === 'decision') {
                     return (
                       <AssistantProcessThoughtView
@@ -816,17 +750,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
                         waitingInteraction={entry.waitingInteraction}
                         approvalReviews={approvalReviews}
                         onPreviewImage={onPreviewImage}
-                        shimmerActive={
-                          entry.id === lastEntry?.id &&
-                          shouldActivityHeaderShimmer({
-                            activityCreatedAt: entry.createdAt,
-                            thoughts: processThoughts,
-                            hasNextAiContent: hasNextAiContentForActivity,
-                            waitingForUser: Boolean(
-                              entry.waitingApproval || entry.waitingInteraction
-                            )
-                          })
-                        }
+                        active={entry === lastEntry && liveTailOwner === 'activity'}
                       />
                     )
                   }
@@ -834,6 +758,9 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
                     <AssistantProcessGroupView
                       key={entry.id}
                       group={entry.group}
+                      active={
+                        entry === lastEntry && runAlive && !hasFinalAnswer && !hasStreamingThought
+                      }
                       tasksById={tasksById}
                       onOpenTask={onOpenTask}
                     />

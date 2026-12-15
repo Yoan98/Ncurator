@@ -179,20 +179,21 @@ describe('production media runtime', () => {
               .locator('[data-video-state="ready"]')
               .waitFor({ timeout: 30000 })
             await page
-              .getByTestId('workbench-video-preview')
+              .getByTestId(workbenchSelectors.documentToolbar)
               .getByRole('button', { name: '编辑', exact: true })
               .click()
             const editor = page.getByTestId('video-workbench')
+            await editor.getByRole('button', { name: '文字意见', exact: true }).click()
             await editor
               .getByRole('textbox', { name: '画面文字意见', exact: true })
               .fill('检查这一帧。')
             await editor
               .locator('.nc-video-text-opinion')
-              .getByRole('button', { name: '加入输入框', exact: true })
+              .getByRole('button', { name: '保存', exact: true })
               .click()
             const token = page
-              .getByTestId(workbenchSelectors.input)
-              .locator('[data-role="video-feedback-token"]')
+              .getByTestId(workbenchSelectors.referenceField)
+              .locator('[data-role="video-feedback-group"]')
             await token.waitFor()
             const snapshotLabel = (await token.innerText()).includes('final.mp4')
             const snapshot = await page.evaluate(async (file) => {

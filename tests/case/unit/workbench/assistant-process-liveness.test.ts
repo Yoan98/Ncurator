@@ -1,49 +1,67 @@
 import { describe, expect, it } from 'vitest'
+import {
+  activityRows,
+  type AssistantExecutionStatus
+} from '../../../../src/shared/assistantExecutionSummary'
 import { reduceAssistantProcessGroups } from '../../../harness/core/assistantProcessGroups'
 import {
   isAssistantActivityToolGroup,
   isAssistantRunAlive,
   isBrainThinkingOpenInLog,
   resolveAssistantLiveTailOwner,
-  shouldActivityHeaderShimmer
+  isActivityItemRunning
 } from '../../../../src/shared/assistantProcessLiveness'
 
-describe('shouldActivityHeaderShimmer', () => {
-  it('keeps shimmer until the next thought or other AI content', () => {
+describe('latest activity', () => {
+  it('stops text shimmer on return, refusal and waiting', () => {
+    expect(isActivityItemRunning({ status: 'running' })).toBe(true)
+    expect(isActivityItemRunning({ status: 'running', terminalReviewState: 'reviewing' })).toBe(
+      true
+    )
     expect(
-      shouldActivityHeaderShimmer({
-        activityCreatedAt: 2,
-        thoughts: [{ createdAt: 1 }],
-        hasNextAiContent: false
-      })
-    ).toBe(true)
-
-    expect(
-      shouldActivityHeaderShimmer({
-        activityCreatedAt: 2,
-        thoughts: [{ createdAt: 1 }, { createdAt: 3 }],
-        hasNextAiContent: false
-      })
+      isActivityItemRunning({ status: 'running', terminalReviewState: 'waiting_approval' })
     ).toBe(false)
-
-    expect(
-      shouldActivityHeaderShimmer({
-        activityCreatedAt: 2,
-        thoughts: [{ createdAt: 1 }],
-        hasNextAiContent: true
-      })
-    ).toBe(false)
+    expect(isActivityItemRunning({ status: 'running', terminalReviewState: 'not_executed' })).toBe(
+      false
+    )
+    expect(isActivityItemRunning({ status: 'completed' })).toBe(false)
+    expect(isActivityItemRunning({ status: 'partial_failed' })).toBe(false)
+    expect(isActivityItemRunning({ status: 'failed' })).toBe(false)
+    expect(isActivityItemRunning()).toBe(false)
   })
 
-  it('stops while waiting for the user', () => {
-    expect(
-      shouldActivityHeaderShimmer({
-        activityCreatedAt: 2,
-        thoughts: [{ createdAt: 1 }],
-        hasNextAiContent: false,
-        waitingForUser: true
-      })
-    ).toBe(false)
+  it('keeps one row per call, newest first, including consecutive computer actions', () => {
+    const names = [
+      'cua_get_api_reference',
+      'cua_run_code',
+      'file_read',
+      'cua_run_code',
+      'cua_run_code',
+      'cua_run_code'
+    ] as const
+    const groups = names.map((toolName, i) => ({
+      items: [
+        {
+          toolName,
+          createdAt: i,
+          status: 'completed' as AssistantExecutionStatus,
+          completedText: [{ text: '查看窗口 ' + i }]
+        }
+      ]
+    }))
+    const rows = activityRows(groups.reverse())
+    expect(rows.map(({ icon, item }) => [icon, item.createdAt])).toEqual([
+      ['computer', 5],
+      ['computer', 4],
+      ['computer', 3],
+      ['document', 2],
+      ['computer', 1],
+      ['computer', 0]
+    ])
+    expect(rows[0].item.completedText[0].text).toBe('查看窗口 5')
+    expect(isActivityItemRunning(rows[0].item)).toBe(false)
+    groups[0].items[0].status = 'running'
+    expect(activityRows(groups)).toHaveLength(names.length)
   })
 })
 
@@ -53,6 +71,7 @@ describe('isAssistantRunAlive', () => {
   })
 
   it.each([
+    ['completed', { status: 'completed' as const }],
     ['finished', { status: 'completed' as const, runFinished: true }],
     ['failed', { status: 'failed' as const, runFinished: true }],
     ['cancelled', { status: 'cancelled' as const, runFinished: true }],
@@ -109,7 +128,16 @@ describe('resolveAssistantLiveTailOwner', () => {
     ).toBe('thought')
   })
 
-  it('leaves the Activity header to its own shimmer', () => {
+  it('keeps the last icon live between calls and hands off to text or an inserted message', () => {
+    const activity = { ...base, lastEntry: { kind: 'activity' as const } }
+    expect(resolveAssistantLiveTailOwner({ ...activity, hasStreamingThought: true })).toBe(
+      'thought'
+    )
+    expect(resolveAssistantLiveTailOwner({ ...activity, hasFinalAnswer: true })).toBe('answer')
+    expect(resolveAssistantLiveTailOwner({ ...activity, runAlive: false })).toBe('none')
+    expect(resolveAssistantLiveTailOwner({ ...activity, lastEntry: { kind: 'input' } })).toBe(
+      'placeholder'
+    )
     expect(
       resolveAssistantLiveTailOwner({
         ...base,

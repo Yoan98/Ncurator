@@ -5,7 +5,10 @@ import {
   askConsent,
   type ComputerUseCall
 } from '../../../../src/main/services/computerUse/consent'
-import type { ensurePermissions } from '../../../../src/main/services/computerUse/permissions'
+import {
+  createMacPermissionCheck,
+  type ensurePermissions
+} from '../../../../src/main/services/computerUse/permissions'
 import { executeToolCall } from '../../../../src/main/services/ai/human/node/handNode/toolExecutor'
 import { createHumanRuntimeCache } from '../../../../src/main/services/ai/human/node/utils/runtimeCache'
 import { buildModelToolResultDelivery } from '../../../../src/main/services/ai/human/shared/modelToolResult'
@@ -113,13 +116,73 @@ describe('built-in computer use', () => {
     })
   })
 
+  it('requests missing Mac permissions once and rechecks the actual component after each user action', async () => {
+    const application = '/verified/馆长电脑操作.app'
+    const granted = { application, accessibility: true, screenRecording: true }
+    const read = vi
+      .fn(async () => granted)
+      .mockResolvedValueOnce({ ...granted, accessibility: false, screenRecording: false })
+      .mockResolvedValueOnce({ ...granted, screenRecording: false })
+    const request = vi.fn(async () => {})
+    const check = createMacPermissionCheck(read, request)
+    const signal = new AbortController().signal
+    const target = vi.fn()
+    const requestApproval = vi.fn<ComputerUseCall['requestApproval']>(async ({ items }) => ({
+      accepted: true,
+      decisions: [{ itemId: items[0].itemId, action: 'approve' }]
+    }))
+    expect(await check('helper', { ...call, requestApproval }, signal, target)).toBe(true)
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      application,
+      ['accessibility', 'screenRecording'],
+      signal
+    )
+    expect(requestApproval.mock.calls.map(([req]) => req.items[0].computerUse)).toEqual([
+      { kind: 'permissions', name: '馆长电脑操作', accessibility: true, screenRecording: true },
+      { kind: 'permissions', name: '馆长电脑操作', accessibility: false, screenRecording: true }
+    ])
+    expect(target).toHaveBeenLastCalledWith()
+    expect(await check('helper', call, signal, target)).toBe(true)
+    read.mockResolvedValueOnce({ ...granted, screenRecording: false })
+    expect(await check('helper', call, signal, target)).toBe(false)
+    expect(request).toHaveBeenCalledOnce()
+  })
+
+  it('only requests missing access and leaves manual permission actions available if launch fails', async () => {
+    const application = '/verified/NCurator Computer Use.app'
+    const read = async () => ({ application, accessibility: false, screenRecording: true })
+    const request = vi.fn(async () => {
+      throw new Error('launch failed')
+    })
+    const check = createMacPermissionCheck(read, request)
+    const signal = new AbortController().signal
+    const target = vi.fn()
+    const requestApproval = vi.fn<ComputerUseCall['requestApproval']>(async () => ({
+      accepted: false,
+      error: 'denied'
+    }))
+    expect(await check('helper', { ...call, requestApproval }, signal, target)).toBe(false)
+    expect(request).toHaveBeenCalledExactlyOnceWith(application, ['accessibility'], signal)
+    expect(requestApproval.mock.calls[0][0].items[0].computerUse).toEqual({
+      kind: 'permissions',
+      name: 'NCurator Computer Use',
+      accessibility: true,
+      screenRecording: false
+    })
+    expect(target.mock.calls).toEqual([[application], []])
+    await expect(check('helper', call, AbortSignal.abort(), target)).rejects.toMatchObject({
+      name: 'AbortError'
+    })
+    expect(request).toHaveBeenCalledOnce()
+  })
+
   it('only opens a trusted system permissions target during its active request', async () => {
     const { service, permissions, open, create } = setup()
     expect(await service.permissionAction('reveal')).toBe(false)
     permissions.mockImplementationOnce(async (_helper, _call, _signal, onTarget) => {
-      onTarget('/test/馆长.app')
+      onTarget('/test/馆长电脑操作.app')
       expect(await service.permissionAction('reveal')).toBe(true)
-      expect(open).toHaveBeenCalledWith('reveal', '/test/馆长.app')
+      expect(open).toHaveBeenCalledWith('reveal', '/test/馆长电脑操作.app')
       onTarget()
       return false
     })

@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { cpSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const componentName = (brand) =>
+  brand === '馆长' ? '馆长电脑操作' : 'NCurator Computer Use'
 
 const change = (file, replacements) => {
   let source = readFileSync(file, 'utf8')
@@ -12,7 +16,8 @@ const change = (file, replacements) => {
   writeFileSync(file, source)
 }
 
-export function buildMac(work, dest, name) {
+export function buildMac(work, dest, brand) {
+  const name = componentName(brand)
   // npm supplies both Swift projects and the frame-forwarding SDK, pinned by integrity.
   const native = path.join(work, 'packages/cua-macos/native')
   for (const project of ['cua-macos', 'app-cast']) {
@@ -39,6 +44,13 @@ export function buildMac(work, dest, name) {
       ? { 'swiftLanguageModes: [.v6]': 'swiftLanguageModes: [.v5]' }
       : {})
   })
+  // Only swap the entry point in the temporary build tree. The upstream server,
+  // proxy and permission protocol run unchanged for every normal invocation.
+  edit('Sources/CuaNative/Main.swift', { '@main enum CuaNativeMain': 'enum CuaNativeMain' })
+  cpSync(
+    fileURLToPath(new URL('./ComputerUseMain.swift', import.meta.url)),
+    path.join(native, 'Sources/CuaNative/ComputerUseMain.swift')
+  )
   edit('Sources/CuaNative/StandaloneApplication.swift', {
     'DeepSeek Harness/Computer Use': 'ncurator/Computer Use',
     'dsh-cua-native': 'NCuratorComputerUse'
@@ -92,7 +104,7 @@ export function buildWindows(work, dest, name, version) {
   // NuGet flagged the upstream 11.0.0 JSON dependency. Keep both restored graphs locked.
   git('-C', upstream, 'apply', path.resolve('scripts/build/computer-use/windows-json.patch'))
   const entry = path.join(upstream, project, 'entry')
-  const title = name === '馆长' ? '馆长电脑操作' : 'NCurator Computer Use'
+  const title = componentName(name)
   cpSync('build/icon.ico', path.join(entry, 'app.ico'))
   change(path.join(entry, 'CuaWindows.csproj'), {
     '<AssemblyName>dsh-cua-windows</AssemblyName>': `<AssemblyName>${title}</AssemblyName>

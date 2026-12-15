@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { AiRunEvent } from '../../../../src/shared/types'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../harness/e2e/run-e2e-case'
 import {
   selectors,
@@ -85,7 +85,11 @@ describe('skill management UI live', () => {
           )
           await openSkills(page)
           await page.getByTestId(`${selectors.editPrefix}-${skill.name}`).click()
-          await fillSkillContent(page, '未保存的手动草稿')
+          // Keep a real unsaved edit while the model works, without using the shared OS clipboard.
+          await fillSkillContent(page, '')
+          await page.keyboard.insertText('未保存的手动草稿')
+          await expect.poll(() => readSkillContent(page)).toContain('未保存的手动草稿')
+          await page.getByTestId(selectors.description).click()
           await wait(at)
           const draftPreserved = (await readSkillContent(page)).includes('未保存的手动草稿')
           const notice = await page.getByTestId(selectors.editor).getByRole('status').isVisible()
@@ -110,6 +114,10 @@ describe('skill management UI live', () => {
                   text: summary.textContent || '',
                   items: [...element.querySelectorAll('[data-process-item-id]')].map((item) => ({
                     id: item.getAttribute('data-process-item-id')!,
+                    kind: item
+                      .querySelector('[data-process-icon-kind]')
+                      ?.getAttribute('data-process-icon-kind'),
+                    color: getComputedStyle(item.querySelector('[data-process-icon-kind]')!).color,
                     text: item.textContent || ''
                   }))
                 }
@@ -117,25 +125,21 @@ describe('skill management UI live', () => {
             )
           }
           const activities = await snapshotActivities()
-          const firstActivity = page.locator('[class~="group/execution"]').first()
+          const firstActivity = page
+            .locator('[class~="group/execution"]:has(> summary .nc-activity-chevron)')
+            .first()
           const summary = firstActivity.locator(':scope > summary')
+          const actionBeforeToggle = await summary.textContent()
           await summary.hover()
           const arrow = () =>
-            summary.locator('svg').evaluateAll((elements) =>
-              elements
-                .filter(
-                  (element) =>
-                    element.getAttribute('class')?.includes('group-open/execution') &&
-                    getComputedStyle(element).display !== 'none'
-                )
-                .map((element) => element.querySelector('path')?.getAttribute('d'))
-                .join('|')
-            )
+            summary.locator('.nc-activity-chevron').evaluate((el) => getComputedStyle(el).transform)
           const closedArrow = await arrow()
           await summary.click()
           const expanded = await firstActivity.evaluate(
             (element) => (element as HTMLDetailsElement).open
           )
+          expect(await summary.textContent()).toBe(actionBeforeToggle)
+          await expect.poll(arrow).not.toBe(closedArrow)
           const expandedArrow = await arrow()
           await page.reload()
           await page.getByTestId(`${workbenchSelectors.partnerItemPrefix}-${partner.id}`).click()
@@ -180,14 +184,17 @@ describe('skill management UI live', () => {
             loadingIds.every((id) => groupByItem.has(id)) &&
             [...expectedGroups.values()].every((groups) => groups.size === 1)
           const categoryIconsCorrect = activities.every((activity) => {
-            const names = activity.items.map((item) => tools.get(item.id)).filter(Boolean)
-            if (names.every((name) => name === 'load_toolset'))
-              return activity.kind === 'toolset_loading' && activity.color === 'rgb(47, 95, 143)'
-            if (names.every((name) => name === 'load_skill'))
-              return activity.kind === 'skill_loading' && activity.color === 'rgb(128, 100, 162)'
-            if (names.some((name) => ['load_toolset', 'load_skill'].includes(name!)))
-              return activity.kind === 'workflow'
-            return true
+            const latest = activity.items.at(0)
+            if (latest && (latest.kind !== activity.kind || !latest.text.startsWith(activity.text)))
+              return false
+            return activity.items.every((item) => {
+              const name = tools.get(item.id)
+              if (name === 'load_toolset')
+                return item.kind === 'toolset_loading' && item.color === 'rgb(47, 95, 143)'
+              if (name === 'load_skill')
+                return item.kind === 'skill_loading' && item.color === 'rgb(128, 100, 162)'
+              return Boolean(item.kind)
+            })
           })
           at = Date.now()
           await sendWorkbenchMessage(page, '停用 workbench-note，保留内容及其他配置。')

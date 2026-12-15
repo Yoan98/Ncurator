@@ -1,3 +1,4 @@
+import { chatBodyText } from '../../../../../shared/chatContent'
 import { manualCatalogUrl } from '../../../../../shared/appPreferences'
 import { getAppRuntime } from '../../../app/AppRuntime'
 import { renderPartnerMemory } from '../partnerMemoryContext'
@@ -8,7 +9,8 @@ import { PRODUCT_NAME_ZH } from '../../../../../shared/constants'
 import {
   renderAttachmentsText,
   renderSelectedReferencesText,
-  renderUserBlock
+  renderUserBlock,
+  renderVideoFeedback
 } from './referenceScope'
 import {
   getPartnerAssetsRootDir,
@@ -119,17 +121,21 @@ export const buildBrainUserMessageForInput = (input: {
   referenceScope: AiRunContext['referenceScope']
   workspaceRoots: string[]
   runStartedAt: number
-}): string =>
-  [
-    renderUserBlock('用户诉求', input.userInput),
+}): string => {
+  const feedback = renderVideoFeedback(input.referenceScope)
+  const body = feedback ? chatBodyText(input.referenceScope.contentNodes || []) : input.userInput
+  return [
+    renderUserBlock('用户诉求', body),
     renderUserBlock('偏好', renderPreferenceText(input.preference)),
     renderUserBlock('默认用户工作区', renderWorkspaceRootsText(input.workspaceRoots)),
     renderUserBlock('用户引用的文档', renderSelectedReferencesText(input.referenceScope)),
     renderUserBlock('用户添加的附件', renderAttachmentsText(input.referenceScope)),
-    renderUserBlock('当前时间', renderCurrentTimeText(input.runStartedAt))
+    renderUserBlock('当前时间', renderCurrentTimeText(input.runStartedAt)),
+    feedback
   ]
     .filter((block) => block.length > 0)
     .join('\n\n')
+}
 
 export const buildBrainUserMessage = (input: { state: HumanState; ctx: AiRunContext }): string =>
   buildBrainUserMessageForInput({

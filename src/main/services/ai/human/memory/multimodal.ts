@@ -43,22 +43,22 @@ const isImageReferenceBlock = (value: unknown): value is ImageReferenceBlock => 
   )
 }
 
+export const createImageReferenceBlock = (image: ChatMessageImageRef): ImageReferenceBlock => ({
+  type: 'image_url',
+  image_url: {
+    url: encodeRef(image.path),
+    mime_type: image.mimeType,
+    size_bytes: image.sizeBytes,
+    width: image.width,
+    height: image.height
+  }
+})
+
 export const createImageReferenceMessage = (images: ChatMessageImageRef[]): HumanMessage =>
   new HumanMessage({
     content: [
       { type: 'text', text: '以下图片由工具按顺序返回，请直接结合图片内容继续处理。' },
-      ...images.map(
-        (image): ImageReferenceBlock => ({
-          type: 'image_url',
-          image_url: {
-            url: encodeRef(image.path),
-            mime_type: image.mimeType,
-            size_bytes: image.sizeBytes,
-            width: image.width,
-            height: image.height
-          }
-        })
-      )
+      ...images.map(createImageReferenceBlock)
     ]
   })
 

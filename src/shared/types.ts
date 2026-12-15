@@ -1623,7 +1623,7 @@ export type AiRunCancelResponse = {
 export type ComputerUseConsent =
   | { kind: 'application'; name: string; canRemember: boolean }
   | { kind: 'systemInput' }
-  | { kind: 'permissions'; accessibility: boolean; screenRecording: boolean }
+  | { kind: 'permissions'; name: string; accessibility: boolean; screenRecording: boolean }
 
 export type ComputerUsePermissionAction = 'accessibility' | 'screenRecording' | 'reveal'
 

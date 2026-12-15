@@ -11,6 +11,7 @@ import {
   applyOperation,
   validateProject
 } from '../../../../src/main/services/media/video/editProject'
+import { chatContentText, hasUserText } from '../../../../src/shared/chatContent'
 import { snapVideoTime } from '../../../../src/shared/videoFeedback'
 import { drawingHelp } from '../../../../src/main/services/media/engine/help'
 import { parseDrawingArgs } from '../../../../src/main/services/media/engine/protocol'
@@ -22,9 +23,14 @@ import {
 } from '../../../../src/main/services/media/video/schema'
 import { parseVideoArgs } from '../../../../src/main/services/media/video/protocol'
 import { videoHelp } from '../../../../src/main/services/media/video/help'
-import { buildBrainSystemPrompt } from '../../../../src/main/services/ai/human/prompts/brain'
+import { messagesFromLogEntries } from '../../../../src/main/services/ai/human/memory/conversationLogMessages'
+import { projectMessagesForMainModel } from '../../../../src/main/services/ai/human/memory/multimodal'
+import {
+  buildBrainSystemPrompt,
+  buildBrainUserMessageForInput
+} from '../../../../src/main/services/ai/human/prompts/brain'
 import { videoFeedbackUserMessage } from '../../../../src/main/services/ai/human/memory/videoFeedback'
-import type { VideoFeedbackNode } from '../../../../src/shared/types'
+import type { ChatMessageContentNode, VideoFeedbackNode } from '../../../../src/shared/types'
 
 describe('media timeline and context invariants', () => {
   it('requires a setting for partial edits and accepts zero, false and null as edits', () => {
@@ -213,23 +219,132 @@ describe('media timeline and context invariants', () => {
     expect(initial).not.toContain('renderAt(')
     expect(rebuilt).toBe(initial)
   })
-  it('projects screenshot references into the actual user multimodal message', () => {
-    const node = {
-      kind: 'video_feedback',
-      id: 'frame',
-      filePath: '/video.mp4',
-      version: 'v1',
-      timeSeconds: 1,
-      screenshotPath: '/frame.png',
-      screenshotSize: { width: 320, height: 180, sizeBytes: 500 },
-      annotations: [{ number: 1, kind: 'rectangle', text: '提亮' }],
-      geometry: [{ number: 1, kind: 'rectangle', x1: 0, y1: 0, x2: 1, y2: 1 }]
-    } satisfies VideoFeedbackNode
-    const message = videoFeedbackUserMessage('修改画面', [node, node])
-    expect(Array.isArray(message.content)).toBe(true)
-    expect(message.content).toHaveLength(2)
-    expect(JSON.stringify(message.content)).not.toContain('x1')
+  const frame: VideoFeedbackNode = {
+    kind: 'video_feedback',
+    id: 'frame',
+    filePath: '/video.mp4',
+    version: 'v1',
+    versionPath: '/v1/video.mp4',
+    timeSeconds: 0.490386,
+    screenshotPath: '/frame.png',
+    screenshotSize: { width: 320, height: 180, sizeBytes: 500 },
+    frameText: '保留构图',
+    annotations: [{ number: 1, kind: 'rectangle', text: '提亮' }],
+    geometry: [{ number: 1, kind: 'rectangle', x1: 0, y1: 0, x2: 1, y2: 1 }]
+  }
+  const buildFeedback = (contentNodes: ChatMessageContentNode[]) =>
+    buildBrainUserMessageForInput({
+      userInput: chatContentText(contentNodes),
+      preference: 'default',
+      workspaceRoots: [],
+      runStartedAt: 1,
+      referenceScope: {
+        contentNodes,
+        attachments: [],
+        selectedReferences: [],
+        videoLocations: { frame: '对应当前工程：/edit.json' }
+      }
+    })
+
+  it('keeps versions separate and pairs each note with its screenshot in current and replayed input', () => {
+    const range: VideoFeedbackNode = {
+      ...frame,
+      id: 'range',
+      screenshotPath: '/range.png',
+      timeSeconds: 1.125,
+      range: { startSeconds: 1, endSeconds: 2.5 },
+      frameText: '降低背景音乐',
+      annotations: []
+    }
+    const second: VideoFeedbackNode = {
+      ...range,
+      id: 'other',
+      version: 'v2',
+      versionPath: '/v2/video.mp4',
+      screenshotPath: '/other.png',
+      frameText: '另一版'
+    }
+    const body = '  只描述，先不要改。\n对应截图：/frame.png\n'
+    const contentNodes: ChatMessageContentNode[] = [
+      frame,
+      second,
+      { kind: 'text', text: body },
+      range
+    ]
+    const content = buildFeedback(contentNodes)
+    const message = videoFeedbackUserMessage(content, contentNodes)
+    expect(message.content).toEqual([
+      { type: 'text', text: expect.stringContaining('<用户诉求>\n' + body + '\n</用户诉求>') },
+      {
+        type: 'image_url',
+        image_url: expect.objectContaining({ url: 'ncurator-image-ref:%2Fframe.png' })
+      },
+      { type: 'text', text: '\n\n时间段：[1, 2.5) 秒\n截图时间：1.125 秒\n降低背景音乐\n' },
+      {
+        type: 'image_url',
+        image_url: expect.objectContaining({ url: 'ncurator-image-ref:%2Frange.png' })
+      },
+      {
+        type: 'text',
+        text: expect.stringContaining(
+          '</视频修改意见>\n\n<视频修改意见>\n视频：/video.mp4\n本次意见对应的版本文件：/v2/video.mp4'
+        )
+      },
+      {
+        type: 'image_url',
+        image_url: expect.objectContaining({ url: 'ncurator-image-ref:%2Fother.png' })
+      },
+      { type: 'text', text: '\n</视频修改意见>' }
+    ])
+    expect(content).toContain('画面：0.490386 秒\n对应当前工程：/edit.json\n保留构图\n1. 提亮')
+    expect(content.match(/保留构图/g)).toHaveLength(1)
+    expect(content.match(/本次意见对应的版本文件/g)).toHaveLength(2)
+    expect(content).not.toContain('用户引用的文档')
+    expect(JSON.stringify(message.content)).not.toMatch(/geometry|x1|对应截图：\/range/)
+    const [replay] = messagesFromLogEntries([
+      {
+        kind: 'user',
+        input: chatContentText(contentNodes),
+        content,
+        context: { contentNodes, attachments: [], selectedReferences: [] }
+      }
+    ])
+    expect(replay.content).toEqual(message.content)
   })
+
+  it('accepts feedback alone and keeps a missing screenshot at its original position', async () => {
+    const nodes = [frame, frame]
+    expect(hasUserText(nodes)).toBe(true)
+    const content = buildFeedback(nodes)
+    expect(content).not.toContain('用户诉求')
+    expect(content.match(/1\. 提亮/g)).toHaveLength(1)
+    const [message] = await projectMessagesForMainModel([videoFeedbackUserMessage(content, nodes)])
+    expect(message.content).toEqual([
+      { type: 'text', text: expect.stringContaining('1. 提亮') },
+      { type: 'text', text: expect.stringContaining('图片运行时文件已不可用') },
+      { type: 'text', text: '\n</视频修改意见>' }
+    ])
+  })
+
+  it('keeps document selection text and references in the body with video feedback', () => {
+    const content = buildFeedback([
+      frame,
+      {
+        kind: 'document_selection',
+        id: 'selection',
+        number: 1,
+        filePath: '/script.md',
+        selectedText: '第一场',
+        contextBefore: '',
+        contextAfter: '',
+        children: [{ kind: 'text', text: '按剧本修改。' }]
+      }
+    ])
+    expect(content).toContain('<用户诉求>\n[script.md · 1] 按剧本修改。\n</用户诉求>')
+    expect(content).toContain('<用户引用的文档>\n1. 文档：script.md')
+    expect(content.indexOf('</用户引用的文档>')).toBeLessThan(content.indexOf('<视频修改意见>'))
+  })
+
   it('documents the CLI, validates the operation and infers format from the file name', () => {
     const help = drawingHelp()
     for (const word of [

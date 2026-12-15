@@ -1,11 +1,21 @@
 import { useState } from 'react'
-import { HiArrowTopRightOnSquare } from 'react-icons/hi2'
+import { Tooltip } from 'antd'
+import {
+  LuAccessibility,
+  LuAppWindow,
+  LuArrowUpRight,
+  LuFolderOpen,
+  LuKeyboard,
+  LuScreenShare,
+  LuShieldCheck
+} from 'react-icons/lu'
+import { RiWechatFill } from 'react-icons/ri'
 import type {
   AiApprovalBatchDecision,
   ComputerUseConsent,
   ComputerUsePermissionAction
 } from '../../../../shared/types'
-import { getRendererRuntime, t } from '../../i18n'
+import { t } from '../../i18n'
 import { chatSelectors, workbenchSelectors } from '../../testing/selectors'
 import { WorkbenchInteractionCard } from './WorkbenchInteractionCard'
 
@@ -22,7 +32,29 @@ type Props = {
 const button =
   'min-h-8 rounded-[7px] px-3 text-[13px] font-medium transition-colors disabled:opacity-50 hover:bg-[var(--notion-surface)] focus-visible:outline-2 focus-visible:outline-[var(--notion-accent-blue)]'
 const link =
-  'inline-flex items-center gap-1 text-[13px] text-[var(--notion-accent-blue)] hover:underline'
+  'inline-flex min-h-8 items-center gap-1 text-xs text-[var(--notion-accent-blue)] hover:underline'
+
+function ConsentIcon({ consent }: { consent: ComputerUseConsent }) {
+  const wechat = consent.kind === 'application' && /^(微信|WeChat|Weixin)$/iu.test(consent.name)
+  const Icon = wechat
+    ? RiWechatFill
+    : consent.kind === 'permissions'
+      ? LuShieldCheck
+      : consent.kind === 'systemInput'
+        ? LuKeyboard
+        : LuAppWindow
+  return (
+    <span
+      aria-hidden
+      className={`mt-0.5 grid size-[39px] shrink-0 place-items-center rounded-[11px] ${
+        wechat ? 'bg-[#10bc61] text-white' : 'bg-[var(--notion-surface)]'
+      }`}
+    >
+      <Icon size={wechat ? 30 : 23} strokeWidth={wechat ? 0 : 1.7} />
+    </span>
+  )
+}
+
 export default function ComputerUseConsentCard({
   consent,
   itemId,
@@ -41,14 +73,14 @@ export default function ComputerUseConsentCard({
       ? t(($) => $.workbench.computerApp, { name: consent.name })
       : permissions
         ? t(($) => $.workbench.computerPermissions, {
-            name: getRendererRuntime().distribution === 'international' ? 'NCurator' : '馆长'
+            name: consent.name
           })
         : t(($) => $.workbench.computerInput)
   const description =
     consent.kind === 'application'
       ? t(($) => $.workbench.computerAppInfo, { name: consent.name })
       : permissions
-        ? t(($) => $.workbench.computerPermissionsInfo)
+        ? t(($) => $.workbench.computerPermissionsInfo, { name: consent.name })
         : t(($) => $.workbench.computerInputInfo)
   const allow = permissions
     ? t(($) => $.workbench.computerCheck)
@@ -65,6 +97,8 @@ export default function ComputerUseConsentCard({
     <WorkbenchInteractionCard
       itemLabel={t(($) => $.workbench.confirmOperation)}
       title={title}
+      intro={{ icon: <ConsentIcon consent={consent} />, description }}
+      cancelLabel={t(($) => $.workbench.computerStop)}
       currentIndex={0}
       total={1}
       busy={busy}
@@ -86,25 +120,27 @@ export default function ComputerUseConsentCard({
           )}
           <button
             type="button"
-            className={button + ' mr-auto'}
+            className={button + ' mr-auto text-[var(--notion-text-soft)]'}
             disabled={blocked}
             onClick={() => submit({ itemId, action: 'reject' })}
           >
             {t(($) => $.workbench.computerDeny)}
           </button>
           {consent.kind === 'application' && consent.canRemember && (
-            <button
-              type="button"
-              className={button + ' border border-[var(--notion-line-strong)]'}
-              disabled={blocked}
-              onClick={() => submit({ itemId, action: 'approve', remember: true })}
-            >
-              {t(($) => $.workbench.computerAlways)}
-            </button>
+            <Tooltip title={t(($) => $.workbench.computerAlwaysInfo)}>
+              <button
+                type="button"
+                className={button + ' border border-[var(--notion-line-strong)]'}
+                disabled={blocked}
+                onClick={() => submit({ itemId, action: 'approve', remember: true })}
+              >
+                {t(($) => $.workbench.computerAlways)}
+              </button>
+            </Tooltip>
           )}
           <button
             type="button"
-            className="min-h-8 rounded-[7px] bg-[var(--notion-accent-blue)] px-3 text-[13px] font-medium text-white hover:brightness-95 disabled:opacity-50"
+            className="min-h-8 rounded-[7px] bg-[var(--notion-text)] px-3.5 text-[13px] font-medium text-[var(--notion-page)] hover:opacity-85 disabled:opacity-50"
             data-testid={chatSelectors.approvalBatchSubmitButton}
             disabled={blocked}
             onClick={() => submit({ itemId, action: 'approve' })}
@@ -114,47 +150,50 @@ export default function ComputerUseConsentCard({
         </div>
       }
     >
-      <div className="space-y-3 px-5 pb-4 text-[13px] leading-5 text-[var(--notion-text-soft)]">
-        <p>{description}</p>
-        {permissions && (
-          <>
-            <div className="divide-y divide-[var(--notion-line)] rounded-lg border border-[var(--notion-line)] px-3">
-              {(['accessibility', 'screenRecording'] as const).map(
-                (key) =>
-                  consent[key] && (
-                    <div
-                      key={key}
-                      className="flex items-center justify-between py-2 text-[var(--notion-text)]"
-                    >
-                      {key === 'accessibility'
-                        ? t(($) => $.workbench.computerAccessibility)
-                        : t(($) => $.workbench.computerRecording)}
-                      <button
-                        type="button"
-                        className={link}
-                        disabled={blocked}
-                        onClick={() => void open(key)}
-                      >
-                        {t(($) => $.workbench.computerOpen)}
-                        <HiArrowTopRightOnSquare />
-                      </button>
-                    </div>
-                  )
-              )}
-            </div>
-            <button
-              type="button"
-              className={link}
-              disabled={blocked}
-              onClick={() => void open('reveal')}
-            >
-              {revealed
-                ? t(($) => $.workbench.computerRevealed)
-                : t(($) => $.workbench.computerReveal)}
-            </button>
-          </>
-        )}
-      </div>
+      {permissions && (
+        <div className="px-5 pb-3 text-[13px]">
+          {(['accessibility', 'screenRecording'] as const).map(
+            (key) =>
+              consent[key] && (
+                <div
+                  key={key}
+                  className="flex min-h-[41px] items-center justify-between gap-2 border-t border-[var(--notion-line)]"
+                >
+                  <span className="inline-flex items-center gap-[7px]">
+                    {key === 'accessibility' ? (
+                      <LuAccessibility size={16} />
+                    ) : (
+                      <LuScreenShare size={16} />
+                    )}
+                    {key === 'accessibility'
+                      ? t(($) => $.workbench.computerAccessibility)
+                      : t(($) => $.workbench.computerRecording)}
+                  </span>
+                  <button
+                    type="button"
+                    className={link}
+                    disabled={blocked}
+                    onClick={() => void open(key)}
+                  >
+                    {t(($) => $.workbench.computerOpen)}
+                    <LuArrowUpRight size={14} />
+                  </button>
+                </div>
+              )
+          )}
+          <button
+            type="button"
+            className={link}
+            disabled={blocked}
+            onClick={() => void open('reveal')}
+          >
+            <LuFolderOpen size={16} />
+            {revealed
+              ? t(($) => $.workbench.computerRevealed)
+              : t(($) => $.workbench.computerReveal)}
+          </button>
+        </div>
+      )}
     </WorkbenchInteractionCard>
   )
 }

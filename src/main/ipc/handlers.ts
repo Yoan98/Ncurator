@@ -449,10 +449,10 @@ export function registerHandlers(services: {
     ? path.join(process.resourcesPath, 'computer-use')
     : path.join(app.getAppPath(), 'resources', 'computer-use')
   const international = app.isPackaged && getAppRuntime().distribution === 'international'
-  const helper =
-    process.platform === 'darwin'
-      ? (international ? 'NCurator' : '馆长') + '.app/Contents/MacOS/NCuratorComputerUse'
-      : international ? 'NCurator Computer Use.exe' : '馆长电脑操作.exe'
+  const helperName = international ? 'NCurator Computer Use' : '馆长电脑操作'
+  const helper = process.platform === 'darwin'
+    ? helperName + '.app/Contents/MacOS/NCuratorComputerUse'
+    : helperName + '.exe'
   const computerUse = new ComputerUseService({
     paths: {
       dir: computerDir,

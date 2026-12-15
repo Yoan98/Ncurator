@@ -14,11 +14,13 @@ import {
 } from 'react-icons/hi2'
 
 const iconButtonClass =
-  'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--notion-text-soft)] transition-colors hover:bg-[var(--notion-surface)] focus-visible:outline-2 focus-visible:outline-[var(--notion-accent-blue)] disabled:cursor-not-allowed disabled:opacity-35'
+  'inline-flex h-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--notion-text-soft)] transition-colors hover:bg-[var(--notion-surface)] focus-visible:outline-2 focus-visible:outline-[var(--notion-accent-blue)] disabled:cursor-not-allowed disabled:opacity-35'
 
 type CardProps = {
   source?: React.ReactNode
   title: string
+  intro?: { icon: React.ReactNode; description: string }
+  cancelLabel?: string
   itemLabel: '问题' | '操作确认'
   currentIndex: number
   total: number
@@ -77,7 +79,7 @@ export const WorkbenchInteractionCard: React.FC<CardProps> = (props) => (
             </span>
             <button
               type="button"
-              className={iconButtonClass}
+              className={`${iconButtonClass} w-7`}
               aria-label={t(($) => $.workbench.previous, { value1: props.itemLabel })}
               disabled={props.currentIndex === 0 || props.busy || props.cancelling}
               onClick={props.onPrevious}
@@ -87,7 +89,7 @@ export const WorkbenchInteractionCard: React.FC<CardProps> = (props) => (
             </button>
             <button
               type="button"
-              className={iconButtonClass}
+              className={`${iconButtonClass} w-7`}
               aria-label={t(($) => $.workbench.next2, { value1: props.itemLabel })}
               disabled={props.currentIndex >= props.total - 1 || props.busy || props.cancelling}
               onClick={props.onNext}
@@ -99,11 +101,11 @@ export const WorkbenchInteractionCard: React.FC<CardProps> = (props) => (
         )}
         <button
           type="button"
-          className={`${iconButtonClass} ml-1`}
+          className={`${iconButtonClass} ml-1 ${props.cancelLabel ? 'whitespace-nowrap gap-1 px-2 text-xs' : 'w-7'}`}
           aria-label={
             props.cancelling
               ? t(($) => $.workbench.stoppingThisRun)
-              : t(($) => $.workbench.stopThisRun)
+              : props.cancelLabel || t(($) => $.workbench.stopThisRun)
           }
           title={t(($) => $.workbench.stopThisRun)}
           disabled={props.cancelling}
@@ -111,6 +113,7 @@ export const WorkbenchInteractionCard: React.FC<CardProps> = (props) => (
           data-testid={props.cancelTestId}
         >
           {props.cancelling ? <Spin size="small" /> : <HiStop className="h-3 w-3" />}
+          {props.cancelLabel}
         </button>
       </div>
     </header>
@@ -120,11 +123,21 @@ export const WorkbenchInteractionCard: React.FC<CardProps> = (props) => (
           {props.source}
         </div>
       )}
-      <div
-        className="mx-5 mt-3 mb-[14px] break-words text-[15px] leading-[1.65] font-medium [overflow-wrap:anywhere]"
-        data-testid={`${props.cardTestId}-title`}
-      >
-        {props.title}
+      <div className="mx-5 mt-3 mb-[14px] flex items-start gap-[13px]">
+        {props.intro?.icon}
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <div
+            className="text-[15px] leading-[1.65] font-medium"
+            data-testid={`${props.cardTestId}-title`}
+          >
+            {props.title}
+          </div>
+          {props.intro && (
+            <p className="mt-1.5 text-[13px] leading-[1.65] text-[var(--notion-text-soft)]">
+              {props.intro.description}
+            </p>
+          )}
+        </div>
       </div>
       {props.children}
     </div>
@@ -218,7 +231,10 @@ export const WorkbenchInteractionFooter: React.FC<FooterProps> = (props) => (
       </div>
     )}
     <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5">
-      <span aria-live="polite" className="min-w-0 break-words text-xs text-[var(--notion-text-faint)]">
+      <span
+        aria-live="polite"
+        className="min-w-0 break-words text-xs text-[var(--notion-text-faint)]"
+      >
         {props.hint}
       </span>
       <button

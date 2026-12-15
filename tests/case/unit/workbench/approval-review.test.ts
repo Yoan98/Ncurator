@@ -38,6 +38,22 @@ describe('approval review projection', () => {
     }
   ]
 
+  it('does not repeat one desktop grant on every desktop operation', () => {
+    const desktop: AssistantApprovalReview = {
+      toolCallId: 'consent',
+      toolName: 'cua_run_code',
+      command: '',
+      action: 'approve'
+    }
+    expect(
+      findApprovalReviewForProcessItem({
+        itemId: 'next-call',
+        toolName: desktop.toolName,
+        reviews: [desktop]
+      })
+    ).toBeUndefined()
+  })
+
   it('formats reveal text for three decision actions', () => {
     expect(formatApprovalReviewRevealText(reviews[0])).toBe('创建演示目录')
     expect(formatApprovalReviewRevealText(reviews[1])).toBe('删除临时目录')

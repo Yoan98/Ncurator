@@ -158,11 +158,6 @@ const getDisplayItemText = (
   }
   return getDisplayGroupText(display, status)
 }
-export {
-  buildAssistantExecutionSummaryText,
-  resolveAssistantExecutionIcon
-} from '../../../../shared/assistantExecutionSummary'
-
 const createProcessGroup = (input: {
   id: string
   kind: AssistantProcessGroup['kind']

@@ -5,10 +5,15 @@ import type {
   ChatMessageContentNode,
   DocumentSelectionNode,
   KbAvailability,
-  SelectedReference
+  SelectedReference,
+  VideoFeedbackNode
 } from '../../../../../shared/types'
 import type { AiReferenceScope } from '../../types'
-import { videoFeedback, videoFeedbackText } from '../../../../../shared/videoFeedback'
+import {
+  groupVideoFeedback,
+  videoFeedback,
+  videoFeedbackText
+} from '../../../../../shared/videoFeedback'
 
 const KB_AVAILABILITY_LABEL: Record<KbAvailability, string> = {
   indexed: '已索引',
@@ -147,7 +152,7 @@ export const renderSelectedReferencesText = (scope: AiReferenceScope): string =>
     })
   }
   if (!scope.contentNodes) scope.selectedReferences.forEach(addReference)
-  const documentText = [...documents.values()]
+  return [...documents.values()]
     .map((document, index) => {
       const excerpts = document.selections.map(renderSelection).join('\n')
       return `${index + 1}. 文档：${document.name}
@@ -156,27 +161,36 @@ export const renderSelectedReferencesText = (scope: AiReferenceScope): string =>
 知识库文档ID：${document.knowledge.kbDocumentIds.join(', ') || '无'}${document.wholeResource ? '\n引用内容：整个资源' : ''}${excerpts ? `\n${excerpts}` : ''}`
     })
     .join('\n\n')
-  const videos = videoFeedback(scope.contentNodes || [])
-    .map((node) =>
-      renderUserBlock(
-        '视频修改意见',
-        [
-          `视频：${node.filePath}`,
-          `版本：${node.version}`,
-          node.versionPath ? `本次意见对应的版本文件：${node.versionPath}` : '',
-          `时间：${node.timeSeconds} 秒`,
-          node.range ? `时间段：[${node.range.startSeconds}, ${node.range.endSeconds}) 秒` : '',
-          `对应截图：${node.screenshotPath}`,
+}
+
+// The log keeps a readable image reference. Only this node's frozen screenshot can replace it.
+export const videoScreenshotLine = (node: VideoFeedbackNode): string =>
+  `对应截图：${node.screenshotPath}`
+
+export const renderVideoFeedback = (scope: AiReferenceScope): string =>
+  groupVideoFeedback(videoFeedback(scope.contentNodes || []))
+    .map(({ notes }) => {
+      const { filePath, version, versionPath } = notes[0]
+      const source = versionPath ? `本次意见对应的版本文件：${versionPath}` : `版本：${version}`
+      const opinions = notes.map((node) => {
+        const { range, timeSeconds } = node
+        return [
+          range
+            ? `时间段：[${range.startSeconds}, ${range.endSeconds}) 秒\n截图时间：${timeSeconds} 秒`
+            : `画面：${timeSeconds} 秒`,
           scope.videoLocations?.[node.id],
-          videoFeedbackText(node)
+          videoFeedbackText(node),
+          videoScreenshotLine(node)
         ]
           .filter(Boolean)
           .join('\n')
+      })
+      return renderUserBlock(
+        '视频修改意见',
+        [`视频：${filePath}\n${source}`, ...opinions].join('\n\n')
       )
-    )
+    })
     .join('\n\n')
-  return [documentText, videos].filter(Boolean).join('\n\n')
-}
 
 export const renderAttachmentsText = (scope: AiReferenceScope): string =>
   (scope.attachments || [])
