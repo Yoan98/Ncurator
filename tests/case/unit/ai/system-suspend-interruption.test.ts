@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TaskDisplaySleepBlocker } from '../../../../src/main/services/app/TaskDisplaySleepBlocker'
+import { acquireMediaRender, subscribeMediaRenderActivity } from '../../../../src/main/services/media/RenderQueue'
 import {
   SystemSuspendMonitor,
   SYSTEM_SUSPEND_INTERRUPT_THRESHOLD_MS,
@@ -35,6 +37,48 @@ afterEach(() => {
 })
 
 describe('system suspend interruption', () => {
+  it('holds one display request across jobs and releases it during lock, sleep and shutdown', async () => {
+    const start = vi.fn(() => 0)
+    const stop = vi.fn(() => true)
+    const display = new TaskDisplaySleepBlocker({ start, stop })
+    const unsubscribe = subscribeMediaRenderActivity(rendering => display.update({ rendering }))
+    const first = await acquireMediaRender()
+    const second = acquireMediaRender()
+    try {
+      display.update({ running: true })
+      expect(start).not.toHaveBeenCalled()
+      display.update({ enabled: true })
+      expect(start).toHaveBeenCalledWith('prevent-display-sleep')
+      display.update({ running: false })
+      first()
+      expect(start).toHaveBeenCalledTimes(1)
+      expect(stop).not.toHaveBeenCalled()
+      const release = await second
+      release()
+      expect(stop).toHaveBeenCalledWith(0)
+      display.update({ running: true })
+      display.update({ locked: true })
+      display.update({ suspended: true })
+      display.update({ suspended: false })
+      expect(start).toHaveBeenCalledTimes(2)
+      expect(stop).toHaveBeenCalledTimes(2)
+      display.update({ locked: false })
+      display.update({ enabled: false })
+      expect(stop).toHaveBeenCalledTimes(3)
+      display.update({ enabled: true })
+      display.dispose()
+      display.update({ enabled: true, running: true })
+      expect(start).toHaveBeenCalledTimes(4)
+      expect(stop).toHaveBeenCalledTimes(4)
+    } finally {
+      first()
+      const release = await second
+      release()
+      unsubscribe()
+      display.dispose()
+    }
+  })
+
   it('reports suspend and resume gaps without double counting', () => {
     const monitor = new SystemSuspendMonitor()
     const suspend = vi.fn()

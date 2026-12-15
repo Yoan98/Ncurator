@@ -332,6 +332,9 @@ export const en = {
     imagePriceSignIn: 'Sign in to see the price per image',
     imagePriceUnavailable: 'Image pricing is temporarily unavailable',
     aiTaskNotifications: 'AI task notifications',
+    keepScreenOnDuringTasks: 'Keep the screen on during tasks',
+    keepScreenOnDescription:
+      'Keep the display awake during AI tasks and video exports. Normal sleep settings resume when all tasks finish or need your input. This uses more battery.',
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
       'Send system notifications when tasks succeed, fail, are canceled, or need your answer.',
     errorLog: 'Error log',
@@ -724,6 +727,10 @@ export const en = {
     browserAddress: 'Browser address',
     go: 'Go',
     opensInAnExternalBrowser: 'Opens in an external browser',
+    linkActions: 'Link actions',
+    openLinkInNewTab: 'Open in new tab',
+    openLinkInDefaultBrowser: 'Open in default browser',
+    copyLink: 'Copy link',
     couldNotOpenTheExternalBrowser: 'Could not open the external browser',
     moreBrowserActions: 'More browser actions',
     startBrowsing: 'Start browsing',
@@ -960,7 +967,6 @@ export const en = {
     couldNotDeleteTheConversation: 'Could not delete the conversation',
     documentViewer: 'Document viewer',
     browser: 'Browser',
-    couldNotOpenTheBuiltInBrowser: 'Could not open the built-in browser',
     couldNotSaveOrLoadReviewData: 'Could not save or load review data: {{value1}}',
     thisRunHasAWarning: 'This run has a warning',
     failed3: '{{value1}}\n\nFailed: {{value2}}',

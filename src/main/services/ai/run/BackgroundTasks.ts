@@ -94,6 +94,13 @@ export class BackgroundTasks {
     return [...this.active.values()].some(({ snapshot }) => snapshot.runId === runId)
   }
 
+  hasRunningTask(): boolean {
+    for (const { snapshot } of this.active.values()) {
+      if (snapshot.status === 'running') return true
+    }
+    return false
+  }
+
   hasWork(partnerId: string, ownerRunId?: string, includeTerminals = true): boolean {
     return [...this.active.values()].some(
       ({ snapshot }) =>

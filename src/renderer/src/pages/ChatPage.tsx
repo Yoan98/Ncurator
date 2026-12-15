@@ -68,6 +68,7 @@ import { isFreeModelConfigId, type FreeModelPublicEntry } from '../../../shared/
 import { isManagedModelConfigId, managedModelConfigId } from '../../../shared/managedModels'
 import type { LlmPresetProvider } from '../../../shared/llmPresets'
 import MarkdownRenderer from '../components/MarkdownRenderer'
+import ChatLinkMenu from '../components/workbench/ChatLinkMenu'
 import { NativeConfirmDialog } from '../components/NativeConfirmDialog'
 import { useNavigate } from 'react-router-dom'
 import { normalizeUserFacingError } from '../utils/userFacingError'
@@ -2144,38 +2145,53 @@ const ChatPage: React.FC = () => {
 
   const openingTabs = useRef(new Set<string>())
   const openBrowserTab = useCallback(
-    async (existingTabId?: string, sourceId?: string, url?: string): Promise<void> => {
+    async ({ existingTabId, sourceId, url, label, reuse }: {
+      existingTabId?: string
+      sourceId?: string
+      url?: string
+      label?: string
+      reuse?: boolean
+    }): Promise<void> => {
       const ownerId = currentPartnerIdRef.current
       if (!ownerId && !existingTabId) {
         emitErrorMessage(t(($) => $.workbench.selectAPartnerFirst))
         return
       }
-      const response = existingTabId
-        ? await window.api.browserPanelStateGet({ tabId: existingTabId })
-        : await window.api.browserTabCreate({ ownerId: ownerId as string })
-      if (!response.success || !response.state) {
-        emitErrorMessage(response.error || t(($) => $.workbench.couldNotCreateABrowserTab))
-        return
+
+      let browser: BrowserTabState | undefined
+      if (reuse && url && ownerId) {
+        const list = await window.api.browserTabList({ ownerId })
+        if (currentPartnerIdRef.current !== ownerId) return
+        if (list.success) browser = findBrowserTabByUrl(list.tabs, url)
       }
-      const browser = response.state
-      if (sourceId && (currentPartnerIdRef.current !== ownerId ||
-        tabWorkspacesRef.current[ownerId || '']?.activeTabId !== sourceId)) {
-        await window.api.browserTabClose({ tabId: browser.id })
-        return
+      const navigationUrl = browser ? undefined : url
+      if (!browser) {
+        const response = existingTabId
+          ? await window.api.browserPanelStateGet({ tabId: existingTabId })
+          : await window.api.browserTabCreate({ ownerId: ownerId as string })
+        if (!response.success || !response.state) {
+          emitErrorMessage(response.error || t(($) => $.workbench.couldNotCreateABrowserTab))
+          return
+        }
+        browser = response.state
+        if (
+          currentPartnerIdRef.current !== ownerId ||
+          (sourceId && tabWorkspacesRef.current[ownerId || '']?.activeTabId !== sourceId)
+        ) {
+          if (!existingTabId) await window.api.browserTabClose({ tabId: browser.id })
+          return
+        }
       }
+      const title = browser.title || label || t(($) => $.workbench.browser)
       openResourceTab({
         id: `browser:${browser.id}`,
         kind: 'browser',
         browserTabId: browser.id,
-        title: browser.title || t(($) => $.workbench.browser),
-        state: {
-          kind: 'browser',
-          title: browser.title || t(($) => $.workbench.browser),
-          browserTabId: browser.id
-        }
+        title,
+        state: { kind: 'browser', title, browserTabId: browser.id }
       }, sourceId)
-      if (url) {
-        const result = await window.api.browserTabNavigate({ tabId: browser.id, url })
+      if (navigationUrl) {
+        const result = await window.api.browserTabNavigate({ tabId: browser.id, url: navigationUrl })
         if (!result.success && currentPartnerIdRef.current === ownerId)
           emitErrorMessage(result.error || t($ => $.common.couldNotOpenTheLink2))
       }
@@ -3590,60 +3606,7 @@ const ChatPage: React.FC = () => {
         return
       }
       if (reference.resourceType === 'web') {
-        const ownerId = currentPartnerIdRef.current
-        if (!ownerId) return
-        const listResponse = await window.api.browserTabList({ ownerId })
-        const existing =
-          listResponse.success && listResponse.tabs.length > 0
-            ? findBrowserTabByUrl(listResponse.tabs, reference.path)
-            : undefined
-
-        if (existing) {
-          openResourceTab({
-            id: `browser:${existing.id}`,
-            kind: 'browser',
-            browserTabId: existing.id,
-            title:
-              existing.title || reference.label || existing.url || t(($) => $.workbench.browser),
-            state: {
-              kind: 'browser',
-              title:
-                existing.title || reference.label || existing.url || t(($) => $.workbench.browser),
-              browserTabId: existing.id
-            }
-          })
-          return
-        }
-
-        const createResponse = await window.api.browserTabCreate({ ownerId })
-        if (!createResponse.success || !createResponse.state) {
-          emitErrorMessage(
-            createResponse.error || t(($) => $.workbench.couldNotOpenTheBuiltInBrowser)
-          )
-          return
-        }
-        const browser = createResponse.state
-        openResourceTab({
-          id: `browser:${browser.id}`,
-          kind: 'browser',
-          browserTabId: browser.id,
-          title: browser.title || reference.label || t(($) => $.workbench.browser),
-          state: {
-            kind: 'browser',
-            title: browser.title || reference.label || t(($) => $.workbench.browser),
-            browserTabId: browser.id
-          }
-        })
-        void window.api
-          .browserTabNavigate({
-            tabId: browser.id,
-            url: reference.path
-          })
-          .then((navigateResponse) => {
-            if (!navigateResponse.success) {
-              emitErrorMessage(navigateResponse.error || t(($) => $.common.couldNotOpenTheLink2))
-            }
-          })
+        await openBrowserTab({ url: reference.path, label: reference.label, reuse: true })
         return
       }
 
@@ -3654,7 +3617,7 @@ const ChatPage: React.FC = () => {
         origin: 'source'
       })
     },
-    [emitErrorMessage, openFile, openResourceTab]
+    [openBrowserTab, openFile]
   )
 
   const handleOpenMarkdownReference = useCallback(
@@ -3787,7 +3750,7 @@ const ChatPage: React.FC = () => {
     const sourceId = tabWorkspace.activeTabId
     if (!sourceId || openingTabs.current.has(sourceId)) return
     openingTabs.current.add(sourceId)
-    void openBrowserTab(undefined, sourceId, url)
+    void openBrowserTab({ sourceId, url })
       .catch(error => emitErrorMessage(String(error)))
       .finally(() => openingTabs.current.delete(sourceId))
   }, [openBrowserTab, tabWorkspace.activeTabId, emitErrorMessage])
@@ -4123,7 +4086,7 @@ const ChatPage: React.FC = () => {
         return
       }
       if (event.type === 'browser_panel_opened') {
-        void openBrowserTab(event.browserTabId)
+        void openBrowserTab({ existingTabId: event.browserTabId })
         return
       }
 
@@ -5967,6 +5930,13 @@ const ChatPage: React.FC = () => {
                           />
                         </div>
 
+                        <ChatLinkMenu
+                          key={currentPartnerId}
+                          viewport={scrollRef}
+                          onNewTab={url => openBrowserTab({ url })}
+                          onSuccess={emitSuccessMessage}
+                          onError={emitErrorMessage}
+                        />
                         {outlineVisible && !isNewSession && outlineItems.length > 0 ? (
                           <ConversationOutline
                             key={`${currentPartnerId}:${activeTimelineDayStart}`}

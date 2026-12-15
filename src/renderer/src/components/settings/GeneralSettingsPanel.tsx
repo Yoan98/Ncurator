@@ -240,6 +240,18 @@ const GeneralSettingsPanel: React.FC = () => {
             aria-label={t(($) => $.settings.aiTaskNotifications)}
           />
         </SettingsRow>
+        <SettingsRow
+          title={t(($) => $.settings.keepScreenOnDuringTasks)}
+          description={t(($) => $.settings.keepScreenOnDescription)}
+        >
+          <Switch
+            checked={settings?.keepScreenOnDuringTasks ?? false}
+            disabled={!settings || saving}
+            onChange={(enabled) => void updatePreference({ keepScreenOnDuringTasks: enabled })}
+            data-testid={settingsSelectors.keepScreenOnSwitch}
+            aria-label={t(($) => $.settings.keepScreenOnDuringTasks)}
+          />
+        </SettingsRow>
         {/* getRendererRuntime().distribution === 'domestic' && (
           <ImageGenerationPreference
             enabled={settings?.imageGenerationEnabled ?? false}

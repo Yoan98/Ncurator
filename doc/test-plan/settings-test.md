@@ -19,7 +19,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 
 - `model` 验证模型服务配置的加载、创建、编辑、删除，以及已知服务商模板、手动填写和去重；两种方式均为用户自定义连接。
 - 预设服务商选择使用可见选项的普通点击，等待下拉定位与动画稳定；不使用强制点击跳过可交互检查。
-- `general` 验证通知、日志入口和伙伴缓存清理；系统通知中心及 Finder／Explorer 的真实展示按发布前检查验证。
+- `general` 验证通知、任务常亮、日志入口和伙伴缓存清理。系统通知中心、自动息屏行为及 Finder／Explorer 的真实展示按发布前检查验证。
 - `workspace` 按 core／files／web 验证文件地址、真实目录、索引操作与全局网页，默认复用 `tests/fixtures/workspace` 输入。索引速度通过真实 UI 和操作系统线程取证，底层独立进程证据由 Knowledge 提供。
 - `vector` 验证向量模型列表、下载、删除和换源，测试归 `tests/case/settings/vector/**`。`vector-model-catalog-load` 补充同页分类及远程配置操作；连接测试和手动重建的真实 UI 闭环见人工检查与覆盖缺口。
 
@@ -300,10 +300,10 @@ Settings 顶层 suite 对齐 PRD 模块：
 #### `system-notification-settings`
 
 - 测试类型：`e2e`
-- What：通过真实 UI 修改通知和 WPS 偏好并核对持久化。确认通用设置不显示模型生图开关（`SET-GENERAL-009-AC1`）。
-- Why：通知是跨进程能力，开关状态必须由主进程保存，不能只停留在 Renderer 内存。
-- How：通过 Settings UI 打开通用页，关闭开关，重新读取 `app-settings-get`，再恢复开关。
-- Oracle：开关默认开启，对齐 `SET-GENERAL-001-AC1`；关闭后 UI 与主进程设置一致，仅覆盖 `SET-GENERAL-001-AC3` 的开关持久化前提；WPS 差异开关默认与持久化覆盖 `SET-GENERAL-008-AC1`，实际导航及不可用恢复 `SET-GENERAL-008-AC2/AC3` 保留人工验收。实际禁止发送由 backend Unit `tests/case/unit/system-notification-service.test.ts` 补充；真实 OS 效果见 §4 的补充检查。 同一「应用偏好」分组的 WPS 差异开关默认关闭，切换并读取真实持久化状态，覆盖 `SET-GENERAL-008-AC1` 的默认与保存。重启、实际 WPS 导航及不可用回退由 Workbench / 人工检查补充 `SET-GENERAL-008-AC1/AC2/AC3`。
+- What：通过真实 UI 修改通知、任务常亮和 WPS 偏好并核对持久化。确认通用设置不显示模型生图开关。
+- Why：开关必须由主进程独立保存，更新一项不能重置其他偏好。
+- How：通过通用页分别切换三项设置。开启任务常亮后切换 WPS 和通知，再关闭任务常亮。通过只读 `app-settings-get` 核对保存结果。
+- Oracle：通知默认开启，关闭后 UI 与主进程一致，覆盖 `SET-GENERAL-001-AC1` 与 `SET-GENERAL-001-AC3` 的开关持久化前提。WPS 差异与任务常亮默认关闭，开关双向保存，覆盖 `SET-GENERAL-008-AC1`、`SET-GENERAL-010-AC1` 的默认和切换。模型生图开关不可见，覆盖 `SET-GENERAL-009-AC1`。重启、WPS 实际导航和不可用回退由人工检查补充 `SET-GENERAL-008-AC1/AC2/AC3`。通知发送限制由 `tests/case/unit/system-notification-service.test.ts` 补充。
 
 #### `error-log-open-directory`
 
@@ -323,13 +323,15 @@ Settings 顶层 suite 对齐 PRD 模块：
 
 ## 4. 发布前真实检查
 
+- 任务常亮（`SET-GENERAL-010-AC1/AC2/AC3/AC4`）在 macOS 和 Windows 检查升级默认值及重启保留。对比空闲和手动、定时、后台任务及视频导出的运行状态，在最小化时跨过系统息屏时限。运行中开关、部分任务结束、全部等待、审批后继续、取消、失败及退出时检查系统请求的增减（`pmset -g assertions` 或 `powercfg /requests`）。单独验证提问后仍在执行、手动锁屏、合盖、休眠和恢复。系统保护策略导致的休眠单独记录。
+
 - 向量模型补充真实检查：生产远程服务完成手动文件和网页重建，覆盖 `SET-VECTOR-006-AC2/AC3/AC4/AC5` 与 `SET-VECTOR-007-AC2/AC3/AC5/AC6`；分别验证鉴权／长度错误、运行中配置拒绝、内容未变重建、取消与关闭重启、部分重建没有误导切回入口，以及全部分类完成前 KB 始终报错。Unit/模拟 HTTP 不能计作真实 UI 或 live 通过。
 
 - `SET-GENERAL-001`：通知开关由 Settings E2E 验证，通知服务行为由 Unit 验证。候选包上尽可能补充检查四类真实终态及每批待回答问题通知、馆长 logo、点击返回对应伙伴或定位问题卡片（`SET-GENERAL-001-AC7/AC8`）及系统通知不可用时的稳定性；受系统权限或工具能力限制的部分如实记录为未验证，不阻塞发布，也不要求用户介入。不伪造通知对象或点击事件，不将 Unit 结果记为真实 OS 检查通过。
 
 ## 5. 自动化覆盖边界
 
-- `SET-GENERAL-009-AC1` 由通用设置 E2E 验证开关默认关闭和写入，由偏好存储测试重开数据库验证保留选择。`SET-GENERAL-009-AC2` 由 `image-generation.test.ts` 验证关闭时的模型回复且没有网络调用。`SET-GENERAL-009-AC3` 由 `desktop-account.test.ts` 验证单价、区间和无报价，已登录展示由 Workbench 的 `managed-image-generation` 覆盖。
+- `SET-GENERAL-010-AC1` 的升级与重开数据库由 `sqlite-migration.test.ts`、`app-preferences.test.ts` 补证。系统实际息屏和恢复行为按 §4 真机检查。
 
 以下是当前证据边界，引用 AC 仅完成验收登记，不代表 UI 已自动验证。
 

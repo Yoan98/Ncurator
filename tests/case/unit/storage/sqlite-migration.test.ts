@@ -88,6 +88,7 @@ const restorePreIdentitySchema = (db: SqliteCore): void => {
     ALTER TABLE partner_skill_names RENAME TO partner_user_skill;
     CREATE INDEX idx_partner_user_skill_name ON partner_user_skill(skill_name);
     ALTER TABLE app_settings DROP COLUMN image_generation_enabled;
+    ALTER TABLE app_settings DROP COLUMN keep_screen_on_during_tasks;
     DROP TABLE ai_background_task;
     DROP TABLE ai_background_input;
     ALTER TABLE ai_run DROP COLUMN conversation_run_id;
@@ -135,7 +136,7 @@ describe('SQLite migration contract', () => {
     expect(migrationRows).toHaveLength(CURRENT_SCHEMA_VERSION)
     expect(migrationRows).toContainEqual({ version: 10, name: 'upgrade_from_v9' })
     expect(migrationRows).toContainEqual({ version: 20, name: 'skill_name_bindings' })
-    expect(migrationRows.at(-1)).toEqual({ version: 28, name: 'background_tasks' })
+    expect(migrationRows.at(-1)).toEqual({ version: 29, name: 'keep_screen_on_during_tasks' })
     expect(partnerTable).toEqual({ name: 'partner' })
     expect(sessionTable).toBeUndefined()
     expect(searchTurnTable).toBeUndefined()
@@ -288,8 +289,12 @@ describe('SQLite migration contract', () => {
     try {
       upgraded.initialize()
       expect(
-        upgraded.prepare('SELECT theme, language, open_office_diff_in_wps, image_generation_enabled FROM app_settings').get()
-      ).toEqual({ theme: 'dark', language: 'en', open_office_diff_in_wps: 0, image_generation_enabled: 0 })
+        upgraded.prepare(`SELECT theme, language, open_office_diff_in_wps,
+          image_generation_enabled, keep_screen_on_during_tasks FROM app_settings`).get()
+      ).toEqual({
+        theme: 'dark', language: 'en', open_office_diff_in_wps: 0,
+        image_generation_enabled: 0, keep_screen_on_during_tasks: 0
+      })
     } finally {
       upgraded.close()
     }

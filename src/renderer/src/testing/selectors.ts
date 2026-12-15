@@ -89,6 +89,7 @@ export const settingsSelectors = {
   languageChoiceGroup: 'settings-language-group',
   imageGenerationSwitch: 'settings-image-generation-switch',
   systemNotificationsSwitch: 'settings-system-notifications-switch',
+  keepScreenOnSwitch: 'settings-keep-screen-on-switch',
   errorLogOpenDirectoryButton: 'settings-error-log-open-directory-button',
   cacheCleanupOpen: 'settings-cache-cleanup-open',
   cacheCleanupModal: 'settings-cache-cleanup-modal',

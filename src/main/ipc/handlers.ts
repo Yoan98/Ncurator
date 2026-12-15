@@ -19,6 +19,7 @@ import { isWpsApplication, type OpenFileReviewLocationRequest } from '../../shar
 import { notifyWpsFileOpened } from '../services/wps/officeFileWriteNotify'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import type { SystemNotificationService } from '../services/SystemNotificationService'
+import type { TaskDisplaySleepBlocker } from '../services/app/TaskDisplaySleepBlocker'
 import type { TelemetryService } from '../services/telemetry/TelemetryService'
 import type { AppErrorLogService } from '../services/logging/AppErrorLogService'
 import type { OpenDialogOptions } from 'electron'
@@ -282,6 +283,7 @@ export function registerHandlers(services: {
   webCrawlerService?: WebCrawlerService
   recordLlmIo?: (record: AiLlmIoRecord) => void
   systemNotificationService?: SystemNotificationService
+  taskDisplay: TaskDisplaySleepBlocker
   telemetryService?: TelemetryService
   errorLogService?: AppErrorLogService
 }) {
@@ -443,6 +445,7 @@ export function registerHandlers(services: {
     partnerMemory.update(request)
   )
   const chatRunService = new ChatRunService({
+    onExecutionActivityChange: (running) => services.taskDisplay.update({ running }),
     isImageGenerationEnabled: async () => (await appSettingsStore.get()).imageGenerationEnabled,
     partnerMemory,
     userSkillService,
@@ -3744,6 +3747,8 @@ export function registerHandlers(services: {
       console.error('[APP-SETTINGS-GET] Error:', e)
       return {
         imageGenerationEnabled: false,
+        keepScreenOnDuringTasks: false,
+        openOfficeDiffInWps: false,
         systemNotificationsEnabled: true,
         knowledgeIndexSpeed: 'slow',
         language: 'system',
@@ -3764,6 +3769,7 @@ export function registerHandlers(services: {
         return { success: false, error: '正在更新索引，请完成后再切换速度' }
       }
       const saved = await appSettingsStore.save(settings)
+      services.taskDisplay.update({ enabled: saved.keepScreenOnDuringTasks })
       if (previous.theme !== saved.theme) setAppThemePreference(saved.theme)
       if (previous.knowledgeIndexSpeed !== saved.knowledgeIndexSpeed) {
         if (services.embeddingModelService) {

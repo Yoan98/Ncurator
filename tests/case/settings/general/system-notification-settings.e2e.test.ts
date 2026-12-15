@@ -15,7 +15,7 @@ describe('settings system notification e2e', () => {
         caseId: 'system-notification-settings',
         domain: 'settings',
         suite: 'general',
-        description: '通用设置可以关闭和恢复 AI 运行完成时的系统通知。',
+        description: '通用设置独立保存 AI 通知、任务常亮和 WPS 偏好。',
         fixtures: [],
         serviceMode: 'real',
         runMode: 'single',
@@ -25,6 +25,15 @@ describe('settings system notification e2e', () => {
           const toggle = getSettingsLocator(page, settingsSelectors.systemNotificationsSwitch)
           await toggle.waitFor({ state: 'visible' })
           expect(await getSettingsLocator(page, settingsSelectors.imageGenerationSwitch).count()).toBe(0)
+          const display = getSettingsLocator(page, settingsSelectors.keepScreenOnSwitch)
+          await display.waitFor({ state: 'visible' })
+          expect(await display.isChecked()).toBe(false)
+          const savedDisplay = () => page.evaluate(async () =>
+            (await window.api.appSettingsGet()).keepScreenOnDuringTasks
+          )
+          await display.click()
+          await expect.poll(savedDisplay).toBe(true)
+          await expect.poll(() => display.isChecked()).toBe(true)
           const wps = page.getByTestId('settings-office-diff-wps')
           await wps.waitFor({ state: 'visible' })
           expect(await wps.isChecked()).toBe(false)
@@ -44,9 +53,15 @@ describe('settings system notification e2e', () => {
             .toBe(false)
           const initial = await toggle.isChecked()
           await toggle.click()
-          await page.waitForTimeout(100)
+          await expect.poll(() => page.evaluate(async () =>
+            (await window.api.appSettingsGet()).systemNotificationsEnabled
+          )).toBe(false)
           const changed = await toggle.isChecked()
           const settingsAfterSave = await page.evaluate(() => window.api.appSettingsGet())
+          expect(settingsAfterSave.keepScreenOnDuringTasks).toBe(true)
+          await display.click()
+          await expect.poll(savedDisplay).toBe(false)
+          await expect.poll(() => display.isChecked()).toBe(false)
           await toggle.click()
           return { initial, changed, persisted: settingsAfterSave.systemNotificationsEnabled }
         },

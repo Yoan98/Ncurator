@@ -317,6 +317,9 @@ export const zh = {
     imagePriceSignIn: '登录后可查看出图价格',
     imagePriceUnavailable: '暂时无法获取出图价格',
     aiTaskNotifications: 'AI 运行通知',
+    keepScreenOnDuringTasks: '任务运行时保持屏幕常亮',
+    keepScreenOnDescription:
+      '执行 AI 任务或导出视频时防止自动息屏。所有任务结束或都在等待你操作时恢复系统设置。开启后会增加耗电。',
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
       '任务成功、失败、取消或等待回答时发送系统通知。',
     errorLog: '错误日志',
@@ -694,6 +697,10 @@ export const zh = {
     browserAddress: '浏览器地址',
     go: '前往',
     opensInAnExternalBrowser: '将打开外部浏览器',
+    linkActions: '链接操作',
+    openLinkInNewTab: '在新标签页打开',
+    openLinkInDefaultBrowser: '用默认浏览器打开',
+    copyLink: '复制链接',
     couldNotOpenTheExternalBrowser: '打开外部浏览器失败',
     moreBrowserActions: '更多浏览器操作',
     startBrowsing: '开始浏览',
@@ -914,7 +921,6 @@ export const zh = {
     couldNotDeleteTheConversation: '删除会话失败',
     documentViewer: '文档查看',
     browser: '浏览器',
-    couldNotOpenTheBuiltInBrowser: '无法打开内置浏览器',
     couldNotSaveOrLoadReviewData: '保存或读取审核失败：{{value1}}',
     thisRunHasAWarning: '当前运行出现告警',
     failed3: '{{value1}}\n\n失败：{{value2}}',

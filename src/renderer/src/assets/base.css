@@ -2742,6 +2742,57 @@ mark.reference-mention-match {
   opacity: 0.92;
 }
 
+.markdown-body .markdown-reference-link[aria-expanded='true'] {
+  border-radius: 4px;
+  background: var(--notion-accent-selection);
+  box-shadow: 0 0 0 3px var(--notion-accent-selection);
+}
+
+.nc-chat-link-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  min-width: 198px;
+  padding: 5px;
+  border: 1px solid var(--notion-line);
+  border-radius: 10px;
+  background: var(--notion-page);
+  color: var(--notion-text);
+  box-shadow: var(--shadow-md);
+}
+
+.nc-chat-link-menu button {
+  @apply flex h-[34px] w-full items-center gap-2.5 rounded-[6px] px-2.5 text-left text-[14px] leading-5;
+}
+
+.nc-chat-link-menu button svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+  color: var(--notion-text-soft);
+}
+
+.nc-chat-link-menu button:hover {
+  background: var(--notion-surface-hover);
+}
+
+.nc-chat-link-menu button:focus-visible {
+  outline: none;
+  background: var(--notion-accent-selection);
+  color: var(--notion-accent-blue);
+}
+
+.nc-chat-link-menu button:is(:hover, :focus-visible) svg {
+  color: currentColor;
+}
+
+.nc-chat-link-menu [role='separator'] {
+  height: 1px;
+  margin: 5px 7px;
+  background: var(--notion-line);
+}
+
 .markdown-body .markdown-reference-unavailable {
   display: inline;
   color: var(--notion-accent-blue);

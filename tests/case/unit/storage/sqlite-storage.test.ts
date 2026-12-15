@@ -420,7 +420,8 @@ describe('sqlite storage core and stores', () => {
       { version: 25, name: 'partner_memory' },
       { version: 26, name: 'skill_identity' },
       { version: 27, name: 'image_generation_preference' },
-      { version: 28, name: 'background_tasks' }
+      { version: 28, name: 'background_tasks' },
+      { version: 29, name: 'keep_screen_on_during_tasks' }
     ])
 
     const legacyTables = sqlite
@@ -450,6 +451,7 @@ describe('sqlite storage core and stores', () => {
     expect(tables).toEqual([{ name: 'app_settings' }])
     expect(saved).toEqual({
       openOfficeDiffInWps: false,
+      keepScreenOnDuringTasks: false,
       imageGenerationEnabled: false,
       systemNotificationsEnabled: false,
       knowledgeIndexSpeed: 'fast',
@@ -459,6 +461,7 @@ describe('sqlite storage core and stores', () => {
     })
     expect(await settingsStore.get()).toEqual({
       openOfficeDiffInWps: false,
+      keepScreenOnDuringTasks: false,
       imageGenerationEnabled: false,
       systemNotificationsEnabled: false,
       knowledgeIndexSpeed: 'fast',

@@ -103,6 +103,8 @@ const createTestService = async (options?: {
   withCache?: boolean
   packagedTelemetry?: boolean
   autoStartRuns?: boolean
+  onExecutionActivityChange?: (running: boolean) => void
+  resolveHumanRuntimeOverrides?: ConstructorParameters<typeof ChatRunService>[0]['resolveHumanRuntimeOverrides']
   onRunTerminal?: (run: AiRunRecord, status: 'completed' | 'failed' | 'cancelled') => void
   observeEvent?: (event: AiRunEvent) => void
   llmDriver?: ConstructorParameters<typeof ChatRunService>[0]['llmDriver']
@@ -160,6 +162,8 @@ const createTestService = async (options?: {
       options?.observeEvent?.(event)
     },
     autoStartRuns: options?.autoStartRuns ?? false,
+    onExecutionActivityChange: options?.onExecutionActivityChange,
+    resolveHumanRuntimeOverrides: options?.resolveHumanRuntimeOverrides,
     llmDriver: options?.llmDriver,
     bindManagedModel: options?.bindManagedModel,
     onRunTerminal: options?.onRunTerminal
@@ -837,6 +841,51 @@ describe('unit ai persistence backend', () => {
       decisions: [{ itemId: 'item-1', action: 'approve' }]
     })
     await expect(approvalPromise).resolves.toMatchObject({ accepted: true })
+  })
+
+  it('reports execution only while a main or background task is working', async () => {
+    const pending = Promise.withResolvers<void>()
+    let running = false
+    const setup = await createTestService({
+      autoStartRuns: true,
+      onExecutionActivityChange: active => { running = active },
+      resolveHumanRuntimeOverrides: async () => { await pending.promise; return undefined }
+    })
+    const run = await submitAiRun(setup)
+    const service = setup.service as ChatRunServicePrivate
+    const tasks = service.backgroundTasks
+    try {
+      expect(running).toBe(true)
+      const decision = service.requestApprovalBatch(run.id, {
+        runId: run.id, taskId: 'main', batchId: 'permission', items: [approvalItem('item')]
+      })
+      await waitForCondition(() => setup.events.some(event => event.type === 'approval_batch_required'))
+      expect(running).toBe(false)
+      for (const id of ['a', 'b']) {
+        tasks.register({
+          id, partnerId: run.partnerId, runId: run.id, ownerRunId: run.id, kind: 'subagent',
+          name: id, status: 'running', createdAt: Date.now(), messages: []
+        }, async () => { await tasks.finish(id, 'cancelled') })
+      }
+      tasks.update('a', { status: 'waiting_approval' })
+      expect(running).toBe(true)
+      await tasks.finish('b', 'cancelled')
+      expect(running).toBe(false)
+      tasks.update('a', { status: 'running' })
+      expect(running).toBe(true)
+      await tasks.finish('a', 'cancelled')
+      expect(running).toBe(false)
+      await setup.service.decideApprovalBatch({
+        runId: run.id, batchId: 'permission', decisions: [{ itemId: 'item', action: 'approve' }]
+      })
+      await expect(decision).resolves.toMatchObject({ accepted: true })
+      expect(running).toBe(true)
+      await setup.service.cancelRun(run.id)
+      expect(running).toBe(false)
+    } finally {
+      pending.resolve()
+      await setup.service.disposeBackgroundTasks()
+    }
   })
 
   it('does-not-register-new-approval-waiters-for-a-finished-executor', async () => {

@@ -27,6 +27,14 @@ describe('ai unit markdown link access', () => {
     expect(classifyMarkdownHref('D:\\work\\a.docx').type).toBe('file')
   })
 
+  it('preserves escaped separators in web references for navigation and copying', () => {
+    const href = 'https://example.com/a%2Fb?q=one%26two%23three&name=%E4%B8%AD#section'
+    expect(resolveMarkdownLinkForRender({ href, label: 'source', linkAccess: [] })).toEqual({
+      mode: 'openable',
+      reference: { resourceType: 'web', label: 'source', path: href }
+    })
+  })
+
   it('decodes percent-encoded file hrefs for classification and sidecar keys', () => {
     const encoded =
       '/Users/test/work-space/workspace-test/workspace/PPT%E7%BE%8E%E5%8C%96%E6%96%B9%E6%A1%88_%E8%AE%A8%E8%AE%BA%E7%A8%BF.md'

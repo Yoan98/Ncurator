@@ -1375,6 +1375,7 @@ export type AppSettings = {
   imageGenerationEnabled: boolean
   openOfficeDiffInWps: boolean
   systemNotificationsEnabled: boolean
+  keepScreenOnDuringTasks: boolean
   knowledgeIndexSpeed: KnowledgeIndexSpeed
   language: AppLanguage
   theme: AppTheme

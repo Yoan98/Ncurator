@@ -109,14 +109,14 @@ export const normalizeLocalPath = (pathValue: string): string =>
     .replace(/\\/g, '/')
 
 export const classifyMarkdownHref = (rawHref: string): ClassifiedMarkdownHref => {
-  const href = decodeMarkdownHref(unwrapMarkdownLinkDestination(rawHref))
-  if (!href) return { type: 'unknown', href }
-
-  const lower = href.toLowerCase()
-  if (lower.startsWith('http://') || lower.startsWith('https://')) {
-    return { type: 'web', href, url: href }
+  const destination = unwrapMarkdownLinkDestination(rawHref)
+  // Decoding a whole URL would turn escaped query values into separators or fragments.
+  if (/^https?:\/\//i.test(destination)) {
+    return { type: 'web', href: destination, url: destination }
   }
 
+  const href = decodeMarkdownHref(destination)
+  const lower = href.toLowerCase()
   if (lower.startsWith('file://')) {
     const path = normalizeLocalPath(href)
     return path ? { type: 'file', href, path } : { type: 'unknown', href }

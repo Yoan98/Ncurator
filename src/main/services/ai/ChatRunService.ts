@@ -143,6 +143,7 @@ type ChatRunServiceDeps = {
   llmDriver?: AiRunDeps['llmDriver']
   recordLlmIo?: (record: AiLlmIoRecord) => void
   broadcastEvent?: (event: AiRunEvent) => void
+  onExecutionActivityChange?: (running: boolean) => void
   autoStartRuns?: boolean
   resolveHumanRuntimeOverrides?: (
     run: AiRunRecord
@@ -201,6 +202,7 @@ export class ChatRunService {
   private readonly pendingManagedSubmissions = new Set<ManagedRunBinding>()
   private readonly contextUsageSamples = new Map<string, ContextUsageSample>()
   private readonly backgroundTasks = new BackgroundTasks(snapshot => {
+    this.reportExecutionActivity()
     const task = this.disposing && snapshot.status === 'cancelled'
       ? { ...snapshot, status: 'interrupted' as const }
       : snapshot
@@ -240,6 +242,19 @@ export class ChatRunService {
   private disposing = false
 
   public constructor(private readonly deps: ChatRunServiceDeps) {}
+
+  private reportExecutionActivity(): void {
+    if (!this.deps.onExecutionActivityChange) return
+    // A question can be visible while the graph keeps working. Only a blocked run is idle.
+    for (const runId of this.executions.keys()) {
+      const entry = this.activeRuns.get(runId)
+      if (entry && !entry.cancelled && entry.run.status === 'running') {
+        this.deps.onExecutionActivityChange(true)
+        return
+      }
+    }
+    this.deps.onExecutionActivityChange(this.backgroundTasks.hasRunningTask())
+  }
 
   public listBackgroundTasks(partnerId: string): BackgroundTask[] {
     return this.deps.aiRunStore.listBackgroundTasks(partnerId).map(task => this.backgroundTasks.withStream(task))
@@ -762,6 +777,7 @@ export class ChatRunService {
       this.activeApprovals.delete(runId)
     }
 
+    this.reportExecutionActivity()
     await this.backgroundTasks.terminateScope(normalizedPartnerId)
     await Promise.all([...this.backgroundFinalizations.values()]
       .filter(task => task.partnerId === normalizedPartnerId).map(task => task.work))
@@ -1332,6 +1348,7 @@ export class ChatRunService {
     if (entry.cancelled) return
     const runId = entry.run.id
     entry.cancelled = true
+    this.reportExecutionActivity()
     entry.abortController.abort()
     const ownerRunId = entry.fileChangeOwnerRunId || runId
     this.cancelQuestions(entry.run.partnerId, ownerRunId)
@@ -1673,8 +1690,12 @@ export class ChatRunService {
       .catch((error) => {
         console.error('[CHAT-RUN] start failed:', error)
       })
-      .finally(() => this.executions.delete(runId))
+      .finally(() => {
+        this.executions.delete(runId)
+        this.reportExecutionActivity()
+      })
     this.executions.set(runId, execution)
+    this.reportExecutionActivity()
   }
 
   private async startAiRun(runId: string): Promise<void> {
@@ -1881,6 +1902,7 @@ export class ChatRunService {
 
   private applyApprovalSnapshot(run: AiRunRecord, saved: AiRunRecord): void {
     run.status = saved.status
+    this.reportExecutionActivity()
     run.pendingApproval = saved.pendingApproval
     run.pendingInteraction = saved.pendingInteraction
     run.updatedAt = saved.updatedAt
@@ -2164,6 +2186,7 @@ export class ChatRunService {
     ) return
     if (entry && projectedEvent.type === 'run_completed' && run.status === 'continued' && !run.pendingMessages?.length) {
       run.status = 'running'
+      this.reportExecutionActivity()
       entry.finalizing = false
       await this.deps.aiRunStore.saveRun(run)
       return
@@ -2249,6 +2272,7 @@ export class ChatRunService {
     // Child streaming and request markers only affect live presentation, never the owner run row.
     if (event.type === 'background_task_stream' || event.type === 'llm_request_state') return
     const entry = this.activeRuns.get(runId)
+    const previousStatus = run.status
     const now = Date.now()
     const saveImmediately = event.type !== 'answer_token'
 
@@ -2364,6 +2388,7 @@ export class ChatRunService {
     }
 
     if (entry) entry.run = run
+    if (previousStatus !== run.status) this.reportExecutionActivity()
     if (saveImmediately) {
       this.clearProjectionFlush(runId)
       await this.deps.aiRunStore.saveRun(run)

@@ -1,5 +1,6 @@
 import { initializeAppMenu } from './services/app/AppMenu'
 import { startSystemSuspendMonitor } from './services/app/systemSuspend'
+import { TaskDisplaySleepBlocker, watchTaskDisplaySleep } from './services/app/TaskDisplaySleepBlocker'
 import { configureServiceEnvironment, getAppRuntime, initializeAppRuntime, usesLocalService } from './services/app/AppRuntime'
 import {
   applyAppearance,
@@ -12,7 +13,7 @@ import {
 } from './services/app/AppearanceService'
 import { readStoredAppTheme } from './services/app/AppearancePreference'
 import { downloadPageUrl } from '../shared/appPreferences'
-import { app, shell, BrowserWindow, ipcMain, screen, powerMonitor } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, screen, powerMonitor, powerSaveBlocker } from 'electron'
 import { join } from 'path'
 import { fileURLToPath } from 'node:url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -551,6 +552,9 @@ if (!singleInstanceLock) {
     await storageService.initialize()
     markStartup('storage initialized')
     const appSettings = await storageService.appSettings.get()
+    const taskDisplay = new TaskDisplaySleepBlocker(powerSaveBlocker)
+    const stopDisplayWatch = watchTaskDisplaySleep(taskDisplay, powerMonitor)
+    taskDisplay.update({ enabled: appSettings.keepScreenOnDuringTasks })
     initializeAppRuntime(app.getPreferredSystemLanguages(), appSettings)
     // SQLite is authoritative: carry the saved preference over the first-frame copy.
     seedAppThemePreference(appSettings.theme)
@@ -630,6 +634,7 @@ if (!singleInstanceLock) {
     let disposeBackgroundTasks: (() => Promise<void>) | undefined
     deliverDesktopLink = registerHandlers({
       currentWindow: () => mainAppWindow,
+      taskDisplay,
       registerBackgroundShutdown: dispose => { disposeBackgroundTasks = dispose },
       rendererUrl: developmentRendererUrl,
       onDevelopmentLogin: developmentRendererUrl ? showDesktopWindow : undefined,
@@ -725,6 +730,7 @@ if (!singleInstanceLock) {
       name: 'workbench-renderer-state',
       dispose: () => requestRendererWorkbenchFlush(mainWindow)
     })
+    shutdownCoordinator.register({ name: 'task-display-sleep', dispose: stopDisplayWatch })
 
     vectorModelDownloadService
       .initialize()

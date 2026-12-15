@@ -45,6 +45,7 @@ Both distributions include Simplified Chinese and English interfaces. Choose a l
 | 🧠 Local knowledge base | Index local folders and web material, retrieve content, and cite sources                                |
 | 🔍 Web search           | Search the web, read page content, and use the built-in browser                                         |
 | 💻 Local terminal       | Run local commands and scripts for data processing and task automation                                  |
+| 🖱️ Computer Use         | **Planned** · Let AI read, click, scroll, and type in a desktop app window you approve                   |
 | 🧩 Custom Skills        | Create, import, and edit Skills; enable them per partner and load them as needed. Maintain reusable workflows and delivery requirements through chat |
 | ✍️ Change review        | Preview results, inspect changes, and revert supported file edits                                       |
 | 🔗 WPS integration      | Click an AI change to open the document at that location in WPS; auto-refresh after AI edits or reverts |
@@ -71,6 +72,7 @@ Current progress and planned work. Join the discussion and help shape what comes
 | 🔌 Integration ecosystem     | Connect WeCom, email services, and other workplace platforms (through official Skills)                         | ⏳ Planned   |
 | 📱 Mobile client             | Enable communication between your phone and computer                                                          | ⏳ Planned   |
 | 🧭 Browser data import       | Import data from your browser, starting with bookmarks and history                                            | ⏳ Planned   |
+| 🖱️ Computer Use              | Support macOS and Windows, let you take over at any time, and ask before sending messages or deleting files    | ⏳ Planned   |
 | 🎬 Video creation and editing | Create and edit video content                                                                                 | 🚧 In development |
 | 🧠 Partner memory            | Build long-term memory                                                                                        | ✅ Implemented |
 

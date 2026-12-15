@@ -14,6 +14,7 @@ type AppSettingsRow = {
   image_generation_enabled: number
   open_office_diff_in_wps: number
   system_notifications_enabled: number
+  keep_screen_on_during_tasks: number
   knowledge_index_speed: string
   language: string
   theme: string
@@ -49,6 +50,7 @@ export class AppSettingsStore {
       imageGenerationEnabled: row.image_generation_enabled === 1,
       openOfficeDiffInWps: row.open_office_diff_in_wps !== 0,
       systemNotificationsEnabled: row.system_notifications_enabled !== 0,
+      keepScreenOnDuringTasks: row.keep_screen_on_during_tasks === 1,
       knowledgeIndexSpeed: normalizeIndexSpeed(row.knowledge_index_speed),
       language,
       theme,
@@ -77,6 +79,8 @@ export class AppSettingsStore {
       throw new Error('Invalid image generation preference')
     if (patch.openOfficeDiffInWps !== undefined && typeof patch.openOfficeDiffInWps !== 'boolean')
       throw new Error('Invalid Office diff preference')
+    if (patch.keepScreenOnDuringTasks !== undefined && typeof patch.keepScreenOnDuringTasks !== 'boolean')
+      throw new Error('Invalid keep-screen-on preference')
     await this.get()
     this.sqlite
       .prepare(
@@ -85,6 +89,7 @@ export class AppSettingsStore {
         image_generation_enabled = COALESCE(@imageGeneration, image_generation_enabled),
         open_office_diff_in_wps = COALESCE(@officeDiff, open_office_diff_in_wps),
         system_notifications_enabled = COALESCE(@notifications, system_notifications_enabled),
+        keep_screen_on_during_tasks = COALESCE(@keepScreenOn, keep_screen_on_during_tasks),
         knowledge_index_speed = COALESCE(@speed, knowledge_index_speed),
         language = COALESCE(@language, language),
         theme = COALESCE(@theme, theme)
@@ -102,6 +107,8 @@ export class AppSettingsStore {
             : patch.systemNotificationsEnabled
               ? 1
               : 0,
+        keepScreenOn:
+          patch.keepScreenOnDuringTasks === undefined ? null : Number(patch.keepScreenOnDuringTasks),
         speed: patch.knowledgeIndexSpeed ?? null,
         language: patch.language ?? null,
         theme: patch.theme ?? null

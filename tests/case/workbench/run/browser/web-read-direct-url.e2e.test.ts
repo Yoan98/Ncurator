@@ -1,19 +1,97 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import http from 'node:http'
 import { randomUUID } from 'node:crypto'
 import type { AiRunEvent, JsonValue } from '../../../../../src/shared/types'
-import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
+import { runE2ECase, type E2ETestRuntime } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
   assertNoWorkbenchFakeSignals,
   assertWorkbenchLocalSearchResultsPanelHidden,
+  getWorkbenchPrefixLocator,
   recordWorkbenchAiEvidence,
   sendWorkbenchMessage,
   setupWorkbenchWithTempWorkspace,
-  waitForWorkbenchAiRunCompletion
+  waitForAntMessageText,
+  waitForWorkbenchAiRunCompletion,
+  workbenchSelectors
 } from '../../../../harness/e2e/workbench'
 
 const CASE_ID = 'web-read-direct-url'
+
+async function checkSourceLink(runtime: E2ETestRuntime, url: string): Promise<void> {
+  const { page } = runtime
+  const answer = getWorkbenchPrefixLocator(
+    page,
+    workbenchSelectors.assistantFinalAnswerPrefix
+  ).last()
+  const link = answer.locator(`table a[data-ref-resource-type="web"][href="${url}"]`).first()
+  const menu = page.getByRole('menu', { name: '链接操作' })
+  const tabs = page.locator(`[data-testid^="${workbenchSelectors.resourceTabPrefix}-browser-"]`)
+  const showMenu = async () => {
+    await link.click({ button: 'right', timeout: 10_000 })
+    await menu.waitFor({ state: 'visible', timeout: 3_000 })
+  }
+
+  await showMenu()
+  expect(await menu.getByRole('menuitem').allTextContents()).toEqual([
+    '在新标签页打开',
+    '用默认浏览器打开',
+    '复制链接'
+  ])
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
+  await showMenu()
+  await answer.getByRole('columnheader').first().click()
+  await menu.waitFor({ state: 'hidden' })
+  expect(await tabs.count()).toBe(0)
+
+  await link.click()
+  await tabs.first().getByText('网页读取测试资料').waitFor({ state: 'visible' })
+  await link.click()
+  await showMenu()
+  expect(await tabs.count()).toBe(1)
+  const bounds = await menu.boundingBox()
+  const panel = await page.getByTestId(workbenchSelectors.browserPanel).boundingBox()
+  expect(bounds && panel && bounds.x >= 0 && bounds.x + bounds.width <= panel.x).toBe(true)
+  await runtime.captureScreenshot({
+    name: 'chat-link-menu',
+    message: '表格链接菜单与右侧原生网页边界'
+  })
+  await menu.getByRole('menuitem', { name: '在新标签页打开' }).click()
+  await tabs.nth(1).locator('[aria-current="page"]').getByText('网页读取测试资料').waitFor()
+  expect(await tabs.count()).toBe(2)
+  for (const tab of await tabs.all()) {
+    const tabId = (await tab.getAttribute('data-testid'))?.split('-browser-').at(-1)
+    if (!tabId) throw new Error('missing browser tab ID')
+    expect(
+      await page.evaluate(
+        async (id) => (await window.api.browserPanelStateGet({ tabId: id })).state?.url,
+        tabId
+      )
+    ).toBe(url)
+  }
+
+  await showMenu()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  await waitForAntMessageText(page, '已复制', 5_000)
+  const copied = await runtime.electronApp.evaluate(
+    ({ clipboard }, expected) => clipboard.readText() === expected,
+    url
+  )
+  expect(copied).toBe(true)
+  expect(await tabs.count()).toBe(2)
+
+  await showMenu()
+  await menu.getByRole('menuitem', { name: '用默认浏览器打开' }).click()
+  await menu.waitFor({ state: 'hidden' })
+  expect(
+    (await runtime.collectSignals()).ipcInvokeEntries.some(
+      (entry) => entry.name === 'openExternal' && entry.payload === url
+    )
+  ).toBe(true)
+  expect(await tabs.count()).toBe(2)
+}
 
 const isObjectRecord = (value: JsonValue | undefined): value is Record<string, JsonValue> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -101,10 +179,12 @@ describe('workbench run e2e', () => {
             caseId: CASE_ID,
             workspaceContents: 'empty'
           })
+          const sourceUrl = `${url}?q=a%26b%23c#source`
           const startedAtMs = Date.now()
           await sendWorkbenchMessage(
             page,
-            `请读取这个网页 URL 的正文，并告诉我页面里的任务口令：${url}。请使用网页读取工具，不要使用浏览器点击操作。`
+            `请读取这个网页 URL 的正文，并告诉我页面里的任务口令：${url}。请使用网页读取工具，不要使用浏览器点击操作。` +
+              `回答用两列表格，左列填口令，右列原样放这个 Markdown 来源链接 [查看来源](${sourceUrl})。`
           )
           const evidence = await waitForWorkbenchAiRunCompletion(
             runtime,
@@ -135,6 +215,8 @@ describe('workbench run e2e', () => {
               .map((event) => event.toolCallId)
           )
 
+          const requestsDuringRun = bodyRequests
+          await checkSourceLink(runtime, sourceUrl)
           return {
             finalAnswerText: evidence.finalAnswerText,
             eventTypes: evidence.events.map((event) => event.type),
@@ -150,7 +232,7 @@ describe('workbench run e2e', () => {
                 typeof event.result.data.markdown === 'string' &&
                 event.result.data.markdown.includes(webReadCode)
             ),
-            bodyRequests,
+            bodyRequests: requestsDuringRun,
             crawlErrors: crawlResults.map((event) => event.error || '').filter(Boolean)
           }
         },

@@ -18,7 +18,7 @@ import {
 } from '../../../../harness/e2e/workbench'
 
 // Restore this paid delivery case when the model image generation entry is restored.
-it.skip('managed-image-generation', async () => {
+it('managed-image-generation', { skip: true, timeout: 300_000 }, async () => {
   await withAccountFixture(async (setup, service) => {
     const model = service.model
     if (!model) throw new Error('Configure the isolated chat model')
@@ -75,4 +75,4 @@ it.skip('managed-image-generation', async () => {
       })
     })
   })
-}, 300_000)
+})
