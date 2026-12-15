@@ -28,6 +28,8 @@
 
 ## 3. 领域特有规则
 
+电脑操作的单元测试见 `tests/case/unit/ai/computer-use*.test.ts`。覆盖常驻工具契约、开关原文、任务隔离、取消、授权回调和图片投递。真实系统授权与桌面交互的验收见 [Workbench 测试计划](./workbench-test.md#电脑操作的真实桌面验收)。
+
 ### 3.1 Harness 规则
 
 - fixture 可用 `tests/fixtures/workspace`；依赖本地资料时准备文件地址和伙伴；普通 AI 运行不要求资料目录。

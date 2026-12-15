@@ -8,6 +8,7 @@ import { pptToolFamily } from './ppt'
 import { buildKbCapabilityTools } from './kb/retrievalTools'
 import { terminalToolFamily } from './terminal'
 import { textFileToolFamily } from './textFile'
+import { computerUseToolFamily } from './computerUse'
 import { webToolFamily } from './web'
 import { agentControlToolFamily } from './agentControl'
 import { scheduledTasksToolFamily } from './scheduledTasks'
@@ -27,6 +28,7 @@ export const TOOL_FAMILY_DEFINITIONS: Record<AiToolFamilyId, ToolFamilyDefinitio
   ppt: pptToolFamily,
   excel: excelToolFamily,
   web: webToolFamily,
+  'computer-use': computerUseToolFamily,
   'image-generation': imageGenerationToolFamily,
   'video-editing': videoEditingToolFamily,
   'agent-control': agentControlToolFamily,

@@ -46,7 +46,7 @@ const isImageReferenceBlock = (value: unknown): value is ImageReferenceBlock => 
 export const createImageReferenceMessage = (images: ChatMessageImageRef[]): HumanMessage =>
   new HumanMessage({
     content: [
-      { type: 'text', text: '以下图片由 read_image 按输入顺序加入，请直接结合图片内容继续处理。' },
+      { type: 'text', text: '以下图片由工具按顺序返回，请直接结合图片内容继续处理。' },
       ...images.map(
         (image): ImageReferenceBlock => ({
           type: 'image_url',

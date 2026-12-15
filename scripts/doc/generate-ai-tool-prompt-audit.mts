@@ -410,6 +410,10 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     },
     { path: 'error?', description: '失败文案' }
   ],
+  cua_get_api_reference: [{ path: 'text / error?', description: '当前平台说明或错误正文' }],
+  cua_run_code: [
+    { path: 'text / images[]? / error?', description: '程序结果、窗口图片引用或错误正文' }
+  ],
   browser_use: [
     { path: 'error?', description: '失败文案（含 act 执行失败）' },
     { path: 'action', description: 'navigate | extract | observe | act' },
@@ -914,6 +918,21 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       input: { type: 'search', query: 'xyz-no-results-query' },
       ok: false,
       data: { error: 'web_search 没有找到相关结果' }
+    }
+  ],
+  cua_get_api_reference: [{ label: '平台说明', input: {}, ok: true, data: { text: 'cua.getApp' } }],
+  cua_run_code: [
+    {
+      label: '执行程序',
+      input: { code: 'inspect(42)', description: '检查执行结果' },
+      ok: true,
+      data: { text: '42' }
+    },
+    {
+      label: '开关关闭',
+      input: { code: 'inspect(42)', description: '检查执行结果' },
+      ok: false,
+      data: { error: '用户已在设置中关闭了「允许 AI 操作电脑」。' }
     }
   ],
   browser_use: [

@@ -225,6 +225,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
         : records
     },
     isImageGenerationEnabled: deps.isImageGenerationEnabled,
+    computerUse: deps.computerUse,
     documentsStore: deps.documentsStore,
     embeddingService: deps.embeddingService,
     assertKbAvailable: async () => {

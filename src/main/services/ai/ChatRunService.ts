@@ -1,3 +1,4 @@
+import type { ComputerUseService } from '../computerUse/ComputerUseService'
 import type { AiSubagentStore } from '../storage/domains/AiSubagentStore'
 import { getAppRuntime } from '../app/AppRuntime'
 import { resolveUserContent } from '../sourceScope/userContent'
@@ -120,6 +121,7 @@ type ChatRunServiceDeps = {
   subagentStore: AiSubagentStore
   chatMessageLogStore: ChatMessageLogStore
   aiRunStore: AiRunStore
+  computerUse?: ComputerUseService
   isImageGenerationEnabled: () => Promise<boolean>
   documentsStore: DocumentsStore
   embeddingService: EmbeddingService
@@ -276,6 +278,7 @@ export class ChatRunService {
   }
 
   public async disposeBackgroundTasks(): Promise<void> {
+    await this.deps.computerUse?.shutdown()
     this.disposing = true
     this.deliveryTimers.forEach(clearTimeout)
     this.deliveryTimers.clear()
@@ -390,6 +393,9 @@ export class ChatRunService {
   }
 
   private pruneBackgroundBinding(runId: string): void {
+    if (!this.activeRuns.has(runId) && !this.backgroundTasks.hasWorkFromRun(runId)) {
+      this.deps.computerUse?.finish(runId)
+    }
     if (!this.backgroundBindings.has(runId) || this.activeRuns.has(runId) ||
       this.backgroundTasks.hasWorkFromRun(runId) ||
       [...this.activeQuestions.values()].some(question => question.runId === runId)) return
@@ -1472,6 +1478,19 @@ export class ChatRunService {
       if (pending.event.batchId !== batchId)
         return { success: false, error: 'approval batch not found' }
       const decisions = Array.isArray(payload.decisions) ? payload.decisions : []
+      for (const decision of decisions) {
+        const consent = pending.event.items.find((item) => item.itemId === decision.itemId)?.computerUse
+        if (consent && decision.action === 'guide')
+          return { success: false, error: 'invalid consent' }
+        if (
+          decision.remember !== undefined &&
+          (decision.remember !== true ||
+            decision.action !== 'approve' ||
+            consent?.kind !== 'application' ||
+            !consent.canRemember)
+        )
+          return { success: false, error: 'invalid consent scope' }
+      }
       const itemIds = new Set(pending.event.items.map((item) => item.itemId))
       if (
         decisions.length !== itemIds.size ||
@@ -1484,6 +1503,7 @@ export class ChatRunService {
       )
         return { success: false, error: 'invalid approval decisions' }
       const normalizedDecisions = decisions.map((decision) => ({
+        ...(decision.remember ? { remember: true as const } : {}),
         itemId: decision.itemId,
         action: decision.action,
         message: decision.message?.trim()
@@ -1759,6 +1779,7 @@ export class ChatRunService {
           partnerStore: this.deps.partnerStore,
           chatMessageLogStore: this.deps.chatMessageLogStore,
           subagentStore: this.deps.subagentStore,
+          computerUse: this.deps.computerUse?.scope(runId),
           isImageGenerationEnabled: this.deps.isImageGenerationEnabled,
           documentsStore: this.deps.documentsStore,
           embeddingService: this.deps.embeddingService,
@@ -2014,7 +2035,7 @@ export class ChatRunService {
     }
     const run = await this.getMutableRun(runId)
     if (!run) return { accepted: false, error: '当前运行已结束' }
-    if (run.executionPermission === 'full_access') {
+    if (run.executionPermission === 'full_access' && !request.items.some((item) => item.computerUse)) {
       return {
         accepted: true,
         decisions: request.items.map((item) => ({ itemId: item.itemId, action: 'approve' }))

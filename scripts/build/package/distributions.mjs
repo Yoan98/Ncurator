@@ -1,3 +1,4 @@
+import { prepareComputerUse } from '../computer-use/prepare.mjs'
 import { createDistributionConfig } from './distribution-config.mjs'
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
@@ -42,6 +43,11 @@ const distributionKeys = Object.fromEntries(
 if (distributionKeys.international && distributionKeys.domestic === distributionKeys.international)
   throw new Error('Distribution application keys must differ')
 for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
+  if (distribution === 'international')
+    await prepareComputerUse(
+      distributionName(distribution),
+      path.join(root, 'release-stage/app/resources/computer-use')
+    )
   const marker = { distribution, appKey: distributionKeys[distribution] }
   const origin =
     distribution === 'international'

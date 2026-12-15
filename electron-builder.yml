@@ -1,6 +1,7 @@
 appId: com.yoan.ncurator
 productName: 馆长
 artifactName: Ncurator-${os}-${arch}.${ext}
+afterPack: scripts/build/package/after-pack.mjs
 compression: maximum
 directories:
   app: release-stage/app
@@ -14,6 +15,8 @@ files:
   - 'node_modules/exceljs/lib/doc/**/*'
   - 'node_modules/yaml/dist/doc/**/*'
 extraResources:
+  - from: release-stage/app/resources/computer-use
+    to: computer-use
   - from: release-stage/app/resources/open-with
     to: open-with
     filter:

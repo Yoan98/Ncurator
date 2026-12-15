@@ -150,6 +150,18 @@ def main() -> int:
         "ddgs",
         "--exclude-module",
         "patchright",
+        # This sidecar uses PruningContentFilter and the Electron CDP session.
+        # Exclude optional LLM, clustering and GUI backends pulled in by hooks.
+        "--exclude-module",
+        "litellm",
+        "--exclude-module",
+        "scipy",
+        "--exclude-module",
+        "tkinter",
+        "--exclude-module",
+        "huggingface_hub",
+        "--exclude-module",
+        "tokenizers",
         str(SIDECAR_SCRIPT),
     ]
     env = {

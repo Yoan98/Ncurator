@@ -110,6 +110,8 @@ const TOOL_UI_KINDS = {
   excel_read: 'excel-read',
   excel_edit: 'excel-edit',
   web_search: 'web-search',
+  cua_get_api_reference: 'generic',
+  cua_run_code: 'generic',
   browser_use: 'browser',
   generate_image: 'generic',
   video_clip_edit: 'generic',

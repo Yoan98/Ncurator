@@ -31,7 +31,7 @@ type CardProps = {
   previousTestId: string
   nextTestId: string
   cancelTestId: string
-  onPrimaryAction: () => void
+  onPrimaryAction?: () => void
   children?: React.ReactNode
   footer: React.ReactNode
 }
@@ -42,6 +42,7 @@ export const WorkbenchInteractionCard: React.FC<CardProps> = (props) => (
     data-testid={props.cardTestId}
     onKeyDownCapture={(event) => {
       if (
+        !props.onPrimaryAction ||
         event.key !== 'Enter' ||
         event.shiftKey ||
         event.altKey ||

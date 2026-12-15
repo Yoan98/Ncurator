@@ -4,11 +4,13 @@
 
 ### Windows
 
-本地 Windows x64：Node.js 22 x64、项目指定 pnpm、Python 3.12 x64、Git、tar；发布时还需 AWS CLI、COS 存储配置，以及已配置认证且具备公开仓库写权限的 GitHub CLI。`pnpm release:doctor` 检查本机条件。prepare / test / publish 只消费本机候选包。
+本地 Windows x64：Node.js 22 x64、项目指定 pnpm、Python 3.12 x64、Git、tar、.NET 10 SDK；发布时还需 AWS CLI、COS 存储配置，以及已配置认证且具备公开仓库写权限的 GitHub CLI。`pnpm release:doctor` 检查本机条件。prepare / test / publish 只消费本机候选包。
 
 ### macOS
 
 prepare 必须在 Apple Silicon Mac；需已信任的 `Ncurator Update Signing` P12（自建更新签名，`timestamp: none`、`notarize: false`，非 Apple Developer ID 公证）。候选包须完成正式包 E2E；发布时需 AWS CLI、COS 存储配置及已配置认证的 GitHub CLI。不构建、测试或发布 Intel Mac。
+
+构建电脑操作组件需要 Python 3、macOS SDK 与 Swift 6 工具链。可用 `NCURATOR_SWIFT` 指向指定的 Swift 可执行文件。
 
 ### 构建与产物边界
 
@@ -23,7 +25,11 @@ prepare 必须在 Apple Silicon Mac；需已信任的 `Ncurator Update Signing` 
 - 依赖内的运行时代码目录按精确路径保留，包括 ExcelJS 的 `lib/doc` 与 YAML 的 `dist/doc`；staging 校验 YAML 解析及序列化，实际安装包审计检查其关键运行时文件，不能按目录名将其当普通文档删除。
 - Windows x64 在 ONNX Runtime 与 Jieba 原生模块旁各自部署 VC++ 运行库，不要求用户预装系统运行库；安装包审计检查两处实际解包的二进制与 DLL，staging 实际加载 Jieba 默认词典并验证中文分词。
 - 视频预览随包携带当前平台的 FFmpeg 与 FFprobe 可执行文件，放在 ASAR 解包目录，源码与安装包使用同一入口；打包审计验证二进制存在并可运行，播放器与中文资源随前端打包。绘画 CLI、浏览器 SDK、视频场景与 SceneSans OTF 字体/OFL 随 Main 构建输出，字体解包供原生绘字与编码读取。CLI 使用客户端 Electron 的 Node 模式，渲染复用同一应用中的隔离页面；不安装全局 Node、Chrome 或外部视频工程。浏览器 SDK 与视频场景作为公开页面资源，不参与 Main 混淆；CLI 与其余 Main 模块仍走混淆审计。运行时 bundle 门禁禁止 CLI 引入 electron，并检查媒体资源完整。
-- 网页抓取 sidecar 保留 Playwright 驱动 JS，复用 Electron 提供的 Node 与浏览器，不重复打包这些运行时。搜索库与 HTTP 客户端固定为相互兼容的版本，避免浏览器指纹协议随传递依赖升级失效；构建、缓存复用和打包后检查 sidecar 能否实际启动。
+- `pnpm build:computer-use` 可单独准备源码运行所需的电脑操作组件。正式构建在暂存时自动准备。服务从独立锁文件安装 `@deepseek-ai/dsh@0.3.0-rc.2`，仅随包提供独立服务所需依赖。使用 Electron 44.11.5 内置 Node 24 启动，无需用户安装 Node 或首次联网安装依赖。SQLite 驱动从锁定的 `better-sqlite3` 包提取目标平台的 Node-API 预编译文件。
+- macOS arm64 用同版本 npm 包内的 Swift 源码和产品图标构建独立签名应用，核对实际运行副本的权限归属。Windows x64 用同版标签与固定提交构建面向 .NET Framework 4.8 的原生组件并随包携带依赖，锁定还原图并应用 `System.Text.Json` 11.0.1 补丁。升级时同步检查源码标识、补丁、许可回调和两端签名。
+- Mac 包签名前保留中文和英文的 Chromium 语言资源，并移除 ONNX 动态库的本地符号。
+- 签名前把暂存的服务依赖复制到 `resources/computer-use/node_modules`，避免被 electron-builder 忽略。打包审计用包内可执行文件实际查询接口说明、运行无桌面副作用的程序并校验结果。
+- 网页抓取 sidecar 只使用正文提取和搜索，排除未使用的大模型、聚类与桌面 GUI 后端。保留 Playwright 驱动 JS，复用 Electron 提供的 Node 与浏览器，不重复打包这些运行时。搜索库与 HTTP 客户端固定为相互兼容的版本，避免浏览器指纹协议随传递依赖升级失效；构建、缓存复用和打包后检查 sidecar 能否实际启动。
 - 候选 bundle 绑定 Tag、commit、fragment、安装包、更新文件与哈希，测试和发布消费同一份可校验产物。
 
 具体文件排除规则与体积预算由[构建审计脚本](../../scripts/build/package/content-policy.mjs)维护，打包参数见 [electron-builder 配置](../../electron-builder.yml)。

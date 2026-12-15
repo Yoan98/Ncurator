@@ -160,6 +160,7 @@ describe('ai unit runtime toolset contract', () => {
       'text-file',
       'kb-retrieval',
       'web-browsing',
+      'computer-use',
       'agent-control'
     ])
     expect(listExternalToolsetDefinitions().map((definition) => definition.toolsetId)).toEqual([
@@ -259,6 +260,7 @@ describe('ai unit runtime toolset contract', () => {
       'text-file',
       'kb-retrieval',
       'web-browsing',
+      'computer-use',
       'agent-control'
     ])
   })

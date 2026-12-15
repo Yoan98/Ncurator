@@ -128,6 +128,8 @@ const isLegalNotice = (name) =>
 
 export const isRuntimeDocPath = (relativePath) => {
   const segments = normalizeRelativePath(relativePath).toLowerCase().split('/')
+  if (/^(?:contents\/resources\/|resources\/)?computer-use\/node_modules\/yaml\/dist\/doc(?:\/|$)/.test(segments.join('/')))
+    return true
   return ['node_modules/exceljs/lib/doc', 'node_modules/yaml/dist/doc'].includes(
     segments.slice(0, 4).join('/')
   )

@@ -38,7 +38,7 @@ const normalizeToolCallResult = (toolName: string, payload: JsonValue): ToolCall
     const ok = typeof payload.error !== 'string'
     const data = { ...payload }
     const imageRefs =
-      toolName === 'read_image' && Array.isArray(data.images)
+      (toolName === 'read_image' || toolName === 'cua_run_code') && Array.isArray(data.images)
         ? data.images.flatMap((value) => {
             if (
               !isJsonObject(value) ||
@@ -212,11 +212,13 @@ export const executeToolCall = async (input: {
     })
   }
 
-  if (input.toolName === 'read_image') {
+  if (['read_image', 'cua_run_code', 'cua_get_api_reference'].includes(input.toolName)) {
     return await withToolLifecycle({
       emitter: toolEvents,
       toolName: input.toolName,
-      args: input.args as JsonObject,
+      args: input.toolName === 'cua_run_code'
+        ? { description: (input.args as JsonObject).description }
+        : input.args as JsonObject,
       execute: async (session) => {
         try {
           const result = normalizeToolCallResult(

@@ -203,6 +203,10 @@ file-changes/{ownerRunId}/{changeId}/
 | 文本  | review.json v4，包含完整 before/after 文本                                     |
 | 媒体  | 历史图片或视频快照，以及可用的长期来源索引                                     |
 
+### 电脑操作
+
+总开关保存在 `app_settings`。执行服务的配置和应用授权保存在 `userData/computer-use/runtime`，按本机配置共享。任务工作目录 `userData/computer-use/runs/<uuid>` 在连接关闭后清理。窗口图片按原始字节的哈希存入伙伴的 `runtime/assets/computer-use`，转录保存图片引用，随伙伴资源清理。关闭总开关不会删除既有转录、应用授权或系统权限。
+
 ## 5. 生命周期与一致性
 
 ### 索引任务终态

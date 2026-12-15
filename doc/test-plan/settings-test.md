@@ -19,7 +19,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 
 - `model` 验证模型服务配置的加载、创建、编辑、删除，以及已知服务商模板、手动填写和去重；两种方式均为用户自定义连接。
 - 预设服务商选择使用可见选项的普通点击，等待下拉定位与动画稳定；不使用强制点击跳过可交互检查。
-- `general` 验证通知、任务常亮、日志入口和伙伴缓存清理。系统通知中心、自动息屏行为及 Finder／Explorer 的真实展示按发布前检查验证。
+- `general` 验证通知、任务常亮、电脑操作、日志入口和伙伴缓存清理。系统通知中心、自动息屏行为及 Finder／Explorer 的真实展示按发布前检查验证。
 - `workspace` 按 core／files／web 验证文件地址、真实目录、索引操作与全局网页，默认复用 `tests/fixtures/workspace` 输入。索引速度通过真实 UI 和操作系统线程取证，底层独立进程证据由 Knowledge 提供。
 - `vector` 验证向量模型列表、下载、删除和换源，测试归 `tests/case/settings/vector/**`。`vector-model-catalog-load` 补充同页分类及远程配置操作；连接测试和手动重建的真实 UI 闭环见人工检查与覆盖缺口。
 
@@ -300,10 +300,10 @@ Settings 顶层 suite 对齐 PRD 模块：
 #### `system-notification-settings`
 
 - 测试类型：`e2e`
-- What：通过真实 UI 修改通知、任务常亮和 WPS 偏好并核对持久化。确认通用设置不显示模型生图开关。
+- What：通过真实 UI 修改通知、任务常亮、电脑操作和 WPS 偏好并核对持久化。确认通用设置不显示模型生图开关。
 - Why：开关必须由主进程独立保存，更新一项不能重置其他偏好。
-- How：通过通用页分别切换三项设置。开启任务常亮后切换 WPS 和通知，再关闭任务常亮。通过只读 `app-settings-get` 核对保存结果。
-- Oracle：通知默认开启，关闭后 UI 与主进程一致，覆盖 `SET-GENERAL-001-AC1` 与 `SET-GENERAL-001-AC3` 的开关持久化前提。WPS 差异与任务常亮默认关闭，开关双向保存，覆盖 `SET-GENERAL-008-AC1`、`SET-GENERAL-010-AC1` 的默认和切换。模型生图开关不可见，覆盖 `SET-GENERAL-009-AC1`。重启、WPS 实际导航和不可用回退由人工检查补充 `SET-GENERAL-008-AC1/AC2/AC3`。通知发送限制由 `tests/case/unit/system-notification-service.test.ts` 补充。
+- How：通过通用页分别切换四项设置。开启任务常亮后切换 WPS 和通知，再关闭任务常亮。通过只读 `app-settings-get` 核对保存结果。
+- Oracle：通知默认开启，关闭后 UI 与主进程一致，覆盖 `SET-GENERAL-001-AC1` 与 `SET-GENERAL-001-AC3` 的开关持久化前提。WPS 差异与任务常亮默认关闭，开关双向保存，覆盖 `SET-GENERAL-008-AC1`、`SET-GENERAL-010-AC1` 的默认和切换。电脑操作默认关闭，切换后 UI 与主进程一致，覆盖 `SET-GENERAL-011-AC1` 的默认和切换。模型生图开关不可见，覆盖 `SET-GENERAL-009-AC1`。重启、WPS 实际导航和不可用回退由人工检查补充 `SET-GENERAL-008-AC1/AC2/AC3`。通知发送限制由 `tests/case/unit/system-notification-service.test.ts` 补充。
 
 #### `error-log-open-directory`
 
@@ -322,6 +322,8 @@ Settings 顶层 suite 对齐 PRD 模块：
 - Oracle：「视觉风格」分组位于通用页最上方且主题为卡片式选择器；三个选项可选且默认「跟随系统」，选择后 `data-theme` 立即变化并与主进程设置一致，对齐 `SET-GENERAL-007-AC1`；「跟随系统」时 `themeSource` 为 `system`，对齐 `SET-GENERAL-007-AC2`；深色下工作台与设置页主要表面均非白色，对齐 `SET-GENERAL-007-AC3`。冷启动首帧（`SET-GENERAL-007-AC4`）与文档版面保持原样（`SET-GENERAL-007-AC5`）由截图与人工检查补证。
 
 ## 4. 发布前真实检查
+
+- 电脑操作（`SET-GENERAL-011-AC1/AC2`）在新装和旧库副本升级后检查默认关闭。打开并重启后确认偏好保留、无进程常驻、无授权请求。在授权卡等待和测试窗口输入期间分别关闭，检查卡片消失、停止输入、组件退出。重新开启后不重放旧操作，已记住的应用许可有效。
 
 - 任务常亮（`SET-GENERAL-010-AC1/AC2/AC3/AC4`）在 macOS 和 Windows 检查升级默认值及重启保留。对比空闲和手动、定时、后台任务及视频导出的运行状态，在最小化时跨过系统息屏时限。运行中开关、部分任务结束、全部等待、审批后继续、取消、失败及退出时检查系统请求的增减（`pmset -g assertions` 或 `powercfg /requests`）。单独验证提问后仍在执行、手动锁屏、合盖、休眠和恢复。系统保护策略导致的休眠单独记录。
 

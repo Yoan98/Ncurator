@@ -12,6 +12,7 @@ import {
   isRuntimeDocPath,
   normalizeRelativePath
 } from '../../../../scripts/build/package/content-policy.mjs'
+import { stripSourceMapReferences } from '../../../../scripts/build/package/strip-source-maps.mjs'
 import { PROTECTED_MAIN_PLAINTEXT_MARKERS } from '../../../../scripts/build/package/obfuscation.mjs'
 import {
   VC_REDIST_DLL_NAMES,
@@ -26,6 +27,27 @@ afterEach(async () => {
 })
 
 describe('package content policy paths', () => {
+  it('strips map comments without truncating code that creates a directive string', async () => {
+    temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-maps-'))
+    const entry = path.join(temporaryDirectory, 'loader.cjs')
+    await writeFile(
+      entry,
+      'module.exports = "//# sourceMappingURL=" + "runtime"\n//# sourceMappingURL=loader.js.map\n'
+    )
+    stripSourceMapReferences(temporaryDirectory)
+    expect(await readFile(entry, 'utf8')).not.toContain('loader.js.map')
+    const result = await execFileAsync(process.execPath, ['-p', 'require(process.argv[1])', entry])
+    expect(result.stdout.trim()).toBe('//# sourceMappingURL=runtime')
+  })
+
+  it('keeps only the provider YAML runtime doc module under computer-use', () => {
+    for (const prefix of ['resources/', 'Contents/Resources/']) {
+      const modules = prefix + 'computer-use/node_modules/'
+      expect(isRuntimeDocPath(modules + 'yaml/dist/doc/Document.js')).toBe(true)
+      expect(isRuntimeDocPath(modules + 'other/dist/doc/Document.js')).toBe(false)
+    }
+  })
+
   it('normalizes Windows asar paths before auditing archive roots', () => {
     expect(normalizeRelativePath('\\node_modules\\electron\\index.js')).toBe(
       'node_modules/electron/index.js'

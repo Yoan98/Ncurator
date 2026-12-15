@@ -4,6 +4,8 @@ import process from 'node:process'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { stripSourceMapReferences } from './strip-source-maps.mjs'
+import { prepareComputerUse } from '../computer-use/prepare.mjs'
 import { parse, stringify } from 'yaml'
 import { collectRuntimePackageNames } from '../runtime/bundle-graph.mjs'
 import { traceRuntimeDependencies, writeRuntimeTraceReport } from '../runtime/trace.mjs'
@@ -284,26 +286,6 @@ const pruneCompiledOutput = () => {
   walk(output)
 }
 
-const stripSourceMapReferences = () => {
-  const textExtensions = new Set(['.js', '.cjs', '.mjs', '.css'])
-  const walk = (directory) => {
-    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-      const entryPath = path.join(directory, entry.name)
-      if (entry.isDirectory()) {
-        walk(entryPath)
-        continue
-      }
-      if (!entry.isFile() || !textExtensions.has(path.extname(entry.name).toLowerCase())) continue
-      const source = fs.readFileSync(entryPath, 'utf8')
-      const stripped = source
-        .replace(/\/\/[#@]\s*sourceMappingURL\s*=.*?(?=\r?\n|$)/gu, '')
-        .replace(/\/\*[#@]\s*sourceMappingURL\s*=.*?\*\//gsu, '')
-      if (stripped !== source) fs.writeFileSync(entryPath, stripped, 'utf8')
-    }
-  }
-  walk(STAGE_DIR)
-}
-
 const pruneNodeModules = (runtimeTrace) => {
   const nodeModules = path.join(STAGE_DIR, 'node_modules')
   const targetPrebuildDirectory = `${process.platform}-${process.arch}`
@@ -573,12 +555,14 @@ const main = async () => {
   const runtimePruning = pruneNodeModules(runtimeTrace)
   installWindowsVcRuntime({ stageDir: STAGE_DIR, vcRedistDir: VC_REDIST_DIR })
   pruneStagedResources()
+  // SqliteCore loads the one binary exported to resources/native.
+  fs.rmSync(path.join(STAGE_DIR, 'node_modules/better-sqlite3/prebuilds'), { recursive: true, force: true })
   const packagedDependencies = collectInstalledTopLevelDependencies()
   fs.writeFileSync(
     path.join(STAGE_DIR, 'package.json'),
     `${JSON.stringify({ ...stagePackage, dependencies: packagedDependencies }, null, 2)}\n`
   )
-  stripSourceMapReferences()
+  stripSourceMapReferences(STAGE_DIR)
 
   const runtimeVerification = await verifyStagedRuntime({
     stageDirectory: STAGE_DIR,
@@ -592,6 +576,11 @@ const main = async () => {
   verifyPackageMainObfuscation({
     stageDirectory: STAGE_DIR,
     reportPath: MAIN_OBFUSCATION_REPORT_PATH
+  })
+
+  await prepareComputerUse()
+  fs.cpSync(path.join(ROOT, 'resources/computer-use'), path.join(STAGE_DIR, 'resources/computer-use'), {
+    recursive: true
   })
 
   const audit = spawnSync(

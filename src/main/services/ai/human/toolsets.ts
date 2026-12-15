@@ -41,6 +41,13 @@ export const RUNTIME_TOOLSET_CATALOG = {
     description:
       '查询用户工作区域知识库的已索引文档或检索相关内容片段，并返回命中证据、来源文档与内容块信息。'
   },
+  'computer-use': {
+    familyId: 'computer-use',
+    source: 'builtin',
+    countsTowardToolBudget: false,
+    title: 'computer-use',
+    description: '查看和操作本机桌面应用。'
+  },
   'web-browsing': {
     familyId: 'web',
     source: 'builtin',

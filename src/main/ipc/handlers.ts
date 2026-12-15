@@ -1,3 +1,4 @@
+import { ComputerUseService } from '../services/computerUse/ComputerUseService'
 import { OfficialSkillService } from '../services/skills/OfficialSkillService'
 import type { PartnerMemoryUpdateRequest } from '../../shared/partnerMemory'
 import { exportExcelEdits, canPreserveExcelWorkbook } from '../services/files/ExcelWorkbookEdit'
@@ -444,7 +445,34 @@ export function registerHandlers(services: {
   ipcMain.handle('partner-memory-update', (_event, request: PartnerMemoryUpdateRequest) =>
     partnerMemory.update(request)
   )
+  const computerDir = app.isPackaged
+    ? path.join(process.resourcesPath, 'computer-use')
+    : path.join(app.getAppPath(), 'resources', 'computer-use')
+  const international = app.isPackaged && getAppRuntime().distribution === 'international'
+  const helper =
+    process.platform === 'darwin'
+      ? (international ? 'NCurator' : '馆长') + '.app/Contents/MacOS/NCuratorComputerUse'
+      : international ? 'NCurator Computer Use.exe' : '馆长电脑操作.exe'
+  const computerUse = new ComputerUseService({
+    paths: {
+      dir: computerDir,
+      home: path.join(app.getPath('userData'), 'computer-use'),
+      command: process.execPath,
+      helper: path.join(computerDir, 'native', helper)
+    },
+    enabled: async () => (await appSettingsStore.get()).allowAiComputerUse,
+    open: async (action, application) => {
+      if (action === 'reveal') return shell.showItemInFolder(application)
+      const pane = action === 'accessibility' ? 'Privacy_Accessibility' : 'Privacy_ScreenCapture'
+      await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?' + pane)
+    }
+  })
+  ipcMain.handle('computer-use-permission', (_event, action) => computerUse.permissionAction(action))
+  app.once('will-quit', () => {
+    void computerUse.shutdown()
+  })
   const chatRunService = new ChatRunService({
+    computerUse,
     onExecutionActivityChange: (running) => services.taskDisplay.update({ running }),
     isImageGenerationEnabled: async () => (await appSettingsStore.get()).imageGenerationEnabled,
     partnerMemory,
@@ -3748,6 +3776,7 @@ export function registerHandlers(services: {
       return {
         imageGenerationEnabled: false,
         keepScreenOnDuringTasks: false,
+        allowAiComputerUse: false,
         openOfficeDiffInWps: false,
         systemNotificationsEnabled: true,
         knowledgeIndexSpeed: 'slow',
@@ -3769,6 +3798,7 @@ export function registerHandlers(services: {
         return { success: false, error: '正在更新索引，请完成后再切换速度' }
       }
       const saved = await appSettingsStore.save(settings)
+      if (!saved.allowAiComputerUse && previous.allowAiComputerUse) await computerUse.shutdown()
       services.taskDisplay.update({ enabled: saved.keepScreenOnDuringTasks })
       if (previous.theme !== saved.theme) setAppThemePreference(saved.theme)
       if (previous.knowledgeIndexSpeed !== saved.knowledgeIndexSpeed) {

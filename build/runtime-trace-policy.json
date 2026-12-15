@@ -15,6 +15,13 @@
   "explicitIncludes": [],
   "warningRules": [
     {
+      "id": "sqlite-optional-debug-binary",
+      "kind": "resolve",
+      "package": "better-sqlite3",
+      "specifierPattern": "[/\\\\]better-sqlite3[/\\\\]build[/\\\\]Debug[/\\\\]better_sqlite3\\.node$",
+      "reason": "Optional local debug build. SqliteCore passes the packaged N-API binary via nativeBinding."
+    },
+    {
       "id": "electron-dist-assets",
       "kind": "parse",
       "package": "electron",

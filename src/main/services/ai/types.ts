@@ -1,3 +1,4 @@
+import type { ComputerUseScope } from '../computerUse/ComputerUseService'
 import type {
   FileChangeWrite,
   FileChangeSession,
@@ -329,6 +330,7 @@ export type AiRunDeps = {
   partnerStore: PartnerStore
   subagentStore: AiSubagentStore
   chatMessageLogStore: ChatMessageLogStore
+  computerUse?: ComputerUseScope
   isImageGenerationEnabled: () => Promise<boolean>
   documentsStore: DocumentsStore
   embeddingService: EmbeddingService
@@ -469,6 +471,7 @@ export type AiRunContext = {
     runId: string
     participatingOnly?: boolean
   }) => Promise<AiFileChangeRecord[]>
+  computerUse?: ComputerUseScope
   isImageGenerationEnabled: () => Promise<boolean>
   documentsStore: DocumentsStore
   embeddingService: EmbeddingService

@@ -482,6 +482,7 @@ const api: DesktopApi = {
   presetModelsRefresh: () => ipcRenderer.invoke('preset-models-refresh'),
   isE2EMode: () => isE2EObserverEnabled,
   appSettingsGet: () => ipcRenderer.invoke('app-settings-get'),
+  computerUsePermission: (action) => ipcRenderer.invoke('computer-use-permission', action),
   appSettingsSave: (settings) => ipcRenderer.invoke('app-settings-save', settings),
   errorLogOpenDirectory: () => {
     emitE2EIpcCall('errorLogOpenDirectory')

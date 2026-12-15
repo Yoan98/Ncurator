@@ -86,6 +86,8 @@ describe('application language and service preferences', () => {
     expect((await store.get()).openOfficeDiffInWps).toBe(false)
     expect((await store.get()).imageGenerationEnabled).toBe(false)
     expect((await store.get()).keepScreenOnDuringTasks).toBe(false)
+    expect((await store.get()).allowAiComputerUse).toBe(false)
+    await store.save({ allowAiComputerUse: true })
     await store.save({ keepScreenOnDuringTasks: true })
     await store.save({ imageGenerationEnabled: true })
     await store.save({ openOfficeDiffInWps: true })
@@ -96,6 +98,7 @@ describe('application language and service preferences', () => {
     second.initialize()
     expect(await new AppSettingsStore(second, 'domestic').get()).toMatchObject({
       keepScreenOnDuringTasks: true,
+      allowAiComputerUse: true,
       imageGenerationEnabled: true,
       openOfficeDiffInWps: true,
       systemNotificationsEnabled: false

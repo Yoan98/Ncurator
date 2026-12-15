@@ -1,0 +1,8 @@
+{
+  "name": "ncurator-computer-use-runtime",
+  "private": true,
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.3.0-rc.2"
+  },
+  "packageManager": "pnpm@9.12.2"
+}

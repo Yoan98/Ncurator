@@ -15,6 +15,7 @@ import {
 } from './content-policy.mjs'
 import { assertProtectedMainPlaintextAbsent } from './obfuscation.mjs'
 import { assertVcRuntimeDllsPackaged } from './vc-runtime.mjs'
+import { verifyComputerUse } from '../computer-use/prepare.mjs'
 import { evaluatePackageSizeBudget, loadPackageSizeBudgetConfig } from './size-budget.mjs'
 
 const inputDirectory = path.resolve(process.argv[2] || 'dist')
@@ -151,8 +152,10 @@ for (const archivePath of archives) {
 
   const appRoot = findApplicationRoot(archivePath)
   const expectedMarkerPath = path.join(inputDirectory, 'app-distribution.json')
+  const distribution = fs.existsSync(expectedMarkerPath)
+    ? JSON.parse(fs.readFileSync(expectedMarkerPath, 'utf8')).distribution
+    : undefined
   if (fs.existsSync(expectedMarkerPath)) {
-    const distribution = JSON.parse(fs.readFileSync(expectedMarkerPath, 'utf8')).distribution
     const resourcesDirectory = path.dirname(archivePath)
     const marker = JSON.parse(
       fs.readFileSync(path.join(resourcesDirectory, 'app-distribution.json'), 'utf8')
@@ -193,6 +196,15 @@ for (const archivePath of archives) {
     execFileSync(binary, ['-version'], { timeout: 10000, windowsHide: true, stdio: 'pipe' })
   }
   assertPackagedNodePtyHelpersExecutable(appRoot)
+  // An archive-only audit can run without an Electron launcher. Full builds always
+  // supply the runtime trace, and release builds also carry the distribution marker.
+  const brand = distributionName(distribution ?? 'domestic')
+  const launcher = process.platform === 'darwin'
+    ? path.join(appRoot, 'Contents/MacOS', brand)
+    : path.join(appRoot, brand + '.exe')
+  if (runtimeTraceReport || distribution || fs.existsSync(launcher)) {
+    await verifyComputerUse(path.join(path.dirname(archivePath), 'computer-use'), brand, launcher)
+  }
   const directoryAudit = auditPackageDirectory(appRoot)
   const totalBytes = directoryAudit.files.reduce((sum, item) => sum + item.size, 0)
   const webCrawlerSidecarBytes = assertWebCrawlerSidecarPackage(directoryAudit.files, appRoot)

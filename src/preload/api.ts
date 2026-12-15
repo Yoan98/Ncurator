@@ -54,6 +54,7 @@ import type { DesktopAccountCommand, DesktopAccountSnapshot } from '../shared/de
 import type { ImagePriceRange, ManagedModelsResult } from '../shared/managedModels'
 import type {
   AppSettings,
+  ComputerUsePermissionAction,
   ConfirmDialogRequest,
   ConfirmDialogResponse,
   BrowserPanelBoundsRequest,
@@ -384,6 +385,7 @@ export type DesktopApi = {
   }>
   isE2EMode: () => boolean
   appSettingsGet: () => Promise<AppSettings>
+  computerUsePermission: (action: ComputerUsePermissionAction) => Promise<boolean>
   appSettingsSave: (settings: Partial<AppSettings>) => Promise<{
     success: boolean
     settings?: AppSettings

@@ -820,6 +820,44 @@ describe('unit ai persistence backend', () => {
     expect(storedRun?.status).toBe('running')
   })
 
+  it('requires computer use consent even in full access and limits persistent grants to applications', async () => {
+    const setup = await createTestService()
+    const run = await submitAiRun(setup, 'full_access')
+    const service = setup.service as ChatRunServicePrivate
+    for (const consent of [
+      { kind: 'systemInput' },
+      { kind: 'application', name: 'TextEdit', canRemember: true }
+    ] as const) {
+      const batchId = consent.kind
+      const pending = service.requestApprovalBatch(run.id, {
+        runId: run.id,
+        taskId: 'task',
+        batchId,
+        items: [{ ...approvalItem(batchId), toolName: 'cua_run_code', computerUse: consent }]
+      })
+      await waitForCondition(() =>
+        setup.events.some(
+          (event) => event.type === 'approval_batch_required' && event.batchId === batchId
+        )
+      )
+      const decide = (remember: boolean) =>
+        setup.service.decideApprovalBatch({
+          runId: run.id,
+          batchId,
+          decisions: [
+            { itemId: batchId, action: 'approve', ...(remember ? { remember: true } : {}) }
+          ]
+        })
+      if (consent.kind === 'systemInput') expect((await decide(true)).success).toBe(false)
+      expect((await decide(consent.kind === 'application')).success).toBe(true)
+      const result = await pending
+      expect(result.accepted && result.decisions[0].remember).toBe(
+        consent.kind === 'application' ? true : undefined
+      )
+      expect((await decide(false)).success).toBe(false)
+    }
+  })
+
   it('review-run-keeps-approval-event-and-waiting-state', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)

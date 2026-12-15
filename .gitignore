@@ -18,6 +18,7 @@ __pycache__
 .pyinstaller
 resources/web_crawler_sidecar/bin
 resources/native
+resources/computer-use
 release-stage
 design/
 

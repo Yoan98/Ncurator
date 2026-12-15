@@ -32,6 +32,10 @@ NCurator-Desktop 是支持 macOS 和 Windows 的本地优先 Electron 应用。�
 | Tool Runtime        | 文件、终端、网页和浏览器等能力的执行、权限与资源范围          |
 | File Change Records | 受控文件写回、历史审核与回退；终端只执行，不扫描文件变化记账  |
 
+### 电脑操作
+
+主进程的 `ComputerUseService` 在首次工具调用时启动内置服务。以主任务为单位复用连接，子任务沿用该连接并独立路由授权。桌面操作串行，任务结束后释放连接。应用与键鼠授权通过现有工作台交互区返回给执行器。设置和用户体验见 [Settings](prd/settings.md) 与 [Workbench](prd/workbench.md)，工具边界见 [Tool Design](ai-harness/tool-design.md)。
+
 ## 主要数据流
 
 ### 请求与执行

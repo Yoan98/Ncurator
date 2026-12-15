@@ -1,3 +1,4 @@
+import { COMPUTER_USE_TOOL_SPECS } from './computerUse/toolSpecs'
 import { DOCX_TOOL_SPECS } from './docx/toolSpecs'
 import { IMAGE_GENERATION_TOOL_SPECS } from './imageGeneration/toolSpecs'
 import { VIDEO_EDITING_TOOL_SPECS } from './videoEditing/toolSpecs'
@@ -28,6 +29,7 @@ export const ALL_TOOL_SPECS = [
   ...PPT_TOOL_SPECS,
   ...EXCEL_TOOL_SPECS,
   ...WEB_TOOL_SPECS,
+  ...COMPUTER_USE_TOOL_SPECS,
   ...IMAGE_GENERATION_TOOL_SPECS,
   ...VIDEO_EDITING_TOOL_SPECS,
   ...AGENT_CONTROL_TOOL_SPECS,

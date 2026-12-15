@@ -79,6 +79,7 @@ describe('ai human mock-llm backend', () => {
         })
         await run2.run({ taskId: 'partner-toolsets-run-2', userInput: '继续使用伙伴技能。' })
 
+        const eventOffsetBeforeRun3 = runtime.eventCollector.snapshot().length
         const run3 = createHumanTestRunner(runtime, {
           partnerId: PARTNER_ID,
           structuredOutputScript: {
@@ -103,6 +104,12 @@ describe('ai human mock-llm backend', () => {
           await runtime.storageService.chatMessageLog.list(PARTNER_ID)
         )
 
+        const run3EvictionSummary = filterAiRunEventsByType(
+          runtime.eventCollector.snapshot().slice(eventOffsetBeforeRun3),
+          'human_step'
+        ).find((event) =>
+          event.stage === 'human_toolset_loading' && event.summary.includes('已淘汰最早加载的 toolset=')
+        )?.summary
         const eventOffsetBeforeRun4 = runtime.eventCollector.snapshot().length
         const run4 = createHumanTestRunner(runtime, {
           partnerId: PARTNER_ID,
@@ -172,6 +179,7 @@ describe('ai human mock-llm backend', () => {
           stateAtLimit,
           stateAfterEviction,
           stateAfterRelearn,
+          run3EvictionSummary,
           run4EvictionSummary,
           run5LoadedDocxRead: run5ToolsetLoadingSteps.some(
             (event) =>
@@ -183,19 +191,11 @@ describe('ai human mock-llm backend', () => {
       assert: async (result, runtime) => {
         runtime.assertThat(
           result.stateAfterRun1.join(',') === 'docx-read,pdf-read' &&
-            ['docx-read', 'pdf-read', 'excel-write', 'ppt-read', 'ppt-write'].every((toolset) =>
-              result.stateAtLimit.includes(toolset)
-            ) &&
-            Boolean(result.run4EvictionSummary?.includes('docx-read')) &&
-            ['excel-read', 'skill-management', 'docx-write'].every((toolset) =>
-              result.stateAfterEviction.includes(toolset)
-            ) &&
-            !result.stateAfterEviction.includes('docx-read') &&
-            ['excel-write', 'ppt-read', 'ppt-write'].every((toolset) =>
-              result.stateAfterEviction.includes(toolset)
-            ) &&
-            (result.stateAfterEviction.includes('pdf-read') ||
-              Boolean(result.run4EvictionSummary?.includes('pdf-read'))) &&
+            result.stateAtLimit.join(',') === 'pdf-read,excel-write,ppt-read,ppt-write' &&
+            Boolean(result.run3EvictionSummary?.includes('toolset=[docx-read]')) &&
+            Boolean(result.run4EvictionSummary?.includes('toolset=[pdf-read, excel-write]')) &&
+            result.stateAfterEviction.join(',') ===
+              'ppt-read,ppt-write,excel-read,skill-management,docx-write' &&
             result.run5LoadedDocxRead &&
             result.stateAfterRelearn.includes('docx-read'),
           {

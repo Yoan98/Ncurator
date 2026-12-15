@@ -204,7 +204,9 @@ export const createSubagentDispatcher = (
                       name: agent.name,
                       parentToolCallId: toolCallId
                     },
-                    abortSignal: controller.signal
+                    abortSignal: request.abortSignal
+                      ? AbortSignal.any([controller.signal, request.abortSignal])
+                      : controller.signal
                   })
                   if (!controller.signal.aborted) {
                     base = { ...base, status: 'running' }

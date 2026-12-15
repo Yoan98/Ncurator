@@ -15,6 +15,7 @@ type AppSettingsRow = {
   open_office_diff_in_wps: number
   system_notifications_enabled: number
   keep_screen_on_during_tasks: number
+  allow_ai_computer_use: number
   knowledge_index_speed: string
   language: string
   theme: string
@@ -51,6 +52,7 @@ export class AppSettingsStore {
       openOfficeDiffInWps: row.open_office_diff_in_wps !== 0,
       systemNotificationsEnabled: row.system_notifications_enabled !== 0,
       keepScreenOnDuringTasks: row.keep_screen_on_during_tasks === 1,
+      allowAiComputerUse: row.allow_ai_computer_use === 1,
       knowledgeIndexSpeed: normalizeIndexSpeed(row.knowledge_index_speed),
       language,
       theme,
@@ -81,6 +83,8 @@ export class AppSettingsStore {
       throw new Error('Invalid Office diff preference')
     if (patch.keepScreenOnDuringTasks !== undefined && typeof patch.keepScreenOnDuringTasks !== 'boolean')
       throw new Error('Invalid keep-screen-on preference')
+    if (patch.allowAiComputerUse !== undefined && typeof patch.allowAiComputerUse !== 'boolean')
+      throw new Error('Invalid computer use preference')
     await this.get()
     this.sqlite
       .prepare(
@@ -90,6 +94,7 @@ export class AppSettingsStore {
         open_office_diff_in_wps = COALESCE(@officeDiff, open_office_diff_in_wps),
         system_notifications_enabled = COALESCE(@notifications, system_notifications_enabled),
         keep_screen_on_during_tasks = COALESCE(@keepScreenOn, keep_screen_on_during_tasks),
+        allow_ai_computer_use = COALESCE(@computerUse, allow_ai_computer_use),
         knowledge_index_speed = COALESCE(@speed, knowledge_index_speed),
         language = COALESCE(@language, language),
         theme = COALESCE(@theme, theme)
@@ -109,6 +114,7 @@ export class AppSettingsStore {
               : 0,
         keepScreenOn:
           patch.keepScreenOnDuringTasks === undefined ? null : Number(patch.keepScreenOnDuringTasks),
+        computerUse: patch.allowAiComputerUse === undefined ? null : Number(patch.allowAiComputerUse),
         speed: patch.knowledgeIndexSpeed ?? null,
         language: patch.language ?? null,
         theme: patch.theme ?? null

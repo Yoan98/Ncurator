@@ -1,5 +1,6 @@
 import { t } from '../../i18n'
 import React, { useState } from 'react'
+import ComputerUseConsentCard from './ComputerUseConsentCard'
 import { HiCommandLine } from 'react-icons/hi2'
 import type {
   AiApprovalBatchDecision,
@@ -41,6 +42,21 @@ const ApprovalInteractionCard: React.FC<Props> = ({
   const { submitting, error, submit } = useInteractionSubmission(onSubmit)
   const item = items[index]
   if (!item) return null
+  if (item.computerUse) {
+    return (
+      <ComputerUseConsentCard
+        key={item.itemId}
+        itemId={item.itemId}
+        consent={item.computerUse}
+        source={source?.name}
+        busy={submitting}
+        cancelling={cancelling}
+        onCancel={onCancel}
+        error={error}
+        submit={(decision) => void submit([decision])}
+      />
+    )
+  }
   const draft = drafts[item.itemId] ?? emptyDraft
   const guiding = Boolean(draft.message.trim())
   const decisions = items.flatMap((entry): AiApprovalBatchDecision[] => {

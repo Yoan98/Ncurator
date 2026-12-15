@@ -252,6 +252,18 @@ const GeneralSettingsPanel: React.FC = () => {
             aria-label={t(($) => $.settings.keepScreenOnDuringTasks)}
           />
         </SettingsRow>
+        <SettingsRow
+          title={t(($) => $.settings.allowAiComputerUse)}
+          description={t(($) => $.settings.computerUseDescription)}
+        >
+          <Switch
+            checked={settings?.allowAiComputerUse ?? false}
+            disabled={!settings || saving}
+            onChange={(enabled) => void updatePreference({ allowAiComputerUse: enabled })}
+            data-testid={settingsSelectors.computerUseSwitch}
+            aria-label={t(($) => $.settings.allowAiComputerUse)}
+          />
+        </SettingsRow>
         {/* getRendererRuntime().distribution === 'domestic' && (
           <ImageGenerationPreference
             enabled={settings?.imageGenerationEnabled ?? false}

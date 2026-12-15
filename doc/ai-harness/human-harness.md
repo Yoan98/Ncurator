@@ -522,11 +522,11 @@ UI **不读** `ai_run.partial_answer` 作历史；对话与过程均从 log 投�
 
 图片**不进 ToolMessage**；log 的 `tool.images[]` 只存路径引用，brain 请求前再投影。
 
-#### 写入（hand / read_image）
+#### 写入（hand / read_image / cua_run_code）
 
 1. 工具执行成功 → `buildModelToolResultDelivery` 得文本 → 写 log `tool`（`content` + 可选 `images[]`）。
 2. runtime cache：log `tool` 可跨 hand、toolset_loading、skill_loading、plan 等节点分段 append；按同一 assistant 的全部 tool call ID 等待结果齐全，再按读图顺序追加一条多模态 HumanMessage。运行中、历史重建与压缩尾部共用投影。中断重建保留已返回图片，并先补齐缺失的工具结果。
-3. read_image 缓存本地源图，log 只存路径 ref；
+3. read_image 缓存本地源图。cua_run_code 保留原始截图尺寸和坐标，两者的 log 都只存图片引用。
 
 #### 读路径（发给主模型）
 

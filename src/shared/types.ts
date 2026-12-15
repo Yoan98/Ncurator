@@ -1376,6 +1376,7 @@ export type AppSettings = {
   openOfficeDiffInWps: boolean
   systemNotificationsEnabled: boolean
   keepScreenOnDuringTasks: boolean
+  allowAiComputerUse: boolean
   knowledgeIndexSpeed: KnowledgeIndexSpeed
   language: AppLanguage
   theme: AppTheme
@@ -1619,7 +1620,15 @@ export type AiRunCancelResponse = {
   error?: string
 }
 
+export type ComputerUseConsent =
+  | { kind: 'application'; name: string; canRemember: boolean }
+  | { kind: 'systemInput' }
+  | { kind: 'permissions'; accessibility: boolean; screenRecording: boolean }
+
+export type ComputerUsePermissionAction = 'accessibility' | 'screenRecording' | 'reveal'
+
 export type AiApprovalBatchItem = {
+  computerUse?: ComputerUseConsent
   itemId: string
   order: number
   toolName: string
@@ -1636,6 +1645,7 @@ export type AiApprovalSource = {
 }
 
 export type AiApprovalBatchDecision = {
+  remember?: true
   itemId: string
   action: 'approve' | 'reject' | 'guide'
   message?: string
