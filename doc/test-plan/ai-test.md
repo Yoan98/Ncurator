@@ -28,7 +28,7 @@
 
 ## 3. 领域特有规则
 
-电脑操作的单元测试见 `tests/case/unit/ai/computer-use*.test.ts`。覆盖常驻工具契约、开关原文、任务隔离、取消、授权回调和图片投递。真实系统授权与桌面交互的验收见 [Workbench 测试计划](./workbench-test.md#电脑操作的真实桌面验收)。
+电脑操作的单元测试见 `tests/case/unit/ai/computer-use*.test.ts`。覆盖常驻工具契约、开关原文、任务隔离、取消、授权回调和图片投递。微信交付仅通过 `pnpm test:ai:computer-use` 单独执行一次，会在已登录的真实微信中发送消息和文件。系统权限和应用授权交互见 [Workbench 测试计划](./workbench-test.md#电脑操作的真实桌面验收)。
 
 ### 3.1 Harness 规则
 
@@ -931,6 +931,14 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - Oracle：只出现 `scheduled_task_list` 与 `scheduled_task_action` 两个领域工具；创建自动绑定当前伙伴且默认开启；修改时间与停用同时成功；两次 list 均能供下一轮 brain 使用。
 
 #### live 类别
+
+##### `human-computer-use-wechat-delivery-live`
+
+- 测试类型：backend / live，suite `human`，group `live`，独占桌面，显式指定本条用例执行。
+- What：用电脑版微信向官方文件传输助手发送「测试一下馆长的电脑操作能力」及工作区已有的《项目方案.docx》，回看聊天记录，从会话打开附件、读出内容并截图。
+- Why：验证真实模型能否连续使用桌面应用完成发送、回读和预览，识别错误会话、重复发送、只读本地原件或未经核实即报告成功等问题。
+- How：复制 `tests/fixtures/workspace/项目方案.docx` 到隔离工作区。使用已登录的微信、已获系统权限的本机组件和支持图片的真实模型，经生产 `AiRunService.run`、电脑操作服务和本机执行器操作。仅本次允许任务所需的应用，遇到身份或发送状态不明时停止，禁止自动重跑。窗口文字与必要截图会交给模型，日志及截图限本机验收。无需预置聊天内容。
+- Oracle：主任务完成，原件校验不变，真实电脑操作产生聊天及文档预览截图，预览能读出文中的项目事实。核对本轮文件传输助手里新增的指定文字和文件各一次、附件打开来源及预览内容。未能确认发送状态或截图来源时标为待核验，不凭最终回复判通过。保留调用耗时、模型轮次、截图数量和运行证据，基于实际结果评估质量。
 
 ##### `human-subagent-collaboration-live`
 

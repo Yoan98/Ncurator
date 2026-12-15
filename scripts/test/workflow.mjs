@@ -39,6 +39,8 @@ const ROOT = process.cwd()
 const require = createRequire(import.meta.url)
 const TESTS_ROOT = path.join(ROOT, 'tests')
 const TEST_CASES_ROOT = path.join(TESTS_ROOT, 'case')
+const WECHAT_LIVE = 'human-computer-use-wechat-delivery-live'
+const COMPUTER_USE_E2E = path.join(TEST_CASES_ROOT, 'workbench', 'run', 'computer-use')
 const SHOWCASE_ROOT = path.join(TEST_CASES_ROOT, 'showcase')
 const PROVIDER_MATRIX_ROOT = path.join(
   TEST_CASES_ROOT,
@@ -355,6 +357,12 @@ export const findTestFiles = async (input) => {
   const allFiles = await walk(scopeDir)
   const candidates = allFiles
     .filter((filePath) => filePath.endsWith('.test.ts'))
+    // These cases interact with the signed-in desktop. Only exact case IDs opt in.
+    .filter((filePath) => {
+      const id = toCaseId(filePath)
+      if (id !== WECHAT_LIVE && path.dirname(filePath) !== COMPUTER_USE_E2E) return true
+      return input.caseIds.includes(id)
+    })
     .filter((filePath) => {
       if (!filePath.startsWith(path.join(TEST_CASES_ROOT, 'account') + path.sep)) return true
       if (toCaseId(filePath) === 'account-change-during-runs') {
@@ -909,7 +917,9 @@ const runE2ETestFilesConcurrently = async (
       return { code: 0 }
     }
     const startedAt = Date.now()
-    const caseEnv = await buildDirectKnowledgeCacheEnv(task.env, task.testFile)
+    const caseEnv = { ...(await buildDirectKnowledgeCacheEnv(task.env, task.testFile)) }
+    if (path.dirname(task.testFile) === COMPUTER_USE_E2E)
+      caseEnv.NCURATOR_EDITOR_E2E_CASE = toCaseId(task.testFile)
     if (
       caseEnv.NCURATOR_E2E_KNOWLEDGE_SEED_ROOT &&
       caseEnv.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE === '1'
@@ -1109,6 +1119,9 @@ export const includeReleaseGateSelection = async (input, selectedFiles) => {
 
 const runTypeWorkflow = async (input) => {
   let testFiles = await findTestFiles(input)
+  const sendingWechat = testFiles.some((file) => toCaseId(file) === WECHAT_LIVE)
+  if (sendingWechat && (input.runs !== 1 || input.caseIds.length !== 1 || testFiles.length !== 1))
+    throw new Error('微信真实发送只能单独执行一次，不能批量运行或重复运行。')
   if (testFiles.length === 0) {
     if (input.caseIds.length > 0) {
       throw new Error(
@@ -1141,6 +1154,7 @@ const runTypeWorkflow = async (input) => {
     ? input.caseIds.map((caseId) => caseId.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('|')
     : ''
   let runtimeEnv = input.e2eEnv || {}
+  if (sendingWechat) runtimeEnv.NCURATOR_WECHAT_LIVE_RUN = WECHAT_LIVE
   let e2eTargets = input.e2eTargets || []
   if (input.type === 'e2e') {
     const e2eTempRoot = path.resolve(

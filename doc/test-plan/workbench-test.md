@@ -427,6 +427,48 @@ pnpm test:update:e2e
 
 ### 5.2 `run`
 
+电脑操作专项通过 `pnpm test:workbench:computer-use` 串行独占桌面，常规回归不启动外部编辑器。每条使用独立的馆长配置、真实模型和临时文本文件。通过设置 UI 开启「允许 AI 操作电脑」，只操作 macOS 文本编辑或 Windows 记事本中本次打开的文档。等待用户选择时通过真实授权卡操作，检查 UI、事件和文件内容。需要桌面解锁及操作系统权限。
+
+#### `computer-use-approval`
+
+- 测试类型：e2e / exclusive，suite `run`，group `computer-use`。
+- What：仅本次允许应用访问，让原任务继续并在新任务重问。
+- Why：防止应用未获允许即执行、重复询问或临时授权跨任务泄漏。
+- How：要求 AI 在编辑器中修改并保存测试文档，在授权卡选择仅本次允许。完成后在同一伙伴再发起一次编辑，在第二次申请时拒绝。
+- Oracle：对应 `WB-BLOCKER-004-AC2`。首轮只出现一张目标应用卡，授权后原任务保存成功。新任务重新询问，拒绝后文档保留首轮结果。
+
+#### `computer-use-denied`
+
+- 测试类型：e2e / exclusive，suite `run`，group `computer-use`。
+- What：完全访问模式下拒绝应用申请。
+- Why：避免命令权限代替应用授权或拒绝后仍操作文档。
+- How：在工作台切换完全访问，请求修改文档，核对编辑器名称后点击拒绝。
+- Oracle：对应 `WB-BLOCKER-004-AC2`。出现一次应用授权和拒绝事件，任务结束后测试文件保持原样。
+
+#### `computer-use-always-allow`
+
+- 测试类型：e2e / exclusive，suite `run`，group `computer-use`。
+- What：记住应用授权并跨任务、跨伙伴、重启复用。
+- Why：发现只在内存中生效或绑定错误范围的持久决定。
+- How：选择始终允许，分别在新任务、新伙伴及同配置重启馆长后再次编辑同一文档。
+- Oracle：对应 `WB-BLOCKER-004-AC2`。首轮有一张应用卡，之后每轮均成功保存不同内容，且没有再次申请访问。
+
+#### `computer-use-system-input`
+
+- 测试类型：e2e / exclusive，suite `run`，group `computer-use`。
+- What：验证直接控制系统键鼠的单独决定及其有效期。
+- Why：应用访问权不应隐含系统输入权限，也不能把本次决定带到下一连接。
+- How：允许编辑器应用，明确要求通过系统键盘在测试文档内输入。首轮拒绝直接键鼠，下一任务允许并再次输入，核对相应授权卡的选项。
+- Oracle：对应 `WB-BLOCKER-004-AC3`。键鼠申请无始终允许，拒绝时没有写入。下一任务重新申请，本次允许后成功保存，不重复申请。
+
+#### `computer-use-cancellation`
+
+- 测试类型：e2e / exclusive，suite `run`，group `computer-use`。
+- What：等待授权时停止任务，执行中关闭电脑操作。
+- Why：防止失效的申请继续生效或停用后还有后续输入。
+- How：在应用申请卡上停止。切换到新伙伴隔离取消历史，另起任务直接编辑正文，不使用共享剪贴板。分两次保存，中间留出等待时间，在第一步已落盘后通过设置关闭开关，再开启检查有无重放。
+- Oracle：对应 `WB-BLOCKER-004-AC4`。停止后卡片消失、原任务取消、文件无变化。第一步写入后，运行中的电脑操作被设置开关中断，第二次保存不发生，重开后不重放。如果还未进入可中断的阶段就结束，测试失败。
+
 #### `subagent-delegation-browser-sidecar`
 
 - 测试类型：e2e / live；suite `run`，group `subagent`；serviceMode `real`。

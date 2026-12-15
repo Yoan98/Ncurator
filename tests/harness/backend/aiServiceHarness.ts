@@ -11,7 +11,10 @@ import type { AiRunStartPayload, AiRunDeps } from '../../../src/main/services/ai
 /** Uses the same top-level runtime as ChatRunService, including subagent dispatch and cleanup. */
 export const createAiServiceTestRunner = async (
   runtime: BackendTestRuntime,
-  options: CreateAiRunContextInput & { abortSignal?: AbortSignal } = {}
+  options: CreateAiRunContextInput & {
+    abortSignal?: AbortSignal
+    computerUse?: AiRunDeps['computerUse']
+  } = {}
 ) => {
   const executionRunId = options.runId || runtime.runId
   const context = runtime.createAiRunContext({ ...options, runId: executionRunId })
@@ -62,10 +65,8 @@ export const createAiServiceTestRunner = async (
       io.push(record)
       runtime.eventCollector.addLlmIo(record)
     },
-    requestApprovalBatch: async (request) => ({
-      accepted: true,
-      decisions: request.items.map((item) => ({ itemId: item.itemId, action: 'approve' }))
-    }),
+    requestApprovalBatch: context.requestApprovalBatch,
+    computerUse: options.computerUse,
     requestUserQuestion: context.requestUserQuestion,
     llmDriver: options.llmScript
       ? createScriptedStructuredOutputDriver(options.llmScript)

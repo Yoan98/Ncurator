@@ -190,6 +190,7 @@ runner 不负责：
   - `pnpm test:ai:tool`
   - `pnpm test:ai:human:mock-llm`
   - `pnpm test:ai:human:live`
+  - `pnpm test:ai:computer-use`，独占执行微信文件传输助手真实发送与回读，单次运行，不随常规 Live 批量执行。
 - Knowledge
   - `pnpm test:knowledge:backend`
 - Unit
@@ -203,6 +204,7 @@ runner 不负责：
   - `pnpm test:settings:e2e`
 - Workbench
   - `pnpm test:workbench:e2e`
+  - `pnpm test:workbench:computer-use`，独占执行系统编辑器的授权和停止测试，可用 `--case` 在标准 runner 中单独选择一条。常规批量回归排除该组。
   - `pnpm test:workbench:provider-matrix`：独立执行全内置服务商与免费模型连通性冒烟。
 - Showcase
   - `pnpm test:showcase`：独立执行官网样例采集。

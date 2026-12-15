@@ -37,6 +37,39 @@ const defaultScope = {
 }
 
 describe('release regression selection', () => {
+  it.each([
+    {
+      type: 'backend',
+      domain: 'ai',
+      suite: 'human',
+      group: 'live',
+      id: 'human-computer-use-wechat-delivery-live'
+    },
+    {
+      type: 'e2e',
+      domain: 'workbench',
+      suite: 'run',
+      group: 'computer-use',
+      id: 'computer-use-approval'
+    }
+  ])(
+    'keeps real desktop operations out of batch and partial selections in $domain',
+    async ({ type, domain, suite, group, id }) => {
+      const scope = { ...defaultScope, type, domain, suite, groups: [group] }
+      const file = path.resolve(
+        'tests/case',
+        domain,
+        suite,
+        group,
+        id + (type === 'e2e' ? '.e2e' : '') + '.test.ts'
+      )
+      expect(await findTestFiles({ ...defaultScope, type })).not.toContain(file)
+      expect(await findTestFiles(scope)).not.toContain(file)
+      expect(await findTestFiles({ ...scope, caseIds: [id.slice(0, -2)] })).not.toContain(file)
+      expect(await findTestFiles({ ...scope, caseIds: [id] })).toEqual([file])
+    }
+  )
+
   it('rejects backend evidence for narrowed or E2E selections before execution', () => {
     for (const args of [
       ['--type', 'e2e'],

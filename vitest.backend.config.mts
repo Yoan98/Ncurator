@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     include: ['tests/case/**/*.test.ts'],
     exclude: [
+      'tests/case/ai/human/live/human-computer-use-wechat-delivery-live.test.ts',
       'tests/**/*.e2e.test.ts',
       'tests/**/*.showcase.test.ts',
       'tests/harness/**',
