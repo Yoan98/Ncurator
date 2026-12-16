@@ -203,7 +203,7 @@ for (const archivePath of archives) {
     ? path.join(appRoot, 'Contents/MacOS', brand)
     : path.join(appRoot, brand + '.exe')
   if (runtimeTraceReport || distribution || fs.existsSync(launcher)) {
-    await verifyComputerUse(path.join(path.dirname(archivePath), 'computer-use'), brand, launcher)
+    await verifyComputerUse(path.join(path.dirname(archivePath), 'computer-use'), distribution ?? 'domestic', launcher)
   }
   const directoryAudit = auditPackageDirectory(appRoot)
   const totalBytes = directoryAudit.files.reduce((sum, item) => sum + item.size, 0)

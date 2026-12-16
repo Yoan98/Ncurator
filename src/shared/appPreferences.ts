@@ -62,6 +62,11 @@ export const DOWNLOAD_ORIGINS: Record<AppDistribution, string> = {
 }
 export const productName = (locale: AppLocale): string =>
   locale === 'zh-CN' ? PRODUCT_NAME_ZH : PRODUCT_NAME_EN
+export const desktopAppName = (locale: AppLocale, development: boolean): string => {
+  const name = productName(locale)
+  if (!development) return name
+  return locale === 'zh-CN' ? `${name}（开发版）` : `${name} (Development)`
+}
 export const officialUrl = (route: ServiceRoute, pathname: string): string =>
   `${OFFICIAL_ORIGINS[route]}${pathname}`
 export const officialApiUrl = (route: ServiceRoute, pathname: string): string =>

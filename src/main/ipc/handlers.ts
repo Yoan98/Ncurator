@@ -1,4 +1,5 @@
 import { ComputerUseService } from '../services/computerUse/ComputerUseService'
+import { computerUseResources } from '../services/computerUse/paths'
 import { OfficialSkillService } from '../services/skills/OfficialSkillService'
 import type { PartnerMemoryUpdateRequest } from '../../shared/partnerMemory'
 import { exportExcelEdits, canPreserveExcelWorkbook } from '../services/files/ExcelWorkbookEdit'
@@ -445,20 +446,14 @@ export function registerHandlers(services: {
   ipcMain.handle('partner-memory-update', (_event, request: PartnerMemoryUpdateRequest) =>
     partnerMemory.update(request)
   )
-  const computerDir = app.isPackaged
-    ? path.join(process.resourcesPath, 'computer-use')
-    : path.join(app.getAppPath(), 'resources', 'computer-use')
-  const international = app.isPackaged && getAppRuntime().distribution === 'international'
-  const helperName = international ? 'NCurator Computer Use' : '馆长电脑操作'
-  const helper = process.platform === 'darwin'
-    ? helperName + '.app/Contents/MacOS/NCuratorComputerUse'
-    : helperName + '.exe'
   const computerUse = new ComputerUseService({
     paths: {
-      dir: computerDir,
+      ...computerUseResources(
+        app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'),
+        app.isPackaged ? getAppRuntime().distribution : 'development'
+      ),
       home: path.join(app.getPath('userData'), 'computer-use'),
-      command: process.execPath,
-      helper: path.join(computerDir, 'native', helper)
+      command: process.execPath
     },
     enabled: async () => (await appSettingsStore.get()).allowAiComputerUse,
     open: async (action, application) => {

@@ -4,6 +4,7 @@ import { initReactI18next } from 'react-i18next'
 import { zh, en } from './resources'
 import {
   contactUrl,
+  desktopAppName,
   manualUrl,
   productName,
   type AppRuntimeSnapshot
@@ -37,7 +38,7 @@ export const initializeI18n = async (snapshot: AppRuntimeSnapshot): Promise<void
   runtime = { ...snapshot }
   await i18n.changeLanguage(snapshot.locale)
   document.documentElement.lang = snapshot.locale
-  document.title = getProductName()
+  document.title = desktopAppName(snapshot.locale, import.meta.env.DEV)
 }
 export const t = i18n.t.bind(i18n)
 export default i18n

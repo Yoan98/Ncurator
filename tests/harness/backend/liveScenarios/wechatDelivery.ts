@@ -6,6 +6,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import electron from 'electron'
 import { ComputerUseService } from '../../../../src/main/services/computerUse/ComputerUseService'
+import { computerUseResources } from '../../../../src/main/services/computerUse/paths'
 import { readMacPermissions } from '../../../../src/main/services/computerUse/permissions'
 import { createAiServiceTestRunner } from '../aiServiceHarness'
 import type { BackendTestRuntime } from '../test-types'
@@ -79,14 +80,7 @@ function inspectChat(lines: Line[], message: string) {
 export async function runWechatDelivery(runtime: BackendTestRuntime) {
   if (process.env.NCURATOR_WECHAT_LIVE_RUN !== 'human-computer-use-wechat-delivery-live')
     throw new Error('真实发送仅可通过 pnpm test:ai:computer-use 单独运行')
-  const dir = path.resolve('resources/computer-use')
-  const helper = path.join(
-    dir,
-    'native',
-    process.platform === 'darwin'
-      ? '馆长电脑操作.app/Contents/MacOS/NCuratorComputerUse'
-      : '馆长电脑操作.exe'
-  )
+  const { dir, helper } = computerUseResources(path.resolve('resources'), 'development')
   if (process.platform === 'darwin') {
     const status = await readMacPermissions(helper, AbortSignal.timeout(20_000))
     if (!status.accessibility || !status.screenRecording)

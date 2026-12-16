@@ -1,17 +1,19 @@
 import { app, Menu, type MenuItemConstructorOptions } from 'electron'
-import { productName } from '../../../shared/appPreferences'
+import { desktopAppName } from '../../../shared/appPreferences'
 import { getAppRuntime } from './AppRuntime'
 import { mainText } from './i18n'
 
 export const initializeAppMenu = (): void => {
+  const applicationName = desktopAppName(getAppRuntime().locale, !app.isPackaged)
+  if (!app.isPackaged) app.setName(applicationName)
   app.setAboutPanelOptions({
-    applicationName: productName(getAppRuntime().locale),
+    applicationName,
     applicationVersion: app.getVersion()
   })
   const template: MenuItemConstructorOptions[] = []
   if (process.platform === 'darwin')
     template.push({
-      label: productName(getAppRuntime().locale),
+      label: applicationName,
       submenu: [
         { role: 'about', label: mainText('appAbout') },
         { type: 'separator' },

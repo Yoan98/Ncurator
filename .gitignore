@@ -19,6 +19,7 @@ __pycache__
 resources/web_crawler_sidecar/bin
 resources/native
 resources/computer-use
+resources/computer-use-dev
 release-stage
 design/
 

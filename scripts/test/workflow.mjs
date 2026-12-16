@@ -1122,6 +1122,13 @@ const runTypeWorkflow = async (input) => {
   const sendingWechat = testFiles.some((file) => toCaseId(file) === WECHAT_LIVE)
   if (sendingWechat && (input.runs !== 1 || input.caseIds.length !== 1 || testFiles.length !== 1))
     throw new Error('微信真实发送只能单独执行一次，不能批量运行或重复运行。')
+  if (
+    sendingWechat ||
+    (input.target === 'source' && testFiles.some((file) => path.dirname(file) === COMPUTER_USE_E2E))
+  ) {
+    const { ensureDevelopmentComputerUse } = await import('../build/computer-use/prepare.mjs')
+    await ensureDevelopmentComputerUse()
+  }
   if (testFiles.length === 0) {
     if (input.caseIds.length > 0) {
       throw new Error(

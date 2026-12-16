@@ -1,10 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { cpSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-
-export const componentName = (brand) =>
-  brand === '馆长' ? '馆长电脑操作' : 'NCurator Computer Use'
 
 const change = (file, replacements) => {
   let source = readFileSync(file, 'utf8')
@@ -16,8 +13,7 @@ const change = (file, replacements) => {
   writeFileSync(file, source)
 }
 
-export function buildMac(work, dest, brand) {
-  const name = componentName(brand)
+export function buildMac(work, dest, name, development) {
   // npm supplies both Swift projects and the frame-forwarding SDK, pinned by integrity.
   const native = path.join(work, 'packages/cua-macos/native')
   for (const project of ['cua-macos', 'app-cast']) {
@@ -32,11 +28,17 @@ export function buildMac(work, dest, brand) {
   edit('Info.plist', {
     ...names,
     'DSHComputerUse.icns': 'NCuratorComputerUse.icns',
-    'com.deepseek.harness.computer-use': 'com.yoan.ncurator.computeruse'
+    'com.deepseek.harness.computer-use': development
+      ? 'com.yoan.ncurator.computeruse.dev'
+      : 'com.yoan.ncurator.computeruse'
   })
-  const swift = execFileSync(process.env.NCURATOR_SWIFT || 'swift', ['--version'], {
+  const localSwift = path.resolve('.runvenv/swift/usr/bin/swift')
+  const compiler = process.env.NCURATOR_SWIFT || (existsSync(localSwift) ? localSwift : 'swift')
+  const swift = execFileSync(compiler, ['--version'], {
     encoding: 'utf8'
   })
+  if (!/Swift version (?:[6-9]|\d{2,})\./.test(swift))
+    throw new Error('Swift 6 or later required. Set NCURATOR_SWIFT to the Swift 6 executable.')
   // Swift 6.0/6.1 ship older AppKit concurrency annotations than upstream uses.
   edit('Package.swift', {
     'dsh-cua-native': 'NCuratorComputerUse',
@@ -52,7 +54,9 @@ export function buildMac(work, dest, brand) {
     path.join(native, 'Sources/CuaNative/ComputerUseMain.swift')
   )
   edit('Sources/CuaNative/StandaloneApplication.swift', {
-    'DeepSeek Harness/Computer Use': 'ncurator/Computer Use',
+    'DeepSeek Harness/Computer Use': development
+      ? 'ncurator-dev/Computer Use'
+      : 'ncurator/Computer Use',
     'dsh-cua-native': 'NCuratorComputerUse'
   })
   edit('Sources/CuaNative/SharedHelperRuntime.swift', names)
@@ -70,6 +74,7 @@ export function buildMac(work, dest, brand) {
   const binary = execFileSync('python3', [path.join(native, 'build_app.py'), '--arch', 'arm64'], {
     env: {
       ...process.env,
+      NCURATOR_SWIFT: compiler,
       SDKROOT: execFileSync('xcrun', ['--show-sdk-path'], { encoding: 'utf8' }).trim()
     },
     encoding: 'utf8',
@@ -83,7 +88,7 @@ export function buildMac(work, dest, brand) {
   execFileSync('codesign', ['--verify', '--strict', '--deep', app])
 }
 
-export function buildWindows(work, dest, name, version) {
+export function buildWindows(work, dest, title, version, variant) {
   const git = (...args) => execFileSync('git', args, { cwd: work, encoding: 'utf8' }).trim()
   const upstream = path.join(work, 'upstream')
   const project = 'packages/computer-use/cua-windows/native'
@@ -104,7 +109,7 @@ export function buildWindows(work, dest, name, version) {
   // NuGet flagged the upstream 11.0.0 JSON dependency. Keep both restored graphs locked.
   git('-C', upstream, 'apply', path.resolve('scripts/build/computer-use/windows-json.patch'))
   const entry = path.join(upstream, project, 'entry')
-  const title = componentName(name)
+  const name = variant === 'international' ? 'NCurator' : '馆长'
   cpSync('build/icon.ico', path.join(entry, 'app.ico'))
   change(path.join(entry, 'CuaWindows.csproj'), {
     '<AssemblyName>dsh-cua-windows</AssemblyName>': `<AssemblyName>${title}</AssemblyName>
@@ -113,7 +118,10 @@ export function buildWindows(work, dest, name, version) {
     <AssemblyTitle>${title}</AssemblyTitle>
     <ApplicationIcon>app.ico</ApplicationIcon>`
   })
-  change(path.join(entry, 'app.manifest'), { 'DeepSeek.Cua.Windows': 'NCurator.ComputerUse' })
+  change(path.join(entry, 'app.manifest'), {
+    'DeepSeek.Cua.Windows':
+      variant === 'development' ? 'NCurator.ComputerUse.Dev' : 'NCurator.ComputerUse'
+  })
   for (const file of ['DesktopSession.cs', 'NativeExceptionLog.cs'])
     change(path.join(entry, file), { 'dsh-cua-windows': title })
   mkdirSync(dest, { recursive: true })

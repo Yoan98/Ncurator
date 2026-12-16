@@ -1,0 +1,14 @@
+{
+  "development": {
+    "directory": "computer-use-dev",
+    "title": "馆长电脑操作（开发版）"
+  },
+  "domestic": {
+    "directory": "computer-use",
+    "title": "馆长电脑操作"
+  },
+  "international": {
+    "directory": "computer-use",
+    "title": "NCurator Computer Use"
+  }
+}

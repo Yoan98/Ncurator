@@ -44,10 +44,9 @@ if (distributionKeys.international && distributionKeys.domestic === distribution
   throw new Error('Distribution application keys must differ')
 for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
   if (distribution === 'international')
-    await prepareComputerUse(
-      distributionName(distribution),
-      path.join(root, 'release-stage/app/resources/computer-use')
-    )
+    await prepareComputerUse(distribution, {
+      dest: path.join(root, 'release-stage/app/resources/computer-use')
+    })
   const marker = { distribution, appKey: distributionKeys[distribution] }
   const origin =
     distribution === 'international'

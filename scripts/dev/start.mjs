@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ensureDevelopmentComputerUse } from '../build/computer-use/prepare.mjs'
 
 const [mode, ...options] = process.argv.slice(2)
 if (
@@ -18,6 +19,7 @@ const env = {
   ...(mode === 'local' && { NCURATOR_DISTRIBUTION: 'domestic' })
 }
 const exec = { cwd: root, env, stdio: 'inherit' }
+await ensureDevelopmentComputerUse()
 const preparation = [
   ['scripts/build/native/better-sqlite3.mjs', 'ensure', 'electron'],
   ['scripts/build/native/node-pty.mjs', 'ensure', 'electron'],

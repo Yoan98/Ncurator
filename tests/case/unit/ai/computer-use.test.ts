@@ -1,5 +1,14 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, it, expect, vi } from 'vitest'
+import {
+  computerUseBuildKey,
+  isComputerUseReady
+} from '../../../../scripts/build/computer-use/prepare.mjs'
+import { desktopAppName } from '../../../../src/shared/appPreferences'
 import { ComputerUseService } from '../../../../src/main/services/computerUse/ComputerUseService'
+import { computerUseResources } from '../../../../src/main/services/computerUse/paths'
 import {
   readConsent,
   askConsent,
@@ -42,6 +51,70 @@ const setup = (enabled = true) => {
 }
 
 describe('built-in computer use', () => {
+  it('keeps development names and permissions separate from both distributions', () => {
+    expect(desktopAppName('zh-CN', true)).toBe('馆长（开发版）')
+    expect(desktopAppName('en', true)).toBe('NCurator (Development)')
+    expect(desktopAppName('zh-CN', false)).toBe('馆长')
+    expect(desktopAppName('en', false)).toBe('NCurator')
+    for (const [variant, directory, title] of [
+      ['development', 'computer-use-dev', '馆长电脑操作（开发版）'],
+      ['domestic', 'computer-use', '馆长电脑操作'],
+      ['international', 'computer-use', 'NCurator Computer Use']
+    ] as const) {
+      const dir = path.resolve('resources', directory)
+      const resources = path.dirname(dir)
+      expect(computerUseResources(resources, variant, 'darwin')).toEqual({
+        dir,
+        helper: path.join(dir, 'native', title + '.app/Contents/MacOS/NCuratorComputerUse')
+      })
+      expect(computerUseResources(resources, variant, 'win32')).toEqual({
+        dir,
+        helper: path.join(dir, 'native', title + '.exe')
+      })
+    }
+  })
+
+  it('reuses a complete development cache and detects stale or missing entry points', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ncurator-cua-cache-'))
+    try {
+      const { dir, helper } = computerUseResources(root, 'development')
+      const key = computerUseBuildKey('development')
+      const ready = () => isComputerUseReady(dir, 'development', key)
+      const mac = process.platform === 'darwin'
+      const provider = mac ? 'macos' : 'windows'
+      const entries = [
+        helper,
+        path.join(dir, 'provider.yml'),
+        path.join(dir, 'node_modules/@deepseek-ai/dsh/lib/bin.js'),
+        path.join(dir, 'node_modules/@deepseek-ai/dsh-cua-' + provider + '/lib/index.js')
+      ]
+      if (mac) {
+        const contents = path.resolve(helper, '../..')
+        entries.push(
+          path.join(contents, 'Info.plist'),
+          path.join(contents, 'Helpers/NCuratorWindowCapture')
+        )
+      }
+      expect(ready()).toBe(false)
+      for (const entry of entries) {
+        fs.mkdirSync(path.dirname(entry), { recursive: true })
+        fs.writeFileSync(entry, 'test', { mode: 0o755 })
+      }
+      const marker = path.join(dir, 'version')
+      fs.writeFileSync(marker, computerUseBuildKey('domestic'))
+      expect(ready()).toBe(false)
+      fs.writeFileSync(marker, key)
+      expect(ready()).toBe(true)
+      fs.truncateSync(entries[2], 0)
+      expect(ready()).toBe(false)
+      fs.writeFileSync(entries[2], 'test')
+      fs.unlinkSync(helper)
+      expect(ready()).toBe(false)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('registers exactly two tools, returns the verbatim disabled message through hand and never starts a provider', async () => {
     const { service, create, permissions } = setup(false)
     const ctx = {

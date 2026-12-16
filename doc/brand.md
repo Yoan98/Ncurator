@@ -14,6 +14,8 @@
 
 英文拼写统一为 `NCurator`，技术标识继续使用小写 `ncurator`。中英文 README 同步说明当前能力及语言支持。
 
+开发窗口标题、应用菜单和关于面板使用「馆长（开发版）」或 `NCurator (Development)`。`dev` 和 `dev:test` 共用「馆长电脑操作（开发版）」，在 macOS 上与正式版分别授权。
+
 ## 下载与缓存命名
 
 | 场景         | 国内发行包                     | 国际发行包                         |
@@ -32,7 +34,8 @@ GitHub Releases 仅提供国内包，附件名为 `NCurator-<版本>-Windows-x64
 
 两种发行包视为同一应用，不设计同时安装。以下身份保持稳定：
 
-- npm `name`、userData：`ncurator` / `ncurator-dev`。
+- npm `name` 为 `ncurator`。正式版、`dev` 和 `dev:test` 的 userData 分别为 `ncurator`、`ncurator-dev` 和 `ncurator-local`。
+- macOS 电脑操作组件标识为 `com.yoan.ncurator.computeruse`，开发环境使用 `com.yoan.ncurator.computeruse.dev`。Windows 开发组件使用独立的文件名和清单标识。
 - appId / AppUserModelID：`com.yoan.ncurator`。
 - 更新缓存：`ncurator-updater`；工作区目录：`.ncurator`。
 - 协议与浏览器 session：`ncurator://`、`persist:ncurator-browser`。
