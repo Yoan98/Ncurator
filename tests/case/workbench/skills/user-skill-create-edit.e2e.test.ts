@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../harness/e2e/run-e2e-case'
 import {
   selectors,
@@ -47,6 +47,25 @@ describe('workbench skills', () => {
           const original = await findSkill(page, 'weekly-report')
           const partnerId = await choosePartner(page, '技能伙伴 A')
           await enableSkill(page, original.name, partnerId)
+          const cards = page
+            .getByTestId(selectors.catalog)
+            .locator('section[data-group="thirdParty"] article')
+          await cards.nth(1).waitFor()
+          const [first, second] = await cards.evaluateAll((elements) =>
+            elements.map((element) => {
+              const { top, left, right, width } = element.getBoundingClientRect()
+              return { top, left, right, width }
+            })
+          )
+          expect(first.top).toBe(second.top)
+          expect(second.left).toBeGreaterThan(first.right)
+          const search = page.getByTestId(selectors.search)
+          await search.fill(original.name)
+          expect(await cards.count()).toBe(1)
+          expect((await cards.first().boundingBox())!.width).toBeGreaterThan(first.width * 2)
+          await search.fill('no-result-skill')
+          await page.getByRole('button', { name: '清空搜索' }).click()
+          expect(await cards.count()).toBe(2)
           const toolbar = await page.getByTestId(selectors.topbar).evaluate((element) => ({
             height: element.getBoundingClientRect().height,
             drag: getComputedStyle(element).getPropertyValue('-webkit-app-region'),

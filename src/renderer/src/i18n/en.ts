@@ -48,6 +48,37 @@ export const en = {
     scroll: 'Scroll memory'
   },
   userSkills: {
+    catalog: {
+      title: 'Skills',
+      create: 'Create Skill',
+      search: 'Search skills',
+      official: 'Official',
+      thirdParty: 'Third-party',
+      offline: 'The official catalog is unavailable. You can still use downloaded skills.',
+      noResults: 'No matching skills',
+      clear: 'Clear search',
+      download: 'Download',
+      update: 'Update',
+      installed: 'Downloaded',
+      getVersion: 'Download v{{version}}',
+      updateVersion: 'Update to v{{version}}',
+      reinstallVersion: 'Download v{{version}} again',
+      newVersion: 'New version v{{version}}',
+      edit: 'Edit {{name}}',
+      folder: 'Open folder for {{name}}',
+      remove: 'Delete {{name}}',
+      removeLocal: 'Delete local skill',
+      replaceTitle: 'Replace “{{name}}”?',
+      replaceModified:
+        'You modified this skill locally. Downloading will overwrite your changes. Ask AI to make a personal copy first if you want to keep them.',
+      replaceDescription: 'This will replace the local skill and keep its partner assignments.',
+      replace: 'Replace and download',
+      downloaded: 'Skill downloaded',
+      networkError: 'Download failed. Check your connection and try again.',
+      unavailable: 'This skill is unavailable. Try again later.',
+      localChanged: 'The local skill changed. Review your changes and download it again.',
+      invalidPackage: 'The skill package failed verification. Download it again.'
+    },
     contentChanged:
       'This skill was updated. Your draft is preserved; reopen to view the latest content.',
     selectionChanged: 'Skills were updated. Your unsaved selections are preserved.',

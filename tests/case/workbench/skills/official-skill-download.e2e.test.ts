@@ -4,6 +4,7 @@ import { describe, it, expect } from 'vitest'
 import { runE2ECase } from '../../../harness/e2e/run-e2e-case'
 import {
   findSkill,
+  selectors,
   setupSkillPartners,
   enableSkill,
   choosePartner,
@@ -42,13 +43,19 @@ describe('official Skill', () => {
         execute: async (runtime) => {
           const { page } = runtime
           await setupSkillPartners(page)
-          const row = page.getByTestId(`official-skill-${id}`)
+          const row = page.getByTestId(`${selectors.officialPrefix}-${id}`)
           await row.waitFor({ timeout: 30000 })
+          const search = page.getByTestId(selectors.search)
+          const displayName = await row.getByRole('heading').innerText()
+          await search.fill(displayName)
           const firstName = await row
             .locator('button[aria-label^="下载"]')
             .getAttribute('aria-label')
           await row.getByRole('button', { name: /^下载 v/ }).click()
           await row.getByRole('button', { name: /^重新下载 v/ }).waitFor({ timeout: 30000 })
+          await row.getByText('已下载', { exact: true }).waitFor()
+          expect(await search.inputValue()).toBe(displayName)
+          await search.clear()
           const local = (await page.evaluate(() => window.api.userSkillsList())).find(
             (item) => item.officialId === id
           )!
@@ -122,7 +129,7 @@ describe('official Skill', () => {
           await dialog.waitFor({ state: 'hidden' })
           await runtime.captureScreenshot({
             name: 'official-skill-installed',
-            message: '官方分组、左侧下载状态与直接操作图标。'
+            message: '官方分组、版本、已下载状态与重新下载、文件夹及删除入口。'
           })
           return {
             firstName,

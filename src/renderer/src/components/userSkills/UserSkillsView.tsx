@@ -1,7 +1,6 @@
-import SkillCatalogList from './SkillCatalogList'
 import { useEffect, useRef, useState } from 'react'
 import { App, Button, Input, Modal, Spin } from 'antd'
-import { HiOutlineBookOpen, HiOutlineFolderPlus, HiOutlinePlus } from 'react-icons/hi2'
+import { HiOutlineFolderPlus, HiOutlineMagnifyingGlass, HiOutlinePlus } from 'react-icons/hi2'
 import type {
   UserSkillOption,
   UserSkillDraft,
@@ -11,16 +10,18 @@ import { t } from '../../i18n'
 import { userSkillsSelectors as selectors } from '../../testing/selectors'
 import ConfigurationDrawer from '../workbench/ConfigurationDrawer'
 import ConfigurationFieldLabel from '../workbench/ConfigurationFieldLabel'
-import ViewToolbar from '../workbench/ViewToolbar'
-import { skillError } from './skillErrors'
-import SkillResources from './SkillResources'
-
 import MarkdownInput from '../fileRenders/MarkdownInput'
+import { skillError } from './skillErrors'
+import SkillCatalogList from './SkillCatalogList'
+import SkillResources from './SkillResources'
+import './skill-catalog.css'
+
 const emptyDraft = (): UserSkillDraft => ({ name: '', description: '', body: '' })
 
 export default function UserSkillsView() {
   const { message, modal } = App.useApp()
   const [skills, setSkills] = useState<UserSkillOption[]>([])
+  const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -57,12 +58,12 @@ export default function UserSkillsView() {
   }, [])
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    setLoadFailed(false)
     void window.api
       .userSkillsList()
       .then((items) => {
-        if (!cancelled) setSkills(items)
+        if (cancelled) return
+        setSkills(items)
+        setLoadFailed(false)
       })
       .catch((error) => {
         if (!cancelled) {
@@ -187,44 +188,62 @@ export default function UserSkillsView() {
     })
   }
   return (
-    <div
-      className="flex h-full min-h-0 flex-col bg-[var(--notion-page)]"
-      data-testid={selectors.view}
-    >
-      <ViewToolbar
-        title={t(($) => $.userSkills.title)}
-        icon={<HiOutlineBookOpen className="h-4 w-4 text-[var(--notion-text-soft)]" />}
-        testId={selectors.topbar}
-      >
-        <Button
-          type="primary"
-          icon={<HiOutlinePlus />}
-          onClick={() => edit()}
-          disabled={busy || loading || loadFailed}
-          data-testid={selectors.create}
-        >
-          {t(($) => $.userSkills.create)}
-        </Button>
-      </ViewToolbar>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        {loading ? (
-          <div className="py-12 text-center">
-            <Spin />
+    <div className="nc-skill-page" data-testid={selectors.view}>
+      <header className="nc-skill-header">
+        <div className="nc-skill-width">
+          <div className="nc-view-toolbar nc-skill-toolbar" data-testid={selectors.topbar}>
+            <h1>{t(($) => $.userSkills.catalog.title)}</h1>
+            <Input
+              className="nc-skill-search workbench-no-drag"
+              prefix={<HiOutlineMagnifyingGlass aria-hidden />}
+              allowClear
+              aria-label={t(($) => $.userSkills.catalog.search)}
+              placeholder={t(($) => $.userSkills.catalog.search)}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              data-testid={selectors.search}
+            />
+            <Button
+              type="primary"
+              icon={<HiOutlinePlus />}
+              onClick={() => edit()}
+              disabled={busy || loading || loadFailed}
+              data-testid={selectors.create}
+            >
+              {t(($) => $.userSkills.catalog.create)}
+            </Button>
           </div>
-        ) : loadFailed ? (
-          <Button onClick={() => setRevision((value) => value + 1)}>
-            {t(($) => $.userSkills.refresh)}
-          </Button>
-        ) : (
-          <SkillCatalogList
-            skills={skills}
-            revision={revision}
-            busy={busy}
-            onEdit={edit}
-            onRemove={remove}
-            onChanged={() => setRevision((value) => value + 1)}
-          />
-        )}
+        </div>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="nc-skill-width pb-8">
+          {loading ? (
+            <div className="py-12 text-center">
+              <Spin />
+            </div>
+          ) : loadFailed ? (
+            <Button
+              className="mt-5"
+              onClick={() => {
+                setLoading(true)
+                setRevision((value) => value + 1)
+              }}
+            >
+              {t(($) => $.userSkills.refresh)}
+            </Button>
+          ) : (
+            <SkillCatalogList
+              skills={skills}
+              search={search}
+              onClearSearch={() => setSearch('')}
+              revision={revision}
+              busy={busy}
+              onEdit={edit}
+              onRemove={remove}
+              onChanged={() => setRevision((value) => value + 1)}
+            />
+          )}
+        </div>
       </div>
       <ConfigurationDrawer
         open={open}

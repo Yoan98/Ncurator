@@ -1,40 +1,187 @@
-import { skillError } from './skillErrors'
 import { useEffect, useState } from 'react'
-import { App, Button, Input, Tooltip } from 'antd'
+import { App, Button, Spin, Tooltip } from 'antd'
+import { HiCheckBadge } from 'react-icons/hi2'
 import {
-  HiOutlineBookOpen,
-  HiOutlineArrowDownTray,
-  HiOutlineFolder,
-  HiOutlineTrash,
-  HiOutlinePencilSquare,
-  HiOutlineCloudArrowDown,
-  HiCheckCircle,
-  HiCheckBadge,
-  HiChevronDown
-} from 'react-icons/hi2'
+  LuBookMarked,
+  LuBookOpen,
+  LuCheck,
+  LuChevronDown,
+  LuDownload,
+  LuFolderOpen,
+  LuInfo,
+  LuRefreshCw,
+  LuSearch,
+  LuSquarePen,
+  LuTrash2
+} from 'react-icons/lu'
 import type { UserSkillOption } from '../../../../shared/userSkills'
-import type { OfficialSkill } from '../../../../shared/officialSkills'
+import type { OfficialSkill, OfficialSkillCatalog } from '../../../../shared/officialSkills'
+import { t } from '../../i18n'
+import { userSkillsSelectors as selectors } from '../../testing/selectors'
+import { skillError } from './skillErrors'
 
 type Props = {
   skills: UserSkillOption[]
+  search: string
   revision: number
   busy: boolean
   onEdit: (skill: UserSkillOption) => void
   onRemove: (skill: UserSkillOption) => void
   onChanged: () => void
+  onClearSearch: () => void
 }
+
+type Entry =
+  | { official: OfficialSkill; local?: UserSkillOption }
+  | { official?: undefined; local: UserSkillOption }
+
+const details = (entry: Entry) => (entry.official ? entry.official : entry.local)
+
+function SkillIcon({ official, url }: { official: boolean; url?: string | null }) {
+  const [failed, setFailed] = useState<string>()
+  const Fallback = official ? LuBookOpen : LuBookMarked
+  return (
+    <div className="nc-skill-icon" aria-hidden>
+      {url && url !== failed ? (
+        <img src={url} alt="" onError={() => setFailed(url)} />
+      ) : (
+        <Fallback />
+      )}
+    </div>
+  )
+}
+
+function SkillCard({
+  entry,
+  busy,
+  downloading,
+  onDownload,
+  onEdit,
+  onRemove
+}: Pick<Props, 'busy' | 'onEdit' | 'onRemove'> & {
+  entry: Entry
+  downloading: boolean
+  onDownload: (skill: OfficialSkill) => void
+}) {
+  const { official, local } = entry
+  const skill = details(entry)
+  const name = skill.displayName || skill.name
+  const description = local?.error ? skillError(local.error) : skill.description
+  const isOfficial = !!(official || local?.officialId)
+  const version = local?.version || official?.version
+  const update = !!official && !!local && local.version !== official.version
+  const reinstall = !!local && !update
+  const action =
+    official &&
+    t(
+      ($) =>
+        update
+          ? $.userSkills.catalog.updateVersion
+          : reinstall
+            ? $.userSkills.catalog.reinstallVersion
+            : $.userSkills.catalog.getVersion,
+      { version: official.version }
+    )
+  return (
+    <article
+      className="nc-skill-card"
+      data-testid={
+        isOfficial
+          ? `${selectors.officialPrefix}-${official?.id ?? local?.officialId}`
+          : `${selectors.itemPrefix}-${skill.name}`
+      }
+    >
+      <SkillIcon official={isOfficial} url={official?.iconUrl} />
+      <div className="nc-skill-title">
+        <h3 title={name}>{name}</h3>
+        {version && <span>v{version}</span>}
+        {update && official ? (
+          <span className="nc-skill-status">
+            {t(($) => $.userSkills.catalog.newVersion, { version: official.version })}
+          </span>
+        ) : (
+          isOfficial &&
+          local && (
+            <span className="nc-skill-status">
+              <LuCheck aria-hidden />
+              {t(($) => $.userSkills.catalog.installed)}
+            </span>
+          )
+        )}
+      </div>
+      <p title={description}>{description}</p>
+      <div className="nc-skill-actions">
+        {official && (
+          <Tooltip title={action}>
+            <Button
+              type="text"
+              className={reinstall ? undefined : 'nc-skill-download'}
+              aria-label={action}
+              icon={update ? <LuRefreshCw /> : <LuDownload />}
+              loading={downloading}
+              disabled={busy}
+              onClick={() => onDownload(official)}
+            >
+              {reinstall
+                ? null
+                : update
+                  ? t(($) => $.userSkills.catalog.update)
+                  : t(($) => $.userSkills.catalog.download)}
+            </Button>
+          </Tooltip>
+        )}
+        {local && (
+          <>
+            {!isOfficial && (
+              <Tooltip title={t(($) => $.userSkills.edit)}>
+                <Button
+                  type="text"
+                  disabled={busy}
+                  icon={<LuSquarePen />}
+                  aria-label={t(($) => $.userSkills.catalog.edit, { name })}
+                  data-testid={`${selectors.editPrefix}-${local.name}`}
+                  onClick={() => onEdit(local)}
+                />
+              </Tooltip>
+            )}
+            <Tooltip title={t(($) => $.userSkills.openFolder)}>
+              <Button
+                type="text"
+                disabled={busy}
+                icon={<LuFolderOpen />}
+                aria-label={t(($) => $.userSkills.catalog.folder, { name })}
+                onClick={() => void window.api.userSkillsOpenFolder({ name: local.name })}
+              />
+            </Tooltip>
+            <Tooltip title={t(($) => $.userSkills.catalog.removeLocal)}>
+              <Button
+                type="text"
+                disabled={busy}
+                icon={<LuTrash2 />}
+                data-testid={`${selectors.deletePrefix}-${local.name}`}
+                aria-label={t(($) => $.userSkills.catalog.remove, { name })}
+                onClick={() => onRemove(local)}
+              />
+            </Tooltip>
+          </>
+        )}
+      </div>
+    </article>
+  )
+}
+
 export default function SkillCatalogList({
   skills,
+  search,
   revision,
   busy,
   onEdit,
   onRemove,
-  onChanged
+  onChanged,
+  onClearSearch
 }: Props) {
   const { message, modal } = App.useApp()
-  const [catalog, setCatalog] = useState<OfficialSkill[]>([])
-  const [offline, setOffline] = useState(false)
-  const [search, setSearch] = useState('')
+  const [catalog, setCatalog] = useState<OfficialSkillCatalog>()
   const [folded, setFolded] = useState({ official: false, thirdParty: false })
   const [downloading, setDownloading] = useState<string | null>(null)
   useEffect(() => {
@@ -42,20 +189,16 @@ export default function SkillCatalogList({
     void window.api
       .officialSkillsList()
       .then((result) => {
-        if (active) {
-          setCatalog(result.items)
-          setOffline(!!result.offline)
-        }
+        if (active) setCatalog(result)
       })
       .catch(() => {
-        if (active) setOffline(true)
+        if (active) setCatalog((previous) => ({ items: previous?.items ?? [], offline: true }))
       })
     return () => {
       active = false
     }
   }, [revision])
-  const matches = (name: string, description: string) =>
-    `${name} ${description}`.toLowerCase().includes(search.trim().toLowerCase())
+
   const download = async (skill: OfficialSkill) => {
     setDownloading(skill.id)
     let token: string | undefined
@@ -65,12 +208,14 @@ export default function SkillCatalogList({
       if (prepared.replacing) {
         const accepted = await new Promise<boolean>((resolve) =>
           modal.confirm({
-            title: `覆盖「${skill.displayName}」？`,
+            title: t(($) => $.userSkills.catalog.replaceTitle, {
+              name: prepared.skill.displayName
+            }),
             content: prepared.locallyModified
-              ? '本地 Skill 已修改。下载会覆盖本地内容，建议先让 AI 复制成自己的 Skill，再更新官方版本。'
-              : '此操作将替换本地 Skill 内容，伙伴绑定会保留。',
-            okText: '覆盖并下载',
-            cancelText: '取消',
+              ? t(($) => $.userSkills.catalog.replaceModified)
+              : t(($) => $.userSkills.catalog.replaceDescription),
+            okText: t(($) => $.userSkills.catalog.replace),
+            cancelText: t(($) => $.common.cancel),
             onOk: () => resolve(true),
             onCancel: () => resolve(false)
           })
@@ -80,189 +225,111 @@ export default function SkillCatalogList({
       await window.api.officialSkillsCommit(token)
       token = undefined
       onChanged()
-      void message.success('Skill 已下载')
+      void message.success(t(($) => $.userSkills.catalog.downloaded))
     } catch (error) {
-      void message.error(error instanceof Error ? error.message : String(error))
+      void message.error(skillError(error))
     } finally {
       if (token) await window.api.officialSkillsCancel(token).catch(() => {})
       setDownloading(null)
     }
   }
-  const officialRows = catalog.filter((skill) =>
-    matches(skill.displayName + ' ' + skill.name, skill.description)
-  )
-  const orphaned = skills.filter(
-    (skill) =>
-      skill.officialId &&
-      !catalog.some((item) => item.id === skill.officialId) &&
-      matches(skill.displayName || skill.name, skill.description)
-  )
-  const thirdParty = skills.filter(
-    (skill) => !skill.officialId && matches(skill.name, skill.description)
-  )
-  const folder = (skill: UserSkillOption) =>
-    void window.api.userSkillsOpenFolder({ name: skill.name })
-  const label = (kind: 'official' | 'thirdParty', text: string, count: number) => (
-    <button
-      type="button"
-      className="my-4 flex cursor-pointer items-center gap-2 text-[14px] text-[var(--notion-text-soft)]"
-      aria-expanded={!folded[kind]}
-      onClick={() => setFolded((value) => ({ ...value, [kind]: !value[kind] }))}
-    >
-      <HiChevronDown className={`h-4 w-4 ${folded[kind] ? '-rotate-90' : ''}`} />
-      {text}
-      <span className="text-[12px] text-[var(--notion-text-faint)]">{count}</span>
-    </button>
-  )
-  const actions = (local: UserSkillOption) => (
-    <>
-      <Tooltip title="打开文件夹">
-        <Button
-          type="text"
-          disabled={busy || !!downloading}
-          icon={<HiOutlineFolder />}
-          aria-label={`打开 ${local.displayName || local.name} 文件夹`}
-          onClick={() => folder(local)}
-        />
-      </Tooltip>
-      <Tooltip title="删除本地 Skill">
-        <Button
-          type="text"
-          disabled={busy || !!downloading}
-          icon={<HiOutlineTrash />}
-          data-testid={`user-skill-delete-${local.name}`}
-          aria-label={`删除 ${local.displayName || local.name}`}
-          onClick={() => onRemove(local)}
-        />
-      </Tooltip>
-    </>
-  )
+
+  const installed = new Map<string, UserSkillOption>()
+  const thirdParty: Entry[] = []
+  for (const local of skills) {
+    if (local.officialId) installed.set(local.officialId, local)
+    else thirdParty.push({ local })
+  }
+  const official: Entry[] = (catalog?.items ?? []).map((item) => {
+    const local = installed.get(item.id)
+    installed.delete(item.id)
+    return { official: item, local }
+  })
+  // An installed skill stays accessible even when it leaves the online catalog.
+  for (const local of installed.values()) official.push({ local })
+
+  const query = search.trim().toLowerCase()
+  const matches = (entry: Entry) => {
+    const { name, displayName, description } = details(entry)
+    return (
+      !query || [displayName, name, description].some((part) => part?.toLowerCase().includes(query))
+    )
+  }
+  const groups = [
+    {
+      key: 'official',
+      title: t(($) => $.userSkills.catalog.official),
+      items: official.filter(matches)
+    },
+    {
+      key: 'thirdParty',
+      title: t(($) => $.userSkills.catalog.thirdParty),
+      items: thirdParty.filter(matches)
+    }
+  ] as const
+  const empty = groups.every((group) => group.items.length === 0)
   return (
-    <div data-testid="skill-catalog-list">
-      <Input
-        allowClear
-        placeholder="搜索 Skill"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        className="mb-2"
-      />
-      {offline ? (
-        <p className="mt-2 text-[12px] text-[var(--notion-text-soft)]">
-          官方目录暂时不可用，已下载的 Skill 可继续使用。
+    <div data-testid={selectors.catalog}>
+      {catalog?.offline && (
+        <p className="nc-skill-offline" role="status">
+          <LuInfo aria-hidden />
+          {t(($) => $.userSkills.catalog.offline)}
         </p>
-      ) : null}
-      {label('official', '官方', officialRows.length + orphaned.length)}
-      {!folded.official ? (
-        <div className="divide-y divide-[var(--notion-line)]">
-          {officialRows.map((skill) => {
-            const local = skills.find((item) => item.officialId === skill.id),
-              update = !!local && local.version !== skill.version
-            const action = local
-              ? update
-                ? `更新到 v${skill.version}`
-                : `重新下载 v${skill.version}`
-              : `下载 v${skill.version}`
-            return (
-              <div
-                key={skill.id}
-                className="flex items-center gap-3 py-4"
-                data-testid={`official-skill-${skill.id}`}
-              >
-                <Tooltip title={local ? '已下载' : '未下载'}>
-                  <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-[10px] bg-[var(--notion-blue-bg)] text-[var(--notion-blue)]">
-                    {skill.iconUrl ? (
-                      <img src={skill.iconUrl} alt="" className="h-7 w-7 object-contain" />
-                    ) : (
-                      <HiOutlineBookOpen className="h-6 w-6" />
-                    )}
-                    <span className="absolute -bottom-1 -right-1 rounded-full bg-[var(--notion-page)] p-0.5">
-                      {local ? (
-                        <HiCheckCircle className="h-4 w-4" />
-                      ) : (
-                        <HiOutlineCloudArrowDown className="h-4 w-4" />
-                      )}
-                    </span>
-                  </div>
-                </Tooltip>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-[14px] font-medium">
-                    <span className="line-clamp-2 break-words">{skill.displayName}</span>
-                    <Tooltip title="官方 Skill">
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[12px] font-normal text-[var(--notion-blue)]">
-                        <HiCheckBadge className="h-4 w-4" />
-                        官方
-                      </span>
-                    </Tooltip>
-                  </div>
-                  <div className="mt-1 line-clamp-2 text-[13px] text-[var(--notion-text-soft)]">
-                    {skill.description}
-                  </div>
-                  <div className="mt-1 text-[12px] text-[var(--notion-text-faint)]">
-                    {local ? `v${local.version || skill.version}` : `v${skill.version}`}
-                    {update ? (
-                      <span className="ml-3 text-[var(--notion-blue)]">
-                        新版本 v{skill.version}
-                      </span>
-                    ) : null}
-                  </div>
+      )}
+      {groups.map(
+        ({ key, title, items }) =>
+          items.length > 0 && (
+            <section className="nc-skill-group" key={key} data-group={key}>
+              <h2>
+                <button
+                  type="button"
+                  aria-expanded={!folded[key]}
+                  onClick={() => setFolded((value) => ({ ...value, [key]: !value[key] }))}
+                >
+                  <LuChevronDown aria-hidden />
+                  {title}
+                  {key === 'official' && <HiCheckBadge aria-hidden className="nc-skill-verified" />}
+                  <span>{items.length}</span>
+                </button>
+              </h2>
+              {!folded[key] && (
+                <div className="nc-skill-grid">
+                  {items.map((entry) => (
+                    <SkillCard
+                      key={details(entry).id}
+                      entry={entry}
+                      busy={busy || !!downloading}
+                      downloading={entry.official?.id === downloading}
+                      onDownload={download}
+                      onEdit={onEdit}
+                      onRemove={onRemove}
+                    />
+                  ))}
                 </div>
-                <Tooltip title={action}>
-                  <Button
-                    type="text"
-                    icon={<HiOutlineArrowDownTray />}
-                    loading={downloading === skill.id}
-                    disabled={busy || !!downloading}
-                    aria-label={action}
-                    onClick={() => void download(skill)}
-                  />
-                </Tooltip>
-                {local ? actions(local) : null}
-              </div>
-            )
-          })}
-          {orphaned.map((skill) => (
-            <div key={skill.id} className="flex items-center gap-3 py-4">
-              <HiCheckBadge className="h-6 w-6 shrink-0 text-[var(--notion-blue)]" />
-              <div className="min-w-0 flex-1">
-                <div>{skill.displayName || skill.name}</div>
-                <p className="text-xs text-[var(--notion-text-soft)]">{skill.description}</p>
-              </div>
-              {actions(skill)}
-            </div>
-          ))}
+              )}
+            </section>
+          )
+      )}
+      {empty && (
+        <div className="nc-skill-empty" role="status">
+          {!catalog ? (
+            <Spin />
+          ) : query ? (
+            <>
+              <LuSearch aria-hidden />
+              {t(($) => $.userSkills.catalog.noResults)}
+              <Button type="link" onClick={onClearSearch}>
+                {t(($) => $.userSkills.catalog.clear)}
+              </Button>
+            </>
+          ) : (
+            <>
+              <LuBookOpen aria-hidden />
+              {t(($) => $.userSkills.empty)}
+            </>
+          )}
         </div>
-      ) : null}
-      {label('thirdParty', '第三方', thirdParty.length)}
-      {!folded.thirdParty ? (
-        <div className="divide-y divide-[var(--notion-line)]">
-          {thirdParty.map((skill) => (
-            <div
-              key={skill.id}
-              className="flex items-center gap-3 py-3"
-              data-testid={`user-skill-${skill.name}`}
-            >
-              <HiOutlineBookOpen className="h-6 w-6 shrink-0 text-[var(--notion-text-soft)]" />
-              <div className="min-w-0 flex-1">
-                <div className="line-clamp-2 text-[14px] font-medium">{skill.name}</div>
-                <div className="mt-1 line-clamp-2 text-[13px] text-[var(--notion-text-soft)]">
-                  {skill.error ? skillError(skill.error) : skill.description}
-                </div>
-              </div>
-              <Tooltip title="编辑 Skill">
-                <Button
-                  type="text"
-                  disabled={busy}
-                  icon={<HiOutlinePencilSquare />}
-                  aria-label={`编辑 ${skill.name}`}
-                  data-testid={`user-skill-edit-${skill.name}`}
-                  onClick={() => onEdit(skill)}
-                />
-              </Tooltip>
-              {actions(skill)}
-            </div>
-          ))}
-        </div>
-      ) : null}
+      )}
     </div>
   )
 }
