@@ -3699,8 +3699,7 @@ const ChatPage: React.FC = () => {
       if (tabs.length === workspace.tabs.length) return
       const activeIndex = workspace.tabs.findIndex((tab) => tab.id === workspace.activeTabId)
       const nextTab =
-        tabs.find((tab) => tab.id === workspace.activeTabId) ??
-        tabs[Math.min(Math.max(0, activeIndex), tabs.length - 1)]
+        tabs.find((tab) => tab.id === workspace.activeTabId) ?? tabs[activeIndex] ?? tabs.at(-1)
       for (const tab of workspace.tabs) {
         if (ids.has(tab.id) && tab.kind === 'browser' && tab.browserTabId) {
           void window.api.browserTabClose({ tabId: tab.browserTabId })

@@ -4,7 +4,7 @@ import { readFile, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { z } from 'zod/v4'
-import { askConsent, type ComputerUseCall } from './consent'
+import { askConsent, type ComputerUseCall, type ComputerUseGuidance } from './consent'
 
 const exec = promisify(execFile)
 const permissionStatus = z.object({
@@ -93,7 +93,7 @@ export function createMacPermissionCheck(
     call: ComputerUseCall,
     signal: AbortSignal,
     onTarget: (app?: string) => void
-  ): Promise<boolean> => {
+  ): Promise<boolean | ComputerUseGuidance> => {
     let current = await read(helper, signal)
     const missing = permissions.filter((key) => !current[key] && !requested.has(key))
     if (missing.length) {
@@ -121,6 +121,7 @@ export function createMacPermissionCheck(
           },
           signal
         )
+        if (typeof answer !== 'string') return answer
         if (answer === 'Deny') return false
         current = await read(helper, signal)
       }

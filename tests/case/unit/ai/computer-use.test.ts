@@ -221,6 +221,67 @@ describe('built-in computer use', () => {
     expect(request).toHaveBeenCalledOnce()
   })
 
+  it('delivers Mac permission guidance once as the original tool result and checks access again on the next call', async () => {
+    const { service, create, permissions } = setup()
+    const granted = {
+      application: '/verified/馆长电脑操作.app',
+      accessibility: true,
+      screenRecording: true
+    }
+    const read = vi
+      .fn(async () => granted)
+      .mockResolvedValueOnce({ ...granted, accessibility: false })
+    permissions.mockImplementation(
+      createMacPermissionCheck(
+        read,
+        vi.fn(async () => {})
+      )
+    )
+    const message = '暂时无法开启。\n请告诉我手动操作步骤。'
+    const requestApprovalBatch = vi.fn<ComputerUseCall['requestApproval']>(async ({ items }) => ({
+      accepted: true,
+      decisions: [{ itemId: items[0].itemId, action: 'guide', message }]
+    }))
+    const computerUse = service.scope('run')
+    const sendEvent = vi.fn()
+    const ctx = {
+      ...call,
+      computerUse,
+      requestApprovalBatch,
+      sendEvent,
+      checkCancelled: vi.fn(),
+      platform: 'macos'
+    } as Partial<AiRunContext> as AiRunContext
+    const result = await executeToolCall({
+      ctx,
+      cache: createHumanRuntimeCache(),
+      taskId: 'task',
+      loadedToolsetIds: [],
+      toolCallId: 'id',
+      toolName: 'cua_run_code',
+      args: program
+    })
+    expect(
+      await buildModelToolResultDelivery({ ctx, toolCallId: 'id', args: program, result })
+    ).toEqual({
+      ok: true,
+      content: '用户指导（本次未确认系统权限）\n' + message
+    })
+    expect(
+      sendEvent.mock.calls.filter(([event]) => event.type === 'tool_call_result')
+    ).toHaveLength(1)
+    expect(requestApprovalBatch).toHaveBeenCalledOnce()
+    expect(await service.permissionAction('reveal')).toBe(false)
+    expect(read).toHaveBeenCalledOnce()
+    const connection = await create.mock.results[0].value
+    expect(connection.invoke).not.toHaveBeenCalled()
+    expect(await computerUse({ ...call, program })).toEqual({ text: '42' })
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(create).toHaveBeenCalledOnce()
+    expect(connection.invoke).toHaveBeenCalledOnce()
+    await service.shutdown()
+  })
+
   it('only requests missing access and leaves manual permission actions available if launch fails', async () => {
     const application = '/verified/NCurator Computer Use.app'
     const read = async () => ({ application, accessibility: false, screenRecording: true })

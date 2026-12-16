@@ -76,7 +76,7 @@ async function checkSourceLink(runtime: E2ETestRuntime, url: string): Promise<vo
   await page.keyboard.press('Enter')
   await waitForAntMessageText(page, '已复制', 5_000)
   const copied = await runtime.electronApp.evaluate(
-    ({ clipboard }, expected) => clipboard.readText() === expected,
+    async ({ clipboard }, expected) => (await clipboard.readText()) === expected,
     url
   )
   expect(copied).toBe(true)

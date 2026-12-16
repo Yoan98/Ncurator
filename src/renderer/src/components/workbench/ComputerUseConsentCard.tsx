@@ -18,7 +18,7 @@ import type {
 } from '../../../../shared/types'
 import { t } from '../../i18n'
 import { chatSelectors, workbenchSelectors } from '../../testing/selectors'
-import { WorkbenchInteractionCard } from './WorkbenchInteractionCard'
+import { WorkbenchInteractionCard, WorkbenchInteractionFooter } from './WorkbenchInteractionCard'
 
 type Props = {
   consent: ComputerUseConsent
@@ -26,6 +26,7 @@ type Props = {
   busy: boolean
   cancelling: boolean
   source?: string
+  guidePlaceholder: string
   error?: string
   onCancel: () => void
   submit: (decision: AiApprovalBatchDecision) => void
@@ -62,11 +63,14 @@ export default function ComputerUseConsentCard({
   busy,
   cancelling,
   source,
+  guidePlaceholder,
   error,
   onCancel,
   submit
 }: Props) {
   const [failed, setFailed] = useState(false)
+  const [message, setMessage] = useState('')
+  const guidance = message.trim()
   const permissions = consent.kind === 'permissions'
   const title =
     consent.kind === 'application'
@@ -92,6 +96,9 @@ export default function ComputerUseConsentCard({
     setFailed(!opened)
   }
   const blocked = busy || cancelling
+  const sendGuidance = () => {
+    if (guidance && !blocked) submit({ itemId, action: 'guide', message: guidance })
+  }
   return (
     <WorkbenchInteractionCard
       itemLabel={t(($) => $.workbench.confirmOperation)}
@@ -110,54 +117,61 @@ export default function ComputerUseConsentCard({
       previousTestId={chatSelectors.approvalBatchPrevButton}
       nextTestId={chatSelectors.approvalBatchNextButton}
       cancelTestId={workbenchSelectors.sendButton}
+      onPrimaryAction={sendGuidance}
       footer={
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--notion-line)] px-4 py-3">
-          {(error || failed) && (
-            <span role="alert" className="mr-auto text-xs text-red-500">
-              {error || t(($) => $.workbench.couldNotSubmitPleaseTryAgain)}
-            </span>
-          )}
-          <button
-            type="button"
-            className={button + ' mr-auto text-[var(--notion-text-soft)]'}
-            disabled={blocked}
-            onClick={() => submit({ itemId, action: 'reject' })}
-          >
-            {t(($) => $.workbench.computerDeny)}
-          </button>
-          {consent.kind === 'application' && consent.canRemember && (
-            <Tooltip title={t(($) => $.workbench.computerAlwaysInfo)}>
-              <button
-                type="button"
-                className={button + ' border border-[var(--notion-line-strong)]'}
-                disabled={blocked}
-                onClick={() => submit({ itemId, action: 'approve', remember: true })}
-              >
-                {t(($) => $.workbench.computerAlways)}
-              </button>
-            </Tooltip>
-          )}
-          <button
-            type="button"
-            className="min-h-8 rounded-[7px] bg-[var(--notion-text)] px-3.5 text-[13px] font-medium text-[var(--notion-page)] hover:opacity-85 disabled:opacity-50"
-            data-testid={chatSelectors.approvalBatchSubmitButton}
-            disabled={blocked}
-            onClick={() => submit({ itemId, action: 'approve' })}
-          >
-            {allow}
-          </button>
-        </div>
+        <WorkbenchInteractionFooter
+          value={message}
+          onChange={setMessage}
+          placeholder={guidePlaceholder}
+          submitting={busy}
+          inputDisabled={cancelling}
+          disabled={false}
+          next={false}
+          label={guidance ? t(($) => $.workbench.sendGuidance) : allow}
+          hint={
+            permissions
+              ? t(($) => $.workbench.computerGuidePermissions)
+              : t(($) => $.workbench.computerGuideConsent)
+          }
+          error={error || (failed ? t(($) => $.workbench.couldNotSubmitPleaseTryAgain) : undefined)}
+          inputTestId={chatSelectors.approvalBatchGuideInput}
+          submitTestId={chatSelectors.approvalBatchSubmitButton}
+          onSubmit={guidance ? sendGuidance : () => submit({ itemId, action: 'approve' })}
+          secondaryActions={
+            guidance ? undefined : (
+              <div className="flex flex-1 items-center justify-between gap-2">
+                <button
+                  type="button"
+                  className={button + ' text-[var(--notion-text-soft)]'}
+                  disabled={blocked}
+                  onClick={() => submit({ itemId, action: 'reject' })}
+                >
+                  {t(($) => $.workbench.computerDeny)}
+                </button>
+                {consent.kind === 'application' && consent.canRemember && (
+                  <Tooltip title={t(($) => $.workbench.computerAlwaysInfo)}>
+                    <button
+                      type="button"
+                      className={button + ' border border-[var(--notion-line-strong)]'}
+                      disabled={blocked}
+                      onClick={() => submit({ itemId, action: 'approve', remember: true })}
+                    >
+                      {t(($) => $.workbench.computerAlways)}
+                    </button>
+                  </Tooltip>
+                )}
+              </div>
+            )
+          }
+        />
       }
     >
       {permissions && (
-        <div className="px-5 pb-3 text-[13px]">
+        <div className="mx-5 border-t border-[var(--notion-line)] text-[13px]">
           {(['accessibility', 'screenRecording'] as const).map(
             (key) =>
               consent[key] && (
-                <div
-                  key={key}
-                  className="flex min-h-[41px] items-center justify-between gap-2 border-t border-[var(--notion-line)]"
-                >
+                <div key={key} className="flex min-h-[41px] items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-[7px]">
                     {key === 'accessibility' ? (
                       <LuAccessibility size={16} />
@@ -180,24 +194,24 @@ export default function ComputerUseConsentCard({
                 </div>
               )
           )}
-          <div className="flex items-start gap-[7px] py-1.5 text-xs leading-5 text-[var(--notion-text-soft)]">
-            <LuFolderOpen aria-hidden size={16} className="mt-0.5 shrink-0" />
-            <p className="min-w-0">
-              <Trans
-                i18nKey={($) => $.workbench.computerReveal}
-                components={{
-                  reveal: (
-                    <button
-                      type="button"
-                      className="mx-0.5 -my-1.5 whitespace-nowrap py-1.5 text-[var(--notion-accent-blue)] hover:underline"
-                      disabled={blocked}
-                      onClick={() => void open('reveal')}
-                    />
-                  )
-                }}
-              />
-            </p>
-          </div>
+          <p className="py-1.5 text-xs leading-5 text-[var(--notion-text-soft)]">
+            <Trans
+              i18nKey={($) => $.workbench.computerReveal}
+              components={{
+                folder: <LuFolderOpen aria-hidden size={15} />,
+                reveal: (
+                  <button
+                    type="button"
+                    className={
+                      link + ' mx-0.5 -my-1.5 -translate-y-px align-middle whitespace-nowrap'
+                    }
+                    disabled={blocked}
+                    onClick={() => void open('reveal')}
+                  />
+                )
+              }}
+            />
+          </p>
         </div>
       )}
     </WorkbenchInteractionCard>

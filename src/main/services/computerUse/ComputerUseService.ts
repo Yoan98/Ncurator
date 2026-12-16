@@ -107,7 +107,7 @@ export class ComputerUseService {
             await connection.connect(signal)
           }
           if (call.program && !session.checked) {
-            session.checked = await (this.options.permissions ?? ensurePermissions)(
+            const permission = await (this.options.permissions ?? ensurePermissions)(
               paths.helper,
               call,
               signal,
@@ -116,7 +116,9 @@ export class ComputerUseService {
               }
             )
             signal.throwIfAborted()
-            if (!session.checked) return { error: '尚未获得操作电脑所需的系统权限。' }
+            if (typeof permission !== 'boolean') return permission
+            if (!permission) return { error: '尚未获得操作电脑所需的系统权限。' }
+            session.checked = true
           }
           signal.throwIfAborted()
           const result = await session.connection.invoke(call, signal)

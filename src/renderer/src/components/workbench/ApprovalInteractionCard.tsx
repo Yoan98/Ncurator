@@ -42,6 +42,8 @@ const ApprovalInteractionCard: React.FC<Props> = ({
   const { submitting, error, submit } = useInteractionSubmission(onSubmit)
   const item = items[index]
   if (!item) return null
+  const name = source?.name.trim() || partnerName?.trim() || t(($) => $.common.partner)
+  const guidePlaceholder = buildPartnerGuidePlaceholder(name)
   if (item.computerUse) {
     return (
       <ComputerUseConsentCard
@@ -49,6 +51,7 @@ const ApprovalInteractionCard: React.FC<Props> = ({
         itemId={item.itemId}
         consent={item.computerUse}
         source={source?.name}
+        guidePlaceholder={guidePlaceholder}
         busy={submitting}
         cancelling={cancelling}
         onCancel={onCancel}
@@ -71,7 +74,6 @@ const ApprovalInteractionCard: React.FC<Props> = ({
   const hasRejection = decisions.some((decision) => decision.action === 'reject')
   const blocked = submitting || cancelling
   const disabled = next ? !guiding && !draft.action : missing > 0
-  const name = source?.name.trim() || partnerName?.trim() || t(($) => $.common.partner)
   const update = (value: Draft): void =>
     setDrafts((previous) => ({ ...previous, [item.itemId]: value }))
   const advance = (): void => {
@@ -130,7 +132,7 @@ const ApprovalInteractionCard: React.FC<Props> = ({
       footer={
         <WorkbenchInteractionFooter
           value={draft.message}
-          placeholder={buildPartnerGuidePlaceholder(name)}
+          placeholder={guidePlaceholder}
           onChange={(message) =>
             update({ message, action: message.trim() ? undefined : draft.action })
           }

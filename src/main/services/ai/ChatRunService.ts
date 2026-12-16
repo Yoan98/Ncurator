@@ -1480,7 +1480,9 @@ export class ChatRunService {
       const decisions = Array.isArray(payload.decisions) ? payload.decisions : []
       for (const decision of decisions) {
         const consent = pending.event.items.find((item) => item.itemId === decision.itemId)?.computerUse
-        if (consent && decision.action === 'guide')
+        if (decision.message !== undefined && typeof decision.message !== 'string')
+          return { success: false, error: 'invalid approval message' }
+        if (consent && decision.action !== 'guide' && decision.message?.trim())
           return { success: false, error: 'invalid consent' }
         if (
           decision.remember !== undefined &&

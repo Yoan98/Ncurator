@@ -53,7 +53,9 @@ export const WorkbenchInteractionCard: React.FC<CardProps> = (props) => (
       )
         return
       const button = event.target instanceof HTMLElement ? event.target.closest('button') : null
-      if (button?.closest('header')) return
+      // Only choice rows share the input's Enter shortcut. Links and explicit
+      // permission buttons must activate their own action when focused.
+      if (button && !button.hasAttribute('aria-pressed')) return
       event.preventDefault()
       event.stopPropagation()
       if (!event.repeat && !props.busy && !props.cancelling) props.onPrimaryAction()
@@ -195,6 +197,7 @@ type FooterProps = {
   label: string
   next: boolean
   expanded?: boolean
+  secondaryActions?: React.ReactNode
   hint?: string
   error?: string
   onChange: (value: string) => void
@@ -230,13 +233,17 @@ export const WorkbenchInteractionFooter: React.FC<FooterProps> = (props) => (
         {props.error}
       </div>
     )}
-    <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5">
-      <span
-        aria-live="polite"
-        className="min-w-0 break-words text-xs text-[var(--notion-text-faint)]"
-      >
-        {props.hint}
-      </span>
+    <div
+      className={`flex flex-wrap items-center justify-between pt-2.5 ${props.secondaryActions ? 'gap-2' : 'gap-3'}`}
+    >
+      {props.secondaryActions ?? (
+        <span
+          aria-live="polite"
+          className="min-w-0 break-words text-xs text-[var(--notion-text-faint)]"
+        >
+          {props.hint}
+        </span>
+      )}
       <button
         type="button"
         onClick={props.onSubmit}
@@ -249,7 +256,7 @@ export const WorkbenchInteractionFooter: React.FC<FooterProps> = (props) => (
           <Spin size="small" />
         ) : props.next ? (
           <HiArrowRight className="h-3.5 w-3.5" />
-        ) : (
+        ) : props.secondaryActions ? null : (
           <HiArrowUp className="h-3.5 w-3.5" />
         )}
       </button>

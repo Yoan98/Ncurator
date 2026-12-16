@@ -90,7 +90,7 @@ const WorkbenchTabBar = ({
   const [scrollEdges, setScrollEdges] = useState({ left: false, right: false })
   const menu = useWorkbenchContextMenu<string>()
 
-  const showMenu = (tabId: string, tab: HTMLElement, x?: number, y?: number) => {
+  const showMenu = (tabId: string, tab: HTMLElement, x?: number) => {
     const trigger = tab.querySelector('button')
     if (!trigger) return
     const rect = tab.getBoundingClientRect()
@@ -100,7 +100,7 @@ const WorkbenchTabBar = ({
       trigger,
       keyboard: x === undefined,
       x: x ?? rect.left,
-      y: (y ?? rect.bottom) + 3,
+      y: rect.bottom + 3,
       bottom: browserToolbar?.getBoundingClientRect().bottom
     })
   }
@@ -189,7 +189,7 @@ const WorkbenchTabBar = ({
                   }}
                   onContextMenu={(event) => {
                     event.preventDefault()
-                    showMenu(tab.id, event.currentTarget, event.clientX, event.clientY)
+                    showMenu(tab.id, event.currentTarget, event.clientX)
                   }}
                   onKeyDown={(event) => {
                     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {

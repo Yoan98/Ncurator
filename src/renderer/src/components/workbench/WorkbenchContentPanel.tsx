@@ -1073,6 +1073,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
       data-testid={workbenchSelectors.contentPanel}
     >
       <WorkbenchTabBar
+        key={ownerId}
         tabs={tabs}
         activeTabId={activeTabId}
         backgroundTasks={backgroundTasks}

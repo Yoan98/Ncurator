@@ -7,9 +7,15 @@ import { z } from 'zod/v4'
 import { loadImage } from '@napi-rs/canvas'
 import { ensurePartnerAssetBucket } from '../assets/WorkspaceAssetService'
 import type { ReadImageRef } from '../ai/human/tools/agentControl/readImage'
-import { askConsent, readConsent, type ComputerUseCall } from './consent'
+import { askConsent, readConsent, type ComputerUseCall, type ComputerUseGuidance } from './consent'
 
 export type ComputerUsePaths = { dir: string; home: string; helper: string; command: string }
+type ActiveCall = {
+  call: ComputerUseCall
+  signal: AbortSignal
+  scope: AbortController
+  guidance?: ComputerUseGuidance
+}
 const form = z.object({
   message: z.string(),
   requestedSchema: z.object({
@@ -63,7 +69,7 @@ export class ComputerUseConnection {
       versionNegotiation: { mode: 'legacy' }
     }
   )
-  private active?: { call: ComputerUseCall; signal: AbortSignal }
+  private active?: ActiveCall
   private closed = false
   constructor(
     private readonly paths: ComputerUsePaths,
@@ -75,14 +81,22 @@ export class ComputerUseConnection {
     this.client.setRequestHandler('elicitation/create', async (request, context) => {
       const active = this.active
       const parsed = form.safeParse(request.params)
-      if (!active?.call.program || !parsed.success) return { action: 'cancel' as const }
+      if (!active?.call.program || active.signal.aborted || !parsed.success)
+        return { action: 'cancel' as const }
       const labels = parsed.data.requestedSchema.properties.decision.enum
       const consent = readConsent(parsed.data.message, labels)
       if (!consent) return { action: 'cancel' as const }
       const signal = AbortSignal.any([active.signal, context.mcpReq.signal])
       const decision = await askConsent(active.call, consent, signal)
-      if (this.active !== active || signal.aborted || !labels.includes(decision))
+      if (this.active !== active || signal.aborted) return { action: 'cancel' as const }
+      if (typeof decision !== 'string') {
+        // Deny would persist a keyboard refusal for the session. Cancel this program
+        // only, keeping the user's words local to the originating tool result.
+        active.guidance = decision
+        active.scope.abort()
         return { action: 'cancel' as const }
+      }
+      if (!labels.includes(decision)) return { action: 'cancel' as const }
       return { action: 'accept' as const, content: { decision } }
     })
   }
@@ -127,7 +141,8 @@ export class ComputerUseConnection {
     if (this.closed) throw new Error('Connection closed')
     const scope = new AbortController()
     const combined = AbortSignal.any([scope.signal, signal])
-    this.active = { call, signal: combined }
+    const active: ActiveCall = { call, scope, signal: combined }
+    this.active = active
     try {
       const result = await this.client.callTool(
         {
@@ -147,6 +162,9 @@ export class ComputerUseConnection {
           images.push(await storeImage(call.partnerId, part.mimeType, part.data))
       }
       return images.length ? { text, images } : { text }
+    } catch (error) {
+      if (active.guidance && !signal.aborted) return active.guidance
+      throw error
     } finally {
       this.active = undefined
       scope.abort()

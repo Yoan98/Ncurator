@@ -10,6 +10,7 @@ import { getSettingsLocator, navigateToSettingsSection } from './settings'
 import { createEmptyE2EWorkspace } from './workspaceFixture'
 import {
   assertNoWorkbenchFakeSignals,
+  chatSelectors,
   collectWorkbenchAiRunEvents,
   createWorkbenchNewSession,
   getApprovalCard,
@@ -32,7 +33,7 @@ const initial = '馆长电脑操作测试'
 const timeout = 300_000
 const alwaysButton = /^(始终允许|Always allow)$/u
 type Request = Extract<AiRunEvent, { type: 'approval_batch_required' }>
-type Choice = 'reject' | 'once' | 'always'
+type Choice = 'reject' | 'once' | 'always' | { guidance: string }
 type Mode = 'edit' | 'keyboard' | 'two-saves'
 
 // Keep the document outside the model's file workspace and launch a separate editor instance.
@@ -223,13 +224,34 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
     }
     const choose = async (kind: 'application' | 'systemInput', action: Choice) => {
       const req = await request(kind)
-      const label =
-        action === 'reject'
-          ? /^(拒绝|Deny)$/u
-          : action === 'always'
-            ? alwaysButton
-            : /^(仅本次允许|本次允许|Allow once|Allow for this task)$/u
-      await card.getByRole('button', { name: label }).click()
+      const deny = /^(拒绝|Deny)$/u
+      const allow = /^(仅本次允许|本次允许|Allow once|Allow for this task)$/u
+      if (typeof action === 'object') {
+        const input = card.getByTestId(chatSelectors.approvalBatchGuideInput)
+        expect([
+          `告诉${setup.workspaceName}该怎么做`,
+          `Tell ${setup.workspaceName} how to proceed`
+        ]).toContain(await input.getAttribute('placeholder'))
+        const consentButtons = [deny, allow, alwaysButton].map((name) =>
+          card.getByRole('button', { name })
+        )
+        const counts = () => Promise.all(consentButtons.map((button) => button.count()))
+        const initialCounts = await counts()
+        expect(initialCounts.slice(0, 2)).toEqual([1, 1])
+        await input.press('Enter')
+        await input.fill(action.guidance)
+        expect(await counts()).toEqual([0, 0, 0])
+        expect(await card.getByTestId(chatSelectors.approvalBatchSubmitButton).innerText()).toMatch(
+          /发送指导|Send guidance/u
+        )
+        await input.fill('')
+        expect(await counts()).toEqual(initialCounts)
+        await input.fill(action.guidance)
+        await input.press('Enter')
+      } else {
+        const label = action === 'reject' ? deny : action === 'always' ? alwaysButton : allow
+        await card.getByRole('button', { name: label }).click()
+      }
       const event = await waitForWorkbenchAiEvent(runtime, {
         name: 'computer-use decision',
         timeoutMs: 15000,
@@ -239,7 +261,9 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
       if (event.type !== 'approval_batch_decision') throw new Error('缺少授权决定')
       expect(event.decisions).toHaveLength(1)
       expect(event.decisions[0].itemId).toBe(req.items[0].itemId)
-      expect(event.decisions[0].action).toBe(action === 'reject' ? 'reject' : 'approve')
+      if (typeof action === 'object')
+        expect(event.decisions[0]).toMatchObject({ action: 'guide', message: action.guidance })
+      else expect(event.decisions[0].action).toBe(action === 'reject' ? 'reject' : 'approve')
       expect(Boolean(event.decisions[0].remember)).toBe(action === 'always')
       answered.add(req.batchId)
     }
@@ -262,6 +286,7 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
       await assertNoWorkbenchFakeSignals(runtime)
       recordWorkbenchAiEvidence(runtime, evidence, 100)
       results.push(runId)
+      return evidence
     }
     const stop = async () => {
       await request('application')

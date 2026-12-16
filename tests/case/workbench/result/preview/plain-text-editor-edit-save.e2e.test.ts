@@ -111,6 +111,11 @@ describe('workbench result e2e', () => {
           await query.press('Enter')
           await launcher.waitFor({ state: 'hidden' })
           const jsonEditor = getWorkbenchLocator(page, workbenchSelectors.plainTextEditor)
+          const explorer = page.getByTestId(workbenchSelectors.workspaceExplorerOverlay)
+          if (await explorer.isVisible()) {
+            await page.getByTestId(workbenchSelectors.workspaceExplorerToggle).click()
+            await explorer.waitFor({ state: 'hidden' })
+          }
           await page.waitForFunction(
             (testId) =>
               (
@@ -139,11 +144,16 @@ describe('workbench result e2e', () => {
           await tabMenu.waitFor()
           await tooltip.waitFor({ state: 'hidden' })
           expect(await active.innerText()).toBe('config.json')
-          expect(await notes.evaluate((el) => getComputedStyle(el.querySelector('span')!).userSelect)).toBe('none')
+          expect(
+            await notes.evaluate((el) => getComputedStyle(el.querySelector('span')!).userSelect)
+          ).toBe('none')
           expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('')
           expect(await tabMenu.evaluate((el) => el === document.activeElement)).toBe(true)
-          await runtime.captureScreenshot({ name: 'file-tab-menu', message: '右键未选中文件，保持已有编辑器和活动标签。' })
-          await jsonEditor.click({ position: { x: 48, y: 120 } })
+          await runtime.captureScreenshot({
+            name: 'file-tab-menu',
+            message: '右键未选中文件，保持已有编辑器和活动标签。'
+          })
+          await jsonEditor.click()
           await tabMenu.waitFor({ state: 'hidden' })
           await jsonEditor.fill('{"title":"saved on close"}')
           await notes.click({ button: 'right' })

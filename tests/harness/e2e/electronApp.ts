@@ -234,14 +234,14 @@ export const pasteTextThroughElectronClipboard = async (
   await pageWindow.dispose()
 
   return electronApp.evaluate(
-    ({ BrowserWindow, clipboard }, input) => {
+    async ({ BrowserWindow, clipboard }, input) => {
       const targetWindow = BrowserWindow.fromId(input.windowId)
       if (!targetWindow || targetWindow.isDestroyed() || targetWindow.webContents.isDestroyed()) {
         return false
       }
 
-      clipboard.writeText(input.text)
-      if (clipboard.readText() !== input.text) return false
+      await clipboard.writeText(input.text)
+      if ((await clipboard.readText()) !== input.text) return false
       targetWindow.webContents.paste()
       return true
     },

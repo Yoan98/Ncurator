@@ -25,6 +25,7 @@ import { StorageService } from '../../../../../src/main/services/storage/Storage
 import { PartnerCacheService } from '../../../../../src/main/services/assets/PartnerCacheService'
 import type { EmbeddingService } from '../../../../../src/main/services/vector/EmbeddingService'
 import type {
+  AiApprovalBatchDecision,
   AiRunEvent,
   AiRunRecord,
   ChatMessage,
@@ -855,6 +856,53 @@ describe('unit ai persistence backend', () => {
         consent.kind === 'application' ? true : undefined
       )
       expect((await decide(false)).success).toBe(false)
+    }
+  })
+
+  it('accepts one unambiguous guidance decision for each computer permission and resumes the same run', async () => {
+    const setup = await createTestService()
+    const run = await submitAiRun(setup, 'full_access')
+    const service = setup.service as ChatRunServicePrivate
+    for (const computerUse of [
+      { kind: 'permissions', name: '馆长电脑操作', accessibility: false, screenRecording: true },
+      { kind: 'application', name: 'TextEdit', canRemember: true },
+      { kind: 'systemInput' }
+    ] as const) {
+      const batchId = computerUse.kind
+      const pending = service.requestApprovalBatch(run.id, {
+        runId: run.id,
+        taskId: 'task',
+        batchId,
+        items: [{ ...approvalItem(batchId), toolName: 'cua_run_code', computerUse }]
+      })
+      await waitForCondition(() =>
+        setup.events.some(
+          (event) => event.type === 'approval_batch_required' && event.batchId === batchId
+        )
+      )
+      const decide = (decision: Omit<AiApprovalBatchDecision, 'itemId'>) =>
+        setup.service.decideApprovalBatch({
+          runId: run.id,
+          batchId,
+          decisions: [{ itemId: batchId, ...decision }]
+        })
+      const message = '先不要操作。\n告诉我该怎么做。'
+      const guide = { action: 'guide' as const, message }
+      expect((await decide({ action: 'guide', message: '  ' })).success).toBe(false)
+      expect((await decide({ action: 'approve', message })).success).toBe(false)
+      expect((await decide({ ...guide, remember: true })).success).toBe(false)
+      expect((await decide(guide)).success).toBe(true)
+      await expect(pending).resolves.toEqual({
+        accepted: true,
+        decisions: [{ itemId: batchId, ...guide }]
+      })
+      expect((await decide(guide)).success).toBe(false)
+      expect(
+        setup.events.filter(
+          (event) => event.type === 'approval_batch_decision' && event.batchId === batchId
+        )
+      ).toHaveLength(1)
+      expect((await setup.storage.aiRun.getRun(run.id))?.status).toBe('running')
     }
   })
 

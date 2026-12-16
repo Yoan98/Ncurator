@@ -4,6 +4,7 @@ import type { AiRunContext } from '../ai/types'
 import type { ComputerUseProgram } from '../ai/human/tools/computerUse/toolSchemas'
 
 export const COMPUTER_USE_DISABLED = '用户已在设置中关闭了「允许 AI 操作电脑」。'
+export type ComputerUseGuidance = { text: string }
 export type ComputerUseCall = {
   partnerId: string
   runId: string
@@ -31,7 +32,7 @@ export async function askConsent(
   call: ComputerUseCall,
   consent: ComputerUseConsent,
   signal: AbortSignal
-) {
+): Promise<'Deny' | 'Allow for this session' | 'Always allow' | ComputerUseGuidance> {
   signal.throwIfAborted()
   const id = randomUUID()
   const result = await call.requestApproval({
@@ -55,6 +56,15 @@ export async function askConsent(
   signal.throwIfAborted()
   if (!result.accepted) return 'Deny'
   const answer = result.decisions.find((item) => item.itemId === id)
+  if (answer?.action === 'guide' && answer.message?.trim()) {
+    const status =
+      consent.kind === 'permissions'
+        ? '本次未确认系统权限'
+        : consent.kind === 'application'
+          ? `本次未授权操作${consent.name}`
+          : '本次未授权直接使用键盘和鼠标'
+    return { text: `用户指导（${status}）\n${answer.message.trim()}` }
+  }
   if (answer?.action !== 'approve') return 'Deny'
   if (answer.remember && consent.kind === 'application' && consent.canRemember)
     return 'Always allow'
