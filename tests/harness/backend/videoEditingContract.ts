@@ -456,9 +456,56 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
     const lufs = Number([...levels.matchAll(/lavfi\.r128\.I=([-\d.]+)/g)].at(-1)?.[1]),
       peak = Number([...levels.matchAll(/lavfi\.r128\.true_peak=([\d.]+)/g)].at(-1)?.[1])
     assert.ok(
-      Math.abs(lufs + 20) < 1.2 && peak > 0 && 20 * Math.log10(peak) < -1.8,
+      Math.abs(lufs + 20) < 1.2 && peak > 0 && 20 * Math.log10(peak) <= -2,
       'Integrated loudness and true peak: ' + lufs + ', ' + peak
     )
+    // 突然切入的声音容易在限幅后经重采样、压缩再次过峰。最后 50ms 也要计入。
+    const loud = at('transient.wav')
+    const limited = at('limited.json')
+    await ffmpeg([
+      '-f',
+      'lavfi',
+      '-i',
+      'aevalsrc=0.95*sin(2*PI*1200*t)*gte(t\\,0.96):s=48000:d=1',
+      loud
+    ])
+    await apply(
+      limited,
+      canvas,
+      { op: 'insert', track: 'V1', items: [{ path: stamp, duration: 1 }] },
+      { op: 'insert', track: 'A1', items: [{ path: loud }] },
+      { op: 'mix', master: true, ceilingDbtp: -6 }
+    )
+    const quiet = at('limited-quiet.wav')
+    await render(limited, quiet, '--range', '0,0.2')
+    const quietInfo = JSON.parse(await invoke('probe', quiet, '--audio'))
+    assert.equal(quietInfo.analysis.peakDbtp, undefined)
+    assert.equal(quietInfo.analysis.silenceCount, 0, '峰值检测补帧不能延长原本不足 250ms 的静音')
+    for (const ext of ['mp4', 'webm', 'wav', 'm4a']) {
+      const file = at('limited.' + ext)
+      const range = ext === 'wav' ? '0.95,1' : '0.2,1'
+      await render(limited, file, '--range', range)
+      const decoded = await ffmpeg([
+        '-i',
+        file,
+        '-map',
+        '0:a:0',
+        '-af',
+        'apad=pad_dur=0.3,ebur128=metadata=1:peak=true,ametadata=print:file=-',
+        '-f',
+        'null',
+        '-'
+      ])
+      const db =
+        20 *
+        Math.log10(Number([...decoded.matchAll(/lavfi\.r128\.true_peak=([\d.]+)/g)].at(-1)?.[1]))
+      assert.ok(db <= -6 && db > -9, ext + ' decoded peak: ' + db)
+      const info = JSON.parse(await invoke('probe', file, '--audio'))
+      assert.ok(Math.abs(info.analysis.peakDbtp - db) < 0.01)
+      if (ext === 'mp4' || ext === 'webm') {
+        assert.ok(info.video && Math.abs(info.duration - 0.8) < 0.03)
+      }
+    }
     const variable = at('variable.mp4')
     await ffmpeg([
       '-f',
@@ -667,6 +714,7 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
         noVideoCopies: true,
         exportSourceIsolation: true,
         audio: true,
+        encodedPeakLimit: true,
         originals: true
       }
     }

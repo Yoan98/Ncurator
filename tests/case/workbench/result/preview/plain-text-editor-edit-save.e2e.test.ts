@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_RESULT_E2E_TIMEOUT_MS,
@@ -127,6 +127,30 @@ describe('workbench result e2e', () => {
             jsonOnDisk.includes('"title"') &&
             jsonOnDisk.includes('"items"') &&
             !jsonOnDisk.replace(/[{}[\],:\s]/g, '').includes('#')
+
+          const tabBar = page.getByTestId(workbenchSelectors.resourceTabBar)
+          const notes = tabBar.getByRole('button', { name: 'notes-crlf.txt', exact: true })
+          const active = tabBar.locator('[aria-current="page"]')
+          const tabMenu = page.getByRole('menu', { name: '标签操作' })
+          const tooltip = page.getByRole('tooltip').filter({ hasText: 'notes-crlf.txt' })
+          await notes.hover()
+          await tooltip.waitFor({ state: 'visible' })
+          await notes.click({ button: 'right' })
+          await tabMenu.waitFor()
+          await tooltip.waitFor({ state: 'hidden' })
+          expect(await active.innerText()).toBe('config.json')
+          expect(await notes.evaluate((el) => getComputedStyle(el.querySelector('span')!).userSelect)).toBe('none')
+          expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('')
+          expect(await tabMenu.evaluate((el) => el === document.activeElement)).toBe(true)
+          await runtime.captureScreenshot({ name: 'file-tab-menu', message: '右键未选中文件，保持已有编辑器和活动标签。' })
+          await jsonEditor.click({ position: { x: 48, y: 120 } })
+          await tabMenu.waitFor({ state: 'hidden' })
+          await jsonEditor.fill('{"title":"saved on close"}')
+          await notes.click({ button: 'right' })
+          await tabMenu.getByRole('menuitem', { name: '关闭其他' }).click()
+          await tabBar.getByText('config.json', { exact: true }).waitFor({ state: 'detached' })
+          expect(await active.innerText()).toBe('notes-crlf.txt')
+          expect(await fs.readFile(jsonPath, 'utf8')).toContain('saved on close')
 
           const signals = await runtime.collectSignals()
           return {

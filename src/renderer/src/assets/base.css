@@ -329,12 +329,18 @@ textarea,
 .workspace-file-menu .ant-dropdown-menu,
 .workspace-file-menu.ant-dropdown-menu-submenu .ant-dropdown-menu {
   min-width: 176px;
+}
+
+.nc-context-menu,
+.workspace-file-menu .ant-dropdown-menu,
+.workspace-file-menu.ant-dropdown-menu-submenu .ant-dropdown-menu {
   padding: 4px;
   border: 1px solid var(--notion-line-strong) !important;
   border-radius: 8px;
   box-shadow: var(--shadow-md) !important;
 }
 
+.nc-context-menu button,
 .workspace-file-menu .ant-dropdown-menu-item,
 .workspace-file-menu .ant-dropdown-menu-submenu-title {
   display: flex;
@@ -347,6 +353,7 @@ textarea,
   line-height: 20px;
 }
 
+.nc-context-menu button svg,
 .workspace-file-menu .ant-dropdown-menu-item-icon {
   width: 16px;
   height: 16px;
@@ -360,8 +367,53 @@ textarea,
   color: var(--notion-red) !important;
 }
 
+.nc-context-menu [role='separator'],
 .workspace-file-menu .ant-dropdown-menu-item-divider {
   margin: 4px 8px;
+}
+
+.nc-context-menu {
+  position: fixed;
+  outline: none;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  background: var(--notion-page);
+  color: var(--notion-text);
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+.nc-context-menu button {
+  width: 100%;
+  text-align: left;
+}
+
+.nc-context-menu button svg {
+  stroke-width: 1.75;
+}
+
+.nc-context-menu button:enabled:hover {
+  background: var(--notion-surface-hover);
+}
+
+.nc-context-menu button:focus-visible {
+  outline: none;
+  background: var(--notion-accent-selection);
+  color: var(--notion-accent-blue);
+}
+
+.nc-context-menu button:disabled {
+  color: var(--ink-4);
+}
+
+.nc-context-menu button:is(:hover, :focus-visible, :disabled) svg {
+  color: currentColor;
+}
+
+.nc-context-menu [role='separator'] {
+  height: 1px;
+  background: var(--notion-line);
 }
 
 .workbench-open-with-menu .open-with-popup {
@@ -543,17 +595,10 @@ textarea,
   -webkit-app-region: drag;
 }
 
-.nc-app-shell button,
-.nc-app-shell a,
-.nc-app-shell input,
-.nc-app-shell textarea,
-.nc-app-shell select,
-.nc-app-shell [contenteditable='true'],
-.nc-app-shell .ant-select,
-.nc-app-shell .ant-btn {
-  -webkit-app-region: no-drag;
-}
-
+/* Electron 计算窗口区域时不裁切溢出的内容。只排除标题栏内的控件和明确的浮层，
+   让滚出视口的消息、资源标签保持默认区域，避免它们从标题栏中扣掉一块。 */
+:is(.nc-topbar, .nc-main-empty-titlebar, .nc-sidebar-header, .nc-view-toolbar)
+  :is(button, a, input, textarea, select, [contenteditable='true'], .ant-select, .ant-btn),
 .workbench-no-drag {
   -webkit-app-region: no-drag;
 }
@@ -1332,21 +1377,6 @@ textarea,
   -webkit-app-region: drag;
 }
 
-/* 独立拖动层铺满整条标题栏，避免内部 flex 子项或空白把可拖动区域切碎 */
-.nc-topbar-drag-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: auto;
-  -webkit-app-region: drag;
-}
-
-.nc-topbar > .nc-topbar-collapsed-safe-zone,
-.nc-topbar > .nc-topbar-title-region {
-  position: relative;
-  z-index: 2;
-}
-
 .nc-topbar-action {
   position: relative;
   z-index: 2;
@@ -1354,6 +1384,8 @@ textarea,
 
 .nc-resource-tabbar {
   position: relative;
+  user-select: none;
+  -webkit-user-select: none;
   box-shadow: inset 0 -1px var(--notion-line);
   z-index: 4;
   height: var(--workbench-titlebar-height);
@@ -1407,9 +1439,6 @@ textarea,
   align-self: stretch;
   display: flex;
   align-items: center;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-app-region: drag;
 }
 
 .nc-topbar-title-text {
@@ -1618,12 +1647,6 @@ textarea,
   width: 2px;
   pointer-events: none;
   background: var(--notion-line-strong);
-}
-
-.nc-topbar-drag-spacer {
-  flex: 1 1 auto;
-  min-width: 120px;
-  align-self: stretch;
 }
 
 .nc-settings-sidebar {
@@ -2747,51 +2770,6 @@ mark.reference-mention-match {
   border-radius: 4px;
   background: var(--notion-accent-selection);
   box-shadow: 0 0 0 3px var(--notion-accent-selection);
-}
-
-.nc-chat-link-menu {
-  position: fixed;
-  inset: auto;
-  margin: 0;
-  width: max-content;
-  min-width: 198px;
-  padding: 5px;
-  border: 1px solid var(--notion-line);
-  border-radius: 10px;
-  background: var(--notion-page);
-  color: var(--notion-text);
-  box-shadow: var(--shadow-md);
-}
-
-.nc-chat-link-menu button {
-  @apply flex h-[34px] w-full items-center gap-2.5 rounded-[6px] px-2.5 text-left text-[14px] leading-5;
-}
-
-.nc-chat-link-menu button svg {
-  width: 17px;
-  height: 17px;
-  stroke-width: 1.75;
-  color: var(--notion-text-soft);
-}
-
-.nc-chat-link-menu button:hover {
-  background: var(--notion-surface-hover);
-}
-
-.nc-chat-link-menu button:focus-visible {
-  outline: none;
-  background: var(--notion-accent-selection);
-  color: var(--notion-accent-blue);
-}
-
-.nc-chat-link-menu button:is(:hover, :focus-visible) svg {
-  color: currentColor;
-}
-
-.nc-chat-link-menu [role='separator'] {
-  height: 1px;
-  margin: 5px 7px;
-  background: var(--notion-line);
 }
 
 .markdown-body .markdown-reference-unavailable {

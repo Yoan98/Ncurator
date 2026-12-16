@@ -14,7 +14,7 @@ type ImageLightboxProps = {
 }
 
 /** 遮罩固定深色：图片预览是「暗底浮层」，不随明暗主题变浅。 */
-const LIGHTBOX_SCRIM = 'fixed inset-0 z-[9999] overflow-hidden bg-[#111111]/95'
+const LIGHTBOX_SCRIM = 'workbench-no-drag fixed inset-0 z-[9999] overflow-hidden bg-[#111111]/95'
 
 const clampScale = (value: number): number => Math.max(0.25, Math.min(4, value))
 

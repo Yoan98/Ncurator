@@ -74,7 +74,7 @@ type WorkbenchContentPanelProps = {
   onInfoMessage: (content: string) => void
   onRevealPath: (filePath: string) => Promise<void>
   onActivateTab: (tabId: string) => void
-  onCloseTab: (tabId: string) => void
+  onCloseTabs: (tabs: WorkbenchResourceTab[]) => void
   onOpenReference: BackgroundPreviewProps['onOpenReference']
   onPreviewImage: BackgroundPreviewProps['onPreviewImage']
   ownerId: string
@@ -642,7 +642,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
   onBackToPanelState,
   onRevealPath,
   onActivateTab,
-  onCloseTab,
+  onCloseTabs,
   onOpenReference,
   onPreviewImage,
   ownerId,
@@ -699,8 +699,8 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
   )
   const savingFilePath = state.kind === 'file_preview' ? state.file.path : activeApplyRecord?.path
   const afterSave = React.useCallback(
-    (action: () => void): void => {
-      void flushReferencedTextFiles(savingFilePath ? [savingFilePath] : [])
+    (action: () => void, filePaths: string[] = []): void => {
+      void flushReferencedTextFiles(savingFilePath ? [savingFilePath, ...filePaths] : filePaths)
         .then(action)
         .catch((reason) =>
           message.error(t(($) => $.workbench.couldNotSave2, { value1: String(reason) }))
@@ -1077,7 +1077,10 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
         activeTabId={activeTabId}
         backgroundTasks={backgroundTasks}
         onActivateTab={(id) => afterSave(() => onActivateTab(id))}
-        onCloseTab={(id) => afterSave(() => onCloseTab(id))}
+        onCloseTabs={(closing) => {
+          const paths = closing.flatMap((tab) => (tab.filePath ? [tab.filePath] : []))
+          afterSave(() => onCloseTabs(closing), paths)
+        }}
         onAddTab={() => afterSave(onAddTab)}
         onCollapse={() => afterSave(onCollapse)}
       />

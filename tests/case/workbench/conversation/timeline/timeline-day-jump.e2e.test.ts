@@ -117,9 +117,15 @@ describe('workbench conversation e2e', () => {
               if (!(topbar instanceof HTMLElement)) return null
               const rect = topbar.getBoundingClientRect()
               const toggle = topbar.querySelector(`[data-testid="${selectors.contentPanelToggle}"]`)
+              const messageAction = document.querySelector(
+                `[data-testid^="${selectors.userMessageCopyButtonPrefix}-"]`
+              )
               return {
                 height: rect.height,
                 appRegion: getComputedStyle(topbar).getPropertyValue('-webkit-app-region'),
+                messageActionRegion: messageAction
+                  ? getComputedStyle(messageAction).getPropertyValue('-webkit-app-region')
+                  : null,
                 blankHitRegions: [rect.left + 8, rect.left + rect.width / 2, rect.right - 8].map(
                   (x) => {
                     const hit = document.elementFromPoint(x, rect.top + rect.height / 2)
@@ -153,6 +159,7 @@ describe('workbench conversation e2e', () => {
                 titlebar !== null &&
                 Math.round(titlebar.height) === 44 &&
                 titlebar.appRegion === 'drag' &&
+                titlebar.messageActionRegion === 'none' &&
                 titlebar.blankHitRegions.every((region) => region === 'drag')
             ) && result.collapsedChatTitlebar?.toggleAppRegion === 'no-drag',
             {

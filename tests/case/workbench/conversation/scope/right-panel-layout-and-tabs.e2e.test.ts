@@ -334,6 +334,33 @@ describe('workbench conversation e2e', () => {
             return element instanceof HTMLElement && element.getBoundingClientRect().width <= 1
           }, workbenchSelectors.resourceTabDragRegion)
           const denseDragLayout = await readTabDragLayout()
+          const scroller = getWorkbenchLocator(page, workbenchSelectors.resourceTabScroller)
+          await page.waitForFunction((testId) => {
+            const strip = document.querySelector(`[data-testid="${testId}"]`)
+            return (
+              strip &&
+              strip.scrollLeft > 0 &&
+              strip.scrollWidth - strip.clientWidth - strip.scrollLeft <= 1
+            )
+          }, workbenchSelectors.resourceTabScroller)
+          // Electron 用未裁切的矩形计算窗口拖动区。仅检查标题栏的 elementFromPoint 会漏掉滚出视口的 Tab。
+          const clippedTabs = await scroller.evaluate((strip) => {
+            const left = strip.getBoundingClientRect().left
+            const clipped = [...strip.querySelectorAll('*')].filter(
+              (element) => element.getBoundingClientRect().left < left - 1
+            )
+            return {
+              hasButton: clipped.some((element) => element instanceof HTMLButtonElement),
+              regions: [
+                ...new Set(
+                  clipped.map((element) =>
+                    getComputedStyle(element).getPropertyValue('-webkit-app-region')
+                  )
+                )
+              ]
+            }
+          })
+          expect(clippedTabs).toEqual({ hasButton: true, regions: ['none'] })
           const tabStyles = await tabs.evaluateAll((nodes) =>
             nodes.map((node) => {
               const title = node.querySelector('button')!
@@ -347,15 +374,38 @@ describe('workbench conversation e2e', () => {
           )
           expect(tabStyles).toEqual(Array(8).fill({ icon: 16, height: 28, sameColor: true }))
 
-          for (let index = 7; index >= 1; index -= 1) {
-            await tabs.nth(index).locator('button[aria-label^="关闭 "]').click()
-            await page.waitForFunction(
-              (input) =>
-                document.querySelectorAll(`[data-testid^="${input.prefix}-"]`).length ===
-                input.count,
-              { prefix: workbenchSelectors.resourceTabPrefix, count: index }
-            )
-          }
+          const tabMenu = page.getByRole('menu', { name: '标签操作' })
+          const others = tabMenu.getByRole('menuitem', { name: '关闭其他' })
+          const all = tabMenu.getByRole('menuitem', { name: '关闭全部' })
+          const keep = tabs.nth(6).locator('button').first()
+          const keepId = await tabs.nth(6).getAttribute('data-testid')
+          await keep.click({ button: 'right' })
+          await tabMenu.waitFor()
+          expect(await tabMenu.getByRole('menuitem').allTextContents()).toEqual([
+            '关闭其他',
+            '关闭全部'
+          ])
+          expect(await tabs.nth(7).locator('[aria-current="page"]').count()).toBe(1)
+          const menuBounds = (await tabMenu.boundingBox())!
+          const webBounds = (await page
+            .getByTestId(workbenchSelectors.browserViewport)
+            .boundingBox())!
+          expect(menuBounds.y + menuBounds.height).toBeLessThanOrEqual(webBounds.y)
+          expect(menuBounds.x + menuBounds.width).toBeLessThanOrEqual(
+            await page.evaluate(() => innerWidth)
+          )
+          await others.click()
+          await tabs.nth(1).waitFor({ state: 'detached' })
+          expect(await tabs.first().getAttribute('data-testid')).toBe(keepId)
+          const remaining = tabs.first().locator('[aria-current="page"]')
+          await remaining.press('Shift+F10')
+          await tabMenu.waitFor()
+          expect(await others.isDisabled()).toBe(true)
+          await page.keyboard.press('ArrowDown')
+          expect(await all.evaluate((el) => el === document.activeElement)).toBe(true)
+          await page.keyboard.press('Escape')
+          await tabMenu.waitFor({ state: 'hidden' })
+          expect(await remaining.evaluate((el) => el === document.activeElement)).toBe(true)
           await page.waitForFunction((testId) => {
             const element = document.querySelector(`[data-testid="${testId}"]`)
             return element instanceof HTMLElement && element.getBoundingClientRect().width > 40
@@ -367,7 +417,6 @@ describe('workbench conversation e2e', () => {
           }
           await tabs.nth(7).waitFor({ state: 'visible' })
           await tabs.first().click()
-          const scroller = getWorkbenchLocator(page, workbenchSelectors.resourceTabScroller)
           await page.waitForFunction((testId) => {
             const element = document.querySelector(`[data-testid="${testId}"]`)
             return element instanceof HTMLElement && element.scrollLeft <= 1
@@ -513,11 +562,28 @@ describe('workbench conversation e2e', () => {
             return shell instanceof HTMLElement && shell.getBoundingClientRect().width > 100
           }, workbenchSelectors.contentPanelShell)
 
+          const tabCount = await tabs.count()
+          const ownerId = zoomAfterMenu.state!.ownerId
+          const listBrowsers = () =>
+            page.evaluate(
+              async (owner) => (await window.api.browserTabList({ ownerId: owner })).tabs.length,
+              ownerId
+            )
+          expect(await listBrowsers()).toBe(tabCount)
+          await tabs.first().click({ button: 'right' })
+          await all.click()
+          await page
+            .getByTestId(workbenchSelectors.contentPanelShell)
+            .waitFor({ state: 'detached' })
+          expect(await listBrowsers()).toBe(0)
+          await ensureWorkbenchContentPanelExpanded(page)
+          await assertDefaultTab()
+
           return {
             emptyLayout,
             initialShellCount,
             launcher,
-            tabCount: await tabs.count(),
+            tabCount,
             sparseDragLayout,
             denseDragLayout,
             recoveredDragLayout,

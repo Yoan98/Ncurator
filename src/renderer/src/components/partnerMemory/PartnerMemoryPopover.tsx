@@ -199,11 +199,10 @@ export default function PartnerMemoryPopover({ partnerId }: { partnerId: string 
       <Tooltip title={open ? undefined : t(($) => $.partnerMemory.title)} placement="bottom">
         <button
           type="button"
-          className="nc-topbar-action workbench-no-drag relative"
+          className="nc-topbar-action"
           aria-label={t(($) => $.partnerMemory.title)}
           aria-expanded={open}
           data-testid={selectors.trigger}
-          style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           <LuBrain className="h-[18px] w-[18px]" />
           {pending && <span className="nc-memory-dot" data-testid={selectors.dot} />}

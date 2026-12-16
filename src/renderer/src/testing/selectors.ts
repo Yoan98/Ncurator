@@ -222,7 +222,6 @@ export const workbenchSelectors = {
   updateRequiredDragRegion: 'workbench-update-required-drag-region',
   topbar: 'workbench-topbar',
   emptyDragRegion: 'workbench-empty-drag-region',
-  topbarDragRegion: 'workbench-topbar-drag-region',
   input: 'workbench-input',
   emptyState: 'workbench-empty-state',
   composerShell: 'workbench-composer-shell',

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Tooltip } from 'antd'
+import { Trans } from 'react-i18next'
 import {
   LuAccessibility,
   LuAppWindow,
@@ -65,7 +66,6 @@ export default function ComputerUseConsentCard({
   onCancel,
   submit
 }: Props) {
-  const [revealed, setRevealed] = useState(false)
   const [failed, setFailed] = useState(false)
   const permissions = consent.kind === 'permissions'
   const title =
@@ -80,7 +80,7 @@ export default function ComputerUseConsentCard({
     consent.kind === 'application'
       ? t(($) => $.workbench.computerAppInfo, { name: consent.name })
       : permissions
-        ? t(($) => $.workbench.computerPermissionsInfo, { name: consent.name })
+        ? t(($) => $.workbench.computerPermissionsInfo)
         : t(($) => $.workbench.computerInputInfo)
   const allow = permissions
     ? t(($) => $.workbench.computerCheck)
@@ -90,7 +90,6 @@ export default function ComputerUseConsentCard({
   const open = async (action: ComputerUsePermissionAction) => {
     const opened = await window.api.computerUsePermission(action).catch(() => false)
     setFailed(!opened)
-    if (opened && action === 'reveal') setRevealed(true)
   }
   const blocked = busy || cancelling
   return (
@@ -181,17 +180,24 @@ export default function ComputerUseConsentCard({
                 </div>
               )
           )}
-          <button
-            type="button"
-            className={link}
-            disabled={blocked}
-            onClick={() => void open('reveal')}
-          >
-            <LuFolderOpen size={16} />
-            {revealed
-              ? t(($) => $.workbench.computerRevealed)
-              : t(($) => $.workbench.computerReveal)}
-          </button>
+          <div className="flex items-start gap-[7px] py-1.5 text-xs leading-5 text-[var(--notion-text-soft)]">
+            <LuFolderOpen aria-hidden size={16} className="mt-0.5 shrink-0" />
+            <p className="min-w-0">
+              <Trans
+                i18nKey={($) => $.workbench.computerReveal}
+                components={{
+                  reveal: (
+                    <button
+                      type="button"
+                      className="mx-0.5 -my-1.5 whitespace-nowrap py-1.5 text-[var(--notion-accent-blue)] hover:underline"
+                      disabled={blocked}
+                      onClick={() => void open('reveal')}
+                    />
+                  )
+                }}
+              />
+            </p>
+          </div>
         </div>
       )}
     </WorkbenchInteractionCard>

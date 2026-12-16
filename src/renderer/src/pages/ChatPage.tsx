@@ -252,20 +252,9 @@ const queryDayJumpElement = (
   return element instanceof HTMLElement ? element : null
 }
 
-const WORKBENCH_DRAG_REGION_STYLE = {
-  WebkitAppRegion: 'drag'
-} as React.CSSProperties
 /** composer 外壳上移量（px），与 base.css 的 --nc-composer-overlap 保持一致。 */
 const COMPOSER_OVERLAP_PX = 20
 
-const WORKBENCH_NO_DRAG_REGION_STYLE = {
-  position: 'relative',
-  zIndex: 2,
-  WebkitAppRegion: 'no-drag'
-} as React.CSSProperties
-const WORKBENCH_NO_DRAG_STYLE = {
-  WebkitAppRegion: 'no-drag'
-} as React.CSSProperties
 const WORKBENCH_POSITIONED_PANE_STYLE = {
   position: 'relative'
 } as React.CSSProperties
@@ -3662,19 +3651,15 @@ const ChatPage: React.FC = () => {
     [message]
   )
 
-  const activateResourceTab = useCallback(
-    (tabId: string): void => {
-      const tab = tabWorkspace.tabs.find((item) => item.id === tabId)
-      if (!tab) return
+  const presentResourceTab = useCallback(
+    (tab: WorkbenchResourceTab): void => {
       const switchingAwayFromBrowser =
         contentPanel.kind === 'browser' &&
         (tab.kind !== 'browser' || tab.browserTabId !== contentPanel.browserTabId)
       if (switchingAwayFromBrowser) {
         void window.api.browserPanelHide()
       }
-      updateCurrentTabWorkspace((current) => ({ ...current, activeTabId: tabId }))
       setContentPanel(tab.state)
-      expandContentPanel()
       if (tab.kind === 'browser' && tab.browserTabId) {
         void window.api.browserTabActivate({ tabId: tab.browserTabId })
         if (!contentPanelCollapsedRef.current) {
@@ -3689,52 +3674,52 @@ const ChatPage: React.FC = () => {
         void loadApplyRecordRef.current({ applyId: tab.state.applyId })
       }
     },
-    [contentPanel, expandContentPanel, tabWorkspace.tabs, updateCurrentTabWorkspace]
+    [contentPanel]
   )
 
-  const closeResourceTab = useCallback(
+  const activateResourceTab = useCallback(
     (tabId: string): void => {
-      const closedIndex = tabWorkspace.tabs.findIndex((item) => item.id === tabId)
-      if (closedIndex < 0) return
-      const closedTab = tabWorkspace.tabs[closedIndex]
-      if (closedTab?.kind === 'browser' && closedTab.browserTabId) {
-        if (tabWorkspace.activeTabId === tabId) {
-          void window.api.browserPanelHide()
+      const tab = tabWorkspace.tabs.find((item) => item.id === tabId)
+      if (!tab) return
+      updateCurrentTabWorkspace((current) => ({ ...current, activeTabId: tabId }))
+      presentResourceTab(tab)
+      expandContentPanel()
+    },
+    [expandContentPanel, presentResourceTab, tabWorkspace.tabs, updateCurrentTabWorkspace]
+  )
+
+  const closeResourceTabs = useCallback(
+    (closing: WorkbenchResourceTab[]): void => {
+      // 保存期间可能切换伙伴或打开新标签，只关闭用户操作时的目标。
+      if ((currentPartnerIdRef.current || '') !== tabWorkspaceKey) return
+      const workspace = tabWorkspacesRef.current[tabWorkspaceKey]
+      if (!workspace) return
+      const ids = new Set(closing.map((tab) => tab.id))
+      const tabs = workspace.tabs.filter((tab) => !ids.has(tab.id))
+      if (tabs.length === workspace.tabs.length) return
+      const activeIndex = workspace.tabs.findIndex((tab) => tab.id === workspace.activeTabId)
+      const nextTab =
+        tabs.find((tab) => tab.id === workspace.activeTabId) ??
+        tabs[Math.min(Math.max(0, activeIndex), tabs.length - 1)]
+      for (const tab of workspace.tabs) {
+        if (ids.has(tab.id) && tab.kind === 'browser' && tab.browserTabId) {
+          void window.api.browserTabClose({ tabId: tab.browserTabId })
         }
-        void window.api.browserTabClose({ tabId: closedTab.browserTabId })
       }
-      const tabs = tabWorkspace.tabs.filter((item) => item.id !== tabId)
-      let nextActiveId = tabWorkspace.activeTabId
-      let nextTab: WorkbenchResourceTab | undefined
-      if (tabWorkspace.activeTabId === tabId) {
-        nextTab = tabs[Math.min(closedIndex, tabs.length - 1)]
-        nextActiveId = nextTab?.id || null
-      }
-      setTabWorkspaces((current) => ({
+      updateCurrentTabWorkspace((current) => ({
         ...current,
-        [tabWorkspaceKey]: {
-          ...(current[tabWorkspaceKey] || EMPTY_TAB_WORKSPACE),
-          tabs,
-          activeTabId: nextActiveId
-        }
+        tabs: current.tabs.filter((tab) => !ids.has(tab.id)),
+        activeTabId: nextTab?.id ?? null
       }))
-      if (tabWorkspace.activeTabId !== tabId) return
       if (!nextTab) {
         setContentPanel(createEmptyPanel())
         resetApplyWorkspaceState()
         collapseContentPanel(false)
-        return
-      }
-      setContentPanel(nextTab.state)
-      if (
-        nextTab.state.kind === 'apply_workspace' &&
-        nextTab.state.applyId &&
-        !nextTab.state.applyId.startsWith('session:')
-      ) {
-        void loadApplyRecordRef.current({ applyId: nextTab.state.applyId })
+      } else if (nextTab.id !== workspace.activeTabId) {
+        presentResourceTab(nextTab)
       }
     },
-    [collapseContentPanel, tabWorkspace, tabWorkspaceKey]
+    [collapseContentPanel, presentResourceTab, tabWorkspaceKey, updateCurrentTabWorkspace]
   )
 
   const addTab = useCallback(() => openResourceTab(createNewResourceTab()), [openResourceTab])
@@ -5558,8 +5543,7 @@ const ChatPage: React.FC = () => {
         ) : null}
         <button
           type="button"
-          className="nc-sidebar-titlebar-toggle nc-sidebar-titlebar-toggle-chrome workbench-no-drag"
-          style={WORKBENCH_NO_DRAG_STYLE}
+          className="nc-sidebar-titlebar-toggle nc-sidebar-titlebar-toggle-chrome"
           onPointerDown={(event) => {
             event.stopPropagation()
           }}
@@ -5782,8 +5766,7 @@ const ChatPage: React.FC = () => {
                     {contentPanelCollapsed && !contentPanelShellMounted ? (
                       <button
                         type="button"
-                        className="nc-content-panel-titlebar-toggle workbench-no-drag"
-                        style={WORKBENCH_NO_DRAG_REGION_STYLE}
+                        className="nc-content-panel-titlebar-toggle"
                         title={t(($) => $.workbench.expandRightSidebar)}
                         onClick={() => {
                           restoreCollapsedContentPanel()
@@ -5798,13 +5781,6 @@ const ChatPage: React.FC = () => {
                 ) : null}
                 {!isNewSession ? (
                   <div className="nc-topbar" data-testid={workbenchSelectors.topbar}>
-                    {/* 整条 44px 拖动层：不依赖内部 flex 子项，标题、留白和中部空白都能拖动窗口 */}
-                    <div
-                      className="nc-topbar-drag-layer"
-                      style={WORKBENCH_DRAG_REGION_STYLE}
-                      data-testid={workbenchSelectors.topbarDragRegion}
-                      aria-hidden="true"
-                    />
                     <div
                       className="nc-topbar-collapsed-safe-zone"
                       style={{
@@ -5823,8 +5799,6 @@ const ChatPage: React.FC = () => {
                       ) : null}
                     </div>
 
-                    <div className="nc-topbar-drag-spacer" aria-hidden="true" />
-
                     {currentPartnerId && (
                       <PartnerMemoryPopover key={currentPartnerId} partnerId={currentPartnerId} />
                     )}
@@ -5838,8 +5812,7 @@ const ChatPage: React.FC = () => {
                       >
                         <button
                           type="button"
-                          className="nc-topbar-action workbench-no-drag group"
-                          style={WORKBENCH_NO_DRAG_REGION_STYLE}
+                          className="nc-topbar-action group"
                           onClick={handleClearPartnerContext}
                           data-testid={workbenchSelectors.clearContextButton}
                           aria-label={t(($) => $.workbench.clearMessageHistory)}
@@ -5852,8 +5825,7 @@ const ChatPage: React.FC = () => {
                     {contentPanelCollapsed && !contentPanelShellMounted ? (
                       <button
                         type="button"
-                        className="nc-content-panel-titlebar-toggle workbench-no-drag"
-                        style={WORKBENCH_NO_DRAG_REGION_STYLE}
+                        className="nc-content-panel-titlebar-toggle"
                         title={t(($) => $.workbench.expandRightSidebar)}
                         onClick={() => {
                           restoreCollapsedContentPanel()
@@ -6217,7 +6189,7 @@ const ChatPage: React.FC = () => {
                         onBackToPanelState={showContentPanel}
                         onRevealPath={revealPathOrNotify}
                         onActivateTab={activateResourceTab}
-                        onCloseTab={closeResourceTab}
+                        onCloseTabs={closeResourceTabs}
                         onOpenReference={handleOpenMarkdownReference}
                         onPreviewImage={setPreviewImage}
                         ownerId={tabWorkspaceKey}

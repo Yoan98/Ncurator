@@ -7,7 +7,7 @@ import type { ExportInput } from './schema'
 import { recipeDuration, endOf, fpsNumber, type Clip, type Project } from './recipe'
 import { hashMediaFile } from '../MediaProcess'
 import { saveVideoExportSource } from './projectIO'
-import { ffmpeg, probe, frameTime } from './mediaInfo'
+import { analyseAudio, ffmpeg, probe, frameTime } from './mediaInfo'
 import { renderPicture, type PictureSize } from './nativeRender'
 import { renderAudio } from './audioRender'
 import { getUserDataPath } from '../../../utils/userDataPath'
@@ -215,6 +215,54 @@ export function subtitles(p: Project, track: string, start: number, end: number,
       .join('\n')
   )
 }
+
+async function encodeMedia(
+  output: string,
+  pictureList: string | undefined,
+  audio: string | undefined,
+  start: number,
+  end: number,
+  ceiling: number | null | undefined,
+  signal?: AbortSignal,
+  progress?: (message: string) => void
+) {
+  const ext = path.extname(output)
+  const codec = ext === '.wav' ? 'pcm_s24le' : ext === '.webm' ? 'libopus' : 'aac'
+  const sound = audio ? ['-ss', String(start), '-i', audio] : []
+  const video = pictureList ? ['-f', 'concat', '-safe', '0', '-i', pictureList] : []
+  let gain = 0
+  for (let attempt = 0; ; attempt++) {
+    // 重试从无损混音重编音频。MP4 直接复用分段缓存，WebM 复用首次编码的 VP9 画面及时间戳。
+    const reusePicture = ext === '.webm' && attempt > 0
+    const target = reusePicture ? output + '.corrected' + ext : output
+    await ffmpeg(
+      [
+        ...(reusePicture ? ['-copyts', '-i', output] : video),
+        ...sound,
+        ...(pictureList
+          ? ['-map', '0:v:0', '-c:v', reusePicture || ext === '.mp4' ? 'copy' : 'libvpx-vp9']
+          : []),
+        ...(audio ? ['-map', pictureList ? '1:a:0' : '0:a:0', '-c:a', codec] : ['-an']),
+        ...(attempt ? ['-af', 'asetpts=PTS-STARTPTS,volume=' + gain + 'dB'] : []),
+        '-t',
+        String(end - start),
+        '-y',
+        target
+      ],
+      signal
+    )
+    if (!audio || ceiling == null) return target
+    progress?.('校验音频真峰值')
+    const { peakDbtp } = await analyseAudio(target, signal)
+    if (peakDbtp === undefined || peakDbtp <= ceiling) return target
+    if (attempt >= 3)
+      throw Error('Encoded true peak ' + peakDbtp.toFixed(3) + ' dBTP exceeds ' + ceiling + ' dBTP')
+    // 有损编码后峰值不会随增益等量移动，按实测超量衰减并逐次留出少量余量。
+    gain -= peakDbtp - ceiling + 0.1 * 2 ** attempt
+    progress?.('修正音频真峰值')
+  }
+}
+
 export async function exportProject(
   ctx: AiRunContext,
   p: Project | undefined,
@@ -336,8 +384,8 @@ export async function exportProject(
       )
     )
       throw Error('Output already exists: ' + out)
-    const ext = path.extname(out).toLowerCase(),
-      temp = path.join(work, 'output' + ext)
+    const ext = path.extname(out).toLowerCase()
+    let temp = path.join(work, 'output' + ext)
     if (a.kind === 'subtitles') {
       if (!['.srt', '.vtt'].includes(ext)) throw Error('Choose .srt or .vtt')
       await fs.writeFile(temp, subtitles(p, a.track, start, end, ext === '.vtt'))
@@ -381,21 +429,8 @@ export async function exportProject(
           (file) => renderAudio(p, file, work, ctx.abortSignal)
         )
       }
-      const sound = audio ? ['-ss', String(start), '-i', audio] : []
-      if (a.kind === 'audio')
-        await ffmpeg(
-          [
-            ...sound,
-            '-t',
-            String(end - start),
-            '-c:a',
-            ext === '.wav' ? 'pcm_s24le' : 'aac',
-            '-y',
-            temp
-          ],
-          ctx.abortSignal
-        )
-      else {
+      let pictureList: string | undefined
+      if (a.kind === 'video') {
         const requested = a.size ?? {
           width: Math.ceil(p.canvas.width / 2) * 2,
           height: Math.ceil(p.canvas.height / 2) * 2
@@ -424,7 +459,7 @@ export async function exportProject(
                 height: Math.max(2, Math.round((requested.height * scale) / 2) * 2)
               }
         const fps = fpsNumber(a.fps ?? p.canvas.fps)
-        const list = await movie(
+        pictureList = await movie(
           p,
           start,
           end,
@@ -435,28 +470,17 @@ export async function exportProject(
           progress
         )
         progress?.('封装成片')
-        await ffmpeg(
-          [
-            '-f',
-            'concat',
-            '-safe',
-            '0',
-            '-i',
-            list,
-            ...sound,
-            '-map',
-            '0:v',
-            ...(audio ? ['-map', '1:a', '-c:a', ext === '.mp4' ? 'aac' : 'libopus'] : ['-an']),
-            '-c:v',
-            ext === '.mp4' ? 'copy' : 'libvpx-vp9',
-            '-t',
-            String(end - start),
-            '-y',
-            temp
-          ],
-          ctx.abortSignal
-        )
       }
+      temp = await encodeMedia(
+        temp,
+        pictureList,
+        audio,
+        start,
+        end,
+        p.master?.ceilingDbtp,
+        ctx.abortSignal,
+        progress
+      )
       const encoded = await probe(temp, ctx.abortSignal)
       if (
         !encoded.streams.some((s) => s.codec_type === a.kind) ||

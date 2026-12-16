@@ -187,23 +187,44 @@ export async function inspectMedia(file: string, analyse: boolean, signal?: Abor
     audio
   }
   if (!analyse || !audio.length) return result
+  const analysis = await analyseAudio(file, signal)
+  const last = analysis.silence.at(-1)
+  if (last && last.end === undefined) last.end = duration
+  return { ...result, analysis }
+}
+
+export async function analyseAudio(file: string, signal?: AbortSignal) {
   const silence: { start: number; end?: number }[] = []
   let silenceCount = 0
-  let lufs: number | undefined,
-    peakDbtp: number | undefined,
-    pending = ''
+  let lufs: number | undefined
+  let peak: number | undefined
+  let pending = ''
+  // ebur128 按 100ms 输出累计峰值。补两帧静音冲刷末尾不足一帧的采样和重采样延迟，
+  // 补帧只参与峰值测量，不计入响度及静音区间。
+  const tail: string[][] = []
+  function readLevels(frame: string[]) {
+    for (const entry of frame) {
+      const [key, raw] = entry.split('=')
+      const value = Number(raw)
+      if (!Number.isFinite(value)) continue
+      if (key === 'lavfi.r128.I') lufs = value
+      if (key === 'lavfi.silence_start' && ++silenceCount <= 100) silence.push({ start: value })
+      if (key === 'lavfi.silence_end' && silenceCount <= 100 && silence.length)
+        silence[silence.length - 1].end = value
+    }
+  }
   function collect(chunk: string) {
     const lines = (pending + chunk).split(/\r?\n/)
     pending = lines.pop()!
     for (const line of lines) {
-      const [key, raw] = line.split('=')
-      const value = Number(raw)
-      if (!Number.isFinite(value)) continue
-      if (key === 'lavfi.r128.I') lufs = value
-      if (key === 'lavfi.r128.true_peak' && value > 0) peakDbtp = 20 * Math.log10(value)
-      if (key === 'lavfi.silence_start' && ++silenceCount <= 100) silence.push({ start: value })
-      if (key === 'lavfi.silence_end' && silenceCount <= 100 && silence.length)
-        silence[silence.length - 1].end = value
+      if (line.startsWith('lavfi.r128.true_peak=')) {
+        peak = Number(line.split('=')[1])
+      } else if (line.startsWith('frame:')) {
+        tail.push([])
+        if (tail.length > 2) readLevels(tail.shift()!)
+      } else if (line.startsWith('lavfi.r128.I=') || line.startsWith('lavfi.silence_')) {
+        tail.at(-1)?.push(line)
+      }
     }
   }
   await runMediaProcess(
@@ -212,12 +233,13 @@ export async function inspectMedia(file: string, analyse: boolean, signal?: Abor
       '-v',
       'error',
       '-nostdin',
+      '-xerror',
       '-i',
       file,
       '-map',
       '0:a:0',
       '-af',
-      'ebur128=metadata=1:peak=true,silencedetect=n=-45dB:d=0.25,ametadata=print:file=-',
+      'apad=pad_dur=0.2,ebur128=metadata=1:peak=true,silencedetect=n=-45dB:d=0.25,ametadata=print:file=-',
       '-f',
       'null',
       '-'
@@ -228,7 +250,7 @@ export async function inspectMedia(file: string, analyse: boolean, signal?: Abor
     collect
   )
   collect('\n')
-  const last = silence.at(-1)
-  if (last && last.end === undefined) last.end = duration
-  return { ...result, analysis: { lufs, peakDbtp, silence, silenceCount } }
+  if (peak === undefined || !Number.isFinite(peak) || peak < 0)
+    throw Error('Could not measure audio true peak')
+  return { lufs, peakDbtp: peak > 0 ? 20 * Math.log10(peak) : undefined, silence, silenceCount }
 }

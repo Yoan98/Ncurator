@@ -2,7 +2,7 @@ import { t } from '../../i18n'
 import { useCallback, useEffect, useRef, useState, type WheelEvent } from 'react'
 import { Tooltip } from 'antd'
 import { HiXMark } from 'react-icons/hi2'
-import { LuPlus, LuSquareTerminal } from 'react-icons/lu'
+import { LuCopyMinus, LuCopyX, LuPlus, LuSquareTerminal } from 'react-icons/lu'
 import {
   PiFileAudio,
   PiFileCode,
@@ -25,13 +25,14 @@ import { workbenchSelectors } from '../../testing/selectors'
 import SidebarPanelIcon from '../SidebarPanelIcon'
 import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
 import { BackgroundTaskIcon } from './BackgroundTaskPanel'
+import { useWorkbenchContextMenu } from './useWorkbenchContextMenu'
 
 type WorkbenchTabBarProps = {
   tabs: WorkbenchResourceTab[]
   activeTabId: string | null
   backgroundTasks?: BackgroundTask[]
   onActivateTab: (tabId: string) => void
-  onCloseTab: (tabId: string) => void
+  onCloseTabs: (tabs: WorkbenchResourceTab[]) => void
   onAddTab: () => void
   onCollapse: () => void
 }
@@ -80,13 +81,35 @@ const WorkbenchTabBar = ({
   activeTabId,
   backgroundTasks = [],
   onActivateTab,
-  onCloseTab,
+  onCloseTabs,
   onAddTab,
   onCollapse
 }: WorkbenchTabBarProps) => {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const tabRefs = useRef(new Map<string, HTMLDivElement>())
   const [scrollEdges, setScrollEdges] = useState({ left: false, right: false })
+  const menu = useWorkbenchContextMenu<string>()
+
+  const showMenu = (tabId: string, tab: HTMLElement, x?: number, y?: number) => {
+    const trigger = tab.querySelector('button')
+    if (!trigger) return
+    const rect = tab.getBoundingClientRect()
+    const browserToolbar = tab.closest('aside')?.querySelector('.nc-browser-toolbar')
+    menu.open({
+      value: tabId,
+      trigger,
+      keyboard: x === undefined,
+      x: x ?? rect.left,
+      y: (y ?? rect.bottom) + 3,
+      bottom: browserToolbar?.getBoundingClientRect().bottom
+    })
+  }
+
+  const closeTabs = (keepTarget: boolean) => {
+    menu.close()
+    if (!tabs.some((tab) => tab.id === menu.target)) return
+    onCloseTabs(keepTarget ? tabs.filter((tab) => tab.id !== menu.target) : tabs)
+  }
 
   const updateScrollEdges = useCallback(() => {
     const element = scrollRef.current
@@ -128,7 +151,7 @@ const WorkbenchTabBar = ({
 
   return (
     <div
-      className="nc-resource-tabbar workbench-no-drag flex h-11 shrink-0 items-center bg-[var(--notion-page)] px-2"
+      className="nc-resource-tabbar flex h-11 shrink-0 items-center bg-[var(--notion-page)] px-2"
       data-testid={workbenchSelectors.resourceTabBar}
     >
       <div
@@ -145,6 +168,7 @@ const WorkbenchTabBar = ({
           <div className="flex h-full min-w-full items-center gap-[4px]">
             {tabs.map((tab) => {
               const active = tab.id === activeTabId
+              const targeted = tab.id === menu.target
               const tabNode = (
                 <div
                   ref={(element) => {
@@ -154,15 +178,31 @@ const WorkbenchTabBar = ({
                   className={`group flex h-[28px] min-w-[148px] flex-1 basis-0 items-center gap-1.5 overflow-hidden rounded-[8px] pl-[9px] pr-1.5 text-left text-[13px] transition-colors ${
                     active
                       ? 'bg-[var(--notion-surface)] font-medium text-[var(--notion-text)]'
-                      : 'text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface-sunken)] hover:text-[var(--notion-text)]'
+                      : targeted
+                        ? 'bg-[var(--notion-surface-sunken)] text-[var(--notion-text)]'
+                        : 'text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface-sunken)] hover:text-[var(--notion-text)]'
                   }`}
                   data-testid={`${workbenchSelectors.resourceTabPrefix}-${tab.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
                   onClick={() => onActivateTab(tab.id)}
+                  onMouseDown={(event) => {
+                    if (event.button === 2 || event.ctrlKey) event.preventDefault()
+                  }}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    showMenu(tab.id, event.currentTarget, event.clientX, event.clientY)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+                      event.preventDefault()
+                      showMenu(tab.id, event.currentTarget)
+                    }
+                  }}
                 >
                   <button
                     type="button"
                     className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                     aria-current={active ? 'page' : undefined}
+                    aria-haspopup="menu"
                   >
                     {getTabIcon(tab, backgroundTasks)}
                     <span className="min-w-0 flex-1 truncate">{tab.title}</span>
@@ -177,7 +217,7 @@ const WorkbenchTabBar = ({
                     }`}
                     onClick={(event) => {
                       event.stopPropagation()
-                      onCloseTab(tab.id)
+                      onCloseTabs([tab])
                     }}
                   >
                     <HiXMark className="size-3.5" />
@@ -187,7 +227,7 @@ const WorkbenchTabBar = ({
               return (
                 <Tooltip
                   key={tab.id}
-                  title={tab.kind === 'browser' ? tab.title : tab.filePath || tab.title}
+                  title={menu.target ? null : tab.filePath || tab.title}
                   placement="bottom"
                   mouseEnterDelay={0.4}
                   align={{ offset: [0, 2] }}
@@ -232,6 +272,27 @@ const WorkbenchTabBar = ({
       >
         <SidebarPanelIcon variant="collapse" />
       </button>
+      {menu.target && (
+        <div
+          {...menu.menuProps}
+          className="nc-context-menu min-w-[144px]"
+          aria-label={t(($) => $.workbench.tabActions)}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            disabled={tabs.length === 1}
+            onClick={() => closeTabs(true)}
+          >
+            <LuCopyMinus aria-hidden />
+            {t(($) => $.workbench.closeOtherTabs)}
+          </button>
+          <button type="button" role="menuitem" onClick={() => closeTabs(false)}>
+            <LuCopyX aria-hidden />
+            {t(($) => $.workbench.closeAllTabs)}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
