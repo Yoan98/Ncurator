@@ -1017,6 +1017,7 @@ const ChatPage: React.FC = () => {
   }>>([])
   const pendingQuestion = pendingQuestions.find(question => question.interaction.interactionId === notificationQuestionId) || pendingQuestions[0]
 
+  const hasInteractionCard = Boolean(pendingQuestion || pendingApprovalBatch)
   const activeRunMessageIdsRef = useRef<Record<string, string>>({})
   const activeRunPartnerIdsRef = useRef<Record<string, string>>({})
   const liveAssistantTurnsByPartnerRef = useRef<
@@ -1494,8 +1495,8 @@ const ChatPage: React.FC = () => {
   )
   const clearContextVisible = useMemo(
     () =>
-      Boolean(currentPartnerId) && currentMessages.length > 0 && !aiRunId && !pendingApprovalBatch,
-    [aiRunId, currentMessages.length, currentPartnerId, pendingApprovalBatch]
+      Boolean(currentPartnerId) && currentMessages.length > 0 && !aiRunId && !hasInteractionCard,
+    [aiRunId, currentMessages.length, currentPartnerId, hasInteractionCard]
   )
   const userMessageTimeIds = useMemo(
     () => collectUserMessageTimeIds(currentMessages),
@@ -3420,7 +3421,7 @@ const ChatPage: React.FC = () => {
 
   useEffect(() => {
     scrollToBottom()
-  }, [assistantTurns, currentMessages, loading, pendingApprovalBatch, scrollToBottom])
+  }, [assistantTurns, currentMessages, loading, pendingApprovalBatch, pendingQuestion, scrollToBottom])
 
   // 流式正文由打字机在本地逐帧补齐，store 不会再发事件；只靠上面的 effect 会停在
   // 最后一帧之前，末尾半行被压在可视区外。内容一长高就跟一次（是否跟随由 pin 状态决定）。
@@ -4280,7 +4281,7 @@ const ChatPage: React.FC = () => {
   }, [assetBucketId, currentPartnerId, message])
 
   const handleSend = async (): Promise<void> => {
-    if (!hasSendableDraft || (loading && !aiRunId) || cancellingRun || submitInFlightRef.current)
+    if (hasInteractionCard || !hasSendableDraft || (loading && !aiRunId) || cancellingRun || submitInFlightRef.current)
       return
     if (!currentPartnerId) {
       message.warning(t(($) => $.workbench.selectAPartnerBeforeSendingAMessage))
@@ -5422,7 +5423,7 @@ const ChatPage: React.FC = () => {
     enabled:
       Boolean(currentPartnerId) &&
       workbenchView === 'chat' &&
-      !pendingApprovals.some(approval => !approval.source),
+      !hasInteractionCard,
     locked: Boolean(currentPartnerId) && submittingPartnerId === currentPartnerId,
     selections: currentDocumentSelections,
     locations,
@@ -6001,7 +6002,7 @@ const ChatPage: React.FC = () => {
                               }}
                             />
                           ) : null}
-                          {!currentPartnerId || pendingApprovals.some(approval => !approval.source) ? null : (
+                          {!currentPartnerId || hasInteractionCard ? null : (
                             <div className="relative">
                               {busyCancelTask ? (
                                 <div className="mb-2 flex flex-col items-start gap-2">

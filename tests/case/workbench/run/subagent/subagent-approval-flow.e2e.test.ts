@@ -216,6 +216,8 @@ describe('subagent approvals through the shared execution chain', () => {
             expect(await fs.readFile(saved, 'utf8')).toContain(`SAVED_${mode}`)
             const card = getApprovalCard(runtime.page)
             await card.waitFor({ state: 'visible' })
+            expect(await getWorkbenchLocator(runtime.page, workbenchSelectors.input).count()).toBe(0)
+            expect(await getWorkbenchLocator(runtime.page, workbenchSelectors.sendButton).count()).toBe(0)
             expect(await card.textContent()).toContain(first.items[0].commandExplanation)
             expect(await card.getByTestId(chatSelectors.approvalBatchSource).textContent()).toBe(
               first.source!.name
@@ -315,6 +317,8 @@ describe('subagent approvals through the shared execution chain', () => {
                 }
               }
               await getApprovalCard(runtime.page).waitFor({ state: 'hidden' })
+              await getWorkbenchLocator(runtime.page, workbenchSelectors.input).waitFor({ state: 'visible' })
+              await getWorkbenchLocator(runtime.page, workbenchSelectors.sendButton).waitFor({ state: 'visible' })
               const continuedPath = `${saved}.continued.md`
               const continuedStart = Date.now()
               await sendWorkbenchMessage(

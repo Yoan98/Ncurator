@@ -325,6 +325,8 @@ describe('workbench AI question e2e', () => {
           await page.reload()
           await card.waitFor({ state: 'visible', timeout: 30_000 })
           await partnerAssistanceBadge.waitFor({ state: 'visible', timeout: 30_000 })
+          expect(await getWorkbenchLocator(page, workbenchSelectors.input).count()).toBe(0)
+          expect(await getWorkbenchLocator(page, workbenchSelectors.sendButton).count()).toBe(0)
           const assistanceRestoredAfterReload = await partnerAssistanceBadge.isVisible()
           if (await firstInput.inputValue()) throw new Error('reload restored an unsent draft')
           if (!(await card.getByTestId(workbenchSelectors.humanQuestionSubmit).isDisabled()))
@@ -358,6 +360,8 @@ describe('workbench AI question e2e', () => {
           }
 
           await assistanceBadge.waitFor({ state: 'hidden', timeout: 30_000 })
+          await getWorkbenchLocator(page, workbenchSelectors.input).waitFor({ state: 'visible' })
+          await getWorkbenchLocator(page, workbenchSelectors.sendButton).waitFor({ state: 'visible' })
           const assistanceClearedAfterCompletion = !(await assistanceBadge.isVisible())
 
           await waitForLatestAssistantProcess(page)
@@ -526,12 +530,12 @@ describe('workbench AI question e2e', () => {
                   result.positionBox.x + result.positionBox.width <= result.previousBox.x) &&
               ['或直接输入回复…', '回复…'].includes(result.guidePlaceholder) &&
               result.stopLabel.includes('终止本次运行') &&
-              result.inputCountDuringQuestion === 1 &&
-              result.composerSendControlCountDuringQuestion === 1,
+              result.inputCountDuringQuestion === 0 &&
+              result.composerSendControlCountDuringQuestion === 0,
             {
               name: 'human-question-card-layout-and-composer-controls',
               message:
-                '提问卡与普通 Composer 同时可用，交互卡保留终止按钮；卡片标题、导航和回答区域正确。',
+                '提问卡替换普通 Composer，卡内保留回复输入和终止按钮；卡片标题、导航和回答区域正确。',
               data: {
                 assistanceRestoredAfterReload: result.assistanceRestoredAfterReload,
                 assistancePersistedAfterPartnerSwitch: result.assistancePersistedAfterPartnerSwitch,

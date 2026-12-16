@@ -333,6 +333,8 @@ const readApprovalWaitingSnapshot = async (
 }> => {
   const card = getApprovalCard(page)
   await card.waitFor({ state: 'visible', timeout: 30_000 })
+  expect(await getWorkbenchLocator(page, workbenchSelectors.input).count()).toBe(0)
+  expect(await getWorkbenchLocator(page, workbenchSelectors.sendButton).count()).toBe(0)
   const inputUsesStandardSpacing = await card
     .getByTestId(chatSelectors.approvalBatchGuideInput)
     .evaluate((element) => {
