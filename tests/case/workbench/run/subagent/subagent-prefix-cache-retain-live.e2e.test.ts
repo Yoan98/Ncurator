@@ -61,7 +61,7 @@ describe('workbench subagent prefix cache e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const env = loadWorkbenchLiveModelEnv()
-          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID, 'empty')
+          const workspace = await createTemporaryWorkbenchWorkspace('review', 'empty')
           const originals = new Map(
             await Promise.all(
               SOURCES.map(
@@ -118,10 +118,21 @@ describe('workbench subagent prefix cache e2e', () => {
               await new Promise<void>((resolve) => server.close(() => resolve()))
             }
           })
+          const agents = [
+            {
+              name: TASKS[0].directory,
+              instruction: `${tasks[0]} 核对三份资料后，必须使用 browser_use 打开 ${url}，等待页面加载完成后才能交付；这一步不得省略。`
+            },
+            { name: TASKS[1].directory, instruction: tasks[1] }
+          ]
           const startedAt = Date.now()
           await sendWorkbenchMessage(
             runtime.page,
-            `你只负责派发和简短汇总，不读取资料、不探测网址或网络状态，也不接管核对。请通过 delegate_to_subagent 一次派发两位帮手，并完整转达各自指令。任务A：${tasks[0]} 核对三份资料后，必须使用 browser_use 打开 ${url}，等待页面加载完成后才能交付；这一步属于任务A，不得省略或改成禁止访问网页。任务B：${tasks[1]} 两位帮手只读自己的资料，不修改文件。`
+            [
+              '请用 delegate_to_subagent 一次派发以下两项只读任务。原样传递 instruction 中的路径与操作要求，帮手不修改文件。',
+              '你只派发和简短汇总，不读取资料、不探测网址或接管核对。收到失败或终止消息只报告状态，等我明确要求后再继续，不重派。',
+              JSON.stringify({ agents }, null, 2)
+            ].join('\n')
           )
           await waitForWorkbenchAiEvent(runtime, {
             name: 'other-child-completed',
@@ -134,37 +145,83 @@ describe('workbench subagent prefix cache e2e', () => {
           let pending: ReturnType<typeof childUpdates>[number] | undefined
           while (!pending || !requested) {
             if (Date.now() > deadline) throw new Error('子任务没有读取资料并打开待加载页')
-            const events = (await collectWorkbenchAiRunEvents(runtime)).filter(
-              (event) => event.createdAt >= startedAt
-            )
+            const events = await collectWorkbenchAiRunEvents(runtime)
             pending = childUpdates(events)
               .filter(
                 (event) =>
+                  event.createdAt >= startedAt &&
                   event.update.status === 'running' &&
-                  event.update.action?.toolName === 'browser_use'
+                  event.update.action?.toolName === 'browser_use' &&
+                  event.update.action.status === 'running'
               )
               .at(-1)
-            if (events.some((event) => event.type === 'run_completed'))
-              throw new Error('主任务已结束，但未进入子任务网页待加载场景')
+            if (events.some((event) => event.type === 'run_failed'))
+              throw new Error('主任务失败，未进入子任务网页待加载场景')
             await runtime.page.waitForTimeout(250)
           }
-          await runtime.page.getByRole('button', { name: '终止本次运行', exact: true }).click()
+          // 前台可能已交付或被另一位帮手的回传唤醒，直接在任务详情终止仍在等待网页的帮手。
+          const owner = pending.runId
+          const interrupted = pending.update
+          await runtime.page.getByTestId('workbench-background-subagent').click()
+          await runtime.page
+            .locator('[aria-current="page"]')
+            .filter({ hasText: interrupted.name })
+            .waitFor({ state: 'visible' })
+          await runtime.page.getByTestId('workbench-background-task-terminate').click()
           await waitForWorkbenchAiEvent(runtime, {
-            name: 'root-stopped',
-            matches: (event) => event.type === 'run_cancelled' && event.runId === pending.runId
+            name: 'original-child-stopped',
+            matches: (event) =>
+              event.type === 'subagent_updated' &&
+              event.runId === owner &&
+              event.update.agentId === interrupted.agentId &&
+              event.update.childRunId === interrupted.childRunId &&
+              event.update.status === 'cancelled'
           })
           await runtime.page
             .getByRole('button', { name: '终止本次运行', exact: true })
-            .waitFor({ state: 'hidden' })
-          const interruptedEvents = (await collectWorkbenchAiRunEvents(runtime)).filter(
-            (event) => event.createdAt >= startedAt
-          )
+            .waitFor({ state: 'hidden', timeout: 120_000 })
+          const interruptedEvents = await collectWorkbenchAiRunEvents(runtime)
           ready = true
           const resumeStartedAt = Date.now()
           await sendWorkbenchMessage(
             runtime.page,
-            '继续刚才未完成的子任务。先查询现有子 agent，续接原会话；资料页现在已就绪。利用它已读取的资料完成交付，不新建替代子 agent。'
+            '继续刚才未完成的子任务。先查询现有子 agent，续接原会话；资料页现在已就绪。利用它已读取的资料完成交付，不新建替代子 agent。收到结果后汇总两位帮手的最终核对结果。'
           )
+          const delivery = await waitForWorkbenchAiEvent(runtime, {
+            name: 'same-agent-resumed',
+            matches: (event) =>
+              event.type === 'subagent_updated' &&
+              event.createdAt >= resumeStartedAt &&
+              event.update.agentId === interrupted.agentId &&
+              event.update.childRunId !== interrupted.childRunId &&
+              event.update.status === 'completed'
+          })
+          if (delivery.type !== 'subagent_updated') throw new Error('未续接同一子会话的新执行')
+          expect(delivery.update.task).toBe(interrupted.task)
+          expect(delivery.update.name).toBe(interrupted.name)
+          // 子任务交付后，主伙伴可能另起一次执行汇总。不要把派发阶段收口当成最终答复。
+          await expect
+            .poll(
+              async () => {
+                const events = await collectWorkbenchAiRunEvents(runtime)
+                const index = events.findIndex(
+                  (event) =>
+                    event.type === 'subagent_updated' &&
+                    event.update.childRunId === delivery.update.childRunId &&
+                    event.update.status === 'completed'
+                )
+                return (
+                  index >= 0 &&
+                  events
+                    .slice(index + 1)
+                    .some(
+                      (event) => event.type === 'answer_completed' || event.type === 'run_failed'
+                    )
+                )
+              },
+              { timeout: WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS, interval: 250 }
+            )
+            .toBe(true)
           const evidence = await waitForWorkbenchAiRunCompletion(
             runtime,
             resumeStartedAt,
@@ -173,24 +230,28 @@ describe('workbench subagent prefix cache e2e', () => {
             { page: runtime.page }
           )
           recordWorkbenchAiEvidence(runtime, evidence, 0.8)
-          const runId = evidence.events.find((event) => event.type === 'run_started')?.runId
-          if (!runId) throw new Error('缺少续接主运行 ID')
-          const records = await collectWorkbenchLlmIoRecords(runtime)
-          const events = [
-            ...interruptedEvents,
-            ...evidence.events.filter((event) => event.createdAt >= resumeStartedAt)
-          ]
-          const resumed = childUpdates(events).find(
-            (event) =>
-              event.runId === runId &&
-              event.update.agentId === pending.update.agentId &&
-              event.update.status === 'completed'
+          const events = await collectWorkbenchAiRunEvents(runtime)
+          const runIds = events
+            .slice(interruptedEvents.length)
+            .flatMap((event) =>
+              event.type === 'run_started' &&
+              (event.runId === delivery.runId ||
+                event.continuationMessages?.some(
+                  (message) =>
+                    message.inputSource === 'subagent' &&
+                    message.inputTaskId === delivery.update.childRunId
+                ))
+                ? [event.runId]
+                : []
+            )
+          expect(runIds).toContain(delivery.runId)
+          expect(runIds.at(-1)).toBe(
+            evidence.events.find((event) => event.type === 'run_started')?.runId
           )
-          if (!resumed || resumed.update.childRunId === pending.update.childRunId)
-            throw new Error('未续接同一子会话的新执行')
-          const previous = brainCalls(records, pending.update.childRunId).at(-1)
-          const first = brainCalls(records, pending.update.childRunId)[0]
-          const next = brainCalls(records, resumed.update.childRunId)[0]
+          const records = await collectWorkbenchLlmIoRecords(runtime)
+          const previous = brainCalls(records, interrupted.childRunId).at(-1)
+          const first = brainCalls(records, interrupted.childRunId)[0]
+          const next = brainCalls(records, delivery.update.childRunId)[0]
           const resumeCache = collectBrainPrefixCacheReuse({
             previousLastBrain: previous,
             nextFirstBrain: next
@@ -203,7 +264,7 @@ describe('workbench subagent prefix cache e2e', () => {
               name: 'same-agent-resume-cache',
               message: '同子会话续接保留前缀，真实缓存复用超过首次请求规模并覆盖新增历史',
               data: {
-                agentId: pending.update.agentId,
+                agentId: interrupted.agentId,
                 firstCallId: first.callId,
                 firstInputTokens: first.usage?.inputTokens,
                 ...continuationPrefixCacheAssertionData(resumeCache)
@@ -219,7 +280,7 @@ describe('workbench subagent prefix cache e2e', () => {
             name: 'subagent-cache-completed',
             message: '一次派发的两项资料核对和主伙伴汇总'
           })
-          return { runId, events, records, taskFiles, unchanged }
+          return { runIds, events, records, taskFiles, unchanged }
         },
         assert: async (result, runtime) => {
           expect(result.unchanged).toEqual(result.taskFiles.flat().map(() => true))
@@ -314,7 +375,7 @@ describe('workbench subagent prefix cache e2e', () => {
           expect(results.join('\n')).toContain('Alice')
           expect(results.join('\n')).toContain('Bob')
           expect(results.join('\n')).toMatch(/跟进|签署/)
-          const root = brainCalls(result.records, result.runId)
+          const root = result.runIds.flatMap((runId) => brainCalls(result.records, runId))
           expect(root.length).toBeGreaterThanOrEqual(2)
           await assertCache(root)
           expect(root.at(-1)?.rawText).toContain('Alice')
