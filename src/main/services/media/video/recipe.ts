@@ -23,7 +23,8 @@ const effects = {
 }
 export const clipSchema = z.strictObject({
   id: z.string().min(1),
-  lineage: z.string().min(1),
+  // Existing project files may contain lineage. New clips only need an id.
+  lineage: z.string().min(1).optional(),
   kind: z.enum(['video', 'image', 'audio', 'caption', 'title']),
   track: trackSchema,
   start: z.number().nonnegative(),

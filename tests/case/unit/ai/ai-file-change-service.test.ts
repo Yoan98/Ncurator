@@ -61,26 +61,36 @@ describe('confirmed file sessions', () => {
       capability: 'text_file'
     })
 
-  it('keeps the original name of each private video review copy after the output changes', async () => {
+  it('records only the video output, guards later changes and reverts the unmodified delivery', async () => {
     const source = path.join(root, 'movie.mp4')
-    const first = await service.sessions.write('partner', 'first-run', {
+    const encodedFile = path.join(root, 'render.mp4')
+    const bytes = Buffer.from('encoded footage')
+    await fs.writeFile(encodedFile, bytes)
+    const { record } = await service.sessions.write('partner', 'first-run', {
       sourcePath: source,
-      buffer: Buffer.from('video version one'),
-      capability: 'video'
+      encodedFile,
+      capability: 'video',
+      created: true
     })
-    const snapshot = first.record.afterSnapshotPath!
-    await service.sessions.finalize('partner', 'first-run')
-    await service.sessions.write('partner', 'next-run', {
-      sourcePath: source,
-      buffer: Buffer.from('video version two'),
-      capability: 'video'
+    expect(record.afterPath).toBe(source)
+    expect(record.afterChecksum).toBe(hash(bytes))
+    expect(record.afterSnapshotPath).toBeUndefined()
+    expect(record.afterObjectHash).toBeUndefined()
+    expect(await service.sessions.read('partner', 'first-run', source)).toBeUndefined()
+    expect(await service.sessions.finalize('partner', 'first-run')).toEqual([record])
+    expect((await fs.readdir(root)).sort()).toEqual(['movie.mp4', 'render.mp4'])
+    await expect(
+      fs.access(path.join(root, 'userData', 'partners', 'partner', 'runtime', 'file-changes'))
+    ).rejects.toMatchObject({ code: 'ENOENT' })
+    await fs.writeFile(source, 'user edit')
+    expect(await service.revertRecord({ changeId: record.id })).toMatchObject({
+      success: false,
+      requiresForce: true
     })
-    expect(await fs.readFile(snapshot, 'utf8')).toBe('video version one')
-    expect(JSON.parse(await fs.readFile(`${snapshot}.origin.json`, 'utf8'))).toEqual({
-      outputPath: snapshot,
-      originalPath: source,
-      sha256: hash(Buffer.from('video version one'))
-    })
+    expect(await fs.readFile(source, 'utf8')).toBe('user edit')
+    await fs.writeFile(source, bytes)
+    expect(await service.revertRecord({ changeId: record.id })).toMatchObject({ success: true })
+    await expect(fs.access(source)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it('checks the disk version again when an AI write waits behind a Word autosave', async () => {

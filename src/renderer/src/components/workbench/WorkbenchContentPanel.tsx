@@ -936,11 +936,12 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
       }
       return [
         {
-          filePath: ['image', 'video'].includes(activeApplyRecord.capability)
-            ? activeApplyRecord.afterSnapshotPath || activeApplyRecord.path
-            : documentDisplayMode === 'preview'
-              ? activeApplyRecord.path
-              : activeApplyRecord.previewPath || '',
+          filePath:
+            activeApplyRecord.capability === 'image'
+              ? activeApplyRecord.afterSnapshotPath || activeApplyRecord.path
+              : activeApplyRecord.capability === 'video' || documentDisplayMode === 'preview'
+                ? activeApplyRecord.path
+                : activeApplyRecord.previewPath || '',
           fileName: activeApplyRecord.fileName
         }
       ]

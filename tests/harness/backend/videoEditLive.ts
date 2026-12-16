@@ -1,4 +1,3 @@
-import { freezeVideoReference } from '../../../src/main/services/media/MediaOrigin'
 import {
   plainText,
   subtitleCues,
@@ -12,7 +11,10 @@ import { promisify } from 'node:util'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { VideoFeedbackNode } from '../../../src/shared/types'
-import { loadVideoRecipe } from '../../../src/main/services/media/video/projectIO'
+import {
+  loadVideoRecipe,
+  readVideoExportSource
+} from '../../../src/main/services/media/video/projectIO'
 import {
   hashMediaFile,
   mediaBinaries,
@@ -195,7 +197,8 @@ export async function runVideoEditLive(
   await run(
     `帮我用 ${dir} 里的素材剪一条登月短片。横屏320×180，每秒15帧。moonwalk 是月面实拍，去掉头尾的等待，用中间3秒开场，再接 flight 的前2秒，保留竖拍画面的完整构图。加上 proof.srt 的校对字幕，右上角放小台标 logo.png，music.m4a 轻声循环铺底，radio.m4a 的前3秒从开头播。工程保存到 ${project}，先给我看 ${preview}。`
   )
-  const first = await loadVideoRecipe(preview, partnerId)
+  const first = await loadVideoRecipe(project)
+  const previewHash = await hashMediaFile(preview)
   const screenshot = file('反馈-初剪.png'),
     at = 0.8
   await runMediaProcess(mediaBinaries().ffmpeg, [
@@ -222,15 +225,12 @@ export async function runVideoEditLive(
     kind: 'video_feedback',
     id: randomUUID(),
     filePath: preview,
-    ...(await freezeVideoReference(preview, partnerId)),
+    exportSource: await readVideoExportSource(preview, partnerId),
     timeSeconds: at,
     screenshotPath: screenshot,
     screenshotSize: { width: 320, height: 180, sizeBytes: (await fs.stat(screenshot)).size },
     frameText: '在标记区域做一个录屏画中画。',
-    annotations: [{ number: 1, kind: 'rectangle', text: '小窗放在这里。' }],
-    geometry: [
-      { number: 1, kind: 'rectangle', x1: 13 / 320, y1: 12 / 180, x2: 123 / 320, y2: 74 / 180 }
-    ]
+    annotations: [{ number: 1, kind: 'rectangle', text: '小窗放在这里。' }]
   }
   await run(
     `按截图位置加 monitor.mp4 的画中画，从成片0.4秒起出现，取录屏中间一帧定住1秒。把小窗内的时钟数字打马赛克，底下的实拍继续动。更新 ${project}。`,
@@ -239,7 +239,7 @@ export async function runVideoEditLive(
   await run(
     `接着剪 ${project}。在最前面插入1.6秒飞行镜头作为片头，片头也显示“登月现场”，原来的画面、字幕和小窗整体后移，保留原来那句同名字幕。把结尾飞行镜头改成倒放回看，速度从正常逐渐加快到两倍。在结尾飞行镜头前插入半秒月面实拍细节，与后面的飞行画面用短叠化衔接。给我更新的小样 ${revision}。`
   )
-  const revised = await loadVideoRecipe(revision, partnerId)
+  const revised = await loadVideoRecipe(project)
   const revisionHash = await hashMediaFile(revision)
   const replay = revised.clips.find(
     (c) => c.path === file('flight.mp4') && c.transition?.type === 'dissolve'
@@ -266,24 +266,44 @@ export async function runVideoEditLive(
         .filter((c) => c.kind === 'audio')
         .map((c) => [c.id, c.start, c.duration, c.rate, c.mix, c.audioEffects])
     })
-  await run(
-    `回看的是第一版截图。只把这句“登月现场”改为“月面现场”，继续改现在的工程，保留刚调好的混音。`,
-    [
-      {
-        ...node,
-        id: randomUUID(),
-        frameText: '这帧的字幕改为“月面现场”。',
-        annotations: [],
-        geometry: []
-      }
-    ]
-  )
+  const currentScreenshot = file('反馈-合成.png')
+  await runMediaProcess(mediaBinaries().ffmpeg, [
+    '-v',
+    'error',
+    '-ss',
+    '2.4',
+    '-i',
+    revision,
+    '-frames:v',
+    '1',
+    currentScreenshot
+  ])
+  const image = await loadImage(await fs.readFile(currentScreenshot))
+  await run(`只改截图里这句字幕，片头同名字幕和刚调好的混音保持原样。`, [
+    {
+      kind: 'video_feedback',
+      id: randomUUID(),
+      filePath: revision,
+      exportSource: await readVideoExportSource(revision, partnerId),
+      timeSeconds: 2.4,
+      screenshotPath: currentScreenshot,
+      screenshotSize: {
+        width: image.width,
+        height: image.height,
+        sizeBytes: (await fs.stat(currentScreenshot)).size
+      },
+      frameText: '这帧的字幕改为“月面现场”。',
+      annotations: []
+    }
+  ])
   const corrected = await loadVideoRecipe(project)
   await run(
     `确认。使用当前工程导出横版 ${final} 和字幕文件 ${captions}。另做一份180×320的竖屏版本 ${vertical}，保留原镜头的完整画面，留黑边可以，字幕放在竖屏安全区。保留横版工程，并把采用的竖版剪辑工程保存到 ${file('竖版.json')}，方便接着修改。`
   )
-  const adopted = await loadVideoRecipe(final, partnerId),
-    verticalState = await loadVideoRecipe(vertical, partnerId)
+  const adopted = await loadVideoRecipe(project),
+    verticalState = await loadVideoRecipe(file('竖版.json'))
+  const landscapeSource = await readVideoExportSource(final, partnerId)
+  const portraitSource = await readVideoExportSource(vertical, partnerId)
   const info = await probe(final),
     portrait = await probe(vertical)
   const text = await fs.readFile(captions, 'utf8')
@@ -418,7 +438,8 @@ export async function runVideoEditLive(
       hasSubtitle(0.8, '登月现场') &&
       hasSubtitle(2.4, '月面现场') &&
       sameCue(adopted, 2.4, '月面现场'),
-    landscapeEditable: JSON.stringify(adopted) === JSON.stringify(await loadVideoRecipe(project)),
+    landscapeEditable:
+      landscapeSource?.projectPath === project && sound(adopted) === sound(corrected),
     sameLength: Math.abs(recipeDuration(adopted) - recipeDuration(verticalState)) < 0.1,
     landscape:
       info.streams.some((s) => s.width === 320 && s.height === 180) && adopted.canvas.width === 320,
@@ -435,10 +456,9 @@ export async function runVideoEditLive(
           c.path !== file('logo.png')
       ) &&
       verticalState.clips.some((c) => c.path === file('music.m4a')),
-    portraitEditable:
-      JSON.stringify(verticalState) === JSON.stringify(await loadVideoRecipe(file('竖版.json'))),
-    originalVersions:
-      (await hashMediaFile(preview)) === node.version &&
+    portraitEditable: portraitSource?.projectPath === file('竖版.json'),
+    previewsPreserved:
+      (await hashMediaFile(preview)) === previewHash &&
       (await hashMediaFile(revision)) === revisionHash,
     originalInputs: (await Promise.all(inputs.map((name) => hashMediaFile(file(name))))).every(
       (s, i) => s === hashes[i]
@@ -450,6 +470,7 @@ export async function runVideoEditLive(
       project,
       preview,
       screenshot,
+      currentScreenshot,
       revision,
       final,
       vertical,

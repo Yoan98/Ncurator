@@ -50,7 +50,7 @@ const execute = async (ctx: AiRunContext, cli: string, argv: string[], signal: A
     })
     if (operation === 'render') {
       signal.throwIfAborted()
-      await recordCreatedMedia(ctx, out, movie ? 'video' : 'image', await fs.readFile(out))
+      await recordCreatedMedia(ctx, out, movie ? 'video' : 'image')
     }
     return result
   } finally {

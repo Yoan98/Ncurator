@@ -14,7 +14,6 @@ import {
 } from '../../../shared/preview'
 import { PreviewResourceService } from './PreviewResourceService'
 import { runMediaProcess } from '../media/MediaProcess'
-import { readMediaOrigin, freezeVideoReference } from '../media/MediaOrigin'
 
 const execFileAsync = promisify(execFile)
 const probeSchema = z.object({
@@ -80,13 +79,6 @@ export class VideoPreviewService {
   private readonly jobs = new Map<string, ConversionJob>()
   private readonly children = new Set<ChildProcess>()
   private readonly downloads = new Set<AbortController>()
-  // Opening a video should not hash a multi-GB file. Retain the first freeze's
-  // content identity so reopening the same preview can restore drafts.
-  private readonly knownVersions = new Map<string, string>()
-  private readonly frozenVersions = new Map<
-    string,
-    Promise<{ version: string; versionPath: string }>
-  >()
   private queue = Promise.resolve()
   private disposed = false
 
@@ -119,9 +111,7 @@ export class VideoPreviewService {
     if (this.disposed) throw new Error('Video preview closed')
     const mimeType = MIME[path.extname(remote ? new URL(source).pathname : source).toLowerCase()]
     const grant = remote ? { url: source, id: '' } : this.deps.resources.grantFile(source, mimeType)
-    const origin = remote ? undefined : await readMediaOrigin(source)
     const snapshot: VideoPreviewSnapshot = {
-      originalPath: origin?.originalPath,
       id,
       url: grant.url,
       status: 'ready',
@@ -135,7 +125,6 @@ export class VideoPreviewService {
       width: info?.width,
       height: info?.height,
       duration: info?.duration,
-      version: origin?.sha256 ?? this.knownVersions.get(identity) ?? digest(identity),
       fps: info?.fps
     }
     const entry: Entry = {
@@ -215,8 +204,6 @@ export class VideoPreviewService {
     const entry = this.entries.get(id)
     entry?.grants.forEach((grant) => this.deps.resources.release(grant))
     this.entries.delete(id)
-    for (const key of this.frozenVersions.keys())
-      if (key.endsWith(':' + id)) this.frozenVersions.delete(key)
   }
 
   async frames(id: string): Promise<VideoPreviewFrame[]> {
@@ -254,40 +241,8 @@ export class VideoPreviewService {
     return frames
   }
 
-  async freezeVersion(
-    id: string,
-    partnerId: string
-  ): Promise<{ version: string; versionPath: string }> {
-    const entry = this.requireEntry(id)
-    if (entry.remote) throw new Error('远程视频请先保存到本地再编辑')
-    const key = partnerId + ':' + id
-    const pending = this.frozenVersions.get(key)
-    if (pending) {
-      const current = await stat(entry.source)
-      if (
-        [entry.source, current.size, current.mtimeMs, current.ctimeMs].join(':') !== entry.identity
-      )
-        throw Error('视频文件已经变化，请重新打开后添加意见')
-      return pending
-    }
-    const task = freezeVideoReference(entry.source, partnerId, entry.identity)
-    this.frozenVersions.set(key, task)
-    try {
-      const result = await task
-      entry.snapshot.version = result.version
-      this.knownVersions.set(entry.identity, result.version)
-      if (this.knownVersions.size > 128)
-        this.knownVersions.delete(this.knownVersions.keys().next().value!)
-      return result
-    } catch (error) {
-      this.frozenVersions.delete(key)
-      throw error
-    }
-  }
-
   dispose(): void {
     this.disposed = true
-    this.knownVersions.clear()
     this.downloads.forEach((download) => download.abort())
     this.children.forEach((child) => child.kill())
     for (const id of this.entries.keys()) this.release(id)

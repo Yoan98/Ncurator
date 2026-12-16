@@ -674,15 +674,14 @@ export type VideoFeedbackNode = {
   kind: 'video_feedback'
   id: string
   filePath: string
-  version: string
-  versionPath?: string
+  exportSource?: { projectPath: string; start: number }
   timeSeconds: number
   range?: { startSeconds: number; endSeconds: number }
   screenshotPath: string
   screenshotSize: { width: number; height: number; sizeBytes: number }
   frameText?: string
   annotations: { number: number; kind: 'rectangle' | 'arrow'; text: string }[]
-  /** Editor restoration only; excluded from model projection. */
+  /** Present on editable drafts (empty for plain text). Removed on submission. */
   geometry?: {
     number: number
     kind: 'rectangle' | 'arrow'

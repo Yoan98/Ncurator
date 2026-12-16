@@ -470,10 +470,6 @@ export type DesktopApi = {
   previewResourceRelease: (id: string) => Promise<void>
   previewVideoOpen: (request: VideoPreviewOpenRequest) => Promise<VideoPreviewSnapshot>
   previewVideoGet: (id: string) => Promise<VideoPreviewSnapshot>
-  previewVideoFreeze: (request: {
-    id: string
-    partnerId: string
-  }) => Promise<import('../shared/preview').VideoPreviewVersion>
   previewVideoFrames: (id: string) => Promise<import('../shared/preview').VideoPreviewFrame[]>
   previewVideoConvert: (request: VideoPreviewConvertRequest) => Promise<VideoPreviewSnapshot>
   onWorkbenchUiFlushRequest: (cb: () => void | Promise<void>) => () => void

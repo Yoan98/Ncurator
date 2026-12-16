@@ -6,7 +6,7 @@ import type { AiRunContext } from '../../ai/types'
 import type { ExportInput } from './schema'
 import { recipeDuration, endOf, fpsNumber, type Clip, type Project } from './recipe'
 import { hashMediaFile } from '../MediaProcess'
-import { videoSnapshotTag, videoSnapshotDirectory } from '../MediaOrigin'
+import { saveVideoExportSource } from './projectIO'
 import { ffmpeg, probe, frameTime } from './mediaInfo'
 import { renderPicture, type PictureSize } from './nativeRender'
 import { renderAudio } from './audioRender'
@@ -317,7 +317,6 @@ export async function exportProject(
       return { frames }
     }
     if (!p) throw Error('Missing project')
-    const snapshotId = a.kind === 'video' ? randomUUID() : undefined
     const duration = recipeDuration(p)
     let start = a.range?.start ?? 0,
       end = a.range?.end ?? duration
@@ -450,8 +449,6 @@ export async function exportProject(
             ...(audio ? ['-map', '1:a', '-c:a', ext === '.mp4' ? 'aac' : 'libopus'] : ['-an']),
             '-c:v',
             ext === '.mp4' ? 'copy' : 'libvpx-vp9',
-            '-metadata',
-            'comment=' + videoSnapshotTag + snapshotId,
             '-t',
             String(end - start),
             '-y',
@@ -472,42 +469,26 @@ export async function exportProject(
     ctx.abortSignal?.throwIfAborted()
     ctx.checkCancelled()
 
-    if (a.kind === 'video') {
-      const snapshotRoot = videoSnapshotDirectory(ctx.partnerId)
-      await fs.mkdir(snapshotRoot, { recursive: true })
-      const sha256 = await hashMediaFile(temp, ctx.abortSignal)
-      const snap = path.join(snapshotRoot, snapshotId + '.json')
-      await fs.writeFile(
-        snap,
-        JSON.stringify({ projectPath: a.editPath, start, sha256, project: p }),
-        { flag: 'wx' }
-      )
-      try {
-        ctx.abortSignal?.throwIfAborted()
-        await ctx.writeFileChange({
-          sourcePath: out,
-          encodedFile: temp,
-          capability: 'video',
-          created: true
-        })
-      } catch (error) {
-        await fs.rm(snap, { force: true })
-        throw error
-      }
-    } else if (a.kind === 'audio')
+    if (a.kind === 'video' || a.kind === 'audio') {
       await ctx.writeFileChange({
         sourcePath: out,
         encodedFile: temp,
         capability: 'video',
         created: true
       })
-    else
+      if (a.kind === 'video') {
+        await saveVideoExportSource(out, ctx.partnerId, { projectPath: a.editPath, start }).catch(
+          (error) => console.warn('[VIDEO] Could not save export source', error)
+        )
+      }
+    } else {
       await ctx.writeFileChange({
         sourcePath: out,
         buffer: await fs.readFile(temp),
         capability: 'text_file',
         created: true
       })
+    }
     return { outputPath: out }
   } finally {
     release()

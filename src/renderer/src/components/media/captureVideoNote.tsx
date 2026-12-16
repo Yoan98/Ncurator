@@ -1,5 +1,4 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { VideoPreviewSnapshot } from '../../../../shared/preview'
 import type { VideoFeedbackNode } from '../../../../shared/types'
 import { t } from '../../i18n'
 import { MarkArtwork } from './VideoAnnotations'
@@ -39,7 +38,6 @@ export async function captureVideoNote(
   player: HTMLVideoElement,
   stageSize: Size,
   note: Note,
-  snapshot: VideoPreviewSnapshot,
   partnerId: string,
   filePath: string
 ): Promise<VideoFeedbackNode> {
@@ -76,7 +74,6 @@ export async function captureVideoNote(
       'image/png'
     )
   )
-  const frozen = await window.api.previewVideoFreeze({ id: snapshot.id, partnerId })
   const saved = await window.api.attachmentSaveFile({
     partnerId,
     assetBucketId: crypto.randomUUID(),
@@ -91,7 +88,6 @@ export async function captureVideoNote(
     kind: 'video_feedback',
     id: note.id,
     filePath,
-    ...frozen,
     timeSeconds: note.time,
     range: note.range,
     screenshotPath: saved.attachment.path,

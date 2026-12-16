@@ -88,7 +88,6 @@ export async function importMedia(
   const id = randomUUID()
   const clip: Clip = {
     id,
-    lineage: id,
     kind: visual ? (still ? 'image' : 'video') : 'audio',
     track,
     start,

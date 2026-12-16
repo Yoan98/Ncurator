@@ -4,8 +4,13 @@ import assert from 'node:assert/strict'
 import type { AiRunContext } from '../../../src/main/services/ai/types'
 import { randomUUID } from 'node:crypto'
 import { openMediaCommands } from '../../../src/main/services/media/terminal'
-import { freezeVideoReference } from '../../../src/main/services/media/MediaOrigin'
-import { feedbackLocation, loadVideoRecipe } from '../../../src/main/services/media/video/projectIO'
+import { getPartnerRuntimeDir } from '../../../src/main/services/assets/WorkspaceAssetService'
+import { validateVideoFeedback } from '../../../src/main/services/sourceScope/videoFeedback'
+import type { VideoFeedbackNode } from '../../../src/shared/types'
+import {
+  readVideoExportSource,
+  loadVideoRecipe
+} from '../../../src/main/services/media/video/projectIO'
 import type { Operation } from '../../../src/main/services/media/video/schema'
 import { terminalSessionManager } from '../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
 import { endOf } from '../../../src/main/services/media/video/recipe'
@@ -266,39 +271,22 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
     assert.match(marks, /RMS_level=-?\d/)
     assert.ok((await probe(final)).streams.some((s) => s.width === 320 && s.height === 180))
 
-    const old = await loadVideoRecipe(preview, ctx.partnerId)
+    const old = await loadVideoRecipe(editPath)
+    assert.deepEqual(await readVideoExportSource(final, ctx.partnerId), {
+      projectPath: editPath,
+      start: 0
+    })
     const relocated = at('relocated.mp4')
     await fs.copyFile(final, relocated)
     await assert.rejects(fs.stat(final + '.origin.json'), { code: 'ENOENT' })
-    await assert.rejects(loadVideoRecipe(relocated, 'other-partner'))
-    assert.deepEqual(
-      await loadVideoRecipe(relocated, ctx.partnerId),
-      await loadVideoRecipe(final, ctx.partnerId)
-    )
-    await fs.appendFile(relocated, Buffer.from([0]))
-    await assert.rejects(loadVideoRecipe(relocated, ctx.partnerId))
+    assert.equal(await readVideoExportSource(final, 'other-partner'), undefined)
+    assert.equal(await readVideoExportSource(relocated, ctx.partnerId), undefined)
     const dup = 'independent'
     await edit(
       { op: 'split', id: b, at: 1.6 },
       { op: 'duplicate', id: a, track: 'V1', at: 3, newId: dup }
     )
-    const frozen = await freezeVideoReference(preview, ctx.partnerId)
-    assert.deepEqual(await freezeVideoReference(preview, ctx.partnerId), frozen)
-    const node = {
-      kind: 'video_feedback' as const,
-      id: 'old',
-      filePath: preview,
-      ...frozen,
-      timeSeconds: 0.1,
-      frameText: '',
-      annotations: [],
-      screenshotPath: output.frames[0].path,
-      screenshotSize: { width: 320, height: 180, sizeBytes: 100 }
-    }
-    const feedback = feedbackLocation(node, ctx.partnerId)
-    assert.equal(feedbackLocation(node, 'other-partner'), undefined)
-    assert.ok(feedback?.objects.some((o) => o.matches.some((c) => c.id === a)))
-    assert.ok(!feedback?.objects.some((o) => o.matches.some((c) => c.id === dup)))
+    assert.ok((await loadVideoRecipe(editPath)).clips.some((clip) => clip.id === dup))
     await edit(
       { op: 'remove', ids: [dup] },
       { op: 'replace', id: a, path: other, sourceRange: { start: 0, end: 2 } }
@@ -372,12 +360,10 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
     const webm = at('silent.webm')
 
     await render(layers, webm, '--range', '.2,.7')
-    const movedWebm = at('moved.webm')
-    await fs.copyFile(webm, movedWebm)
-    assert.deepEqual(
-      await loadVideoRecipe(movedWebm, ctx.partnerId),
-      await loadVideoRecipe(webm, ctx.partnerId)
-    )
+    assert.deepEqual(await readVideoExportSource(webm, ctx.partnerId), {
+      projectPath: layers,
+      start: 0.2
+    })
     const streams = (await probe(webm)).streams
     assert.ok(
       streams.some((s) => s.codec_name === 'vp9') && !streams.some((s) => s.codec_type === 'audio')
@@ -545,16 +531,26 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
     )
     const partial = at('区间.mp4')
     await render(sequence, partial, '--range', '.8,1.2')
-    const partialNode = {
-      ...node,
+    const runtime = getPartnerRuntimeDir(ctx.partnerId)
+    const screenshotPath = path.join(runtime, 'assets', 'feedback.png')
+    await fs.copyFile(output.frames[0].path, screenshotPath)
+    const partialNode: VideoFeedbackNode = {
+      kind: 'video_feedback',
+      id: randomUUID(),
       filePath: partial,
-      ...(await freezeVideoReference(partial, ctx.partnerId)),
-      timeSeconds: 0.2
+      timeSeconds: 0.2,
+      frameText: '缩短这一帧的停留。',
+      annotations: [],
+      geometry: [],
+      screenshotPath,
+      screenshotSize: { width: 320, height: 180, sizeBytes: (await fs.stat(screenshotPath)).size }
     }
-    const originalReference = feedbackLocation(partialNode, ctx.partnerId)
-    assert.ok(
-      originalReference?.objects.some((o) => o.matches.some((m) => Math.abs(m.start - 1) < 1e-6))
-    )
+    await validateVideoFeedback(partialNode, ctx.partnerId)
+    assert.deepEqual(partialNode.exportSource, { projectPath: sequence, start: 0.8 })
+    assert.equal(partialNode.geometry, undefined)
+    await fs.appendFile(partial, Buffer.from([0]))
+    await validateVideoFeedback(partialNode, ctx.partnerId)
+    assert.equal(partialNode.exportSource, undefined)
     const multi = at('双语.mkv')
     await ffmpeg([
       '-i',
@@ -633,18 +629,26 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
     assert.equal(committed.clips.find((c) => c.id === a)?.transform?.fit, 'cover')
     await fs.rename(editPath, at('renamed-project.json'))
 
-    const missingProject = feedbackLocation(node, ctx.partnerId)
-    assert.ok(missingProject?.snapshotPath && missingProject.objects.length)
-    const snapshot = missingProject.snapshotPath
-    const originalSnapshot = await fs.readFile(snapshot)
-    const adjust = { op: 'mix', master: true, gainDb: -7 } as const
-    await assert.rejects(apply(snapshot, adjust), /read-only/)
-    const restored = at('另存工程.json')
-    await fs.copyFile(snapshot, restored)
-    await apply(restored, adjust)
-    assert.equal((await loadVideoRecipe(restored)).master?.gainDb, -7)
-    assert.deepEqual(await fs.readFile(snapshot), originalSnapshot)
+    assert.equal(await readVideoExportSource(preview, ctx.partnerId), undefined)
     await fs.rename(at('renamed-project.json'), editPath)
+    const videoRecords = (await ctx.listFileChangeRecords({ runId: ctx.ownerRunId })).filter(
+      (record) => record.capability === 'video'
+    )
+    assert.ok(videoRecords.some((record) => record.path === final && record.afterChecksum))
+    assert.ok(videoRecords.every((record) => !record.afterSnapshotPath && !record.afterObjectHash))
+    const files = await fs.readdir(runtime, { recursive: true })
+    assert.ok(!files.some((name) => /video-reference-|video-snapshots/.test(name)))
+    assert.ok(
+      !files.some((name) => name.startsWith('file-changes') && /\.(mp4|webm|wav|m4a)$/i.test(name))
+    )
+    const origins = files.filter((name) =>
+      name.startsWith(path.join('assets', 'video-exports') + path.sep)
+    )
+    assert.ok(origins.length)
+    for (const name of origins) {
+      const source = JSON.parse(await fs.readFile(path.join(runtime, name), 'utf8'))
+      assert.deepEqual(Object.keys(source).sort(), ['projectPath', 'start'])
+    }
     return {
       outputs: [editPath, preview, final, wav, srt, ...output.frames!.map((f) => f.path)],
       checks: {
@@ -660,8 +664,8 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
         transparency: true,
         transitionMidpoint: true,
         localizedFreeze: true,
-        history: true,
-        movedExportAndMissingProject: true,
+        noVideoCopies: true,
+        exportSourceIsolation: true,
         audio: true,
         originals: true
       }

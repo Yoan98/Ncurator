@@ -23,7 +23,7 @@ describe('video feedback workbench', () => {
         domain: 'workbench',
         suite: 'result',
         groups: ['preview'],
-        description: '真实播放器、缩略图、可调整标注与截图意见发送恢复。',
+        description: '真实播放器、标注草稿、多模态发送和独立的下一轮标注。',
         fixtures: ['tests/fixtures/workspace/media'],
         knowledge: 'none',
         serviceMode: 'real',
@@ -308,9 +308,8 @@ describe('video feedback workbench', () => {
           await page.keyboard.press('Escape')
           await previewModal.waitFor({ state: 'hidden' })
           await composer.click()
-          const screenshots = await tokens
-            .locator('img')
-            .evaluateAll(async (images: HTMLImageElement[]) =>
+          const readImages = (list: typeof tokens) =>
+            list.locator('img').evaluateAll(async (images: HTMLImageElement[]) =>
               Promise.all(
                 images.map(async (image) => {
                   const bytes = await (await fetch(image.src)).blob()
@@ -323,12 +322,15 @@ describe('video feedback workbench', () => {
                 })
               )
             )
+          const screenshots = await readImages(tokens)
           const hashes = screenshots.map((url) => createHash('sha256').update(url).digest('hex'))
           expect(new Set(hashes).size).toBe(2)
           await runtime.captureScreenshot({
             name: 'video-feedback-editing',
             message: '同一视频的两处意见与独立补充说明。'
           })
+          await bands.click()
+          await rangeOpinion.fill('这条未保存的修改留在工作台。')
           const started = Date.now()
           await composer.press('Enter')
           const evidence = await waitForWorkbenchAiRunCompletion(
@@ -340,7 +342,13 @@ describe('video feedback workbench', () => {
           )
           recordWorkbenchAiEvidence(runtime, evidence, 0.8)
           expect(await group.count()).toBe(0)
-          const historyGroup = page.locator('[data-role="video-feedback-group"]')
+          expect(await pin.count()).toBe(0)
+          expect(await bands.count()).toBe(0)
+          expect(await editor.getByRole('textbox').count()).toBe(0)
+          expect(await editor.locator('.nc-video-marks rect, .nc-video-marks line').count()).toBe(0)
+          const historyGroup = page
+            .locator('[data-role="video-feedback-group"]')
+            .filter({ hasText: '保留原构图' })
           const historyNotes = historyGroup.locator('[data-role="video-feedback"]')
           const history = historyNotes.filter({ hasText: '保留原构图' }).last()
           await history.waitFor()
@@ -385,52 +393,55 @@ describe('video feedback workbench', () => {
           expect(request!.content.match(/保留原构图/g)).toHaveLength(1)
           expect(request!.content).not.toMatch(/对应截图：|用户引用的文档|geometry/)
           const multimodal = hashes.every((hash) => request!.content.includes(hash))
-          // Replace the temporary original after sending. Reopening must play the frozen bytes.
-          const source = path.join(setup.workspace.rootPath, 'source-a.mp4')
-          await fs.rename(source, source + '.saved')
-          await fs.copyFile(path.resolve('tests/fixtures/workspace/media/source-b.mp4'), source)
-          const previousUrl = await playerUrl()
-          await history.locator(timeButton).click()
-          await page.waitForFunction(
-            ({ previousUrl, anchorTime }) => {
-              const video = document.querySelector<HTMLVideoElement>(
-                '[data-testid="video-workbench"] video'
-              )
-              return (
-                video &&
-                video.currentSrc !== previousUrl &&
-                !video.seeking &&
-                video.readyState >= 2 &&
-                Math.abs(video.currentTime - anchorTime) < 0.05
-              )
-            },
-            { previousUrl, anchorTime },
-            { timeout: 30000 }
+          expect(request!.content).not.toMatch(/版本文件|版本：|video-reference-|未保存的修改/)
+          expect(await historyNotes.locator(timeButton).count()).toBe(0)
+          const root = await runtime.electronApp.evaluate(
+            ({ app }) => process.env.NCURATOR_USER_DATA_PATH || app.getPath('userData')
           )
-          // A paused frame can be presented one frame later than a seek to the
-          // same timestamp. Verify the full stream served to the reopened player.
-          const historyHash = await editor
-            .locator('video')
-            .evaluate(async (player: HTMLVideoElement) => {
-              const response = await fetch(player.currentSrc)
-              if (!response.ok) throw Error('历史视频读取失败 ' + response.status)
-              const bytes = await crypto.subtle.digest('SHA-256', await response.arrayBuffer())
-              return Array.from(new Uint8Array(bytes), (byte) =>
-                byte.toString(16).padStart(2, '0')
-              ).join('')
-            })
+          const files = await fs.readdir(path.join(root, 'partners'), { recursive: true })
+          expect(files.some((file) => /video-reference-|video-snapshots|freeze-/.test(file))).toBe(
+            false
+          )
+          expect(files.some((file) => file.endsWith('.mp4'))).toBe(false)
+          await history.locator('img').click()
+          await previewModal.waitFor()
+          await page.keyboard.press('Escape')
+          await previewModal.waitFor({ state: 'hidden' })
+          expect(await playerUrl()).toBe(initialUrl)
+          expect(await pin.count()).toBe(0)
+          expect(await bands.count()).toBe(0)
+          await button('文字意见').click()
+          expect(await frameOpinion.inputValue()).toBe('')
+          await frameOpinion.fill('新一轮的独立意见。')
+          await save()
+          await tokens.waitFor()
+          expect(await tokens.count()).toBe(1)
+          expect(await tokens.innerText()).toContain('新一轮的独立意见。')
+          expect(await tokens.innerText()).not.toContain('保留原构图')
+          const historyImages = await readImages(historyNotes)
           const historyMatches =
-            createHash('sha256')
-              .update(await fs.readFile(source + '.saved'))
-              .digest('hex') === historyHash
+            historyImages.length === screenshots.length &&
+            historyImages.every((image, index) => image === screenshots[index])
+          expect(await history.innerText()).toBe(historyText)
           await runtime.captureScreenshot({
             name: 'video-feedback-history',
-            message: '已发送意见及历史视频定位。'
+            message: '新一轮独立标注，已发送截图和文字保持原样。'
           })
-          await rangeHistory.locator(timeButton).click()
-          await rangeOpinion.waitFor()
-          expect(await rangeOpinion.inputValue()).toContain('降低一半')
-          expect(await at()).toBeCloseTo(shifted, 2)
+          await tokens.hover()
+          await tokens.getByRole('button', { name: '移除这处意见' }).click()
+          await pin.waitFor({ state: 'hidden' })
+          await page
+            .locator(`[data-testid^="${workbenchSelectors.userMessageEditButtonPrefix}-"]`)
+            .last()
+            .click()
+          await page.getByTestId(workbenchSelectors.editMessageConfirmButton).click()
+          await expect.poll(() => tokens.count()).toBe(2)
+          expect(await tokens.locator(timeButton).count()).toBe(0)
+          expect(await pin.count()).toBe(0)
+          expect(await bands.count()).toBe(0)
+          await tokens.last().hover()
+          await tokens.last().getByRole('button', { name: '移除这处意见' }).click()
+          await expect.poll(() => tokens.count()).toBe(1)
           return {
             stepped,
             empty,

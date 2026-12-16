@@ -129,7 +129,6 @@ function duplicate(
 ) {
   const copy = structuredClone(c)
   copy.id = newId ?? id()
-  copy.lineage = id()
   copy.start = at
   copy.track = track
   copy.followId = parent
@@ -336,7 +335,6 @@ async function insert(
         push(
           {
             id: cid,
-            lineage: id(),
             track,
             kind: 'caption',
             text: cue.text,
@@ -741,7 +739,6 @@ export async function applyOperation(
         ...structuredClone(c),
         kind: 'audio',
         id: a.audioId ?? id(),
-        lineage: id(),
         track: a.track,
         followId: undefined,
         transition: undefined,

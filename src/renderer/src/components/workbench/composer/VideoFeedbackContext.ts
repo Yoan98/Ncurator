@@ -5,6 +5,7 @@ import type { VideoFeedbackNode } from '../../../../../shared/types'
 export type VideoEditorHandle = {
   pending: () => Promise<void> | null
   openDraft: (id: string) => boolean
+  reset: () => void
   discard: (id: string) => void
 }
 
@@ -13,10 +14,10 @@ export type VideoFeedbackState = {
   editor: RefObject<VideoEditorHandle | null>
   locked: boolean
   nodes: VideoFeedbackNode[]
-  navigation: { node: VideoFeedbackNode; requestId: number } | null
+  navigation: { id: string } | null
   save: (node: VideoFeedbackNode) => void
   remove: (id: string) => void
   previewImage: (image: ImageLightboxImage) => void
-  navigate: (node: VideoFeedbackNode, draft: boolean) => void
+  navigate: (node: VideoFeedbackNode) => void
 }
 export const VideoFeedbackContext = createContext<VideoFeedbackState | null>(null)

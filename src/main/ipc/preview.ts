@@ -75,8 +75,7 @@ export const registerPreviewHandlers = (
     'preview-video-open',
     'preview-video-get',
     'preview-video-convert',
-    'preview-video-frames',
-    'preview-video-freeze'
+    'preview-video-frames'
   ]
   const assertSender = (event: IpcMainInvokeEvent): void => {
     const window = getWindow()
@@ -111,17 +110,6 @@ export const registerPreviewHandlers = (
     assertSender(event)
     return video.frames(z.string().uuid().parse(id))
   })
-  ipcMain.handle(
-    'preview-video-freeze',
-    async (event, request: { id: string; partnerId: string }) => {
-      assertSender(event)
-      const input = z
-        .object({ id: z.string().uuid(), partnerId: z.string().regex(/^[a-zA-Z0-9_-]+$/) })
-        .strict()
-        .parse(request)
-      return video.freezeVersion(input.id, input.partnerId)
-    }
-  )
   ipcMain.handle(channels[4], (event, request: { id: string; forceTranscode?: boolean }) => {
     assertSender(event)
     const payload = z

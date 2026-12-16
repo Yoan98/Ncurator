@@ -4408,6 +4408,8 @@ const ChatPage: React.FC = () => {
       saveComposerDraftForPartner(submitPartnerId, createEmptyComposerDraft())
       selectionLocationsRef.current.delete(submitPartnerId)
       if (currentPartnerIdRef.current === submitPartnerId) {
+        videoEditorRef.current?.reset()
+        setVideoNavigation(null)
         applyComposerDraft(createEmptyComposerDraft(), `clear:${submitPartnerId}`)
         setSelectionNavigation(null)
       }
@@ -5516,21 +5518,21 @@ const ChatPage: React.FC = () => {
     save: (node) => updateVideoFeedback(node.id, node),
     remove: (id) => afterVideoSave(() => {
       videoEditorRef.current?.discard(id)
-      setVideoNavigation((previous) => previous?.node.id === id ? null : previous)
+      setVideoNavigation((previous) => previous?.id === id ? null : previous)
       updateVideoFeedback(id)
     }),
     previewImage: setPreviewImage,
-    navigate: (node, draft) => afterVideoSave(() => {
-      if (draft && videoEditorRef.current?.openDraft(node.id)) {
+    navigate: (node) => afterVideoSave(() => {
+      if (videoEditorRef.current?.openDraft(node.id)) {
         expandContentPanel()
         return
       }
       void openFile({
-        path: node.versionPath || node.filePath,
+        path: node.filePath,
         fileName: node.filePath.split(/[/\\]/u).pop() || node.filePath,
         origin: 'preview'
       })
-      setVideoNavigation({ node, requestId: Date.now() })
+      setVideoNavigation({ id: node.id })
     })
   }
 

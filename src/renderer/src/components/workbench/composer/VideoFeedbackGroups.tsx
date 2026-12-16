@@ -20,7 +20,7 @@ function Screenshot({ path, label }: { path: string; label: string }) {
         objectUrl = URL.createObjectURL(new Blob([Uint8Array.from(bytes)], { type: 'image/png' }))
         setUrl(objectUrl)
       })
-      .catch(() => {}) // The text and time link remain usable if the screenshot is unavailable.
+      .catch(() => {}) // Keep the text and timestamp if the screenshot is unavailable.
     return () => {
       active = false
       if (objectUrl) URL.revokeObjectURL(objectUrl)
@@ -54,7 +54,7 @@ type Props = {
 function VideoGroup({ nodes, draft = false, onToggle }: Props) {
   const feedback = useContext(VideoFeedbackContext)
   const [expanded, setExpanded] = useState(true)
-  const { filePath, versionPath } = nodes[0]
+  const { filePath } = nodes[0]
   const name = filePath.split(/[/\\]/).pop() || filePath
   const removeLabel = t(($) => $.editors.videoNotes.removeFeedback)
   return (
@@ -63,7 +63,7 @@ function VideoGroup({ nodes, draft = false, onToggle }: Props) {
         type="button"
         className="flex w-full items-center justify-between gap-2 rounded-md text-[var(--notion-text-soft)] hover:text-[var(--notion-text)]"
         aria-expanded={expanded}
-        title={versionPath ? filePath + '\n' + versionPath : filePath}
+        title={filePath}
         onClick={() => {
           setExpanded(!expanded)
           onToggle?.()
@@ -98,15 +98,21 @@ function VideoGroup({ nodes, draft = false, onToggle }: Props) {
               />
               <div className="min-w-0 flex-1 text-[var(--notion-text)] [overflow-wrap:anywhere]">
                 <div className="flex items-start justify-between gap-1">
-                  <button
-                    type="button"
-                    data-role="video-feedback-time"
-                    className="text-left text-xs leading-5 whitespace-normal text-[var(--notion-blue)] tabular-nums hover:underline"
-                    title={t(($) => $.editors.videoNotes.viewFrame) + ' · ' + clock(timeSeconds)}
-                    onClick={() => feedback?.navigate(node, draft)}
-                  >
-                    {time}
-                  </button>
+                  {draft && node.geometry ? (
+                    <button
+                      type="button"
+                      data-role="video-feedback-time"
+                      className="text-left text-xs leading-5 whitespace-normal text-[var(--notion-blue)] tabular-nums hover:underline"
+                      title={t(($) => $.editors.videoNotes.viewFrame) + ' · ' + clock(timeSeconds)}
+                      onClick={() => feedback?.navigate(node)}
+                    >
+                      {time}
+                    </button>
+                  ) : (
+                    <span className="text-xs leading-5 text-[var(--notion-text-soft)] tabular-nums">
+                      {time}
+                    </span>
+                  )}
                   {draft && (
                     <Tooltip title={removeLabel}>
                       <button

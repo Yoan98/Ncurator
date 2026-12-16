@@ -145,7 +145,6 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     contentNodes: payload.contentNodes,
     humanRuntimeOverrides: deps.humanRuntimeOverrides,
     referenceScope: buildReferenceScope({
-      partnerId: payload.partnerId,
       contentNodes: payload.contentNodes,
       selectedReferences: normalizedReferences,
       attachments: payload.attachments

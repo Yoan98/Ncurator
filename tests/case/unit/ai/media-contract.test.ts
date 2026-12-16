@@ -87,7 +87,6 @@ describe('media timeline and context invariants', () => {
     const duration = playTime(rate, 4)
     const clip: Clip = {
       id: 'c',
-      lineage: 'c',
       kind: 'video',
       track: 'V1',
       start: 0,
@@ -105,7 +104,6 @@ describe('media timeline and context invariants', () => {
   it('reorders and trims linked captions, retaining split keyframes and external sound timing', async () => {
     const base: Clip = {
       id: 'v',
-      lineage: 'v',
       kind: 'video',
       track: 'V1',
       path: '/v.mp4',
@@ -161,7 +159,6 @@ describe('media timeline and context invariants', () => {
   it('preserves the loop phase and rejects sidechain cycles and invalid clock anchors', async () => {
     const a: Clip = {
       id: 'sound',
-      lineage: 'sound',
       kind: 'audio',
       track: 'A1',
       start: 0,
@@ -223,8 +220,7 @@ describe('media timeline and context invariants', () => {
     kind: 'video_feedback',
     id: 'frame',
     filePath: '/video.mp4',
-    version: 'v1',
-    versionPath: '/v1/video.mp4',
+    exportSource: { projectPath: '/edit.json', start: 60 },
     timeSeconds: 0.490386,
     screenshotPath: '/frame.png',
     screenshotSize: { width: 320, height: 180, sizeBytes: 500 },
@@ -241,12 +237,11 @@ describe('media timeline and context invariants', () => {
       referenceScope: {
         contentNodes,
         attachments: [],
-        selectedReferences: [],
-        videoLocations: { frame: '对应当前工程：/edit.json' }
+        selectedReferences: []
       }
     })
 
-  it('keeps versions separate and pairs each note with its screenshot in current and replayed input', () => {
+  it('groups by video path and pairs each note with its screenshot in current and replayed input', () => {
     const range: VideoFeedbackNode = {
       ...frame,
       id: 'range',
@@ -259,10 +254,10 @@ describe('media timeline and context invariants', () => {
     const second: VideoFeedbackNode = {
       ...range,
       id: 'other',
-      version: 'v2',
-      versionPath: '/v2/video.mp4',
+      filePath: '/other/video.mp4',
+      exportSource: undefined,
       screenshotPath: '/other.png',
-      frameText: '另一版'
+      frameText: '另一个文件'
     }
     const body = '  只描述，先不要改。\n对应截图：/frame.png\n'
     const contentNodes: ChatMessageContentNode[] = [
@@ -287,7 +282,7 @@ describe('media timeline and context invariants', () => {
       {
         type: 'text',
         text: expect.stringContaining(
-          '</视频修改意见>\n\n<视频修改意见>\n视频：/video.mp4\n本次意见对应的版本文件：/v2/video.mp4'
+          '</视频修改意见>\n\n<视频修改意见>\n视频：/other/video.mp4\n\n时间段：[1, 2.5) 秒'
         )
       },
       {
@@ -296,9 +291,12 @@ describe('media timeline and context invariants', () => {
       },
       { type: 'text', text: '\n</视频修改意见>' }
     ])
-    expect(content).toContain('画面：0.490386 秒\n对应当前工程：/edit.json\n保留构图\n1. 提亮')
+    expect(content).toContain(
+      '视频：/video.mp4\n剪辑工程：/edit.json\n视频起点对应工程时间：60 秒\n\n画面：0.490386 秒\n保留构图\n1. 提亮'
+    )
     expect(content.match(/保留构图/g)).toHaveLength(1)
-    expect(content.match(/本次意见对应的版本文件/g)).toHaveLength(2)
+    expect(content.match(/剪辑工程：/g)).toHaveLength(1)
+    expect(content).not.toMatch(/版本|快照|video-reference-|video-snapshots/)
     expect(content).not.toContain('用户引用的文档')
     expect(JSON.stringify(message.content)).not.toMatch(/geometry|x1|对应截图：\/range/)
     const [replay] = messagesFromLogEntries([

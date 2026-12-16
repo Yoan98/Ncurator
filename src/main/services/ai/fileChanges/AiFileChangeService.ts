@@ -9,7 +9,8 @@ import type {
   RevertAiFileChangeRequest,
   RevertAiFileChangeResponse
 } from '../../../../shared/types'
-import { calculateFileStats, fileExists } from '../human/tools/docx/review/utils'
+import { fileExists } from '../human/tools/docx/review/utils'
+import { hashFile } from '../../../utils/hashFile'
 import { FileChangeSessions } from './FileChangeSession'
 import {
   normalizeOfficePath,
@@ -71,9 +72,7 @@ export class AiFileChangeService {
       const exists = await fileExists(currentPath)
       if (exists !== (record.operation !== 'deleted')) return false
       return (
-        !exists ||
-        !record.afterChecksum ||
-        (await calculateFileStats(currentPath)).checksum === record.afterChecksum
+        !exists || !record.afterChecksum || (await hashFile(currentPath)) === record.afterChecksum
       )
     }
     const updatedAt = Date.now()

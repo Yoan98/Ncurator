@@ -360,6 +360,18 @@ const main = async (): Promise<void> => {
       checks.artifact = (await ctx.listFileChangeRecords({ runId })).some(
         (record) => record.path === chosenOutput && !!record.afterSnapshotPath
       )
+      const animation = path.join(directory, 'custom project', 'delivered.mp4')
+      await terminal(
+        `ncurator-drawing render --source "${path.join(source, 'scene.json')}" --out "${animation}"`
+      )
+      const movie = (await ctx.listFileChangeRecords({ runId })).find(
+        (record) => record.path === animation
+      )
+      checks.animationWithoutBackup =
+        !!movie &&
+        movie.afterChecksum === hash(await fs.readFile(animation)) &&
+        !movie.afterSnapshotPath &&
+        !movie.afterObjectHash
       const assets = path.join(directory, 'user-data', 'partners', partnerId, 'runtime', 'assets')
       checks.noDrawingProject =
         !(await fs.readdir(assets).catch(() => [])).some((name) => name.startsWith('drawing-')) &&
@@ -422,15 +434,19 @@ const main = async (): Promise<void> => {
         })
         Object.assign(checks, result.checks)
         outputs.push(...result.outputs)
-        const screenshot = await fs.readFile(path.join(workspace, '反馈-初剪.png'))
-        // The provider trace stores the digest of the complete data URL. Verify
-        // both feedback turns independently of any earlier read_image calls.
-        const digest = hash(Buffer.from('data:image/png;base64,' + screenshot.toString('base64')))
-        checks.feedbackReachesModel = [1, 4].every((index) => {
+        // Verify the actual capture for each turn, independent of earlier image reads.
+        checks.feedbackReachesModel = true
+        for (const [index, file] of [
+          [1, '反馈-初剪.png'],
+          [4, '反馈-合成.png']
+        ] as const) {
+          const screenshot = await fs.readFile(path.join(workspace, file))
+          const digest = hash(Buffer.from('data:image/png;base64,' + screenshot.toString('base64')))
           const messages = rounds[index]?.io[0]?.requestWire?.messages ?? []
           const message = JSON.stringify(messages.at(-1) ?? {})
-          return message.includes(digest) && /image_url|input_image/.test(message)
-        })
+          checks.feedbackReachesModel &&=
+            message.includes(digest) && /image_url|input_image/.test(message)
+        }
       } else throw Error('Unknown media scenario ' + scenario)
       const io = rounds.flatMap((r) => r.io)
       const tools = events.filter((e) => e.type === 'tool_call_started')

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod/v4'
 import { loadImage } from '@napi-rs/canvas'
+import { readVideoExportSource } from '../media/video/projectIO'
 import type { VideoFeedbackNode } from '../../../shared/types'
 import { getPartnerAssetsRootDir } from '../assets/WorkspaceAssetService'
 
@@ -12,8 +13,6 @@ const feedbackSchema = z
     kind: z.literal('video_feedback'),
     id: z.string().uuid(),
     filePath: z.string().min(1),
-    version: z.string().min(1),
-    versionPath: z.string().optional(),
     timeSeconds: seconds,
     range: z
       .object({ startSeconds: seconds, endSeconds: seconds })
@@ -56,24 +55,20 @@ export const validateVideoFeedback = async (
   node: VideoFeedbackNode,
   partnerId: string
 ): Promise<void> => {
+  // Re-editing a message can bring back a source hint. Only trust the current local export.
+  delete node.exportSource
   feedbackSchema.parse(node)
   if (!path.isAbsolute(node.filePath) || !path.isAbsolute(node.screenshotPath))
     throw new Error('视频引用路径无效')
   const screenshot = await fs.realpath(node.screenshotPath),
     root = await fs.realpath(getPartnerAssetsRootDir(partnerId))
   if (!screenshot.startsWith(root + path.sep)) throw new Error('视频截图不属于当前伙伴')
-  if (node.versionPath) {
-    const versionPath = await fs.realpath(node.versionPath)
-    if (
-      !versionPath.startsWith(root + path.sep) ||
-      !path.basename(path.dirname(versionPath)).startsWith('video-reference-') ||
-      !(await fs.stat(versionPath)).isFile()
-    )
-      throw new Error('视频版本不属于当前伙伴')
-  }
   const bytes = await fs.readFile(screenshot)
   const image = await loadImage(bytes)
   node.screenshotSize = { width: image.width, height: image.height, sizeBytes: bytes.length }
   if (new Set(node.annotations.map((item) => item.number)).size !== node.annotations.length)
     throw new Error('视频意见编号重复')
+  delete node.geometry
+  const source = await readVideoExportSource(node.filePath, partnerId)
+  if (source) node.exportSource = source
 }

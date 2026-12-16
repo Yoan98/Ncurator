@@ -7,7 +7,7 @@ export const videoFeedback = (nodes: readonly ChatMessageContentNode[]): VideoFe
 export function groupVideoFeedback(nodes: readonly VideoFeedbackNode[]) {
   const groups = new Map<string, Map<string, VideoFeedbackNode>>()
   for (const node of nodes) {
-    const key = JSON.stringify([node.filePath, node.version])
+    const key = node.filePath
     const group = groups.get(key) ?? new Map<string, VideoFeedbackNode>()
     group.set(node.id, node)
     groups.set(key, group)

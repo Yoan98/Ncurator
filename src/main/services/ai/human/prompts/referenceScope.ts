@@ -1,4 +1,3 @@
-import { feedbackLocation, type FeedbackLocation } from '../../../media/video/projectIO'
 import { chatReferences } from '../../../../../shared/chatContent'
 import type {
   ChatAttachment,
@@ -79,38 +78,12 @@ const renderSelectionPosition = (node: DocumentSelectionNode): string => {
   }
 }
 
-function renderVideoFeedbackLocation(location: FeedbackLocation | undefined): string {
-  if (!location) return ''
-  const lines = location.objects.map(({ name, track, matches }) => {
-    const times = matches.map((m) => {
-      const range = m.start.toFixed(3) + (m.end === undefined ? '' : '–' + m.end.toFixed(3))
-      const repeat = m.period === undefined ? '' : '起，每 ' + m.period.toFixed(3) + ' 秒循环'
-      return m.track + ' · ' + m.id + ' · ' + range + ' 秒' + repeat
-    })
-    return name + '（' + track + '）：' + (times.join(' / ') || '对应内容已移除或替换')
-  })
-  const source = location.snapshotPath
-    ? '原工程已移走：' +
-      location.projectPath +
-      '。可复制此版本的剪辑快照继续编辑：' +
-      location.snapshotPath
-    : '对应当前工程：' + location.projectPath
-  return source + '\n' + (lines.join('\n') || '此处没有时间线对象')
-}
-
 export const buildReferenceScope = (input: {
-  partnerId?: string
   contentNodes?: ChatMessageContentNode[]
   selectedReferences?: SelectedReference[]
   attachments?: ChatAttachment[]
 }): AiReferenceScope => ({
   contentNodes: input.contentNodes,
-  videoLocations: Object.fromEntries(
-    videoFeedback(input.contentNodes || []).map((node) => [
-      node.id,
-      renderVideoFeedbackLocation(feedbackLocation(node, input.partnerId))
-    ])
-  ),
   selectedReferences: input.contentNodes
     ? chatReferences(input.contentNodes)
     : input.selectedReferences || [],
@@ -170,25 +143,25 @@ export const videoScreenshotLine = (node: VideoFeedbackNode): string =>
 export const renderVideoFeedback = (scope: AiReferenceScope): string =>
   groupVideoFeedback(videoFeedback(scope.contentNodes || []))
     .map(({ notes }) => {
-      const { filePath, version, versionPath } = notes[0]
-      const source = versionPath ? `本次意见对应的版本文件：${versionPath}` : `版本：${version}`
+      const { filePath, exportSource } = notes[0]
+      const header = [`视频：${filePath}`]
+      if (exportSource) {
+        header.push(`剪辑工程：${exportSource.projectPath}`)
+        if (exportSource.start > 0) header.push(`视频起点对应工程时间：${exportSource.start} 秒`)
+      }
       const opinions = notes.map((node) => {
         const { range, timeSeconds } = node
         return [
           range
             ? `时间段：[${range.startSeconds}, ${range.endSeconds}) 秒\n截图时间：${timeSeconds} 秒`
             : `画面：${timeSeconds} 秒`,
-          scope.videoLocations?.[node.id],
           videoFeedbackText(node),
           videoScreenshotLine(node)
         ]
           .filter(Boolean)
           .join('\n')
       })
-      return renderUserBlock(
-        '视频修改意见',
-        [`视频：${filePath}\n${source}`, ...opinions].join('\n\n')
-      )
+      return renderUserBlock('视频修改意见', [header.join('\n'), ...opinions].join('\n\n'))
     })
     .join('\n\n')
 

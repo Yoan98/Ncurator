@@ -114,10 +114,12 @@ export class FileChangeSessions {
     let previous: FileChangeSession | undefined
     let recordSaved = false
     try {
-      previous = await this.read(partnerId, runId, input.sourcePath)
+      const video = input.capability === 'video'
+      if (!video) previous = await this.read(partnerId, runId, input.sourcePath)
       stage = 'baseline'
-      if (input.created && (await exists(input.sourcePath))) throw new Error('目标文件已经存在')
-      const before = input.created
+      const created = input.created || video
+      if (created && (await exists(input.sourcePath))) throw new Error('目标文件已经存在')
+      const before = created
         ? undefined
         : await fs.readFile(input.sourcePath).catch((error: Error) => {
             if (isMissing(error)) return undefined
@@ -126,7 +128,12 @@ export class FileChangeSessions {
       const checksum = input.buffer ? hash(input.buffer) : await hashFile(input.encodedFile)
       const writeContent = async (file: string) => {
         if (input.buffer) await fs.writeFile(file, input.buffer, { flag: 'wx' })
-        else await fs.copyFile(input.encodedFile, file, fs.constants.COPYFILE_EXCL)
+        else
+          await fs.copyFile(
+            input.encodedFile,
+            file,
+            fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE
+          )
       }
       if (input.expectedChecksum && (!before || hash(before) !== input.expectedChecksum))
         throw new Error('文件在操作期间发生变化，请重新读取后再修改')
@@ -163,10 +170,10 @@ export class FileChangeSessions {
         createdAt: now,
         updatedAt: now
       }
-      await fs.mkdir(dir, { recursive: true })
-      // Even an interrupted first write retains A; no unconfirmed B is published.
+      // Video deliveries are create-only and have no review session.
       stage = 'session'
-      if (!previous) {
+      if (!video && !previous) {
+        await fs.mkdir(dir, { recursive: true })
         pendingDir = dir
         await this.savePending(dir, { version: 1, record })
       }
@@ -185,7 +192,7 @@ export class FileChangeSessions {
         )
           throw new Error('文件在操作期间发生变化，请重新读取后再修改')
         attempted = true
-        if (input.created) await fs.link(sourceTemp!, input.sourcePath)
+        if (created) await fs.link(sourceTemp!, input.sourcePath)
         else await fs.rename(sourceTemp!, input.sourcePath)
         written = true
         notifyOfficeFileWritten(input.sourcePath)
@@ -197,51 +204,38 @@ export class FileChangeSessions {
       })
       const stat = await fs.stat(input.sourcePath)
       stage = 'snapshot'
-      workingPath = path.join(dir, `working-${randomUUID()}${path.extname(input.sourcePath)}`)
-      await writeContent(workingPath)
-      const mediaSnapshot =
-        input.capability === 'image' || input.capability === 'video'
+      if (!video) {
+        workingPath = path.join(dir, `working-${randomUUID()}${path.extname(input.sourcePath)}`)
+        await writeContent(workingPath)
+      }
+      const imageSnapshot =
+        input.capability === 'image'
           ? await saveFileChangeSnapshot(
               dir,
               `after-${checksum}${path.extname(input.sourcePath) || '.bin'}`,
-              input.buffer ?? input.encodedFile
+              input.buffer
             )
           : undefined
-      // Private review copies need the original filename for the preview.
-      // The editable project is resolved via the media's embedded snapshot ID.
-      if (mediaSnapshot && input.capability === 'video') {
-        await fs
-          .writeFile(
-            `${mediaSnapshot.snapshotPath}.origin.json`,
-            JSON.stringify({
-              outputPath: mediaSnapshot.snapshotPath,
-              originalPath: input.sourcePath,
-              sha256: checksum
-            }),
-            { flag: 'wx' }
-          )
-          .catch((error: NodeJS.ErrnoException) => {
-            if (error.code !== 'EEXIST') throw error
-          })
-      }
       const nextRecord = {
         ...record,
         afterChecksum: checksum,
         updatedAt: now,
         error: undefined,
-        afterSnapshotPath: mediaSnapshot?.snapshotPath,
-        afterObjectHash: mediaSnapshot?.hash,
-        changeCount: input.capability === 'image' || input.capability === 'video' ? 1 : 0
+        afterSnapshotPath: imageSnapshot?.snapshotPath,
+        afterObjectHash: imageSnapshot?.hash,
+        changeCount: video || imageSnapshot ? 1 : 0
       }
       stage = 'record'
       await this.store.saveRecord(nextRecord)
       recordSaved = true
-      await this.savePending(dir, {
-        version: 1,
-        record: nextRecord,
-        workingPath,
-        identity: input.identity
-      })
+      if (workingPath) {
+        await this.savePending(dir, {
+          version: 1,
+          record: nextRecord,
+          workingPath,
+          identity: input.identity
+        })
+      }
       if (previous?.workingPath)
         await fs.rm(previous.workingPath, { force: true }).catch(() => undefined)
       return {
@@ -392,15 +386,7 @@ export class FileChangeSessions {
       try {
         const completed = (await this.store.getRecord({ changeId: session.record.id })).record
         if (completed?.previewPath && !completed.error) saved = true
-        else if (
-          session.record.operation === 'created' &&
-          session.record.capability === 'video' &&
-          completed?.afterSnapshotPath
-        ) {
-          if ((await hashFile(session.workingPath)) !== session.record.afterChecksum)
-            throw Error('确认工作版本校验不一致')
-          saved = true
-        } else {
+        else {
           const before = session.record.beforeSnapshotPath
             ? await fs.readFile(session.record.beforeSnapshotPath)
             : undefined
@@ -431,13 +417,11 @@ export class FileChangeSessions {
               runSummary: completed?.runSummary || session.record.runSummary,
               error: undefined,
               afterSnapshotPath:
-                session.record.capability === 'image' || session.record.capability === 'video'
+                session.record.capability === 'image'
                   ? session.record.afterSnapshotPath
                   : undefined,
               afterObjectHash:
-                session.record.capability === 'image' || session.record.capability === 'video'
-                  ? session.record.afterObjectHash
-                  : undefined,
+                session.record.capability === 'image' ? session.record.afterObjectHash : undefined,
               updatedAt: Date.now()
             })
           }

@@ -329,7 +329,6 @@ const api: DesktopApi = {
   previewResourceRelease: (id) => ipcRenderer.invoke('preview-resource-release', id),
   previewVideoOpen: (request) => ipcRenderer.invoke('preview-video-open', request),
   previewVideoGet: (id) => ipcRenderer.invoke('preview-video-get', id),
-  previewVideoFreeze: (request) => ipcRenderer.invoke('preview-video-freeze', request),
   previewVideoFrames: (id) => ipcRenderer.invoke('preview-video-frames', id),
   previewVideoConvert: (request) => ipcRenderer.invoke('preview-video-convert', request),
   fileExists: (filePath: string): Promise<boolean> => ipcRenderer.invoke('file-exists', filePath),

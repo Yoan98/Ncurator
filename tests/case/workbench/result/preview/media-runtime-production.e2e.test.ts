@@ -1,7 +1,5 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { createHash } from 'node:crypto'
-import ffprobe from '@ffprobe-installer/ffprobe'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { describe, it } from 'vitest'
@@ -100,58 +98,32 @@ describe('production media runtime', () => {
               .map((event) => event.toolName)
             const readJson = async (file: string) => JSON.parse(await fs.readFile(file, 'utf8'))
             const scene = await readJson(path.join(drawingDir, 'motion.json'))
-            const { stdout } = await execute(ffprobe.path, [
-              '-v',
-              'error',
-              '-show_entries',
-              'format_tags=comment',
-              '-of',
-              'json',
-              final
-            ])
-            const tag = JSON.parse(stdout).format.tags.comment
-            const uuid = /^ncurator-edit\/([a-f0-9-]{36})$/u.exec(tag)?.[1]
-            if (!uuid) throw Error('Missing snapshot identity')
             const root = await runtime.electronApp.evaluate(
               ({ app }) => process.env.NCURATOR_USER_DATA_PATH || app.getPath('userData')
             )
             const partners = path.join(root, 'partners')
-            const matches: string[] = []
-            for (const partner of await fs.readdir(partners)) {
-              const candidate = path.join(
-                partners,
-                partner,
-                'runtime',
-                'assets',
-                'video-snapshots',
-                uuid + '.json'
-              )
-              if (
-                await fs.stat(candidate).then(
-                  (stat) => stat.isFile(),
-                  () => false
-                )
-              )
-                matches.push(candidate)
-            }
-            if (matches.length !== 1) throw Error('Expected exactly one matching snapshot')
-            const snapshotMeta = await readJson(matches[0])
-            const snapshotRecipe = snapshotMeta.project
-            const noSidecar = await fs.stat(final + '.origin.json').then(
-              () => false,
-              (e) => e.code === 'ENOENT'
+            const files = await fs.readdir(partners, { recursive: true })
+            const exports = files.filter(
+              (file) =>
+                file.includes(path.join('assets', 'video-exports') + path.sep) &&
+                file.endsWith('.json')
+            )
+            const origins = await Promise.all(
+              exports.map((file) => readJson(path.join(partners, file)))
+            )
+            const noCopies = !files.some(
+              (file) =>
+                /video-snapshots|video-reference-/.test(file) ||
+                (file.includes('file-changes') && /\.(mp4|webm)$/i.test(file))
             )
             const recipe = await readJson(editPath)
             const sources =
               (await fs.stat(path.join(drawingDir, scene.entry ?? 'scene.mjs'))).size > 0 &&
-              noSidecar &&
-              snapshotMeta.sha256 ===
-                createHash('sha256')
-                  .update(await fs.readFile(final))
-                  .digest('hex') &&
-              (await fs.realpath(snapshotMeta.projectPath)) === (await fs.realpath(editPath)) &&
-              snapshotRecipe.version === recipe.version &&
-              snapshotRecipe.clips.some((clip: { text?: string }) =>
+              noCopies &&
+              origins.some(
+                (item) => item.projectPath === editPath && item.start === 0 && !item.project
+              ) &&
+              recipe.clips.some((clip: { text?: string }) =>
                 JSON.stringify(clip.text ?? '').includes('完成')
               ) &&
               recipe.clips.some(
@@ -195,7 +167,9 @@ describe('production media runtime', () => {
               .getByTestId(workbenchSelectors.referenceField)
               .locator('[data-role="video-feedback-group"]')
             await token.waitFor()
-            const snapshotLabel = (await token.innerText()).includes('final.mp4')
+            const outputLabel =
+              (await token.innerText()).includes('final.mp4') &&
+              (await token.locator('button[aria-expanded]').getAttribute('title')) === final
             const snapshot = await page.evaluate(async (file) => {
               const preview = await window.api.previewVideoOpen({ source: file })
               await window.api.previewResourceRelease(preview.id)
@@ -212,7 +186,7 @@ describe('production media runtime', () => {
             const report = {
               tools,
               sources,
-              snapshotLabel,
+              outputLabel,
               applicationPid,
               snapshot,
               windowsBefore,
@@ -241,10 +215,10 @@ describe('production media runtime', () => {
         },
         assert: async (result, runtime) => {
           await runtime.assertThat(
-            result.sources && result.snapshotLabel && result.tools.includes('terminal_run'),
+            result.sources && result.outputLabel && result.tools.includes('terminal_run'),
             {
               name: 'production-media-tools',
-              message: '普通终端交付成片，内嵌标识与当前伙伴的快照一致。',
+              message: '终端交付成片，意见引用实际文件，伙伴只保留轻量导出来源。',
               data: result
             }
           )

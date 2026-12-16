@@ -7,7 +7,6 @@ import {
   resolveSafeTextFilePath,
   withTextFileMutationQueue
 } from '../../ai/human/tools/textFile/textFileUtils'
-import { assertEditableProject } from '../MediaOrigin'
 import { operationSchema, canvasSchema, type Operation } from './schema'
 import { parseVideoArgs, OperationError, failure } from './protocol'
 import { applyOperation, validateProject, TrackConflict } from './editProject'
@@ -119,7 +118,6 @@ async function apply(ctx: AiRunContext, q: Extract<Request, { command: 'apply' }
     const bytes = await fs.readFile(file).catch((err: NodeJS.ErrnoException) => {
       if (err.code !== 'ENOENT') throw err
     })
-    if (bytes) await assertEditableProject(file)
     const p = bytes ? decodeProject(bytes, file) : await newProject(ops, dir, ctx.abortSignal)
     const ids: string[] = []
     const media: ImportCache = new Map()

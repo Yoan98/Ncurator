@@ -1087,7 +1087,6 @@ export class ChatRunService {
               userInput: message.input,
               preference: message.preference,
               referenceScope: buildReferenceScope({
-                partnerId,
                 contentNodes: message.contentNodes,
                 selectedReferences: message.selectedReferences,
                 attachments: message.attachments
@@ -1207,7 +1206,7 @@ export class ChatRunService {
           content: latest.source ? latest.input : buildBrainUserMessageForInput({
             userInput: latest.input,
             preference: latest.preference,
-            referenceScope: buildReferenceScope({ ...latest, partnerId }),
+            referenceScope: buildReferenceScope(latest),
             workspaceRoots: latest.workspaceRoots,
             runStartedAt: latest.createdAt
           }),
@@ -1660,7 +1659,6 @@ export class ChatRunService {
               .map((workspace) => workspace.root_path || '')
               .filter(Boolean),
             referenceScope: buildReferenceScope({
-              partnerId: payload.partnerId,
               contentNodes: payload.contentNodes,
               selectedReferences: normalizedReferences,
               attachments

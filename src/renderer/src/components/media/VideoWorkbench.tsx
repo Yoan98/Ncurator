@@ -63,22 +63,15 @@ export default function VideoWorkbench({
   const [editor, setEditor] = useState<number | 'text' | null>(null)
   const [segment, setSegment] = useState<Segment | null>(null)
   const [drafts, setDrafts] = useState<Note[]>([])
-  const [version, setVersion] = useState(snapshot.version)
   const [saving, setSaving] = useState(false)
   const pending = useRef<Promise<void> | null>(null)
   const mounted = useRef(false)
   const locked = feedback.locked || saving
   const navigation = feedback.navigation
-  const filePath =
-    snapshot.originalPath ||
-    (navigation?.node.versionPath === source ? navigation.node.filePath : source)
 
-  // Composer owns saved notes. Only uncommitted edits override them locally.
+  // Retracted messages keep their screenshots in Composer without restoring old marks.
   const saved = feedback.nodes
-    .filter(
-      (node) =>
-        node.versionPath === source || (node.filePath === filePath && node.version === version)
-    )
+    .filter((node) => node.filePath === source && node.geometry !== undefined)
     .map(fromNode)
   const byId = new Map(saved.map((note) => [note.id, note]))
   for (const draft of drafts) byId.set(draft.id, draft)
@@ -188,13 +181,8 @@ export default function VideoWorkbench({
     setEditor(mark?.number ?? 'text')
   }
   const restore = useEffectEvent(() => {
-    const node = navigation?.node
-    if (!node || (node.versionPath || node.filePath) !== source) return
-    const note = fromNode(node)
-    // A historical message can be used as a starting point without editing the sent token.
-    if (!feedback.nodes.some((item) => item.id === node.id) && !note.range) {
-      setDrafts((items) => [...items.filter((item) => item.id !== note.id), note])
-    }
+    const note = saved.find((item) => item.id === navigation?.id)
+    if (!note) return
     setEditing(true)
     open(note)
   })
@@ -241,6 +229,10 @@ export default function VideoWorkbench({
       setEditing(true)
       open(note)
       return true
+    },
+    reset() {
+      setDrafts([])
+      close()
     },
     discard(id) {
       setDrafts((items) => items.filter((item) => item.id !== id))
@@ -292,13 +284,11 @@ export default function VideoWorkbench({
       player,
       size,
       { ...note, time: target },
-      snapshot,
       feedback.partnerId,
-      filePath
+      source
     )
       .then((node) => {
         if (!mounted.current) return
-        setVersion(node.version)
         feedback.save(node)
         afterSave()
       })
