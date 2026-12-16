@@ -165,6 +165,9 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
       const consent = e.items[0].computerUse
       if (consent?.kind !== kind) throw new Error('授权类型与预期不同 ' + JSON.stringify(consent))
       await card.waitFor({ state: 'visible', timeout: 10000 })
+      expect(await page.getByTestId(workbenchSelectors.input).count()).toBe(0)
+      expect(await page.getByTestId(workbenchSelectors.sendButton).count()).toBe(0)
+      expect(await card.getByTestId(chatSelectors.approvalBatchCancelButton).isVisible()).toBe(true)
       if (caseId === 'computer-use-approval') {
         const summary = page.getByTestId(workbenchSelectors.assistantApprovalWaiting).last()
         const waiting = summary.locator('[data-process-icon-kind="waiting"]')
@@ -283,6 +286,8 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
       ).toBe(false)
       await expect.poll(read, { timeout: 7000 }).toBe(expected)
       await card.waitFor({ state: 'hidden' })
+      await page.getByTestId(workbenchSelectors.input).waitFor({ state: 'visible' })
+      await page.getByTestId(workbenchSelectors.sendButton).waitFor({ state: 'visible' })
       await assertNoWorkbenchFakeSignals(runtime)
       recordWorkbenchAiEvidence(runtime, evidence, 100)
       results.push(runId)
@@ -290,13 +295,15 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
     }
     const stop = async () => {
       await request('application')
-      await card.getByTestId(workbenchSelectors.sendButton).click()
+      await card.getByTestId(chatSelectors.approvalBatchCancelButton).click()
       await waitForWorkbenchAiEvent(runtime, {
         name: 'cancelled',
         timeoutMs: 20000,
         matches: (e) => e.type === 'run_cancelled' && e.runId === runId
       })
       await card.waitFor({ state: 'hidden' })
+      await page.getByTestId(workbenchSelectors.input).waitFor({ state: 'visible' })
+      await page.getByTestId(workbenchSelectors.sendButton).waitFor({ state: 'visible' })
       expect(await read()).toBe(initial)
       expect(
         (await events()).some(

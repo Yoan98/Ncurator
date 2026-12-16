@@ -351,9 +351,8 @@ export const zh = {
     aiTaskNotifications: 'AI 运行通知',
     allowAiComputerUse: '允许 AI 操作电脑',
     computerUseDescription: '允许 AI 查看和操作电脑上的应用。必要时会将窗口截图发送给当前模型。',
-    keepScreenOnDuringTasks: '任务运行时保持屏幕常亮',
-    keepScreenOnDescription:
-      '执行 AI 任务或导出视频时防止自动息屏。所有任务结束或都在等待你操作时恢复系统设置。开启后会增加耗电。',
+    keepScreenOnDuringTasks: '运行时防止系统休眠',
+    keepScreenOnDescription: '馆长运行任务时，让电脑保持唤醒状态。',
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
       '任务成功、失败、取消或等待回答时发送系统通知。',
     errorLog: '错误日志',

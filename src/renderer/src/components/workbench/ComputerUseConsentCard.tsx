@@ -17,7 +17,7 @@ import type {
   ComputerUsePermissionAction
 } from '../../../../shared/types'
 import { t } from '../../i18n'
-import { chatSelectors, workbenchSelectors } from '../../testing/selectors'
+import { chatSelectors } from '../../testing/selectors'
 import { WorkbenchInteractionCard, WorkbenchInteractionFooter } from './WorkbenchInteractionCard'
 
 type Props = {
@@ -116,7 +116,7 @@ export default function ComputerUseConsentCard({
       cardTestId={chatSelectors.approvalBatchCard}
       previousTestId={chatSelectors.approvalBatchPrevButton}
       nextTestId={chatSelectors.approvalBatchNextButton}
-      cancelTestId={workbenchSelectors.sendButton}
+      cancelTestId={chatSelectors.approvalBatchCancelButton}
       onPrimaryAction={sendGuidance}
       footer={
         <WorkbenchInteractionFooter

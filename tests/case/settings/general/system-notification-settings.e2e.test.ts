@@ -32,6 +32,8 @@ describe('settings system notification e2e', () => {
           await expect.poll(enabled).toBe(true)
           const display = getSettingsLocator(page, settingsSelectors.keepScreenOnSwitch)
           await display.waitFor({ state: 'visible' })
+          expect(await display.getAttribute('aria-label')).toBe('运行时防止系统休眠')
+          expect(await page.getByText('馆长运行任务时，让电脑保持唤醒状态。', { exact: true }).isVisible()).toBe(true)
           expect(await display.isChecked()).toBe(false)
           const savedDisplay = () => page.evaluate(async () =>
             (await window.api.appSettingsGet()).keepScreenOnDuringTasks

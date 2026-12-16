@@ -179,15 +179,10 @@ function ToolLine({
     .map((part) => (part.param ? part.text : localizeSystemText(part.text)))
     .join('')
     .trim()
+  // User-initiated terminal stops have their own receipt in TaskProcessRow.
   const failed =
-    (item.status === 'failed' || item.status === 'partial_failed') &&
-    item.terminalReviewState !== 'not_executed'
-  const status =
-    task && task.status !== 'running' && task.status !== 'cancelled'
-      ? task.status
-      : failed
-        ? 'failed'
-        : undefined
+    item.toolName !== 'terminal_run' &&
+    (item.status === 'failed' || item.status === 'partial_failed')
   const content = (
     <>
       <ActivityIcon iconKind={resolveItemIconKind(item)} active={active} />
@@ -199,8 +194,8 @@ function ToolLine({
       >
         {text}
       </span>
-      {status && (
-        <span className="nc-activity-state">· {t(($) => $.workbench.backgroundTasks[status])}</span>
+      {failed && (
+        <span className="nc-activity-state">· {t(($) => $.workbench.backgroundTasks.failed)}</span>
       )}
     </>
   )

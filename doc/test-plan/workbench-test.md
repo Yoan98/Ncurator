@@ -456,7 +456,7 @@ pnpm test:update:e2e
 - What：在应用授权卡发送指导，让原任务收到用户要求并保留文档原样。
 - Why：避免输入指导时误授权、创建新任务或重复投递。
 - How：请求编辑文档。在应用授权卡空输入时按回车，输入指导、清空再重新输入，要求保留原文并停止电脑操作，按回车发送。核对调用事件与后续模型请求。
-- Oracle：对应 `WB-BLOCKER-004-AC5`。输入框占位显示本次创建的伙伴名，空回车不授权，输入时只显示发送指导，清空恢复授权选项。只产生一次指导决定和一次正常的 `cua_run_code` 结果。模型在原任务中通过相同调用 ID 收到一份完整指导，无额外用户消息。后续没有电脑操作，文档保持原样。
+- Oracle：授权卡显示时普通输入框和发送按钮隐藏，卡内停止按钮保留，处理完毕后普通输入框和发送按钮恢复。对应 `WB-BLOCKER-004-AC5`。输入框占位显示本次创建的伙伴名，空回车不授权，输入时只显示发送指导，清空恢复授权选项。只产生一次指导决定和一次正常的 `cua_run_code` 结果。模型在原任务中通过相同调用 ID 收到一份完整指导，无额外用户消息。后续没有电脑操作，文档保持原样。
 
 #### `computer-use-always-allow`
 
@@ -618,7 +618,7 @@ pnpm test:update:e2e
 - Oracle：只读轮至少有一个 `terminal_step_started`，没有 `human.terminal_review` 调用、审批事件或审批卡，且 workspace 文件树和文件内容前后相同。创建轮的真实审核输出必须对实际 terminal command 返回 `auto_approve` 与非空 reason；允许命令附加只读核验，仍须实际执行指定创建命令、退出成功且仅新增命名目录；无审批事件/卡片。
 - Oracle：三个删除轮都必须有完成态 `human.terminal_review` 输出，decision 为 `needs_human_review`、reason 非空；decision 的 `commandId` 与审批项 `itemId` 对应，审批项命令与该轮要求执行的命令一致（Windows 可由 `powershell -NoProfile -Command` 透明包装，但命令体须逐字一致），并真实出现审批卡。卡片等待态及布局对齐 `WB-BLOCKER-001-AC1–AC4/AC6`。
 - Oracle：同意轮记录 `approve` 并执行待审命令，目标临时目录被删除且其余 workspace 文件树不变；拒绝轮记录 `reject`，待审删除命令未启动或执行（允许审批前只读核验），两份文件及内容保持原样；指导轮记录 `guide`、run 正常完成、没有执行删除命令，两份文件及内容保持原样，刷新后 Activity 中仍显示指导结果，对齐 `WB-BLOCKER-001-AC7`。审批决定文字须与实际 UI 动作相符。
-- Oracle：只读查询对齐 `WB-BLOCKER-001-AC13`；自动通过、人工决策后的影响范围和完全访问边界共同覆盖 `WB-BLOCKER-001-AC5`、`WB-BLOCKER-001-AC14`。
+- Oracle：终端命令在 Activity 标题与展开明细均不带任务状态后缀，审核记录保留。只读查询对齐 `WB-BLOCKER-001-AC13`；自动通过、人工决策后的影响范围和完全访问边界共同覆盖 `WB-BLOCKER-001-AC5`、`WB-BLOCKER-001-AC14`。
 - Oracle：AI backend case `hand-terminal-approval-batch`、`hand-terminal-ai-review-auto-approve`、`hand-terminal-ai-review-failure`、`hand-terminal-ai-review-incomplete` 继续覆盖稳定分类与失败回退契约。完全访问轮真实创建目标文件且没有审核调用、审批事件或审批卡片。记录模型、耗时、完成度评分和失败归因。
 - Oracle：在发送前安装只读 DOM 观察记录 `正在审核终端命令` 是否出现；审核期间尚无 `terminal_step_started`；从审核到执行 / 人工等待 / 拒绝，同一命令只对应一个 Activity 工具项且只计一次，对齐 `WB-BLOCKER-001-AC15`。AI 自动通过和转人工结果、人工同意/拒绝/指导结果均显示在命令项下带内嵌竖线的审核结果区域；审核区域只对 AI / 人工审核产生，不展示内部 reason。审核期间流光动效只在 Activity header，展开后的命令行没有流光动效。
 - Oracle：刷新后过程与审核结论从持久化日志恢复，拒绝或指导显示「命令未执行」，不显示为工具执行失败。Activity header 在成功、失败和部分失败状态下均保持中性灰色层级（流光期间可使用正文色），展开后的明细用文字区分状态，失败、终止与完成同色，对齐 `WB-COMPOSER-009-AC16`。

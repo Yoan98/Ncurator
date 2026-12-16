@@ -366,9 +366,8 @@ export const en = {
     aiTaskNotifications: 'AI task notifications',
     allowAiComputerUse: 'Allow AI to control this computer',
     computerUseDescription: 'Allow AI to view and control desktop apps. Window screenshots may be sent to the current model when needed.',
-    keepScreenOnDuringTasks: 'Keep the screen on during tasks',
-    keepScreenOnDescription:
-      'Keep the display awake during AI tasks and video exports. Normal sleep settings resume when all tasks finish or need your input. This uses more battery.',
+    keepScreenOnDuringTasks: 'Prevent sleep during tasks',
+    keepScreenOnDescription: 'Keep your computer awake while NCurator runs tasks.',
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
       'Send system notifications when tasks succeed, fail, are canceled, or need your answer.',
     errorLog: 'Error log',

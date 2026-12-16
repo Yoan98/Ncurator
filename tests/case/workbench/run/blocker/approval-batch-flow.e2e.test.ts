@@ -335,6 +335,7 @@ const readApprovalWaitingSnapshot = async (
   await card.waitFor({ state: 'visible', timeout: 30_000 })
   expect(await getWorkbenchLocator(page, workbenchSelectors.input).count()).toBe(0)
   expect(await getWorkbenchLocator(page, workbenchSelectors.sendButton).count()).toBe(0)
+  expect(await card.getByTestId(chatSelectors.approvalBatchCancelButton).isVisible()).toBe(true)
   const inputUsesStandardSpacing = await card
     .getByTestId(chatSelectors.approvalBatchGuideInput)
     .evaluate((element) => {
@@ -458,6 +459,10 @@ const readTerminalReviewRows = async (page: Page): Promise<TerminalReviewRowSnap
   if ((await processToggle.getAttribute('aria-expanded')) === 'false') {
     await processToggle.click()
   }
+  const terminalLines = processRoot.locator('.nc-activity-line, [data-terminal-task-id]').filter({
+    has: page.locator('[data-process-icon-kind="terminal"]')
+  })
+  expect(await terminalLines.locator('.nc-activity-state').count()).toBe(0)
   return await processRoot.locator('[data-process-item-id]').evaluateAll((elements) =>
     elements.map((element) => ({
       itemId: element.getAttribute('data-process-item-id') || '',

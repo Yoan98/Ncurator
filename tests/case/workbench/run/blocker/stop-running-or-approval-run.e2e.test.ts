@@ -5,6 +5,7 @@ import type { AiRunEvent } from '../../../../../src/shared/types'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
+  chatSelectors,
   collectWorkbenchAiRunEvents,
   getApprovalCard,
   getWorkbenchLocator,
@@ -220,7 +221,7 @@ const waitForStopButtonOrRunTerminal = async (input: {
       return 'cancelled'
     }
     const label = (await sendButton.getAttribute('aria-label').catch(() => '')) || ''
-    if (label.includes('停止')) return 'stop'
+    if (label.includes('终止')) return 'stop'
     if (Date.now() >= deadline) {
       throw new Error(`run ${input.runId} did not expose stop state or terminal event`)
     }
@@ -285,7 +286,7 @@ describe('workbench run e2e', () => {
           await page.waitForFunction(
             (testId) => {
               const button = document.querySelector(`[data-testid="${testId}"]`)
-              return !(button?.getAttribute('aria-label') || '').includes('停止')
+              return !(button?.getAttribute('aria-label') || '').includes('终止')
             },
             workbenchSelectors.sendButton,
             { timeout: 10_000 }
@@ -328,7 +329,7 @@ describe('workbench run e2e', () => {
               !(
                 document.querySelector(`[data-testid="${testId}"]`)?.getAttribute('aria-label') ||
                 ''
-              ).includes('停止'),
+              ).includes('终止'),
             workbenchSelectors.sendButton,
             { timeout: 10_000 }
           )
@@ -403,15 +404,8 @@ describe('workbench run e2e', () => {
               snapshot.itemIds.some((itemId) => reviewedItemIds.includes(itemId))
           )
           await getApprovalCard(page).waitFor({ state: 'visible', timeout: 30_000 })
-          await page.waitForFunction(
-            (testId) => {
-              const button = document.querySelector(`[data-testid="${testId}"]`)
-              return button?.getAttribute('aria-label')?.includes('停止') ?? false
-            },
-            workbenchSelectors.sendButton,
-            { timeout: 10_000 }
-          )
-          const stopButton = getWorkbenchLocator(page, workbenchSelectors.sendButton)
+          const stopButton = getApprovalCard(page).getByTestId(chatSelectors.approvalBatchCancelButton)
+          await stopButton.waitFor({ state: 'visible', timeout: 10_000 })
           const stopButtonVisibleDuringApproval = await stopButton.isVisible().catch(() => false)
           const stopLabelDuringApproval = stopButtonVisibleDuringApproval
             ? (await stopButton.getAttribute('aria-label')) || ''
@@ -487,9 +481,9 @@ describe('workbench run e2e', () => {
           await runtime.assertThat(
             ['stop', 'completed'].includes(result.normalRunState) &&
               (result.normalRunState === 'completed' ||
-                result.stopLabelDuringRun.includes('停止')) &&
+                result.stopLabelDuringRun.includes('终止')) &&
               (result.normalRunState === 'completed' ||
-                (!result.labelAfterCancel.includes('停止') &&
+                (!result.labelAfterCancel.includes('终止') &&
                   result.sessionRunningIndicatorVisible &&
                   result.sessionRunningIndicatorHiddenAfterCancel)) &&
               result.approvalRunEventTypes.includes('approval_batch_required') &&
@@ -497,7 +491,7 @@ describe('workbench run e2e', () => {
               result.approvalItemMatchesCommand &&
               result.reviewShimmerIsHeaderOnly &&
               result.stopButtonVisibleDuringApproval &&
-              result.stopLabelDuringApproval.includes('停止') &&
+              result.stopLabelDuringApproval === '终止本次运行' &&
               !result.ordinaryInputVisibleDuringApproval &&
               result.waitingForUserCountAfterCancel === 0 &&
               result.deleteCommandStartedCount === 0 &&

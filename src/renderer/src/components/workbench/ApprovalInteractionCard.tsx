@@ -7,7 +7,7 @@ import type {
   AiApprovalBatchItem,
   AiApprovalSource
 } from '../../../../shared/types'
-import { chatSelectors, workbenchSelectors } from '../../testing/selectors'
+import { chatSelectors } from '../../testing/selectors'
 import { buildPartnerGuidePlaceholder } from './composer/constants'
 import PartnerAvatar from './PartnerAvatar'
 import { getSubagentAvatar } from './utils'
@@ -127,7 +127,7 @@ const ApprovalInteractionCard: React.FC<Props> = ({
       cardTestId={chatSelectors.approvalBatchCard}
       previousTestId={chatSelectors.approvalBatchPrevButton}
       nextTestId={chatSelectors.approvalBatchNextButton}
-      cancelTestId={workbenchSelectors.sendButton}
+      cancelTestId={chatSelectors.approvalBatchCancelButton}
       onPrimaryAction={advance}
       footer={
         <WorkbenchInteractionFooter
