@@ -10,6 +10,7 @@ import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
   assertNoWorkbenchFakeSignals,
+  dropWorkbenchAttachment,
   getAntMessageText,
   getWorkbenchLocator,
   getWorkbenchPrefixLocator,
@@ -266,53 +267,11 @@ describe('workbench conversation e2e', () => {
             await runtime.collectSignals()
           ).ipcInvokeEntries.filter((entry) => entry.name === 'openPath').length
           await reopenedFolderCard.click()
-          await page.evaluate(() => {
-            const input = document.createElement('input')
-            input.type = 'file'
-            input.id = 'e2e-attachment-drag-source'
-            input.style.display = 'none'
-            document.body.append(input)
-          })
-          await page
-            .locator('#e2e-attachment-drag-source')
-            .setInputFiles(attachments.droppedFilePath)
-          const dispatchAttachmentDrag = async (eventType: 'dragenter' | 'drop'): Promise<void> => {
-            await page.evaluate(
-              ({ targetTestId, inputId, eventType }) => {
-                const target = document.querySelector<HTMLElement>(
-                  `[data-testid="${targetTestId}"]`
-                )
-                const input = document.querySelector<HTMLInputElement>(`#${inputId}`)
-                const file = input?.files?.item(0)
-                if (!target || !file) throw new Error('attachment drop source unavailable')
-                const transfer = new DataTransfer()
-                transfer.items.add(file)
-                target.dispatchEvent(
-                  new DragEvent(eventType, {
-                    bubbles: true,
-                    cancelable: true,
-                    dataTransfer: transfer
-                  })
-                )
-              },
-              {
-                targetTestId: workbenchSelectors.attachmentDropTarget,
-                inputId: 'e2e-attachment-drag-source',
-                eventType
-              }
-            )
-          }
-          await dispatchAttachmentDrag('dragenter')
-          const attachmentDropOverlay = getWorkbenchLocator(
-            page,
-            workbenchSelectors.attachmentDropOverlay
-          )
-          await attachmentDropOverlay.waitFor({ state: 'visible' })
-          const attachmentDropOverlayVisible = await attachmentDropOverlay.isVisible()
-          const attachmentDropOverlayText = (await attachmentDropOverlay.textContent()) || ''
-          await dispatchAttachmentDrag('drop')
-          await attachmentDropOverlay.waitFor({ state: 'hidden' })
-          const attachmentDropOverlayHidden = (await attachmentDropOverlay.count()) === 0
+          const {
+            attachmentDropOverlayVisible,
+            attachmentDropOverlayText,
+            attachmentDropOverlayHidden
+          } = await dropWorkbenchAttachment(page, attachments.droppedFilePath)
           await waitForAttachmentCardByName(page, 'dropped-context.md')
           const signalsAfterFolderOpen = await runtime.collectSignals()
           const folderOpenPathCalls = signalsAfterFolderOpen.ipcInvokeEntries

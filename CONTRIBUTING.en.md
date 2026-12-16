@@ -33,8 +33,10 @@ pnpm dev
 
 | Command                          | Purpose                                                                            |
 | -------------------------------- | ---------------------------------------------------------------------------------- |
-| `pnpm dev`                       | Start development, preparing native modules and the web crawling sidecar as needed |
+| `pnpm run dev`                   | Start the desktop app from source with production services |
+| `pnpm run dev:test`              | Start the desktop app from source with local test services |
 | `pnpm dev:no-sidecar`            | Start desktop development without preparing the web crawling sidecar               |
+| `pnpm doc:check`                | Check local documentation links, script names and test registration |
 | `pnpm typecheck`                 | Check Main and Renderer types                                                      |
 | `pnpm lint`                      | Run ESLint                                                                         |
 | `pnpm test:unit --suite <suite>` | Run an affected Unit suite                                                         |
@@ -45,9 +47,9 @@ pnpm dev
 
 Run checks appropriate to the change and record the commands and results in the PR. The [testing documentation](./doc/test.md) defines test layers, filters, and real E2E requirements. Confirm the category of new test files with a maintainer first. Update relevant product requirements and test plans when changing product behavior. Configure your own local credentials for tests that require live model calls.
 
-**Before opening a PR, you must run the app yourself and personally try out and test any feature you added or changed.** Record the steps and results in the PR. Seeing your own changes work in the app can be rewarding, too.
+**Before opening a PR, you must run the app yourself and personally try out and test any feature you added or changed.** Record the steps and results in the PR.
 
-Keep `.env-example` free of real credentials. The root `.env` holds credentials and synchronized local addresses. Run `pnpm run dev` for the fixed production service or `pnpm run dev:test` for the local testing service. Missing configuration stops startup without falling back. Set `NCURATOR_LOCAL_APP_SECRET_DESKTOP` for local development or `NCURATOR_APP_SECRET_DESKTOP` for production. Run the sync command in the example when setting up or rebuilding the local service, then restart the desktop and website separately. Do not commit real credentials, signing certificates, user databases, or test logs. Local development requires neither production credentials nor COS / R2 upload access. Installed packages always use production. See the [release guide](./doc/deploy/release.md) for official publishing.
+Keep `.env-example` free of real credentials. The root `.env` holds credentials and synchronized local addresses. Missing configuration stops startup without falling back. Set `NCURATOR_LOCAL_APP_SECRET_DESKTOP` for local development or `NCURATOR_APP_SECRET_DESKTOP` for production. Run the sync command in the example when setting up or rebuilding the local service, then restart the desktop and website separately. Do not commit real credentials, signing certificates, user databases, or test logs. Local development requires neither production credentials nor COS / R2 upload access. Installed packages always use production. See the [release guide](./doc/deploy/release.md) for official publishing.
 
 ## Opening a Pull Request
 

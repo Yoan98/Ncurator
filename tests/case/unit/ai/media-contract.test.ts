@@ -11,7 +11,7 @@ import {
   applyOperation,
   validateProject
 } from '../../../../src/main/services/media/video/editProject'
-import { chatContentText, hasUserText } from '../../../../src/shared/chatContent'
+import { chatContentText, hasChatSubmissionContent, hasUserText } from '../../../../src/shared/chatContent'
 import { snapVideoTime } from '../../../../src/shared/videoFeedback'
 import { drawingHelp } from '../../../../src/main/services/media/engine/help'
 import { parseDrawingArgs } from '../../../../src/main/services/media/engine/protocol'
@@ -313,6 +313,8 @@ describe('media timeline and context invariants', () => {
   it('accepts feedback alone and keeps a missing screenshot at its original position', async () => {
     const nodes = [frame, frame]
     expect(hasUserText(nodes)).toBe(true)
+    expect(hasChatSubmissionContent([frame], [], 'start')).toBe(true)
+    expect(hasChatSubmissionContent([frame], [], 'append')).toBe(true)
     const content = buildFeedback(nodes)
     expect(content).not.toContain('用户诉求')
     expect(content.match(/1\. 提亮/g)).toHaveLength(1)

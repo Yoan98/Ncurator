@@ -144,6 +144,18 @@ export class AiRunStore {
 
   public interruptBackgroundTasks(): void {
     this.sqlite.transaction(() => {
+      // A child can outlive its parent. Completed runs bypass foreground recovery,
+      // but their approvals also lose the waiting executor on process exit.
+      this.sqlite.prepare(`
+        UPDATE ai_run
+        SET pending_approval_json = NULL,
+            pending_interaction_json = CASE
+              WHEN json_valid(pending_interaction_json) AND
+                   json_extract(pending_interaction_json, '$.kind') = 'approval' THEN NULL
+              ELSE pending_interaction_json
+            END
+        WHERE pending_approval_json IS NOT NULL
+      `).run()
       for (const task of this.listBackgroundTasks()) {
         if (isBackgroundTaskActive(task.status)) {
           this.saveBackgroundTask({ ...task, status: 'interrupted', finishedAt: Date.now() })
@@ -351,11 +363,12 @@ export class AiRunStore {
     const rows = this.sqlite
       .prepare(
         `
-        SELECT partner_id, input, created_at
+        SELECT partner_id, input, attachments_json, created_at
         FROM (
           SELECT
             partner_id,
             input,
+            attachments_json,
             created_at,
             ROW_NUMBER() OVER (PARTITION BY partner_id ORDER BY created_at DESC, rowid DESC) AS rn
           FROM ai_run
@@ -364,11 +377,14 @@ export class AiRunStore {
         WHERE rn = 1
       `
       )
-      .all() as Array<{ partner_id?: unknown; input?: unknown; created_at?: unknown }>
+      .all() as Pick<AiRunRow, 'partner_id' | 'input' | 'attachments_json' | 'created_at'>[]
     const latest = new Map<string, { preview: string | null; createdAt: number }>()
     for (const row of rows) {
       latest.set(toRequiredString(row.partner_id), {
-        preview: clipPartnerListPreview(toRequiredString(row.input)),
+        preview: clipPartnerListPreview(
+          toRequiredString(row.input),
+          parseJsonArray<ChatAttachment>(row.attachments_json)
+        ),
         createdAt: toRequiredNumber(row.created_at)
       })
     }

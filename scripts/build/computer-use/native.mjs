@@ -13,6 +13,13 @@ const change = (file, replacements) => {
   writeFileSync(file, source)
 }
 
+export function resolveSwiftCompiler(root, override = process.env.NCURATOR_SWIFT) {
+  const configured = override?.trim()
+  if (configured) return configured.includes('/') ? path.resolve(root, configured) : configured
+  const localSwift = path.join(root, '.runvenv/swift/usr/bin/swift')
+  return existsSync(localSwift) ? localSwift : 'swift'
+}
+
 export function buildMac(work, dest, name, development) {
   // npm supplies both Swift projects and the frame-forwarding SDK, pinned by integrity.
   const native = path.join(work, 'packages/cua-macos/native')
@@ -32,8 +39,7 @@ export function buildMac(work, dest, name, development) {
       ? 'com.yoan.ncurator.computeruse.dev'
       : 'com.yoan.ncurator.computeruse'
   })
-  const localSwift = path.resolve('.runvenv/swift/usr/bin/swift')
-  const compiler = process.env.NCURATOR_SWIFT || (existsSync(localSwift) ? localSwift : 'swift')
+  const compiler = resolveSwiftCompiler(process.cwd())
   const swift = execFileSync(compiler, ['--version'], {
     encoding: 'utf8'
   })

@@ -105,7 +105,7 @@ it(
               await selectWorkbenchAttachmentThroughNativeDialog(page, path)
               const startedAt = Date.now()
               await sendWorkbenchMessage(page, text)
-              await page.getByRole('button', { name: '停止本次运行', exact: true }).waitFor()
+              await page.getByRole('button', { name: '终止本次运行', exact: true }).waitFor()
               await expectModelPresentation(picker)
               const result = await waitForWorkbenchAiRunCompletion(
                 runtime,

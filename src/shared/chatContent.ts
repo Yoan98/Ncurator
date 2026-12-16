@@ -1,4 +1,5 @@
 import type {
+  ChatAttachment,
   ChatInlineContentNode,
   ChatMessageContentNode,
   DocumentSelectionNode,
@@ -56,11 +57,24 @@ export const documentSelections = (
 ): DocumentSelectionNode[] =>
   nodes.filter((node): node is DocumentSelectionNode => node.kind === 'document_selection')
 
+export const hasVisibleText = (text: string): boolean =>
+  Boolean(text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').trim())
+
 export const hasUserText = (nodes: readonly ChatMessageContentNode[]): boolean =>
-  chatInlineNodes(nodes).some(
-    (node) =>
-      node.kind === 'text' && Boolean(node.text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').trim())
-  )
+  chatInlineNodes(nodes).some((node) => node.kind === 'text' && hasVisibleText(node.text))
+
+export const hasMessageBody = (nodes: readonly ChatMessageContentNode[]): boolean =>
+  hasUserText(nodes) || nodes.some((node) => node.kind !== 'text')
+
+export const hasChatSubmissionContent = (
+  nodes: readonly ChatMessageContentNode[],
+  attachments: readonly ChatAttachment[],
+  mode: 'start' | 'append'
+): boolean =>
+  mode === 'start'
+    ? hasUserText(nodes)
+    : hasMessageBody(nodes) ||
+      attachments.some((item) => item?.status === 'ready' && Boolean(item.path?.trim()))
 
 export const persistentChatContent = (
   nodes: readonly ChatMessageContentNode[]

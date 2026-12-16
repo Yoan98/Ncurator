@@ -96,7 +96,7 @@ it('account-change-during-runs', async () => {
           expect(await readDesktopUserNo(page)).toBe(originalUser)
           expect((await accountNetwork(runtime)).heldModelRequestId).toBe(original[0].requestId)
           await queued.waitFor({ state: 'visible' })
-          await page.getByRole('button', { name: '停止本次运行', exact: true }).waitFor()
+          await page.getByRole('button', { name: '终止本次运行', exact: true }).waitFor()
 
           await logout('confirm')
           await waitForWorkbenchAiEvent(runtime, {

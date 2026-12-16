@@ -1,189 +1,71 @@
-# NCurator-Desktop（AI 项目规则）
+# NCurator-Desktop 项目规则
 
 ## 1. 文档引用
 
-### 1.1 架构相关
+以下文档位于 `doc/`。AI 根据实际问题和文档职责自行查找、选择和补充阅读。
 
-- `doc/architecture.md`：项目整体架构、模块关系、领域能力概要。
-- `doc/ai-harness/human-harness.md`：human graph 消息、投影、工作区指令注入、范围判定、compaction、resume、brain 上下文。
-- `doc/ai-harness/tool-design.md`：工具 schema、modelResult、统一投递管道。
-- `doc/storage/design.md`：涉及本地数据库、索引、文件资源、目录布局、持久化关系或存储生命周期时阅读。
-- `doc/storage/tables.md`：涉及当前 SQLite / LanceDB 表名、作用或字段时阅读。
+### 架构与存储
 
-### 1.2 项目整体相关
+- [architecture.md](doc/architecture.md) 说明系统分层、模块关系、主要数据流和设计取舍。
+- [ai-harness/human-harness.md](doc/ai-harness/human-harness.md) 说明 human graph、消息与投影、工作区指令、资料范围、Brain 上下文、压缩与恢复机制。
+- [ai-harness/tool-design.md](doc/ai-harness/tool-design.md) 定义工具 schema、参数校验、modelResult、结果投递和执行边界。
+- `ai-tool-prompt-audit.md` 展示实际工具契约和输入输出示例。由 `pnpm doc:ai-tool-prompt-audit` 按需生成，不手改、不入库。
+- [storage/design.md](doc/storage/design.md) 说明数据库、索引、文件资源的布局、关联与生命周期。
+- [storage/tables.md](doc/storage/tables.md) 记录 SQLite 和 LanceDB 各表的用途、字段与约束。
 
-- `doc/brand.md`：涉及产品显示名、下载文件名、缓存/技术标识分层或中英品牌口径时阅读。
-- `doc/ui-style.md`：涉及全前端视觉系统、主题或通用交互规范时阅读。
-- `doc/doc-guidelines.md`：新增、修改或整理文档时阅读，定义各文档的职责、骨架和编写要求。
+### 产品与界面
 
-### 1.3 部署打包相关
+- [prd/account.md](doc/prd/account.md) 定义账号菜单、登录授权、余额、退出、免登录能力与官网分工。
+- [prd/settings.md](doc/prd/settings.md) 定义应用偏好、通知、模型连接、文件与网页资料、索引管理。
+- [prd/workbench.md](doc/prd/workbench.md) 定义伙伴、输入与发送、消息与运行交互、文件处理、定时任务、技能和记忆。
+- [brand.md](doc/brand.md) 统一中英文品牌、安装与下载名称、缓存和技术标识。
+- [ui-style.md](doc/ui-style.md) 定义前端主题、视觉系统和通用交互规范。
 
-- `doc/deploy/release.md`：涉及桌面端发版操作（Tag、候选包、正式包回归、COS 发布）时阅读。
-- `doc/deploy/design.md`：涉及构建约束、对象存储布局、CDN/更新通道、本地发布目录或 Windows 真实覆盖升级测试时阅读。
-- `doc/deploy/tencent-cdn-billing.md`：涉及腾讯云 COS/CDN 国内下载通道的资费、采购、封顶与余额策略时阅读。
+### 测试
 
-### 1.4 测试相关
+- [test.md](doc/test.md) 定义测试分层、用例登记、执行规则、runner 和日志规范。
+- [test-plan/ai-test.md](doc/test-plan/ai-test.md) 记录工具与 Human Harness 的回归场景、真实模型和模拟模型的验证边界。
+- [test-plan/knowledge-test.md](doc/test-plan/knowledge-test.md) 记录知识库功能、索引与检索效果的验证范围。
+- [test-plan/account-test.md](doc/test-plan/account-test.md) 记录账号、授权、余额、官网跳转和免登录路径的回归用例。
+- [test-plan/settings-test.md](doc/test-plan/settings-test.md) 记录设置页回归用例与发布前系统级检查。
+- [test-plan/workbench-test.md](doc/test-plan/workbench-test.md) 记录工作台端到端用例、真实运行条件和自动化覆盖边界。
 
-- `doc/test-plan/ai-test.md`：涉及 AI 回归测试范围、live case 设计或 suite 覆盖维护时阅读。
-- `doc/test-plan/knowledge-test.md`：涉及知识库专项（foundation 功能与 optimization 效果）时阅读。
-- `doc/test-plan/account-test.md`：涉及账号入口、登录授权、余额概览、独立退出、官网跳转或原有免登录能力回归时阅读。
-- `doc/test-plan/settings-test.md`：涉及 Settings 测试范围或测试边界时阅读。
-- `doc/test-plan/workbench-test.md`：涉及 Workbench 回归测试范围、真实 e2e case 设计、发送前置条件验证或 suite 覆盖维护时阅读。
-- `doc/test.md`：涉及测试体系、UI E2E 回归规则、runner 或回归测试流程时阅读。
-- `doc/tidy.md`：需要按周期整理文档、PRD、测试计划、测试用例或清理代码整洁度（死代码、兼容残留、无用代码、简洁性）时，先按其中流程审计并等待决策。
+### 构建与发布
 
-### 1.5 prd产品文档相关
+- [deploy/design.md](doc/deploy/design.md) 说明构建约束、存储布局、下载与更新通道、Windows 覆盖升级验证。
+- [deploy/release.md](doc/deploy/release.md) 规定平台 Tag、候选包、正式包回归、发布与中断恢复流程。
+- [deploy/tencent-cdn-billing.md](doc/deploy/tencent-cdn-billing.md) 记录国内 COS/CDN 下载通道的计费、采购和控费策略。
 
-- `doc/prd/account.md`：涉及账号菜单、设置账号页、登录状态、余额概览及官网账户功能分工时阅读。
-- `doc/prd/workbench.md`：涉及 Workbench 产品需求、发送前置条件、消息流/过程层交互、定时任务或 composer 偏好验收标准时阅读。
-- `doc/prd/settings.md`：涉及 Settings 产品需求、文件地址森林、全局网页资料、索引/模型/通知或验收标准时阅读。
-- `doc/ai-tool-prompt-audit.md`：Toolset / Tool 契约活例子，**按需生成、不入库**（`pnpm doc:ai-tool-prompt-audit`）；改工具契约时本地生成对照，不替代 `tool-design.md`。
+### 项目维护
 
-## 2. 项目目录结构
+- [doc-guidelines.md](doc/doc-guidelines.md) 规定各类文档的职责、结构和编写要求。
+- [tidy.md](doc/tidy.md) 规定项目文档与代码的清理、整理和复验流程。
 
-```text
-.
-├── README.md / README.en.md          # 中英文开源项目首页与 Roadmap
-├── LICENSE                           # 标准 AGPL v3 许可证正文
-├── CONTRIBUTING.md / CONTRIBUTING.en.md # 中英文贡献指南
-├── AGENTS.md                         # 根规则、文档入口、目录结构和协作规范
-├── doc/                              # 项目文档
-│   ├── architecture.md               # 项目总架构
-│   ├── doc-guidelines.md             # 各文档的骨架与编写准则
-│   ├── ai-harness/                   # AI human harness 与工具契约
-│   │   ├── human-harness.md          # 消息、投影、范围判定、compaction、resume
-│   │   └── tool-design.md            # 工具 schema 与结果投递
-│   ├── storage/                      # 数据库与本地资源存储
-│   │   ├── design.md                 # 数据库与存储设计
-│   │   └── tables.md                 # 当前表名、作用与字段
-│   ├── deploy/                       # 发布与部署
-│   │   ├── release.md                # 发版操作流程（AI 遵循）
-│   │   ├── design.md                 # 构建、对象存储与更新通道设计
-│   │   └── tencent-cdn-billing.md    # 腾讯云 COS/CDN 资费与采购定稿
-│   ├── brand.md                      # 产品命名与技术标识分层
-│   ├── test.md                       # 测试体系和执行规则
-│   ├── ui-style.md                   # UI 风格和交互规范
-│   ├── prd/                          # 产品需求
-│   │   ├── account.md                # 账号与余额概览需求
-│   │   ├── settings.md               # Settings 产品需求
-│   │   └── workbench.md              # Workbench 产品需求（含定时任务）
-│   ├── test-plan/                    # 专项测试计划
-│   │   ├── account-test.md            # 账号专项测试计划
-│   │   ├── ai-test.md                # AI 回归测试计划
-│   │   ├── knowledge-test.md         # 知识库专项测试计划
-│   │   ├── settings-test.md          # Settings 测试计划
-│   │   └── workbench-test.md         # Workbench 测试计划
-│   └── tidy.md                       # 周期性文档、测试与代码整理流程
-├── src/                              # 应用源码
-│   ├── main/                         # Electron Main 进程
-│   │   ├── ipc/                      # IPC handler 和通道入口
-│   │   ├── services/                 # 主进程业务服务
-│   │   ├── types/                    # Main 侧通用类型
-│   │   └── utils/                    # Main 侧通用工具
-│   ├── preload/                      # Electron preload 桥接层
-│   ├── renderer/                     # Renderer 工程
-│   │   └── src/                      # React 页面、组件、状态和前端服务
-│   └── shared/                       # Main / Renderer 共享类型与契约
-├── tests/                            # 自动化测试
-│   ├── case/                         # 测试用例
-│   │   ├── account/                  # 账号 UI E2E（随功能落地）
-│   │   ├── ai/                       # AI 测试用例
-│   │   ├── knowledge/                # 知识库专项测试
-│   │   ├── showcase/                 # 独立官网样例采集
-│   │   ├── settings/                 # Settings 测试用例
-│   │   ├── unit/                     # backend 单元测试
-│   │   └── workbench/                # Workbench 测试用例
-│   ├── fixtures/                     # 长期复用测试输入
-│   │   ├── workspace/                # 工作区语义测试共享输入目录
-│   │   └── sqlite/                   # SQLite 升级与版本门禁 fixture
-│   ├── harness/                      # 测试基础设施
-│   │   ├── backend/                  # 后端测试基础设施
-│   │   ├── core/                     # 通用测试基础设施
-│   │   └── e2e/                      # UI E2E 测试基础设施
-│   └── logs/                         # 测试日志
-├── resources/                        # 运行期资源
-│   ├── native/                       # 原生模块预编译产物
-│   ├── open-with/                    # 系统打开方式相关资源
-│   ├── wps-addon/                    # WPS 离线 JS 加载项
-│   └── web_crawler_sidecar/          # 网页抓取 sidecar 资源
-├── scripts/                          # 工程脚本
-│   ├── postinstall.mjs               # 安装后的唯一根级入口
-│   ├── doc/                          # 文档生成（如 ai-tool-prompt-audit）
-│   ├── dev/                          # 本地开发辅助脚本
-│   ├── build/                        # 构建、运行时追踪、原生模块和打包审计
-│   │   ├── native/                   # Node/Electron 原生模块准备
-│   │   ├── package/                  # staging、main 混淆和安装包审计
-│   │   ├── runtime/                  # bundle 边界、递归依赖追踪和暂存验证
-│   │   └── sidecar/                  # 网页抓取 sidecar 构建
-│   ├── release/                      # 本地发布、对象存储和发布共享能力
-│   │   ├── storage/                  # 发布存储抽象与 COS / R2 同步发布
-│   │   ├── cos/                      # 腾讯云 COS 上传与策略
-│   │   ├── r2/                       # Cloudflare R2 上传
-│   │   └── shared/                   # 发布流程共享能力
-│   └── test/                         # 源码/正式包 E2E 编排和真实更新测试
-├── build/                            # 构建相关资源
-├── assets/                           # 项目展示与品牌素材
-│   └── brand/                        # logo 源文件及各平台格式；png/ 放 PNG 尺寸变体
-├── .vscode/                          # VS Code 配置
-├── .codex-tmp/                       # Codex 临时产物，不承载长期代码和文档
-├── .pip-cache/                       # Python 依赖缓存，不承载长期代码和文档
-└── .runvenv/                         # 本地运行虚拟环境，不承载长期代码和文档
-```
+## 2. 项目目录
+
+| 位置 | 用途 |
+| --- | --- |
+| `README*.md`、`CONTRIBUTING*.md`、`LICENSE` | 中英文项目介绍、贡献指南及许可证 |
+| `doc/` | 设计、产品、测试与工程规范 |
+| `src/` | Electron Main、Preload、Renderer 与跨进程契约，归属见下节 |
+| `tests/` | `case/` 用例、`fixtures/` 复用输入、`harness/` 测试设施、`logs/` 原始日志 |
+| `resources/` | 原生模块、系统打开方式、WPS 加载项与网页抓取 sidecar 等运行资源 |
+| `scripts/` | `postinstall.mjs` 是安装后唯一根入口。开发、文档、构建、发布、测试分别归 `dev/`、`doc/`、`build/`、`release/`、`test/` |
+| `build/`、`assets/` | 构建资源、项目展示与品牌素材，Logo 放 `assets/brand/` |
+| `.vscode/`、`.codex-tmp/`、`.pip-cache/`、`.runvenv/` | 编辑器配置、临时产物、依赖缓存和本地环境。临时目录不放长期源码、文档和测试样本 |
 
 ## 3. 目录规范
 
-### 3.1 总体原则
+- **Main**（`src/main/`）的 IPC 入口放 `ipc/`，业务编排、领域服务与适配放 `services/`，存储与 AI 分别归 `services/storage/` 和 `services/ai/`。`utils/` 只放通用工具，`types/` 只放 Main 侧 ambient / 适配声明。系统提示词和消息模板尽量集中在对应的 `prompts/` 目录，工具描述与参数说明按现有工具契约就近维护。
+- **Preload**（`src/preload/`）负责进程桥接。
+- **Renderer**（`src/renderer/src/`）的页面、通用组件、前端服务分别放 `pages/`、`components/`、`services/`。展示类型放 `types/`，通用工具放 `utils/`，跨页状态放 `contexts/`，测试选择器放 `testing/`。
+- **Shared**（`src/shared/`）只放 IPC 请求与响应、跨进程运行事件和确实由两端消费的数据结构。单侧类型与常量留在所属领域。
 
-- 文件位置要可预测，减少跨层耦合和逻辑散落。
-- Main、Renderer、Shared 边界必须清晰。
-- 业务逻辑优先放领域目录，不放到无语义的公共目录。
-- 共享类型只在确实跨进程共享时放入 `src/shared/**`。
-- 临时产物目录不承载长期源码、长期文档或长期测试样本。
+## 4. 必须遵守的规则
 
-### 3.2 Main 目录
-
-- `src/main/services/**` 放业务编排、领域服务和适配层。
-- `src/main/services/storage/**` 放 SQLite、LanceDB 和领域 Store。
-- AI 运行入口与基础设施放在 `src/main/services/ai/**`。
-- 系统提示词和消息模板尽量集中在对应的 `prompts/` 目录，工具描述与参数说明按现有工具契约就近维护。
-- `src/main/utils/**` 只放 Main 侧通用工具，不放强业务流程。
-- `src/main/types/**` 只放 Main 侧 ambient / 适配声明；跨进程类型放 `src/shared/**`。
-
-### 3.3 Renderer 目录
-
-- 页面级内容放 `pages/**`。
-- 通用组件放 `components/**`。
-- 前端服务与请求封装放 `services/**`。
-- 仅 Renderer 使用的展示态类型放 Renderer 内部 `types/**`。
-- 通用前端工具放 `utils/**`。
-- 跨页状态放 `contexts/**`；测试 selector 放 `testing/**`。
-
-### 3.4 Shared 目录
-
-- IPC request/response 放 `src/shared/**`。
-- 运行事件放 `src/shared/**`。
-- Main 与 Renderer 都会消费的数据结构放 `src/shared/**`。
-- 只给 Main、AI、human 或 Renderer 单侧使用的类型与常量，不要放进 `src/shared/**`。
-
-## 4. 你必须遵守的规则
-
-### 代码实现
-
-1. 允许破坏性重构
-   不需要兼容旧逻辑，优先以代码质量、可读性、简单性和长期维护性为目标。
-2. 消除重复与合理抽象
-   重复逻辑、重复类型应进行抽象封装；但避免过度抽象，不要为了封装导致代码零散、复杂。
-3. 简化复杂实现
-   对于过度复杂的代码逻辑，如果存在更简单、更清晰、更易维护的实现，应直接重构替换。
-4. 优化文件与代码组织
-   合理拆分或合并文件，避免文件过碎或职责混乱；保持代码结构清晰、直观，降低理解和维护成本。
-5. 类型禁止使用非必要的 `any` 与 `unknown`
-6. 字段遵循最小必要原则
-7. 公开仓库边界
-   源码、文档、配置和资源只保留客户端必需的公开接口信息，不包含私有服务端仓库名称、地址、路径、内部文档或实现信息。
-
-### 文档相关
-
-- 新增或修改文档前，阅读 `doc/doc-guidelines.md`，遵循目标文档的职责、骨架和编写要求。
-- 代码变更必须要看是否要同步更新prd和test文档
-- 更新文档禁止保留历史信息，只需要更新成最新信息，遵循各自文档引用规则，避免内容写入不匹配的文档。
+- 允许破坏性重构，无需保留旧内部逻辑。优先采用简单、可读、易维护的实现。合并重复逻辑和类型，按职责拆分或合并文件，避免过度抽象和无语义的公共目录。
+- 字段只保留必要信息，禁止非必要的 `any` 和 `unknown`。
+- 公开仓库只保留客户端必需的公开接口信息。源码、文档、配置和资源不得包含私有服务端仓库名、地址、路径、内部文档或实现信息。
+- 代码变更必须检查相关 PRD 和测试文档是否需要同步。工具契约变更须用本地生成的契约示例核对。
+- 新增或修改文档前阅读文档准则。只维护当前有效内容，不累积历史记录。修改后运行 `pnpm doc:check`。
+- 执行 Tidy 时先审计并说明整理方案与验证方式，确认后执行。已获确认的范围无需重复确认。

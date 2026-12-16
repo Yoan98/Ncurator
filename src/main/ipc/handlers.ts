@@ -5,6 +5,7 @@ import type { PartnerMemoryUpdateRequest } from '../../shared/partnerMemory'
 import { exportExcelEdits, canPreserveExcelWorkbook } from '../services/files/ExcelWorkbookEdit'
 import { UserSkillService } from '../services/skills/UserSkillService'
 import { registerDesktopAccount } from './desktopAccount'
+import type { AppShutdownCoordinator } from '../services/AppShutdownCoordinator'
 import type {
   UserSkillCreateRequest,
   UserSkillUpdateRequest,
@@ -272,9 +273,10 @@ export function registerOpenExternalHandler(): void {
 
 export function registerHandlers(services: {
   currentWindow: () => BrowserWindow | undefined
+  shutdownSignal: AbortSignal
+  shutdownCoordinator: AppShutdownCoordinator
   rendererUrl?: string
   onDevelopmentLogin?: () => void
-  registerBackgroundShutdown?: (dispose: () => Promise<void>) => void
   ingestionService: IngestionService
   embeddingService: EmbeddingService
   embeddingModelService?: EmbeddingModelService
@@ -519,7 +521,6 @@ export function registerHandlers(services: {
   void chatRunService.failInterruptedRuns().catch((error) => {
     console.error('[CHAT-RUN] Failed to mark interrupted runs:', error)
   })
-  services.registerBackgroundShutdown?.(() => chatRunService.disposeBackgroundTasks())
   const workspaceService = new WorkspaceSourceService()
   const workspaceFileService = new WorkspaceFileService()
   const workspaceKnowledgePrepareService = new WorkspaceKnowledgePrepareService({
@@ -547,6 +548,22 @@ export function registerHandlers(services: {
   })
   const scheduledTaskService = scheduledTaskServiceRef.current
   if (!scheduledTaskService) throw new Error('定时任务服务初始化失败')
+  services.shutdownSignal.addEventListener(
+    'abort',
+    () => {
+      scheduledTaskService.stop()
+      chatRunService.beginShutdown()
+    },
+    { once: true }
+  )
+  services.shutdownCoordinator.register({
+    name: 'background-tasks',
+    dispose: () => chatRunService.disposeBackgroundTasks()
+  })
+  services.shutdownCoordinator.register({
+    name: 'chat-runs',
+    dispose: () => chatRunService.flushInterruptedRuns()
+  })
   void scheduledTaskService.start()
 
   const emitSourceListRefresh = (sender: Electron.WebContents) => {
@@ -586,6 +603,7 @@ export function registerHandlers(services: {
   const saveAndEmitWorkspaceIndexJob = async (
     job: WorkspaceIndexJobRecord
   ): Promise<WorkspaceIndexJobRecord> => {
+    services.shutdownSignal.throwIfAborted()
     await workspaceIndexJobStore.saveJob(job)
     emitWorkspaceIndexJobProgress(job)
     return job

@@ -148,13 +148,13 @@ describe('workbench subagent prefix cache e2e', () => {
               throw new Error('主任务已结束，但未进入子任务网页待加载场景')
             await runtime.page.waitForTimeout(250)
           }
-          await runtime.page.getByRole('button', { name: '停止本次运行', exact: true }).click()
+          await runtime.page.getByRole('button', { name: '终止本次运行', exact: true }).click()
           await waitForWorkbenchAiEvent(runtime, {
             name: 'root-stopped',
             matches: (event) => event.type === 'run_cancelled' && event.runId === pending.runId
           })
           await runtime.page
-            .getByRole('button', { name: '停止本次运行', exact: true })
+            .getByRole('button', { name: '终止本次运行', exact: true })
             .waitFor({ state: 'hidden' })
           const interruptedEvents = (await collectWorkbenchAiRunEvents(runtime)).filter(
             (event) => event.createdAt >= startedAt

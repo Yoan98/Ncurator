@@ -4,7 +4,7 @@
 
 <h1 align="center">NCurator</h1>
 
-<p align="center"><strong>An AI assistant for local office work and video creation and editing</strong></p>
+<p align="center">An AI assistant for <strong>📄 office work, 🎬 video editing</strong>, coding, and everyday computer tasks</p>
 
 <p align="center">
   <a href="./README.md">简体中文</a> · <strong>English</strong>
@@ -35,14 +35,13 @@
   <img src="./assets/readme/architecture.en.png" alt="A task goes to a language model, which chooses file, web, and terminal tools, then delivers the result for human review" width="1100" />
 </p>
 
-Both distributions include Simplified Chinese and English interfaces. Choose a language and official service region in General settings. The domestic installer is named 馆长 and updates from COS; the international installer is named NCurator and updates from R2. Changing the service region does not change the update channel.
-
 ## Capabilities
 
 | Capability              | What it does                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------------------------------- |
 | 📄 Office documents     | Read, create, and edit DOCX, PPTX, XLSX, and plain text; read PDFs                                      |
 | 🧠 Local knowledge base | Index local folders and web material, retrieve content, and cite sources                                |
+| 🗂️ Long-term memory    | Each partner remembers approved working preferences and project context for future tasks; view and edit them anytime |
 | 🔍 Web search           | Search the web, read page content, and use the built-in browser                                         |
 | 💻 Local terminal       | Run local commands and scripts for data processing and task automation                                  |
 | 🖱️ Computer Use         | **In testing** · Let AI read, click, scroll, and type in approved apps. Off by default. Window screenshots may be sent to your model.                   |
@@ -51,15 +50,19 @@ Both distributions include Simplified Chinese and English interfaces. Choose a l
 | 🔗 WPS integration      | Click an AI change to open the document at that location in WPS; auto-refresh after AI edits or reverts |
 | ⏰ Scheduled tasks      | Run tasks on a schedule using a partner's material and model configuration                              |
 
-WPS integration requires its add-in to be enabled. To jump to a change, set WPS as the default app for that file type. See the [setup guide](https://www.ncurator.com/en/manual#wps-integration).
+Enable the WPS add-in for integration. Word and Excel changes open in the app by default. You can choose WPS for these changes in General settings. For PowerPoint changes, set WPS as the default app. Save any edits in WPS before a refresh. See the [setup guide](https://www.ncurator.com/en/manual#wps-integration).
 
 See the [website](https://www.ncurator.com/en) for demos and real task examples.
 
 ## Get started
 
-1. Download and install the Windows or macOS app.
-2. Choose an available model or configure your own endpoint and API key.
-3. Create a partner, add a working folder, and give it a task. To use the knowledge base, download an embedding model and build an index first.
+1. Install the app for Windows x64 or macOS on Apple silicon.
+2. Create a partner and select a model, or configure your own endpoint and API key. Enter a task to get started. Adding a folder is optional.
+3. To use the knowledge base, add folders or web sources in Settings. Download a local embedding model or configure a remote one, then update the index.
+
+**Language and editions**. Choose Simplified Chinese or English in General settings and restart the app. The installer determines the official services and update channel regardless of language. The domestic edition (馆长) updates through COS. The international edition (NCurator) uses R2 and new releases are on hold.
+
+**Data and costs**. Remote models receive the messages and material needed for your request. Remote embedding models receive the text being indexed and your search queries. Check that you can share this material and review your provider’s rates before use.
 
 ## Roadmap
 

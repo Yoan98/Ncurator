@@ -157,8 +157,18 @@ describe('knowledge availability through real services', () => {
             embeddingService: runtime.embeddingService
           })
           expect(await downloadService.deleteModel(DEFAULT_EMBEDDING_MODEL_NAME)).toEqual({
+            success: false,
+            error: 'Switch models before deleting the active model.'
+          })
+          expect(modelService.isModelDownloaded(DEFAULT_EMBEDDING_MODEL_NAME)).toBe(true)
+          expect((await harness.invoke<{ total: number }>('kb_list_documents', {})).total).toBe(1)
+
+          // A broken installation must still be removable so a download can be restarted.
+          await fs.rm(configPath)
+          expect(await downloadService.deleteModel(DEFAULT_EMBEDDING_MODEL_NAME)).toEqual({
             success: true
           })
+          await expect(fs.stat(modelPath)).rejects.toMatchObject({ code: 'ENOENT' })
           expect(runtime.embeddingService.getStatus()).toBe('uninitialized')
           await assertAllUnavailable()
           await copyInstalledEmbeddingModel(modelsPath, sharedModelsPath)
@@ -211,6 +221,11 @@ describe('knowledge availability through real services', () => {
             // Reopening configures the executor without requesting embeddings from the reserved endpoint.
             await selection.initialize()
             expect((await selection.getSnapshot()).index.staleWebCount).toBe(1)
+            expect(await downloadService.deleteModel(DEFAULT_EMBEDDING_MODEL_NAME)).toEqual({
+              success: true
+            })
+            expect(modelService.isModelDownloaded(DEFAULT_EMBEDDING_MODEL_NAME)).toBe(false)
+            await copyInstalledEmbeddingModel(modelsPath, sharedModelsPath)
             await selection.select(LOCAL_EMBEDDING_MODEL_ID)
             expect((await selection.getSnapshot()).index).toMatchObject({
               staleFileCount: 0,

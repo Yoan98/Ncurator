@@ -33,7 +33,7 @@ export function DesktopAccountMenu() {
   const restoring = snapshot.status === 'restoring'
   const offline = snapshot.status === 'unavailable' && !!snapshot.userNo
   const logoutIncomplete = snapshot.status === 'logout_incomplete'
-  const identity = signedIn ? snapshot.maskedEmail || snapshot.userNo : t(($) => $.account.title)
+  const identity = signedIn ? snapshot.maskedPhone || snapshot.maskedEmail || snapshot.userNo : t(($) => $.account.title)
   const wallet = signedIn ? snapshot.wallet : undefined
   const balanceStatus = !signedIn
     ? undefined
@@ -81,7 +81,7 @@ export function DesktopAccountMenu() {
   const avatar = (
     <DesktopAccountAvatar
       signedIn={signedIn}
-      maskedEmail={signedIn ? snapshot.maskedEmail : undefined}
+      maskedEmail={signedIn && !snapshot.maskedPhone ? snapshot.maskedEmail : undefined}
     />
   )
   const loginLabel = restoring
@@ -231,7 +231,10 @@ export function DesktopAccountMenu() {
       open={open}
       onOpenChange={(value) => {
         setOpen(value)
-        if (value && signedIn) void run('refresh-wallet').catch(() => {})
+        if (value && signedIn) {
+          void run('refresh-wallet').catch(() => {})
+          if (snapshot.maskedEmail === undefined) void run('profile').catch(() => {})
+        }
       }}
       trigger={['click']}
       placement="topLeft"

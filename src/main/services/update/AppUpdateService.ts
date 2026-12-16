@@ -31,6 +31,7 @@ type AppUpdateDependencies = {
   repeat: (callback: () => void, intervalMs: number) => ReturnType<typeof setInterval>
   macUpdateSignatureValid: () => boolean
   shutdownApp: () => Promise<void>
+  onInstallFailure?: (error: Error) => void
 }
 
 const createDefaultDependencies = (): AppUpdateDependencies => ({
@@ -54,6 +55,7 @@ const normalizeOptionalText = (value: string | null | undefined): string | undef
 export class AppUpdateService {
   private initialized = false
   private checking = false
+  private installation?: Promise<AppUpdateActionResponse>
   private readonly dependencies: AppUpdateDependencies
   private readonly unsupportedReason: string | undefined
   private snapshot: AppUpdateSnapshot
@@ -136,6 +138,7 @@ export class AppUpdateService {
 
     updater.on('error', (error: Error) => {
       this.checking = false
+      if (this.installation) this.dependencies.onInstallFailure?.(error)
       this.setSnapshot({
         status: 'error',
         error: getUpdateErrorMessage(error)
@@ -253,22 +256,30 @@ export class AppUpdateService {
     }
   }
 
-  private async quitAndInstall(): Promise<AppUpdateActionResponse> {
-    if (this.snapshot.status !== 'downloaded') {
-      return {
+  get downloaded(): boolean {
+    return this.snapshot.status === 'downloaded'
+  }
+
+  quitAndInstall(): Promise<AppUpdateActionResponse> {
+    if (!this.downloaded) {
+      return Promise.resolve({
         success: false,
         snapshot: this.snapshot,
         error: '更新包尚未下载完成'
+      })
+    }
+    this.installation ??= this.dependencies.shutdownApp().then(() => {
+      const installSilently = this.dependencies.platform === 'win32'
+      try {
+        this.dependencies.updater.quitAndInstall(installSilently, true)
+      } catch (error) {
+        const failure = error instanceof Error ? error : new Error(String(error))
+        this.dependencies.onInstallFailure?.(failure)
+        return { success: false, snapshot: this.snapshot, error: failure.message }
       }
-    }
-
-    await this.dependencies.shutdownApp()
-    const installSilently = this.dependencies.platform === 'win32'
-    this.dependencies.updater.quitAndInstall(installSilently, true)
-    return {
-      success: true,
-      snapshot: this.snapshot
-    }
+      return { success: true, snapshot: this.snapshot }
+    })
+    return this.installation
   }
 
   private setSnapshot(patch: Partial<AppUpdateSnapshot>): void {

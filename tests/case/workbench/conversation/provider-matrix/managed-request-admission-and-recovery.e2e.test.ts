@@ -76,7 +76,7 @@ it('managed-request-admission-and-recovery', async () => {
         await expect
           .poll(async () => (await service.evidence(email)).calls[0]?.executionStatus)
           .toBe('accepted')
-        await page.getByRole('button', { name: '停止本次运行', exact: true }).click()
+        await page.getByRole('button', { name: '终止本次运行', exact: true }).click()
         await expect
           .poll(async () =>
             (await collectWorkbenchAiRunEvents(runtime)).some(

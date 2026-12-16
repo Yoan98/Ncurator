@@ -1,7 +1,7 @@
 {
   "name": "ncurator",
-  "version": "2.0.2",
-  "description": "Local-first AI workspace for documents, research, and task execution",
+  "version": "2.0.5",
+  "description": "An AI assistant for office work, video editing, coding, and everyday computer tasks",
   "main": "./out/main/index.js",
   "author": "NCurator",
   "license": "AGPL-3.0-only",
@@ -10,6 +10,7 @@
     "format": "prettier --write .",
     "lint": "eslint --cache .",
     "knip": "knip",
+    "doc:check": "node scripts/doc/check.mjs && node scripts/test/validate-test-architecture.mjs",
     "doc:ai-tool-prompt-audit": "pnpm dlx tsx scripts/doc/generate-ai-tool-prompt-audit.mts",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",

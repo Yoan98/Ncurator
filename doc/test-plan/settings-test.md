@@ -2,8 +2,8 @@
 
 ## 1. 总体目标
 
-- 本计划定义 Settings 用户可见能力的回归范围，并对齐 [settings.md](../prd/settings.md) 的 `SET-*` 需求和验收编号。
-- 通用测试、runner、raw logs、UI E2E 和 live 断言规则遵循 `doc/test.md`。
+按[测试规范](../test.md)验证 [Settings PRD](../prd/settings.md) 的 `SET-*` 验收项。
+
 - Settings 测试全部是 E2E，工作空间、目录、网页和模型状态必须通过真实 UI、原生系统交互与真实输入建立；只读 IPC / 数据库查询只能补充诊断证据，不能创建或修改业务状态。
 
 ## 2. Suite 设计
@@ -75,7 +75,9 @@ Settings 顶层 suite 对齐 PRD 模块：
 - What：目录树只读取各地址或被展开目录的直属子项，并以加载反馈承载读取过程。
 - Why：工作空间按统一黑名单跳过依赖和缓存目录；普通目录继续按需读取直属子项。
 - How：添加包含根目录文件、普通子目录、`node_modules` 和点开头文件/目录的真实临时目录。进入文件 tab 后先验证根默认折叠，手动展开根及普通子目录后验证其直属文件，再确认点开头项始终不可见。检查目录开/关的 `react-icons` 图形、Office 专属图标及当前主题对应的文件类型配色、MD/普通文件的 Phosphor Light 细线图标及目录的 Bootstrap `BsFolder / BsFolder2Open` 图标、与 `@` 候选一致的目录 16px / 文件 18px 尺寸（非整数 DPI 的 CSS 布局量化误差最多 0.05px）、行高及 hover 背景。展开后点击目录树右上刷新，确认已展开节点仍展开、未展开目录不会被全部展开。
-- Oracle：`node_modules` 及其内容在初次加载和刷新后均隐藏，对齐 `SET-WORKSPACE-008-AC8`。子目录展开前不读取其子项，展开时显示局部 loading。点开头文件或目录在任意层级均不显示。页面没有全部展开/折叠入口，顶层地址行可单独折叠，对齐 `SET-WORKSPACE-008-AC1`、`SET-WORKSPACE-008-AC4`、`SET-WORKSPACE-008-AC5`。目录树右上刷新只更新已展示节点状态、不重置展开折叠，对齐 `SET-WORKSPACE-008-AC6`。Office 原有彩色图标、MD/普通文件/目录库图标、目录 16px / 文件 18px 尺寸与开/关形状、行对齐和未选中行无 hover 底色对齐 `SET-WORKSPACE-008-AC7`。黑名单嵌套、特征目录与旧索引清理由 [Knowledge 扫描契约](knowledge-test.md#workspace-scan-contract) 提供 backend 证据，对齐 `SET-WORKSPACE-008-AC9`。首次及新增地址默认折叠；通过只读 DOM 观察检查离开返回时的首个目录画面已经包含上次展开的子项，加载与后台刷新不会将其清空。手动展开根和子目录后，离开返回及真实重启均恢复展开，折叠后重启仍折叠，重新展开父目录恢复子目录记录，对齐 `SET-WORKSPACE-008-AC5`。
+- Oracle：`node_modules` 及其内容在初次加载和刷新后均隐藏，对齐 `SET-WORKSPACE-008-AC8`。子目录展开前不读取其子项，展开时显示局部 loading。点开头文件或目录在任意层级均不显示。页面没有全部展开/折叠入口，顶层地址行可单独折叠，对齐 `SET-WORKSPACE-008-AC1/AC4/AC5`。目录树右上刷新只更新已展示节点状态、不重置展开折叠，对齐 `SET-WORKSPACE-008-AC6`。
+- Oracle：Office 原有彩色图标、MD/普通文件/目录库图标、目录 16px / 文件 18px 尺寸与开/关形状、行对齐和未选中行无 hover 底色对齐 `SET-WORKSPACE-008-AC7`。黑名单嵌套、特征目录与旧索引清理由 [Knowledge 扫描契约](knowledge-test.md#workspace-scan-contract) 提供 backend 证据，对齐 `SET-WORKSPACE-008-AC9`。
+- Oracle：首次及新增地址默认折叠；通过只读 DOM 观察检查离开返回时的首个目录画面已经包含上次展开的子项，加载与后台刷新不会将其清空。手动展开根和子目录后，离开返回及真实重启均恢复展开，折叠后重启仍折叠，重新展开父目录恢复子目录记录，对齐 `SET-WORKSPACE-008-AC5`。
 
 #### `workspace-remove-from-list`
 
@@ -167,7 +169,8 @@ Settings 顶层 suite 对齐 PRD 模块：
 - What：更新索引进行中点「取消」，确认框说明尚未完成的不再继续；继续后进度仍可见，停止后按钮恢复且仍有未完成文件。
 - Why：用户需要能停掉长时间索引并关掉应用，不能把没做完的文件标成失败。
 - How：复制 `workspace-scenarios/workspace-prepare-cancel` 的固定文件到隔离目录，不加入每轮随机正文；进度可见且 `processed_count < total_count` 后点「取消」；先选「继续更新」检查进度仍可见，再点「取消」并「停止」。
-- Oracle：进行中按钮文案为「取消」且可点，悬浮按钮不出现 Tooltip，对齐 `SET-WORKSPACE-004-AC12`；弹框不展示已完成/剩余数量，并说明尚未完成的将不会继续索引，继续后进度仍可见，对齐 `SET-WORKSPACE-004-AC13`；停止后按钮回到「更新索引」，仍有可索引或失败文件且未全部变成失败，部分覆盖 `SET-WORKSPACE-004-AC3/AC14`。已完成保留和未完成状态回退由 Knowledge `workspace-index-cancel-contract` 补充；地址顺序停止和当前批之后停由 `tests/case/unit/workspace/files/workspace-index-worker-contract.test.ts` 补充 `SET-WORKSPACE-004-AC15/AC16`，完整取消链路未逐项验证。
+- Oracle：进行中按钮文案为「取消」且可点，悬浮按钮不出现 Tooltip，对齐 `SET-WORKSPACE-004-AC12`；弹框不展示已完成/剩余数量，并说明尚未完成的将不会继续索引，继续后进度仍可见，对齐 `SET-WORKSPACE-004-AC13`；停止后按钮回到「更新索引」，仍有可索引或失败文件且未全部变成失败，部分覆盖 `SET-WORKSPACE-004-AC3/AC14`。
+- Oracle：已完成保留和未完成状态回退由 Knowledge `workspace-index-cancel-contract` 补充；地址顺序停止和当前批之后停由 `tests/case/unit/workspace/files/workspace-index-worker-contract.test.ts` 补充 `SET-WORKSPACE-004-AC15/AC16`，完整取消链路未逐项验证。
 
 #### `workspace-prepare-cancel-after-complete`
 
@@ -237,7 +240,9 @@ Settings 顶层 suite 对齐 PRD 模块：
 - What：本地展示 Jina 和 Qwen，本地与远程列表突出当前使用项，隐藏当前项删除入口，影响已有索引的切换须确认，预算及密钥投影正确，并验证手动重建入口闭环。
 - Why：切换不应隐式发送资料；索引失效必须让用户看见并找到恢复入口。
 - How：真实 UI 配置 `.invalid` 远程服务，不调用该服务。隔离 fixture 经本地真实模型先建立索引，再从向量页选择远程，观察失效提示、工作空间导航、待重建状态及按钮；通过可见操作切回本地验证完整恢复。只读 IPC 用于观察快照，不用于修改状态或启动索引。
-- Oracle：保留原同页分类、新增／编辑／删除、Key 不回显和留空保留、保存不自动选择、默认 512／显式 8192／非法值及清空回填验证，对齐 `SET-VECTOR-001-AC1/AC3`、`SET-VECTOR-005-AC1/AC3/AC4/AC5`。新增 `SET-VECTOR-006-AC1`、`SET-VECTOR-007-AC1/AC4`：切换后持续失效提示和待重建数量正确；快捷切回能恢复；前往更新索引只导航；工作空间按钮可点且显示重新建立索引；不显示固定说明、迁移进度或暂停／继续／重试操作。当前选择位于模型名称旁，不重复摘要卡；已安装状态位于辅助信息行，删除为直接可见按钮，没有更多菜单；窄窗口控件换行且页面无横向溢出。分组标题位于卡片顶栏，「新增配置」使用深色按钮及加号。表单 placeholder 为直接示例或输入提示；名称、地址、模型名及新增密钥必填并标红星，编辑密钥可留空。只保留长度问号，悬浮／聚焦说明超出自动分段和模型上限，不显示内部预留或可用预算；模型名和密钥无问号。
+- Oracle：保留原同页分类、新增／编辑／删除、Key 不回显和留空保留、保存不自动选择、默认 512／显式 8192／非法值及清空回填验证，对齐 `SET-VECTOR-001-AC1/AC3`、`SET-VECTOR-005-AC1/AC3/AC4/AC5`。
+- Oracle：新增 `SET-VECTOR-006-AC1`、`SET-VECTOR-007-AC1/AC4`：切换后持续失效提示和待重建数量正确；快捷切回能恢复；前往更新索引只导航；工作空间按钮可点且显示重新建立索引；不显示固定说明、迁移进度或暂停／继续／重试操作。当前选择位于模型名称旁，不重复摘要卡；已安装状态位于辅助信息行，删除为直接可见按钮，没有更多菜单；窄窗口控件换行且页面无横向溢出。分组标题位于卡片顶栏，「新增配置」使用深色按钮及加号。
+- Oracle：表单 placeholder 为直接示例或输入提示；名称、地址、模型名及新增密钥必填并标红星，编辑密钥可留空。只保留长度问号，悬浮／聚焦说明超出自动分段和模型上限，不显示内部预留或可用预算；模型名和密钥无问号。
 
 #### `vector-model-download-delete-flow`
 
@@ -287,7 +292,8 @@ Settings 顶层 suite 对齐 PRD 模块：
 - What：通用设置按伙伴、目录和截止日期清理真实缓存，保留聊天及其他伙伴。
 - Why：永久删除必须核对候选、确认取消、隔离范围和实际磁盘结果。
 - How：通过 Workbench UI 创建两个伙伴、配置真实模型与完全放行权限；第一轮真实 AI 使用文件工具修改临时工作目录的正式文件并生成 runtime/assets 中的运行资源，第二个伙伴用真实 AI 生成独立运行资源。通过设置 UI 打开清理弹框，核对默认当天及仅有 7/30 天前快捷选项，检查筛选前后总占用保持不变、今天/明天截止日期的待清理汇总与空选择禁用；核对伙伴选中项/候选项的对应头像及动画标记，收集正常窗口与小高度窗口截图；点击文件夹入口观察真实打开 IPC；操作真实原生确认子窗口，取消后检查文件仍在，再确认清理第一个伙伴的 assets 和 file-changes。只读 IPC 和磁盘读取补充消息、源文件与隔离证据，不注入业务状态、不改文件日期。
-- Oracle：入口/文案对齐 `SET-GENERAL-004-AC1`；四类目录、伙伴头像动画标记和无逐文件列表对齐 `SET-GENERAL-004-AC2`；默认当天、仅有 7/30 天前快捷入口、日期筛选和真实删除对齐 `SET-GENERAL-004-AC3`；分类总占用不随日期变化、真实文件大小与待清理汇总一致、无候选时禁用清理，部分覆盖 `SET-GENERAL-004-AC4`，统计读取失败及加载中表现、日期排序列为人工检查；打开目录调用与全部伙伴禁用对齐 `SET-GENERAL-004-AC5`（Finder/Explorer 展示发布前人工检查）；取消不删除、确认后清理并禁用空候选，部分覆盖 `SET-GENERAL-004-AC6`，释放空间报告未断言；伙伴/聊天/其他伙伴和外部文件保留对齐 `SET-GENERAL-004-AC7`。Unit `partner-cache-service` 补充 `SET-GENERAL-004-AC3/AC8/AC9/AC10` 的严格时间边界、完整历史清理、保留备份回退、运行互斥、草稿保护、符号链接和失败恢复；缺失目录提示由 Unit 和人工检查覆盖 `SET-GENERAL-004-AC5`。
+- Oracle：入口/文案对齐 `SET-GENERAL-004-AC1`；四类目录、伙伴头像动画标记和无逐文件列表对齐 `SET-GENERAL-004-AC2`；默认当天、仅有 7/30 天前快捷入口、日期筛选和真实删除对齐 `SET-GENERAL-004-AC3`；分类总占用不随日期变化、真实文件大小与待清理汇总一致、无候选时禁用清理，部分覆盖 `SET-GENERAL-004-AC4`，统计读取失败及加载中表现、日期排序列为人工检查；打开目录调用与全部伙伴禁用对齐 `SET-GENERAL-004-AC5`（Finder/Explorer 展示发布前人工检查）；取消不删除、确认后清理并禁用空候选，部分覆盖 `SET-GENERAL-004-AC6`，释放空间报告未断言；伙伴/聊天/其他伙伴和外部文件保留对齐 `SET-GENERAL-004-AC7`。
+- Oracle：Unit `partner-cache-service` 补充 `SET-GENERAL-004-AC3/AC8/AC9/AC10` 的严格时间边界、完整历史清理、保留备份回退、运行互斥、草稿保护、符号链接和失败恢复；缺失目录提示由 Unit 和人工检查覆盖 `SET-GENERAL-004-AC5`。
 
 #### `settings-titlebar-drag-region`
 

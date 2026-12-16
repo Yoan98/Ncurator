@@ -13,8 +13,10 @@ import {
 import { FreeModelCatalogService } from '../../../../src/main/services/llm/FreeModelCatalogService'
 import { PresetModelCatalogService } from '../../../../src/main/services/llm/PresetModelCatalogService'
 
-vi.mock('../../../../src/main/services/app/ServiceEnvironment', () =>
-  import('../../../harness/core/desktopGatewayEnvironment'))
+vi.mock(
+  '../../../../src/main/services/app/ServiceEnvironment',
+  () => import('../../../harness/core/desktopGatewayEnvironment')
+)
 
 const sampleEntry = (overrides?: Partial<FreeModelCatalogEntry>): FreeModelCatalogEntry => ({
   id: 'free-glm-4.7-flash',
@@ -301,9 +303,9 @@ describe('自定义内置型号目录', () => {
   })
 })
 
-it('restores a saved free selection but sends only the current numeric execution ID', async () => {
+it('uses numeric domestic model identity and ignores retired alias metadata', async () => {
   vi.resetModules()
-  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-free-catalog-v3-'))
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-free-catalog-v4-'))
   vi.stubEnv('NCURATOR_USER_DATA_PATH', folder)
   vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-domestic-catalog-app-key')
   const legacy = sampleEntry()
@@ -342,25 +344,29 @@ it('restores a saved free selection but sends only the current numeric execution
     expect(new Headers(catalogRequest?.[1]?.headers).get('authorization')).toBeNull()
     expect(snapshot.models).toHaveLength(1)
     expect(snapshot.models[0]).toMatchObject({
-      id: legacy.id,
-      configId: toFreeModelConfigId(legacy.id),
-      modelName: legacy.modelName
+      id: executionId,
+      configId: toFreeModelConfigId(executionId),
+      modelName: executionId
     })
     expect(snapshot.models[0]).not.toHaveProperty('executionId')
+    expect(
+      await service.resolveRuntimeConfig(toFreeModelConfigId(legacy.id), legacy.modelName)
+    ).toBeNull()
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/free/token'))).toBe(false)
 
     const cacheFile = path.join(folder, 'domestic-zh-CN-free-models-catalog.json')
     const previous = (await fs.readFile(cacheFile, 'utf8')).replace(
-      'https://api.guanzhangai.cn/api/v2/free', 'https://www.guanzhangai.cn/api/v2/free'
+      'https://api.guanzhangai.cn/api/v2/free',
+      'https://www.guanzhangai.cn/api/v2/free'
     )
     await fs.writeFile(cacheFile, previous)
     const reloaded = new DomesticFreeCatalog()
     expect((await reloaded.getSnapshot()).models).toEqual(snapshot.models)
     expect(
-      await reloaded.resolveRuntimeConfig(toFreeModelConfigId(legacy.id), 'other-model')
+      await reloaded.resolveRuntimeConfig(toFreeModelConfigId(executionId), 'other-model')
     ).toBeNull()
     expect(
-      await reloaded.resolveRuntimeConfig(toFreeModelConfigId(legacy.id), legacy.modelName)
+      await reloaded.resolveRuntimeConfig(toFreeModelConfigId(executionId), executionId)
     ).toMatchObject({
       model_name: executionId,
       base_url: 'https://api.guanzhangai.cn/api/v2/free',
@@ -369,8 +375,9 @@ it('restores a saved free selection but sends only the current numeric execution
     expect(
       fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/api/v1/free/token'))
     ).toHaveLength(1)
-    expect(fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/v1/free/token'))?.[0])
-      .toBe('https://api.guanzhangai.cn/api/v1/free/token')
+    expect(
+      fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/v1/free/token'))?.[0]
+    ).toBe('https://api.guanzhangai.cn/api/v1/free/token')
     const persisted = await fs.readFile(
       path.join(folder, 'domestic-zh-CN-free-models-catalog.json'),
       'utf8'

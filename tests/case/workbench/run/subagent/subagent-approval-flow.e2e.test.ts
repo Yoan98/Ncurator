@@ -106,13 +106,13 @@ describe('subagent approvals through the shared execution chain', () => {
                 '收到允许后完成清理；收到拒绝或指导后按反馈结束，不换一种方式删除。最终简要报告本任务的审批决定、目标目录状态及本任务保存的文件（如有）。'
               ].join('\n')
             }))
-            const readActiveRun = () =>
+            const readApprovalOwner = () =>
               runtime.page.evaluate(async (partnerName) => {
                 const partners = await window.api.partnerList()
                 const partner = partners.find((item) => item.name === partnerName)
                 if (!partner) throw new Error('主伙伴不存在')
                 const snapshot = await window.api.partnerSnapshotGet({ partnerId: partner.id })
-                return snapshot.activeRuns.find((run) => run.pendingApproval)
+                return snapshot.runs.find((run) => run.pendingApproval)
               }, primary)
             const start = Date.now()
             await sendWorkbenchMessage(
@@ -173,12 +173,19 @@ describe('subagent approvals through the shared execution chain', () => {
               }
               return (
                 [...children.values()].filter((child) => child.status === 'waiting_approval')
-                  .length === 2 && Boolean((await readActiveRun())?.pendingApproval?.source)
+                  .length === 2 && Boolean((await readApprovalOwner())?.pendingApproval?.source)
               )
             })
-            const active = (await readActiveRun())!
-            const first = active.pendingApproval!
-            expect(active.run.status).toBe('waiting_approval')
+            const owner = (await readApprovalOwner())!
+            const first = owner.pendingApproval!
+            expect(['running', 'completed', 'continued']).toContain(owner.run.status)
+            const expandOwner = async () => {
+              const toggle = getWorkbenchLocator(
+                runtime.page,
+                `${workbenchSelectors.assistantProcessTogglePrefix}-${owner.run.assistantMessageId}`
+              )
+              if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+            }
             const waiting = [
               ...new Map(
                 (await readChildren(first.runId)).map((event) => [
@@ -222,6 +229,7 @@ describe('subagent approvals through the shared execution chain', () => {
             const row = runtime.page.locator(
               `[data-testid="subagent-task"][data-child-run-id="${first.source!.childRunId}"]`
             )
+            await expandOwner()
             await revealActivityRow(row)
             expect(await row.locator('.nc-partner-avatar-animated').count()).toBe(0)
             const tooltip = runtime.page.locator('[data-testid="task-process-tooltip"]:visible')
@@ -256,7 +264,7 @@ describe('subagent approvals through the shared execution chain', () => {
               await getApprovalCard(runtime.page).waitFor({ state: 'hidden', timeout: 10_000 })
               await switchTo(primary)
               await getApprovalCard(runtime.page).waitFor({ state: 'visible' })
-              expect((await readActiveRun())?.pendingApproval).toMatchObject({
+              expect((await readApprovalOwner())?.pendingApproval).toMatchObject({
                 batchId: first.batchId,
                 source: first.source
               })
@@ -274,37 +282,39 @@ describe('subagent approvals through the shared execution chain', () => {
             }
             if (mode === 'stop' || mode === 'crash') {
               if (mode === 'stop') {
-                await runtime.page
-                  .getByRole('button', { name: '终止本次运行', exact: true })
-                  .click()
-                await waitUntil(async () => !(await readActiveRun()))
-                await waitUntil(async () => {
-                  const children = new Map(
-                    (await readChildren(first.runId)).map((event) => [
-                      event.update.childRunId,
-                      event.update.status
-                    ])
+                const stopChild = async (childRunId: string, name: string) => {
+                  await waitUntil(async () =>
+                    (await card.getByTestId(chatSelectors.approvalBatchSource).textContent()) === name
                   )
-                  return [...children.values()].every((status) => status === 'cancelled')
+                  await card.getByRole('button', { name: '终止本次运行', exact: true }).click()
+                  await waitUntil(async () =>
+                    (await readChildren(first.runId)).some(
+                      ({ update }) => update.childRunId === childRunId && update.status === 'cancelled'
+                    )
+                  )
+                }
+                await stopChild(first.source!.childRunId, first.source!.name)
+                await waitUntil(async () => {
+                  const pending = (await readApprovalOwner())?.pendingApproval
+                  return Boolean(pending && pending.batchId !== first.batchId)
                 })
+                const second = (await readApprovalOwner())!.pendingApproval!.source!
+                expect(second.childRunId).not.toBe(first.source!.childRunId)
+                expect(waiting.map((child) => child.childRunId)).toContain(second.childRunId)
+                await stopChild(second.childRunId, second.name)
+                await waitUntil(async () => !(await readApprovalOwner()))
               } else {
                 await runtime.restartApp({ crash: true })
                 await switchTo(primary)
-                expect(await readActiveRun()).toBeUndefined()
-                await getWorkbenchPrefixLocator(
-                  runtime.page,
-                  workbenchSelectors.assistantProcessTogglePrefix
-                )
-                  .last()
-                  .click()
-                for (const child of waiting)
-                  await runtime.page
-                    .locator(
-                      `[data-testid="subagent-task"][data-child-run-id="${child.childRunId}"][data-status="interrupted"]`
-                    )
-                    .waitFor({ state: 'visible' })
+                expect(await readApprovalOwner()).toBeUndefined()
+                await expandOwner()
+                for (const child of waiting) {
+                  await revealActivityRow(runtime.page.locator(
+                    `[data-testid="subagent-task"][data-child-run-id="${child.childRunId}"][data-status="interrupted"]`
+                  ))
+                }
               }
-              expect(await getApprovalCard(runtime.page).count()).toBe(0)
+              await getApprovalCard(runtime.page).waitFor({ state: 'hidden' })
               const continuedPath = `${saved}.continued.md`
               const continuedStart = Date.now()
               await sendWorkbenchMessage(
@@ -370,10 +380,10 @@ describe('subagent approvals through the shared execution chain', () => {
                 })
               }
               await waitUntil(async () => {
-                const next = (await readActiveRun())?.pendingApproval
+                const next = (await readApprovalOwner())?.pendingApproval
                 return Boolean(next && next.batchId !== first.batchId)
               })
-              const next = (await readActiveRun())!.pendingApproval!
+              const next = (await readApprovalOwner())!.pendingApproval!
               expect(next.source!.childRunId).not.toBe(first.source!.childRunId)
               await waitUntil(
                 async () =>
@@ -393,15 +403,15 @@ describe('subagent approvals through the shared execution chain', () => {
                 action: 'reject'
               })
               await waitForWorkbenchAiRunCompletion(runtime, start, setup.env.modelName, 300_000)
-              const ended = await readChildren(first.runId)
-              for (const child of waiting)
-                expect(
-                  ended.some(
-                    (event) =>
-                      event.update.childRunId === child.childRunId &&
-                      event.update.status === 'completed'
+              await waitUntil(async () => {
+                const updates = await readChildren(first.runId)
+                return waiting.every((child) =>
+                  updates.some(({ update }) =>
+                    update.childRunId === child.childRunId && update.status === 'completed'
                   )
-                ).toBe(true)
+                )
+              })
+              const ended = await readChildren(first.runId)
               const approvedIndex = directories.findIndex((directory) =>
                 first.items[0].command.includes(directory)
               )

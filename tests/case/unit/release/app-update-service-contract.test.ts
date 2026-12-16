@@ -182,6 +182,28 @@ describe('AppUpdateService contract', () => {
     expect(shutdownOrder).toBeLessThan(installOrder)
   })
 
+  it('coalesces a reopen during shutdown with an explicit install request', async () => {
+    const service = new AppUpdateService({ shutdownApp: mocks.shutdownApp, platform: 'win32' })
+    service.initialize()
+    emitUpdaterEvent('update-downloaded', { version: '0.1.1' })
+    expect(service.downloaded).toBe(true)
+    await Promise.all([service.quitAndInstall(), getIpcHandler(APP_UPDATE_INSTALL_CHANNEL)()])
+    expect(mocks.shutdownApp).toHaveBeenCalledOnce()
+    expect(mocks.updater.quitAndInstall).toHaveBeenCalledOnce()
+    expect(mocks.updater.quitAndInstall).toHaveBeenCalledWith(true, true)
+  })
+
+  it('reports failure if the installer cannot take over after cleanup', async () => {
+    const onInstallFailure = vi.fn()
+    const service = new AppUpdateService({ platform: 'win32', onInstallFailure })
+    service.initialize()
+    emitUpdaterEvent('update-downloaded', { version: '0.1.1' })
+    await service.quitAndInstall()
+    const failure = new Error('install failed')
+    emitUpdaterEvent('error', failure)
+    expect(onInstallFailure).toHaveBeenCalledWith(failure)
+  })
+
   it('keeps the macOS updater install interactive', async () => {
     const service = new AppUpdateService({
       platform: 'darwin',

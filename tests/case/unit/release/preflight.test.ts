@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { resolveSwiftCompiler } from '../../../../scripts/build/computer-use/native.mjs'
 import {
   checkWindowsLiveProxy,
   createWindowsLiveProxyPreflight
@@ -17,6 +20,21 @@ const env = {
 }
 
 describe('release preflight', () => {
+  it('resolves Swift in the checkout before building in a clean tag archive', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'ncurator-swift-'))
+    try {
+      const local = path.join(root, '.runvenv/swift/usr/bin/swift')
+      expect(resolveSwiftCompiler(root, '')).toBe('swift')
+      await mkdir(path.dirname(local), { recursive: true })
+      await writeFile(local, '')
+      expect(resolveSwiftCompiler(root, '')).toBe(local)
+      expect(resolveSwiftCompiler(root, './tools/swift')).toBe(path.join(root, 'tools/swift'))
+      expect(resolveSwiftCompiler(root, 'swift6')).toBe('swift6')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('requires real completion for pending Windows local proxy workbench tests only', async () => {
     const fetchNow = vi
       .fn()

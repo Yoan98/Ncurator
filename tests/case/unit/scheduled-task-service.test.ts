@@ -93,6 +93,7 @@ const createService = () => {
   const hasActivePartnerRun = vi.fn(() => false)
   const emitSessionListRefresh = vi.fn()
   const now = vi.fn(() => NOW)
+  const setTimer = vi.fn(() => 1)
   const service = new ScheduledTaskService({
     taskStore,
     partnerStore,
@@ -101,10 +102,11 @@ const createService = () => {
     submitTask,
     emitSessionListRefresh,
     now,
-    setTimer: vi.fn(() => 1),
+    setTimer,
     clearTimer: vi.fn()
   })
   return {
+    setTimer,
     service,
     taskStore,
     partnerStore,
@@ -117,6 +119,30 @@ const createService = () => {
 }
 
 describe('ScheduledTaskService', () => {
+  it('does not submit or rearm after stopping during a due task', async () => {
+    const { service, taskStore, getPartnerUiState, submitTask, setTimer } = createService()
+    taskStore.set(makeTask({ nextRunAt: NOW }))
+    getPartnerUiState.mockImplementationOnce(async () => {
+      service.stop()
+      return uiState
+    })
+    await service.runDue()
+    await service.runDue()
+    expect(getPartnerUiState).toHaveBeenCalledOnce()
+    expect(submitTask).not.toHaveBeenCalled()
+    expect(setTimer).not.toHaveBeenCalled()
+  })
+
+  it('does not rearm when a pending timer lookup completes after stop', async () => {
+    const { service, taskStore, setTimer } = createService()
+    taskStore.listEnabled.mockResolvedValueOnce([]).mockImplementationOnce(async () => {
+      service.stop()
+      return [makeTask({ nextRunAt: NOW + 1000 })]
+    })
+    await service.start()
+    expect(setTimer).not.toHaveBeenCalled()
+  })
+
   it('advances busy due tasks once without queueing a catch-up run', async () => {
     const { service, taskStore, submitTask, hasActivePartnerRun, emitSessionListRefresh } =
       createService()

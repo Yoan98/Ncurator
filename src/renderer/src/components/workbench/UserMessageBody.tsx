@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { HiChevronDown } from 'react-icons/hi2'
 import type { ChatMessageContentNode } from '../../../../shared/types'
+import { hasMessageBody } from '../../../../shared/chatContent'
 import { t } from '../../i18n'
 import { workbenchSelectors } from '../../testing/selectors'
 import { videoFeedback } from '../../../../shared/videoFeedback'
@@ -25,7 +26,7 @@ const UserMessageBody: React.FC<UserMessageBodyProps> = ({
 }) => {
   const videos = videoFeedback(contentNodes)
   const body = contentNodes.filter((node) => node.kind !== 'video_feedback')
-  const hasBody = body.some((node) => node.kind !== 'text' || node.text.length > 0)
+  const hasBody = hasMessageBody(body)
   const [expanded, setExpanded] = useState(false)
   const [overflowing, setOverflowing] = useState(false)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -58,34 +59,38 @@ const UserMessageBody: React.FC<UserMessageBodyProps> = ({
 
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <div
-        className={`relative box-border min-w-0 rounded-[22px] bg-[var(--notion-surface)] px-4 text-[14px] leading-6 text-[var(--notion-text)] [overflow-wrap:anywhere] ${
-          videos.length ? 'w-[454px] max-w-full py-3.5' : 'w-fit max-w-[66%] py-[10px]'
-        }`}
-      >
-        {videos.length > 0 && (
-          <div
-            data-find-chat="user"
-            className={hasBody ? 'mb-2.5 border-b border-[var(--notion-line-strong)] pb-2.5' : ''}
-          >
-            <VideoFeedbackGroups nodes={videos} onToggle={onToggle} />
-          </div>
-        )}
+      {videos.length > 0 || hasBody ? (
         <div
-          data-find-chat="user"
-          ref={contentRef}
-          id={textId}
-          className={`min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
-            expanded ? '' : 'max-h-[168px] overflow-hidden'
+          className={`relative box-border min-w-0 rounded-[22px] bg-[var(--notion-surface)] px-4 text-[14px] leading-6 text-[var(--notion-text)] [overflow-wrap:anywhere] ${
+            videos.length ? 'w-[454px] max-w-full py-3.5' : 'w-fit max-w-[66%] py-[10px]'
           }`}
-          data-testid={workbenchSelectors.userMessageReferences}
         >
-          <ChatContent nodes={body} />
+          {videos.length > 0 && (
+            <div
+              data-find-chat="user"
+              className={hasBody ? 'mb-2.5 border-b border-[var(--notion-line-strong)] pb-2.5' : ''}
+            >
+              <VideoFeedbackGroups nodes={videos} onToggle={onToggle} />
+            </div>
+          )}
+          {hasBody && (
+            <div
+              data-find-chat="user"
+              ref={contentRef}
+              id={textId}
+              className={`min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
+                expanded ? '' : 'max-h-[168px] overflow-hidden'
+              }`}
+              data-testid={workbenchSelectors.userMessageReferences}
+            >
+              <ChatContent nodes={body} />
+            </div>
+          )}
+          {overflowing && !expanded ? (
+            <div className="nc-user-message-fade" aria-hidden="true" />
+          ) : null}
         </div>
-        {overflowing && !expanded ? (
-          <div className="nc-user-message-fade" aria-hidden="true" />
-        ) : null}
-      </div>
+      ) : null}
       <div className="mt-1 flex h-6 items-center justify-end gap-1.5 text-[12px] leading-none text-[var(--notion-text-faint)]">
         {actions ? (
           <span

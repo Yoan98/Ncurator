@@ -148,6 +148,27 @@ const createPendingDocument = () => {
 }
 
 describe('BrowserEmbedService - Run Lifecycle & Cursor Retention', () => {
+  it('attaches a retained browser view to the reopened main window', () => {
+    const original = createMockMainWindow()
+    const reopened = createMockMainWindow()
+    const service = new BrowserEmbedService(original, createMockCdpEndpointService(), createMockStateStore())
+    const view = {
+      setBounds: vi.fn(),
+      setVisible: vi.fn(),
+      webContents: { isDestroyed: () => false, invalidate: vi.fn() }
+    }
+    const internals = getBrowserInternals(service)
+    internals.tabs.set('tab', { view, attached: true, visible: true })
+    const closed = vi.mocked(original.once).mock.calls.find(([event]) => event === 'closed')
+    expect(closed).toBeDefined()
+    closed![1]()
+    service.attachWindow(reopened)
+    internals.trackRunTab('run', 'tab')
+    expect(reopened.contentView.addChildView).toHaveBeenCalledWith(view)
+    expect(original.contentView.addChildView).not.toHaveBeenCalled()
+    expect(view.setVisible).toHaveBeenLastCalledWith(false)
+  })
+
   it('discards a failed restored view so the next attempt creates a fresh one', async () => {
     const mainWindow = createMockMainWindow()
     const cdp = createMockCdpEndpointService()

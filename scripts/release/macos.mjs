@@ -4,6 +4,7 @@ import { access, cp, mkdir, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
+import { resolveSwiftCompiler } from '../build/computer-use/native.mjs'
 import { createReleaseBundle } from './artifact-bundle.mjs'
 import {
   assertCandidatePublishable,
@@ -285,6 +286,8 @@ if (mode === 'prepare') {
     await extractTag(archivePath, sourceDirectory)
     const buildEnvironment = {
       ...process.env,
+      // The clean tag archive does not contain the checkout's local toolchain.
+      NCURATOR_SWIFT: resolveSwiftCompiler(ROOT),
       NCURATOR_SIDECAR_VENV_ROOT: tools.sidecarVenvRoot,
       NCURATOR_SIDECAR_PIP_CACHE: path.join(tools.sidecarPipCacheRoot, 'darwin-arm64')
     }

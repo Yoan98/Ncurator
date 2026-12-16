@@ -1,5 +1,7 @@
 # 桌面端发布设计
 
+发版操作与回归范围见[发布流程](release.md)。
+
 ## 1. 平台与构建
 
 ### Windows
@@ -10,7 +12,7 @@
 
 prepare 必须在 Apple Silicon Mac；需已信任的 `Ncurator Update Signing` P12（自建更新签名，`timestamp: none`、`notarize: false`，非 Apple Developer ID 公证）。候选包须完成正式包 E2E；发布时需 AWS CLI、COS 存储配置及已配置认证的 GitHub CLI。不构建、测试或发布 Intel Mac。
 
-构建电脑操作组件需要 Python 3、macOS SDK 与 Swift 6 工具链。依次使用 `NCURATOR_SWIFT` 指定的可执行文件、项目下的 `.runvenv/swift/usr/bin/swift` 或系统 `swift`。
+构建电脑操作组件需要 Python 3、macOS SDK 与 Swift 6 工具链。依次使用 `NCURATOR_SWIFT` 指定的可执行文件、项目下的 `.runvenv/swift/usr/bin/swift` 或系统 `swift`。macOS 候选包在启动发布的项目目录解析编译器，将路径传给从 Tag 导出的独立构建目录。
 
 ### 构建与产物边界
 
