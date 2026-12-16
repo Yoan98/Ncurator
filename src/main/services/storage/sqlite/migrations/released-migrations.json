@@ -1,5 +1,5 @@
 {
-  "publishedThrough": 25,
+  "publishedThrough": 30,
   "migrations": [
     {
       "version": 1,
@@ -150,6 +150,36 @@
       "name": "partner_memory",
       "file": "025_partner_memory.ts",
       "sha256": "d8e9f00565b45f29d13b7e69299b0af3ff49444543ad7b842a07029afe45a768"
+    },
+    {
+      "version": 26,
+      "name": "skill_identity",
+      "file": "026_skill_identity.ts",
+      "sha256": "bc8bdb4e09bde3aee3fb658a3dcc35da7737f6eb4a897f0a2867b7c84747f8af"
+    },
+    {
+      "version": 27,
+      "name": "image_generation_preference",
+      "file": "027_image_generation_preference.ts",
+      "sha256": "c280194391eb2167f339a1cd3177341d638ff96c050fd5b551eab1bfb1200493"
+    },
+    {
+      "version": 28,
+      "name": "background_tasks",
+      "file": "028_background_tasks.ts",
+      "sha256": "4d2d88d1c85371300891448045c0e1eb4572299139a5d7d497c7369b28b411d6"
+    },
+    {
+      "version": 29,
+      "name": "keep_screen_on_during_tasks",
+      "file": "029_keep_screen_on_during_tasks.ts",
+      "sha256": "e03ad2d00ea500b41a8ad26310105f81cbcd6a7ec2df1ce07d7bdb6d550bc835"
+    },
+    {
+      "version": 30,
+      "name": "allow_ai_computer_use",
+      "file": "030_allow_ai_computer_use.ts",
+      "sha256": "29aaa301a2df295b21e26db2a60b4a9e7601b1b23e090acb07f1b96cf563fb7d"
     }
   ]
 }
