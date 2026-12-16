@@ -4,7 +4,7 @@ import {
   getToolDisplayInput,
   getToolDisplayStatus
 } from '../../../../src/shared/assistantToolCopy'
-import { activityRows, resolveItemIconKind } from '../../../../src/shared/assistantExecutionSummary'
+import { resolveItemIconKind } from '../../../../src/shared/assistantExecutionSummary'
 
 type ToolName = NonNullable<Parameters<typeof resolveItemIconKind>[0]['toolName']>
 describe('assistant process icons and latest action', () => {
@@ -60,17 +60,12 @@ describe('assistant process icons and latest action', () => {
     expect(resolveItemIconKind({ toolName: 'ask_user_question' })).toBe('question')
   })
 
-  it('shows the latest desktop description verbatim and each earlier call exactly once', () => {
+  it('shows each desktop description verbatim in all states', () => {
     const descriptions = ['检查窗口标题', '查看编辑区域', '保存目标文档']
-    const groups = descriptions.map((description, i) => ({
-      items: [{ createdAt: i, toolName: 'cua_run_code' as const, input: { description } }]
-    }))
-    const rows = activityRows(groups)
-    expect(rows.map((row) => row.item.input.description)).toEqual([...descriptions].reverse())
-    for (const { item } of rows) {
+    for (const description of descriptions) {
       for (const status of ['running', 'completed', 'failed'] as const) {
-        expect(getAssistantToolItemCopy(item.toolName, status, item.input).detail).toEqual([
-          { text: item.input.description, param: true }
+        expect(getAssistantToolItemCopy('cua_run_code', status, { description }).detail).toEqual([
+          { text: description, param: true }
         ])
       }
     }

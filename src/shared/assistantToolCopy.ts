@@ -90,7 +90,7 @@ const readToolQueryLabel = (input?: IpcJsonObject): string =>
 const readCommandLabel = (input?: IpcJsonObject): string => {
   if (!input) return '一条本地命令'
   const command = readStringValue(input, 'command')
-  return command ? truncateMiddle(command, 96) : '一条本地命令'
+  return command ? command.replace(/\s+/gu, ' ') : '一条本地命令'
 }
 
 const readWebUrlLabel = (input?: IpcJsonObject): string => {

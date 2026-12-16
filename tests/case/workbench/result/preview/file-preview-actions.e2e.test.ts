@@ -100,19 +100,22 @@ const setupPreviewWorkspace = async (
 }
 
 const waitForPdfPreviewPage = async (page: Page): Promise<boolean> => {
-  const documentView = getWorkbenchLocator(page, workbenchSelectors.documentView)
-  await documentView.waitFor({ state: 'visible' })
-  return await page
-    .waitForFunction(
-      (testId) => {
-        const root = document.querySelector(`[data-testid="${testId}"]`)
-        return Boolean(root?.querySelector('[data-pdf-page]'))
-      },
-      workbenchSelectors.documentView,
-      { timeout: 30_000 }
-    )
-    .then(() => true)
-    .catch(() => false)
+  // React-PDF creates the page wrappers before it paints the canvases and builds the text layers.
+  await page.waitForFunction(
+    (testId) => {
+      const pages = document.querySelectorAll(`[data-testid="${testId}"] [data-pdf-page]`)
+      return pages.length > 0 && Array.from(pages).every((page) => {
+        const canvas = page.querySelector('canvas')
+        return canvas && canvas.width > 0 && getComputedStyle(canvas).visibility === 'visible' &&
+          page.querySelector('.textLayer .endOfContent')
+      })
+    },
+    workbenchSelectors.documentView,
+    { timeout: 60_000 }
+  )
+  return getWorkbenchLocator(page, workbenchSelectors.documentView)
+    .locator('[data-pdf-page="1"] canvas')
+    .isVisible()
 }
 
 const waitForMarkdownPreview = async (page: Page): Promise<boolean> => {
@@ -504,7 +507,7 @@ describe('workbench result e2e', () => {
           const pathButton = toolbar.locator('.nc-document-path')
           expect(await pathButton.textContent()).toContain('学习笔记')
           expect(await pathButton.textContent()).toMatch(/深度学习\.pdf$/)
-          await page.getByRole('button', { name: '选择打开应用' }).last().click()
+          await toolbar.getByRole('button', { name: '选择打开应用' }).click()
           await page.getByRole('menuitem', { name: '打开所在文件夹' }).last().click()
           const pdfWpsHintVisible = await readWpsHintVisible(page)
 
@@ -520,9 +523,8 @@ describe('workbench result e2e', () => {
           const docxPreviewStableWhileTyping = await verifyDocxPreviewStaysMountedWhileTyping(page)
           const openButton = toolbar.getByTestId(workbenchSelectors.openWithButton)
           const systemOpenVisible = await openButton.isVisible()
-          expect(await openButton.getAttribute('aria-label')).toContain(
-            await openButton.textContent()
-          )
+          expect((await openButton.getAttribute('aria-label'))?.trim()).toBeTruthy()
+          expect(await openButton.textContent()).toBe('打开')
           const docxOpenWithHasWps = await readOpenWithHasWps(page)
           const docxWpsHintVisible = await readWpsHintVisible(page)
           if (docxWpsHintVisible)

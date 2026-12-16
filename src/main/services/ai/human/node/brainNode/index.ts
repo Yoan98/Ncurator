@@ -414,7 +414,6 @@ export const createBrainNode = (input: {
             errorMessage: call.errorMessage
           })
           // 执行前拒绝也进入 Activity；与恢复投影使用同一 ID 和原始入参。
-          if (toolName === 'update_plan') continue
           const processCall = {
             sendEvent: input.ctx.sendEvent,
             runId: input.ctx.runId,

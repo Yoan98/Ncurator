@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { AiRunEvent } from '../../../../../src/shared/types'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
+  revealActivityRow,
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
   assertNoWorkbenchFakeSignals,
   collectWorkbenchAiRunEvents,
@@ -148,15 +149,16 @@ describe('workbench terminal e2e', () => {
           expect(await receipt.textContent()).not.toContain(terminal.terminalId)
           const terminatedIcon = '[data-process-icon-kind="terminal-terminated"]'
           expect(await receipt.locator(terminatedIcon).count()).toBe(1)
-          expect(await runtime.page.locator(terminatedIcon).count()).toBe(1)
+          await revealActivityRow(receipt)
+          expect(await receipt.getByRole('button').count()).toBe(1)
           await runtime.captureScreenshot({
             name: 'background-terminal-terminated',
             message: '手动终止的终端回传使用带 × 的图标，普通执行行保留原图标。'
           })
-          const commandLabel = receipt.locator('button > span').first()
+          const commandLabel = receipt.locator('.nc-activity-label')
           expect(await commandLabel.evaluate((label) => {
             const style = getComputedStyle(label)
-            return label.clientWidth <= 204 && label.scrollWidth > label.clientWidth &&
+            return label.clientWidth > 0 && label.closest('button')!.clientHeight === 22 &&
               style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap'
           })).toBe(true)
           await receipt.getByRole('button').focus()
@@ -177,9 +179,14 @@ describe('workbench terminal e2e', () => {
           await toggle.click()
           expect(await receipt.count()).toBe(1)
           const commandLink = runtime.page.locator(`[data-terminal-task-id="${terminal.terminalId}"]`)
-          const details = runtime.page.locator('details').filter({ has: commandLink }).last()
-          await details.locator('summary').first().click()
-          expect(await commandLink.textContent()).toContain('已终止')
+          await revealActivityRow(commandLink)
+          expect(await commandLink.textContent()).toContain('http.server')
+          await commandLink.hover()
+          expect(
+            await commandLink
+              .locator('.nc-activity-label')
+              .evaluate((el) => getComputedStyle(el).textDecorationLine)
+          ).toBe('underline')
           await commandLink.press('Enter')
           await expect.poll(() => selectedTab.count()).toBe(1)
           await expect.poll(() => taskStatus.textContent()).toBe('已终止')

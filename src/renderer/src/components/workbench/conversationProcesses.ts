@@ -85,7 +85,8 @@ function retainContext(
 
 export function projectConversationProcesses(
   messages: ChatMessage[],
-  turns: Record<string, AssistantTurnViewModel>
+  turns: Record<string, AssistantTurnViewModel>,
+  tasks?: ReadonlyMap<string, Pick<BackgroundTask, 'ownerRunId'>>
 ) {
   const inputs = new Map<string, ChatMessage[]>()
   const anchored = new Set<string>()
@@ -153,6 +154,26 @@ export function projectConversationProcesses(
   function receiptGroup(item: ChatMessage, task?: Pick<BackgroundTask, 'ownerRunId'>) {
     const receiving = item.conversationRunId ? groups.get(item.conversationRunId) : undefined
     return receiving ?? (task && groups.get(task.ownerRunId))
+  }
+  // A manual stop while idle has no receiving run. Attach it to its owner's last
+  // process, even if a different conversation is now at the bottom of the chat.
+  for (const item of messages) {
+    if (
+      item.inputSource !== 'termination' ||
+      !item.inputTaskId ||
+      anchored.has(item.id) ||
+      item.pending
+    )
+      continue
+    const owner = tasks?.get(item.inputTaskId)
+    if (!owner || (item.conversationRunId && groups.has(item.conversationRunId))) continue
+    const last = groups.get(owner.ownerRunId)?.lastId
+    const runId = last && turns[last]?.runId
+    if (!runId) continue
+    const siblings = inputs.get(runId) ?? []
+    siblings.push(item)
+    inputs.set(runId, siblings)
+    anchored.add(item.id)
   }
   return { byMessage, inputs, anchored, receiptGroup }
 }

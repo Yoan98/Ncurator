@@ -334,6 +334,18 @@ describe('workbench conversation e2e', () => {
             return element instanceof HTMLElement && element.getBoundingClientRect().width <= 1
           }, workbenchSelectors.resourceTabDragRegion)
           const denseDragLayout = await readTabDragLayout()
+          const tabStyles = await tabs.evaluateAll((nodes) =>
+            nodes.map((node) => {
+              const title = node.querySelector('button')!
+              const icon = title.querySelector('svg')!
+              return {
+                icon: icon.getBoundingClientRect().width,
+                height: node.getBoundingClientRect().height,
+                sameColor: getComputedStyle(icon).color === getComputedStyle(title).color
+              }
+            })
+          )
+          expect(tabStyles).toEqual(Array(8).fill({ icon: 16, height: 28, sameColor: true }))
 
           for (let index = 7; index >= 1; index -= 1) {
             await tabs.nth(index).locator('button[aria-label^="关闭 "]').click()

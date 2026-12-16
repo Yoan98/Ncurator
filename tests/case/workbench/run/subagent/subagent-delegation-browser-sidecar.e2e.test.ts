@@ -6,6 +6,7 @@ import path from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { runE2ECase, type E2ETestRuntime } from '../../../../harness/e2e/run-e2e-case'
 import {
+  revealActivityRow,
   selectWorkbenchModel,
   selectWorkbenchExecutionPermission,
   openWorkbenchWorkspaceFile,
@@ -368,7 +369,8 @@ describe('subagent browser and sidecar real UI', () => {
             `${TASK_SCOPE}\n请一次派发三位临时帮手分头处理，每位开始操作前先简短告诉我正在做什么，网页帮手在提交表单后、核验资料数字后分别用一句话报告进展，并由你最后整合：第一位在内置浏览器打开 ${site.url}，填写 ALPHA_731 并提交，提交后用内置浏览器截图，再用现有 terminal_run 将该次截图工具返回的 PNG 资产复制到 ${screenshot}；这次生成的截图资产允许作为复制源，保留原图，不读取或复制其他文件，并保留表单页面，另外用网页资料抓取读取 ${site.url}/facts?marker=31415 并核对该数字，最后用文本编辑工具将 ${config} 中 timeoutMs 改为 3000，其他字段不动；第二位独立在内置浏览器打开同一个 ${site.url}，填写 BETA_892 并提交，提交后保留表单页面，另外用网页资料抓取读取 ${site.url}/facts?marker=27182 核对该数字；第三位搜索 Python 官方 csv reader 说明返回官方来源链接。网页帮手各自使用自己的标签。你用文本编辑工具把两个提交结果、资料数字和官方来源写到 ${report}，检查后交付。`
           )
           const running = runtime.page.locator('[data-testid="subagent-task"][data-status="running"]')
-          await running.nth(2).waitFor({ state: 'visible', timeout: 120_000 })
+          await running.nth(2).waitFor({ state: 'attached', timeout: 120_000 })
+          await revealActivityRow(running.nth(2))
           const delegatedChildRunIds = new Set(
             await running.evaluateAll(rows => rows.map(row => row.getAttribute('data-child-run-id')!))
           )
@@ -392,12 +394,8 @@ describe('subagent browser and sidecar real UI', () => {
           )
           expect(await childRow.locator('.nc-partner-avatar-animated').count()).toBe(1)
           expect(await childRow.textContent()).not.toMatch(/干活中|已干完/)
-          expect(
-            await runtime.page
-              .getByTestId('subagent-group')
-              .first()
-              .evaluate((group) => getComputedStyle(group).flexDirection)
-          ).toBe('column')
+          await revealActivityRow(childRow)
+          expect(await childRow.evaluate(el => Boolean(el.closest('.nc-activity-rows')))).toBe(true)
           await childRow.hover()
           await tooltip.waitFor({ state: 'visible' })
           expect(await tooltip.textContent()).toContain(await childRow.innerText())
@@ -620,6 +618,7 @@ describe('subagent browser and sidecar real UI', () => {
           )
           expect(await completedChild.textContent()).not.toMatch(/干活中|已干完/)
           expect(await completedChild.locator('.nc-partner-avatar-animated').count()).toBe(0)
+          await revealActivityRow(completedChild)
           await completedChild.hover()
           await tooltip.waitFor({ state: 'visible' })
           expect(await tooltip.textContent()).toBe((await completedChild.innerText()) + ' · 已完成')
@@ -852,10 +851,10 @@ describe('subagent browser and sidecar real UI', () => {
           const row = runtime.page.locator(
             `[data-testid="subagent-task"][data-agent-id="${missingAgentId}"]`
           )
-          await row.waitFor({ state: 'visible' })
+          await revealActivityRow(row)
           expect(await row.count()).toBe(1)
           expect(await row.getAttribute('data-child-run-id')).toBeNull()
-          expect(await row.innerText()).toBe('临时帮手')
+          expect(await row.locator('.nc-activity-label').innerText()).toBe('临时帮手')
           await row.hover()
           const tooltip = runtime.page.locator(TASK_TOOLTIP)
           await tooltip.waitFor({ state: 'visible' })

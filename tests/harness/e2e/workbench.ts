@@ -629,6 +629,14 @@ const waitForCondition = async (input: {
   }
 }
 
+export async function revealActivityRow(row: Locator): Promise<void> {
+  await row.waitFor({ state: 'attached' })
+  const group = row.locator('xpath=ancestor::details[1]')
+  const heading = group.locator(':scope > summary[data-expandable]')
+  if ((await heading.count()) && (await group.getAttribute('open')) === null) await heading.click()
+  await row.waitFor({ state: 'visible' })
+}
+
 export const getWorkbenchLocator = (page: Page, testId: string): Locator =>
   page.locator(byTestId(testId))
 

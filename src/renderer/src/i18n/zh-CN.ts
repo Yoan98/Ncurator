@@ -135,6 +135,7 @@ export const zh = {
     invalidTheme: '界面主题选项无效'
   },
   common: {
+    open: '打开',
     discardTitle: '放弃未保存的修改？',
     discard: '放弃修改',
     starting: '正在启动',
@@ -1085,6 +1086,8 @@ export const zh = {
     operationFailed: '操作未完成，请重新选择内容后重试。',
 
     videoNotes: {
+      moveUp: '移到画面上方',
+      moveDown: '移到画面下方',
       supplement: '补充说明…',
       count: '{{count}} 处意见',
       count_one: '{{count}} 处意见',

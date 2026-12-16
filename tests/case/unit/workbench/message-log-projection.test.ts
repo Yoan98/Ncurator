@@ -6,6 +6,65 @@ import {
 } from '../../../harness/core/messageLogProjection'
 import type { AiRunEvent, ChatMessageLogRecord } from '../../../../src/shared/types'
 
+it('restores the original order of simultaneous calls including plan updates', () => {
+  const { processGroups } = projectProcessGroups({
+    runId: 'parallel',
+    records: [
+      {
+        seq: 1,
+        createdAt: 10,
+        entry: {
+          kind: 'assistant',
+          content: '检查',
+          toolCalls: [
+            { id: 'first', name: 'read_image', args: { paths: ['a.png'] } },
+            { id: 'second', name: 'terminal_run', args: { command: 'pwd' } },
+            { id: 'last', name: 'update_plan', args: { plan: [] } }
+          ]
+        }
+      },
+      {
+        seq: 2,
+        createdAt: 15,
+        entry: {
+          kind: 'tool',
+          toolCallId: 'last',
+          toolName: 'update_plan',
+          ok: true,
+          content: 'ok'
+        }
+      },
+      {
+        seq: 3,
+        createdAt: 24,
+        entry: {
+          kind: 'tool',
+          toolCallId: 'second',
+          toolName: 'terminal_run',
+          ok: true,
+          content: 'ok'
+        }
+      },
+      {
+        seq: 4,
+        createdAt: 25,
+        entry: {
+          kind: 'tool',
+          toolCallId: 'first',
+          toolName: 'read_image',
+          ok: true,
+          content: 'ok'
+        }
+      }
+    ]
+  })
+  expect(processGroups.flatMap((g) => g.items.map((item) => item.id))).toEqual([
+    'first',
+    'second',
+    'last'
+  ])
+})
+
 describe('message log question projection', () => {
   it('projects questions from the tool call and all answers from the resolved annotation', () => {
     const runId = 'run-question-projection'

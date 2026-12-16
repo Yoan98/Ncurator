@@ -1,99 +1,162 @@
-import { Tooltip } from 'antd'
 import { useState } from 'react'
+import { Tooltip } from 'antd'
 import { BsTerminalX } from 'react-icons/bs'
+import type {
+  BackgroundTask,
+  BackgroundTaskStatus
+} from '../../../../shared/workbench/backgroundTasks'
+import { presentRunFailureText } from '../../../../shared/llmFailureText'
 import { t } from '../../i18n'
+import { workbenchSelectors } from '../../testing/selectors'
 import PartnerAvatar from './PartnerAvatar'
+import type { SubagentTaskView } from './types'
+import type { ActivityRow } from './assistantTimeline'
 import { getSubagentAvatar } from './utils'
 
-type Props = {
-  label?: string
-  avatarSeed?: string
-  terminal?: boolean
-  running?: boolean
-  failed?: boolean
-  state: string
-  detail?: string
-  showStatus?: boolean
-  onClick?: () => void
+const describeTask = (child: SubagentTaskView, status: BackgroundTaskStatus) => {
+  const retry = status === 'running' && child.retry
+  if (retry)
+    return retry.connection
+      ? t(($) => $.workbench.connectionRetrying, {
+          value1: `${retry.attempt}/${retry.maxAttempts}`
+        })
+      : t(($) => $.workbench.subagentRetrying, {
+          attempt: retry.attempt,
+          maxAttempts: retry.maxAttempts
+        })
+  return t(($) => $.workbench.backgroundTasks[status])
 }
 
-/** The parent is an inline-size container so only the label shrinks in narrow conversations. */
+type TaskRow = Exclude<ActivityRow, { kind: 'tool' }>
+
 export default function TaskProcessRow({
-  label,
-  avatarSeed,
-  terminal,
-  running,
-  failed,
-  state,
-  detail,
-  showStatus,
-  onClick,
-  ...attributes
-}: Props) {
-  const [open, setOpen] = useState(false)
-  const terminalNotice = terminal
-    ? t(($) => $.workbench.backgroundTasks.manuallyTerminated)
-    : undefined
-  const action = onClick ? t(($) => $.workbench.backgroundTasks.viewDetails) : undefined
-  return (
-    <Tooltip
-      trigger={['hover', 'focus']}
-      open={open}
-      onOpenChange={setOpen}
-      title={
-        <div
-          data-testid="task-process-tooltip"
-          className="max-h-[50vh] overflow-y-auto [overflow-wrap:anywhere]"
-        >
-          <div>{terminalNotice ?? [label, state].filter(Boolean).join(' · ')}</div>
-          {!terminal && detail && <div>{detail}</div>}
-        </div>
-      }
-    >
-      <button
-        {...attributes}
-        type="button"
-        aria-label={[action, label, terminalNotice ?? state].filter(Boolean).join(' · ')}
-        aria-disabled={!onClick}
-        onClick={
-          onClick &&
-          (() => {
-            setOpen(false)
-            onClick()
-          })
-        }
-        className={`group/task flex min-h-[22px] w-fit min-w-0 max-w-full items-center gap-[5px] rounded-sm text-left text-[13px] outline-none leading-[22px] text-[var(--notion-text-soft)] focus-visible:ring-1 focus-visible:ring-[var(--notion-text-faint)] ${onClick ? 'cursor-pointer' : 'cursor-default'}`}
-      >
-        {terminal ? (
-          <BsTerminalX
-            aria-hidden="true"
-            data-process-icon-kind="terminal-terminated"
-            className="h-4 w-4 shrink-0 p-px"
-          />
-        ) : avatarSeed ? (
+  row,
+  tasksById,
+  onOpenTask,
+  summary
+}: {
+  row: TaskRow
+  tasksById?: ReadonlyMap<string, BackgroundTask>
+  onOpenTask?: (id: string) => void
+  summary?: boolean
+}) {
+  const [tooltipOpen, setTooltipOpen] = useState(false)
+  const child = row.kind === 'child' ? row.child : undefined
+  const receipt = row.kind === 'receipt' ? row.message : undefined
+  const id = child?.childRunId || receipt?.inputTaskId
+  const task = id ? tasksById?.get(id) : undefined
+  const terminal = task?.kind === 'terminal'
+  const label = terminal
+    ? task.messages[0]?.text.trim().replace(/\s+/gu, ' ') ||
+      t(($) => $.workbench.backgroundTasks.terminal)
+    : child?.name || task?.name
+  const status =
+    receipt?.inputSource === 'termination'
+      ? 'cancelled'
+      : (task?.status ?? (child?.status === 'blocked' ? 'failed' : child?.status))
+  const state = !status
+    ? t(($) => $.workbench.backgroundTasks.detailsUnavailable)
+    : child
+      ? describeTask(child, status)
+      : t(($) => $.workbench.backgroundTasks[status])
+  const result =
+    status === 'failed'
+      ? task?.messages.findLast((entry) => entry.kind === 'result')?.text || child?.result
+      : undefined
+  const reason =
+    status === 'failed'
+      ? presentRunFailureText(result) || t(($) => $.common.unknownError)
+      : undefined
+  const seed = child?.agentId || task?.avatarSeed || child?.id || task?.id
+  const content = (
+    <>
+      {terminal ? (
+        <BsTerminalX
+          aria-hidden
+          data-process-icon-kind="terminal-terminated"
+          className="h-4 w-4 shrink-0 p-px"
+        />
+      ) : (
+        seed && (
           <PartnerAvatar
-            {...getSubagentAvatar(avatarSeed)}
+            {...getSubagentAvatar(seed)}
             size={16}
             activity="run"
-            animated={!!running}
+            animated={!!child && status === 'running'}
           />
-        ) : null}
-        {label && (
-          <span
-            className={`min-w-0 truncate group-hover/task:text-[var(--notion-text)] group-focus-visible/task:text-[var(--notion-text)] ${terminal ? 'max-w-[min(204px,52cqi)]' : 'max-w-[min(8em,36cqi)]'} ${showStatus && onClick ? 'decoration-[var(--notion-text-faint)] underline-offset-[3px] group-hover/task:underline group-focus-visible/task:underline' : ''}`}
+        )
+      )}
+      {label && (
+        <span
+          className={
+            terminal ? 'nc-activity-label truncate' : 'nc-activity-label nc-activity-name truncate'
+          }
+        >
+          {label}
+        </span>
+      )}
+      {(receipt || status === 'terminating' || child?.failurePhase === 'startup') && (
+        <span className="nc-activity-state">
+          {label && '· '}
+          {state}
+        </span>
+      )}
+    </>
+  )
+  if (summary) return content
+  const open =
+    task && onOpenTask
+      ? () => {
+          setTooltipOpen(false)
+          onOpenTask(task.id)
+        }
+      : undefined
+  return (
+    <span
+      className="block min-w-0 max-w-full"
+      data-message-id={receipt?.id}
+      data-testid={receipt && workbenchSelectors.taskReceipt}
+      data-task-id={receipt?.inputTaskId}
+      data-status={status}
+    >
+      <Tooltip
+        trigger={['hover', 'focus']}
+        open={tooltipOpen}
+        onOpenChange={setTooltipOpen}
+        title={
+          <div
+            data-testid="task-process-tooltip"
+            className="max-h-[50vh] overflow-y-auto [overflow-wrap:anywhere]"
           >
-            {label}
-          </span>
-        )}
-        {showStatus && (
-          <span
-            className={`shrink-0 whitespace-nowrap ${failed ? 'text-[var(--notion-red)]' : 'text-[var(--notion-text-faint)]'}`}
-          >
-            {label && '· '}
-            {state}
-          </span>
-        )}
-      </button>
-    </Tooltip>
+            {terminal
+              ? t(($) => $.workbench.backgroundTasks.manuallyTerminated)
+              : [label, state].filter(Boolean).join(' · ')}
+            {reason && (
+              <div>
+                {child?.failurePhase === 'startup'
+                  ? t(($) => $.workbench.startupFailed, { value1: reason })
+                  : reason}
+              </div>
+            )}
+          </div>
+        }
+      >
+        <button
+          type="button"
+          data-testid={child && 'subagent-task'}
+          data-child-run-id={child?.childRunId}
+          data-agent-id={child?.agentId}
+          data-status={status}
+          aria-disabled={!open}
+          aria-label={[open && t(($) => $.workbench.backgroundTasks.viewDetails), label, state]
+            .filter(Boolean)
+            .join(' · ')}
+          className={'nc-activity-line ' + (open ? 'nc-activity-link' : 'cursor-default')}
+          onClick={open}
+        >
+          {content}
+        </button>
+      </Tooltip>
+    </span>
   )
 }

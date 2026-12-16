@@ -3,6 +3,14 @@
 }
 .nc-document-region {
   --file-toolbar-height: 44px;
+  --review-toolbar-height: 36px;
+  --explorer-top: var(--file-toolbar-height);
+}
+.nc-document-region:has(.nc-review-toolbar) {
+  --explorer-top: calc(var(--file-toolbar-height) + var(--review-toolbar-height));
+}
+.nc-review-toolbar {
+  height: var(--review-toolbar-height);
 }
 .nc-document-toolbar {
   display: flex;
@@ -57,36 +65,58 @@
   color: var(--notion-text-soft);
 }
 .nc-preview-mode {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  background: var(--notion-surface);
-  padding: 2px;
-  border-radius: 7px;
+  display: inline-grid;
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2px;
   vertical-align: middle;
 }
-.nc-preview-mode button {
-  height: 24px;
-  padding: 0 12px;
-  border: 0;
-  background: transparent;
+.nc-preview-mode::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: calc(50% - 1px);
+  border-radius: 6px;
+  background: var(--notion-surface);
+  transition: transform 160ms ease-out;
+}
+.nc-preview-mode:has(button:last-child[aria-pressed='true'])::before {
+  transform: translateX(calc(100% + 2px));
+}
+@media (prefers-reduced-motion: reduce) {
+  .nc-preview-mode::before {
+    transition: none;
+  }
+}
+.nc-preview-mode button,
+.nc-review-revert {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
   color: var(--notion-text-soft);
   font-size: 12px;
-  border-radius: 5px;
-  cursor: pointer;
+  white-space: nowrap;
 }
-.nc-preview-mode button:not(:disabled):hover {
+.nc-preview-mode button:not(:disabled):hover,
+.nc-review-revert:not(:disabled):hover {
   color: var(--notion-text);
 }
 .nc-preview-mode button[aria-pressed='true'] {
-  background: var(--notion-page);
   color: var(--notion-text);
   font-weight: 500;
   cursor: default;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
 }
-.nc-document-counts {
-  margin: 0 6px;
+.nc-review-revert {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+}
+.nc-review-revert:disabled {
+  color: var(--notion-text-faint);
 }
 .nc-document-status {
   white-space: nowrap;
@@ -94,11 +124,20 @@
 .nc-open-menu {
   display: flex;
   flex: none;
+  align-items: stretch;
   height: 28px;
-  margin-left: 4px;
-  border: 1px solid var(--notion-line);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--notion-surface) 42%, var(--notion-page));
+}
+.nc-document-toolbar:has(.nc-preview-mode) .nc-open-menu::before,
+.text-file-review .nc-review-revert::after {
+  content: '';
+  width: 1px;
+  height: 16px;
+  align-self: center;
+  background: var(--notion-line-strong);
+  margin: 0 6px;
+}
+.text-file-review .nc-review-revert::after {
+  margin: 0 -4px 0 5px;
 }
 .nc-open-menu button {
   display: inline-flex;
@@ -110,6 +149,7 @@
   color: var(--notion-text);
   font-size: 12px;
 }
+.nc-review-revert:not(:disabled):hover,
 .nc-open-menu button:not(:disabled):hover {
   background: var(--notion-surface-hover);
 }
@@ -118,57 +158,45 @@
   padding: 0 6px;
   color: var(--notion-text-soft);
 }
-.nc-open-choices::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  inset-block: 5px;
-  width: 1px;
-  background: var(--notion-line-strong);
+.nc-launcher-tree {
+  width: clamp(228px, 36%, 258px);
 }
-@container document-panel (max-width:570px) {
+@container document-panel (max-width: 570px) {
   .nc-document-toolbar {
     padding: 0 6px;
     gap: 2px;
   }
-  .nc-open-label {
+  .nc-open-label,
+  .nc-review-revert span:not(.ant-spin) {
     display: none;
   }
-  .nc-preview-mode button {
-    padding: 0 8px;
-  }
-  .nc-document-counts {
-    margin: 0 2px;
-  }
-  .nc-open-menu {
-    margin-left: 2px;
-  }
-}
-@container document-panel (max-width:430px) {
-  .nc-document-region:has(.nc-document-toolbar .nc-preview-mode) {
-    --file-toolbar-height: 68px;
-  }
-  .nc-document-toolbar:has(.nc-preview-mode) {
-    flex-wrap: wrap;
-    align-content: center;
-    gap: 1px;
-  }
-  /* Keep the path and review summary together above the controls. */
-  .nc-document-toolbar:has(.nc-preview-mode)::before {
-    content: '';
-    flex-basis: 100%;
-  }
-  .nc-document-toolbar:has(.nc-preview-mode)
-    :is(.nc-document-back, .nc-document-path, .nc-document-counts, .nc-document-status) {
-    order: -1;
-  }
-  .nc-document-toolbar:has(.nc-preview-mode) .nc-open-menu {
-    margin-left: auto;
-  }
-  .nc-preview-mode button {
-    padding: 0 6px;
-  }
+  .nc-preview-mode button,
   .nc-open-menu button {
     padding: 0 6px;
+  }
+}
+@container document-panel (max-width: 502px) {
+  .nc-launcher-tree {
+    width: 213px;
+  }
+}
+@container document-panel (max-width: 432px) {
+  .nc-launcher-tree {
+    width: 100%;
+    border-left: 0;
+  }
+  .nc-document-region:has(.nc-launcher-tree) > :first-child {
+    display: none;
+  }
+  .nc-document-toolbar {
+    padding: 0 3px;
+    gap: 1px;
+  }
+  .nc-preview-mode button,
+  .nc-open-menu button {
+    padding: 0 4px;
+  }
+  .nc-document-toolbar:has(.nc-preview-mode) .nc-open-menu::before {
+    margin: 0 3px;
   }
 }

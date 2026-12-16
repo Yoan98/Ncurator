@@ -13,7 +13,7 @@ const readString = (input: IpcJsonObject, key: string): string | undefined => {
 const isObject = (value: IpcJsonValue): value is IpcJsonObject =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
-/** Keep dispatch failures in the same avatar flow as real executions, never in Activity. */
+/** Represent each assignment by its avatar, including failures before a child run exists. */
 export const presentSubagentGroups = (groups: AssistantProcessGroup[]): AssistantProcessGroup[] => {
   const names = new Map(
     groups.flatMap((group) => (group.subagents || []).map((child) => [child.agentId, child.name]))

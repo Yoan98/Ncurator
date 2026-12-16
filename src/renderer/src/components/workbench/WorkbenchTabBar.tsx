@@ -3,8 +3,23 @@ import { useCallback, useEffect, useRef, useState, type WheelEvent } from 'react
 import { Tooltip } from 'antd'
 import { HiXMark } from 'react-icons/hi2'
 import { LuPlus, LuSquareTerminal } from 'react-icons/lu'
-import FileIcon from '../FileIcon'
-import { getFileIconKind, getFileVisualSpec } from '../../utils/fileIcons'
+import {
+  PiFileAudio,
+  PiFileCode,
+  PiFileDoc,
+  PiFileJs,
+  PiFileMd,
+  PiFilePdf,
+  PiFilePpt,
+  PiFileText,
+  PiFileTs,
+  PiFileXls,
+  PiFolderOpen,
+  PiGlobe,
+  PiImage,
+  PiVideoCamera
+} from 'react-icons/pi'
+import { getFileIconKind, type FileIconKind } from '../../utils/fileIcons'
 import type { WorkbenchResourceTab } from './types'
 import { workbenchSelectors } from '../../testing/selectors'
 import SidebarPanelIcon from '../SidebarPanelIcon'
@@ -22,11 +37,24 @@ type WorkbenchTabBarProps = {
 }
 
 const tabIconSize = 'size-[16px] shrink-0'
-const tabOutlineIcon = `${tabIconSize} stroke-[1.5] ${getFileVisualSpec('file').iconClassName}`
+const tabOutlineIcon = `${tabIconSize} stroke-[1.7]`
+const tabIcons = {
+  directory: PiFolderOpen,
+  web: PiGlobe,
+  pdf: PiFilePdf,
+  docx: PiFileDoc,
+  xlsx: PiFileXls,
+  ppt: PiFilePpt,
+  audio: PiFileAudio,
+  video: PiVideoCamera,
+  image: PiImage,
+  markdown: PiFileMd,
+  html: PiFileCode,
+  file: PiFileText
+} satisfies Record<FileIconKind, typeof PiFileText>
 
 const getTabIcon = (tab: WorkbenchResourceTab, backgroundTasks: BackgroundTask[]) => {
   if (tab.kind === 'new_tab') return <LuPlus className={tabOutlineIcon} aria-hidden />
-  if (tab.kind === 'browser') return <FileIcon kind="web" className={tabOutlineIcon} />
   if (tab.state.kind === 'background_task') {
     const id = tab.state.taskId
     const task = backgroundTasks.find((item) => item.id === id)
@@ -35,10 +63,16 @@ const getTabIcon = (tab: WorkbenchResourceTab, backgroundTasks: BackgroundTask[]
     }
     return task ? <BackgroundTaskIcon task={task} size={16} /> : null
   }
-  const kind = tab.filePath ? getFileIconKind(tab.filePath) : 'directory'
-  return (
-    <FileIcon kind={kind} className={`${tabIconSize} ${getFileVisualSpec(kind).iconClassName}`} />
-  )
+  const path = tab.filePath ?? ''
+  const kind = tab.kind === 'browser' ? 'web' : path ? getFileIconKind(path) : 'directory'
+  const Icon = /\.[cm]?tsx?$/i.test(path)
+    ? PiFileTs
+    : /\.[cm]?jsx?$/i.test(path)
+      ? PiFileJs
+      : /\.(json|css|py|sh|vue|rs|go|xml)$/i.test(path)
+        ? PiFileCode
+        : tabIcons[kind]
+  return <Icon data-file-icon={kind} className={tabIconSize} aria-hidden />
 }
 
 const WorkbenchTabBar = ({
@@ -97,7 +131,10 @@ const WorkbenchTabBar = ({
       className="nc-resource-tabbar workbench-no-drag flex h-11 shrink-0 items-center bg-[var(--notion-page)] px-2"
       data-testid={workbenchSelectors.resourceTabBar}
     >
-      <div className="relative min-w-0 shrink self-stretch" style={{ width: tabs.length * 170 }}>
+      <div
+        className="relative min-w-0 shrink self-stretch"
+        style={{ width: tabs.length * 176 - 4 }}
+      >
         <div
           ref={scrollRef}
           className="h-full min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -105,18 +142,16 @@ const WorkbenchTabBar = ({
           onScroll={updateScrollEdges}
           onWheel={handleWheel}
         >
-          <div className="flex h-full min-w-full items-center gap-1">
+          <div className="flex h-full min-w-full items-center gap-[4px]">
             {tabs.map((tab) => {
               const active = tab.id === activeTabId
-              const numberedTerminal =
-                tab.state.kind === 'background_task' && tab.state.terminalNumber
               const tabNode = (
                 <div
                   ref={(element) => {
                     if (element) tabRefs.current.set(tab.id, element)
                     else tabRefs.current.delete(tab.id)
                   }}
-                  className={`group flex h-8 flex-1 basis-0 items-center gap-1.5 overflow-hidden rounded-[8px] px-2 text-left text-[13px] transition-colors ${numberedTerminal ? 'min-w-[128px]' : 'min-w-[90px]'} ${
+                  className={`group flex h-[28px] min-w-[148px] flex-1 basis-0 items-center gap-1.5 overflow-hidden rounded-[8px] pl-[9px] pr-1.5 text-left text-[13px] transition-colors ${
                     active
                       ? 'bg-[var(--notion-surface)] font-medium text-[var(--notion-text)]'
                       : 'text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface-sunken)] hover:text-[var(--notion-text)]'
@@ -135,15 +170,17 @@ const WorkbenchTabBar = ({
                   <button
                     type="button"
                     aria-label={t(($) => $.workbench.close2, { value1: tab.title })}
-                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] hover:bg-[var(--notion-line)] ${
-                      active ? 'opacity-100' : 'hidden group-hover:flex group-focus-within:flex'
+                    className={`flex size-[19px] shrink-0 items-center justify-center rounded-[5px] text-[var(--notion-text-soft)] hover:bg-[var(--notion-line)] ${
+                      active
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
                     }`}
                     onClick={(event) => {
                       event.stopPropagation()
                       onCloseTab(tab.id)
                     }}
                   >
-                    <HiXMark className="h-4 w-4" />
+                    <HiXMark className="size-3.5" />
                   </button>
                 </div>
               )

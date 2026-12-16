@@ -14,9 +14,13 @@ const reviewActionClass =
   '!h-7 !w-7 !min-w-7 !rounded-[6px] !p-0 !text-[var(--notion-text-faint)] hover:!bg-[var(--notion-surface)] hover:!text-[var(--notion-text)] focus-visible:!outline-2 focus-visible:!outline-[var(--notion-accent-blue)] focus-visible:!outline-offset-[-2px]'
 export function TextFileDiffViewer({
   record,
+  summary,
+  revert,
   onCountsChange
 }: {
   record: AiFileChangeRecord
+  summary: React.ReactNode
+  revert: React.ReactNode
   onCountsChange: (counts: Counts) => void
 }) {
   const file = useEditableTextFile(record.path)
@@ -183,6 +187,7 @@ export function TextFileDiffViewer({
   if (error || file.loadError)
     return (
       <div role="alert" className="p-5 text-sm text-[var(--notion-red)]">
+        {revert}
         {error || file.loadError}
         <Button
           onClick={() => {
@@ -208,10 +213,13 @@ export function TextFileDiffViewer({
       <div
         role="toolbar"
         aria-label={t(($) => $.workbench.textReview)}
-        className="grid h-9 shrink-0 grid-cols-2 items-center border-b border-[var(--notion-line)] text-xs text-[var(--notion-text-soft)]"
+        className="nc-review-toolbar grid shrink-0 grid-cols-2 items-center border-b border-[var(--notion-line)] text-xs text-[var(--notion-text-soft)]"
       >
-        <span className="px-3" title={t(($) => $.workbench.readOnly)}>
-          {t(($) => $.workbench.beforeThisRun)}
+        <span
+          className="flex min-w-0 items-center gap-2 px-3"
+          title={t(($) => $.workbench.readOnly)}
+        >
+          <span className="truncate">{t(($) => $.workbench.beforeThisRun)}</span> {summary}
         </span>
         <div className="flex min-w-0 items-center justify-between gap-2 pl-3 pr-2">
           <span
@@ -223,6 +231,7 @@ export function TextFileDiffViewer({
               : t(($) => $.workbench.currentFileEditable)}
           </span>
           <div className="flex shrink-0 items-center gap-0.5">
+            {revert}
             <Tooltip title={t(($) => $.workbench.previousDifference)}>
               <Button
                 type="text"
@@ -279,7 +288,10 @@ export function TextFileDiffViewer({
         </div>
       </div>
       {file.saveError && (
-        <div role="alert" className="bg-[var(--notion-red-bg)] px-3 py-1 text-xs text-[var(--notion-red)]">
+        <div
+          role="alert"
+          className="bg-[var(--notion-red-bg)] px-3 py-1 text-xs text-[var(--notion-red)]"
+        >
           {file.saveError}
           <Button
             size="small"

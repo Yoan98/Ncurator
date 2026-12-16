@@ -1,3 +1,5 @@
+.nc-activity:has(> .nc-activity-heading) { container-type: inline-size; }
+.nc-activity-name { max-width: min(8em, 36cqi); }
 .nc-activity-heading {
   display: block;
   max-width: 100%;
@@ -7,15 +9,74 @@
   color: var(--notion-text-faint);
   transition: color 160ms;
 }
-details:not([open]) > .nc-activity-heading .nc-activity-extra { display: none; }
-details[open] > .nc-activity-heading .nc-activity-label {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.nc-activity-heading[data-expandable] { cursor: pointer; }
+.nc-activity-heading:not([data-expandable]) { cursor: default; }
+.nc-activity-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  text-align: left;
+}
+.nc-activity-state { flex: none; white-space: nowrap; }
+.nc-activity-link { cursor: pointer; border-radius: 4px; }
+.nc-activity-heading:focus-visible,
+button.nc-activity-line:focus-visible {
+  outline: 1px solid var(--notion-text-faint);
+  outline-offset: -1px;
+}
+.nc-activity-link:is(:hover, :focus-visible) { color: var(--notion-text); }
+.nc-activity-link:is(:hover, :focus-visible) :is(.nc-activity-label, .nc-activity-state) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--notion-text-faint);
+}
+.nc-activity-rows {
+  margin: 5px 0 0 7.5px;
+  padding-left: 14px;
+  border-left: 1px solid var(--notion-line);
+  color: var(--notion-text-soft);
+}
+.nc-activity-rows > * + * { margin-top: 6px; }
+.nc-activity-rows .nc-activity-icon { color: var(--notion-text-faint); }
+.nc-roll-viewport {
+  display: block;
+  height: 22px;
+  overflow: hidden;
+  perspective: 600px;
+  perspective-origin: left center;
+}
+.nc-roll-cube {
+  display: grid;
+  height: 22px;
+  transform-style: preserve-3d;
+  animation: nc-activity-roll 240ms cubic-bezier(.22,.63,.25,1) both;
+}
+.nc-roll-current { display: block; }
+.nc-roll-cube > span {
+  grid-area: 1 / 1;
+  min-width: 0;
+  background-color: var(--notion-page);
+  backface-visibility: hidden;
+}
+.nc-roll-out { transform: translateZ(11px); pointer-events: none; }
+.nc-roll-cube > .nc-roll-current { transform: rotateX(-90deg) translateZ(11px); }
+@keyframes nc-activity-roll {
+  from { transform: translateZ(-11px) rotateX(0); }
+  to { transform: translateZ(-11px) rotateX(90deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nc-roll-cube { animation-duration: 1ms; }
 }
 .nc-activity-heading::-webkit-details-marker { display: none; }
 .nc-activity-heading:hover,
 .nc-activity-heading:focus-visible { color: var(--notion-text); }
 .nc-activity-chevron {
+  margin-left: -3px;
   flex: none;
   width: 14px;
   height: 14px;
@@ -70,7 +131,6 @@ details[open] > .nc-activity-heading .nc-activity-chevron { transform: rotate(90
 
 /* Animate the moving parts of the original react-icons glyphs, keeping their 16px box fixed. */
 @media (prefers-reduced-motion: no-preference) {
-  .nc-activity-enter { animation: nc-activity-in 180ms cubic-bezier(.2,.7,.25,1); }
   .nc-activity-icon[data-active] {
     & svg, & svg > * {
       transform-origin: center;
@@ -138,7 +198,7 @@ details[open] > .nc-activity-heading .nc-activity-chevron { transform: rotate(90
   }
 }
 
-@keyframes nc-activity-in { from { opacity: 0; transform: translateY(4px); } }
+
 @keyframes nc-prompt { 25%, 52% { transform: translateX(-6%); } }
 @keyframes nc-caret {
   0%, 10%, 72%, 100% { opacity: 1; transform: translateX(-3%); }

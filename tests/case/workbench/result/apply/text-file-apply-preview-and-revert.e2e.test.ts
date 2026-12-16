@@ -265,12 +265,12 @@ describe('workbench result e2e', () => {
           const narrowLayout = await fileHeader.evaluate((bar) => {
             const rect = (selector: string) => bar.querySelector(selector)!.getBoundingClientRect()
             const path = rect('.nc-document-path')
-            const counts = rect('.nc-document-counts')
             const modes = rect('.nc-preview-mode')
             return (
               bar.scrollWidth <= bar.clientWidth &&
-              counts.left >= path.right &&
-              Math.max(path.bottom, counts.bottom) <= modes.top &&
+              modes.left >= path.right &&
+              Math.abs(path.top - modes.top) < 2 &&
+              !bar.querySelector('.nc-document-counts') &&
               rect('.nc-open-label').width === 0
             )
           })
@@ -278,7 +278,14 @@ describe('workbench result e2e', () => {
           expect(await pathButton.innerText()).toContain('workbench-preview.md')
           const openApp = fileHeader.getByTestId(workbenchSelectors.openWithButton)
           const openTitle = await openApp.getAttribute('aria-label')
-          expect(openTitle).toContain(await openApp.textContent())
+          expect(openTitle?.trim()).toBeTruthy()
+          expect(await openApp.textContent()).toBe('打开')
+          expect(
+            await page
+              .getByTestId(workbenchSelectors.textDiffViewer)
+              .getByTestId(workbenchSelectors.applyRevertButton)
+              .isVisible()
+          ).toBe(true)
           await openApp.hover()
           await page
             .getByRole('tooltip')
@@ -372,7 +379,8 @@ describe('workbench result e2e', () => {
           const compactReviewToolbar = await reviewToolbar.evaluate(
             (element) =>
               element.getBoundingClientRect().height <= 36 &&
-              element.querySelectorAll('button').length === 3
+              element.querySelectorAll('button').length === 4 &&
+              !!element.querySelector('.nc-document-counts')
           )
           const previousDiff = reviewToolbar.getByRole('button', {
             name: '上一处差异',
@@ -465,7 +473,6 @@ describe('workbench result e2e', () => {
             [
               workbenchSelectors.openWithMenu,
               workbenchSelectors.documentModeToggle,
-              workbenchSelectors.applyRevertButton,
               workbenchSelectors.workspaceExplorerToggle
             ]
           )
@@ -480,7 +487,7 @@ describe('workbench result e2e', () => {
           )
           await workspaceExplorerOverlay.waitFor({ state: 'visible' })
           const [toolbarBox, explorerBox] = await Promise.all([
-            documentToolbar.boundingBox(),
+            reviewToolbar.boundingBox(),
             workspaceExplorerOverlay.boundingBox()
           ])
           const documentViewWidthAfterExplorer = await documentView.evaluate(
@@ -718,7 +725,6 @@ describe('workbench result e2e', () => {
                 JSON.stringify([
                   workbenchSelectors.documentModeToggle,
                   workbenchSelectors.openWithMenu,
-                  workbenchSelectors.applyRevertButton,
                   workbenchSelectors.workspaceExplorerToggle
                 ]) &&
               result.workspaceExplorerModeCountBeforeOpen === 0 &&

@@ -43,8 +43,6 @@ const LIVE_SIGNAL_SELECTOR = `[data-live-tail="true"], [data-testid="${workbench
 const countLiveSignals = async (scope: Locator): Promise<number> =>
   scope.locator(LIVE_SIGNAL_SELECTOR).count()
 
-const HIDDEN_PROCESS_TOOLS = new Set(['update_plan'])
-
 // Observe a quick call after it has returned, while the model is deciding what to do next.
 const checkLiveActivity = async (root: Locator) => {
   const live = root
@@ -59,10 +57,10 @@ const checkLiveActivity = async (root: Locator) => {
     .last()
   const heading = current.locator(':scope > summary')
   if (await heading.locator('.nc-activity-chevron').count()) {
-    const id = await heading.getAttribute('data-process-item-id')
+    const id = await heading.getAttribute('data-latest-item-id')
     await heading.click()
     expect(await current.evaluate((el) => el.hasAttribute('open'))).toBe(true)
-    expect(await heading.getAttribute('data-process-item-id')).toBe(id)
+    expect(await heading.getAttribute('data-latest-item-id')).toBe(id)
     expect(await heading.locator('.nc-activity-icon[data-active]').count()).toBe(1)
     expect(await current.locator(':scope > div .nc-activity-icon[data-active]').count()).toBe(0)
     await heading.click()
@@ -110,7 +108,7 @@ const collectProcessRenderSnapshot = async (page: Page): Promise<ProcessRenderSn
       els.map((el) => el.getAttribute('data-process-item-id'))
     )
     expect(new Set(itemIds).size).toBe(itemIds.length)
-    expect(itemIds[0]).toBe(await heading.getAttribute('data-process-item-id'))
+    expect(itemIds.at(-1)).toBe(await heading.getAttribute('data-latest-item-id'))
     const summaryText = ((await heading.locator('.nc-activity-label').textContent()) || '').trim()
     const kind = await heading.locator(icons).getAttribute('data-process-icon-kind')
     const headerColor = await heading.evaluate((el) => getComputedStyle(el).color)
@@ -126,7 +124,7 @@ const collectProcessRenderSnapshot = async (page: Page): Promise<ProcessRenderSn
       const gap = await heading.evaluate(
         (el) =>
           el.querySelector('.nc-activity-chevron')!.getBoundingClientRect().left -
-          el.querySelector('.nc-activity-label')!.getBoundingClientRect().right
+          (el.querySelector('.nc-activity-state') ?? el.querySelector('.nc-activity-label'))!.getBoundingClientRect().right
       )
       expect(gap).toBeGreaterThanOrEqual(0)
       expect(gap).toBeLessThanOrEqual(5)
@@ -187,8 +185,7 @@ const listVisibleToolNames = (events: AiRunEvent[]): string[] =>
           (
             event
           ): event is Extract<AiRunEvent, { type: 'tool_call_started' | 'tool_call_result' }> =>
-            (event.type === 'tool_call_started' || event.type === 'tool_call_result') &&
-            !HIDDEN_PROCESS_TOOLS.has(event.toolName)
+            event.type === 'tool_call_started' || event.type === 'tool_call_result'
         )
         .map((event) => event.toolName)
     )
@@ -422,15 +419,15 @@ describe('workbench run e2e', () => {
           const hasDocxTool = result.visibleToolNames.some((name) => name.startsWith('docx_'))
           const headerRulesOk = panels.every(
             (panel) =>
-              panel.summaryText.length > 0 && panel.itemTexts[0]?.startsWith(panel.summaryText)
+              panel.summaryText.length > 0 && panel.itemTexts.at(-1)?.startsWith(panel.summaryText)
           )
           const headersStayNeutral = panels.every(
             (panel) => panel.headerColor !== 'rgb(179, 38, 30)'
           )
           const failedItemColors = panels.flatMap((panel) => panel.failedItemColors)
-          const failedRowsStayHighlighted =
+          const failedRowsStayNeutral =
             failedItemColors.length > 0 &&
-            failedItemColors.every((color) => color === 'rgb(179, 38, 30)')
+            failedItemColors.every((color) => color !== 'rgb(179, 38, 30)')
           const noFinalizingWait = !/让俺收尾|基本完成了/u.test(
             result.processRender.processRootText
           )
@@ -475,7 +472,7 @@ describe('workbench run e2e', () => {
               activityStructureOk &&
               headerRulesOk &&
               headersStayNeutral &&
-              failedRowsStayHighlighted &&
+              failedRowsStayNeutral &&
               result.failedTextReadCount > 0 &&
               result.successfulReadCount > 0 &&
               noColonItemLabels &&

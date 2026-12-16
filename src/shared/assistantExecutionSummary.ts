@@ -354,14 +354,3 @@ export const resolveItemIconKind = (
   }
   return getAssistantToolIconKind(fallbackToolsetKey || 'generic')
 }
-
-/** Display the newest action once, followed by previous calls in reverse chronological order. */
-export function activityRows<
-  T extends Parameters<typeof resolveItemIconKind>[0] & { createdAt: number }
->(groups: readonly { items: readonly T[] }[]) {
-  return groups
-    .flatMap((group) => group.items)
-    .sort((a, b) => a.createdAt - b.createdAt)
-    .reverse()
-    .map((item) => ({ item, icon: resolveItemIconKind(item) }))
-}

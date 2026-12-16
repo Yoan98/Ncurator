@@ -1,3 +1,4 @@
+import { PiFolderOpen } from 'react-icons/pi'
 import type { ReviewLocation } from '../../../../shared/fileReview'
 import { t, getManualUrl } from '../../i18n'
 import FileIcon from '../FileIcon'
@@ -204,7 +205,9 @@ const getParentPath = (filePath: string): string => {
 type WorkbenchDocumentPreviewPanelProps = {
   filePath: string
   documents: FileRenderDocument[]
-  content?: React.ReactNode
+  content?:
+    | React.ReactNode
+    | ((summary: React.ReactNode, revert: React.ReactNode) => React.ReactNode)
   mode: 'preview' | 'edit'
   status?: AiFileChangeRecord['status']
   operation?: AiFileChangeRecord['operation']
@@ -402,6 +405,37 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
     }
   }
 
+  const summary = showReviewActions ? (
+    <>
+      <ChangeCountBadges
+        insertCount={insertCount}
+        deleteCount={deleteCount}
+        className="nc-document-counts"
+      />
+      {statusBadgeLabel ? (
+        <span className="nc-document-status inline-flex h-5 items-center rounded-[4px] bg-[var(--notion-surface)] px-1.5 text-[11px] font-medium text-[var(--notion-text-soft)]">
+          {statusBadgeLabel}
+        </span>
+      ) : null}
+    </>
+  ) : null
+  const revert = showReviewActions ? (
+    <Tooltip title={revertTitle}>
+      <button
+        type="button"
+        aria-label={t(($) => $.workbench.revertThisChange)}
+        className="nc-review-revert"
+        aria-busy={reverting}
+        disabled={!canRevert || reverting}
+        data-testid={workbenchSelectors.applyRevertButton}
+        onClick={onRevert}
+      >
+        {reverting ? <Spin size="small" /> : <LuUndo2 className="h-4 w-4" />}
+        <span>{t(($) => $.workbench.revert)}</span>
+      </button>
+    </Tooltip>
+  ) : null
+
   return (
     <div
       className="flex h-full min-h-0 flex-col"
@@ -430,20 +464,6 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
           />
         )}
         <div ref={setPreviewActions} className="flex empty:hidden" />
-        {showReviewActions ? (
-          <>
-            <ChangeCountBadges
-              insertCount={insertCount}
-              deleteCount={deleteCount}
-              className="nc-document-counts"
-            />
-            {statusBadgeLabel ? (
-              <span className="nc-document-status inline-flex h-5 items-center rounded-[4px] bg-[var(--notion-surface)] px-1.5 text-[11px] font-medium text-[var(--notion-text-soft)]">
-                {statusBadgeLabel}
-              </span>
-            ) : null}
-          </>
-        ) : null}
         {showWpsOpenWithHint ? (
           <Tooltip title={WPS_OPEN_WITH_HINT} placement="bottom">
             <button
@@ -477,7 +497,7 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
               ) : (
                 <HiArrowTopRightOnSquare className="h-4 w-4" />
               )}
-              <span className="nc-open-label max-w-[104px] truncate">{openWithLabel}</span>
+              <span className="nc-open-label">{t(($) => $.common.open)}</span>
             </button>
           </Tooltip>
           <FileOpenWithMenu
@@ -509,21 +529,6 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
             </button>
           </FileOpenWithMenu>
         </div>
-        {showReviewActions ? (
-          <Tooltip title={revertTitle}>
-            <button
-              type="button"
-              aria-label={t(($) => $.workbench.revertThisChange)}
-              className="nc-icon-button"
-              aria-busy={reverting}
-              disabled={!canRevert || reverting}
-              data-testid={workbenchSelectors.applyRevertButton}
-              onClick={onRevert}
-            >
-              {reverting ? <Spin size="small" /> : <LuUndo2 className="h-4 w-4" />}
-            </button>
-          </Tooltip>
-        ) : null}
         {onToggleExplorer ? (
           <Tooltip title={folderTitle}>
             <button
@@ -540,6 +545,12 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
           </Tooltip>
         ) : null}
       </div>
+      {showReviewActions && typeof content !== 'function' && (
+        <div className="nc-review-toolbar flex shrink-0 items-center gap-2 border-b border-[var(--notion-line)] px-3 text-xs text-[var(--notion-text-soft)]">
+          {summary}
+          <div className="ml-auto">{revert}</div>
+        </div>
+      )}
       {errorMessage ? (
         <div className="shrink-0 border-b border-[var(--notion-red)] bg-[var(--notion-page)] px-4 py-2.5 text-xs text-[var(--notion-red)]">
           {errorMessage}
@@ -565,6 +576,8 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
           <div className="flex h-full items-center justify-center">
             <Spin />
           </div>
+        ) : typeof content === 'function' ? (
+          content(summary, revert)
         ) : content ? (
           content
         ) : (
@@ -997,13 +1010,17 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
           onInternalNavigate={locateOfficeChange}
         />
       ) : activeApplyRecord?.capability === 'text_file' && documentDisplayMode === 'review' ? (
-        <React.Suspense fallback={<Spin />}>
-          <TextFileDiffViewer
-            key={activeApplyRecord.id}
-            record={activeApplyRecord}
-            onCountsChange={updateTextReviewCounts}
-          />
-        </React.Suspense>
+        (summary: React.ReactNode, revert: React.ReactNode) => (
+          <React.Suspense fallback={<Spin />}>
+            <TextFileDiffViewer
+              key={activeApplyRecord.id}
+              record={activeApplyRecord}
+              onCountsChange={updateTextReviewCounts}
+              summary={summary}
+              revert={revert}
+            />
+          </React.Suspense>
+        )
       ) : undefined,
     [
       activeApplyRecord,
@@ -1090,15 +1107,14 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
               hasWorkspace ? (
                 <div className="flex h-full items-center justify-center text-center">
                   <div>
-                    <FileIcon
-                      kind="directory"
-                      expanded
-                      className="mx-auto h-10 w-10 text-[var(--notion-text-faint)]"
+                    <PiFolderOpen
+                      aria-hidden
+                      className="mx-auto size-8 text-[var(--notion-text-faint)]"
                     />
-                    <div className="mt-4 text-[18px] font-semibold text-[var(--notion-text)]">
+                    <div className="mt-2 text-[16px] font-medium text-[var(--notion-text)]">
                       {t(($) => $.workbench.openFile)}
                     </div>
-                    <div className="mt-2 text-sm text-[var(--notion-text-faint)]">
+                    <div className="mt-1.5 text-[12.5px] text-[var(--notion-text-soft)]">
                       {t(($) => $.workbench.chooseFromTheWorkspaceFileListOnTheRight)}
                     </div>
                   </div>
@@ -1208,7 +1224,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
             <button
               type="button"
               aria-label={t(($) => $.workbench.closeFileList)}
-              className="absolute inset-x-0 bottom-0 top-[var(--file-toolbar-height)] z-10 cursor-default bg-transparent"
+              className="absolute inset-x-0 bottom-0 top-[var(--explorer-top)] z-10 cursor-default bg-transparent"
               data-testid={workbenchSelectors.workspaceExplorerBackdrop}
               onClick={() => setExplorerOpen(false)}
             />
@@ -1219,8 +1235,8 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
               key="workspace-file-explorer"
               className={
                 floatingExplorer
-                  ? 'absolute bottom-0 right-0 top-[var(--file-toolbar-height)] z-20 w-[300px] max-w-[85%] overflow-hidden bg-[var(--notion-page)] shadow-[-8px_8px_24px_rgba(0,0,0,0.12)]'
-                  : 'w-[min(38%,300px)] min-w-[240px] shrink-0'
+                  ? 'absolute bottom-0 right-0 top-[var(--explorer-top)] z-20 w-[300px] max-w-[85%] overflow-hidden bg-[var(--notion-page)] shadow-[-8px_8px_24px_rgba(0,0,0,0.12)]'
+                  : 'nc-launcher-tree shrink-0'
               }
               data-testid={
                 floatingExplorer ? workbenchSelectors.workspaceExplorerOverlay : undefined

@@ -184,7 +184,7 @@ describe('skill management UI live', () => {
             loadingIds.every((id) => groupByItem.has(id)) &&
             [...expectedGroups.values()].every((groups) => groups.size === 1)
           const categoryIconsCorrect = activities.every((activity) => {
-            const latest = activity.items.at(0)
+            const latest = activity.items.at(-1)
             if (latest && (latest.kind !== activity.kind || !latest.text.startsWith(activity.text)))
               return false
             return activity.items.every((item) => {

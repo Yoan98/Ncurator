@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activityRows,
-  type AssistantExecutionStatus
-} from '../../../../src/shared/assistantExecutionSummary'
-import { reduceAssistantProcessGroups } from '../../../harness/core/assistantProcessGroups'
+  buildAssistantTimeline,
+  reduceAssistantProcessGroups
+} from '../../../harness/core/assistantProcessGroups'
 import {
   isAssistantActivityToolGroup,
   isAssistantRunAlive,
@@ -30,38 +29,92 @@ describe('latest activity', () => {
     expect(isActivityItemRunning()).toBe(false)
   })
 
-  it('keeps one row per call, newest first, including consecutive computer actions', () => {
-    const names = [
-      'cua_get_api_reference',
-      'cua_run_code',
-      'file_read',
+  it('keeps tied calls in issue order, with one row per action even after late results', () => {
+    let groups: Parameters<typeof buildAssistantTimeline>[0]['groups'] = []
+    for (const [index, toolName] of [
       'cua_run_code',
       'cua_run_code',
-      'cua_run_code'
-    ] as const
-    const groups = names.map((toolName, i) => ({
-      items: [
-        {
-          toolName,
-          createdAt: i,
-          status: 'completed' as AssistantExecutionStatus,
-          completedText: [{ text: '查看窗口 ' + i }]
-        }
-      ]
-    }))
-    const rows = activityRows(groups.reverse())
-    expect(rows.map(({ icon, item }) => [icon, item.createdAt])).toEqual([
-      ['computer', 5],
-      ['computer', 4],
-      ['computer', 3],
-      ['document', 2],
-      ['computer', 1],
-      ['computer', 0]
+      'read_image',
+      'read_image',
+      'terminal_run',
+      'update_plan'
+    ].entries()) {
+      groups = reduceAssistantProcessGroups(groups, {
+        type: 'assistant_process_item_started',
+        runId: 'run',
+        groupId: 'group-' + index,
+        display: { kind: 'tool', toolName, input: {} },
+        itemId: 'item-' + index,
+        createdAt: 1
+      })
+    }
+    groups = reduceAssistantProcessGroups(groups, {
+      type: 'assistant_process_item_completed',
+      runId: 'run',
+      groupId: 'group-2',
+      itemId: 'item-2',
+      completedAt: 12
+    })
+    const timeline = buildAssistantTimeline({ messageId: 'msg', groups, thoughts: [] })
+    expect(timeline).toHaveLength(1)
+    const first = timeline[0]
+    expect(first.kind === 'activity' && first.rows.map((row) => row.id)).toEqual([
+      'item-0',
+      'item-1',
+      'item-2',
+      'item-3',
+      'item-4',
+      'item-5'
     ])
-    expect(rows[0].item.completedText[0].text).toBe('查看窗口 5')
-    expect(isActivityItemRunning(rows[0].item)).toBe(false)
-    groups[0].items[0].status = 'running'
-    expect(activityRows(groups)).toHaveLength(names.length)
+  })
+
+  it('groups task events with calls but keeps real input in place', () => {
+    const groups = reduceAssistantProcessGroups([], {
+      type: 'assistant_process_item_started',
+      runId: 'run',
+      groupId: 'terminal',
+      itemId: 'cmd',
+      display: { kind: 'tool', toolName: 'terminal_run', input: {} },
+      createdAt: 2
+    })
+    const child = {
+      id: 'child',
+      childRunId: 'child',
+      agentId: 'a',
+      toolCallId: 'delegate',
+      name: '声音检查',
+      task: 'check',
+      status: 'completed' as const
+    }
+    const input = {
+      id: 'reply',
+      role: 'user' as const,
+      partner_id: 'p',
+      timestamp: 6,
+      content: '继续'
+    }
+    const timeline = buildAssistantTimeline({
+      messageId: 'msg',
+      thoughts: [],
+      groups: [
+        ...groups,
+        { ...groups[0], id: 'delegate', createdAt: 1, items: [], subagents: [child] }
+      ],
+      inserts: [
+        {
+          ...input,
+          id: 'result',
+          inputSource: 'subagent',
+          inputTaskId: 'child',
+          processAnchor: { runId: 'run', at: 3 }
+        },
+        input,
+        { ...input, id: 'stop', inputSource: 'termination', inputTaskId: 'terminal', timestamp: 7 }
+      ]
+    })
+    expect(
+      timeline.map((e) => (e.kind === 'activity' ? e.rows.map((r) => r.kind) : e.kind))
+    ).toEqual([['child', 'tool', 'receipt'], 'input', ['receipt']])
   })
 })
 

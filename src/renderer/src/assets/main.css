@@ -68,7 +68,6 @@
   color: #359966;
   animation: nc-task-pulse 1.9s ease-out infinite;
 }
-.nc-task-controls[data-status='failed'] .nc-task-signal { color: var(--notion-red); }
 .nc-task-controls[data-status='waiting_approval'] .nc-task-signal { color: var(--notion-warning); }
 @keyframes nc-task-pulse {
   0% { box-shadow: 0 0 0 0 #35996660; }

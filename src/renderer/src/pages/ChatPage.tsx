@@ -105,7 +105,8 @@ import {
 } from '../../../shared/workbench/messageTimeline'
 import { collectUserMessageTimeIds } from '../../../shared/workbench/messageTimeLabel'
 import WorkbenchContentPanel from '../components/workbench/WorkbenchContentPanel'
-import { BackgroundTaskButtons, BackgroundTaskReceipt } from '../components/workbench/BackgroundTaskPanel'
+import AssistantActivity from '../components/workbench/AssistantActivity'
+import { BackgroundTaskButtons } from '../components/workbench/BackgroundTaskPanel'
 import { useBackgroundTasks } from '../components/workbench/useBackgroundTasks'
 import { isTaskReceipt, isUserAuthoredMessage, type BackgroundTask } from '../../../shared/workbench/backgroundTasks'
 import ClearChatIcon from '../components/workbench/ClearChatIcon'
@@ -4935,16 +4936,25 @@ const ChatPage: React.FC = () => {
   const renderUserMessage = (messageItem: ChatMessage): React.ReactNode => {
     if (isTaskReceipt(messageItem)) {
       const task = messageItem.inputTaskId ? tasksById.get(messageItem.inputTaskId) : undefined
-      if (!processes.anchored.has(messageItem.id)) {
-        const group = processes.receiptGroup(messageItem, task)
-        if (group && !conversationProcessState(group, expandedProcesses).expanded) return null
-      }
+      const group = processes.receiptGroup(messageItem, task)
+      if (group && !conversationProcessState(group, expandedProcesses).expanded) return null
       return (
-        <BackgroundTaskReceipt
+        <AssistantActivity
           key={messageItem.id}
-          message={messageItem}
-          task={task}
-          onOpen={openBackgroundTask}
+          entry={{
+            kind: 'activity',
+            id: messageItem.id,
+            rows: [
+              {
+                kind: 'receipt',
+                id: messageItem.id,
+                createdAt: messageItem.timestamp,
+                message: messageItem
+              }
+            ]
+          }}
+          tasksById={tasksById}
+          onOpenTask={openBackgroundTaskById}
         />
       )
     }
@@ -5110,8 +5120,8 @@ const ChatPage: React.FC = () => {
   }
 
   const processes = useMemo(
-    () => projectConversationProcesses(currentMessages, assistantTurns),
-    [currentMessages, assistantTurns]
+    () => projectConversationProcesses(currentMessages, assistantTurns, tasksById),
+    [currentMessages, assistantTurns, tasksById]
   )
   const changesByConversation = useMemo(
     () => groupConversationChanges(
@@ -5145,9 +5155,6 @@ const ChatPage: React.FC = () => {
     const running = group?.finishedAt === undefined
     const processState = group && conversationProcessState(group, expandedProcesses)
     const runId = turn.runId || messageItem.runId || messageItem.id
-    const inputs = processes.inputs.get(runId)?.filter(
-      (item) => processState?.expanded || isUserAuthoredMessage(item)
-    )
     const changes = group && !running && group.lastId === messageItem.id
       ? changesByConversation.get(group.id)
       : undefined
@@ -5177,11 +5184,8 @@ const ChatPage: React.FC = () => {
             expanded: processState.expanded,
             startedAt: group.startedAt,
             finishedAt: group.finishedAt,
-            inputs: inputs ? inputs.map(item => ({
-              id: item.id,
-              createdAt: item.processAnchor?.at ?? item.timestamp,
-              node: renderUserMessage(item)
-            })) : undefined,
+            inputs: processes.inputs.get(runId),
+            renderInput: renderUserMessage,
             toggle: () => setExpandedProcesses(previous => ({
               ...previous, [processState.key]: !(previous[processState.key] ?? running)
             }))

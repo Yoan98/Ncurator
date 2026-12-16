@@ -175,6 +175,17 @@ export function MarkArtwork({
               }
             }}
           >
+            {controls && (
+              <circle
+                className="nc-video-number-focus"
+                cx={x}
+                cy={y}
+                r={13.5}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              />
+            )}
             <circle
               cx={x}
               cy={y}

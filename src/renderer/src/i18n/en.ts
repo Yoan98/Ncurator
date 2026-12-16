@@ -145,6 +145,7 @@ export const en = {
     invalidTheme: 'Invalid appearance option'
   },
   common: {
+    open: 'Open',
     discardTitle: 'Discard your changes?',
     discard: 'Discard',
     starting: 'Starting',
@@ -1141,6 +1142,8 @@ export const en = {
     operationFailed: 'The action was not completed. Select the content and retry.',
 
     videoNotes: {
+      moveUp: 'Move above the frame',
+      moveDown: 'Move below the frame',
       supplement: 'Add a message…',
       count: '{{count}} notes',
       count_one: '{{count}} note',

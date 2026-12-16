@@ -22,6 +22,7 @@
 .nc-video-preview > .nc-video-canvas,
 .nc-video-stage-holder {
   container-type: size;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -71,8 +72,14 @@
   cursor: pointer;
   filter: drop-shadow(0 1px 2px #0002);
 }
-.nc-video-marks .nc-video-number:focus-visible circle {
-  stroke-width: 3px;
+.nc-video-marks .nc-video-number:focus {
+  outline: none;
+}
+.nc-video-number-focus {
+  visibility: hidden;
+}
+.nc-video-number:focus-visible .nc-video-number-focus {
+  visibility: visible;
 }
 .nc-video-handle {
   cursor: crosshair;
@@ -438,13 +445,23 @@
   color: var(--notion-text);
 }
 .nc-video-text-opinion {
-  border-top: 1px solid var(--notion-line);
-  padding: 10px 0 14px;
+  bottom: 8px;
+  right: min(var(--video-pad), 4%);
+  width: min(292px, 100% - 2 * var(--video-pad));
+  max-height: calc(100% - 16px);
+  padding: 8px 10px;
 }
-.nc-video-text-opinion > div:last-child {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
+.nc-video-text-opinion[data-above='true'] {
+  top: 8px;
+  bottom: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nc-video-text-opinion {
+    animation: nc-video-note-in 120ms ease-out;
+  }
+}
+@keyframes nc-video-note-in {
+  from { transform: translateY(3px); opacity: 0; }
 }
 .nc-video-opinion-heading,
 .nc-video-opinion-actions {
@@ -472,11 +489,18 @@
   border-left: 1px solid var(--notion-line-strong);
   line-height: 13px;
 }
-.nc-video-opinion-popover .nc-video-opinion-heading {
+.nc-video-opinion-popover:not(.nc-video-text-opinion) .nc-video-opinion-heading {
   justify-content: space-between;
   margin-bottom: 3px;
 }
-.nc-video-opinion-popover .nc-video-opinion-heading button {
+.nc-video-text-opinion .nc-video-opinion-heading {
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.nc-video-text-opinion .nc-video-swap {
+  margin-left: auto;
+}
+.nc-video-opinion-popover .nc-video-opinion-heading button:last-child {
   width: 22px;
   margin-right: -3px;
   color: var(--notion-text-soft);
@@ -503,7 +527,8 @@
   color: var(--notion-text);
 }
 .nc-video-text-opinion textarea {
-  border-bottom: 1px solid var(--notion-line);
+  min-height: 34px;
+  border-bottom: 1px solid transparent;
 }
 .nc-video-text-opinion textarea:focus {
   border-color: var(--video-blue);
@@ -516,6 +541,8 @@
   margin-top: 6px;
   font-size: 12px;
 }
+.nc-video-text-opinion .nc-video-opinion-actions { justify-content: flex-end; }
+.nc-video-text-opinion .nc-video-remove { margin-right: auto; }
 .nc-video-opinion-actions .nc-video-remove {
   width: 26px;
   padding: 0;
@@ -588,15 +615,6 @@
   .nc-video-annotation-tools {
     grid-column: 1/-1;
     justify-content: space-between;
-  }
-  .nc-video-text-opinion > div:last-child {
-    flex-wrap: wrap;
-  }
-  .nc-video-text-opinion textarea {
-    flex-basis: 100%;
-  }
-  .nc-video-text-opinion .nc-video-opinion-actions {
-    margin-left: auto;
   }
 }
 @container video-panel (max-width:360px) {

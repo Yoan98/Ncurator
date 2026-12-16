@@ -20,8 +20,6 @@ import type {
   AssistantProcessThought
 } from './types'
 
-const HIDDEN_PROCESS_TOOL_NAMES = new Set(['update_plan'])
-
 export { projectApprovalReviews } from '../../../../shared/workbench/approvalReview'
 
 export const projectProcessGroups = (input: {
@@ -34,8 +32,8 @@ export const projectProcessGroups = (input: {
   isBrainThinking: boolean
 } => {
   const groupById = new Map<string, AssistantProcessGroup>()
-  const orderedGroupIds: string[] = []
-  const toolArgsById = new Map<string, IpcJsonObject>()
+  const orderedGroupIds = new Set<string>()
+  const calls = new Map<string, { args: IpcJsonObject; at: number }>()
   const pendingQuestionToolCallIds: string[] = []
   let fallbackOrder = 0
 
@@ -47,7 +45,7 @@ export const projectProcessGroups = (input: {
 
   const upsertGroup = (group: AssistantProcessGroup): void => {
     group = { ...group, subagents: group.subagents || groupById.get(group.id)?.subagents }
-    if (!groupById.has(group.id)) orderedGroupIds.push(group.id)
+    orderedGroupIds.add(group.id)
     groupById.set(group.id, group)
   }
 
@@ -89,12 +87,12 @@ export const projectProcessGroups = (input: {
           })
         )
       } else if (entry.eventType === 'terminal_review_started') {
-        const createdAt = resolveCreatedAt(record)
         for (const commandId of entry.payload.commandIds) {
+          const createdAt = calls.get(commandId)?.at ?? resolveCreatedAt(record)
           const display: AssistantProcessDisplay = {
             kind: 'tool',
             toolName: 'terminal_run',
-            input: toolArgsById.get(commandId) || {}
+            input: calls.get(commandId)?.args || {}
           }
           const item = createDisplayProcessItem({
             itemId: commandId,
@@ -187,13 +185,14 @@ export const projectProcessGroups = (input: {
 
     if (entry.kind === 'assistant') {
       for (const call of entry.toolCalls) {
-        toolArgsById.set(call.id, call.args)
+        // Calls in one reply share a timestamp and can finish out of order.
+        orderedGroupIds.add(`${input.runId}:tool:${call.id}`)
+        calls.set(call.id, { args: call.args, at: resolveCreatedAt(record) })
       }
       continue
     }
 
     if (entry.kind === 'tool') {
-      if (HIDDEN_PROCESS_TOOL_NAMES.has(entry.toolName)) continue
       const groupId = `${input.runId}:tool:${entry.toolCallId}`
       const existingGroup = groupById.get(groupId)
       const existingItem = existingGroup?.items.find(
@@ -202,13 +201,13 @@ export const projectProcessGroups = (input: {
       const display: AssistantProcessDisplay = {
         kind: 'tool',
         toolName: entry.toolName,
-        input: entry.displayInput || toolArgsById.get(entry.toolCallId) || {}
+        input: entry.displayInput || calls.get(entry.toolCallId)?.args || {}
       }
       const status: AssistantProcessStatus = getToolDisplayStatus(
         display.input,
         entry.ok ? 'completed' : 'failed'
       )
-      const createdAt = resolveCreatedAt(record)
+      const createdAt = calls.get(entry.toolCallId)?.at ?? resolveCreatedAt(record)
       const item = createDisplayProcessItem({
         itemId: entry.toolCallId,
         display,
@@ -223,7 +222,7 @@ export const projectProcessGroups = (input: {
       const interaction =
         entry.toolName === 'ask_user_question'
           ? (() => {
-              const args = toolArgsById.get(entry.toolCallId) as
+              const args = calls.get(entry.toolCallId)?.args as
                 | {
                     questions?: Array<{
                       id: string
@@ -261,7 +260,7 @@ export const projectProcessGroups = (input: {
       sourceEventType: 'assistant_process_thought'
     })
   ).sort((left, right) => left.createdAt - right.createdAt)
-  const projectedGroups = orderedGroupIds
+  const projectedGroups = [...orderedGroupIds]
     .map((id) => groupById.get(id))
     .filter((group): group is AssistantProcessGroup => Boolean(group))
     .sort((left, right) => left.createdAt - right.createdAt)

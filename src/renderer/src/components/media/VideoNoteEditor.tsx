@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Tooltip } from 'antd'
 import { HiOutlineTrash, HiOutlineXMark } from 'react-icons/hi2'
-import { LuBrackets } from 'react-icons/lu'
+import { LuArrowDownToLine, LuArrowUpToLine, LuBrackets } from 'react-icons/lu'
 import { t } from '../../i18n'
 import { badgePoint, type Size, clamp, clock, type Mark, type Note } from './videoNotes'
 
@@ -31,6 +31,10 @@ export default function VideoNoteEditor({
   onSeek
 }: Props) {
   const popover = useRef<HTMLDivElement>(null)
+  const [above, setAbove] = useState(false)
+  const moveLabel = above
+    ? t(($) => $.editors.videoNotes.moveDown)
+    : t(($) => $.editors.videoNotes.moveUp)
   const { range } = note
   const value = mark ? mark.text : note.text
   const canSave =
@@ -134,7 +138,7 @@ export default function VideoNoteEditor({
       </div>
     )
   return (
-    <div className="nc-video-text-opinion">
+    <div className="nc-video-opinion-popover nc-video-text-opinion" data-above={above}>
       <div className="nc-video-opinion-heading">
         {range ? (
           <>
@@ -165,11 +169,19 @@ export default function VideoNoteEditor({
             {t(($) => $.editors.videoNotes.frame)} · {clock(note.time)}
           </span>
         )}
+        <Tooltip title={moveLabel}>
+          <button
+            type="button"
+            className="nc-video-swap"
+            aria-label={moveLabel}
+            onClick={() => setAbove(!above)}
+          >
+            {above ? <LuArrowDownToLine /> : <LuArrowUpToLine />}
+          </button>
+        </Tooltip>
       </div>
-      <div>
-        {input}
-        {actions}
-      </div>
+      {input}
+      {actions}
     </div>
   )
 }

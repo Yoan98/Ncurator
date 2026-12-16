@@ -168,7 +168,7 @@ export default function VideoWorkbench({
     if (segment && (time < segment.range.startSeconds || time >= segment.range.endSeconds)) {
       position(segment.range.startSeconds)
     } else if (time >= duration) position(0)
-    setEditor(segment ? 'text' : null)
+    setEditor(segment && editor === 'text' ? 'text' : null)
     setTool(null)
     void player.play().catch(() => {})
   }
@@ -176,9 +176,8 @@ export default function VideoWorkbench({
     if (saving) return
     position(note.time)
     setSegment(note.range ? { ...note, range: note.range } : null)
-    const mark = note.range || note.text ? undefined : note.marks[0]
-    setTool(mark?.kind ?? null)
-    setEditor(mark?.number ?? 'text')
+    setTool(null)
+    setEditor(note.range || note.text ? 'text' : null)
   }
   const restore = useEffectEvent(() => {
     const note = saved.find((item) => item.id === navigation?.id)
@@ -256,14 +255,17 @@ export default function VideoWorkbench({
     const at = player.currentTime
     setTime(at)
     if (next === 'range') {
-      if (segment) close()
-      else open(startSegment(at, duration, fps))
+      if (segment && editor === 'text') close()
+      else if (segment) {
+        setTool(null)
+        setEditor('text')
+      } else open(startSegment(at, duration, fps))
     } else if (next === 'text') {
       setTool(null)
       setEditor(!segment && editor === 'text' ? null : 'text')
     } else {
       setTool(tool === next ? null : next)
-      setEditor(segment ? 'text' : null)
+      setEditor(null)
     }
   }
 
@@ -374,7 +376,7 @@ export default function VideoWorkbench({
   }
   const note: Note = current || { id: '', time, text: '', marks: [] }
   const noteEditor =
-    (selected || editor === 'text' || segment) && (paused || segment) ? (
+    (selected || editor === 'text') && paused ? (
       <VideoNoteEditor
         key={selected?.number ?? 'text'}
         note={note}
@@ -408,6 +410,8 @@ export default function VideoWorkbench({
       onSwitch={() => {
         videoRef.current!.pause()
         setTime(videoRef.current!.currentTime)
+        setEditor(null)
+        setTool(null)
         setEditing(!editing)
       }}
     />
@@ -456,10 +460,9 @@ export default function VideoWorkbench({
               locked={locked}
               onChange={modifyMark}
               onSelect={(mark) => {
-                setEditor(
-                  mark && selected?.number !== mark.number ? mark.number : segment ? 'text' : null
-                )
-                if (mark) setTool(mark.kind)
+                const next = mark && selected?.number !== mark.number ? mark : null
+                setEditor(next?.number ?? null)
+                if (mark) setTool(next?.kind ?? null)
               }}
             />
           )}
@@ -474,6 +477,7 @@ export default function VideoWorkbench({
           )}
           {editing && selected && noteEditor}
         </div>
+        {editing && !selected && noteEditor}
       </div>
       {editing && duration > 0 && (
         <div className="nc-video-desk" inert={saving}>
@@ -510,7 +514,6 @@ export default function VideoWorkbench({
               setTool(null)
             }}
           />
-          {!selected && noteEditor}
         </div>
       )}
     </div>

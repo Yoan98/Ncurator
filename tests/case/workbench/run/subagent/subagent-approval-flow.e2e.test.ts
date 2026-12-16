@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { AiRunEvent } from '../../../../../src/shared/types'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
+  revealActivityRow,
   assertNoWorkbenchFakeSignals,
   chatSelectors,
   collectWorkbenchAiRunEvents,
@@ -221,6 +222,7 @@ describe('subagent approvals through the shared execution chain', () => {
             const row = runtime.page.locator(
               `[data-testid="subagent-task"][data-child-run-id="${first.source!.childRunId}"]`
             )
+            await revealActivityRow(row)
             expect(await row.locator('.nc-partner-avatar-animated').count()).toBe(0)
             const tooltip = runtime.page.locator('[data-testid="task-process-tooltip"]:visible')
             await waitUntil(async () => {

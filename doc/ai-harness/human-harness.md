@@ -511,12 +511,12 @@ UI **不读** `ai_run.partial_answer` 作历史；对话与过程均从 log 投�
 | `compaction_checkpoint`                                                 | compaction 组（单独成行）                                                                                                                                                                                        |
 | `terminal_review_started` / `terminal_review_resolved`                  | 在审核结果出现前建立或更新同一 `terminal_run` Activity 项；以 `toolCallId` 与 assistant toolCalls、后续工具结果关联。AI 审核结果显示在该项下的内嵌区域；未结束的审核状态和结论刷新后仍可投影；reason 不投影到 UI |
 | `approval_batch_resolved`                                               | 按 `toolCallId` 将人工同意、拒绝或指导结果投影到同一工具项下的内嵌审核结果区域；不新增过程项                                                                                                                     |
-| `tool`（排除 `update_plan`；**含** `load_toolset` / `load_skill`）      | tool 组；展示 toolName + 入参 snapshot；两次 Thought 之间在 UI 合并为 Activity 面板                                                                                                                              |
+| `tool`（含 `update_plan` / `load_toolset` / `load_skill`）      | tool 组；展示 toolName + 入参 snapshot；两次 Thought 之间在 UI 合并为 Activity 面板                                                                                                                              |
 | `plan_updated`                                                          | 计划条（非过程组；run snapshot 扫描 annotation）                                                                                                                                                                 |
 | `finalizing_started`                                                    | 清空计划条（不渲染过程层）                                                                                                                                                                                       |
 | `toolset_loading_started/completed` / `skill_loading_started/completed` | 仅 harness / 状态注解；**不**投影为独立加载过程组                                                                                                                                                                |
 
-`update_plan` **不出** tool 过程组。`load_toolset` / `load_skill` 与其它工具一样进入 Activity。
+计划更新工具与其他调用一样进入 Activity，计划条由独立的计划事件驱动。自动任务回传按到达位置参与分组，用户补发和问答回复保留用户消息边界。
 
 #### 流式与终态
 

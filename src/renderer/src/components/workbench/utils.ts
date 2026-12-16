@@ -146,6 +146,13 @@ const getDisplayGroupText = (
   return getToolSummaryText(getDisplayToolsetKey(display), status)
 }
 
+export function getProcessText(item: AssistantProcessGroupItem | AssistantProcessGroup) {
+  if (item.status === 'completed') return item.completedText
+  if (item.status === 'failed') return item.failedText
+  if (item.status === 'partial_failed') return item.partialFailedText
+  return item.runningText
+}
+
 const getDisplayItemText = (
   display: AssistantProcessDisplay,
   status: AssistantProcessStatus
@@ -196,9 +203,9 @@ const upsertProcessGroup = (
   groups: AssistantProcessGroup[],
   next: AssistantProcessGroup
 ): AssistantProcessGroup[] =>
-  [...groups.filter((group) => group.id !== next.id), next].sort(
-    (left, right) => left.createdAt - right.createdAt
-  )
+  groups.some((group) => group.id === next.id)
+    ? groups.map((group) => (group.id === next.id ? next : group))
+    : [...groups, next].sort((left, right) => left.createdAt - right.createdAt)
 
 const mergeProcessGroup = (
   groups: AssistantProcessGroup[],
@@ -497,9 +504,9 @@ const upsertProcessItem = (
     return {
       ...group,
       status: 'running',
-      items: [...group.items.filter((item) => item.id !== input.itemId), nextItem].sort(
-        (left, right) => left.createdAt - right.createdAt
-      )
+      items: existingItem
+        ? group.items.map((item) => (item.id === input.itemId ? nextItem : item))
+        : [...group.items, nextItem]
     }
   })
 }
@@ -883,8 +890,6 @@ export const getAssistantAnswerMarkdown = (turn?: AssistantTurnViewModel): strin
   if (answer === failureLine) return ''
   return answer.endsWith(suffix) ? answer.slice(0, -suffix.length) : answer
 }
-
-export { isAssistantActivityToolGroup } from '../../../../shared/assistantProcessLiveness'
 
 export const dedupeFileRefs = (items: WorkbenchFileRef[]): WorkbenchFileRef[] => {
   const seen = new Set<string>()

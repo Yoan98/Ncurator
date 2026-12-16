@@ -151,14 +151,32 @@ describe('conversation process projection', () => {
     const termination = {
       ...message('stop', 'user'),
       inputSource: 'termination' as const,
+      inputTaskId: 'closed',
       conversationRunId: 'context-stop'
     }
     const owner = { ownerRunId: 'first' }
     const result = projectConversationProcesses(
       [message('first'), receipt, { ...message('wake'), conversationRunId: 'wake' }, termination],
-      { first: turn('first', [1]), wake: turn('wake', [8]) }
+      { first: turn('first', [1]), wake: turn('wake', [8]) },
+      new Map([
+        [
+          'closed',
+          {
+            ...owner,
+            id: 'closed',
+            partnerId: 'partner',
+            runId: 'first',
+            kind: 'terminal',
+            name: 'task',
+            status: 'cancelled',
+            createdAt: 1,
+            messages: []
+          }
+        ]
+      ])
     )
-    expect([...result.anchored]).toEqual(['report'])
+    expect([...result.anchored]).toEqual(['report', 'stop'])
+    expect(result.inputs.get('first')).toEqual([termination])
     expect(result.inputs.get('wake')).toEqual([receipt])
     expect(result.receiptGroup(receipt, owner)).toBe(result.byMessage.get('wake'))
     const original = result.receiptGroup(termination, owner)!
