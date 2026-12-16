@@ -23,9 +23,6 @@ type TimeRule = {
   timeZone: string
   peakWeekdays: number[]
   peakWindows: { start: string; end: string }[]
-  excludedDates: string[]
-  validFrom: string
-  validThrough: string
 }
 type Pricing = { discountRate: string } & (
   { allDay: PricePeriod } | { offPeak: PricePeriod; peak: PricePeriod; timeRule: TimeRule }
@@ -88,13 +85,11 @@ const period = (value: unknown): PricePeriod => {
   return { reference: prices(reference), sale: prices(sale) }
 }
 const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/
-const date = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
 const iconPrefix = officialUrl('domestic', '/llm/')
 
 function schedule(value: unknown): TimeRule {
-  const { timeZone, peakWeekdays, peakWindows, excludedDates, validFrom, validThrough } = record(value)
+  const { timeZone, peakWeekdays, peakWindows } = record(value)
   if (typeof timeZone !== 'string' || !/^[A-Za-z_+-]+(?:\/[A-Za-z0-9_+.-]+)*$/.test(timeZone) ||
-    !date(validFrom) || !date(validThrough) || !Array.isArray(excludedDates) || !excludedDates.every(date) ||
     !Array.isArray(peakWeekdays) || !peakWeekdays.length ||
     !peakWeekdays.every(day => Number.isInteger(day) && day >= 1 && day <= 7) ||
     !Array.isArray(peakWindows) || !peakWindows.length) throw new Error('Invalid managed model schedule')
@@ -104,7 +99,7 @@ function schedule(value: unknown): TimeRule {
       (!time.test(end) && end !== '24:00') || start >= end) throw new Error('Invalid managed model schedule')
     return { start, end }
   })
-  return { timeZone, peakWeekdays, peakWindows: windows, excludedDates, validFrom, validThrough }
+  return { timeZone, peakWeekdays, peakWindows: windows }
 }
 
 export function parseManagedModels(value: unknown): ManagedModel[] {

@@ -12,7 +12,7 @@ import { resolveManagedRuntimeConfig } from '../../../../src/main/services/offic
 import { createAiLlmExecutor } from '../../../../src/main/services/ai/llmExecutor'
 import { findLlmProviderError } from '../../../../src/main/services/ai/errors'
 import { lookupCatalogModelContextTokens } from '../../../../src/main/services/ai/modelContextWindow'
-import { managedModelConfigId } from '../../../../src/shared/managedModels'
+import { managedModelConfigId, parseManagedModels } from '../../../../src/shared/managedModels'
 import { desktopProtocolLink, registerDesktopAccount } from '../../../../src/main/ipc/desktopAccount'
 import { ConfirmDialogWindowService } from '../../../../src/main/services/ConfirmDialogWindowService'
 import type { ConfirmDialogResponse } from '../../../../src/shared/types'
@@ -170,6 +170,21 @@ it('reads managed pricing with the active account and drops a response delivered
     late.resolve(response('0.75'))
     fixture.cleanup()
   }
+})
+
+it('reads weekly pricing with or without legacy calendar fields and keeps only the weekly rule', () => {
+  const rates = { input: '1', cachedInput: null, output: '2' }
+  const period = { reference: rates, sale: rates }
+  const weekly = { timeZone: 'Asia/Shanghai', peakWeekdays: [1, 5], peakWindows: [{ start: '09:00', end: '12:00' }] }
+  const parse = (timeRule: object) => parseManagedModels({ protocolVersion: 1, models: [{
+    id: '1', kind: 'managed', label: 'Fixture', description: null, capabilities: ['text'],
+    contextWindowTokens: 96_000, iconUrl: 'https://www.guanzhangai.cn/llm/guanzhang.png',
+    pricing: { discountRate: '1', peak: period, offPeak: period, timeRule }
+  }] })[0].pricing
+  const expected = { discountRate: '1', peak: period, offPeak: period, timeRule: weekly }
+  expect(parse(weekly)).toEqual(expected)
+  expect(parse({ ...weekly, excludedDates: [], validFrom: '0001-01-01', validThrough: '9999-12-31' })).toEqual(expected)
+  expect(() => parse({ ...weekly, peakWindows: [] })).toThrow('Invalid managed model schedule')
 })
 
 it('reads only current output sale prices with desktop authorization', async () => {
