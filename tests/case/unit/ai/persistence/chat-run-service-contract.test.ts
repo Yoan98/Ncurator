@@ -665,6 +665,37 @@ describe('unit ai persistence backend', () => {
     ).toBe(false)
   })
 
+  it('requires logout confirmation for a managed child after the parent has finished', async () => {
+    const session = new AbortController()
+    const setup = await createTestService({
+      bindManagedModel: ({ configId, modelName }) => ({
+        session: session.signal,
+        modelConfig: { id: configId, name: modelName, model_name: modelName,
+          providerKind: 'openai-compatible', base_url: 'https://example.invalid', api_key: 'synthetic' }
+      })
+    })
+    const partner = await seedPartner(setup.storage)
+    const { service } = setup
+    const run = (await service.submit({
+      partnerId: partner.id, mainModel: { configId: 'managed:1', modelName: 'model' },
+      contentNodes: [{ kind: 'text', text: '委托核对' }]
+    })).run!
+    const tasks = service['backgroundTasks']
+    service['retainBackgroundBinding'](run.id, service['activeRuns'].get(run.id)!.managed!)
+    tasks.register({
+      id: 'review', partnerId: partner.id, runId: run.id, ownerRunId: run.id,
+      kind: 'subagent', name: '核对', status: 'running', createdAt: Date.now(), messages: []
+    }, async () => { await tasks.finish('review', 'cancelled') })
+    await service['queueRunEvent'](run.id, { type: 'run_completed', runId: run.id })
+    expect(service.hasManagedSessionWork(session.signal)).toBe(true)
+    tasks.update('review', { status: 'waiting_approval' })
+    expect(service.hasManagedSessionWork(session.signal)).toBe(true)
+    expect(service.hasManagedSessionWork(new AbortController().signal)).toBe(false)
+    session.abort()
+    await waitForCondition(() => !tasks.hasWorkFromRun(run.id))
+    expect(service.hasManagedSessionWork(session.signal)).toBe(false)
+  })
+
   it('stops only the ended session and preserves custom work and locally submitted text', async () => {
     const first = new AbortController()
     const second = new AbortController()

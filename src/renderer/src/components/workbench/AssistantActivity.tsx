@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { HiChevronRight } from 'react-icons/hi2'
-import { resolveItemIconKind } from '../../../../shared/assistantExecutionSummary'
+import { getAssistantToolUiKind, resolveItemIconKind } from '../../../../shared/assistantExecutionSummary'
 import { isActivityItemRunning } from '../../../../shared/assistantProcessLiveness'
 import {
   findApprovalReviewForProcessItem,
@@ -181,7 +181,7 @@ function ToolLine({
     .trim()
   // User-initiated terminal stops have their own receipt in TaskProcessRow.
   const failed =
-    item.toolName !== 'terminal_run' &&
+    getAssistantToolUiKind(item.toolName) !== 'terminal' &&
     (item.status === 'failed' || item.status === 'partial_failed')
   const content = (
     <>

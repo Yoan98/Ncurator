@@ -1332,6 +1332,10 @@ export class ChatRunService {
   }
 
   public hasManagedSessionWork(session: AbortSignal): boolean {
+    // A child can still be awaiting approval after its parent has left activeRuns.
+    for (const [runId, binding] of this.backgroundBindings) {
+      if (binding.session === session && this.backgroundTasks.hasWorkFromRun(runId)) return true
+    }
     return [...this.pendingManagedSubmissions].some(binding => binding.session === session) ||
       [...this.activeRuns.values()].some(entry => !entry.cancelled &&
         (entry.managed?.session === session && isActiveRunRecord(entry.run) ||

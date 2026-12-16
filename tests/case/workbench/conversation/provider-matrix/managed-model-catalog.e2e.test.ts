@@ -6,6 +6,7 @@ import {
   newTestEmail,
   openAccountMenu,
   readDesktopUserNo,
+  refreshWallet,
   withAccountFixture
 } from '../../../../harness/e2e/account'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
@@ -88,7 +89,7 @@ it('managed-model-catalog', async () => {
         const admin = await service.manager()
         await admin.goto('https://www.guanzhangai.cn/ops/models')
         await admin.getByRole('button', { name: '编辑 ' + modelName, exact: true }).click()
-        await admin.getByLabel(/折扣系数/u).fill('0.8')
+        await admin.getByLabel('售价倍率', { exact: true }).fill('0.8')
         await admin.getByRole('button', { name: '预览新售价', exact: true }).click()
         await admin
           .getByRole('dialog')
@@ -98,12 +99,12 @@ it('managed-model-catalog', async () => {
         await admin.getByLabel('费用档位', { exact: true }).click()
         await admin.locator('.ant-select-dropdown:visible').getByText('低', { exact: true }).click()
         const description = '馆长目录条目的公开简介。折扣随模型的官方定价动态调整。'
-        const descriptionField = admin.getByLabel('模型说明', { exact: true })
-        if (!(await descriptionField.isVisible())) {
-          await admin.getByText('更多设置', { exact: true }).click()
-        }
-        await descriptionField.fill(description)
-        await admin.getByRole('button', { name: '保存模型', exact: true }).click()
+        await admin.getByLabel('模型说明', { exact: true }).fill(description)
+        // The isolated catalog starts with no output budget. These fields are required on save.
+        await admin.getByLabel('预占输出上限（Token）', { exact: true }).fill('512')
+        await admin.getByLabel('余额限制字段', { exact: true }).click()
+        await admin.locator('.ant-select-dropdown:visible .ant-select-item-option[title="max_tokens"]').click()
+        await admin.getByRole('button', { name: '保存资料', exact: true }).click()
         await admin.getByText('配置已保存。', { exact: true }).waitFor()
 
         await picker.click()
@@ -119,11 +120,15 @@ it('managed-model-catalog', async () => {
           message: '重新打开列表后显示后台保存的馆长模型简介和价格档位'
         })
         await page.keyboard.press('Escape')
-        await service.recharge(web)
+        await service.creditBalance(await service.userNumber(web))
+        await openAccountMenu(page)
+        await refreshWallet(page)
+        await expect.poll(() => available(page).innerText()).toBe('¥5.00')
+        await page.keyboard.press('Escape')
         await picker.getByText(modelName, { exact: true }).waitFor()
 
         await admin.getByRole('switch', { name: '启用模型', exact: true }).click()
-        await admin.getByRole('button', { name: '保存模型', exact: true }).click()
+        await admin.getByRole('dialog').getByRole('button', { name: '确认停用', exact: true }).click()
         await admin.getByRole('row').filter({ hasText: modelName }).getByText('已停用').waitFor()
         await picker.click()
         await option.waitFor({ state: 'hidden' })
@@ -155,7 +160,7 @@ it('managed-model-catalog', async () => {
       assert: async (result, runtime) =>
         runtime.assertThat(result.chargeCount === 0 && result.cachedOptionsAfterSwitch === 0, {
           name: 'managed-catalog-no-charge-or-stale-option',
-          message: '目录查看、刷新、切换账号与充值保持正确的收费及模型选择边界',
+          message: '目录查看、刷新、切换账号与余额更新保持正确的收费及模型选择边界',
           data: result
         })
     })

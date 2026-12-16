@@ -47,7 +47,7 @@ it('account-change-during-runs', async () => {
         await service.authorize(runtime, browser, originalEmail)
         browser = await service.continueInBrowser(browser)
         const originalUser = await service.userNumber(browser)
-        await service.recharge(browser)
+        await service.creditBalance(originalUser)
         await createPartnerThroughWorkbenchUi(page, '换号后馆长费用归属')
         await dismissWorkbenchLlmConfigMissingNotification(page)
         await getWorkbenchLocator(page, workbenchSelectors.modelSelect).getByRole('button').click()
@@ -91,6 +91,7 @@ it('account-change-during-runs', async () => {
             )
             await dialog.getByText('退出将停止这些任务', { exact: true }).waitFor()
             await dismissNativeConfirmation(dialog, choice, title)
+            await menuItem(page, labels.signOut).waitFor({ state: 'hidden' })
           }
           await logout('cancel')
           expect(await readDesktopUserNo(page)).toBe(originalUser)

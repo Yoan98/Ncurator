@@ -64,7 +64,8 @@ it('managed-request-admission-and-recovery', async () => {
         })
         expect((await accountNetwork(runtime)).modelResponses).toEqual([402])
         expect((await service.evidence(email)).calls).toHaveLength(0)
-        await service.recharge(web)
+        await service.creditBalance(await service.userNumber(web))
+        expect((await readWebsiteWallet(web)).available).toBe('500000000')
 
         const stopRunAt = await start('保持流式输出，等待停止。 NCURATOR_E2E_HOLD_ADMITTED_REQUEST')
         const readStarted = async () =>
