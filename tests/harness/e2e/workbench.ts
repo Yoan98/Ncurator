@@ -294,9 +294,8 @@ export const openWorkbenchWorkspaceFile = async (
     }
   }
   await filter.waitFor({ state: 'visible' })
-  const roots = getWorkbenchLocator(page, workbenchSelectors.workspaceExplorerList).locator(
-    '[data-workspace-root] > button'
-  )
+  const explorer = getWorkbenchLocator(page, workbenchSelectors.workspaceExplorerList)
+  const roots = explorer.locator('[data-workspace-root] > button')
   await roots.first().waitFor({ state: 'visible' })
   for (const root of await roots.all()) {
     if ((await root.getAttribute('aria-expanded')) === 'false') await root.click()
@@ -312,7 +311,7 @@ export const openWorkbenchWorkspaceFile = async (
     element.dispatchEvent(new Event('change', { bubbles: true }))
   })
 
-  const exactTitle = page.getByTitle(fileName, { exact: true })
+  const exactTitle = explorer.getByTitle(fileName, { exact: true })
   if (await exactTitle.isVisible().catch(() => false)) {
     await exactTitle.click()
     return
@@ -323,14 +322,14 @@ export const openWorkbenchWorkspaceFile = async (
   let prefix = ''
   for (const segment of segments.slice(0, -1)) {
     prefix = prefix ? `${prefix}/${segment}` : segment
-    const folder = page.getByTitle(prefix, { exact: true }).first()
+    const folder = explorer.getByTitle(prefix, { exact: true }).first()
     await folder.waitFor({ state: 'visible', timeout: 30_000 })
     if ((await folder.getAttribute('aria-expanded')) === 'false') await folder.click()
     await page.waitForTimeout(200)
   }
 
   const nestedTitle = prefix ? `${prefix}/${basename}` : basename
-  const nested = page.getByTitle(nestedTitle, { exact: true })
+  const nested = explorer.getByTitle(nestedTitle, { exact: true })
   await nested.waitFor({ state: 'visible', timeout: 30_000 })
   await nested.click({ force: true })
 }
