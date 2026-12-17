@@ -210,6 +210,9 @@ const verifyGuardedDowngradeIsRejected = async ({
   logs
 }) => {
   process.stdout.write(`[update-real-win] Verifying downgrade rejection with ${installerPath}\n`)
+  const archive = path.join(installDirectory, 'resources', 'app.asar')
+  const before = await sha512Base64(archive)
+  let exitCode = 0
   const result = await execFileAsync(
     installerPath,
     ['/S', '/currentuser', `/D=${installDirectory}`],
@@ -218,18 +221,32 @@ const verifyGuardedDowngradeIsRejected = async ({
       windowsHide: true,
       maxBuffer: 10 * 1024 * 1024
     }
-  )
+  ).catch((error) => {
+    process.stdout.write(`[update-real-win] Older NSIS installer returned ${error.code}\n`)
+    // Older NSIS installers can return 2 from the silent downgrade guard.
+    if (error.code !== 2 || error.killed || error.signal) throw error
+    exitCode = error.code
+    return { stdout: error.stdout || '', stderr: error.stderr || '' }
+  })
   if (result.stdout.trim()) logs.push(`[downgrade:stdout] ${result.stdout.trim()}`)
   if (result.stderr.trim()) logs.push(`[downgrade:stderr] ${result.stderr.trim()}`)
 
   const installedVersion = await readInstalledVersion(installDirectory)
   const markerPreserved = await pathExists(markerPath)
-  if (installedVersion !== expectedVersion || !markerPreserved) {
+  const archiveUnchanged = before === (await sha512Base64(archive))
+  if (installedVersion !== expectedVersion || !markerPreserved || !archiveUnchanged) {
     throw new Error(
-      `Downgrade protection failed: installed=${installedVersion}, expected=${expectedVersion}, markerPreserved=${String(markerPreserved)}`
+      `Downgrade protection failed: installed=${installedVersion}, expected=${expectedVersion}, markerPreserved=${markerPreserved}, archiveUnchanged=${archiveUnchanged}`
     )
   }
-  return { checked: true, rejected: true, installedVersion, markerPreserved }
+  return {
+    checked: true,
+    rejected: true,
+    exitCode,
+    installedVersion,
+    markerPreserved,
+    archiveUnchanged
+  }
 }
 
 const stopInstalledProcesses = async (installDirectory) => {
@@ -262,10 +279,11 @@ const waitForInstalledVersion = async (installDirectory, expectedVersion, timeou
 
 const isUpdaterInstallerRunning = async () => {
   const command =
-    "@(Get-CimInstance Win32_Process -Filter \"Name LIKE '%Windows-x64.exe' -or Name LIKE '%windows-x64.exe'\" -ErrorAction SilentlyContinue).Count"
+    "@(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.Name -like '*-Windows-x64.exe' }).Count"
   const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-Command', command], {
     windowsHide: true
   })
+  if (!/^\d+$/u.test(stdout.trim())) throw new Error('Could not determine update installer status')
   return Number(stdout.trim()) > 0
 }
 
@@ -473,6 +491,7 @@ const main = async () => {
   let feed
   let updateUrl = 'local-feed'
   let updaterCacheBackedUp = false
+  let updaterCacheOwned = false
   let testInstallationOwned = false
 
   await mkdir(reportDirectory, { recursive: true })
@@ -482,19 +501,38 @@ const main = async () => {
   await writeFile(markerPath, `created=${startedAt}\n`, 'utf8')
 
   try {
+    // The installer consults the registry even when a separate /D path is supplied.
+    const { stdout } = await execFileAsync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        String.raw`$ErrorActionPreference = 'Stop'
+        foreach ($root in 'HKCU:\Software', 'HKLM:\Software', 'HKLM:\Software\WOW6432Node') {
+          $key = "$root\com.yoan.ncurator"
+          if ((Test-Path -LiteralPath $key) -and (Get-ItemProperty -LiteralPath $key).InstallLocation) {
+            Write-Output 'installed'
+          }
+        }`
+      ],
+      { windowsHide: true }
+    )
+    if (stdout.trim()) throw new Error('Refusing to replace a registered Ncurator installation')
     if (await pathExists(installDirectory)) {
-      const entries = await readdir(installDirectory).catch(() => [])
+      const entries = await readdir(installDirectory)
       if (entries.some((name) => /\.exe$/iu.test(name))) {
         throw new Error(
           `Refusing to replace an existing Ncurator installation: ${installDirectory}`
         )
       }
     }
-    testInstallationOwned = true
     if (!options.reuseUpdateCache && (await pathExists(updaterCacheDirectory))) {
       await rename(updaterCacheDirectory, updaterCacheBackupDirectory)
       updaterCacheBackedUp = true
     }
+
+    updaterCacheOwned = !options.reuseUpdateCache
+    testInstallationOwned = true
 
     const sourceInstaller =
       options.sourceInstaller ||
@@ -580,8 +618,10 @@ const main = async () => {
     const processExit = new Promise((resolve) => {
       firstLaunch.electronApp.process()?.once('exit', (code, signal) => resolve({ code, signal }))
     })
-    if (await updateButton.isVisible().catch(() => false)) await updateButton.click()
-    else await firstLaunch.page.evaluate(() => window.api.appUpdateInstall()).catch(() => undefined)
+    // The explicit install button makes Explorer relaunch without the isolated user-data path.
+    // Use the client's normal install-on-quit flow, then relaunch the same test profile below.
+    process.stdout.write('[update-real-win] Installing on normal exit before isolated relaunch\n')
+    await firstLaunch.electronApp.evaluate(({ app }) => app.quit())
     await Promise.race([processExit, delay(60_000)])
     await waitForUpdaterInstallerExit(10 * 60 * 1000)
 
@@ -625,6 +665,7 @@ const main = async () => {
     }
 
     report = {
+      method: 'install-on-normal-exit',
       success:
         finalSnapshot.currentVersion === options.expectedVersion &&
         markerPreserved &&
@@ -669,7 +710,7 @@ const main = async () => {
     await firstLaunch?.electronApp.close().catch(() => undefined)
     await finalLaunch?.electronApp.close().catch(() => undefined)
     if (testInstallationOwned) await uninstallTestApp(installDirectory, logs)
-    if (!options.reuseUpdateCache) {
+    if (updaterCacheOwned) {
       await rm(updaterCacheDirectory, { recursive: true, force: true })
       if (updaterCacheBackedUp) {
         await rename(updaterCacheBackupDirectory, updaterCacheDirectory)
