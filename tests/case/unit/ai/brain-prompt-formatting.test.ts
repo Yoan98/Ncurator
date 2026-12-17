@@ -5,7 +5,10 @@ import { SystemMessage } from '@langchain/core/messages'
 import { SqliteCore } from '../../../../src/main/services/storage/sqlite/SqliteCore'
 import { PartnerMemoryStore } from '../../../../src/main/services/storage/domains/PartnerMemoryStore'
 import { refreshSystemContext } from '../../../../src/main/services/ai/human/systemContext'
+import { executeToolCall } from '../../../../src/main/services/ai/human/node/handNode/toolExecutor'
+import { buildAvailableTools } from '../../../../src/main/services/ai/human/node/toolsetLoadingNode/toolsetLoader'
 import { createHumanRuntimeCache } from '../../../../src/main/services/ai/human/node/utils/runtimeCache'
+import { buildModelToolResultDelivery } from '../../../../src/main/services/ai/human/shared/modelToolResult'
 import { describe, expect, it } from 'vitest'
 import {
   buildBrainSystemPrompt,
@@ -110,6 +113,8 @@ describe('ai unit brain prompt formatting', () => {
         .run(ctx.partnerId, ctx.partnerName, 'circle', 'blue')
       const memory = new PartnerMemoryStore(sqlite)
       ctx.partnerMemory = memory
+      ctx.checkCancelled = () => {}
+      ctx.sendEvent = () => {}
       memory.propose(ctx.partnerId, 'cooperation_preferences', {
         action: 'append',
         content: '只写简体中文'
@@ -119,6 +124,10 @@ describe('ai unit brain prompt formatting', () => {
         content: '正在开发桌面应用'
       })
       const cache = createHumanRuntimeCache()
+      const tools = { ctx, cache, runId: ctx.runId, taskId: 'memory-task', loadedToolsetIds: [] }
+      const toolNames = () => buildAvailableTools(tools).map((tool) => tool.name)
+      const enabledNames = toolNames()
+      expect(enabledNames).toContain('memory')
       cache.messages = [new SystemMessage(buildBrainSystemPrompt({ ctx }))]
       const state = createInitialHumanState({ taskId: 'memory-task', userInput: '继续' })
       await refreshSystemContext({ ctx, cache, state })
@@ -142,8 +151,30 @@ describe('ai unit brain prompt formatting', () => {
       expect(String(cache.messages[0].content)).not.toContain('<合作偏好>')
       expect(String(cache.messages[0].content)).not.toContain('<项目背景>')
       expect(String(cache.messages[0].content)).not.toContain('<长期记忆>')
+      expect(toolNames()).toEqual(enabledNames)
+      const snapshot = memory.get(ctx.partnerId)
+      const call = {
+        ...tools,
+        toolName: 'memory',
+        toolCallId: 'disabled-memory',
+        args: { category: 'project_background', action: 'append', content: '不应保存' }
+      }
+      const result = await executeToolCall(call)
+      expect(await buildModelToolResultDelivery({ ...call, result })).toEqual({
+        ok: false,
+        content: '用户未开启当前伙伴的长期记忆。'
+      })
+      expect(memory.get(ctx.partnerId)).toEqual(snapshot)
+      expect(
+        buildAvailableTools({
+          ...tools,
+          ctx: { ...ctx, isSubagent: true },
+          cache: createHumanRuntimeCache()
+        }).some((tool) => tool.name === 'memory')
+      ).toBe(false)
       memory.setEnabled(ctx.partnerId, true)
       await refreshSystemContext({ ctx, cache, state })
+      expect(toolNames()).toEqual(enabledNames)
       expect(String(cache.messages[0].content)).toContain('<合作偏好>\n只写简体中文\n</合作偏好>')
     } finally {
       sqlite.close()

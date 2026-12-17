@@ -18,11 +18,7 @@ import { createHumanRunStateSchema, createInitialHumanState } from '../state/sch
 import { buildBrainSystemPrompt } from '../prompts/brain'
 import { projectMessageLogRecords } from '../memory/transcript'
 import { projectBrainMessagesFromLog } from '../memory/brainMessageProjection'
-import {
-  getToolsetDefinition,
-  isLoadableToolsetId,
-  listBuiltinToolsetDefinitions
-} from '../toolsets'
+import { getToolsetAccess } from '../toolsets'
 import { fitToolsetIdsToToolBudget } from '../node/toolsetLoadingNode/toolBudget'
 import { isSkillName } from '../userSkills'
 import { classifyThrownErrorToAiRunFailure } from '../../utils/runFailure'
@@ -131,19 +127,16 @@ export const createHumanGraphRunner = (input: { ctx: AiRunContext }) => {
       cache.currentState = baseInitialState
       const messageLogRecords = await ctx.loadMessageLog()
       const logProjection = projectMessageLogRecords(messageLogRecords)
-      const restoredToolsetIds = Array.from(new Set(logProjection.loadedToolsetIds)).filter(
-        isLoadableToolsetId
-      )
+      const access = getToolsetAccess(ctx)
       const fittedToolsets = fitToolsetIdsToToolBudget({
-        existingToolsetIds: restoredToolsetIds,
+        existingToolsetIds: logProjection.loadedToolsetIds.filter(access.isLoadable),
         requestedToolsetIds: [],
         maxActiveTools: HUMAN_MAX_ACTIVE_TOOLS,
-        getToolNames: (id) => getToolsetDefinition(id).toolNames,
-        baseToolNames: listBuiltinToolsetDefinitions().flatMap((item) => item.toolNames)
+        ...access.budget
       })
       if (!fittedToolsets.ok) throw new Error('Builtin tools exceed the active tool limit.')
       const loadedToolsetIds = fittedToolsets.loadedToolsetIds
-      if (fittedToolsets.evictedToolsetIds.length) {
+      if (loadedToolsetIds.length !== logProjection.loadedToolsetIds.length) {
         await ctx.appendMessageLog([
           {
             kind: 'annotation',

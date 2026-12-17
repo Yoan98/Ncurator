@@ -6,14 +6,7 @@ import type {
   HumanState,
   RuntimeToolsetId
 } from '../../types'
-import {
-  assertExternalLoadedToolsetIds,
-  getEffectiveLoadedToolsetIds,
-  getToolsetDefinition,
-  hasToolsetDefinition,
-  isLoadableToolsetId,
-  listBuiltinToolsetDefinitions
-} from '../../toolsets'
+import { assertExternalLoadedToolsetIds, getToolsetAccess } from '../../toolsets'
 import { ensureToolsetTools } from './toolsetLoader'
 import { countActiveToolNamesForToolsetIds, fitToolsetIdsToToolBudget } from './toolBudget'
 import { returnToBrainAfterTrace, returnToDispatch } from '../utils/stateTransitions'
@@ -120,10 +113,6 @@ const dedupeInOrder = <TValue extends string>(values: readonly TValue[]): TValue
   return out
 }
 
-const BUILTIN_TOOL_NAMES = Array.from(
-  new Set(listBuiltinToolsetDefinitions().flatMap((definition) => definition.toolNames))
-)
-
 const buildLoadSummary = (input: {
   toolsetId: string
   activeToolCount: number
@@ -184,13 +173,11 @@ export const createToolsetLoadingNode = (input: {
   ctx: AiRunContext
   cache: HumanRuntimeCache
 }) => {
+  const access = getToolsetAccess(input.ctx)
   return async (state: HumanState): Promise<HumanState> => {
     input.ctx.checkCancelled()
     assertExternalLoadedToolsetIds(state.toolsets.loadedToolsetIds)
     input.cache.currentState = state
-    const budgetToolNames = BUILTIN_TOOL_NAMES
-    const getBudgetToolNames = (toolsetId: RuntimeToolsetId): readonly string[] =>
-      getToolsetDefinition(toolsetId).toolNames
 
     const pendingRound = state.execution.pendingRound
     if (!pendingRound || pendingRound.nextAction.action !== 'toolset_loading') {
@@ -206,26 +193,19 @@ export const createToolsetLoadingNode = (input: {
           )
         : []
     )
-    const effectiveLoadedToolsetIds = getEffectiveLoadedToolsetIds(state.toolsets.loadedToolsetIds)
-    const duplicateToolsetIds = requestedToolsetNames.filter(
-      (toolsetId): toolsetId is HumanToolsetLoadingOutcome['skippedDuplicateToolsetIds'][number] =>
-        hasToolsetDefinition(toolsetId) &&
-        isLoadableToolsetId(toolsetId) &&
-        effectiveLoadedToolsetIds.includes(toolsetId)
+    const loadableIds = requestedToolsetNames.filter(access.isLoadable)
+    const duplicateToolsetIds = loadableIds.filter((id) =>
+      state.toolsets.loadedToolsetIds.includes(id)
     )
     const unknownToolsetNames = requestedToolsetNames.filter(
-      (toolsetName) => !hasToolsetDefinition(toolsetName)
+      (toolsetName) => !access.isAvailable(toolsetName)
     )
-    const newToolsetIds = requestedToolsetNames.filter(
-      (toolsetId): toolsetId is HumanToolsetLoadingOutcome['loadedToolsetIds'][number] =>
-        isLoadableToolsetId(toolsetId) && !state.toolsets.loadedToolsetIds.includes(toolsetId)
-    )
+    const newToolsetIds = loadableIds.filter((id) => !state.toolsets.loadedToolsetIds.includes(id))
 
     if (newToolsetIds.length === 0) {
       const activeToolCount = countActiveToolNamesForToolsetIds({
         toolsetIds: state.toolsets.loadedToolsetIds,
-        getToolNames: getBudgetToolNames,
-        baseToolNames: budgetToolNames
+        ...access.budget
       })
       const lastToolsetLoadingOutcome = buildToolsetLoadingOutcome({
         requestedToolsetNames,
@@ -271,8 +251,7 @@ export const createToolsetLoadingNode = (input: {
       existingToolsetIds: state.toolsets.loadedToolsetIds,
       requestedToolsetIds: [...duplicateToolsetIds, ...newToolsetIds],
       maxActiveTools: HUMAN_MAX_ACTIVE_TOOLS,
-      getToolNames: getBudgetToolNames,
-      baseToolNames: budgetToolNames
+      ...access.budget
     })
     if (!fittedLoadedToolsets.ok) {
       const lastToolsetLoadingOutcome = buildToolsetLoadingOutcome({

@@ -100,7 +100,7 @@ describe('ai human mock-llm backend', () => {
           }
         })
         await run3.run({ taskId: 'partner-toolsets-run-3', userInput: '继续学习 PPT 技能。' })
-        const stateAtLimit = readLatestLoadedToolsetIds(
+        const stateAfterRun3 = readLatestLoadedToolsetIds(
           await runtime.storageService.chatMessageLog.list(PARTNER_ID)
         )
 
@@ -176,11 +176,12 @@ describe('ai human mock-llm backend', () => {
 
         return {
           stateAfterRun1,
-          stateAtLimit,
+          stateAfterRun3,
           stateAfterEviction,
           stateAfterRelearn,
           run3EvictionSummary,
           run4EvictionSummary,
+          run5ToolCount: run5ToolsetLoadingSteps.at(-1)?.availableToolNames.length,
           run5LoadedDocxRead: run5ToolsetLoadingSteps.some(
             (event) =>
               event.loadedToolsetIds.includes('docx-read') &&
@@ -191,13 +192,15 @@ describe('ai human mock-llm backend', () => {
       assert: async (result, runtime) => {
         runtime.assertThat(
           result.stateAfterRun1.join(',') === 'docx-read,pdf-read' &&
-            result.stateAtLimit.join(',') === 'pdf-read,excel-write,ppt-read,ppt-write' &&
-            Boolean(result.run3EvictionSummary?.includes('toolset=[docx-read]')) &&
-            Boolean(result.run4EvictionSummary?.includes('toolset=[pdf-read, excel-write]')) &&
+            result.stateAfterRun3.join(',') === 'docx-read,pdf-read,excel-write,ppt-read,ppt-write' &&
+            !result.run3EvictionSummary &&
+            Boolean(result.run4EvictionSummary?.includes('toolset=[docx-read]')) &&
             result.stateAfterEviction.join(',') ===
-              'ppt-read,ppt-write,excel-read,skill-management,docx-write' &&
+              'pdf-read,excel-write,ppt-read,ppt-write,excel-read,skill-management,docx-write' &&
             result.run5LoadedDocxRead &&
-            result.stateAfterRelearn.includes('docx-read'),
+            result.run5ToolCount === HUMAN_MAX_ACTIVE_TOOLS &&
+            result.stateAfterRelearn.join(',') ===
+              'excel-write,ppt-read,ppt-write,excel-read,skill-management,docx-write,docx-read',
           {
             name: 'partner-toolsets-persist-evict-and-relearn-under-tool-budget',
             message: `同一伙伴应跨 run 共享技能；学满 ${HUMAN_MAX_ACTIVE_TOOLS} 上限后 FIFO 淘汰最早 toolset，被淘汰 toolset 应可再学回来。`,

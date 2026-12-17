@@ -99,8 +99,18 @@ describe('managed image generation', () => {
   it('keeps the saved preference and sign-in checks in the retained image generation implementation', async () => {
     const args = { prompt: '一只猫', outputPath: join(directory, 'new.png') }
     isImageGenerationEnabled.mockResolvedValueOnce(false)
-    await expect(generateImage(ctx, args, toolCallId)).rejects.toThrow('生图工具已被用户关闭')
+    const disabled = await generateImage(ctx, args, toolCallId).catch((error: Error) => error)
+    expect(disabled).toBeInstanceOf(Error)
+    if (!(disabled instanceof Error)) throw new Error('Expected image generation to be disabled')
+    const result = { toolName: 'generate_image', ok: false, data: { error: disabled.message } }
+    expect(await buildModelToolResultDelivery({ ctx, toolCallId, args, result })).toEqual({
+      ok: false,
+      content: '生图工具已被用户关闭'
+    })
     expect(account.getSnapshot).not.toHaveBeenCalled()
+    expect(ctx.acquireFile).not.toHaveBeenCalled()
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(await readdir(directory)).toEqual([])
     account.getSnapshot.mockReturnValue({ status: 'signed_out' })
     await expect(generateImage(ctx, args, toolCallId)).rejects.toThrow('请提示用户登录后才能使用')
     expect(mockFetch).not.toHaveBeenCalled()

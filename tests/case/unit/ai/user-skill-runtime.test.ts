@@ -491,6 +491,64 @@ describe('user instruction skill runtime', () => {
     })
   })
 
+  it('counts only callable tools on child loads, duplicate requests and step events', async () => {
+    const { ctx, loadToolsets, cache } = fixture()
+    ctx.isSubagent = true
+    const stepTools: string[][] = []
+    ctx.sendEvent = (event) => {
+      if (event.type === 'human_step') stepTools.push(event.availableToolNames)
+    }
+    const loaded = await loadToolsets([...EXTERNAL_RUNTIME_TOOLSET_IDS])
+    expect(loaded.execution.lastToolsetLoadingOutcome).toMatchObject({
+      activeToolCount: 33,
+      evictedToolsetIds: [],
+      skippedUnknownToolsetNames: ['scheduled-tasks', 'skill-management']
+    })
+    expect(loaded.toolsets.loadedToolsetIds).toContain('docx-read')
+    expect(cache.toolsetTools['skill-management']).toBeUndefined()
+    expect(cache.toolsetTools['scheduled-tasks']).toBeUndefined()
+    const names = stepTools.at(-1)!
+    expect(names).toHaveLength(33)
+    for (const name of ['list_agent', 'ask_user_question', 'delegate_to_subagent', 'memory'])
+      expect(names).not.toContain(name)
+    const duplicate = await loadToolsets(['docx-read', 'skill-management'], loaded)
+    expect(duplicate.execution.lastToolsetLoadingOutcome).toMatchObject({
+      activeToolCount: names.length,
+      skippedDuplicateToolsetIds: ['docx-read'],
+      skippedUnknownToolsetNames: ['skill-management']
+    })
+  })
+
+  it('restores all allowed child toolsets without evicting Word or restoring denied tools', async () => {
+    const { records, calls, ctx, run } = graphFixture()
+    ctx.isSubagent = true
+    await ctx.appendMessageLog([
+      {
+        kind: 'annotation',
+        eventType: 'toolset_state_updated',
+        payload: { loadedToolsetIds: [...EXTERNAL_RUNTIME_TOOLSET_IDS] }
+      }
+    ])
+    expect((await run(1)).status).toBe('completed')
+    expect(calls[0].tools).toHaveLength(33)
+    expect(calls[0].tools).toContain('docx_read_outline')
+    expect(calls[0].tools).not.toContain('skill_config')
+    expect(calls[0].tools).not.toContain('scheduled_task_list')
+    expect(calls[0].tools).not.toContain('memory')
+    expect(projectMessageLogRecords(records).loadedToolsetIds).toEqual(
+      EXTERNAL_RUNTIME_TOOLSET_IDS.filter(
+        (id) => id !== 'scheduled-tasks' && id !== 'skill-management'
+      )
+    )
+    expect((await run(2)).status).toBe('completed')
+    expect(calls[1].tools).toEqual(calls[0].tools)
+    expect(
+      records.filter(
+        ({ entry }) => entry.kind === 'annotation' && entry.eventType === 'toolset_state_updated'
+      )
+    ).toHaveLength(2)
+  })
+
   it('prunes restored registered tools in FIFO order without touching instructions or repeating snapshots', async () => {
     const { records, calls, ctx, run } = graphFixture()
     const ordered = [

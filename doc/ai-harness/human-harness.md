@@ -88,7 +88,7 @@ Conversation 行（`user` / `assistant` / `tool`）进 `cache.messages` 只经 `
 ### 伙伴长期记忆注入
 
 - 每次预算检查和 brain 推理前重建唯一 System。新 run、resume 和 compaction 后续请求复用同一入口；内容不变时保持前缀稳定，不追加重复 System 块。
-- 仅注入当前伙伴已启用、已确认的正文。`<长期记忆>` 包含 `<合作偏好>` 和 `<项目背景>`。待确认稿不生效，总开关关闭时省略整块且不暴露工具。
+- 仅注入当前伙伴已启用、已确认的正文。`<长期记忆>` 包含 `<合作偏好>` 和 `<项目背景>`。待确认稿不生效，总开关关闭时省略整块。主伙伴始终可见 `memory` 工具，关闭时调用仅返回未开启提示，不创建或修改待确认稿。子任务无权调用。
 - 两类含义与主动使用 `memory` 的规则只在 System 定义，用户本次明确要求优先。运行中确认后，下次推理读取新正文，已发请求不改写。工具历史仍按 transcript 管道保存。持久化与冲突处理见[伙伴长期记忆](../storage/design.md#伙伴长期记忆)。
 
 ### 1.6 运行中追加消息的安全交接
@@ -104,7 +104,7 @@ Conversation 行（`user` / `assistant` / `tool`）进 `cache.messages` 只经 `
 
 ### 1.7 子会话与派发
 
-- 主子共用 `AiRunService.run`、human graph、审批、工具、预算、消息投影与 compaction。子工具禁止查询/派发子 agent、主动提问、定时任务管理及 skill 管理。不同子会话在派发回执写入后独立启动，不设置子任务并发配额。
+- 主子共用 `AiRunService.run`、human graph、审批、工具、预算、消息投影与 compaction。子任务不可查询或派发子 agent、主动提问、修改长期记忆、管理定时任务或管理 Skill。不同子会话在派发回执写入后独立启动，不设置子任务并发配额。
 - `ai_subagent` 只存身份、原任务和生命周期；完整 user/assistant/tool、计划、技能及压缩 checkpoint 使用同一 `chat_session_message_log`。SQLite transcript 在入口绑定 `{partnerId, subagentId?}`，graph 不区分读写实现。每个会话独立 seq，续接跨执行读取历史，复用 checkpoint 与原文 tail 后追加新 user。
 - agentId 为稳定会话 ID，childRunId 为本次执行 ID，ownerRunId 为本次父任务文件归属。派发支持创建与续接；续接校验伙伴归属并原子占用会话，活跃会话不能重复执行。具体参数由工具 schema 维护。
 - 右侧子任务详情从后台任务快照读取公开说明、工具展示事件、审核状态和交付，沿用主对话的过程分组与摘要。未完成的文字流仅推送界面，模型上下文不读取详情快照。
@@ -812,7 +812,7 @@ brain 返回 load_toolset
                               （bindTools 用最新 loadedToolsetIds；不改 build user）
 ```
 
-**active tool 上限**：`HUMAN_MAX_ACTIVE_TOOLS = 30`（含 builtin / agent-control 工具）。新 toolset 超限时 **FIFO 淘汰**最早加载的 external toolset，写 tool 反馈说明 `evicted=…`。恢复当前格式快照时同样按当前注册表和上限收敛，只有发生淘汰才持久化新的工具包快照；说明 Skill 不参与此预算。
+主伙伴和子任务各自最多同时使用 35 个工具（`HUMAN_MAX_ACTIVE_TOOLS`）。内置工具和按需加载的工具按当前角色可调用的名称去重计数。用户 Skill 说明不占名额。加载、恢复和步骤记录遵守同一权限规则，整个工具包都不可用时跳过该包。超限时按 FIFO 淘汰最早加载的外部工具包，保留本次请求的工具包。恢复时仅在过滤或淘汰改变了工具包列表时写入新快照。
 
 | 结果                  | log                              | brain                                        |
 | --------------------- | -------------------------------- | -------------------------------------------- |

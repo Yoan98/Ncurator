@@ -74,14 +74,6 @@ export const buildAvailableTools = (input: {
     })) {
       const name = String(tool.name || '').trim()
       if (!name || seenNames.has(name)) continue
-      if (
-        name === 'memory' &&
-        (!input.ctx.partnerMemory ||
-          !input.ctx.partnerMemory
-            .get(input.ctx.partnerId)
-            .memories.some((memory) => memory.enabled))
-      )
-        continue
       seenNames.add(name)
       tools.push(tool)
     }

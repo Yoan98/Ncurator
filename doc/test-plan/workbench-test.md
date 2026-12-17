@@ -1176,7 +1176,7 @@ pnpm test:update:e2e
 | `WB-MEMORY-002-AC2` | 部分覆盖：Unit `sqlite-storage` 验证草稿累计、独立审核；`chat-without-knowledge-model` 验证真实 AI 提案后的可编辑逐字 diff、顶栏独立审核，以及与 DOCX 共用的 18px 差异概览、点击和拖动定位。 |
 | `WB-MEMORY-002-AC3` | 覆盖：`chat-without-knowledge-model` 验证长文本差异轨道定位和红点联动。 |
 | `WB-MEMORY-003-AC1` | 部分覆盖：Unit `sqlite-storage`、`runtime-toolset-contract` 验证累计、原子失败及工具契约；`chat-without-knowledge-model` 验证实际模型持续调用。 |
-| `WB-MEMORY-003-AC2` | 部分覆盖：Unit `brain-prompt-formatting` 验证同 run 确认、关闭与待确认过滤；`chat-without-knowledge-model` 验证确认后下一次真实会话请求。 |
+| `WB-MEMORY-003-AC2` | 部分覆盖：Unit `brain-prompt-formatting` 验证同 run 确认与待确认过滤。关闭后主伙伴仍可见工具，调用仅返回未开启提示，已有正文和草稿不变，子任务不可调用。`chat-without-knowledge-model` 验证确认后下一次真实会话请求。 |
 | `WB-MEMORY-003-AC3` | 部分覆盖：Unit `sqlite-storage` 验证过期保存和审核被拒绝；并发编辑的 UI 自动合并需人工回归。 |
 
 ### 视频制作验收证据边界

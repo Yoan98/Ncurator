@@ -1,4 +1,6 @@
 import { HUMAN_MAX_ACTIVE_TOOLS, HUMAN_TOOLSET_SOURCES, RUNTIME_TOOLSET_IDS } from './constants'
+import { isToolAllowed } from '../run/toolPolicy'
+import type { AiRunContext } from '../types'
 import {
   RUNTIME_TOOL_CATALOG,
   RUNTIME_TOOL_NAMES,
@@ -104,11 +106,11 @@ export const RUNTIME_TOOLSET_CATALOG = {
     title: 'excel-write',
     description: '创建或编辑 Excel 文件。'
   },
-  /* Restore this catalog entry to re-enable model image generation.
+  /* Restore this builtin entry to re-enable model image generation.
   'image-generation': {
     familyId: 'image-generation',
-    source: 'external',
-    countsTowardToolBudget: true,
+    source: 'builtin',
+    countsTowardToolBudget: false,
     title: '模型生图',
     description: '使用生图模型创作图片，也可根据参考图生成修改后的图片。'
   },
@@ -180,9 +182,6 @@ export const hasToolsetDefinition = (toolsetId: string): toolsetId is RuntimeToo
 export const isBuiltinToolsetId = (toolsetId: string): toolsetId is RuntimeToolsetId =>
   BUILTIN_RUNTIME_TOOLSET_IDS.includes(toolsetId as (typeof BUILTIN_RUNTIME_TOOLSET_IDS)[number])
 
-export const isLoadableToolsetId = (toolsetId: string): toolsetId is RuntimeToolsetId =>
-  EXTERNAL_RUNTIME_TOOLSET_IDS.includes(toolsetId as (typeof EXTERNAL_RUNTIME_TOOLSET_IDS)[number])
-
 export const assertExternalLoadedToolsetIds = (loadedToolsetIds: RuntimeToolsetId[]): void => {
   const invalidBuiltinToolsetIds = loadedToolsetIds.filter((toolsetId) =>
     isBuiltinToolsetId(toolsetId)
@@ -210,6 +209,20 @@ export const listBuiltinToolsetDefinitions = (): ToolsetDefinition[] =>
 
 export const listExternalToolsetDefinitions = (): ToolsetDefinition[] =>
   EXTERNAL_RUNTIME_TOOLSET_IDS.map((toolsetId) => getToolsetDefinition(toolsetId))
+
+export const getToolsetAccess = (ctx: Pick<AiRunContext, 'isSubagent'>) => {
+  const getToolNames = (id: RuntimeToolsetId) =>
+    getToolsetDefinition(id).toolNames.filter((name) => isToolAllowed(ctx, name))
+  const isAvailable = (id: string): id is RuntimeToolsetId =>
+    hasToolsetDefinition(id) && getToolNames(id).length > 0
+  const isLoadable = (id: string): id is RuntimeToolsetId =>
+    isAvailable(id) && !isBuiltinToolsetId(id)
+  return {
+    isAvailable,
+    isLoadable,
+    budget: { baseToolNames: BUILTIN_RUNTIME_TOOLSET_IDS.flatMap(getToolNames), getToolNames }
+  }
+}
 
 export const getEffectiveLoadedToolsetIds = (
   loadedToolsetIds: RuntimeToolsetId[]

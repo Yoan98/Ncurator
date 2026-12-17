@@ -1,7 +1,6 @@
 import type { AiRunContext } from '../../../types'
 import type { HumanRuntimeCache, HumanState, HumanTraceStep, RuntimeToolsetId } from '../../types'
-import { getEffectiveLoadedToolsetIds } from '../../toolsets'
-import { getAvailableToolNames } from './runtimeCache'
+import { getEffectiveLoadedToolsetIds, getToolsetAccess } from '../../toolsets'
 
 export type HumanEventStage =
   | 'human_brain'
@@ -41,13 +40,16 @@ const buildStepToolContext = (input: {
   ctx: AiRunContext
   cache: HumanRuntimeCache
   state: HumanState
-}) => ({
-  loadedToolsetIds: input.state.toolsets.loadedToolsetIds,
-  effectiveToolsetIds: getEffectiveLoadedToolsetIds(input.state.toolsets.loadedToolsetIds),
-  availableToolNames: getAvailableToolNames({
-    loadedToolsetIds: input.state.toolsets.loadedToolsetIds
-  })
-})
+}) => {
+  const { loadedToolsetIds } = input.state.toolsets
+  const effectiveToolsetIds = getEffectiveLoadedToolsetIds(loadedToolsetIds)
+  const { getToolNames } = getToolsetAccess(input.ctx).budget
+  return {
+    loadedToolsetIds,
+    effectiveToolsetIds,
+    availableToolNames: [...new Set(effectiveToolsetIds.flatMap(getToolNames))]
+  }
+}
 
 export const emitLatestHumanStepForState = (input: {
   ctx: AiRunContext

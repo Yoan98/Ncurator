@@ -870,10 +870,10 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 ##### `partner-skill-memory-multi-run`
 
 - 测试类型：`backend / mock-llm`
-- What：同一伙伴的多轮 human run 能复用已加载工具包记忆；在 `HUMAN_MAX_ACTIVE_TOOLS=30` 下加载到上限后会 FIFO 淘汰，被淘汰 toolset 可重新加载回来。
+- What：同一伙伴的多轮 human run 能复用已加载工具包记忆；超过 `HUMAN_MAX_ACTIVE_TOOLS=35` 时按 FIFO 淘汰，被淘汰 toolset 可重新加载回来。
 - Why：工具包记忆是 AI 架构跨轮次协作的核心；active tool 上限下的遗忘与重新加载必须由真实 toolset_loading 链路守住，不能只靠 unit 算法。
-- How：跨五轮逐步加载 DOCX、PDF、Excel、PPT 和 Skill 管理工具包；第四轮加载 `excel-read + skill-management + docx-write` 挤爆预算；第五轮重新加载被淘汰的 `docx-read`。
-- Oracle：工具包跨 run 保留；第三轮的 DOCX/PDF/Excel/PPT 工具包均保留。第四轮包含新请求的 `excel-read/skill-management/docx-write`，最早加载的 `docx-read` 按 FIFO 淘汰，`pdf-read` 仍保留；第五轮真实重新加载 `docx-read` 且最终快照包含它。
+- How：跨五轮逐步加载 DOCX、PDF、Excel、PPT 和 Skill 管理工具包；第四轮加载 `excel-read + skill-management + docx-write` 超过上限；第五轮重新加载被淘汰的 `docx-read`。
+- Oracle：工具包跨 run 保留；第三轮的 DOCX/PDF/Excel/PPT 工具包均保留。第四轮包含新请求的 `excel-read/skill-management/docx-write`，最早加载的 `docx-read` 按 FIFO 淘汰，`pdf-read` 仍保留；第五轮重新加载 `docx-read` 时淘汰 `pdf-read`，最终快照包含 `docx-read`，工具数恰好达到上限。
 
 ##### `plan-memory-maintenance`
 
@@ -1041,9 +1041,9 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 ##### `human-skill-eviction-relearn-loop-live`
 
 - 测试类型：`backend / live`
-- What：同一伙伴在生产 `HUMAN_MAX_ACTIVE_TOOLS=30` 下先加载到上限多项阅读工具包，重新加载写入工具包触发 FIFO 淘汰；淘汰后续做仍能完成，随后在再次需要被淘汰 toolset 时自动重新加载（可在同一 Run 内闭环，也可跨 Run3）；跨 run 首轮 brain 须明显复用上一 run 末次前缀缓存。
+- What：同一伙伴在生产 `HUMAN_MAX_ACTIVE_TOOLS=35` 下先加载多项阅读工具包，再加载写入工具包触发 FIFO 淘汰；淘汰后续做仍能完成，随后在再次需要被淘汰 toolset 时自动重新加载（可在同一 Run 内闭环，也可跨 Run3）；跨 run 首轮 brain 须明显复用上一 run 末次前缀缓存。
 - Why：工具包遗忘若只靠 unit/mock，无法证明真实模型在自然语言任务下会触发淘汰、淘汰后不卡死、需要时重新加载；这是工具包预算闭环的生产风险；续做跨 run 时前缀缓存也不应因消息重建漂移而丢失。
-- How：共用伙伴，测值与生产一致（无 maxActiveTools override）。fixture 含 `学习笔记/深度学习.docx`、`学习笔记/深度学习.pdf`、`品牌策略提案.pptx`、`经营周报.xlsx`。Run 1 按顺序只读四类资料并口头汇总（期望加载含 `docx-read` 在内的多项阅读工具包，不淘汰）。Run 2 新建 Word 备忘、给 PPT 加附录页并新建 Excel 资料索引，触发 Word/PPT/Excel 写入工具包，总工具数超过 30，淘汰最早的 `docx-read`；若 Run2 同轮已重新加载回 `docx-read`，则闭环完成且不启 Run3；否则 Run 3 再读课件核对备忘，迫使重新加载。跨 run 缓存断言用公用 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`（当前 0.85）。
+- How：共用伙伴，测值与生产一致（无 maxActiveTools override）。fixture 含 `学习笔记/深度学习.docx`、`学习笔记/深度学习.pdf`、`品牌策略提案.pptx`、`经营周报.xlsx`。Run 1 按顺序只读四类资料并口头汇总（期望加载含 `docx-read` 在内的多项阅读工具包，不淘汰）。Run 2 新建 Word 备忘、给 PPT 加附录页并新建 Excel 资料索引，触发 Word/PPT/Excel 写入工具包，总工具数超过 35，淘汰最早的 `docx-read`；若 Run2 同轮已重新加载回 `docx-read`，则闭环完成且不启 Run3；否则 Run 3 再读课件核对备忘，迫使重新加载。跨 run 缓存断言用公用 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`（当前 0.85）。
 - Oracle：Run 1 `completed`，`loadedToolsetIds` 含 `docx-read` 且至少另一项 external，无淘汰证据，并有 docx 读工具证据。Run 2 `completed`，toolset_loading summary 出现淘汰 `docx-read`，且 Word/PPT 写入或备忘文件落地，并有 Excel 写入证据。
 - Oracle：重新加载闭环二选一成立：Run2 同轮重新加载 `docx-read` 并有读工具证据，或 Run3 `completed` 重新加载并有读工具证据。Run2 首次 brain 的 `cachedInputTokens / Run1 末次 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`；若启动 Run3，则 Run3 首次 brain 相对 Run2 末次同样满足该门槛。人工依据 raw logs 评价并写入该次运行结论。
 
@@ -1273,4 +1273,4 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 工作区 `AGENTS.md` 注入由 `tests/case/unit/ai/workspace-instructions.test.ts`、`workspace-instruction-context.test.ts` 和 `context-budget-node.test.ts` 覆盖发现、渲染、截断与消息维护；尚未补 mock-llm 首轮 `request.messages` 快照。
 - 本域 backend 验证工具与 human 执行；Workbench 交互、真实页面和系统应用行为由对应 E2E／人工检查验证。
 - Live 质量依据 raw logs 与实际产物复核，评价写入该次运行结论；测试计划不保存单次评分或通过记录。
-- 跨 run 缓存仍按各 case Oracle 的 85% 门槛验证。`human-partner-resume-with-new-selection-live` 与 `human-skill-eviction-relearn-loop-live` 尚缺满足该门槛的有效通过证据，不能列为已验证通过。
+- 跨 run 缓存仍按各 case Oracle 的 85% 门槛验证。`human-partner-resume-with-new-selection-live` 尚缺满足该门槛的有效通过证据，不能列为已验证通过。

@@ -10,6 +10,8 @@ import {
 import { applyUniqueTextEdits, type TextEdit } from '../../../utils/textEdits'
 import type { SqliteCore } from '../sqlite/SqliteCore'
 
+export const PARTNER_MEMORY_DISABLED = 'Long-term memory is disabled'
+
 type MemoryRow = Omit<PartnerMemory, 'enabled'> & { enabled: number }
 export type MemoryChange =
   | { action: 'append'; content: string }
@@ -60,7 +62,7 @@ export class PartnerMemoryStore {
   public propose(partnerId: string, category: PartnerMemoryCategory, change: MemoryChange): void {
     this.sqlite.transaction(() => {
       const memory = this.getCategory(partnerId, category)
-      if (!memory.enabled) throw new Error('Long-term memory is disabled')
+      if (!memory.enabled) throw new Error(PARTNER_MEMORY_DISABLED)
       const current = memory.draft ?? memory.confirmed
       const next =
         change.action === 'append'

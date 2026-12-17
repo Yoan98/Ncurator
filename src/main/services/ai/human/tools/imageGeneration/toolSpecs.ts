@@ -1,7 +1,13 @@
-import { renderGenerateImageModelResult } from '../../shared/modelToolResultRenderers'
+import {
+  renderGenerateImageModelResult,
+  renderGenericModelError
+} from '../../shared/modelToolResultRenderers'
+import { readToolErrorMessage } from '../../shared/toolError'
 import type { HumanToolSpec } from '../types'
 import { createStaticExecutionMetaResolver, readStringArg } from '../utils/toolSpecUtils'
 import { generateImageSchema, type GenerateImageInput } from './toolSchemas'
+
+export const IMAGE_GENERATION_DISABLED = '生图工具已被用户关闭'
 
 export const GENERATE_IMAGE_TOOL_SPEC: HumanToolSpec<
   GenerateImageInput,
@@ -21,7 +27,13 @@ export const GENERATE_IMAGE_TOOL_SPEC: HumanToolSpec<
     mutability: 'mutating',
     getResourceKey: (args) => readStringArg(args, 'outputPath')
   }),
-  modelResult: { renderSuccess: renderGenerateImageModelResult }
+  modelResult: {
+    renderSuccess: renderGenerateImageModelResult,
+    renderError: (input) =>
+      readToolErrorMessage(input.data) === IMAGE_GENERATION_DISABLED
+        ? IMAGE_GENERATION_DISABLED
+        : renderGenericModelError(input)
+  }
 }
 
 export const IMAGE_GENERATION_TOOL_SPECS = [GENERATE_IMAGE_TOOL_SPEC] as const
