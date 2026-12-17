@@ -41,6 +41,7 @@ import { FreeModelCatalogService } from '../services/llm/FreeModelCatalogService
 import { PresetModelCatalogService } from '../services/llm/PresetModelCatalogService'
 import { validateLlmConfigForSave } from '../services/llm/configGuard'
 import { AttachmentService } from '../services/attachments/AttachmentService'
+import { attachmentDialogProperties } from './attachmentDialog'
 import { isModelSource } from '../../shared/modelSources'
 import { emptyPresetModelsSnapshot } from '../../shared/llmPresets'
 import { ChatRunService } from '../services/ai/ChatRunService'
@@ -2079,10 +2080,13 @@ export function registerHandlers(services: {
         const dialogOptions: OpenDialogOptions = {
           title: mainText('addAttachments'),
           buttonLabel: mainText('choose'),
-          properties: ['openFile', 'openDirectory', 'multiSelections', 'dontAddToRecent']
+          properties: attachmentDialogProperties(process.platform)
         }
         const ownerWindow = BrowserWindow.fromWebContents(event.sender)
-        const e2eSelectedPath = takeE2ENativeDialogSelection(event.sender.id)
+        const e2eSelectedPath = takeE2ENativeDialogSelection(
+          event.sender.id,
+          process.platform === 'darwin' ? undefined : 'file'
+        )
         const filePaths = e2eSelectedPath
           ? [e2eSelectedPath]
           : (

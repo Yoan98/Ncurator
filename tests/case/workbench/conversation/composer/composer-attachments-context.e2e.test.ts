@@ -16,7 +16,7 @@ import {
   getWorkbenchPrefixLocator,
   pasteWorkbenchText,
   selectWorkbenchAttachmentThroughNativeDialog,
-  selectWorkbenchDirectoryThroughNativeDialog,
+  addWorkbenchDirectoryAttachment,
   sendWorkbenchMessage,
   setupWorkbenchWithTempWorkspace,
   waitForWorkbenchAiRunCompletion,
@@ -264,7 +264,7 @@ describe('workbench conversation e2e', () => {
               currentTime: video.currentTime,
               paused: video.paused
             }))
-          await selectWorkbenchDirectoryThroughNativeDialog(page, attachments.folderPath)
+          await addWorkbenchDirectoryAttachment(page, attachments.folderPath)
           await waitForAttachmentCardByName(page, 'reference-folder')
           const folderCard = getWorkbenchPrefixLocator(
             page,
@@ -281,7 +281,7 @@ describe('workbench conversation e2e', () => {
             (await getWorkbenchPrefixLocator(page, workbenchSelectors.attachmentCardPrefix)
               .filter({ hasText: 'reference-folder' })
               .count()) === 0
-          await selectWorkbenchDirectoryThroughNativeDialog(page, attachments.folderPath)
+          await addWorkbenchDirectoryAttachment(page, attachments.folderPath)
           await waitForAttachmentCardByName(page, 'reference-folder')
           const reopenedFolderCard = getWorkbenchPrefixLocator(
             page,

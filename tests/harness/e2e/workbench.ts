@@ -1073,10 +1073,32 @@ export const selectWorkbenchAttachmentThroughNativeDialog = async (
   filePath: string
 ): Promise<void> => selectWorkbenchPathThroughNativeDialog(page, filePath, 'file')
 
-export const selectWorkbenchDirectoryThroughNativeDialog = async (
+export const addWorkbenchDirectoryAttachment = async (
   page: Page,
   directoryPath: string
-): Promise<void> => selectWorkbenchPathThroughNativeDialog(page, directoryPath, 'directory')
+): Promise<void> => {
+  if (process.platform === 'darwin') {
+    return selectWorkbenchPathThroughNativeDialog(page, directoryPath, 'directory')
+  }
+
+  // Chromium exposes a real directory entry on drop, unlike a synthetic File.
+  const target = getWorkbenchLocator(page, workbenchSelectors.attachmentDropTarget)
+  const bounds = await target.boundingBox()
+  if (!bounds) throw new Error('Attachment drop target is not visible')
+  const session = await page.context().newCDPSession(page)
+  try {
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+      await session.send('Input.dispatchDragEvent', {
+        type,
+        x: bounds.x + bounds.width / 2,
+        y: bounds.y + bounds.height / 2,
+        data: { items: [], files: [directoryPath], dragOperationsMask: 1 }
+      })
+    }
+  } finally {
+    await session.detach()
+  }
+}
 
 export const waitForSettingsCountToBecome = async (
   page: Page,

@@ -2,11 +2,26 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { attachmentDialogProperties } from '../../../../src/main/ipc/attachmentDialog'
 import { AttachmentService } from '../../../../src/main/services/attachments/AttachmentService'
 import {
   getPartnerAssetBucketDir,
   getPartnerScriptsRootDir
 } from '../../../../src/main/services/assets/WorkspaceAssetService'
+
+describe('composer attachment picker', () => {
+  it.each(['win32', 'linux'] as const)('opens a file picker on %s', (platform) => {
+    const properties = attachmentDialogProperties(platform)
+    expect(properties).toEqual(expect.arrayContaining(['openFile', 'multiSelections']))
+    expect(properties).not.toContain('openDirectory')
+  })
+
+  it('allows files and folders in the same picker on macOS', () => {
+    expect(attachmentDialogProperties('darwin')).toEqual(
+      expect.arrayContaining(['openFile', 'openDirectory', 'multiSelections'])
+    )
+  })
+})
 
 describe('attachment service runtime directories', () => {
   let userDataPath = ''
