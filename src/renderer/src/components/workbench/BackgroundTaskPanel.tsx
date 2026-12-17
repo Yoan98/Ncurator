@@ -196,7 +196,7 @@ const TerminalOutput = ({ task }: { task: BackgroundTask }) => {
       >
         {task.messages[0]?.text ? (
           <>
-            <span className="text-[#7fdb9c]">$ </span>
+            <span className="text-[var(--notion-accent-blue-on-dark)]">$ </span>
             {task.messages[0].text}
             {'\n'}
           </>

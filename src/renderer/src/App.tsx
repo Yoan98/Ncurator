@@ -31,6 +31,13 @@ const ANT_THEME_TOKENS = {
     colorPrimary: '#2F3437',
     colorTextLightSolid: '#FFFFFF',
     colorLink: '#0B6BCB',
+    colorLinkHover: '#0958A5',
+    colorSuccess: '#2F5F8F',
+    colorSuccessBg: '#F4F4F2',
+    colorSuccessBorder: '#E0DFDC',
+    colorSuccessText: '#37352F',
+    colorInfo: '#2F5F8F',
+    colorInfoBg: '#EDF3F8',
     colorText: '#37352F',
     colorTextHeading: '#37352F',
     colorTextSecondary: '#787774',
@@ -52,6 +59,13 @@ const ANT_THEME_TOKENS = {
     colorPrimaryHover: '#F0F0F0',
     colorPrimaryActive: '#D8D8D8',
     colorLink: '#5AA9F0',
+    colorLinkHover: '#7CB8F7',
+    colorSuccess: '#8FB6DC',
+    colorSuccessBg: '#252525',
+    colorSuccessBorder: '#3D3D3D',
+    colorSuccessText: '#D4D4D4',
+    colorInfo: '#8FB6DC',
+    colorInfoBg: '#1F2A33',
     colorText: '#D4D4D4',
     colorTextHeading: '#D4D4D4',
     colorTextSecondary: '#9A9A97',
@@ -87,12 +101,12 @@ const buildAntdTheme = (resolved: 'light' | 'dark'): ThemeConfig => {
       Card: { borderRadiusLG: 8 },
       Input: {
         controlHeight: 36,
-        activeBorderColor: isDark ? '#5AA9F0' : '#2F3437',
+        activeBorderColor: ANT_THEME_TOKENS[resolved].colorLink,
         hoverBorderColor: isDark ? '#3D3D3D' : '#E0DFDC'
       },
       Modal: { borderRadiusLG: 8 },
       Select: {
-        activeBorderColor: isDark ? '#5AA9F0' : '#2F3437',
+        activeBorderColor: ANT_THEME_TOKENS[resolved].colorLink,
         hoverBorderColor: isDark ? '#3D3D3D' : '#E0DFDC'
       },
       Table: {

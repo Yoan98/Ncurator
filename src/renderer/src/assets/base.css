@@ -19,6 +19,8 @@
   /* 深色 accent 底上的文字；暗色主题 accent 变为浅底深字，这里跟着翻转 */
   --notion-accent-contrast: #ffffff;
   --notion-accent-blue: #0b6bcb;
+  /* 终端固定使用深底。 */
+  --notion-accent-blue-on-dark: #5aa9f0;
   --notion-accent-blue-hover: #0958a5;
   --notion-accent-selection: color-mix(in srgb, var(--notion-accent-blue) 9%, var(--notion-page));
   --notion-accent-match: color-mix(in srgb, var(--notion-accent-blue) 16%, var(--notion-page));
@@ -45,7 +47,6 @@
   --notion-red-line: #e7cac6;
   --notion-red-bg-hover: #f3ddd9;
   --notion-red-text-deep: #7a3b34;
-  --notion-green-line: #c8e7d7;
   --notion-scrollbar-thumb: #d8d6d0;
   --notion-scrollbar-thumb-hover: #9b9a97;
   --model-offer-text: #875016;
@@ -144,7 +145,7 @@
   --notion-text-faint: #7a7a76;
   --notion-accent: #e6e6e6;
   --notion-accent-contrast: #1a1a1a;
-  --notion-accent-blue: #5aa9f0;
+  --notion-accent-blue: var(--notion-accent-blue-on-dark);
   --notion-accent-blue-hover: #7cb8f7;
   --notion-accent-selection: color-mix(in srgb, var(--notion-accent-blue) 19%, var(--notion-page));
   --notion-accent-match: color-mix(in srgb, var(--notion-accent-blue) 30%, var(--notion-page));
@@ -169,7 +170,6 @@
   --notion-red-line: #4a2f2c;
   --notion-red-bg-hover: #44292a;
   --notion-red-text-deep: #ffb4ab;
-  --notion-green-line: #26402f;
   --notion-scrollbar-thumb: #4a4a4a;
   --notion-scrollbar-thumb-hover: #5f5f5f;
   --model-offer-text: #d9b267;
@@ -2314,10 +2314,6 @@ textarea,
 
 .nc-scheduled-task-count-chip {
   @apply inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--notion-blue-bg)] px-1.5 text-[11px] font-medium leading-none text-[var(--notion-blue)] tabular-nums transition-opacity duration-[160ms];
-}
-
-.nc-tag-green {
-  @apply bg-[var(--notion-green-bg)] text-[var(--notion-green)];
 }
 
 .nc-tag-blue {

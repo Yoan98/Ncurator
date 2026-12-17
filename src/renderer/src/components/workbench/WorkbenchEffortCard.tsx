@@ -300,7 +300,7 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
           onClick={onRefresh}
         >
           {refreshStatus === 'success' ? (
-            <HiCheck className="h-3.5 w-3.5 text-[var(--notion-green)]" />
+            <HiCheck className="h-3.5 w-3.5 text-[var(--notion-blue)]" />
           ) : refreshStatus === 'error' ? (
             <HiXMark className="h-3.5 w-3.5 text-[var(--notion-red)]" />
           ) : (
