@@ -54,9 +54,15 @@ const expandFixtureFilePaths = async (fixturePath: string): Promise<string[]> =>
   return nestedFileGroups.flat()
 }
 
-const resolveFixtureWorkspacePath = (absoluteSource: string, workspaceRoot: string): string => {
-  if (isWithinDirectory(absoluteSource, sharedWorkspaceFixtureRoot)) {
-    return path.join(workspaceRoot, path.relative(sharedWorkspaceFixtureRoot, absoluteSource))
+const resolveFixtureWorkspacePath = (
+  absoluteSource: string,
+  workspaceRoot: string,
+  scenarioRoot: string
+): string => {
+  for (const root of [sharedWorkspaceFixtureRoot, scenarioRoot]) {
+    if (isWithinDirectory(absoluteSource, root)) {
+      return path.join(workspaceRoot, path.relative(root, absoluteSource))
+    }
   }
 
   const relativeToFixtures = path.relative(fixturesRoot, absoluteSource)
@@ -67,8 +73,10 @@ const resolveFixtureWorkspacePath = (absoluteSource: string, workspaceRoot: stri
 
 const buildFixtureBindings = async (
   fixturePaths: readonly string[],
-  workspaceRoot: string
+  workspaceRoot: string,
+  caseId: string
 ): Promise<FixtureBinding[]> => {
+  const scenarioRoot = path.join(fixturesRoot, 'workspace-scenarios', caseId)
   const expandedSourceGroups = await Promise.all(
     fixturePaths.map(async (fixturePath) => {
       const absoluteSource = path.resolve(fixturePath)
@@ -80,9 +88,9 @@ const buildFixtureBindings = async (
     })
   )
 
-  return expandedSourceGroups.flat().map((absoluteSource) => ({
-    sourcePath: absoluteSource,
-    workspacePath: resolveFixtureWorkspacePath(absoluteSource, workspaceRoot)
+  return expandedSourceGroups.flat().map((sourcePath) => ({
+    sourcePath,
+    workspacePath: resolveFixtureWorkspacePath(sourcePath, workspaceRoot, scenarioRoot)
   }))
 }
 
@@ -219,7 +227,11 @@ export const runBackendCase = async <TResult>(
   try {
     await assertRequiredFixtures(definition.fixtures)
     workspaceRoot = await createIsolatedWorkspace(definition.caseId)
-    fixtureBindings = await buildFixtureBindings(definition.fixtures, workspaceRoot)
+    fixtureBindings = await buildFixtureBindings(
+      definition.fixtures,
+      workspaceRoot,
+      definition.caseId
+    )
     await copyFixturesIntoWorkspace(
       workspaceRoot,
       fixtureBindings.map((binding) => ({

@@ -10,7 +10,7 @@ import {
   getWorkbenchPrefixLocator,
   insertWorkbenchReferenceToken,
   recordWorkbenchAiEvidence,
-  sendWorkbenchMessage,
+  sendWorkbenchMessageWithReferences,
   setupWorkbenchWithTempWorkspace,
   waitForApplyEntry,
   waitForWorkbenchAiRunCompletion,
@@ -20,7 +20,7 @@ import {
 
 const CASE_ID = 'apply-workspace-collapsed-restore'
 const TARGET_FILE = 'workbench-preview.md'
-const MARKER = 'cedar-apply-collapsed-restore-771'
+const MARKER = '待办：检查窄屏下的表格显示。'
 const PARTNER_B_NAME = '折叠恢复伙伴 B'
 
 const waitForActivePartner = async (
@@ -66,9 +66,9 @@ describe('workbench result e2e', () => {
           if (!partnerA) throw new Error('未找到当前伙伴')
           await insertWorkbenchReferenceToken(page, TARGET_FILE)
           const startedAtMs = Date.now()
-          await sendWorkbenchMessage(
+          await sendWorkbenchMessageWithReferences(
             page,
-            `请使用应用里的文本编辑能力修改我刚选中的 ${TARGET_FILE}，不要通过命令行或脚本修改文件。只在文件末尾新增一行“${MARKER}”，保存到原文件，不要新建文件，然后简短回复。`
+            `帮我在这份文档末尾另起一行加上“${MARKER}”，其他地方别动。记得保留修改记录，方便我审核和回退。`
           )
           const evidence = await waitForWorkbenchAiRunCompletion(
             runtime,
@@ -79,6 +79,28 @@ describe('workbench result e2e', () => {
           )
           recordWorkbenchAiEvidence(runtime, evidence, 0.8)
           const afterText = await fs.readFile(targetPath, 'utf-8')
+          const edit = {
+            beforeHasMarker: beforeText.includes(MARKER),
+            afterHasMarker: afterText.includes(MARKER),
+            hasTargetEdit: evidence.events.some(
+              (event) =>
+                event.type === 'file_artifact' &&
+                event.fileName === TARGET_FILE &&
+                event.operation === 'updated' &&
+                Boolean(event.applyId)
+            ),
+            toolNames: evidence.events
+              .filter((event) => event.type === 'tool_call_started')
+              .map((event) => event.toolName)
+          }
+          await runtime.assertThat(
+            !edit.beforeHasMarker && edit.afterHasMarker && edit.hasTargetEdit,
+            {
+              name: 'workbench-apply-markdown-edit-ready',
+              message: '切换伙伴前，Markdown 原文件应新增标记行并产生文件修改记录。',
+              data: edit
+            }
+          )
           await createPartnerThroughWorkbenchUi(page, PARTNER_B_NAME)
           const partnerB = (await page.evaluate(() => window.api.partnerList())).find(
             (partner) => partner.name === PARTNER_B_NAME
@@ -158,25 +180,18 @@ describe('workbench result e2e', () => {
             .count()
 
           return {
-            beforeHasMarker: beforeText.includes(MARKER),
-            afterHasMarker: afterText.includes(MARKER),
             reviewModeTagCount,
             shellCountAfterCollapse,
             shellCountInPartnerB,
             shellCountAfterRestore,
             expandToggleVisibleAfterRestore,
             panelShowsTargetFile: panelTextAfterRestore.includes(TARGET_FILE),
-            applyTabCount,
-            fileArtifactCount: evidence.events.filter((event) => event.type === 'file_artifact')
-              .length
+            applyTabCount
           }
         },
         assert: async (result, runtime) => {
           await runtime.assertThat(
-            !result.beforeHasMarker &&
-              result.afterHasMarker &&
-              result.fileArtifactCount >= 1 &&
-              result.reviewModeTagCount === 1 &&
+            result.reviewModeTagCount === 1 &&
               result.shellCountAfterCollapse === 0 &&
               result.shellCountInPartnerB === 0 &&
               result.shellCountAfterRestore === 0 &&

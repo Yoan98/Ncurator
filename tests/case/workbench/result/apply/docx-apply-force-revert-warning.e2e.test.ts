@@ -13,7 +13,7 @@ import {
   insertWorkbenchReferenceToken,
   readDocxPlainText,
   recordWorkbenchAiEvidence,
-  sendWorkbenchMessage,
+  sendWorkbenchMessageWithReferences,
   setupWorkbenchWithTempWorkspace,
   waitForApplyEntry,
   waitForWorkbenchApplyPanelReady,
@@ -48,7 +48,7 @@ describe('workbench result e2e', () => {
           const beforeText = await readDocxPlainText(targetPath)
           await insertWorkbenchReferenceToken(page, 'sample-edit.docx')
           const startedAtMs = Date.now()
-          await sendWorkbenchMessage(
+          await sendWorkbenchMessageWithReferences(
             page,
             `请直接修改我刚选中的 sample-edit.docx，在文末新增一段：“Workbench force revert marker ${MARKER}”。完成后告诉我已写回。`
           )

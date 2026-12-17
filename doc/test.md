@@ -20,7 +20,7 @@ Unit 和 Showcase 不进领域计划。未落测试文件的临时排查无需�
 
 - 领域用例放 `tests/case/<domain>/<suite>/<groups...>/<case>.test.ts`，E2E 使用 `.e2e.test.ts`，官网样例使用 `.showcase.test.ts`。目录使用 kebab-case。领域计划定义稳定的 suite，下面可按需增加 group。通用基础设施放 `tests/harness/`。
 - `tests/fixtures/workspace/` 统一提供工作区资料及 backend / Unit 固定文件，`tests/fixtures/sqlite/` 存放数据库迁移输入。
-- `tests/fixtures/**` 只读。需要写入时通过 `fixtures: []` 声明，由 runner / harness 复制到隔离临时工作区，E2E 按对应规则复制，测试后清理。传入整个 workspace 时，直接复制其内容到临时根目录。
+- `tests/fixtures/**` 只读。需要写入时通过 `fixtures: []` 声明，由 runner / harness 复制到隔离临时工作区，E2E 按对应规则复制，测试后清理。传入整个 workspace 时，直接复制其内容到临时根目录。backend 可从 `tests/fixtures/workspace-scenarios/<caseId>/` 声明本用例专用资料，按相对路径与共享资料放入同一临时工作区，目标路径不得重复。
 - 公开真实文档保留发布方原始字节。仅在隔离副本注入异常格式。更新 fixture 直接提交新二进制，禁止引入生成器脚本。
 
 ### 1.3 稳定映射模型
@@ -65,6 +65,7 @@ Account / Settings / Workbench 每项 PRD 验收必须通过完整 AC 编号登�
 
 - UI E2E 必须通过真实 UI 和产品链路完成被测行为；禁止用 fake、mock、stub 替代被测桌面 UI、生产 Main 服务和本地持久化结果，禁止直接写状态或内部写 IPC 绕过。
 - fixture 和 helper 只能准备真实输入、执行用户可见操作、等待结果和收集证据，不能替代产品输出。
+- 工作台用例通过 `@` 选中文件后，使用 `sendWorkbenchMessageWithReferences` 追加正文并核对引用。普通的 `sendWorkbenchMessage` 会替换整份草稿。
 - Account / Settings / Workbench E2E 默认使用 `serviceMode: real`；仅自动更新、数据库版本恢复等受控状态的 case 可使用 `fixture`，并在对应 `doc/test-plan/**` 说明原因。
 - Account 跨端测试的后端及外部服务边界见 [Account 测试计划](test-plan/account-test.md#2-suite-与验证边界)。
 - 允许的模拟、种子或受控注入只写在对应 `doc/test-plan/**` case 的 How；新增假数据或模拟路径须先说明必要性、取得用户确认，并写入该 case 所在测试计划。

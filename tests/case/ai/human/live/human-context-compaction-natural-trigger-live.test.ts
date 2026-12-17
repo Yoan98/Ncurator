@@ -1,16 +1,19 @@
-import { describe, it } from 'vitest'
+import fs from 'node:fs/promises'
+import { describe, expect, it } from 'vitest'
+import { BackgroundTasks } from '../../../../../src/main/services/ai/run/BackgroundTasks'
 import { CONTEXT_WINDOW_UTILIZATION_RATIO } from '../../../../../src/main/services/ai/human/constants'
 import type { AiLlmIoRecord, AiRunEvent } from '../../../../../src/shared/types'
 import { loadLiveLlmConfigFromEnv } from '../../../../harness/backend/llmConfig'
-import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
+import { createAiServiceTestRunner } from '../../../../harness/backend/aiServiceHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import type { QuestionResolver } from '../../../../harness/backend/test-types'
 import {
-  CONTEXT_COMPACTION_SHARED_WORKSPACE_FIXTURE_PATH,
+  CONTEXT_COMPACTION_FIXTURES,
   HUMAN_CONTEXT_COMPACTION_RUN1_USER_INPUT,
   HUMAN_CONTEXT_COMPACTION_RUN2_USER_INPUT,
   HUMAN_CONTEXT_COMPACTION_USER_INPUT,
-  loadContextCompactionWorkspaceSeed
+  loadContextCompactionWorkspaceSeed,
+  readRiskComparisonCoverage
 } from '../../../../harness/backend/liveScenarios/contextCompactionScenario'
 import {
   collectContinuationPrefixCacheReuse,
@@ -250,90 +253,72 @@ describe('ai human live backend', () => {
         groups: ['live'],
         description:
           '验证 live 模式下 human 在普通短问之后的周报长任务中会自然触发压缩；同一次可走历史+半截；压完后以 System + Compact User + 原文 tail 交付；Run 2 未压出 checkpoint 则不发 Run 3；续做再压，且 Run3 首轮 brain 须明显复用 Run2 末次前缀缓存。',
-        fixtures: [CONTEXT_COMPACTION_SHARED_WORKSPACE_FIXTURE_PATH],
+        fixtures: CONTEXT_COMPACTION_FIXTURES,
         runMode: 'single',
         messageLogAnnotationPartnerIds: () => [PARTNER_ID],
         execute: async (runtime) => {
           const workspaceSeed = await loadContextCompactionWorkspaceSeed(runtime)
           await runtime.seedLlmConfig(loadLiveLlmConfigFromEnv())
-          const runnerOptions = {
-            partnerId: PARTNER_ID,
-            questionResolver: liveQuestionResolver,
-            humanRuntimeOverrides: {
-              modelContextWindowTokens: LIVE_CONTEXT_COMPACTION_WINDOW_TOKENS
+          const runRound = async (round: number, userInput: string) => {
+            const runId = `${runtime.runId}-run-${round}`
+            const runner = await createAiServiceTestRunner(runtime, {
+              runId,
+              userInput,
+              partnerId: PARTNER_ID,
+              executionPermission: 'review',
+              questionResolver: liveQuestionResolver,
+              humanRuntimeOverrides: {
+                modelContextWindowTokens: LIVE_CONTEXT_COMPACTION_WINDOW_TOKENS
+              }
+            })
+            const tasks = new BackgroundTasks()
+            runner.deps.backgroundTasks = tasks
+            try {
+              const output = await runner.run()
+              await expect
+                .poll(() => tasks.hasWork(PARTNER_ID, runId, false), {
+                  interval: 250,
+                  timeout: 600_000
+                })
+                .toBe(false)
+              return {
+                output,
+                events: runner.events,
+                llmIo: runner.io.filter((record) => record.runId === runId)
+              }
+            } finally {
+              await tasks.terminateScope(PARTNER_ID, runId)
             }
           }
-          const run1Output = await createHumanTestRunner(runtime, {
-            ...runnerOptions,
-            runId: `${runtime.runId}-run-1`
-          }).run({
-            taskId: `${runtime.taskId}-run-1`,
-            userInput: HUMAN_CONTEXT_COMPACTION_RUN1_USER_INPUT
-          })
-          const run1Events = runtime.eventCollector.snapshot()
-          const run1LlmIo = await runtime.eventCollector.snapshotLlmIo()
-          const run2Output = await createHumanTestRunner(runtime, {
-            ...runnerOptions,
-            runId: `${runtime.runId}-run-2`
-          }).run({
-            taskId: `${runtime.taskId}-run-2`,
-            userInput: HUMAN_CONTEXT_COMPACTION_USER_INPUT
-          })
-          const afterRun2Events = runtime.eventCollector.snapshot()
-          const afterRun2LlmIo = await runtime.eventCollector.snapshotLlmIo()
-          const run2Events = afterRun2Events.slice(run1Events.length)
-          const run2LlmIo = afterRun2LlmIo.filter(
-            (record) => record.runId === `${runtime.runId}-run-2`
-          )
+          const first = await runRound(1, HUMAN_CONTEXT_COMPACTION_RUN1_USER_INPUT)
+          const second = await runRound(2, HUMAN_CONTEXT_COMPACTION_USER_INPUT)
           const run2Compacted =
             collectRunCompaction({
-              events: run2Events,
-              llmIoRecords: run2LlmIo
+              events: second.events,
+              llmIoRecords: second.llmIo
             }).completedEvents.length >= 1
-          if (!run2Compacted) {
-            return {
-              workspaceSeed,
-              run1Output,
-              run2Output,
-              run3Output: undefined,
-              run1Events,
-              run2Events,
-              run3Events: [],
-              run1LlmIo,
-              run2LlmIo,
-              run3LlmIo: []
-            }
-          }
-          const run3Output = await createHumanTestRunner(runtime, {
-            ...runnerOptions,
-            runId: `${runtime.runId}-run-3`
-          }).run({
-            taskId: `${runtime.taskId}-run-3`,
-            userInput: HUMAN_CONTEXT_COMPACTION_RUN2_USER_INPUT
-          })
-          const allEvents = runtime.eventCollector.snapshot()
-          const allLlmIo = await runtime.eventCollector.snapshotLlmIo()
+          const third = run2Compacted
+            ? await runRound(3, HUMAN_CONTEXT_COMPACTION_RUN2_USER_INPUT)
+            : undefined
           return {
             workspaceSeed,
-            run1Output,
-            run2Output,
-            run3Output,
-            run1Events,
-            run2Events,
-            run3Events: allEvents.slice(afterRun2Events.length),
-            run1LlmIo,
-            run2LlmIo,
-            run3LlmIo: allLlmIo.filter((record) => record.runId === `${runtime.runId}-run-3`)
+            run1Output: first.output,
+            run2Output: second.output,
+            run3Output: third?.output,
+            run1Events: first.events,
+            run2Events: second.events,
+            run3Events: third?.events ?? [],
+            run1LlmIo: first.llmIo,
+            run2LlmIo: second.llmIo,
+            run3LlmIo: third?.llmIo ?? []
           }
         },
         assert: async (result, runtime) => {
-          if (!result.workspaceSeed) {
-            runtime.assertThat(false, {
-              name: 'live-config-not-provided',
-              message:
-                '未提供 live 模型配置，已跳过 human context compaction natural trigger live case。'
+          for (const { workspacePath, bytes } of result.workspaceSeed) {
+            runtime.assertThat(bytes.equals(await fs.readFile(workspacePath)), {
+              name: 'source-file-preserved',
+              message: `生成和修订周报后，原始资料应保持不变：${workspacePath}`
             })
-            return
           }
 
           const run1Compaction = collectRunCompaction({
@@ -350,7 +335,7 @@ describe('ai human live backend', () => {
           })
           const run2Docx = collectDocxEvidence({
             events: result.run2Events,
-            artifacts: result.run2Output?.artifacts
+            artifacts: result.run2Output.finalArtifacts
           })
           const compactionPromptOk = (record: AiLlmIoRecord): boolean =>
             !record.user.includes('<current>') &&
@@ -432,7 +417,7 @@ describe('ai human live backend', () => {
                   ? parseBrainMessageRoles(run2PostCompactBrain.user)
                   : [],
                 toolNames: run2Docx.toolNames,
-                artifactKinds: (result.run2Output?.artifacts || []).map(
+                artifactKinds: (result.run2Output.finalArtifacts || []).map(
                   (artifact) => artifact.kind || artifact.capability || ''
                 )
               }
@@ -498,6 +483,16 @@ describe('ai human live backend', () => {
             message:
               '发第三次 user 续跑时，Run3 首次 brain 的 cachedInputTokens 应明显复用 Run2 末次 brain 的 inputTokens 前缀；历史消息前缀和工具定义须一致，服务端缓存复用率须达到公用门槛；低命中按实际请求日志独立归因。',
             data: continuationPrefixCacheAssertionData(run3PrefixCache)
+          })
+
+          const coverage = await readRiskComparisonCoverage(
+            runtime,
+            result.run3Output.finalDeliveryMarkdown || ''
+          )
+          runtime.assertThat(coverage.hasRevisedReport && coverage.missingIds.length === 0, {
+            name: 'human-live-context-compaction-run3-risk-coverage',
+            message: '续改后应交付九月第一周周报，并覆盖全部 48 项风险。',
+            data: coverage
           })
         }
       })

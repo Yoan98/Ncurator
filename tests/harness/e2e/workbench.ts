@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
@@ -1969,6 +1970,17 @@ export const getWorkbenchReferenceTokenTexts = async (
         .trim()
     )
   })
+
+export const sendWorkbenchMessageWithReferences = async (
+  page: Page,
+  value: string
+): Promise<void> => {
+  const references = await getWorkbenchReferenceTokenTexts(page)
+  assert.ok(references.length > 0, '发送前应已选中引用文件')
+  await appendWorkbenchInputText(page, value)
+  assert.deepEqual(await getWorkbenchReferenceTokenTexts(page), references, '输入正文后应保留全部引用')
+  await submitWorkbenchCurrentDraft(page)
+}
 
 export const getWorkbenchLatestUserMessageReferenceTokenTexts = async (
   page: Page
