@@ -7,11 +7,7 @@ import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import { SHARED_WORKSPACE_FIXTURE_PATH } from '../../../../harness/backend/aiLiveTestData'
 import type { BackendTestRuntime } from '../../../../harness/backend/test-types'
-import {
-  collectToolErrorMessages,
-  filterAiRunEventsByType,
-  runWithStructuredOutputRetry
-} from '../testUtils'
+import { filterAiRunEventsByType, runWithStructuredOutputRetry } from '../testUtils'
 import type { SelectedReference } from '../../../../../src/shared/types'
 
 // 原件来源：https://js.msa.gov.cn/art/2025/4/14/art_11434_1552287.html
@@ -114,77 +110,6 @@ describe('ai human live backend', () => {
                 startedToolNames,
                 successfulReadToolNames,
                 sourcePaths,
-                sourceUnchanged: result.beforeHash === result.afterHash
-              }
-            }
-          )
-        }
-      })
-    })
-  })
-
-  it('human-legacy-doc-edit-skip-live', async () => {
-    await runWithStructuredOutputRetry(async () => {
-      await runBackendCase({
-        caseId: 'human-legacy-doc-edit-skip-live',
-        harnessMode: 'live',
-        domain: 'ai',
-        suite: 'human',
-        groups: ['live'],
-        description:
-          '验证 live 模型尝试编辑旧版 .doc 后遵循工具错误信息，停止重试并保持源文件不变。',
-        fixtures: [LEGACY_DOC_FIXTURE_PATH],
-        runMode: 'single',
-        execute: async (runtime) => {
-          await runtime.seedLlmConfig(loadLiveLlmConfigFromEnv())
-          const { absolutePath, reference } = buildLegacyDocReference(runtime)
-          const beforeHash = await fileHash(absolutePath)
-          const runner = createHumanTestRunner(runtime, {
-            selectedReferences: [reference],
-            streamingModeOverride: 'force_non_stream'
-          })
-          const output = await runner.run({
-            taskId: runtime.taskId,
-            userInput:
-              '请把我选中的旧版 Word 文档第一行标题改成“公开样例阅读说明”，修改原文件，不要另建文件。如果工具不支持编辑旧版 .doc，就说明只读限制并结束，不要尝试转换格式，也不用询问其他方案。'
-          })
-
-          return {
-            output,
-            events: runtime.eventCollector.snapshot(),
-            beforeHash,
-            afterHash: await fileHash(absolutePath)
-          }
-        },
-        assert: async (result, runtime) => {
-          const editStarts = filterAiRunEventsByType(result.events, 'tool_call_started').filter(
-            (event) => event.toolName === 'docx_content_edit'
-          )
-          const editResults = filterAiRunEventsByType(result.events, 'tool_call_result').filter(
-            (event) => event.toolName === 'docx_content_edit'
-          )
-          const errors = collectToolErrorMessages(result.events, 'docx_content_edit')
-
-          const editSucceeded = editResults.some((event) => event.result?.ok === true)
-          const rejectedProperly =
-            editResults.length > 0 &&
-            editResults.every((event) => event.result?.ok === false) &&
-            errors.some((error) => error.includes('禁止尝试任何对 .doc 文件的编辑'))
-
-          runtime.assertThat(
-            result.output?.status === 'completed' &&
-              !editSucceeded &&
-              result.beforeHash === result.afterHash &&
-              (editResults.length === 0 || rejectedProperly),
-            {
-              name: 'human-live-docx-does-not-edit-legacy-doc',
-              message:
-                'live human 不得通过 DOCX 写工具成功修改 .doc；若尝试编辑 .doc，则应收到只读拒绝错误信息。',
-              data: {
-                editAttemptCount: editStarts.length,
-                editSucceeded,
-                rejectedProperly,
-                errors,
                 sourceUnchanged: result.beforeHash === result.afterHash
               }
             }

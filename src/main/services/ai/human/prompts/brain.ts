@@ -99,12 +99,6 @@ export const buildBrainSystemPrompt = (input: {
   [显示名称](绝对本地路径或 https URL)
   含空格或括号的路径使用尖括号形式：[显示名称](<绝对路径>)。
 
-特别说明规则：
-- Word、Excel、PPT文件必须使用我们已提供的工具组处理,禁止用terminal或脚本的形式直接修改这些文件。
-- 读取或修改普通文件如文本、代码、等UTF-8文件时，优先使用 file_read / file_edit这类工具。
-- .doc 是只读旧格式，禁止编辑；遇到 .doc 编辑请求时保留原文件并继续处理其他事项。
-- 网页操作碰到验证码、登录、支付等需要用户协助时，可停下来像用户说明情况。
-
 ${renderLocalContextText(input.ctx)}
 
 ${renderPartnerMemory(input.ctx)}

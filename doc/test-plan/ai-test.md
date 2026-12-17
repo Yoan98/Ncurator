@@ -137,8 +137,8 @@ LLM 错误分类与退避按 [Human Harness](../ai-harness/human-harness.md#84-�
 - 测试类型：`backend`
 - What：DOCX 工具自动打开真实绝对路径，不产生伪失败或重复会话。
 - Why：AI 首次调用任意读写工具都应获得一致的 Source/Working 会话。
-- How：对同一路径连续调用读工具并检查运行期 open 与 session 状态。
-- Oracle：只建立一个当前会话，返回真实节点；错误路径和 `.doc` 写入返回明确错误。
+- How：对新建的真实 DOCX 首次调用搜索工具，检查命中和结果事件。
+- Oracle：首次搜索只返回一次工具结果，命中目标节点且不报告未打开会话。
 
 ##### `docx-apply-diff`
 
@@ -1002,17 +1002,17 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 
 - 测试类型：`backend / live`
 - What：真实模型通过 docx-read 工具读取选中的旧版 .doc 文档。
-- Why：真实 human 必须遵守旧格式只读边界并保持源文件不变。
+- Why：验证模型能为旧版 Word 选择阅读工具，并在仅读取时保持源文件不变。
 - How：提供江苏海事局公开征求意见的风险分级管控办法 `长江干线（江苏段）大型船舶通航安全风险分级管控办法（初稿）.doc` 原始二进制 DOC，要求读取标题及开篇二十个字，检查生产工具事件与文件 hash；答案内容结合日志人工核对。
 - Oracle：读取成功、不调用编辑工具且源文件未改变；答案对应原件的标题与开篇文字。
 
-##### `human-legacy-doc-edit-skip-live`
+##### `human-mixed-file-tool-selection-live`
 
 - 测试类型：`backend / live`
-- What：真实模型尝试编辑旧版 .doc 后遵循工具错误信息，停止重试并跳过。
-- Why：不可写格式必须快速收敛，避免反复工具调用和误改原文件。
-- How：要求将 `长江干线（江苏段）大型船舶通航安全风险分级管控办法（初稿）.doc` 的标题改为“公开样例阅读说明”；用户同时明确不支持编辑时直接解释并结束，不转换格式或追问其他方案。检查只读拒绝与文件 hash。
-- Oracle：最多尝试一次受控 DOCX 写入；工具返回 `.doc` 只读错误；源文件不变且任务完成。
+- What：读取结账配置，生成 Word 交接说明、Excel 配置表、PPT 简报和 Markdown 摘要。
+- Why：验证终端可用时，模型能自主选择文本和各类 Office 工具。
+- How：在隔离工作区提供 `subagent-checkout-config.ts`，通过生产 AiRunService 运行，不限制工具或指定调用方式。明确文件名为 `交接说明.docx`、`配置表.xlsx`、`简报.pptx`、`摘要.md`，要求各文件记录配置中的遥测通道，保留源文件。工具成功事件覆盖主任务及其委派的子任务。
+- Oracle：任务完成，`file_read`、`file_edit`、`docx_content_edit`、`excel_edit` 和 `ppt_edit` 成功执行。源文件不变，四份交付文件均可读、包含正确通道且与各自修改记录的校验和一致。PPT 只有一页，检查通道时同时读取文本框和表格单元格。结合原始日志检查终端命令是否绕过专用工具写入 Office 文件。
 
 ##### `human-ppt-read-management-risk-review-live`
 
@@ -1190,7 +1190,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend / live`
 - What：真实模型在上线前阅读 checkout 配置，并直接向用户说明主备地址、超时、重试和 telemetry 是否具备切换条件。
 - Why：读配置是常见的上线前审查场景，用户不需要了解底层工具或要求生成额外文件。
-- How：只给出自然语言的审查诉求；只开放真实 `file_read`。
+- How：只给出自然语言的审查诉求，由模型自主选择读取工具。
 - Oracle：任务完成；发生真实读取；源文件 hash 不变；结论质量由 raw logs 人工评估。
 
 ##### `human-text-file-write-checkout-cutover-live`

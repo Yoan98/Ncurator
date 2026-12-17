@@ -37,7 +37,7 @@ export const PPT_READ_OUTLINE_TOOL_SPEC = {
   inputSchema: pptOutlineSchema,
   promptSpec: {
     name: 'ppt_read_outline',
-    description: '返回 PPTX 页面提纲。'
+    description: '读取 PPT 演示文稿的页面提纲。'
   },
   resolveExecutionMeta: readExecutionMeta,
   modelResult: { renderSuccess: renderPptOutlineModelResult }
@@ -50,7 +50,7 @@ export const PPT_READ_SLIDES_TOOL_SPEC = {
   inputSchema: pptReadSlidesSchema,
   promptSpec: {
     name: 'ppt_read_slides',
-    description: '按页码或 slideId 读取 PPTX 页面内容。'
+    description: '按页码或 slideId 读取 PPT 页面内容。'
   },
   resolveExecutionMeta: readExecutionMeta,
   modelResult: { renderSuccess: renderPptReadSlidesModelResult }
@@ -63,7 +63,7 @@ export const PPT_SEARCH_TOOL_SPEC = {
   inputSchema: pptSearchSchema,
   promptSpec: {
     name: 'ppt_search',
-    description: '在 PPTX 页面文字和讲者备注中搜索文本。'
+    description: '搜索 PPT 页面文字和讲者备注。'
   },
   resolveExecutionMeta: readExecutionMeta,
   modelResult: { renderSuccess: renderPptSearchModelResult }
@@ -76,7 +76,7 @@ export const PPT_EDIT_TOOL_SPEC = {
   inputSchema: pptEditSchema,
   promptSpec: {
     name: 'ppt_edit',
-    description: '创建或编辑 PPTX 的页面、元素、文字和备注。'
+    description: '创建 PPT 演示文稿，或编辑页面、元素、文字和讲者备注。'
   },
   resolveExecutionMeta: createStaticExecutionMetaResolver({
     mutability: 'mutating',

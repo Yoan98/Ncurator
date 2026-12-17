@@ -25,7 +25,8 @@ export const TEXT_FILE_READ_TOOL_SPEC: HumanToolSpec<
   inputSchema: TEXT_FILE_READ_SCHEMA,
   promptSpec: {
     name: 'file_read',
-    description: '读取代码、配置、Markdown、TXT 等 UTF-8 文本文件，按行返回内容并支持续读。'
+    description:
+      '读取代码、配置、Markdown、TXT 等 UTF-8 文本文件时优先使用此工具，按行返回内容并支持续读。'
   },
   resolveExecutionMeta: createStaticExecutionMetaResolver({
     mutability: 'read_only',
@@ -68,7 +69,7 @@ export const TEXT_FILE_EDIT_TOOL_SPEC: HumanToolSpec<
   promptSpec: {
     name: 'file_edit',
     description:
-      '创建或修改代码、配置、Markdown、TXT 等 UTF-8 文本文件；支持新建、整体改写、精确替换和全文替换。'
+      '创建或修改代码、配置、Markdown、TXT 等 UTF-8 文本文件时优先使用此工具，支持新建、整体改写、精确替换和全文替换。'
   },
   resolveExecutionMeta: createStaticExecutionMetaResolver({
     mutability: 'mutating',

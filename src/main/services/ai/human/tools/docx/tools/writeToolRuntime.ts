@@ -32,7 +32,6 @@ import type { DocxToolRuntime } from '../runtime'
 import { createDocxTool, finalizeDocxToolFailure, finalizeDocxToolSuccess } from './workerTool'
 import type { DocxToolFailure } from '../runtime'
 import { createDocxFile } from '../utils/createDocxFile'
-import { isLegacyDocPath, LEGACY_DOC_EDIT_ERROR } from '../legacyDocPolicy'
 
 const fetchOutlineNodes = async (
   runtime: DocxToolRuntime,
@@ -685,24 +684,6 @@ export const createDocxWriteTool = <TSchema extends z.ZodType<{ sourcePath: stri
             error: error instanceof Error ? error.message : String(error)
           }),
           activity: { actionType: input.spec.activityActionType }
-        })
-      }
-      if (isLegacyDocPath(args.sourcePath)) {
-        return finalizeDocxToolFailure({
-          runtime,
-          failure: runtime.emitFailure({
-            toolName,
-            toolCallId,
-            reason: 'invalid_input',
-            error: LEGACY_DOC_EDIT_ERROR,
-            resourceContext: runtime.buildResourceContext({
-              sourcePath: args.sourcePath,
-              effectKind: 'mutated'
-            })
-          }),
-          activity: {
-            actionType: input.spec.activityActionType
-          }
         })
       }
       const requestedSourcePath = runtime.resolveDocxPath(args.sourcePath)

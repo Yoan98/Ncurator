@@ -100,6 +100,17 @@ describe('ai unit brain prompt formatting', () => {
     expect(system.match(/<skill目录>/g)).toHaveLength(1)
   })
 
+  it('describes Office file types in the read and write toolset entries', () => {
+    const system = buildBrainSystemPrompt({ ctx: createFakeCtx() })
+    const catalog = titledSection(system, '工具组目录').split('\n')
+    for (const [family, format] of Object.entries({ docx: 'Word', excel: 'Excel', ppt: 'PPT' })) {
+      for (const action of ['read', 'write']) {
+        const entry = catalog.find((line) => line.startsWith(`- ${family}-${action}（`))
+        expect(entry).toContain(format)
+      }
+    }
+  })
+
   it('refreshes only enabled confirmed memories before the next inference in the same run', async () => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-memory-prompt-'))
     const sqlite = new SqliteCore(path.join(directory, 'app.sqlite'))
@@ -192,8 +203,6 @@ describe('ai unit brain prompt formatting', () => {
     expect(system).toContain('操作系统：Windows')
     expect(system).toContain('<本机信息与文件约定>')
     expect(system).toContain('skill 目录：')
-    expect(system).toContain('特别说明规则：')
-    expect(system).toContain('file_read / file_edit')
     expect(system).toContain('name: weekly-report')
     expect(system).not.toContain('runtime_paths.')
     expect(system).not.toContain(ctx.workspaceRoots[0])

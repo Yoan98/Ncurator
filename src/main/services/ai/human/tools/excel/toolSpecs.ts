@@ -34,7 +34,7 @@ export const EXCEL_READ_TOOL_SPEC = {
   inputSchema: excelReadSchema,
   promptSpec: {
     name: 'excel_read',
-    description: '读取 Excel 工作簿结构、单元格内容、格式，或按格子搜索。'
+    description: '读取 Excel 工作簿结构、单元格数据、公式和格式，支持搜索。'
   },
   resolveExecutionMeta: readMeta,
   modelResult: { renderSuccess: renderExcelReadModelResult }
@@ -47,7 +47,8 @@ export const EXCEL_EDIT_TOOL_SPEC = {
   inputSchema: excelEditSchema,
   promptSpec: {
     name: 'excel_edit',
-    description: '创建或编辑 Excel 的工作表、单元格、公式、格式和结构。'
+    description:
+      '创建 Excel 工作簿，或编辑工作表、单元格、公式、格式和表格结构。新建工作簿初始不含工作表。'
   },
   resolveExecutionMeta: writeMeta,
   modelResult: { renderSuccess: renderExcelEditModelResult }

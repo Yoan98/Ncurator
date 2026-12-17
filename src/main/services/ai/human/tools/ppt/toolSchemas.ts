@@ -368,7 +368,7 @@ export const pptEditSchema = z.discriminatedUnion('type', [
   z
     .object({
       ...editBase,
-      type: z.literal('insert_slide').describe('插入新页面'),
+      type: z.literal('insert_slide').describe('插入新页面，目标文件不存在时创建演示文稿。'),
       location: pptSlideLocationSchema.optional().describe('插入位置；省略则追加到末尾'),
       ...pptSlideSpecFields
     })

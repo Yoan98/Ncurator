@@ -225,12 +225,24 @@ export const docxCreateRootNodeSchema = z
 const docxReadSourcePathField = z
   .string()
   .min(1)
-  .describe('Word 文件本机绝对路径；支持 .docx 与只读 .doc')
+  .describe('Word 文件本机绝对路径；支持 .docx 与 .doc')
 
 const docxWriteSourcePathField = z.string().min(1).describe('Word 文件本机绝对路径；仅 .docx')
 
 const sourcePathField = docxReadSourcePathField
 const nodeIdField = z.string().min(1).describe('节点 ID')
+const insertionNodeIdField = nodeIdField
+  .optional()
+  .describe('锚点或目标容器的 ID。页眉页脚用目标节的容器 ID，写入只影响该节。')
+const insertionPositionDescription =
+  '插在锚点前后、容器开头或末尾，或正文末尾。用 document_end 时省略 nodeId。'
+const insertionPositionField = z.enum([
+  'before',
+  'after',
+  'inside_start',
+  'inside_end',
+  'document_end'
+])
 const searchScopeNodeIdField = z.string().min(1).describe('节、页眉页脚、内容根节点或单元格 nodeId')
 
 export const docxOutlineSchema = z
@@ -448,14 +460,12 @@ export const docxContentEditSchema = z.discriminatedUnion('type', [
     .object({
       ...contentEditBase,
       type: z.literal('insert_nodes').describe('插入节点'),
-      nodeId: nodeIdField.optional().describe('锚点或容器 nodeId'),
-      position: z
-        .enum(['before', 'after', 'inside_start', 'inside_end', 'document_end'])
-        .describe('插入位置'),
+      nodeId: insertionNodeIdField,
+      position: insertionPositionField.describe(insertionPositionDescription),
       nodes: z
         .array(docxContentInsertNodeDraftSchema)
         .min(1)
-        .describe('插入的节点；页眉页脚内放段落，run、field 等行内节点放在段落内')
+        .describe('插入内容须符合目标层级。行内内容放在段落内。')
     })
     .strict()
     .superRefine((value, ctx) => {
@@ -700,10 +710,10 @@ const createTableSchema = z
   .object({
     ...contentEditBase,
     type: z.literal('create_table'),
-    nodeId: nodeIdField.optional().describe('锚点 nodeId'),
-    position: z
-      .enum(['before', 'after', 'inside_start', 'inside_end', 'document_end'])
-      .describe('表格插入位置'),
+    nodeId: insertionNodeIdField,
+    position: insertionPositionField.describe(
+      `${insertionPositionDescription}容器内插表仅支持页眉和页脚。`
+    ),
     rows: tableRowsField
   })
   .strict()

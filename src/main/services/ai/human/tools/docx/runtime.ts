@@ -20,7 +20,6 @@ import { resolveToolPath } from '../terminal/commandPolicy'
 import { createToolEventEmitter } from '../utils/toolEvents'
 import type { ToolEventEmitter } from '../utils/toolEvents'
 import { createEditSession } from './review/editSession'
-import { isLegacyDocPath, isReadableWordPath } from './legacyDocPolicy'
 
 type FailedWorkerResponse = Extract<DocxWorkerResponse, { ok: false }>
 
@@ -237,15 +236,14 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
 
   const resolveReadableWordPath = (rawPath: string): string | null => {
     const resolved = resolveToolPath(rawPath)
-    if (!resolved) return null
-    if (!isReadableWordPath(resolved)) return null
-    return resolved
+    return resolved && ['.doc', '.docx'].includes(path.extname(resolved).toLowerCase())
+      ? resolved
+      : null
   }
 
   const resolveDocxPath = (rawPath: string): string | null => {
-    const resolved = resolveReadableWordPath(rawPath)
-    if (!resolved || isLegacyDocPath(resolved)) return null
-    return resolved
+    const resolved = resolveToolPath(rawPath)
+    return resolved && path.extname(resolved).toLowerCase() === '.docx' ? resolved : null
   }
 
   const getReadSession = (sourcePath: string): DocxReadSession | undefined =>

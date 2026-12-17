@@ -63,7 +63,7 @@ export const excelEditSchema = z.discriminatedUnion('type', [
   z
     .object({
       ...editBase,
-      type: z.literal('add_sheet').describe('新增工作表'),
+      type: z.literal('add_sheet').describe('新增工作表，目标文件不存在时创建工作簿。'),
       sheetName: sheetNameSchema
     })
     .strict(),
