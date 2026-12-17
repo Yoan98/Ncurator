@@ -298,7 +298,13 @@ describe('workbench conversation e2e', () => {
             message: '图片附件应显示在输入框顶部，并展示真实缩略图。'
           })
 
-          expect(await imageCard.first().boundingBox()).toMatchObject({ width: 122, height: 122 })
+          const imageSize = await imageCard.first().evaluate((card) => {
+            const { width, height } = card.getBoundingClientRect()
+            return { width, height, scale: window.devicePixelRatio }
+          })
+          const tolerance = Number.isInteger(imageSize.scale) ? 0 : 0.05
+          expect(Math.abs(imageSize.width - 122)).toBeLessThanOrEqual(tolerance)
+          expect(Math.abs(imageSize.height - 122)).toBeLessThanOrEqual(tolerance)
           await imageCard.first().click()
           const previewModal = getWorkbenchLocator(page, workbenchSelectors.attachmentPreviewModal)
           await previewModal.waitFor({ state: 'visible' })

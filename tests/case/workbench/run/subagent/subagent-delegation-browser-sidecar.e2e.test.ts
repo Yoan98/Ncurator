@@ -645,7 +645,17 @@ describe('subagent browser and sidecar real UI', () => {
           await revealActivityRow(completedChild)
           await completedChild.hover()
           const expectedTooltip = (await completedChild.innerText()) + ' · 已完成'
-          await expect.poll(() => tooltip.allTextContents()).toEqual([expectedTooltip])
+          let reopened = false
+          await expect
+            .poll(async () => {
+              if (!reopened && !(await completedChild.isVisible())) {
+                reopened = true
+                await revealActivityRow(completedChild)
+                await completedChild.hover()
+              }
+              return tooltip.allTextContents()
+            })
+            .toEqual([expectedTooltip])
           await runtime.captureScreenshot({
             name: 'subagent-tooltip-completed',
             message: '已完成的助手恢复正面，悬浮只显示名称与状态。'
