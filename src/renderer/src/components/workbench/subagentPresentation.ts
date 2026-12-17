@@ -86,7 +86,11 @@ export const presentSubagentGroups = (groups: AssistantProcessGroup[]): Assistan
       group.items.some((item) => item.toolName === 'delegate_to_subagent') ||
       Boolean(group.subagents?.length)
     if (!isDispatch) return [group]
-    const items = group.items.filter((item) => item.toolName !== 'delegate_to_subagent')
+    const items = group.items.filter(
+      (item) =>
+        item.toolName !== 'delegate_to_subagent' ||
+        (item.status === 'running' && !group.subagents?.length)
+    )
     const subagents = childrenByGroup.get(group.id)
     return items.length || subagents?.length ? [{ ...group, items, subagents }] : []
   })

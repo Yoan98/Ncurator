@@ -170,9 +170,9 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
       expect(await card.getByTestId(chatSelectors.approvalBatchCancelButton).isVisible()).toBe(true)
       if (caseId === 'computer-use-approval') {
         const summary = page.getByTestId(workbenchSelectors.assistantApprovalWaiting).last()
-        const waiting = summary.locator('[data-process-icon-kind="waiting"]')
+        const waiting = summary.locator('[data-process-icon-kind="shield"][data-active]')
         await waiting.waitFor({ state: 'visible', timeout: 10000 })
-        expect(await summary.locator('[data-active], .workbench-thinking-shimmer').count()).toBe(0)
+        expect(await summary.locator('.workbench-thinking-shimmer').count()).toBe(0)
         expect(await card.getByRole('button', { name: /停止任务|Stop task/iu }).isVisible()).toBe(
           true
         )
@@ -184,7 +184,7 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
           .waitFor({ state: 'visible' })
         expect(await waiting.isVisible()).toBe(true)
         expect(
-          await summary.locator('..').locator('[data-active], .workbench-thinking-shimmer').count()
+          await summary.locator('..').locator('.workbench-thinking-shimmer').count()
         ).toBe(0)
         const invoked = (await events()).flatMap((event) =>
           event.type === 'tool_call_started' &&
@@ -228,7 +228,7 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
     const choose = async (kind: 'application' | 'systemInput', action: Choice) => {
       const req = await request(kind)
       const deny = /^(拒绝|Deny)$/u
-      const allow = /^(仅本次允许|本次允许|Allow once|Allow for this task)$/u
+      const allow = /^(仅本次允许|允许当前连接|Allow once|Allow for this connection)$/u
       if (typeof action === 'object') {
         const input = card.getByTestId(chatSelectors.approvalBatchGuideInput)
         expect([

@@ -152,6 +152,7 @@ describe('skill management UI live', () => {
           const tools = new Map<string, string>()
           const expectedGroups = new Map<string, Set<string>>()
           const thoughts = new Set<string>()
+          let lastTool = ''
           let boundary = 0
           for (const event of observed) {
             if (
@@ -168,6 +169,8 @@ describe('skill management UI live', () => {
             )
               boundary++
             if (event.type !== 'tool_call_started') continue
+            if (lastTool !== event.toolName) boundary++
+            lastTool = event.toolName
             tools.set(event.toolCallId, event.toolName)
             const group = groupByItem.get(event.toolCallId)
             if (!group) continue
@@ -184,15 +187,13 @@ describe('skill management UI live', () => {
             loadingIds.every((id) => groupByItem.has(id)) &&
             [...expectedGroups.values()].every((groups) => groups.size === 1)
           const categoryIconsCorrect = activities.every((activity) => {
-            const latest = activity.items.at(-1)
-            if (latest && (latest.kind !== activity.kind || !latest.text.startsWith(activity.text)))
-              return false
+            if (!activity.text || !activity.kind) return false
             return activity.items.every((item) => {
               const name = tools.get(item.id)
               if (name === 'load_toolset')
-                return item.kind === 'toolset_loading' && item.color === 'rgb(47, 95, 143)'
+                return activity.kind === 'box' && item.kind === 'box' && item.color === activity.color
               if (name === 'load_skill')
-                return item.kind === 'skill_loading' && item.color === 'rgb(128, 100, 162)'
+                return activity.kind === 'puzzle' && item.kind === 'puzzle' && item.color === activity.color
               return Boolean(item.kind)
             })
           })

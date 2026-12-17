@@ -9,11 +9,12 @@ import {
 import { loadLocalImageUrl } from '../../utils/localImageObjectUrl'
 
 type ReadImageThumbsProps = {
+  compact?: boolean
   paths: string[]
   onPreviewImage?: (image: ImageLightboxImage) => void
 }
 
-const ReadImageThumbs: React.FC<ReadImageThumbsProps> = ({ paths, onPreviewImage }) => {
+const ReadImageThumbs: React.FC<ReadImageThumbsProps> = ({ paths, onPreviewImage, compact }) => {
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({})
   const pathsKey = paths.join('\0')
 
@@ -42,6 +43,15 @@ const ReadImageThumbs: React.FC<ReadImageThumbsProps> = ({ paths, onPreviewImage
   }, [pathsKey])
 
   if (paths.length === 0) return null
+  if (compact)
+    return (
+      <span className="nc-activity-shots" aria-hidden>
+        {paths.map((path, i) => {
+          const src = isReadImageRemotePath(path) ? path : previewUrls[path]
+          return src ? <img key={i} src={src} alt="" /> : <HiPhoto key={i} />
+        })}
+      </span>
+    )
 
   return (
     <div className="mt-1 flex max-w-full flex-nowrap gap-2 overflow-x-auto overflow-y-hidden pb-0.5">

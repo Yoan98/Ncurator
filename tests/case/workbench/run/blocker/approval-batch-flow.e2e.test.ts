@@ -1221,7 +1221,7 @@ describe('workbench run e2e', () => {
               snapshot.waitingVisible &&
               snapshot.titleText.length > 0 &&
               snapshot.positionText === '' &&
-              snapshot.waitingText.includes('等待用户处理') &&
+              snapshot.waitingText.includes('等待你审批') &&
               snapshot.pendingTerminalCommandTexts.some((text) => text.includes('待你确认命令')) &&
               !snapshot.hasBlockerNotice &&
               !snapshot.hasAssistanceBadge &&
@@ -1253,14 +1253,14 @@ describe('workbench run e2e', () => {
             const itemId = scenario.approvalItems[0]?.itemId || scenario.reviewStartedCommandIds[0]
             const reviewObservation = scenario.reviewUiObservations.find(
               (snapshot) =>
-                snapshot.headerText.includes('正在审核终端命令') &&
+                /正在审核(?: \d+ 条)?终端命令/u.test(snapshot.headerText) &&
                 Boolean(itemId && snapshot.itemIds.includes(itemId))
             )
             const matchingRows = scenario.terminalReviewRows.filter((row) => row.itemId === itemId)
             const expectedAiReviewResult =
               scenario.action === 'auto_approve'
-                ? 'AI 审核结果：已通过'
-                : 'AI 审核结果：需要人工确认'
+                ? 'AI 审核已通过'
+                : 'AI 审核需要你确认'
             const internalReasons = scenario.reviewDecisions
               .filter((decision) => decision.commandId === itemId)
               .map((decision) => decision.reason.trim())
@@ -1275,7 +1275,7 @@ describe('workbench run e2e', () => {
               !reviewObservation.itemHasShimmer &&
               matchingRows.length === 1 &&
               matchingRows[0]?.reviewResultText.includes(expectedAiReviewResult) &&
-              matchingRows[0]?.reviewResultRailClass.includes('border-l') &&
+              matchingRows[0]?.reviewResultRailClass.includes('nc-review') &&
               !internalReasons.some((reason) =>
                 matchingRows[0]?.reviewResultText.includes(reason)
               ) &&
@@ -1286,10 +1286,10 @@ describe('workbench run e2e', () => {
             if (scenario.action === 'auto_approve') return false
             const expectedResult =
               scenario.action === 'approve'
-                ? '人工审核结果：已允许'
+                ? '你的决定允许本次操作'
                 : scenario.action === 'reject'
-                  ? '人工审核结果：已拒绝'
-                  : '人工审核结果：已提供指导：' + GUIDE_MESSAGE
+                  ? '你的决定拒绝本次操作'
+                  : '你的指导' + GUIDE_MESSAGE
             const expectedItemId = scenario.approvalItems[0]?.itemId
             const reviewedRow = scenario.terminalReviewRows.find(
               (row) => row.itemId === expectedItemId
@@ -1305,12 +1305,12 @@ describe('workbench run e2e', () => {
               ) &&
               scenario.reviewedItemTexts.some((text) => text.includes(expectedResult)) &&
               reviewedRow?.reviewResultText.includes(expectedResult) === true &&
-              reviewedRow.reviewResultRailClass.includes('border-l') &&
-              reviewedRow.reviewResultText.includes('AI 审核结果：需要人工确认') &&
+              reviewedRow.reviewResultRailClass.includes('nc-review') &&
+              reviewedRow.reviewResultText.includes('AI 审核需要你确认') &&
               (scenario.action !== 'guide' ||
                 (scenario.restoredReviewedItemTexts.some((text) => text.includes(expectedResult)) &&
                   restoredReviewedRow?.reviewResultText.includes(expectedResult) === true &&
-                  restoredReviewedRow.reviewResultRailClass.includes('border-l')))
+                  restoredReviewedRow.reviewResultRailClass.includes('nc-review')))
             )
           })
           const refusedCommandsAreMarkedUnexecuted = [

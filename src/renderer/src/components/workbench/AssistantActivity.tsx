@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { HiChevronRight } from 'react-icons/hi2'
-import { getAssistantToolUiKind, resolveItemIconKind } from '../../../../shared/assistantExecutionSummary'
-import { isActivityItemRunning } from '../../../../shared/assistantProcessLiveness'
+import { detailIcon, toolAction, type ActivityGroup } from './activityGroup'
+import { activityHeader } from './activitySummary'
+import type { ComputerUseConsent } from '../../../../shared/types'
 import {
-  findApprovalReviewForProcessItem,
+  reviewsForCall,
   type AssistantApprovalReview
 } from '../../../../shared/workbench/approvalReview'
 import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
@@ -11,7 +12,7 @@ import { readImagePathsFromInput } from '../../../../shared/workbench/readImageT
 import { t } from '../../i18n'
 import { localizeSystemText } from '../../i18n/systemText'
 import { workbenchSelectors } from '../../testing/selectors'
-import type { ActivityEntry, ActivityRow } from './assistantTimeline'
+import type { ActivityEntry } from './assistantTimeline'
 import type {
   AssistantProcessGroup,
   AssistantProcessGroupItem,
@@ -32,6 +33,20 @@ export type TaskActions = {
 const getActivityItemText = (
   item: AssistantProcessGroup['items'][number]
 ): AssistantRichTextSegment[] => {
+  const action = toolAction(item)
+  if (
+    action === 'scheduled_task_action' ||
+    action === 'update_schedule' ||
+    action === 'delete_schedule'
+  ) {
+    const name = item.input && 'name' in item.input ? item.input.name : undefined
+    const label = t(($) => $.activity[action].detail)
+    return typeof name === 'string' && name.trim()
+      ? [{ text: label + ' ' }, { text: name, param: true }]
+      : [{ text: label }]
+  }
+  if (action === 'memory' || action === 'memory_edit' || action === 'list_agent')
+    return [{ text: t(($) => $.activity[action].detail) }]
   if (item.toolName !== 'terminal_run' || !item.terminalReviewState) return getProcessText(item)
   const prefix = {
     reviewing: t(($) => $.workbench.reviewingCommand),
@@ -51,64 +66,140 @@ const getActivityItemText = (
 const InteractionResultView: React.FC<{
   interaction: NonNullable<AssistantProcessGroup['items'][number]['interaction']>
 }> = ({ interaction }) => (
-  <div className="mt-1 space-y-1 border-l border-[var(--notion-line-strong)] pl-3 text-xs text-[var(--notion-text-soft)]">
+  <div className="nc-question-history">
     {interaction.questions.map((question) => {
       const answer = interaction.answers?.find((item) => item.questionId === question.id)
       const labels = (question.options ?? [])
         .filter((option) => answer?.selectedOptionIds.includes(option.id))
         .map((option) => option.label)
-      if (answer?.userText) labels.push(answer.userText)
       return (
         <div key={question.id}>
           <div>{question.question}</div>
-          <div className="text-[var(--notion-text)]">
-            {labels.join('、') || t(($) => $.workbench.notProvided)}
-          </div>
+          {answer && (
+            <div className="nc-question-answer">
+              {labels.map((label, index) => (
+                <span key={index}>{label}</span>
+              ))}
+              {answer.userText && <p>{answer.userText}</p>}
+            </div>
+          )}
         </div>
       )
     })}
   </div>
 )
 
+function consentTarget(consent: ComputerUseConsent) {
+  if (consent.kind === 'application') return [t(($) => $.activity.application), consent.name]
+  if (consent.kind === 'systemInput')
+    return [t(($) => $.activity.device), t(($) => $.activity.input)]
+  return [
+    t(($) => $.activity.systemTitle),
+    [
+      consent.accessibility && t(($) => $.workbench.computerAccessibility),
+      consent.screenRecording && t(($) => $.workbench.computerRecording)
+    ]
+      .filter(Boolean)
+      .join(' / ')
+  ]
+}
+
+function ConsentTarget({ consent }: { consent: ComputerUseConsent }) {
+  const [label, value] = consentTarget(consent)
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </>
+  )
+}
+
+function Decision({ review }: { review: AssistantApprovalReview }) {
+  const consent = review.computerUse
+  if (review.action === 'guide')
+    return (
+      <>
+        <dt>{t(($) => $.activity.advice)}</dt>
+        <dd>{review.message}</dd>
+      </>
+    )
+  if (consent && review.action === 'approve') {
+    if (consent.kind === 'permissions')
+      return (
+        <>
+          <dt>{t(($) => $.activity.decision)}</dt>
+          <dd>{t(($) => $.activity.requested)}</dd>
+        </>
+      )
+    return (
+      <>
+        <dt>{t(($) => $.activity.scope)}</dt>
+        <dd>
+          {consent.kind === 'systemInput'
+            ? t(($) => $.activity.connection)
+            : review.remember
+              ? t(($) => $.activity.always)
+              : t(($) => $.activity.once)}
+        </dd>
+      </>
+    )
+  }
+  return (
+    <>
+      <dt>{t(($) => $.activity.decision)}</dt>
+      <dd>
+        {consent
+          ? consent.kind === 'systemInput'
+            ? t(($) => $.activity.denyInput)
+            : t(($) => $.activity.decline)
+          : review.action === 'approve'
+            ? t(($) => $.workbench.allowThisOperation)
+            : t(($) => $.workbench.rejectThisOperation)}
+      </dd>
+    </>
+  )
+}
+
 function ToolDetails({
   item,
-  review,
+  reviews,
+  pending,
   onPreviewImage
 }: {
   item: AssistantProcessGroupItem
-  review?: AssistantApprovalReview
+  reviews: readonly AssistantApprovalReview[]
+  pending?: ComputerUseConsent
   onPreviewImage?: (image: ImageLightboxImage) => void
 }) {
   const interaction = resolveQuestionInteraction(item)
   const paths = item.toolName === 'read_image' ? readImagePathsFromInput(item.input) : []
-  if (!interaction && !review && !item.terminalReviewDecision && !paths.length) return null
+  const hasReview = reviews.length > 0 || item.terminalReviewDecision || pending
+  if (!interaction && !hasReview && !paths.length) return null
   return (
-    <div className="nc-activity-extra ml-[21px] cursor-auto text-[var(--notion-text-soft)]">
+    <div className="nc-activity-extra cursor-auto text-[var(--notion-text-soft)]">
       {interaction && <InteractionResultView interaction={interaction} />}
-      {(review || item.terminalReviewDecision) && (
-        <div
-          data-testid={workbenchSelectors.assistantReviewResultRail}
-          className="mt-1 space-y-1 border-l border-[var(--notion-line-strong)] pl-3 text-xs text-[var(--notion-text-soft)]"
-        >
+      {hasReview && (
+        <div data-testid={workbenchSelectors.assistantReviewResultRail} className="nc-review">
           {item.terminalReviewDecision && (
-            <div data-review-actor="ai">
-              {t(($) => $.workbench.aiReview)}
-              {item.terminalReviewDecision === 'auto_approve'
-                ? t(($) => $.workbench.approved)
-                : t(($) => $.workbench.humanReviewRequired)}
-            </div>
+            <dl data-review-actor="ai">
+              <dt>{t(($) => $.activity.review)}</dt>
+              <dd>
+                {item.terminalReviewDecision === 'auto_approve'
+                  ? t(($) => $.activity.passed)
+                  : t(($) => $.activity.confirm)}
+              </dd>
+            </dl>
           )}
-          {review && (
-            <div data-review-actor="human">
-              {t(($) => $.workbench.yourDecision)}
-              {review.action === 'approve'
-                ? t(($) => $.workbench.allowed)
-                : review.action === 'reject'
-                  ? t(($) => $.workbench.rejected)
-                  : t(($) => $.workbench.guidanceProvided, {
-                      value1: review.message ? `：${review.message}` : ''
-                    })}
-            </div>
+          {reviews.map((review, i) => (
+            <dl key={i} data-review-actor="human">
+              {review.computerUse && <ConsentTarget consent={review.computerUse} />}
+              <Decision review={review} />
+            </dl>
+          ))}
+          {pending && (
+            <dl>
+              <ConsentTarget consent={pending} />
+            </dl>
           )}
         </div>
       )}
@@ -168,35 +259,43 @@ function ToolLine({
   item,
   task,
   onOpenTask,
-  active
+  category,
+  denied
 }: {
   item: AssistantProcessGroupItem
   task?: BackgroundTask
   onOpenTask?: (id: string) => void
-  active?: boolean
+  category: ActivityGroup
+  denied: boolean
 }) {
-  const text = getActivityItemText(item)
+  const failed =
+    !denied &&
+    item.terminalReviewState !== 'not_executed' &&
+    task?.status !== 'cancelled' &&
+    (item.status === 'failed' || item.status === 'partial_failed' || task?.status === 'failed')
+  const parts = getActivityItemText(item)
+  const normal = parts
     .map((part) => (part.param ? part.text : localizeSystemText(part.text)))
     .join('')
     .trim()
-  // User-initiated terminal stops have their own receipt in TaskProcessRow.
-  const failed =
-    getAssistantToolUiKind(item.toolName) !== 'terminal' &&
-    (item.status === 'failed' || item.status === 'partial_failed')
+  const action = toolAction(item)
+  const target = parts
+    .filter((p) => p.param)
+    .map((p) => p.text)
+    .join(' ')
+    .trim()
+  const text = failed
+    ? [
+        t(($) => $.activity[action].error),
+        target || (item.toolName === 'load_skill' || item.toolName === 'load_toolset' ? normal : '')
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : normal
   const content = (
     <>
-      <ActivityIcon iconKind={resolveItemIconKind(item)} active={active} />
-      <span
-        className={
-          'nc-activity-label truncate' +
-          (active && isActivityItemRunning(item) ? ' workbench-thinking-shimmer' : '')
-        }
-      >
-        {text}
-      </span>
-      {failed && (
-        <span className="nc-activity-state">· {t(($) => $.workbench.backgroundTasks.failed)}</span>
-      )}
+      <ActivityIcon iconKind={detailIcon(category, item)} />
+      <span className="nc-activity-label truncate">{text}</span>
     </>
   )
   return task && onOpenTask ? (
@@ -227,59 +326,17 @@ export default function AssistantActivity({
 }: ActivityProps) {
   const { rows, waitingApproval, waitingInteraction } = entry
   const latest = rows.at(-1)
+  const header = activityHeader(entry, tasksById, approvalReviews, Boolean(active))
   const item = latest?.kind === 'tool' ? latest.item : undefined
-  const waiting = waitingApproval || waitingInteraction
-  const reviewing = rows.filter(
-    (row) => row.kind === 'tool' && row.item.terminalReviewState === 'reviewing'
-  ).length
-  const status = waiting
-    ? t(($) => $.workbench.waitingForYourInput)
-    : item?.terminalReviewState === 'reviewing'
-      ? reviewing === 1
-        ? t(($) => $.workbench.reviewingTerminalCommand)
-        : t(($) => $.workbench.reviewingTerminalCommands, { value1: reviewing })
-      : undefined
-  const reviewFor = (tool: AssistantProcessGroupItem) =>
-    findApprovalReviewForProcessItem({
-      itemId: tool.id,
-      toolName: tool.toolName,
-      itemInput: tool.input,
-      reviews: approvalReviews
-    })
-  const expandable =
-    rows.length > 1 ||
-    Boolean(status && latest) ||
-    Boolean(
-      item &&
-      (item.terminalReviewDecision ||
-        reviewFor(item) ||
-        resolveQuestionInteraction(item) ||
-        (item.toolName === 'read_image' && readImagePathsFromInput(item.input).length))
-    )
-  const line = (row: ActivityRow, heading = false, outgoing = false) => {
-    const summary = outgoing || (heading && expandable)
-    if (row.kind !== 'tool')
-      return (
-        <TaskProcessRow row={row} summary={summary} tasksById={tasksById} onOpenTask={onOpenTask} />
-      )
-    return (
-      <ToolLine
-        item={row.item}
-        active={
-          !outgoing && heading && active && row.item.terminalReviewState !== 'waiting_approval'
-        }
-        task={row.item.toolName === 'terminal_run' ? terminalTasks?.get(row.id) : undefined}
-        onOpenTask={summary ? undefined : onOpenTask}
-      />
-    )
-  }
+  const expandable = rows.length > 0
   return (
     <details
       className="group/execution nc-activity text-[13px] leading-[22px]"
       data-testid={workbenchSelectors.assistantProcessItemPrefix + '-' + entry.id}
       data-approval-waiting={waitingApproval || undefined}
       data-interaction-waiting={waitingInteraction || undefined}
-      data-terminal-reviewing={reviewing > 0 || undefined}
+      data-terminal-reviewing={header.reviewing > 0 || undefined}
+      data-activity-group={entry.category}
     >
       <summary
         className="nc-activity-heading"
@@ -294,23 +351,17 @@ export default function AssistantActivity({
         <ActivityRoll action={latest?.id}>
           {(outgoing) => (
             <span className="nc-activity-line">
-              {status ? (
-                <>
-                  <ActivityIcon
-                    iconKind={waiting || !item ? 'waiting' : resolveItemIconKind(item)}
-                    active={!outgoing && active && !waiting}
-                  />
-                  <span
-                    className={
-                      'nc-activity-label truncate' +
-                      (!outgoing && active && !waiting ? ' workbench-thinking-shimmer' : '')
-                    }
-                  >
-                    {status}
-                  </span>
-                </>
-              ) : (
-                latest && line(latest, true, outgoing)
+              <ActivityIcon iconKind={header.glyph} active={!outgoing && header.animate} />
+              <span
+                className={
+                  'nc-activity-label truncate' +
+                  (header.shimmer && !outgoing ? ' workbench-thinking-shimmer' : '')
+                }
+              >
+                {header.text}
+              </span>
+              {header.paths.length > 0 && !outgoing && (
+                <ReadImageThumbs compact paths={header.paths.slice(0, 3)} />
               )}
               {expandable && <HiChevronRight aria-hidden className="nc-activity-chevron" />}
             </span>
@@ -320,19 +371,42 @@ export default function AssistantActivity({
       {expandable && (
         <div className="nc-activity-rows">
           {rows.map((row) => {
-            if (row.kind !== 'tool') return <div key={row.id}>{line(row)}</div>
-            const review = reviewFor(row.item)
+            if (row.kind !== 'tool')
+              return (
+                <div key={row.id}>
+                  <TaskProcessRow row={row} tasksById={tasksById} onOpenTask={onOpenTask} />
+                </div>
+              )
+            const reviews = reviewsForCall(approvalReviews, row.id, row.item.toolName)
+            const denied = reviews.some((r) => r.computerUse && r.action !== 'approve')
             return (
               <div
                 key={row.id}
-                data-testid={review ? workbenchSelectors.assistantApprovalReviewedItem : undefined}
+                data-testid={
+                  reviews.length ? workbenchSelectors.assistantApprovalReviewedItem : undefined
+                }
                 data-process-item-id={row.id}
                 data-process-item-status={row.item.status}
                 data-terminal-review-state={row.item.terminalReviewState}
                 data-terminal-review-decision={row.item.terminalReviewDecision}
               >
-                {line(row)}
-                <ToolDetails item={row.item} review={review} onPreviewImage={onPreviewImage} />
+                {(!resolveQuestionInteraction(row.item) || row.item.status === 'failed') && (
+                  <ToolLine
+                    item={row.item}
+                    category={entry.category}
+                    denied={denied}
+                    task={
+                      row.item.toolName === 'terminal_run' ? terminalTasks?.get(row.id) : undefined
+                    }
+                    onOpenTask={onOpenTask}
+                  />
+                )}
+                <ToolDetails
+                  item={row.item}
+                  reviews={reviews}
+                  pending={entry.consent && entry.pendingId === row.id ? entry.consent : undefined}
+                  onPreviewImage={onPreviewImage}
+                />
               </div>
             )
           })}

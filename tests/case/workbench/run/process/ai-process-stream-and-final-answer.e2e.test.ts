@@ -136,12 +136,12 @@ const collectProcessRenderSnapshot = async (page: Page): Promise<ProcessRenderSn
       if (hasExpandableBody) {
         const line = await body.evaluate((el) => ({
           width: parseFloat(getComputedStyle(el).borderLeftWidth),
-          dpr: window.devicePixelRatio,
+
           left: el.getBoundingClientRect().left
         }))
         const icon = await heading.locator(icons).boundingBox()
-        expect(line.width * line.dpr).toBeCloseTo(Math.max(1, Math.floor(line.dpr)), 3)
-        expect(Math.abs(line.left - (icon!.x + icon!.width / 2))).toBeLessThanOrEqual(1)
+        expect(line.width).toBe(0)
+        expect(Math.abs(line.left - (icon!.x + 23))).toBeLessThanOrEqual(1)
       }
     }
     expect(await items.locator(icons).count()).toBe(itemIds.length)
@@ -420,7 +420,7 @@ describe('workbench run e2e', () => {
           const hasDocxTool = result.visibleToolNames.some((name) => name.startsWith('docx_'))
           const headerRulesOk = panels.every(
             (panel) =>
-              panel.summaryText.length > 0 && panel.itemTexts.at(-1)?.startsWith(panel.summaryText)
+              /^已/u.test(panel.summaryText) && !panel.summaryText.includes('activity-header-missing.txt') && !panel.summaryText.includes('失败')
           )
           const headersStayNeutral = panels.every(
             (panel) => panel.headerColor !== 'rgb(179, 38, 30)'

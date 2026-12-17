@@ -559,6 +559,257 @@ export const zh = {
     collapseSettingsSidebar: '收起设置侧边栏',
     backToWorkbench: '返回工作台'
   },
+  activity: {
+    workbooks: '已读取 {{count}} 个 Excel 文件',
+    terminal_run: {
+      running: '正在执行终端命令',
+      done: '已执行 {{count}} 条终端命令',
+      error: '命令执行失败'
+    },
+    terminal_read: {
+      running: '正在读取终端输出',
+      done: '已读取终端输出',
+      error: '读取终端输出失败'
+    },
+    terminal_stop: {
+      running: '正在终止终端命令',
+      done: '已终止 {{count}} 条终端命令',
+      error: '终止命令失败'
+    },
+    file_read: { running: '正在读取文件', done: '已读取 {{count}} 个文件', error: '读取文件失败' },
+    file_search: { running: '正在搜索文件', done: '已搜索文件', error: '搜索文件失败' },
+    file_edit: { running: '正在编辑文件', done: '已编辑 {{count}} 个文件', error: '编辑文件失败' },
+    kb_list_documents: {
+      running: '正在查看资料列表',
+      done: '已查看资料列表',
+      error: '查看资料列表失败'
+    },
+    kb_search: { running: '正在检索知识库', done: '已检索知识库', error: '知识库检索失败' },
+    web_search: { running: '正在搜索网页', done: '已搜索网页', error: '搜索网页失败' },
+    fetch: { running: '正在抓取网页', done: '已抓取网页', error: '抓取网页失败' },
+    navigate: { running: '正在打开网页', done: '已打开网页', error: '打开网页失败' },
+    list_tabs: {
+      running: '正在查看浏览器标签',
+      done: '已查看浏览器标签',
+      error: '查看浏览器标签失败'
+    },
+    observe: { running: '正在查看网页', done: '已查看网页', error: '查看页面失败' },
+    extract: { running: '正在提取网页内容', done: '已提取网页内容', error: '提取网页内容失败' },
+    act: { running: '正在操作网页', done: '已操作网页', error: '网页操作失败' },
+    screenshot: { running: '正在截取网页', done: '已截取网页', error: '截取网页失败' },
+    scroll: { running: '正在滚动网页', done: '已滚动网页', error: '滚动网页失败' },
+    cua_get_api_reference: {
+      running: '正在查看电脑操作说明',
+      done: '已查看电脑操作说明',
+      error: '查看电脑操作说明失败'
+    },
+    cua_run_code: {
+      running: '正在操作电脑',
+      done: '已操作电脑 {{count}} 次',
+      error: '电脑操作失败'
+    },
+    docx_read_outline: {
+      running: '正在查看 Word 文档结构',
+      done: '已查看 Word 文档结构',
+      error: '查看文档结构失败'
+    },
+    docx_search: {
+      running: '正在搜索 Word 文档',
+      done: '已搜索 Word 文档',
+      error: '搜索 Word 文档失败'
+    },
+    docx_read_annotations: {
+      running: '正在查看批注和修订',
+      done: '已查看批注和修订',
+      error: '查看批注和修订失败'
+    },
+    docx_read_nodes: {
+      running: '正在读取 Word 文档',
+      done: '已读取 {{count}} 个 Word 文档',
+      error: '读取 Word 文档失败'
+    },
+    docx_content_edit: {
+      running: '正在编辑 Word 文档',
+      done: '已编辑 {{count}} 个 Word 文档',
+      error: '编辑正文失败'
+    },
+    docx_format: { running: '正在设置 Word 格式', done: '已设置 Word 格式', error: '设置格式失败' },
+    docx_table_edit: {
+      running: '正在编辑 Word 表格',
+      done: '已编辑 Word 表格',
+      error: '编辑表格失败'
+    },
+    docx_comments_revisions: {
+      running: '正在处理批注和修订',
+      done: '已处理批注和修订',
+      error: '处理批注和修订失败'
+    },
+    pdf_outline: {
+      running: '正在查看 PDF 目录',
+      done: '已查看 PDF 目录',
+      error: '查看 PDF 目录失败'
+    },
+    pdf_search: { running: '正在搜索 PDF', done: '已搜索 PDF', error: '搜索 PDF 失败' },
+    pdf_read_pages: {
+      running: '正在读取 PDF 页面',
+      done: '已读取 {{count}} 个 PDF 文件',
+      error: '读取 PDF 页面失败'
+    },
+    ppt_read_outline: {
+      running: '正在查看 PPT 结构',
+      done: '已查看 PPT 结构',
+      error: '查看 PPT 结构失败'
+    },
+    ppt_search: { running: '正在搜索 PPT', done: '已搜索 PPT', error: '搜索 PPT 失败' },
+    ppt_read_slides: {
+      running: '正在读取 PPT 页面',
+      done: '已读取 {{count}} 个 PPT 文件',
+      error: '读取 PPT 页面失败'
+    },
+    ppt_edit: {
+      running: '正在编辑 PPT',
+      done: '已编辑 {{count}} 个 PPT 文件',
+      error: '编辑 PPT 失败'
+    },
+    excel_read: {
+      running: '正在查看 Excel 结构',
+      done: '已查看 Excel 结构',
+      error: '查看 Excel 结构失败'
+    },
+    excel_search: { running: '正在搜索 Excel', done: '已搜索 Excel', error: '搜索 Excel 失败' },
+    excel_range: {
+      running: '正在读取单元格范围',
+      done: '已读取单元格范围',
+      error: '读取单元格失败'
+    },
+    excel_style: {
+      running: '正在读取 Excel 样式',
+      done: '已读取 Excel 样式',
+      error: '读取样式失败'
+    },
+    excel_edit: {
+      running: '正在编辑 Excel',
+      done: '已编辑 {{count}} 个 Excel 文件',
+      error: '编辑 Excel 失败'
+    },
+    delegate_to_subagent: {
+      running: '正在派发小伙伴',
+      done: '派发了 {{count}} 个小伙伴',
+      error: '未能启动小伙伴'
+    },
+    resume: {
+      running: '正在安排小伙伴继续处理',
+      done: '已让 {{count}} 个小伙伴继续处理',
+      error: '未能继续处理任务'
+    },
+    list_agent: {
+      detail: '查看小伙伴的任务进度',
+      running: '正在查看小伙伴进度',
+      done: '已查看小伙伴进度',
+      error: '查看小伙伴进度失败'
+    },
+    read_image: { running: '正在读取图片', done: '已查看 {{count}} 张图片', error: '读取图片失败' },
+    load_toolset: {
+      running: '正在加载工具包',
+      done: '已加载 {{count}} 个工具包',
+      error: '加载工具包失败'
+    },
+    load_skill: {
+      running: '正在加载 Skill',
+      done: '已加载 {{count}} 个 Skill',
+      error: '加载 Skill 失败'
+    },
+    update_plan: { running: '正在更新任务计划', done: '已更新任务计划', error: '更新任务计划失败' },
+    memory: {
+      detail: '新增长期记忆',
+      running: '正在整理新记忆',
+      done: '已提交新增记忆',
+      error: '添加记忆失败'
+    },
+    memory_edit: {
+      detail: '修改长期记忆',
+      running: '正在整理记忆修改',
+      done: '已提交记忆修改',
+      error: '修改记忆失败'
+    },
+    ask_user_question: { running: '等待你回答', done: '已收到你的回答', error: '提问失败' },
+    skill_config: {
+      running: '正在查看 Skill 配置',
+      done: '已查看 Skill 配置',
+      error: '查看 Skill 配置失败'
+    },
+    configure: {
+      running: '正在更新 Skill 配置',
+      done: '已更新 Skill 配置',
+      error: '更新 Skill 配置失败'
+    },
+    scheduled_task_list: {
+      running: '正在查看定时任务',
+      done: '已查看定时任务',
+      error: '查看定时任务失败'
+    },
+    scheduled_task_action: {
+      detail: '创建定时任务',
+      running: '正在创建定时任务',
+      done: '已创建 {{count}} 个定时任务',
+      error: '创建定时任务失败'
+    },
+    update_schedule: {
+      detail: '修改定时任务',
+      running: '正在修改定时任务',
+      done: '已修改 {{count}} 个定时任务',
+      error: '修改定时任务失败'
+    },
+    delete_schedule: {
+      detail: '删除定时任务',
+      running: '正在删除定时任务',
+      done: '已删除 {{count}} 个定时任务',
+      error: '删除定时任务失败'
+    },
+    unnamed: { running: '正在处理', done: '已处理', error: '操作失败' },
+    generate_image: { running: '正在生成图片', done: '已生成图片', error: '生成图片失败' },
+    processed: '已处理 {{count}} 个文件',
+    stopped: '已终止 {{count}} 个小伙伴的任务',
+    finished: '{{count}} 个小伙伴完成了任务',
+    failed: '{{count}} 个小伙伴未完成任务',
+    unstarted: '未能启动小伙伴',
+    webBoth: '已搜索并抓取网页',
+    webMany: '已搜索网页 {{count}} 次',
+    fetchMany: '已抓取 {{count}} 个网页',
+    openMany: '已打开 {{count}} 个网页',
+    browse: '已操作浏览器 {{count}} 次',
+    memories: '已提交记忆变更',
+    questions: '你回答了 {{count}} 个问题',
+    ended: '提问已结束',
+    approval: '等待你审批',
+    waitingApp: '等待你授权访问「{{name}}」',
+    waitingKeys: '等待你授权使用键鼠',
+    waitingSystem: '等待你开启系统权限',
+    denied: '未获授权',
+    guided: '已收到你的指导',
+    application: '应用',
+    device: '设备',
+    systemTitle: '系统权限',
+    input: '键盘与鼠标',
+    scope: '授权范围',
+    always: '始终允许，同一数据目录下的所有伙伴均可使用',
+    once: '本次任务及其子任务',
+    connection: '仅当前连接',
+    decline: '拒绝本次申请',
+    denyInput: '拒绝当前连接',
+    requested: '已请求重新检查',
+    systemCheck: '系统权限',
+    review: 'AI 审核',
+    passed: '已通过',
+    confirm: '需要你确认',
+    decision: '你的决定',
+    advice: '你的指导',
+    batch: '正在审核 {{count}} 条终端命令',
+    notRun: '命令未执行',
+    continued: '已派发或续接 {{count}} 个小伙伴',
+    loadingFailed: '加载未完成',
+    schedule: '已更新定时任务'
+  },
   workbench: {
     browserData: {
       importTitle: '从浏览器导入',
@@ -598,17 +849,17 @@ export const zh = {
     sendingGuidanceWillPreventThisBatchFromRunning: '发送指导后，本批操作不执行',
     thisBatchIncludesARejectionOrGuidanceAndWill: '本批含拒绝或指导，不会执行',
     executionStartsAfterAllOperationsAreApproved: '全部确认后才执行',
-    computerApp: '允许 AI 操作{{name}}？',
+    computerApp: '允许 AI 操作「{{name}}」吗？',
     computerAppInfo:
-      'AI 可以打开{{name}}、查看窗口内容并进行操作。必要时会将窗口截图发送给当前模型。',
+      'AI 可查看并操作「{{name}}」，必要时会将窗口截图发送给当前模型。本次许可适用于当前任务及其子任务。',
     computerSession: '仅本次允许',
     computerAlways: '始终允许',
     computerAlwaysInfo: '同一用户数据下，其他伙伴和重启后也可访问此应用',
     computerStop: '停止任务',
     computerDeny: '拒绝',
     computerInput: '允许 AI 本次直接使用键盘和鼠标？',
-    computerInputInfo: '可能会移动鼠标或打断你的输入。只在本次任务中生效。',
-    computerInputAllow: '本次允许',
+    computerInputInfo: '可能会移动鼠标或打断你的输入。允许或拒绝都只对当前连接生效。',
+    computerInputAllow: '允许当前连接',
     computerPermissions: '请为「{{name}}」开启系统权限',
     computerPermissionsInfo: '点击「前往开启」，在系统设置中找到对应应用，打开右侧开关。',
     computerAccessibility: '辅助功能',

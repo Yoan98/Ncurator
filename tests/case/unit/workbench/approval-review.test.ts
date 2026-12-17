@@ -1,97 +1,88 @@
 import { describe, expect, it } from 'vitest'
 import {
-  findApprovalReviewForProcessItem,
-  formatApprovalReviewRevealText,
+  reviewsForCall,
   projectApprovalReviews,
   type AssistantApprovalReview
 } from '../../../../src/shared/workbench/approvalReview'
 
 describe('approval review projection', () => {
-  const reviews: AssistantApprovalReview[] = [
-    {
-      toolCallId: 'call-approve',
+  it('keeps decisions scoped to one invocation, including identical commands and multiple grants', () => {
+    const run: AssistantApprovalReview = {
+      toolCallId: 'a',
       toolName: 'terminal_run',
       command: 'mkdir demo',
-      commandExplanation: '创建演示目录',
-      action: 'approve'
-    },
-    {
-      toolCallId: 'call-reject',
-      toolName: 'terminal_run',
-      command: 'rm -rf /tmp/x',
-      commandExplanation: '删除临时目录',
-      action: 'reject'
-    },
-    {
-      toolCallId: 'call-guide',
-      toolName: 'terminal_run',
-      command: 'npm install',
-      commandExplanation: '安装依赖',
-      action: 'guide',
-      message: '先检查 package.json'
-    },
-    {
-      toolCallId: 'call-browser',
-      toolName: 'browser_use',
-      command: '打开网页：https://example.com',
       action: 'approve'
     }
-  ]
-
-  it('does not repeat one desktop grant on every desktop operation', () => {
-    const desktop: AssistantApprovalReview = {
-      toolCallId: 'consent',
-      toolName: 'cua_run_code',
-      command: '',
-      action: 'approve'
-    }
-    expect(
-      findApprovalReviewForProcessItem({
-        itemId: 'next-call',
-        toolName: desktop.toolName,
-        reviews: [desktop]
-      })
-    ).toBeUndefined()
+    const grant = { ...run, toolName: 'cua_run_code', command: '' }
+    const reviews: AssistantApprovalReview[] = [
+      run,
+      { ...run, toolCallId: 'b', action: 'reject' },
+      grant,
+      { ...grant, action: 'guide', message: '请暂停' }
+    ]
+    expect(reviewsForCall(reviews, 'a', 'terminal_run')).toEqual([run])
+    expect(reviewsForCall(reviews, 'b', 'terminal_run').map((r) => r.action)).toEqual(['reject'])
+    expect(reviewsForCall(reviews, 'other', 'terminal_run')).toEqual([])
+    expect(reviewsForCall(reviews, 'a', 'browser_use')).toEqual([])
+    expect(reviewsForCall(reviews, 'a', 'cua_run_code').map((r) => r.action)).toEqual([
+      'approve',
+      'guide'
+    ])
+    expect(reviewsForCall(reviews, 'b', 'cua_run_code')).toEqual([])
   })
 
-  it('formats reveal text for three decision actions', () => {
-    expect(formatApprovalReviewRevealText(reviews[0])).toBe('创建演示目录')
-    expect(formatApprovalReviewRevealText(reviews[1])).toBe('删除临时目录')
-    expect(formatApprovalReviewRevealText(reviews[2])).toBe(
-      '安装依赖 · 已反馈：先检查 package.json'
-    )
-    expect(formatApprovalReviewRevealText(reviews[3])).toBe('打开网页：https://example.com')
-  })
-
-  it('matches process items by toolCallId or terminal command', () => {
-    expect(
-      findApprovalReviewForProcessItem({
-        itemId: 'call-approve',
-        toolName: 'terminal_run',
-        itemInput: { command: 'mkdir demo' },
-        reviews
-      })?.action
-    ).toBe('approve')
-
-    expect(
-      findApprovalReviewForProcessItem({
-        itemId: 'live-random-id',
-        toolName: 'terminal_run',
-        itemInput: { command: 'rm -rf /tmp/x' },
-        reviews
-      })?.action
-    ).toBe('reject')
-  })
-
-  it('ignores browser_use operations for approval reviews', () => {
-    expect(
-      findApprovalReviewForProcessItem({
-        itemId: 'call-browser',
-        toolName: 'browser_use',
-        itemInput: { action: 'navigate', url: 'https://example.com' },
-        reviews
-      })
-    ).toBeUndefined()
+  it('associates each computer grant with its originating call across history replay', () => {
+    const records = ['first', 'second'].flatMap((id, index) => [
+      {
+        entry: {
+          kind: 'annotation' as const,
+          eventType: 'approval_requested' as const,
+          payload: {
+            batchId: id,
+            taskId: 't',
+            items: [
+              {
+                itemId: id,
+                originToolCallId: 'computer-' + index,
+                toolName: 'cua_run_code',
+                computerUse: { kind: 'application' as const, name: 'Preview', canRemember: true },
+                command: '',
+                commandExplanation: 'Preview',
+                order: 0,
+                reason: ''
+              }
+            ]
+          }
+        }
+      },
+      {
+        entry: {
+          kind: 'annotation' as const,
+          eventType: 'approval_decided' as const,
+          payload: {
+            batchId: id,
+            taskId: 't',
+            decisions: [
+              {
+                itemId: id,
+                action: index === 0 ? ('approve' as const) : ('guide' as const),
+                remember: index === 0 ? (true as const) : undefined,
+                message: index === 1 ? 'Wait' : undefined
+              }
+            ]
+          }
+        }
+      }
+    ])
+    expect(projectApprovalReviews({ records })).toMatchObject([
+      {
+        toolCallId: 'computer-0',
+        action: 'approve',
+        remember: true,
+        computerUse: { name: 'Preview' }
+      },
+      { toolCallId: 'computer-1', action: 'guide', message: 'Wait' }
+    ])
   })
 
   it('projects approval_batch_resolved annotations from message log', () => {

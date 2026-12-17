@@ -367,7 +367,7 @@ export const en = {
     aiTaskNotifications: 'AI task notifications',
     allowAiComputerUse: 'Allow AI to control this computer',
     computerUseDescription:
-      'Allow AI to view and control desktop apps. Window screenshots may be sent to the current model when needed.',
+      'Allow AI to view and control desktop apps. Window screenshots may be sent to the current model when needed. A one-time grant covers this task and its subtasks.',
     keepScreenOnDuringTasks: 'Prevent sleep during tasks',
     keepScreenOnDescription: 'Keep your computer awake while NCurator runs tasks.',
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
@@ -584,6 +584,334 @@ export const en = {
     collapseSettingsSidebar: 'Collapse settings sidebar',
     backToWorkbench: 'Back to workbench'
   },
+  activity: {
+    workbooks: 'Read {{count}} Excel workbooks',
+    workbooks_one: 'Read {{count}} Excel workbook',
+    terminal_run: {
+      running: 'Running a terminal command',
+      done: 'Ran {{count}} terminal commands',
+      done_one: 'Ran {{count}} terminal command',
+      error: 'Command failed'
+    },
+    terminal_read: {
+      running: 'Reading terminal output',
+      done: 'Read terminal output',
+      error: 'Could not read output'
+    },
+    terminal_stop: {
+      running: 'Stopping a command',
+      done: 'Stopped {{count}} terminal commands',
+      done_one: 'Stopped {{count}} terminal command',
+      error: 'Could not stop command'
+    },
+    file_read: {
+      running: 'Reading a file',
+      done: 'Read {{count}} files',
+      done_one: 'Read {{count}} file',
+      error: 'Could not read file'
+    },
+    file_search: {
+      running: 'Searching files',
+      done: 'Searched files',
+      error: 'Could not search files'
+    },
+    file_edit: {
+      running: 'Editing a file',
+      done: 'Edited {{count}} files',
+      done_one: 'Edited {{count}} file',
+      error: 'Could not edit file'
+    },
+    kb_list_documents: {
+      running: 'Listing documents',
+      done: 'Listed documents',
+      error: 'Could not list documents'
+    },
+    kb_search: {
+      running: 'Searching the knowledge base',
+      done: 'Searched the knowledge base',
+      error: 'Knowledge search failed'
+    },
+    web_search: {
+      running: 'Searching the web',
+      done: 'Searched the web',
+      error: 'Web search failed'
+    },
+    fetch: { running: 'Fetching a page', done: 'Fetched a page', error: 'Could not fetch page' },
+    navigate: { running: 'Opening a page', done: 'Opened a page', error: 'Could not open page' },
+    list_tabs: { running: 'Listing tabs', done: 'Listed tabs', error: 'Could not list tabs' },
+    observe: { running: 'Viewing a page', done: 'Viewed a page', error: 'Could not view page' },
+    extract: {
+      running: 'Extracting page content',
+      done: 'Extracted page content',
+      error: 'Could not extract content'
+    },
+    act: {
+      running: 'Interacting with a page',
+      done: 'Interacted with a page',
+      error: 'Page action failed'
+    },
+    screenshot: {
+      running: 'Taking a screenshot',
+      done: 'Took a screenshot',
+      error: 'Screenshot failed'
+    },
+    scroll: { running: 'Scrolling a page', done: 'Scrolled a page', error: 'Could not scroll' },
+    cua_get_api_reference: {
+      running: 'Checking computer controls',
+      done: 'Checked computer controls',
+      error: 'Could not check controls'
+    },
+    cua_run_code: {
+      running: 'Using the computer',
+      done: 'Used the computer {{count}} times',
+      done_one: 'Used the computer {{count}} time',
+      error: 'Computer action failed'
+    },
+    docx_read_outline: {
+      running: 'Inspecting Word structure',
+      done: 'Inspected Word structure',
+      error: 'Could not inspect Word structure'
+    },
+    docx_search: { running: 'Searching Word', done: 'Searched Word', error: 'Word search failed' },
+    docx_read_annotations: {
+      running: 'Reading comments and revisions',
+      done: 'Read comments and revisions',
+      error: 'Could not read revisions'
+    },
+    docx_read_nodes: {
+      running: 'Reading a Word document',
+      done: 'Read {{count}} Word documents',
+      done_one: 'Read {{count}} Word document',
+      error: 'Could not read Word document'
+    },
+    docx_content_edit: {
+      running: 'Editing a Word document',
+      done: 'Edited {{count}} Word documents',
+      done_one: 'Edited {{count}} Word document',
+      error: 'Could not edit Word document'
+    },
+    docx_format: {
+      running: 'Formatting a Word document',
+      done: 'Formatted a Word document',
+      error: 'Formatting failed'
+    },
+    docx_table_edit: {
+      running: 'Editing a Word table',
+      done: 'Edited a Word table',
+      error: 'Table edit failed'
+    },
+    docx_comments_revisions: {
+      running: 'Updating comments and revisions',
+      done: 'Updated comments and revisions',
+      error: 'Could not update revisions'
+    },
+    pdf_outline: {
+      running: 'Reading a PDF outline',
+      done: 'Read a PDF outline',
+      error: 'Could not read PDF outline'
+    },
+    pdf_search: { running: 'Searching a PDF', done: 'Searched a PDF', error: 'PDF search failed' },
+    pdf_read_pages: {
+      running: 'Reading PDF pages',
+      done: 'Read {{count}} PDF files',
+      done_one: 'Read {{count}} PDF file',
+      error: 'Could not read PDF pages'
+    },
+    ppt_read_outline: {
+      running: 'Inspecting slides',
+      done: 'Inspected slides',
+      error: 'Could not inspect slides'
+    },
+    ppt_search: {
+      running: 'Searching slides',
+      done: 'Searched slides',
+      error: 'Slide search failed'
+    },
+    ppt_read_slides: {
+      running: 'Reading slides',
+      done: 'Read {{count}} presentations',
+      done_one: 'Read {{count}} presentation',
+      error: 'Could not read slides'
+    },
+    ppt_edit: {
+      running: 'Editing slides',
+      done: 'Edited {{count}} presentations',
+      done_one: 'Edited {{count}} presentation',
+      error: 'Could not edit slides'
+    },
+    excel_read: {
+      running: 'Inspecting a workbook',
+      done: 'Inspected a workbook',
+      error: 'Could not inspect workbook'
+    },
+    excel_search: {
+      running: 'Searching Excel',
+      done: 'Searched Excel',
+      error: 'Excel search failed'
+    },
+    excel_range: {
+      running: 'Reading cells',
+      done: 'Read a range of cells',
+      error: 'Could not read cells'
+    },
+    excel_style: {
+      running: 'Reading cell styles',
+      done: 'Read cell styles',
+      error: 'Could not read styles'
+    },
+    excel_edit: {
+      running: 'Editing a workbook',
+      done: 'Edited {{count}} workbooks',
+      done_one: 'Edited {{count}} workbook',
+      error: 'Could not edit workbook'
+    },
+    delegate_to_subagent: {
+      running: 'Delegating work',
+      done: 'Assigned work to {{count}} helpers',
+      done_one: 'Assigned work to {{count}} helper',
+      error: 'Could not start helper'
+    },
+    resume: {
+      running: 'Resuming work',
+      done: 'Resumed work with {{count}} helpers',
+      done_one: 'Resumed work with {{count}} helper',
+      error: 'Could not resume work'
+    },
+    list_agent: {
+      detail: 'Check helper progress',
+      running: 'Checking helper progress',
+      done: 'Checked helper progress',
+      error: 'Could not check progress'
+    },
+    read_image: {
+      running: 'Reading images',
+      done: 'Viewed {{count}} images',
+      done_one: 'Viewed {{count}} image',
+      error: 'Could not read image'
+    },
+    load_toolset: {
+      running: 'Loading tools',
+      done: 'Loaded {{count}} toolsets',
+      done_one: 'Loaded {{count}} toolset',
+      error: 'Could not load tools'
+    },
+    load_skill: {
+      running: 'Loading a skill',
+      done: 'Loaded {{count}} skills',
+      done_one: 'Loaded {{count}} skill',
+      error: 'Could not load skill'
+    },
+    update_plan: {
+      running: 'Updating the plan',
+      done: 'Updated the plan',
+      error: 'Could not update plan'
+    },
+    memory: {
+      detail: 'Add a memory',
+      running: 'Preparing a new memory',
+      done: 'Submitted a new memory',
+      error: 'Could not add memory'
+    },
+    memory_edit: {
+      detail: 'Edit a memory',
+      running: 'Preparing a memory update',
+      done: 'Submitted a memory update',
+      error: 'Could not update memory'
+    },
+    ask_user_question: {
+      running: 'Waiting for your answer',
+      done: 'Received your answer',
+      error: 'Could not ask question'
+    },
+    skill_config: {
+      running: 'Checking skill settings',
+      done: 'Checked skill settings',
+      error: 'Could not check skill settings'
+    },
+    configure: {
+      running: 'Updating skill settings',
+      done: 'Updated skill settings',
+      error: 'Could not update skill settings'
+    },
+    scheduled_task_list: {
+      running: 'Checking scheduled tasks',
+      done: 'Checked scheduled tasks',
+      error: 'Could not check scheduled tasks'
+    },
+    scheduled_task_action: {
+      detail: 'Create scheduled task',
+      running: 'Creating a scheduled task',
+      done: 'Created {{count}} scheduled tasks',
+      done_one: 'Created {{count}} scheduled task',
+      error: 'Could not create task'
+    },
+    update_schedule: {
+      detail: 'Update scheduled task',
+      running: 'Updating a scheduled task',
+      done: 'Updated {{count}} scheduled tasks',
+      done_one: 'Updated {{count}} scheduled task',
+      error: 'Could not update task'
+    },
+    delete_schedule: {
+      detail: 'Delete scheduled task',
+      running: 'Deleting a scheduled task',
+      done: 'Deleted {{count}} scheduled tasks',
+      done_one: 'Deleted {{count}} scheduled task',
+      error: 'Could not delete task'
+    },
+    unnamed: { running: 'Working', done: 'Processed', error: 'Action failed' },
+    generate_image: {
+      running: 'Generating images',
+      done: 'Generated images',
+      error: 'Image generation failed'
+    },
+    processed: 'Processed {{count}} files',
+    processed_one: 'Processed {{count}} file',
+    stopped: 'Stopped work for {{count}} helpers',
+    stopped_one: 'Stopped work for {{count}} helper',
+    finished: '{{count}} helpers finished',
+    finished_one: '{{count}} helper finished',
+    failed: '{{count}} helpers could not finish',
+    failed_one: '{{count}} helper could not finish',
+    unstarted: 'Could not start helper',
+    webBoth: 'Searched and fetched pages',
+    webMany: 'Searched the web {{count}} times',
+    fetchMany: 'Fetched {{count}} pages',
+    openMany: 'Opened {{count}} pages',
+    browse: 'Used the browser {{count}} times',
+    memories: 'Submitted memory updates',
+    questions: 'You answered {{count}} questions',
+    ended: 'Question closed',
+    approval: 'Waiting for your approval',
+    waitingApp: 'Waiting for access to {{name}}',
+    waitingKeys: 'Waiting for keyboard and mouse access',
+    waitingSystem: 'Waiting for system permissions',
+    denied: 'Access denied',
+    guided: 'Received your guidance',
+    application: 'App',
+    device: 'Device',
+    systemTitle: 'System permissions',
+    input: 'Keyboard and mouse',
+    scope: 'Access scope',
+    always: 'Always allowed for all partners using this data directory',
+    once: 'This task and its subtasks',
+    connection: 'This connection only',
+    decline: 'Denied this request',
+    denyInput: 'Denied for this connection',
+    requested: 'Recheck requested',
+    systemCheck: 'System permissions',
+    review: 'AI review',
+    passed: 'Approved',
+    confirm: 'Requires your approval',
+    decision: 'Your decision',
+    advice: 'Your guidance',
+    batch: 'Reviewing {{count}} terminal commands',
+    notRun: 'Command not run',
+    continued: 'Assigned or resumed work for {{count}} helpers',
+    continued_one: 'Assigned or resumed work for {{count}} helper',
+    loadingFailed: 'Loading incomplete',
+    schedule: 'Updated scheduled tasks'
+  },
   workbench: {
     browserData: {
       importTitle: 'Import from a browser',
@@ -629,7 +957,7 @@ export const en = {
       'Execution starts after all operations are approved',
     computerApp: 'Allow AI to control {{name}}?',
     computerAppInfo:
-      'AI can open {{name}}, view its windows and perform actions. Window screenshots may be sent to the current model when needed.',
+      'AI can open {{name}}, view its windows and perform actions. Window screenshots may be sent to the current model when needed. A one-time grant covers this task and its subtasks.',
     computerSession: 'Allow once',
     computerAlways: 'Always allow',
     computerAlwaysInfo:
@@ -638,8 +966,8 @@ export const en = {
     computerDeny: 'Deny',
     computerInput: 'Allow AI to use your keyboard and mouse directly?',
     computerInputInfo:
-      'This can move the pointer or interrupt typing. Permission lasts for this task only.',
-    computerInputAllow: 'Allow for this task',
+      'This can move the pointer or interrupt typing. Your decision applies only to this connection.',
+    computerInputAllow: 'Allow for this connection',
     computerPermissions: 'Enable system permissions for {{name}}',
     computerPermissionsInfo:
       'Click “Open settings”, then turn on the switch next to the app in System Settings.',

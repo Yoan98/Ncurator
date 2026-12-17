@@ -1,5 +1,7 @@
 import { isAssistantActivityToolGroup } from '../../../../shared/assistantProcessLiveness'
-import type { ChatMessage } from '../../../../shared/types'
+import { activityGroup, type ActivityGroup } from './activityGroup'
+import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
+import type { AiApprovalBatchItem, ChatMessage } from '../../../../shared/types'
 import { isTaskReceipt } from '../../../../shared/workbench/backgroundTasks'
 import { presentSubagentGroups } from './subagentPresentation'
 import type {
@@ -11,7 +13,7 @@ import type {
 
 export type ActivityRow = { id: string; createdAt: number } & (
   | { kind: 'tool'; item: AssistantProcessGroupItem }
-  | { kind: 'child'; child: SubagentTaskView }
+  | { kind: 'child'; child: SubagentTaskView; resume?: boolean }
   | { kind: 'receipt'; message: ChatMessage }
 )
 
@@ -24,7 +26,10 @@ type Boundary = { id: string; createdAt: number } & (
 export type ActivityEntry = {
   kind: 'activity'
   id: string
+  category: ActivityGroup
   rows: ActivityRow[]
+  pendingId?: string
+  consent?: AiApprovalBatchItem['computerUse']
   waitingApproval?: boolean
   waitingInteraction?: boolean
 }
@@ -34,6 +39,8 @@ export function buildAssistantTimeline(input: {
   thoughts: AssistantProcessThought[]
   groups: AssistantProcessGroup[]
   inserts?: ChatMessage[]
+  tasksById?: ReadonlyMap<string, BackgroundTask>
+  pending?: AiApprovalBatchItem[]
   waitingApproval?: boolean
   waitingInteraction?: boolean
 }) {
@@ -43,6 +50,13 @@ export function buildAssistantTimeline(input: {
     createdAt: thought.createdAt,
     thought
   }))
+  const assignments = new Map(
+    input.groups.flatMap((group) =>
+      group.items
+        .filter((i) => i.toolName === 'delegate_to_subagent')
+        .map((i) => [i.id, i] as const)
+    )
+  )
   for (const group of presentSubagentGroups(input.groups)) {
     const { id, createdAt, kind } = group
     if (kind === 'finalizing' || kind === 'toolset_loading' || kind === 'thinking') continue
@@ -54,7 +68,18 @@ export function buildAssistantTimeline(input: {
       events.push({ kind: 'tool', id: item.id, createdAt: item.createdAt, item })
     }
     for (const child of group.subagents ?? []) {
-      events.push({ kind: 'child', id: id + ':' + child.id, createdAt, child })
+      const dispatch = assignments.get(child.toolCallId)
+      const agents = (dispatch?.input as { agents?: { agentId?: string }[] } | undefined)?.agents
+      const resume = Boolean(
+        child.agentId && Array.isArray(agents) && agents.some((a) => a?.agentId === child.agentId)
+      )
+      events.push({
+        kind: 'child',
+        id: id + ':' + child.id,
+        createdAt: dispatch?.createdAt ?? createdAt,
+        child,
+        resume
+      })
     }
   }
   for (const message of input.inserts ?? []) {
@@ -74,18 +99,42 @@ export function buildAssistantTimeline(input: {
       continue
     }
     const last = timeline.at(-1)
-    if (last?.kind === 'activity') last.rows.push(entry)
-    else timeline.push({ kind: 'activity', id: entry.id, rows: [entry] })
+    const category = activityGroup(entry, input.tasksById)
+    if (last?.kind === 'activity' && last.category === category && category !== 'ask_user_question')
+      last.rows.push(entry)
+    else timeline.push({ kind: 'activity', id: entry.id, category, rows: [entry] })
   }
   if (input.waitingApproval || input.waitingInteraction) {
-    const last = timeline.at(-1)
+    const request = input.pending?.[0]
+    const consent = request?.computerUse
+    const category = input.waitingApproval
+      ? consent
+        ? 'computer-use'
+        : 'terminal'
+      : 'ask_user_question'
+    const id = request?.originToolCallId ?? request?.itemId
+    const existing = timeline.findLast(
+      (e) =>
+        e.kind === 'activity' &&
+        e.category === category &&
+        e.rows.some(
+          (r) => r.kind === 'tool' && (id ? r.item.id === id : !r.item.interaction?.answers)
+        )
+    )
     const activity: ActivityEntry =
-      last?.kind === 'activity'
-        ? last
-        : { kind: 'activity', id: input.messageId + ':approval-wait', rows: [] }
+      existing?.kind === 'activity'
+        ? existing
+        : {
+            kind: 'activity',
+            id: input.messageId + ':approval-wait',
+            category,
+            rows: []
+          }
     activity.waitingApproval = input.waitingApproval
     activity.waitingInteraction = input.waitingInteraction
-    if (activity !== last) timeline.push(activity)
+    activity.consent = consent
+    activity.pendingId = id
+    if (!existing) timeline.push(activity)
   }
   return timeline
 }

@@ -2,3 +2,4 @@ export { reduceAssistantProcessGroups } from '../../../src/renderer/src/componen
 export type { AssistantProcessGroup } from '../../../src/renderer/src/components/workbench/types'
 export { presentSubagentGroups } from '../../../src/renderer/src/components/workbench/subagentPresentation'
 export { buildAssistantTimeline } from '../../../src/renderer/src/components/workbench/assistantTimeline'
+export { activityHeader } from '../../../src/renderer/src/components/workbench/activitySummary'

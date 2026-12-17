@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  activityHeader,
   buildAssistantTimeline,
   reduceAssistantProcessGroups
 } from '../../../harness/core/assistantProcessGroups'
@@ -29,6 +30,33 @@ describe('latest activity', () => {
     expect(isActivityItemRunning()).toBe(false)
   })
 
+  it('summarizes consecutive calls without leaking arguments or marking skipped commands as executed', () => {
+    let groups: Parameters<typeof buildAssistantTimeline>[0]['groups'] = []
+    for (let i = 0; i < 3; i++) {
+      groups = reduceAssistantProcessGroups(groups, {
+        type: 'assistant_process_item_started',
+        runId: 'run',
+        groupId: 'g' + i,
+        itemId: 'c' + i,
+        createdAt: i + 1,
+        display: { kind: 'tool', toolName: 'terminal_run', input: { command: 'pwd' } }
+      })
+    }
+    const [entry] = buildAssistantTimeline({ groups, messageId: 'msg', thoughts: [] })
+    if (entry.kind !== 'activity') throw Error('expected terminal activity')
+    const header = () => activityHeader(entry, undefined, [], false)
+    expect(header()).toMatchObject({ text: '正在执行终端命令', animate: true, shimmer: true })
+    const items = entry.rows.flatMap((row) => (row.kind === 'tool' ? [row.item] : []))
+    items[0].terminalReviewState = 'reviewing'
+    expect(header().text).toBe('正在审核终端命令')
+    items[0].terminalReviewState = 'not_executed'
+    items[1].status = 'failed'
+    items[2].status = 'completed'
+    expect(header()).toMatchObject({ text: '已执行 2 条终端命令', animate: false, shimmer: false })
+    for (const item of items) item.terminalReviewState = 'not_executed'
+    expect(header().text).toBe('命令未执行')
+  })
+
   it('keeps tied calls in issue order, with one row per action even after late results', () => {
     let groups: Parameters<typeof buildAssistantTimeline>[0]['groups'] = []
     for (const [index, toolName] of [
@@ -37,7 +65,12 @@ describe('latest activity', () => {
       'read_image',
       'read_image',
       'terminal_run',
-      'update_plan'
+      'update_plan',
+      'web_search',
+      'browser_use',
+      'web_search',
+      'file_read',
+      'file_edit'
     ].entries()) {
       groups = reduceAssistantProcessGroups(groups, {
         type: 'assistant_process_item_started',
@@ -56,19 +89,23 @@ describe('latest activity', () => {
       completedAt: 12
     })
     const timeline = buildAssistantTimeline({ messageId: 'msg', groups, thoughts: [] })
-    expect(timeline).toHaveLength(1)
-    const first = timeline[0]
-    expect(first.kind === 'activity' && first.rows.map((row) => row.id)).toEqual([
-      'item-0',
-      'item-1',
-      'item-2',
-      'item-3',
-      'item-4',
-      'item-5'
+    expect(
+      timeline.map(
+        (entry) => entry.kind === 'activity' && [entry.category, ...entry.rows.map((r) => r.id)]
+      )
+    ).toEqual([
+      ['computer-use', 'item-0', 'item-1'],
+      ['read_image', 'item-2', 'item-3'],
+      ['terminal', 'item-4'],
+      ['update_plan', 'item-5'],
+      ['web_search', 'item-6'],
+      ['browser_use', 'item-7'],
+      ['web_search', 'item-8'],
+      ['text-file', 'item-9', 'item-10']
     ])
   })
 
-  it('groups task events with calls but keeps real input in place', () => {
+  it('keeps dispatch, commands, receipts and real input in chronological groups', () => {
     const groups = reduceAssistantProcessGroups([], {
       type: 'assistant_process_item_started',
       runId: 'run',
@@ -114,7 +151,18 @@ describe('latest activity', () => {
     })
     expect(
       timeline.map((e) => (e.kind === 'activity' ? e.rows.map((r) => r.kind) : e.kind))
-    ).toEqual([['child', 'tool', 'receipt'], 'input', ['receipt']])
+    ).toEqual([['child'], ['tool'], ['receipt'], 'input', ['receipt']])
+    const dispatch = timeline[0]
+    if (dispatch.kind !== 'activity') throw Error('expected dispatch')
+    expect(activityHeader(dispatch, undefined, [], false)).toMatchObject({
+      glyph: 'people',
+      text: '派发了 1 个小伙伴',
+      animate: false
+    })
+    const row = dispatch.rows[0]
+    if (row.kind !== 'child') throw Error('expected helper')
+    row.child.status = 'running'
+    expect(activityHeader(dispatch, undefined, [], false).animate).toBe(true)
   })
 })
 

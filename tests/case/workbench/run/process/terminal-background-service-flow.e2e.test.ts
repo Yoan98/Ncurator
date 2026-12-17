@@ -145,15 +145,16 @@ describe('workbench terminal e2e', () => {
           await expect.poll(() => receipt.count()).toBe(1)
           expect(await receipt.getAttribute('data-task-id')).toBe(terminal.terminalId)
           expect(await receipt.textContent()).toContain('http.server')
-          expect(await receipt.textContent()).toContain('已终止')
+          expect(await receipt.textContent()).not.toContain('已终止')
+          expect(await receipt.evaluate((el) => el.closest('details')?.querySelector('summary')?.textContent)).toBe('已终止 1 条终端命令')
           expect(await receipt.textContent()).not.toContain(terminal.terminalId)
-          const terminatedIcon = '[data-process-icon-kind="terminal-terminated"]'
+          const terminatedIcon = '[data-process-icon-kind="terminal"]'
           expect(await receipt.locator(terminatedIcon).count()).toBe(1)
           await revealActivityRow(receipt)
           expect(await receipt.getByRole('button').count()).toBe(1)
           await runtime.captureScreenshot({
             name: 'background-terminal-terminated',
-            message: '手动终止的终端回传使用带 × 的图标，普通执行行保留原图标。'
+            message: '手动终止只在标题显示，回传行保留命令和常规图标。'
           })
           const commandLabel = receipt.locator('.nc-activity-label')
           expect(await commandLabel.evaluate((label) => {

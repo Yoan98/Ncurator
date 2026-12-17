@@ -1,3 +1,4 @@
+import { resolveToolCallId } from '../utils/toolEvents'
 import { tool } from '@langchain/core/tools'
 import type { ToolFamilyDefinition } from '../types'
 import { COMPUTER_USE_TOOL_SPECS } from './toolSpecs'
@@ -17,6 +18,7 @@ export const computerUseToolFamily: ToolFamilyDefinition = {
         partnerId: ctx.partnerId,
         signal: ctx.abortSignal,
         requestApproval: ctx.requestApprovalBatch,
+        originToolCallId: resolveToolCallId(program ? 'cua_run_code' : 'cua_get_api_reference'),
         program
       })
     }

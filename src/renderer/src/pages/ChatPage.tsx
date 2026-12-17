@@ -105,6 +105,7 @@ import {
 } from '../../../shared/workbench/messageTimeline'
 import { collectUserMessageTimeIds } from '../../../shared/workbench/messageTimeLabel'
 import WorkbenchContentPanel from '../components/workbench/WorkbenchContentPanel'
+import {activityGroup} from '../components/workbench/activityGroup'
 import AssistantActivity from '../components/workbench/AssistantActivity'
 import { BackgroundTaskButtons } from '../components/workbench/BackgroundTaskPanel'
 import { useBackgroundTasks } from '../components/workbench/useBackgroundTasks'
@@ -182,6 +183,7 @@ import {
   reduceAssistantProcessGroups,
   reduceAssistantProcessThoughts
 } from '../components/workbench/utils'
+import { approvalDecisions } from '../../../shared/workbench/approvalReview'
 import { clipPartnerListPreview } from '../../../shared/workbench/conversationProjection'
 import {
   projectApprovalReviews,
@@ -487,23 +489,7 @@ const reduceAssistantTurnByRunEvent = (
 
   if (event.type === 'approval_batch_decision') {
     if (!event.internal) {
-      const decisionByItemId = new Map(
-        event.decisions.map((decision) => [decision.itemId, decision] as const)
-      )
-      const nextReviews = next.pendingApprovalItems.map((item) => {
-        const decision = decisionByItemId.get(item.itemId)
-        return {
-          toolCallId: item.itemId,
-          toolName: item.toolName,
-          command: item.command,
-          commandExplanation: item.commandExplanation,
-          action: (decision?.action || 'reject') as 'approve' | 'reject' | 'guide',
-          message:
-            typeof decision?.message === 'string' && decision.message.trim()
-              ? decision.message.trim()
-              : undefined
-        }
-      })
+      const nextReviews = approvalDecisions(next.pendingApprovalItems, event.decisions)
       next = {
         ...next,
         waitingApproval: false,
@@ -4932,20 +4918,20 @@ const ChatPage: React.FC = () => {
       const task = messageItem.inputTaskId ? tasksById.get(messageItem.inputTaskId) : undefined
       const group = processes.receiptGroup(messageItem, task)
       if (group && !conversationProcessState(group, expandedProcesses).expanded) return null
+      const receipt = {
+        kind: 'receipt' as const,
+        id: messageItem.id,
+        createdAt: messageItem.timestamp,
+        message: messageItem
+      }
       return (
         <AssistantActivity
           key={messageItem.id}
           entry={{
             kind: 'activity',
             id: messageItem.id,
-            rows: [
-              {
-                kind: 'receipt',
-                id: messageItem.id,
-                createdAt: messageItem.timestamp,
-                message: messageItem
-              }
-            ]
+            category: activityGroup(receipt, tasksById),
+            rows: [receipt]
           }}
           tasksById={tasksById}
           onOpenTask={openBackgroundTaskById}

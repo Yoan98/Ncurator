@@ -212,6 +212,8 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
         waitingApproval: Boolean(turn?.waitingApproval),
         waitingInteraction: Boolean(turn?.waitingInteraction),
         inserts: process?.inputs,
+        pending: turn?.pendingApprovalItems,
+        tasksById,
         messageId
       }),
     [
@@ -219,6 +221,8 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
       turn?.processGroups,
       processThoughts,
       process?.inputs,
+      turn?.pendingApprovalItems,
+      tasksById,
       turn?.waitingApproval,
       turn?.waitingInteraction
     ]
@@ -269,6 +273,18 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
   return (
     <div
       className="group/assistant-turn w-full"
+      data-continues-activity={
+        (process && !showHeader && visibleTimeline[0]?.kind === 'activity') || undefined
+      }
+      data-ends-activity={
+        (process &&
+          visibleTimeline.at(-1)?.kind === 'activity' &&
+          !hasFinalAnswer &&
+          !hasStreamingThought &&
+          !fileChanges &&
+          turn.status !== 'failed') ||
+        undefined
+      }
       data-testid={`workbench-assistant-turn-${messageId}`}
     >
       <div className="space-y-4">

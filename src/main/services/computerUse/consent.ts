@@ -11,6 +11,7 @@ export type ComputerUseCall = {
   taskId: string
   signal?: AbortSignal
   requestApproval: AiRunContext['requestApprovalBatch']
+  originToolCallId?: string
   program?: ComputerUseProgram
 }
 
@@ -44,6 +45,7 @@ export async function askConsent(
     items: [
       {
         itemId: id,
+        originToolCallId: call.originToolCallId,
         order: 0,
         toolName: 'cua_run_code',
         command: '',

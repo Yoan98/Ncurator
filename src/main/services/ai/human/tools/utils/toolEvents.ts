@@ -22,7 +22,7 @@ const activeToolCallContext = new AsyncLocalStorage<ActiveToolCallContext>()
 export const withActiveToolCall = <T>(context: ActiveToolCallContext, execute: () => T): T =>
   activeToolCallContext.run(context, execute)
 
-const resolveToolCallId = (toolName: string, toolCallId?: string): string | undefined => {
+export const resolveToolCallId = (toolName: string, toolCallId?: string): string | undefined => {
   if (toolCallId) return toolCallId
   const activeCall = activeToolCallContext.getStore()
   return activeCall?.toolName === toolName ? activeCall.toolCallId : undefined

@@ -86,6 +86,27 @@ export const projectProcessGroups = (input: {
             sourceEventType: 'assistant_process_group_started'
           })
         )
+      } else if (
+        entry.eventType === 'approval_requested' &&
+        !entry.payload.source &&
+        !input.runFinished
+      ) {
+        // A running computer operation has no tool result yet when reopening a permission prompt.
+        for (const request of entry.payload.items) {
+          const id = request.originToolCallId
+          if (!request.computerUse || !id) continue
+          const groupId = `${input.runId}:tool:${id}`
+          const call = calls.get(id)
+          if (!call || groupById.has(groupId)) continue
+          reduceAssistantProcessGroups([], {
+            type: 'assistant_process_item_started',
+            runId: input.runId,
+            groupId,
+            itemId: id,
+            display: { kind: 'tool', toolName: 'cua_run_code', input: call.args },
+            createdAt: call.at
+          }).forEach(upsertGroup)
+        }
       } else if (entry.eventType === 'terminal_review_started') {
         for (const commandId of entry.payload.commandIds) {
           const createdAt = calls.get(commandId)?.at ?? resolveCreatedAt(record)
@@ -267,9 +288,7 @@ export const projectProcessGroups = (input: {
   for (const group of projectedGroups) {
     if (group.subagents)
       group.subagents = group.subagents.map((child) =>
-        input.runFinished &&
-        (child.status === 'running' ||
-          child.status === 'waiting_approval')
+        input.runFinished && (child.status === 'running' || child.status === 'waiting_approval')
           ? {
               ...child,
               status: 'interrupted',

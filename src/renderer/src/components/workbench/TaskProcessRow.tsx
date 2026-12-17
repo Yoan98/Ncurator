@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Tooltip } from 'antd'
-import { BsTerminalX } from 'react-icons/bs'
+import ActivityIcon from './ActivityIcon'
 import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
 import { presentRunFailureText } from '../../../../shared/llmFailureText'
 import { t } from '../../i18n'
@@ -14,13 +14,11 @@ type TaskRow = Exclude<ActivityRow, { kind: 'tool' }>
 export default function TaskProcessRow({
   row,
   tasksById,
-  onOpenTask,
-  summary
+  onOpenTask
 }: {
   row: TaskRow
   tasksById?: ReadonlyMap<string, BackgroundTask>
   onOpenTask?: (id: string) => void
-  summary?: boolean
 }) {
   const [tooltipOpen, setTooltipOpen] = useState(false)
   const child = row.kind === 'child' ? row.child : undefined
@@ -51,11 +49,7 @@ export default function TaskProcessRow({
   const content = (
     <>
       {terminal ? (
-        <BsTerminalX
-          aria-hidden
-          data-process-icon-kind="terminal-terminated"
-          className="h-4 w-4 shrink-0 p-px"
-        />
+        <ActivityIcon iconKind="terminal" />
       ) : (
         seed && (
           <PartnerAvatar
@@ -75,15 +69,9 @@ export default function TaskProcessRow({
           {label}
         </span>
       )}
-      {(receipt || status === 'terminating' || child?.failurePhase === 'startup') && (
-        <span className="nc-activity-state">
-          {label && '· '}
-          {state}
-        </span>
-      )}
+      {!label && <span>{state}</span>}
     </>
   )
-  if (summary) return content
   const open =
     task && onOpenTask
       ? () => {

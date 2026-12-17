@@ -1627,6 +1627,8 @@ export type ComputerUseConsent =
 export type ComputerUsePermissionAction = 'accessibility' | 'screenRecording' | 'reveal'
 
 export type AiApprovalBatchItem = {
+  /** A computer call can request several independent permissions. */
+  originToolCallId?: string
   computerUse?: ComputerUseConsent
   itemId: string
   order: number

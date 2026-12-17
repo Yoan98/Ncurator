@@ -277,3 +277,48 @@ describe('message log question projection', () => {
     ])
   })
 })
+
+it('restores a pending computer call once across several grants and replaces it on return', () => {
+  const request = {
+    itemId: 'grant',
+    toolName: 'cua_run_code',
+    originToolCallId: 'call',
+    computerUse: { kind: 'systemInput' as const },
+    order: 0,
+    reason: '',
+    command: '',
+    commandExplanation: '保存'
+  }
+  const records: Parameters<typeof projectProcessGroups>[0]['records'] = [
+    {
+      seq: 1,
+      createdAt: 10,
+      entry: {
+        kind: 'assistant',
+        content: '',
+        toolCalls: [{ name: 'cua_run_code', id: 'call', args: { description: '保存' } }]
+      }
+    },
+    ...['first', 'second'].map((batchId, index) => ({
+      seq: index + 2,
+      createdAt: index + 12,
+      entry: {
+        kind: 'annotation' as const,
+        eventType: 'approval_requested' as const,
+        payload: { batchId, taskId: 'task', items: [request] }
+      }
+    }))
+  ]
+  const result = (done: boolean) =>
+    projectProcessGroups({ runId: 'run', records, runFinished: done })
+      .processGroups.flatMap((g) => g.items)
+      .map((i) => [i.id, i.status, i.createdAt])
+  expect(result(false)).toEqual([['call', 'running', 10]])
+  expect(result(true)).toEqual([])
+  records.push({
+    seq: 4,
+    createdAt: 18,
+    entry: { kind: 'tool', toolName: 'cua_run_code', toolCallId: 'call', ok: true, content: 'ok' }
+  })
+  expect(result(false)).toEqual([['call', 'completed', 10]])
+})

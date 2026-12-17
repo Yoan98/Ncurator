@@ -1,8 +1,10 @@
-import type { ChatMessageLogRecord, JsonObject } from '../types'
+import type { AiApprovalBatchDecision, AiApprovalBatchItem, ChatMessageLogRecord } from '../types'
 
 export type ApprovalReviewAction = 'approve' | 'reject' | 'guide'
 
 export type AssistantApprovalReview = {
+  computerUse?: AiApprovalBatchItem['computerUse']
+  remember?: true
   toolCallId: string
   toolName: string
   command: string
@@ -11,64 +13,57 @@ export type AssistantApprovalReview = {
   message?: string
 }
 
-const resolveCommandExplanation = (review: AssistantApprovalReview): string => {
-  const explanation = (review.commandExplanation || '').trim()
-  if (explanation) return explanation
-  return (review.command || '').trim()
-}
-
-/** Hover reveal copy shown in place of the tool narrative. */
-export const formatApprovalReviewRevealText = (review: AssistantApprovalReview): string => {
-  const explanation = resolveCommandExplanation(review)
-  if (review.action !== 'guide') return explanation
-  const message = (review.message || '').trim()
-  if (!message) return explanation
-  if (!explanation) return `已反馈：${message}`
-  return `${explanation} · 已反馈：${message}`
-}
-
-const asJsonObject = (input?: object): JsonObject | undefined => {
-  if (!input || Array.isArray(input)) return undefined
-  return input as JsonObject
-}
-
-const readCommandFromInput = (input?: object): string => {
-  const value = asJsonObject(input)?.command
-  return typeof value === 'string' ? value.trim() : ''
-}
-
-export const findApprovalReviewForProcessItem = (input: {
-  itemId: string
+export function reviewsForCall(
+  reviews: readonly AssistantApprovalReview[],
+  callId: string,
   toolName?: string
-  itemInput?: object
-  reviews: readonly AssistantApprovalReview[]
-}): AssistantApprovalReview | undefined => {
-  const toolName = input.toolName
-  if (!toolName || toolName === 'browser_use') return undefined
+): AssistantApprovalReview[] {
+  if (toolName !== 'terminal_run' && toolName !== 'cua_run_code') return []
+  return reviews.filter((review) => review.toolCallId === callId && review.toolName === toolName)
+}
 
-  const byId = input.reviews.find((review) => review.toolCallId === input.itemId)
-  if (byId) return byId
-  // Desktop permission requests have their own IDs. A grant does not review every subsequent call.
-  if (toolName === 'cua_run_code') return undefined
-
-  if (toolName === 'terminal_run') {
-    const command = readCommandFromInput(input.itemInput)
-    if (!command) return undefined
-    return input.reviews.find(
-      (review) => review.toolName === toolName && review.command === command
-    )
-  }
-
-  return input.reviews.find((review) => review.toolName === toolName)
+export function approvalDecisions(
+  items: readonly AiApprovalBatchItem[],
+  decisions: readonly AiApprovalBatchDecision[]
+): AssistantApprovalReview[] {
+  const byId = new Map(decisions.map((d) => [d.itemId, d]))
+  return items.flatMap((item) => {
+    const decision = byId.get(item.itemId)
+    if (!decision) return []
+    return [
+      {
+        toolCallId: item.originToolCallId ?? item.itemId,
+        toolName: item.toolName,
+        command: item.command,
+        commandExplanation: item.commandExplanation,
+        computerUse: item.computerUse,
+        remember: decision.remember,
+        action: decision.action,
+        message: decision.message?.trim() || undefined
+      }
+    ]
+  })
 }
 
 export const projectApprovalReviews = (input: {
   records: readonly Pick<ChatMessageLogRecord, 'entry'>[]
 }): AssistantApprovalReview[] => {
   const reviews: AssistantApprovalReview[] = []
+  const requests = new Map<string, AiApprovalBatchItem[]>()
   for (const record of input.records) {
     const entry = record.entry
-    if (entry.kind !== 'annotation' || entry.eventType !== 'approval_batch_resolved') continue
+    if (entry.kind !== 'annotation') continue
+    // Terminal reviews have a separate resolved record. Only join computer consent by batch.
+    if (entry.eventType === 'approval_requested' && !entry.payload.source) {
+      const items = entry.payload.items.filter((item) => item.computerUse)
+      if (items.length) requests.set(entry.payload.batchId, items)
+    }
+    if (entry.eventType === 'approval_decided' && !entry.payload.source) {
+      const items = requests.get(entry.payload.batchId)
+      if (items) reviews.push(...approvalDecisions(items, entry.payload.decisions))
+      requests.delete(entry.payload.batchId)
+    }
+    if (entry.eventType !== 'approval_batch_resolved') continue
     for (const item of entry.payload.items) {
       reviews.push({
         toolCallId: item.toolCallId,

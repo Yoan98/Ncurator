@@ -109,6 +109,11 @@ describe('Workbench background tasks', () => {
                 hop: 'nc-partner-side-hop'
               })
             await revealActivityRow(avatar)
+            const dispatch = chat.locator('[data-activity-group="delegate_to_subagent"] > summary').first()
+            await expect.poll(() => dispatch.evaluate((header) => {
+              const icon = header.querySelector('[data-process-icon-kind="people"][data-active] svg')
+              return Boolean(icon && (matchMedia('(prefers-reduced-motion: reduce)').matches || icon.getAnimations({ subtree: true }).length))
+            })).toBe(true)
             await avatar.focus()
             const tooltip = page.locator('[data-testid="task-process-tooltip"]:visible')
             await tooltip.waitFor({ state: 'visible', timeout: 5000 })
@@ -121,27 +126,6 @@ describe('Workbench background tasks', () => {
               name: 'background-subagent-running',
               message: '右侧详情保留静态标签与底部终止按钮。'
             })
-            const roll = await chat.evaluateHandle((list) => {
-              const sample = { solid: false }
-              const inspect = (event: Event) => {
-                if (
-                  !(event instanceof AnimationEvent) ||
-                  event.animationName !== 'nc-activity-roll' ||
-                  !(event.target instanceof HTMLElement)
-                ) return
-                list.removeEventListener('animationstart', inspect)
-                const cube = event.target
-                sample.solid =
-                  getComputedStyle(cube).transformStyle === 'preserve-3d' &&
-                  cube.children.length === 2 &&
-                  Array.from(cube.children).every((face) => {
-                    const style = getComputedStyle(face)
-                    return style.backfaceVisibility === 'hidden' && style.opacity === '1'
-                  })
-              }
-              list.addEventListener('animationstart', inspect)
-              return sample
-            })
             await terminate.press('Enter')
             await expect.poll(() => status.textContent(), { timeout: 10_000 }).toBe('已终止')
             await expect.poll(() => entry.count()).toBe(0)
@@ -151,9 +135,9 @@ describe('Workbench background tasks', () => {
             if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
             await expect.poll(() => receipt.count()).toBe(1)
             await expectFront(name, 'cancelled')
-            await expect.poll(() => roll.jsonValue()).toEqual({ solid: true })
-            await roll.dispose()
-            expect(await receipt.textContent()).toBe(name + '· 已终止')
+            await expect.poll(() => dispatch.locator('[data-active]').count()).toBe(0)
+            expect(await receipt.evaluate((el) => el.closest('details')?.querySelector('summary')?.textContent)).toBe('已终止 1 个小伙伴的任务')
+            expect(await receipt.textContent()).toBe(name)
             expect(
               await page.getByText(`用户已终止子 agent「${name}」。`, { exact: true }).count()
             ).toBe(0)
@@ -248,7 +232,7 @@ describe('Workbench background tasks', () => {
             ).toBe(true)
           }
           await expandCompleted()
-          expect(await completed.textContent()).toBe('校对鲸· 已完成')
+          expect(await completed.textContent()).toBe('校对鲸')
           await completed.getByRole('button').click()
           await expect.poll(() => status.textContent()).toBe('已完成')
           const result = conversation.locator(
@@ -256,10 +240,10 @@ describe('Workbench background tasks', () => {
           )
           await expect.poll(() => result.last().textContent()).toContain(resultText)
           const order = await receipts.allTextContents()
-          expect(order).toEqual(['核对海豹· 已终止', '校对鲸· 已完成'])
+          expect(order).toEqual(['核对海豹', '校对鲸'])
           await page.reload()
           await expandCompleted()
-          expect(await receipts.allTextContents()).toEqual(['校对鲸· 已完成'])
+          expect(await receipts.allTextContents()).toEqual(['校对鲸'])
           await toggles.first().click()
           await expect.poll(() => receipts.allTextContents()).toEqual(order)
           await completed.getByRole('button').click()
