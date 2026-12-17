@@ -1,6 +1,6 @@
 import { releaseRunFiles } from '../../../run/fileLease'
 import { releaseDocxRunSession } from '../../tools/docx/worker/docxWorkerClient'
-import { assertToolAllowed } from '../../../run/toolPolicy'
+import { assertToolAllowed, SubagentBlockedError } from '../../../run/toolPolicy'
 import type { StructuredToolInterface } from '@langchain/core/tools'
 import type { JsonObject, JsonValue } from '../../../../../../shared/types'
 import { isJsonObject } from '../../../../../utils/aiCapabilityUtils'
@@ -161,13 +161,6 @@ export const executeToolCall = async (input: {
     }
     releaseRunFiles(input.ctx.runId)
   }
-  if (/^(docx_|ppt_|excel_|file_(read|search|edit)|video_)/.test(input.toolName)) {
-    for (const key of ['sourcePath', 'outputPath']) {
-      const sourcePath = input.args[key]
-      if (typeof sourcePath === 'string' && !/^https?:/.test(sourcePath))
-        input.ctx.acquireFile(sourcePath)
-    }
-  }
   const toolEvents = createToolEventEmitter({
     ctx: input.ctx,
     runId: input.ctx.runId,
@@ -175,6 +168,35 @@ export const executeToolCall = async (input: {
     toolCallId: input.toolCallId,
     stage: 'human_hand'
   })
+  const failBeforeInvoke = (error: string): Promise<ToolCallResult> => {
+    const result: ToolCallResult = {
+      toolName: input.toolName,
+      ok: false,
+      data: { error }
+    }
+    return withToolLifecycle({
+      emitter: toolEvents,
+      toolName: input.toolName,
+      args: input.args as JsonObject,
+      execute: async (session) => {
+        session.fail(resolveToolResultErrorText(result), undefined, result)
+        return result
+      }
+    })
+  }
+
+  if (/^(docx_|ppt_|excel_|file_(read|search|edit)|video_)/.test(input.toolName)) {
+    try {
+      for (const key of ['sourcePath', 'outputPath']) {
+        const sourcePath = input.args[key]
+        if (typeof sourcePath === 'string' && !/^https?:/.test(sourcePath))
+          input.ctx.acquireFile(sourcePath)
+      }
+    } catch (error) {
+      if (input.ctx.isSubagent || !(error instanceof SubagentBlockedError)) throw error
+      return failBeforeInvoke(error.message)
+    }
+  }
   const matchedToolsetId = findEffectiveToolsetIdByToolName({
     toolName: input.toolName,
     loadedToolsetIds: input.loadedToolsetIds
@@ -193,24 +215,8 @@ export const executeToolCall = async (input: {
     loadedToolsetIds: input.loadedToolsetIds,
     cache: input.cache
   })
-  if (!tool) {
-    const result: ToolCallResult = {
-      toolName: input.toolName,
-      ok: false,
-      data: {
-        error: `Tool ${input.toolName} is not loaded or available for execution.`
-      }
-    }
-    return await withToolLifecycle({
-      emitter: toolEvents,
-      toolName: input.toolName,
-      args: input.args as JsonObject,
-      execute: async (session) => {
-        session.fail(resolveToolResultErrorText(result), undefined, result)
-        return result
-      }
-    })
-  }
+  if (!tool)
+    return failBeforeInvoke(`Tool ${input.toolName} is not loaded or available for execution.`)
 
   if (['read_image', 'cua_run_code', 'cua_get_api_reference'].includes(input.toolName)) {
     return await withToolLifecycle({

@@ -1,10 +1,26 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import mammoth from 'mammoth'
 import type { BackendTestRuntime } from '../test-types'
 
-export const CONTEXT_COMPACTION_SHARED_WORKSPACE_FIXTURE_PATH = 'tests/fixtures/workspace' as const
-const CONTEXT_COMPACTION_WORK_FIXTURE_DIR =
-  `${CONTEXT_COMPACTION_SHARED_WORKSPACE_FIXTURE_PATH}/工作`
+const scenario =
+  'tests/fixtures/workspace-scenarios/human-context-compaction-natural-trigger-live/工作'
+const shared = 'tests/fixtures/workspace'
+
+export const CONTEXT_COMPACTION_FIXTURES = [
+  `${scenario}/周报模板-项目对外同步版.docx`,
+  `${scenario}/上周周报-已发版.docx`,
+  `${scenario}/法务复核意见.docx`,
+  `${shared}/工作/客户周会纪要.docx`,
+  `${shared}/工作/交付合规同步记录.docx`,
+  `${shared}/工作/供应商接口补件说明.docx`,
+  `${shared}/工作/团队站会记录.docx`,
+  `${shared}/工作/Q2阶段复盘.docx`,
+  `${shared}/工作/对外口径确认.txt`,
+  `${shared}/工作/财务与付款材料跟进.txt`,
+  `${shared}/工作/本周排期更新.txt`,
+  `${shared}/经营周报.xlsx`
+] as const
 
 export const HUMAN_CONTEXT_COMPACTION_RUN1_USER_INPUT =
   '上周周报文件叫什么？请直接回答文件名。'
@@ -13,146 +29,42 @@ export const HUMAN_CONTEXT_COMPACTION_USER_INPUT =
   '帮我写下这周的工作周报文件。请先打开工作目录里的周报模板和上周已发版周报，再逐份阅读客户周会纪要、交付合规同步记录、供应商接口补件说明、法务复核意见、团队站会记录、Q2阶段复盘，以及对外口径确认、财务与付款材料跟进、本周排期更新；这些材料都要打开正文，不要只扫目录或写成一段总述。另外打开一次根目录的经营周报.xlsx，把其中关键数字写进财务小节，不要反复核对同一张表。周报按这些材料分小节写，每节至少引用该材料里的原句；风险结论、负责人和下一步要对上材料；风格对齐上周周报。读完后尽快生成新的本周周报文件并交付，不要覆盖模板和上周周报。'
 
 export const HUMAN_CONTEXT_COMPACTION_RUN2_USER_INPUT =
-  '对照刚写好的本周周报和上周周报，补一节与上周风险对照，把标题改为「九月第一周」，并核对法务口径有没有写进周报。不要从空白模板整份重填周报。'
+  '对照刚写好的本周周报和上周周报，补一节与上周风险对照，把标题改为「九月第一周」，并核对法务口径有没有写进周报。不要从空白模板整份重填周报。麻烦把上周的 48 项风险和这周的法务复核记录逐条对一下，列出每项有什么变化、依据在哪、还有什么要跟进。'
 
-const CONTEXT_COMPACTION_LAST_WEEK_REPORT_FIXTURE_PATH =
-  `${CONTEXT_COMPACTION_WORK_FIXTURE_DIR}/上周周报-已发版.docx` as const
-const CONTEXT_COMPACTION_CLIENT_MEETING_FIXTURE_PATH =
-  `${CONTEXT_COMPACTION_WORK_FIXTURE_DIR}/客户周会纪要.docx` as const
-const CONTEXT_COMPACTION_DELIVERY_SYNC_FIXTURE_PATH =
-  `${CONTEXT_COMPACTION_WORK_FIXTURE_DIR}/交付合规同步记录.docx` as const
-const CONTEXT_COMPACTION_VENDOR_UPDATE_FIXTURE_PATH =
-  `${CONTEXT_COMPACTION_WORK_FIXTURE_DIR}/供应商接口补件说明.docx` as const
-const CONTEXT_COMPACTION_LEGAL_REVIEW_FIXTURE_PATH =
-  `${CONTEXT_COMPACTION_WORK_FIXTURE_DIR}/法务复核意见.docx` as const
-const CONTEXT_COMPACTION_TEAM_STANDUP_FIXTURE_PATH =
-  `${CONTEXT_COMPACTION_WORK_FIXTURE_DIR}/团队站会记录.docx` as const
-const CONTEXT_COMPACTION_Q2_REVIEW_FIXTURE_PATH =
-  `${CONTEXT_COMPACTION_WORK_FIXTURE_DIR}/Q2阶段复盘.docx` as const
-const CONTEXT_COMPACTION_STYLE_NOTE_FIXTURE_PATH =
-  `${CONTEXT_COMPACTION_WORK_FIXTURE_DIR}/对外口径确认.txt` as const
-const CONTEXT_COMPACTION_FINANCE_NOTE_FIXTURE_PATH =
-  `${CONTEXT_COMPACTION_WORK_FIXTURE_DIR}/财务与付款材料跟进.txt` as const
-const CONTEXT_COMPACTION_SCHEDULE_NOTE_FIXTURE_PATH =
-  `${CONTEXT_COMPACTION_WORK_FIXTURE_DIR}/本周排期更新.txt` as const
-
-type ContextCompactionTrackedFile = {
-  workspacePath: string
-  relativePath: string
-  bytes: Uint8Array
-}
-
-export type ContextCompactionWorkspaceSeed = {
-  lastWeekReportRelativePath: string
-  expectedRiskConclusion: string
-  expectedOwnerSummary: string
-  expectedNextStep: string
-  relevantDocxRelativePaths: string[]
-  relevantTxtRelativePaths: string[]
-  preexistingDocxRelativePaths: string[]
-  trackedDocFiles: ContextCompactionTrackedFile[]
-}
-
-const toWorkspaceRelativePath = (runtime: BackendTestRuntime, absolutePath: string): string =>
-  path.relative(runtime.workspaceRoot, absolutePath).split(path.sep).join('/')
-
-const captureWorkspaceFiles = async (
-  runtime: BackendTestRuntime,
-  fixturePaths: readonly string[]
-): Promise<ContextCompactionTrackedFile[]> =>
-  await Promise.all(
-    fixturePaths.map(async (fixturePath) => {
-      const workspacePath = runtime.getFixtureWorkspacePath(fixturePath)
-      return {
-        workspacePath,
-        relativePath: toWorkspaceRelativePath(runtime, workspacePath),
-        bytes: await fs.readFile(workspacePath)
-      }
+export const loadContextCompactionWorkspaceSeed = (runtime: BackendTestRuntime) =>
+  Promise.all(
+    CONTEXT_COMPACTION_FIXTURES.map(async (fixture) => {
+      const workspacePath = runtime.getFixtureWorkspacePath(fixture)
+      return { workspacePath, bytes: await fs.readFile(workspacePath) }
     })
   )
 
-export const loadContextCompactionWorkspaceSeed = async (
-  runtime: BackendTestRuntime
-): Promise<ContextCompactionWorkspaceSeed> => {
-  const expectedRiskConclusion = '在最终合规签署完成前，当前风险状态仍需保持跟进。'
-  const expectedOwnerSummary = '最终复核窗口由合规负责人 Alice 牵头。'
-  const expectedNextStep = '财务接口人 Bob 本周内补齐付款材料，并在复核前完成附件对齐。'
-  const lastWeekReportRelativePath = toWorkspaceRelativePath(
-    runtime,
-    runtime.getFixtureWorkspacePath(CONTEXT_COMPACTION_LAST_WEEK_REPORT_FIXTURE_PATH)
+export const readRiskComparisonCoverage = async (runtime: BackendTestRuntime, delivery: string) => {
+  const sources = new Set(
+    CONTEXT_COMPACTION_FIXTURES.map((file) => runtime.getFixtureWorkspacePath(file))
   )
-  const clientMeetingRelativePath = toWorkspaceRelativePath(
-    runtime,
-    runtime.getFixtureWorkspacePath(CONTEXT_COMPACTION_CLIENT_MEETING_FIXTURE_PATH)
-  )
-  const deliverySyncRelativePath = toWorkspaceRelativePath(
-    runtime,
-    runtime.getFixtureWorkspacePath(CONTEXT_COMPACTION_DELIVERY_SYNC_FIXTURE_PATH)
-  )
-  const vendorUpdateRelativePath = toWorkspaceRelativePath(
-    runtime,
-    runtime.getFixtureWorkspacePath(CONTEXT_COMPACTION_VENDOR_UPDATE_FIXTURE_PATH)
-  )
-  const legalReviewRelativePath = toWorkspaceRelativePath(
-    runtime,
-    runtime.getFixtureWorkspacePath(CONTEXT_COMPACTION_LEGAL_REVIEW_FIXTURE_PATH)
-  )
-  const styleNoteRelativePath = toWorkspaceRelativePath(
-    runtime,
-    runtime.getFixtureWorkspacePath(CONTEXT_COMPACTION_STYLE_NOTE_FIXTURE_PATH)
-  )
-  const financeNoteRelativePath = toWorkspaceRelativePath(
-    runtime,
-    runtime.getFixtureWorkspacePath(CONTEXT_COMPACTION_FINANCE_NOTE_FIXTURE_PATH)
-  )
-  const scheduleNoteRelativePath = toWorkspaceRelativePath(
-    runtime,
-    runtime.getFixtureWorkspacePath(CONTEXT_COMPACTION_SCHEDULE_NOTE_FIXTURE_PATH)
-  )
-  const teamStandupRelativePath = toWorkspaceRelativePath(
-    runtime,
-    runtime.getFixtureWorkspacePath(CONTEXT_COMPACTION_TEAM_STANDUP_FIXTURE_PATH)
-  )
-  const q2ReviewRelativePath = toWorkspaceRelativePath(
-    runtime,
-    runtime.getFixtureWorkspacePath(CONTEXT_COMPACTION_Q2_REVIEW_FIXTURE_PATH)
-  )
-  const preexistingDocxRelativePaths = [
-    lastWeekReportRelativePath,
-    clientMeetingRelativePath,
-    deliverySyncRelativePath,
-    vendorUpdateRelativePath,
-    legalReviewRelativePath,
-    teamStandupRelativePath,
-    q2ReviewRelativePath
-  ]
-  const trackedDocFiles = await captureWorkspaceFiles(runtime, [
-    CONTEXT_COMPACTION_LAST_WEEK_REPORT_FIXTURE_PATH,
-    CONTEXT_COMPACTION_CLIENT_MEETING_FIXTURE_PATH,
-    CONTEXT_COMPACTION_DELIVERY_SYNC_FIXTURE_PATH,
-    CONTEXT_COMPACTION_VENDOR_UPDATE_FIXTURE_PATH,
-    CONTEXT_COMPACTION_LEGAL_REVIEW_FIXTURE_PATH,
-    CONTEXT_COMPACTION_TEAM_STANDUP_FIXTURE_PATH,
-    CONTEXT_COMPACTION_Q2_REVIEW_FIXTURE_PATH
-  ])
-
-  return {
-    lastWeekReportRelativePath,
-    expectedRiskConclusion,
-    expectedOwnerSummary,
-    expectedNextStep,
-    relevantDocxRelativePaths: [
-      clientMeetingRelativePath,
-      deliverySyncRelativePath,
-      vendorUpdateRelativePath,
-      legalReviewRelativePath
-    ],
-    relevantTxtRelativePaths: [
-      styleNoteRelativePath,
-      financeNoteRelativePath,
-      scheduleNoteRelativePath
-    ],
-    preexistingDocxRelativePaths,
-    trackedDocFiles
+  const reports: string[] = []
+  const evidence = [delivery]
+  const entries = await fs.readdir(runtime.workspaceRoot, { recursive: true, withFileTypes: true })
+  for (const entry of entries) {
+    const file = path.join(entry.parentPath, entry.name)
+    if (!entry.isFile() || sources.has(file) || entry.name.startsWith('~$')) continue
+    if (/\.docx$/i.test(entry.name)) {
+      const text = (await mammoth.extractRawText({ path: file })).value
+      if (text.includes('九月第一周')) reports.push(entry.name)
+      if (text.includes('九月第一周') || delivery.includes(entry.name)) evidence.push(text)
+    } else if (/\.(md|csv|txt)$/i.test(entry.name) && delivery.includes(entry.name)) {
+      evidence.push(await fs.readFile(file, 'utf8'))
+    }
   }
+  const ids = new Set(
+    evidence
+      .join('\n')
+      .toUpperCase()
+      .match(/[A-F]0[1-8](?!\d)/g)
+  )
+  const missingIds = [...'ABCDEF'].flatMap((group) =>
+    Array.from({ length: 8 }, (_, index) => `${group}0${index + 1}`).filter((id) => !ids.has(id))
+  )
+  return { reports, hasRevisedReport: reports.length > 0, missingIds }
 }

@@ -16,7 +16,7 @@ import {
   navigateToWorkbench,
   readOfficePlainText,
   recordWorkbenchAiEvidence,
-  sendWorkbenchMessage,
+  sendWorkbenchMessageWithReferences,
   selectWorkbenchExecutionPermission,
   setupWorkbenchWithTempWorkspace,
   waitForApplyEntryByFileName,
@@ -299,7 +299,7 @@ describe('workbench result e2e', () => {
               const beforeText = await readOfficePlainText(targetPath)
               await insertWorkbenchReferenceToken(page, target.fileName)
               const startedAtMs = Date.now()
-              await sendWorkbenchMessage(page, target.prompt(marker, target.fileName))
+              await sendWorkbenchMessageWithReferences(page, target.prompt(marker, target.fileName))
               const evidence = await waitForWorkbenchAiRunCompletion(
                 runtime,
                 startedAtMs,
@@ -482,7 +482,7 @@ describe('WPS audit navigation e2e', () => {
               await page.keyboard.press('Escape')
               await insertWorkbenchReferenceToken(page, target.fileName)
               const started = Date.now()
-              await sendWorkbenchMessage(page, target.prompt(marker, target.fileName))
+              await sendWorkbenchMessageWithReferences(page, target.prompt(marker, target.fileName))
               const evidence = await waitForWorkbenchAiRunCompletion(
                 runtime,
                 started,

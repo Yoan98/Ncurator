@@ -19,7 +19,7 @@ import {
   readDocxPlainText,
   recordWorkbenchAiEvidence,
   selectWorkbenchModel,
-  sendWorkbenchMessage,
+  sendWorkbenchMessageWithReferences,
   waitForWorkbenchApplyPanelReady,
   waitForWorkbenchAiRunCompletion,
   workbenchSelectors
@@ -121,7 +121,7 @@ describe('workbench result e2e', () => {
           await insertWorkbenchReferenceToken(page, THIRD_FILE)
           await insertWorkbenchReferenceToken(page, FOURTH_FILE)
           const startedAtMs = Date.now()
-          await sendWorkbenchMessage(
+          await sendWorkbenchMessageWithReferences(
             page,
             `请只完成这四个写回动作：1. 修改我刚选中的 ${FIRST_FILE}，只在文末新增一段“${FIRST_MARKER}”；2. 修改我刚选中的 ${SECOND_FILE}，只在文末新增一段“${SECOND_MARKER}”；3. 修改我刚选中的 ${THIRD_FILE}，只在文末新增一段“${THIRD_MARKER}”；4. 修改我刚选中的 ${FOURTH_FILE}，只在文末新增一段“${FOURTH_MARKER}”。请分别写回原文件，不要新建文件。四个文件都写回后，立即回复“已写回”，不要继续读取、复核、解释或追加其他操作。`
           )

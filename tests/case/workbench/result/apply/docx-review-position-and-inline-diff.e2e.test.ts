@@ -24,7 +24,7 @@ import {
   insertWorkbenchReferenceToken,
   readDocxPlainText,
   recordWorkbenchAiEvidence,
-  sendWorkbenchMessage,
+  sendWorkbenchMessageWithReferences,
   setupWorkbenchWithTempWorkspace,
   waitForApplyEntryByFileName,
   waitForWorkbenchApplyRecordStatus,
@@ -223,7 +223,7 @@ describe('workbench result e2e', () => {
           const beforePositioning = await readPositioningParagraph(beforeBytes)
           await insertWorkbenchReferenceToken(page, 'sample-edit.docx')
           const startedAtMs = Date.now()
-          await sendWorkbenchMessage(
+          await sendWorkbenchMessageWithReferences(
             page,
             `请直接修改我刚选中的 sample-edit.docx。精简“本产品”开头的产品定位段落，保留产品名称、三种工作模式名称、核心概念和原有格式。将完整的“风险段落：客户验收延期。”移到“日期”之后、“本周结论”之前；将本周结论中的126改为128；将“重点跟进”加粗；另将“其他内容”四个字加粗，保留该段已有字体颜色和黄色底色；删除完整的“${DELETED_LINE}”这一段，保留前后文及其他空段。其余文字与格式保留。在文末新增一段：“Workbench apply marker ${MARKER}”。完成后告诉我已写回。`
           )

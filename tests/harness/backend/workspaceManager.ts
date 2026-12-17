@@ -1,4 +1,4 @@
-import { mkdtemp, rm, mkdir, cp, realpath } from 'node:fs/promises'
+import { constants, copyFile, mkdtemp, rm, mkdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 
@@ -19,7 +19,7 @@ export const copyFixturesIntoWorkspace = async (
   for (const item of copies) {
     const target = path.join(workspaceRoot, item.to)
     await mkdir(path.dirname(target), { recursive: true })
-    await cp(item.from, target)
+    await copyFile(item.from, target, constants.COPYFILE_EXCL)
   }
 }
 

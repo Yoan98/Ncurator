@@ -12,6 +12,7 @@ import {
   openWorkbenchWorkspaceFile,
   recordWorkbenchAiEvidence,
   sendWorkbenchMessage,
+  sendWorkbenchMessageWithReferences,
   setupWorkbenchWithTempWorkspace,
   waitForApplyEntryByFileName,
   waitForWorkbenchAiRunCompletion,
@@ -94,7 +95,7 @@ describe('workbench result e2e', () => {
 
           await insertWorkbenchReferenceToken(page, 'workbench-preview.md')
           const startedAtMs = Date.now()
-          await sendWorkbenchMessage(
+          await sendWorkbenchMessageWithReferences(
             page,
             '请直接修改 workbench-preview.md：使用 replaceAll 把所有 Preview 改为 DiffPreview，再把唯一的 cedar-markdown-preview-442 精确改成 cedar-text-diff-884。写入完成后必须先等待 5 秒，再读取文件确认。'
           )

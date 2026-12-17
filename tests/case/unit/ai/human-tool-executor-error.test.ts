@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { acquireRunFile, releaseRunFiles } from '../../../../src/main/services/ai/run/fileLease'
+import { SubagentBlockedError } from '../../../../src/main/services/ai/run/toolPolicy'
 import type { AiRunContext } from '../../../../src/main/services/ai/types'
 import { executeToolCall } from '../../../../src/main/services/ai/human/node/handNode/toolExecutor'
 import type { HumanRuntimeCache } from '../../../../src/main/services/ai/human/types'
@@ -49,6 +51,46 @@ const createRuntimeCache = (): HumanRuntimeCache => ({
 })
 
 describe('ai unit human tool executor error', () => {
+  it('reports a busy file to the parent without releasing the child session', async () => {
+    const ctx = createStubAiRunContext()
+    const sendEvent = vi.fn()
+    ctx.sendEvent = sendEvent
+    ctx.acquireFile = (file) => acquireRunFile(ctx.runId, file)
+    const sourcePath = 'busy-file.docx'
+    const call = {
+      ctx,
+      cache: createRuntimeCache(),
+      taskId: 'busy-document',
+      loadedToolsetIds: [],
+      toolName: 'docx_read_nodes',
+      toolCallId: 'parent-read',
+      args: { sourcePath }
+    }
+    acquireRunFile('doc-owner', sourcePath)
+    try {
+      const result = await executeToolCall(call)
+      expect(result).toMatchObject({
+        ok: false,
+        data: { error: expect.stringContaining(sourcePath) }
+      })
+      expect(sendEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'tool_call_started', toolCallId: call.toolCallId })
+      )
+      expect(sendEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'tool_call_result', toolCallId: call.toolCallId, result })
+      )
+      await expect(executeToolCall({ ...call, ctx: { ...ctx, isSubagent: true } })).rejects.toThrow(
+        SubagentBlockedError
+      )
+      expect(() => ctx.acquireFile(sourcePath)).toThrow(SubagentBlockedError)
+      releaseRunFiles('doc-owner')
+      expect(() => ctx.acquireFile(sourcePath)).not.toThrow()
+    } finally {
+      releaseRunFiles('doc-owner')
+      releaseRunFiles(ctx.runId)
+    }
+  })
+
   it('preserves the raw schema validation message in data.error', async () => {
     const result = await executeToolCall({
       ctx: createStubAiRunContext(),
