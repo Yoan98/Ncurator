@@ -103,7 +103,7 @@ macOS 更新：https://download.guanzhangai.cn/updates/latest/latest-mac.yml
 pnpm test:update:real:win -- \
   --source-installer <已发布旧版安装包.exe> \
   --source-version <已安装版本> \
-  --expected-version <目标版本> \
+  --target-installer <目标安装包.exe> --expected-version <目标版本> \
   --downgrade-installer <含禁止降级逻辑的较低版本候选包.exe>
 ```
 
@@ -111,14 +111,15 @@ pnpm test:update:real:win -- \
 
 - 脚本为 `scripts/test/update-real-windows.mjs`，不在 `tests/case/**`，不进入 runner、`test:update` 或发布命令。
 - 使用离线本地 HTTP feed 托管新版安装包与 `latest.yml`，不触碰生产通道。
-- 使用独立安装目录和 user-data；结束后卸载测试版本并恢复缓存。
+- 使用独立安装目录和 user-data。发现已有安装时停止。备份更新缓存成功后才接管其目录，备份失败时保留原缓存。结束后卸载测试版本并恢复备份。若原目录不支持文件重命名，可将本次测试进程的 `LOCALAPPDATA` 指向新的本地临时目录。
+- 在旧版客户端检查并下载更新，正常退出触发静默安装。确认安装进程退出后，使用原测试数据目录重新启动新版。此项不点击安装按钮，避免资源管理器自动重启时丢失测试目录设置并打开用户的默认资料库。
 - `--source-installer` 使用已发布的源版本安装包，`--expected-version` 指定本次验证的更高版本。
 
 ### 通过条件
 
 - 静默覆盖升级成功，不出现 `Failed to uninstall old application files`。
 - 运行版本变为 `--expected-version`，升级前写入的 marker 保留。
-- 提供 `--downgrade-installer` 时，升级后安装较低版本必须被拒绝，版本和 marker 均保持不变。
+- 提供 `--downgrade-installer` 时，升级后安装较低版本必须被拒绝，版本、marker 和 `app.asar` 哈希均保持不变。旧版 NSIS 静默拒绝可返回退出码 2，仍须核验上述三项。
 - 两个安装包都必须包含新版 NSIS 防降级保护，不能使用历史旧包替代。
 
 报告写入：
