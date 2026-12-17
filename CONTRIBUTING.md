@@ -36,6 +36,7 @@ pnpm dev
 | `pnpm run dev`                   | 启动桌面源码，连接固定生产服务                       |
 | `pnpm run dev:test`              | 启动桌面源码，只连接本地开发测试服务                 |
 | `pnpm dev:no-sidecar`            | 暂不准备网页抓取 sidecar 的桌面开发入口              |
+| `pnpm build:computer-use` | 单独构建本机的电脑操作组件 |
 | `pnpm doc:check`                | 核对文档链接、脚本名和测试登记 |
 | `pnpm typecheck`                 | Main 与 Renderer 类型检查                            |
 | `pnpm lint`                      | ESLint 检查                                          |

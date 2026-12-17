@@ -36,6 +36,7 @@ pnpm dev
 | `pnpm run dev`                   | Start the desktop app from source with production services |
 | `pnpm run dev:test`              | Start the desktop app from source with local test services |
 | `pnpm dev:no-sidecar`            | Start desktop development without preparing the web crawling sidecar               |
+| `pnpm build:computer-use` | Build the native desktop control component separately |
 | `pnpm doc:check`                | Check local documentation links, script names and test registration |
 | `pnpm typecheck`                 | Check Main and Renderer types                                                      |
 | `pnpm lint`                      | Run ESLint                                                                         |
