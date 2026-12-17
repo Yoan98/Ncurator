@@ -561,9 +561,11 @@ export const zh = {
   },
   activity: {
     workbooks: '已读取 {{count}} 个 Excel 文件',
+    workbooks_one: '已读取 {{count}} 个 Excel 文件',
     terminal_run: {
       running: '正在执行终端命令',
       done: '已执行 {{count}} 条终端命令',
+      done_one: '已执行 {{count}} 条终端命令',
       error: '命令执行失败'
     },
     terminal_read: {
@@ -574,11 +576,22 @@ export const zh = {
     terminal_stop: {
       running: '正在终止终端命令',
       done: '已终止 {{count}} 条终端命令',
+      done_one: '已终止 {{count}} 条终端命令',
       error: '终止命令失败'
     },
-    file_read: { running: '正在读取文件', done: '已读取 {{count}} 个文件', error: '读取文件失败' },
+    file_read: {
+      running: '正在读取文件',
+      done: '已读取 {{count}} 个文件',
+      done_one: '已读取 {{count}} 个文件',
+      error: '读取文件失败'
+    },
     file_search: { running: '正在搜索文件', done: '已搜索文件', error: '搜索文件失败' },
-    file_edit: { running: '正在编辑文件', done: '已编辑 {{count}} 个文件', error: '编辑文件失败' },
+    file_edit: {
+      running: '正在编辑文件',
+      done: '已编辑 {{count}} 个文件',
+      done_one: '已编辑 {{count}} 个文件',
+      error: '编辑文件失败'
+    },
     kb_list_documents: {
       running: '正在查看资料列表',
       done: '已查看资料列表',
@@ -606,6 +619,7 @@ export const zh = {
     cua_run_code: {
       running: '正在操作电脑',
       done: '已操作电脑 {{count}} 次',
+      done_one: '已操作电脑 {{count}} 次',
       error: '电脑操作失败'
     },
     docx_read_outline: {
@@ -626,11 +640,13 @@ export const zh = {
     docx_read_nodes: {
       running: '正在读取 Word 文档',
       done: '已读取 {{count}} 个 Word 文档',
+      done_one: '已读取 {{count}} 个 Word 文档',
       error: '读取 Word 文档失败'
     },
     docx_content_edit: {
       running: '正在编辑 Word 文档',
       done: '已编辑 {{count}} 个 Word 文档',
+      done_one: '已编辑 {{count}} 个 Word 文档',
       error: '编辑正文失败'
     },
     docx_format: { running: '正在设置 Word 格式', done: '已设置 Word 格式', error: '设置格式失败' },
@@ -653,6 +669,7 @@ export const zh = {
     pdf_read_pages: {
       running: '正在读取 PDF 页面',
       done: '已读取 {{count}} 个 PDF 文件',
+      done_one: '已读取 {{count}} 个 PDF 文件',
       error: '读取 PDF 页面失败'
     },
     ppt_read_outline: {
@@ -664,11 +681,13 @@ export const zh = {
     ppt_read_slides: {
       running: '正在读取 PPT 页面',
       done: '已读取 {{count}} 个 PPT 文件',
+      done_one: '已读取 {{count}} 个 PPT 文件',
       error: '读取 PPT 页面失败'
     },
     ppt_edit: {
       running: '正在编辑 PPT',
       done: '已编辑 {{count}} 个 PPT 文件',
+      done_one: '已编辑 {{count}} 个 PPT 文件',
       error: '编辑 PPT 失败'
     },
     excel_read: {
@@ -690,16 +709,19 @@ export const zh = {
     excel_edit: {
       running: '正在编辑 Excel',
       done: '已编辑 {{count}} 个 Excel 文件',
+      done_one: '已编辑 {{count}} 个 Excel 文件',
       error: '编辑 Excel 失败'
     },
     delegate_to_subagent: {
       running: '正在派发小伙伴',
       done: '派发了 {{count}} 个小伙伴',
+      done_one: '派发了 {{count}} 个小伙伴',
       error: '未能启动小伙伴'
     },
     resume: {
       running: '正在安排小伙伴继续处理',
       done: '已让 {{count}} 个小伙伴继续处理',
+      done_one: '已让 {{count}} 个小伙伴继续处理',
       error: '未能继续处理任务'
     },
     list_agent: {
@@ -708,15 +730,22 @@ export const zh = {
       done: '已查看小伙伴进度',
       error: '查看小伙伴进度失败'
     },
-    read_image: { running: '正在读取图片', done: '已查看 {{count}} 张图片', error: '读取图片失败' },
+    read_image: {
+      running: '正在读取图片',
+      done: '已查看 {{count}} 张图片',
+      done_one: '已查看 {{count}} 张图片',
+      error: '读取图片失败'
+    },
     load_toolset: {
       running: '正在加载工具包',
       done: '已加载 {{count}} 个工具包',
+      done_one: '已加载 {{count}} 个工具包',
       error: '加载工具包失败'
     },
     load_skill: {
       running: '正在加载 Skill',
       done: '已加载 {{count}} 个 Skill',
+      done_one: '已加载 {{count}} 个 Skill',
       error: '加载 Skill 失败'
     },
     update_plan: { running: '正在更新任务计划', done: '已更新任务计划', error: '更新任务计划失败' },
@@ -752,26 +781,33 @@ export const zh = {
       detail: '创建定时任务',
       running: '正在创建定时任务',
       done: '已创建 {{count}} 个定时任务',
+      done_one: '已创建 {{count}} 个定时任务',
       error: '创建定时任务失败'
     },
     update_schedule: {
       detail: '修改定时任务',
       running: '正在修改定时任务',
       done: '已修改 {{count}} 个定时任务',
+      done_one: '已修改 {{count}} 个定时任务',
       error: '修改定时任务失败'
     },
     delete_schedule: {
       detail: '删除定时任务',
       running: '正在删除定时任务',
       done: '已删除 {{count}} 个定时任务',
+      done_one: '已删除 {{count}} 个定时任务',
       error: '删除定时任务失败'
     },
     unnamed: { running: '正在处理', done: '已处理', error: '操作失败' },
     generate_image: { running: '正在生成图片', done: '已生成图片', error: '生成图片失败' },
     processed: '已处理 {{count}} 个文件',
+    processed_one: '已处理 {{count}} 个文件',
     stopped: '已终止 {{count}} 个小伙伴的任务',
+    stopped_one: '已终止 {{count}} 个小伙伴的任务',
     finished: '{{count}} 个小伙伴完成了任务',
+    finished_one: '{{count}} 个小伙伴完成了任务',
     failed: '{{count}} 个小伙伴未完成任务',
+    failed_one: '{{count}} 个小伙伴未完成任务',
     unstarted: '未能启动小伙伴',
     webBoth: '已搜索并抓取网页',
     webMany: '已搜索网页 {{count}} 次',
@@ -807,6 +843,7 @@ export const zh = {
     batch: '正在审核 {{count}} 条终端命令',
     notRun: '命令未执行',
     continued: '已派发或续接 {{count}} 个小伙伴',
+    continued_one: '已派发或续接 {{count}} 个小伙伴',
     loadingFailed: '加载未完成',
     schedule: '已更新定时任务'
   },
