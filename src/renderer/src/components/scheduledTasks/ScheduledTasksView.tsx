@@ -123,7 +123,7 @@ const PartnerOptionList = ({
               key={partner.id}
               type="button"
               className={`flex h-12 w-full items-center gap-2.5 rounded-[6px] px-2.5 text-left transition-colors ${
-                selected ? 'bg-[var(--notion-blue-bg)] text-[var(--notion-blue)]' : 'text-[var(--notion-text)] hover:bg-[var(--notion-surface)]'
+                selected ? 'bg-[var(--notion-surface)] text-[var(--notion-text)]' : 'text-[var(--notion-text)] hover:bg-[var(--notion-surface)]'
               }`}
               aria-pressed={selected}
               data-testid={`${dataTestId}-option-${partner.id}`}
@@ -141,7 +141,7 @@ const PartnerOptionList = ({
               </span>
               <span
                 className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                  selected ? 'border-[var(--notion-blue)] bg-[var(--notion-blue)]' : 'border-[var(--notion-line-strong)] bg-[var(--notion-page)]'
+                  selected ? 'border-[var(--notion-accent)] bg-[var(--notion-accent)]' : 'border-[var(--notion-line-strong)] bg-[var(--notion-page)]'
                 }`}
                 aria-hidden="true"
               >
@@ -382,7 +382,7 @@ const ScheduledTasksView: React.FC<ScheduledTasksViewProps> = ({
         title={t(($) => $.common.scheduledTasks)}
         icon={
           <HiOutlineClock
-            className={`h-4 w-4 ${enabledCount > 0 ? 'text-[var(--notion-blue)]' : 'text-[var(--notion-text-soft)]'}`}
+            className="h-4 w-4 text-[var(--notion-text-soft)]"
           />
         }
         badge={

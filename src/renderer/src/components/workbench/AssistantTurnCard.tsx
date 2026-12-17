@@ -107,7 +107,44 @@ const AssistantProcessGroupView: React.FC<{
 }> = ({ group, active }) => {
   const isRunning = active && group.status === 'running'
   const groupText = getProcessText(group)
-  const shouldShowIcon = group.kind === 'compaction' || group.kind === 'retry'
+  if (group.kind === 'retry') {
+    const failed = group.status === 'failed' || group.status === 'partial_failed'
+    const reasons = group.items
+      .map(getProcessText)
+      .filter((parts) => parts.some((p) => p.text.trim()))
+    const title = (
+      <span className="nc-retry-label">
+        {groupText[0]?.text}
+        {isRunning && (
+          <span className="nc-retry-dots" aria-hidden>
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+        <span className="nc-retry-count">{groupText[1]?.text}</span>
+      </span>
+    )
+    const testId = `${workbenchSelectors.assistantProcessItemPrefix}-${group.id}`
+    if (!reasons.length)
+      return (
+        <div className="nc-retry" data-failed={failed} data-testid={testId}>
+          {title}
+        </div>
+      )
+    return (
+      <details className="nc-retry" data-failed={failed} data-testid={testId} open={failed}>
+        <summary>
+          {title}
+          <HiChevronRight aria-hidden className="nc-retry-arrow" />
+        </summary>
+        {reasons.map((parts, index) => (
+          <div key={index}>{renderSegments(parts)}</div>
+        ))}
+      </details>
+    )
+  }
+  const shouldShowIcon = group.kind === 'compaction'
   return (
     <details
       className="group/process nc-activity"
@@ -119,9 +156,7 @@ const AssistantProcessGroupView: React.FC<{
           group.items.length > 0 ? 'cursor-pointer' : ''
         }`}
       >
-        <span
-          className="inline-flex min-w-0 max-w-full items-center gap-1 text-[14px] leading-7 text-[var(--notion-text)]"
-        >
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-[14px] leading-7 text-[var(--notion-text)]">
           {shouldShowIcon ? <ActivityIcon iconKind={group.iconKind} active={isRunning} /> : null}
           <span className={`min-w-0 truncate ${isRunning ? 'font-medium' : ''}`}>
             {renderSegments(groupText, { shimmer: isRunning })}

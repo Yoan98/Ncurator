@@ -317,15 +317,15 @@ const VectorModelSettingsPanel: React.FC = () => {
   const rowStyle = (selected: boolean): React.CSSProperties | undefined =>
     selected
       ? {
-          background: 'var(--notion-blue-bg)',
-          boxShadow: 'inset 3px 0 var(--notion-accent-blue)'
+          borderRadius: 8,
+          background: 'var(--notion-surface)'
         }
       : undefined
   const selectButton = (id: string, ready = true): React.ReactNode => {
     if (!ready) return null
     if (snapshot?.activeModelId === id)
       return (
-        <span className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--notion-accent-blue)]">
+        <span className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--notion-text)]">
           <HiCheckCircle className="h-4 w-4" />
           {t(($) => $.settings.embedding.current)}
         </span>
@@ -545,7 +545,7 @@ const VectorModelSettingsPanel: React.FC = () => {
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col gap-5 overflow-y-auto"
+      className="nc-settings-scroll flex h-full min-h-0 flex-col gap-5 overflow-y-auto"
       data-testid={vectorSelectors.page}
     >
       {snapshotError || operationError ? (

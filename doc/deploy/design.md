@@ -27,7 +27,7 @@ prepare 必须在 Apple Silicon Mac；需已信任的 `Ncurator Update Signing` 
 - 依赖内的运行时代码目录按精确路径保留，包括 ExcelJS 的 `lib/doc` 与 YAML 的 `dist/doc`；staging 校验 YAML 解析及序列化，实际安装包审计检查其关键运行时文件，不能按目录名将其当普通文档删除。
 - Windows x64 在 ONNX Runtime 与 Jieba 原生模块旁各自部署 VC++ 运行库，不要求用户预装系统运行库；安装包审计检查两处实际解包的二进制与 DLL，staging 实际加载 Jieba 默认词典并验证中文分词。
 - 视频预览随包携带当前平台的 FFmpeg 与 FFprobe 可执行文件，放在 ASAR 解包目录，源码与安装包使用同一入口；打包审计验证二进制存在并可运行，播放器与中文资源随前端打包。绘画与剪辑 CLI、浏览器 SDK 和 SceneSans OTF 字体/OFL 随 Main 构建输出，字体解包供原生绘字与编码读取。CLI 使用客户端 Electron 的 Node 模式，仅绘画引擎使用隔离页面；不安装全局 Node、Chrome 或外部视频工程。浏览器 SDK 作为公开页面资源，不参与 Main 混淆；CLI 与其余 Main 模块仍走混淆审计。运行时 bundle 门禁禁止 CLI 引入 electron，并检查媒体资源完整。
-- `pnpm run dev`、`dev:test`、`dev:no-sidecar` 及源码电脑操作专项共用 `resources/computer-use-dev`。首次使用、构建输入变化或关键文件缺失时自动构建并验证。缓存命中只检查本地文件，不启动服务、不申请权限。`pnpm build:computer-use` 可单独准备开发组件并完整验证。
+- `pnpm run dev`、`dev:test`、`dev:no-sidecar` 及源码电脑操作专项共用 `resources/computer-use-dev`。首次使用、共用或当前平台构建输入变化、关键文件缺失时自动构建并验证。另一平台的原生脚本不影响缓存。缓存命中只检查本地文件，不启动服务、不申请权限。开发启动输出缓存状态、构建阶段与准备用时。macOS 开发组件用 Swift Debug 配置并复用本地 SDK 模块，编译和签名期间每 5 秒报告用时。正式包使用 Release 配置。`pnpm build:computer-use` 可单独准备开发组件并完整验证。
 - 正式构建在暂存时独立准备并验证 `resources/computer-use`。服务从独立锁文件安装 `@deepseek-ai/dsh@0.3.0-rc.2`，仅随包提供独立服务所需依赖。使用 Electron 44.11.5 内置 Node 24 启动，无需用户安装 Node 或首次联网安装依赖。SQLite 驱动从锁定的 `better-sqlite3` 包提取目标平台的 Node-API 预编译文件。
 - macOS arm64 用同版本 npm 包内的 Swift 源码、产品图标和本地权限申请入口构建独立签名应用。组件名称按[发行包](../brand.md)区分，保持组件标识不变，核对实际运行副本的权限归属。Windows x64 用同版标签与固定提交构建面向 .NET Framework 4.8 的原生组件并随包携带依赖，锁定还原图并应用 `System.Text.Json` 11.0.1 补丁。升级时同步检查源码标识、补丁、许可回调和两端签名。
 - Mac 包签名前保留中文和英文的 Chromium 语言资源，并移除 ONNX 动态库的本地符号。

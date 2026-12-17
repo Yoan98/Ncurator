@@ -1,31 +1,13 @@
 import { useState } from 'react'
 import { Tooltip } from 'antd'
 import { BsTerminalX } from 'react-icons/bs'
-import type {
-  BackgroundTask,
-  BackgroundTaskStatus
-} from '../../../../shared/workbench/backgroundTasks'
+import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
 import { presentRunFailureText } from '../../../../shared/llmFailureText'
 import { t } from '../../i18n'
 import { workbenchSelectors } from '../../testing/selectors'
 import PartnerAvatar from './PartnerAvatar'
-import type { SubagentTaskView } from './types'
 import type { ActivityRow } from './assistantTimeline'
 import { getSubagentAvatar } from './utils'
-
-const describeTask = (child: SubagentTaskView, status: BackgroundTaskStatus) => {
-  const retry = status === 'running' && child.retry
-  if (retry)
-    return retry.connection
-      ? t(($) => $.workbench.connectionRetrying, {
-          value1: `${retry.attempt}/${retry.maxAttempts}`
-        })
-      : t(($) => $.workbench.subagentRetrying, {
-          attempt: retry.attempt,
-          maxAttempts: retry.maxAttempts
-        })
-  return t(($) => $.workbench.backgroundTasks[status])
-}
 
 type TaskRow = Exclude<ActivityRow, { kind: 'tool' }>
 
@@ -56,9 +38,7 @@ export default function TaskProcessRow({
       : (task?.status ?? (child?.status === 'blocked' ? 'failed' : child?.status))
   const state = !status
     ? t(($) => $.workbench.backgroundTasks.detailsUnavailable)
-    : child
-      ? describeTask(child, status)
-      : t(($) => $.workbench.backgroundTasks[status])
+    : t(($) => $.workbench.backgroundTasks[status])
   const result =
     status === 'failed'
       ? task?.messages.findLast((entry) => entry.kind === 'result')?.text || child?.result

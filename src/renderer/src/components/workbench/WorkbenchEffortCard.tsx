@@ -92,9 +92,8 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
    * 只影响显示：真正的 onChange 仍然只在松手时触发，
    * 所以请求所用强度和持久化值不会在拖动过程中被反复改写。
    */
-  const previewIndex = dragging && dragX !== null
-    ? effortIndexFromOffset(dragX, width || 1, count)
-    : index
+  const previewIndex =
+    dragging && dragX !== null ? effortIndexFromOffset(dragX, width || 1, count) : index
   /** 拖动时用预览档位，否则用真实选中档位。 */
   const displayOption = effort.options[previewIndex] || current
 
@@ -300,7 +299,7 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
           onClick={onRefresh}
         >
           {refreshStatus === 'success' ? (
-            <HiCheck className="h-3.5 w-3.5 text-[var(--notion-blue)]" />
+            <HiCheck className="h-3.5 w-3.5 text-[var(--notion-text-soft)]" />
           ) : refreshStatus === 'error' ? (
             <HiXMark className="h-3.5 w-3.5 text-[var(--notion-red)]" />
           ) : (

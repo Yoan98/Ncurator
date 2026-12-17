@@ -341,9 +341,7 @@ const WebSourcesSettingsPanel: React.FC<WebSourcesSettingsPanelProps> = ({
     >
       <div className="nc-settings-workspace-sidebar">
         <section className="nc-settings-side-section">
-          <div className="text-[14px] font-semibold text-[var(--notion-text)]">
-            {t(($) => $.settings.webSources)}
-          </div>
+          <div className="nc-workspace-heading">{t(($) => $.settings.webSources)}</div>
           <Button
             type="primary"
             className="mt-4 w-full"
@@ -359,17 +357,15 @@ const WebSourcesSettingsPanel: React.FC<WebSourcesSettingsPanelProps> = ({
         </section>
 
         <section className="nc-settings-side-section">
-          <div className="flex items-center gap-1.5">
-            <div className="text-[14px] font-semibold text-[var(--notion-text)]">
-              {t(($) => $.settings.indexStatus)}
-            </div>
+          <div className="nc-workspace-heading">
+            {t(($) => $.settings.indexStatus)}
             <Tooltip title={t(($) => $.settings.webpageIndexingFetchesTheMainContentAndAddsIt)}>
               <HiOutlineQuestionMarkCircle className="h-4 w-4 cursor-help text-[var(--notion-text-faint)] transition-colors hover:text-[var(--notion-text)]" />
             </Tooltip>
           </div>
 
           <div className="mt-3 text-[12px] text-[var(--notion-text-soft)]">
-            <div className="border-y border-[var(--notion-line)] py-3">
+            <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-1.5">
                 <HiArrowPath className="h-4 w-4 text-[var(--notion-text-soft)]" />
                 <span>{t(($) => $.settings.indexable)}</span>
@@ -448,9 +444,7 @@ const WebSourcesSettingsPanel: React.FC<WebSourcesSettingsPanelProps> = ({
       </div>
 
       <section className="nc-settings-panel flex min-h-0 min-w-0 flex-col overflow-hidden">
-        <div className="nc-settings-panel-toolbar shrink-0 text-[14px] font-medium text-[var(--notion-text)]">
-          {t(($) => $.settings.webpageList)}
-        </div>
+        <div className="nc-settings-panel-toolbar shrink-0">{t(($) => $.settings.webpageList)}</div>
         <div
           className="flex min-h-0 flex-1 overflow-auto"
           data-testid={importSelectors.webSourceList}

@@ -195,7 +195,7 @@ const GeneralSettingsPanel: React.FC = () => {
 
   return (
     <section
-      className="nc-settings-general h-full overflow-y-auto"
+      className="nc-settings-general nc-settings-scroll h-full overflow-y-auto"
       data-testid={settingsSelectors.generalPanel}
       aria-label={t(($) => $.settings.generalSettings)}
     >

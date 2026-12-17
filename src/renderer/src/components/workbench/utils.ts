@@ -116,16 +116,19 @@ const getDisplayGroupText = (
   // 思考组只承接流式文本，不再产出「让俺想想」这类等待文案。
   if (display.kind === 'thinking') return []
   if (display.kind === 'retry') {
-    const progress = `${display.attempt}/${display.maxAttempts}`
-    if (status === 'running')
-      return sentence(text(display.connection
-        ? t(($) => $.workbench.connectionRetrying, { value1: progress })
-        : t(($) => $.workbench.retrying, { value1: progress })))
+    const progress = text(` ${display.attempt}/${display.maxAttempts}`)
+    if (status === 'running') {
+      const label = display.connection
+        ? t(($) => $.workbench.connectionRetrying)
+        : t(($) => $.workbench.retrying)
+      return sentence(text(label), progress)
+    }
     if (status === 'partial_failed')
-      return sentence(text(t(($) => $.workbench.someRetriesFailed, { value1: progress })))
-    return sentence(text(display.connection
-      ? t(($) => $.workbench.connectionRetryFailed, { value1: progress })
-      : t(($) => $.workbench.retryFailed, { value1: progress })))
+      return sentence(text(t(($) => $.workbench.someRetriesFailed)), progress)
+    const label = display.connection
+      ? t(($) => $.workbench.connectionFailed)
+      : t(($) => $.workbench.retryFailed)
+    return sentence(text(label), progress)
   }
   if (display.kind === 'compaction') {
     if (status === 'running')

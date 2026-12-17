@@ -787,7 +787,7 @@ const WorkspaceSettingsPanel: React.FC = () => {
                     <div className="nc-settings-workspace-columns">
                       <div className="nc-settings-workspace-sidebar">
                         <section className="nc-settings-side-section">
-                          <div className="text-[14px] font-semibold text-[var(--notion-text)]">
+                          <div className="nc-workspace-heading">
                             {t(($) => $.settings.fileLocations)}
                           </div>
                           <div className="mt-2 text-[12px] leading-5 text-[var(--notion-text-soft)]">
@@ -807,10 +807,8 @@ const WorkspaceSettingsPanel: React.FC = () => {
                         </section>
 
                         <section className="nc-settings-side-section">
-                          <div className="flex items-center gap-1.5">
-                            <div className="text-[14px] font-semibold text-[var(--notion-text)]">
-                              {t(($) => $.settings.indexStatus)}
-                            </div>
+                          <div className="nc-workspace-heading">
+                            {t(($) => $.settings.indexStatus)}
                             <Tooltip
                               title={t(
                                 ($) => $.settings.indexedFilesImproveSearchSpeedAndCanReduceToken
@@ -820,7 +818,7 @@ const WorkspaceSettingsPanel: React.FC = () => {
                             </Tooltip>
                           </div>
                           <div className="mt-3 text-[12px] text-[var(--notion-text-soft)]">
-                            <div className="border-y border-[var(--notion-line)] py-3">
+                            <div className="flex items-center justify-between">
                               <div className="inline-flex items-center gap-1.5">
                                 <HiArrowPath className="h-4 w-4 text-[var(--notion-text-soft)]" />
                                 <span>{t(($) => $.settings.indexable)}</span>
@@ -901,9 +899,7 @@ const WorkspaceSettingsPanel: React.FC = () => {
 
                       <div className="nc-settings-panel flex min-h-0 min-w-0 flex-col">
                         <div className="nc-settings-panel-toolbar shrink-0">
-                          <div className="text-[14px] font-semibold text-[var(--notion-text)]">
-                            {t(($) => $.settings.directoryTree)}
-                          </div>
+                          <div>{t(($) => $.settings.directoryTree)}</div>
                           <Tooltip title={t(($) => $.common.refresh)}>
                             <Button
                               size="small"

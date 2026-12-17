@@ -6,6 +6,7 @@ export type AppUpdateContextValue = {
   actionPending: boolean
   downloadUpdate: () => Promise<void>
   retryUpdate: () => Promise<void>
+  confirmRestart: () => void
   installUpdate: () => Promise<void>
 }
 

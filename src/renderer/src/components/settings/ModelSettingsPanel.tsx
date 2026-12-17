@@ -278,10 +278,10 @@ const ModelSettingsPanel: React.FC = () => {
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col gap-4 overflow-hidden"
+      className="flex h-full min-h-0 flex-col gap-4"
       data-testid={settingsSelectors.modelPanel}
     >
-      <section className="nc-settings-panel flex min-h-0 flex-col overflow-hidden">
+      <section className="nc-settings-panel flex min-h-0 flex-col">
         <div className="nc-settings-panel-toolbar shrink-0">
           <div className="flex flex-wrap items-center gap-3">
             <h2>{t(($) => $.settings.configuredServices)}</h2>
@@ -304,7 +304,7 @@ const ModelSettingsPanel: React.FC = () => {
         </div>
         {actionError ? <div className="nc-notice nc-notice-danger m-3">{actionError}</div> : null}
 
-        <div className="min-h-0 overflow-auto">
+        <div className="nc-settings-scroll min-h-0 overflow-auto">
           <Table
             dataSource={configs}
             columns={columns}

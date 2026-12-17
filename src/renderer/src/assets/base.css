@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: light;
+  --nc-scrollbar-size: 8px;
 
   /* Notion-like 文档工作台色板（浅色） */
   --notion-page: #ffffff;
@@ -50,19 +51,6 @@
   --notion-scrollbar-thumb: #d8d6d0;
   --notion-scrollbar-thumb-hover: #9b9a97;
   --model-offer-text: #875016;
-
-  /* 文件类型图标色：保留原有品牌色相，暗色下换提亮版，避免深底上看不清。 */
-  --file-icon-pdf: #c92a2a;
-  --file-icon-pdf-accent: #f9b4b4;
-  --file-icon-doc: #2563eb;
-  --file-icon-doc-accent: #bfdbfe;
-  --file-icon-xls: #16803c;
-  --file-icon-xls-accent: #bbf7d0;
-  --file-icon-ppt: #d97706;
-  --file-icon-ppt-accent: #fde68a;
-  --file-icon-media: #8b5cf6;
-  --file-icon-web: #2f6f4e;
-  --file-icon-neutral: #787774;
 
   /* 兼容旧 utility 命名，语义已切到 Notion-like */
   --ink-canvas: var(--notion-canvas);
@@ -173,19 +161,6 @@
   --notion-scrollbar-thumb: #4a4a4a;
   --notion-scrollbar-thumb-hover: #5f5f5f;
   --model-offer-text: #d9b267;
-
-  /* 同一色相提亮：各自在 #191919 上的对比 >= 6.2，保留类型辨识度。 */
-  --file-icon-pdf: #f0918d;
-  --file-icon-pdf-accent: #4a2a28;
-  --file-icon-doc: #7fb3f5;
-  --file-icon-doc-accent: #1f2a3a;
-  --file-icon-xls: #6fcf97;
-  --file-icon-xls-accent: #1c2e22;
-  --file-icon-ppt: #f2b457;
-  --file-icon-ppt-accent: #3a2e1a;
-  --file-icon-media: #bfa0f0;
-  --file-icon-web: #7cc79b;
-  --file-icon-neutral: #9a9a97;
 
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
@@ -1187,11 +1162,11 @@ textarea,
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--notion-accent-blue);
+  color: var(--notion-text-soft);
   cursor: pointer;
 }
 .nc-account-update:is(:hover, :focus-visible) {
-  color: var(--notion-accent-blue-hover);
+  color: var(--notion-accent-blue);
 }
 .nc-account-update:not([aria-disabled]):hover {
   background: var(--notion-surface-hover);
@@ -1212,6 +1187,7 @@ textarea,
   height: 19px;
 }
 .nc-account-update-ring {
+  color: var(--notion-accent-blue);
   width: 22px;
   height: 22px;
   transform: rotate(-90deg);
@@ -1241,35 +1217,34 @@ textarea,
   }
 }
 
+.nc-account-update.is-ready span,
 .nc-sidebar-update-button {
   position: relative;
   display: inline-flex;
-  min-width: 54px;
-  height: 27px;
-  margin-right: 8px;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--notion-accent-blue) 30%, transparent);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--notion-accent-blue) 10%, var(--notion-sidebar));
-  box-shadow:
-    0 1px 2px rgba(38, 91, 164, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72);
-  padding: 0 11px;
-  color: var(--notion-accent-blue);
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1;
+  height: 27px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 500;
   white-space: nowrap;
+  overflow: hidden;
+}
+.nc-account-update.is-ready span,
+.nc-sidebar-update-button-ready {
+  background: var(--notion-accent);
+  color: var(--notion-accent-contrast);
+}
+.nc-sidebar-update-button {
+  min-width: 54px;
+  margin-right: 8px;
   cursor: pointer;
-  transition:
-    color 150ms ease,
-    background-color 150ms ease,
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    transform 150ms ease;
   animation: nc-sidebar-update-enter 180ms ease-out both;
+}
+.nc-sidebar-update-button:not(.nc-sidebar-update-button-ready, .nc-sidebar-update-button-error) {
+  background: var(--notion-surface);
+  color: var(--notion-text);
 }
 
 .nc-sidebar-version {
@@ -1286,17 +1261,7 @@ textarea,
 }
 
 .nc-sidebar-update-button:not(:disabled):hover {
-  border-color: color-mix(in oklab, var(--notion-accent-blue) 45%, transparent);
-  background: color-mix(in oklab, var(--notion-accent-blue) 18%, var(--notion-sidebar));
-  box-shadow:
-    0 3px 8px rgba(38, 91, 164, 0.13),
-    inset 0 1px 0 rgba(255, 255, 255, 0.76);
-  transform: translateY(-1px);
-}
-
-.nc-sidebar-update-button:not(:disabled):active {
-  box-shadow: 0 1px 2px rgba(38, 91, 164, 0.1);
-  transform: translateY(0) scale(0.98);
+  opacity: 0.82;
 }
 
 .nc-sidebar-update-button:focus-visible {
@@ -1306,19 +1271,6 @@ textarea,
 
 .nc-sidebar-update-button:disabled {
   cursor: default;
-}
-
-.nc-sidebar-update-button-ready {
-  border-color: var(--notion-accent-blue);
-  background: var(--notion-accent-blue);
-  color: var(--notion-page);
-  box-shadow: 0 2px 7px rgba(47, 111, 237, 0.22);
-}
-
-.nc-sidebar-update-button-ready:not(:disabled):hover {
-  border-color: var(--notion-accent-blue-hover);
-  background: var(--notion-accent-blue-hover);
-  box-shadow: 0 4px 10px rgba(47, 111, 237, 0.26);
 }
 
 .nc-sidebar-update-button-error {
@@ -1706,27 +1658,38 @@ textarea,
 }
 
 .nc-settings-content-frame {
+  --settings-inset: 40px;
+  --settings-width: 1080px;
+  container-type: inline-size;
   display: flex;
   flex: 1;
   min-height: 0;
-  padding: 64px 40px 32px;
+  padding: 64px var(--settings-inset) 32px;
   overflow: hidden;
 }
 
 .nc-settings-content {
+  --settings-gutter: calc(var(--settings-inset) + max(0px, (100cqi - var(--settings-width)) / 2));
   display: flex;
   flex: 1;
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  max-width: 1080px;
+  max-width: var(--settings-width);
   margin-inline: auto;
+}
+
+/* 只有页面级滚动区域延伸到窗口右沿，标题与控件仍在同一内容列。 */
+.nc-settings-scroll {
+  margin-inline-end: calc(-1 * var(--settings-gutter));
+  padding-inline-end: calc(var(--settings-gutter) - var(--nc-scrollbar-size));
+  scrollbar-gutter: stable;
 }
 
 .nc-settings-header h1 {
   margin: 0;
   color: var(--notion-text);
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 600;
   line-height: 32px;
   letter-spacing: -0.5px;
@@ -1740,26 +1703,26 @@ textarea,
 }
 
 .nc-settings-group + .nc-settings-group {
-  margin-top: 28px;
+  margin-top: 32px;
 }
 
 .nc-settings-group-title {
-  margin: 0 0 10px;
+  margin: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--notion-line);
   color: var(--notion-text);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 20px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 26px;
 }
 
 .nc-settings-panel,
 .nc-settings-side-section {
-  border: 1px solid var(--notion-line);
-  border-radius: 10px;
   background: var(--notion-page);
 }
 
 .nc-settings-rows {
-  padding-inline: 18px;
+  padding-inline-start: 16px;
 }
 
 .nc-settings-general {
@@ -1771,7 +1734,7 @@ textarea,
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding-block: 16px;
+  padding-block: 14px;
 }
 
 .nc-settings-row + .nc-settings-row {
@@ -1785,7 +1748,7 @@ textarea,
 .nc-settings-row-title {
   color: var(--notion-text);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
   line-height: 22px;
 }
 
@@ -1837,8 +1800,22 @@ textarea,
 }
 
 .nc-choice-card[data-checked='true'] {
-  border-color: var(--notion-accent-blue);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--notion-accent-blue) 24%, transparent);
+  border-color: var(--notion-accent);
+  box-shadow: 0 0 0 0.5px var(--notion-accent);
+}
+
+.nc-choice-cards:has(.nc-choice-glyph) {
+  gap: 0;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--notion-surface);
+}
+
+.nc-choice-card:has(.nc-choice-glyph) {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
 }
 
 .nc-choice-card:focus-visible {
@@ -1865,19 +1842,20 @@ textarea,
   align-items: center;
   justify-content: center;
   min-width: 56px;
-  height: 38px;
+  height: 30px;
   padding: 0 8px;
   border-radius: 5px;
-  background: var(--notion-surface-sunken);
+  background: transparent;
   color: var(--notion-text-soft);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   letter-spacing: 0.02em;
 }
 
 .nc-choice-card[data-checked='true'] .nc-choice-glyph {
-  background: color-mix(in srgb, var(--notion-accent-blue) 12%, transparent);
-  color: var(--notion-accent-blue);
+  background: var(--notion-page);
+  color: var(--notion-text);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--notion-text) 12%, transparent);
 }
 
 .nc-settings-action {
@@ -1887,9 +1865,9 @@ textarea,
   gap: 6px;
   height: 32px;
   padding: 0 12px;
-  border: 1px solid var(--notion-line-strong);
-  border-radius: 6px;
-  background: var(--notion-page);
+  border: none;
+  border-radius: 7px;
+  background: var(--notion-surface);
   color: var(--notion-text);
   font-size: 13px;
   font-weight: 500;
@@ -1917,15 +1895,17 @@ textarea,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 18px;
+  padding: 0 0 10px;
+  margin-bottom: 12px;
   border-bottom: 1px solid var(--notion-line);
 }
 
 .nc-settings-panel-toolbar h2 {
   margin: 0;
   color: var(--notion-text);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 26px;
 }
 
 .nc-settings-workspace-columns {
@@ -1933,7 +1913,7 @@ textarea,
   grid-template-columns: 280px minmax(0, 1fr);
   flex: 1;
   min-height: 0;
-  gap: 20px;
+  gap: clamp(24px, 3vw, 42px);
 }
 
 .nc-settings-workspace-sidebar {
@@ -1946,12 +1926,36 @@ textarea,
 }
 
 .nc-settings-side-section {
-  padding: 16px;
+  padding: 0 3px 4px;
+}
+
+.nc-settings-workspace-columns .nc-settings-panel-toolbar,
+.nc-workspace-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 39px;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--notion-line);
+  font-size: 16px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--notion-text);
+}
+
+.nc-settings-content .ant-tabs-top > .ant-tabs-nav::before {
+  border: 0;
+}
+
+.nc-settings-content .ant-tabs-ink-bar {
+  max-width: 18px;
+  border-radius: 3px;
 }
 
 @media (max-width: 1000px) {
   .nc-settings-content-frame {
-    padding: 56px 24px 24px;
+    --settings-inset: 24px;
+    padding: 56px var(--settings-inset) 24px;
   }
 
   .nc-settings-workspace-columns {
@@ -2313,7 +2317,7 @@ textarea,
 }
 
 .nc-scheduled-task-count-chip {
-  @apply inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--notion-blue-bg)] px-1.5 text-[11px] font-medium leading-none text-[var(--notion-blue)] tabular-nums transition-opacity duration-[160ms];
+  @apply inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--notion-surface)] px-1.5 text-[11px] font-medium leading-none text-[var(--notion-text)] tabular-nums transition-opacity duration-[160ms];
 }
 
 .nc-tag-blue {
@@ -2347,6 +2351,61 @@ textarea,
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* 附件与 @ 引用保留格式色，工作空间文件树沿用中性色。 */
+.nc-composer-files {
+  --file-icon-pdf: #c92a2a;
+  --file-icon-pdf-accent: #f9b4b4;
+  --file-icon-doc: #2563eb;
+  --file-icon-doc-accent: #bfdbfe;
+  --file-icon-xls: #16803c;
+  --file-icon-xls-accent: #bbf7d0;
+  --file-icon-ppt: #d97706;
+  --file-icon-ppt-accent: #fde68a;
+  --file-icon-media: #8b5cf6;
+}
+
+[data-theme='dark'] .nc-composer-files {
+  --file-icon-pdf: #f0918d;
+  --file-icon-pdf-accent: #4a2a28;
+  --file-icon-doc: #7fb3f5;
+  --file-icon-doc-accent: #1f2a3a;
+  --file-icon-xls: #6fcf97;
+  --file-icon-xls-accent: #1c2e22;
+  --file-icon-ppt: #f2b457;
+  --file-icon-ppt-accent: #3a2e1a;
+  --file-icon-media: #bfa0f0;
+}
+
+.nc-composer-files [data-reference-icon-kind='docx'] svg {
+  color: var(--file-icon-doc);
+  --file-fold: var(--file-icon-doc-accent);
+}
+
+.nc-composer-files [data-reference-icon-kind='xlsx'] svg {
+  color: var(--file-icon-xls);
+  --file-fold: var(--file-icon-xls-accent);
+}
+
+.nc-composer-files [data-reference-icon-kind='ppt'] svg {
+  color: var(--file-icon-ppt);
+  --file-fold: var(--file-icon-ppt-accent);
+}
+
+.nc-composer-files [data-reference-icon-kind='pdf'] svg {
+  color: var(--file-icon-pdf);
+  --file-fold: var(--file-icon-pdf-accent);
+}
+
+.nc-composer-files
+  :is(
+    [data-reference-icon-kind='image'],
+    [data-reference-icon-kind='audio'],
+    [data-reference-icon-kind='video']
+  )
+  svg {
+  color: var(--file-icon-media);
 }
 
 .nc-floating-composer {
@@ -2586,8 +2645,8 @@ textarea,
 
 /* 滚动条样式优化 */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: var(--nc-scrollbar-size);
+  height: var(--nc-scrollbar-size);
 }
 
 ::-webkit-scrollbar-track {
@@ -3607,4 +3666,99 @@ mark.reference-mention-match {
 }
 ::highlight(nc-find-active) {
   background-color: color-mix(in srgb, var(--notion-accent-blue) 48%, transparent);
+}
+
+/* 主对话和任务详情使用同一条重试反馈。 */
+.nc-retry {
+  color: var(--notion-text-soft);
+  font-size: 13px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.nc-retry summary,
+.nc-retry-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  font-size: 14px;
+}
+
+.nc-retry summary {
+  list-style: none;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.nc-retry summary::-webkit-details-marker {
+  display: none;
+}
+
+.nc-retry summary:focus-visible {
+  outline: 2px solid var(--notion-accent-blue);
+}
+
+.nc-retry[data-failed='true'] .nc-retry-label {
+  color: var(--notion-red);
+}
+
+.nc-retry-count {
+  margin-left: 10px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--notion-text-soft);
+}
+
+.nc-retry-arrow {
+  width: 14px;
+  height: 14px;
+  margin-left: 4px;
+  opacity: 0;
+}
+
+.nc-retry summary:hover .nc-retry-arrow,
+.nc-retry[open] .nc-retry-arrow {
+  opacity: 1;
+}
+
+.nc-retry[open] .nc-retry-arrow {
+  transform: rotate(90deg);
+}
+
+.nc-retry-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin: 6px 0 0 3px;
+}
+
+.nc-retry-dots i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nc-retry-dots i {
+    animation: nc-retry-pulse 1.6s ease-in-out infinite;
+  }
+
+  .nc-retry-dots i:nth-child(2) {
+    animation-delay: 180ms;
+  }
+
+  .nc-retry-dots i:nth-child(3) {
+    animation-delay: 360ms;
+  }
+}
+
+@keyframes nc-retry-pulse {
+  0%,
+  68%,
+  100% {
+    opacity: 0.26;
+  }
+  34% {
+    opacity: 1;
+  }
 }

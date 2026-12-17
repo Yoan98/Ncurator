@@ -4,7 +4,7 @@ import path from 'node:path'
 import { describe, it, expect, vi } from 'vitest'
 import {
   computerUseBuildKey,
-  isComputerUseReady
+  computerUseCacheIssue
 } from '../../../../scripts/build/computer-use/prepare.mjs'
 import { desktopAppName } from '../../../../src/shared/appPreferences'
 import { ComputerUseService } from '../../../../src/main/services/computerUse/ComputerUseService'
@@ -74,12 +74,27 @@ describe('built-in computer use', () => {
     }
   })
 
+  it('only fingerprints the native build scripts of the current platform', () => {
+    const read = vi.spyOn(fs, 'readFileSync')
+    try {
+      computerUseBuildKey('development')
+      const inputs = read.mock.calls.map(([file]) => path.basename(String(file)))
+      const mac = process.platform === 'darwin'
+      expect(inputs).toContain('native.mjs')
+      expect(inputs).toContain(mac ? 'macos.mjs' : 'windows.mjs')
+      expect(inputs).not.toContain(mac ? 'windows.mjs' : 'macos.mjs')
+      expect(inputs).not.toContain(mac ? 'windows-json.patch' : 'ComputerUseMain.swift')
+    } finally {
+      read.mockRestore()
+    }
+  })
+
   it('reuses a complete development cache and detects stale or missing entry points', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ncurator-cua-cache-'))
     try {
       const { dir, helper } = computerUseResources(root, 'development')
       const key = computerUseBuildKey('development')
-      const ready = () => isComputerUseReady(dir, 'development', key)
+      const issue = () => computerUseCacheIssue(dir, 'development', key)
       const mac = process.platform === 'darwin'
       const provider = mac ? 'macos' : 'windows'
       const entries = [
@@ -95,21 +110,21 @@ describe('built-in computer use', () => {
           path.join(contents, 'Helpers/NCuratorWindowCapture')
         )
       }
-      expect(ready()).toBe(false)
+      expect(issue()).toBe('首次构建或缺少缓存')
       for (const entry of entries) {
         fs.mkdirSync(path.dirname(entry), { recursive: true })
         fs.writeFileSync(entry, 'test', { mode: 0o755 })
       }
       const marker = path.join(dir, 'version')
       fs.writeFileSync(marker, computerUseBuildKey('domestic'))
-      expect(ready()).toBe(false)
+      expect(issue()).toBe('构建输入已变化')
       fs.writeFileSync(marker, key)
-      expect(ready()).toBe(true)
+      expect(issue()).toBeNull()
       fs.truncateSync(entries[2], 0)
-      expect(ready()).toBe(false)
+      expect(issue()).toBe('组件文件缺失或为空')
       fs.writeFileSync(entries[2], 'test')
       fs.unlinkSync(helper)
-      expect(ready()).toBe(false)
+      expect(issue()).toBe('组件文件缺失或不可用')
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }

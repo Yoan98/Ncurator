@@ -144,7 +144,10 @@ export default function BrowserImportDialog({ sources = browserChoices, onClose 
                   }
                 />
               ) : success ? (
-                <LuCircleCheck aria-label={text.complete} className="text-[var(--notion-blue)]" />
+                <LuCircleCheck
+                  aria-label={text.complete}
+                  className="text-[var(--notion-text-soft)]"
+                />
               ) : busy ? (
                 <Spin size="small" />
               ) : (

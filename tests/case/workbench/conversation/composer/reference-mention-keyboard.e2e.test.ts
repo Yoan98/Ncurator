@@ -60,7 +60,7 @@ describe('workbench conversation e2e', () => {
             return (
               word?.querySelector('text')?.textContent === 'DOC' &&
               !!shape &&
-              getComputedStyle(shape).fill === getComputedStyle(word).color &&
+              getComputedStyle(shape).fill === 'rgb(37, 99, 235)' &&
               Math.abs(word.getBoundingClientRect().width - 18) <= 0.05
             )
           })
@@ -79,7 +79,10 @@ describe('workbench conversation e2e', () => {
               Object.fromEntries(
                 icons.map((icon) => [
                   icon.getAttribute('data-reference-icon-kind'),
-                  icon.querySelector('svg')?.innerHTML
+                  [
+                    icon.querySelector('svg')?.innerHTML,
+                    getComputedStyle(icon.querySelector('svg')!).color
+                  ]
                 ])
               )
             )
@@ -124,7 +127,8 @@ describe('workbench conversation e2e', () => {
                     Math.abs(
                       icon.getBoundingClientRect().width - (kind === 'directory' ? 16 : 18)
                     ) <= 0.05 &&
-                    icon.innerHTML === shapes[kind]
+                    icon.innerHTML === shapes[kind][0] &&
+                    getComputedStyle(icon).color === shapes[kind][1]
                   )
                 }),
               mentionIconShapes

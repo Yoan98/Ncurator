@@ -5621,13 +5621,7 @@ const ChatPage: React.FC = () => {
                 : t(($) => $.common.scheduledTasks)
             }
           >
-            <HiOutlineClock
-              className={`h-[18px] w-[18px] shrink-0 ${
-                scheduledTaskEnabledCount > 0
-                  ? 'text-[var(--notion-blue)]'
-                  : 'text-[var(--notion-text-soft)]'
-              }`}
-            />
+            <HiOutlineClock className="h-[18px] w-[18px] shrink-0 text-[var(--notion-text-soft)]" />
             <span className="min-w-0 flex-1 truncate text-left">
               {t(($) => $.common.scheduledTasks)}
             </span>

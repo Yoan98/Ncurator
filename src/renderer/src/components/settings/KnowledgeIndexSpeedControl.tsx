@@ -64,10 +64,8 @@ export const KnowledgeIndexSpeedControl: React.FC<{ prepareRunning: boolean }> =
 
   return (
     <div className="mt-3">
-      <div className="flex items-center gap-1.5">
-        <div className="text-[14px] font-semibold text-[var(--notion-text)]">
-          {t(($) => $.settings.indexingSpeed)}
-        </div>
+      <div className="nc-workspace-heading">
+        {t(($) => $.settings.indexingSpeed)}
         <Tooltip title={SPEED_HELP}>
           <button
             type="button"

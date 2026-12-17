@@ -59,7 +59,10 @@ export const FullAccessConfirmModal: React.FC<FullAccessConfirmModalProps> = ({
 
         <div className="flex flex-col overflow-hidden rounded-[8px] border border-[var(--notion-line)] bg-[var(--notion-sidebar)]">
           <div className="flex items-start gap-3 p-3">
-            <FileIcon kind="directory" className="h-5 w-5 shrink-0 mt-0.5 text-[var(--file-icon-doc)]" />
+            <FileIcon
+              kind="directory"
+              className="h-5 w-5 shrink-0 mt-0.5 text-[var(--notion-text-soft)]"
+            />
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="font-medium text-[var(--notion-text)]">
                 {t(($) => $.workbench.filesAndFolders)}
@@ -87,7 +90,7 @@ export const FullAccessConfirmModal: React.FC<FullAccessConfirmModalProps> = ({
           <div className="h-px bg-[var(--notion-line)]" />
 
           <div className="flex items-start gap-3 p-3">
-            <HiOutlineGlobeAlt className="h-5 w-5 shrink-0 mt-0.5 text-[var(--notion-blue)]" />
+            <HiOutlineGlobeAlt className="h-5 w-5 shrink-0 mt-0.5 text-[var(--notion-text-soft)]" />
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="font-medium text-[var(--notion-text)]">
                 {t(($) => $.workbench.internetAndConnectedApps)}

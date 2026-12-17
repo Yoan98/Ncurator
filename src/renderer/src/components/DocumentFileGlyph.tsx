@@ -14,13 +14,15 @@ const DocumentFileGlyph: React.FC<
         className={fillClassName}
         d="M4.3 1.7h6.5l3.1 3.1v10.4c0 .7-.6 1.2-1.2 1.2H4.3c-.7 0-1.2-.6-1.2-1.2V2.9c0-.7.5-1.2 1.2-1.2z"
       />
-      {label ? null : <path className="fill-white" d="M4.3 2.7h6.1l2.5 2.5v10.1H4.3V2.7z" />}
+      {label ? null : (
+        <path className="fill-[var(--notion-page)]" d="M4.3 2.7h6.1l2.5 2.5v10.1H4.3V2.7z" />
+      )}
       <path className={accentClassName} d="M10.4 1.7v3.4h3.5l-3.5-3.4z" />
       {label ? (
         <text
           x="8.55"
           y="11.2"
-          className="fill-white"
+          className="fill-[var(--notion-page)]"
           dominantBaseline="middle"
           fontFamily="Arial, sans-serif"
           fontSize="4"

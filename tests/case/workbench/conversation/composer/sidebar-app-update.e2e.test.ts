@@ -170,7 +170,7 @@ describe('sidebar app update e2e', () => {
               await page.mouse.move(600, 360)
               await expectUpdateColor(
                 state.status === 'available'
-                  ? '--notion-accent-blue'
+                  ? '--notion-text-soft'
                   : state.status === 'error'
                     ? '--notion-red'
                     : '--notion-blue'
@@ -183,7 +183,7 @@ describe('sidebar app update e2e', () => {
                 .poll(() => tooltip.innerText())
                 .toBe(state.status === 'error' ? '下载失败，点击重试' : '发现新版本 0.1.1')
               await expectUpdateColor(
-                state.status === 'error' ? '--notion-red' : '--notion-accent-blue-hover'
+                state.status === 'error' ? '--notion-red' : '--notion-accent-blue'
               )
               await captureFooter(state.name + '-tooltip')
               await page.mouse.move(600, 360)
@@ -234,7 +234,13 @@ describe('sidebar app update e2e', () => {
           const restart = page.getByRole('dialog', { name: '更新已准备好' })
           await restart.waitFor()
           await page.getByTestId(workbenchSelectors.updateRestartLaterButton).click()
-          expect(await update.count()).toBe(0)
+          await expect.poll(() => update.innerText()).toBe('安装')
+          await restart.waitFor({ state: 'hidden' })
+          await page.mouse.move(600, 360)
+          await captureFooter('ready')
+          await update.click()
+          await restart.waitFor()
+          await page.getByTestId(workbenchSelectors.updateRestartLaterButton).click()
           await native.evaluate((window, bounds) => window.setBounds(bounds), original)
           await inspectMenu('downloaded-normal')
           await native.evaluate((window) => window.setSize(1400, 800))
@@ -257,7 +263,7 @@ describe('sidebar app update e2e', () => {
           await version.waitFor({ state: 'visible' })
           await closeMenu()
           await restart.waitFor()
-          expect(await update.count()).toBe(0)
+          expect(await update.innerText()).toBe('安装')
           await page.getByTestId(workbenchSelectors.updateRestartNowButton).click()
           await page.goto(`${page.url().split('#')[0]}#/settings/app`)
           await page.waitForURL(/#\/settings\/model$/u)

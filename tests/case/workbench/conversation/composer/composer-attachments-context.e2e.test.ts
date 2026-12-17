@@ -5,7 +5,7 @@ import ffmpeg from 'ffmpeg-static'
 import os from 'node:os'
 import path from 'node:path'
 import ExcelJS from 'exceljs'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
@@ -298,6 +298,7 @@ describe('workbench conversation e2e', () => {
             message: '图片附件应显示在输入框顶部，并展示真实缩略图。'
           })
 
+          expect(await imageCard.first().boundingBox()).toMatchObject({ width: 122, height: 122 })
           await imageCard.first().click()
           const previewModal = getWorkbenchLocator(page, workbenchSelectors.attachmentPreviewModal)
           await previewModal.waitFor({ state: 'visible' })

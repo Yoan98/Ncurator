@@ -203,6 +203,10 @@ describe('workbench run e2e', () => {
           const retryTwo = retryRowLocator(page).filter({ hasText: /正在重试\s*2\s*\/\s*5/u })
           await retryTwo.waitFor({ state: 'visible', timeout: 20_000 })
           const secondRetry = await sampleRetryUi(processLocator)
+          await runtime.captureScreenshot({
+            name: 'retry-in-progress',
+            message: '限流重试只显示状态、动态省略号和当前次数。'
+          })
           const evidence = await waitForWorkbenchAiRunCompletion(
             runtime,
             startedAtMs,

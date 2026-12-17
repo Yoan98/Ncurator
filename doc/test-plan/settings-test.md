@@ -76,7 +76,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - Why：工作空间按统一黑名单跳过依赖和缓存目录；普通目录继续按需读取直属子项。
 - How：添加包含根目录文件、普通子目录、`node_modules` 和点开头文件/目录的真实临时目录。进入文件 tab 后先验证根默认折叠，手动展开根及普通子目录后验证其直属文件，再确认点开头项始终不可见。检查目录开/关的 `react-icons` 图形、Office 专属图标及当前主题对应的文件类型配色、MD/普通文件的 Phosphor Light 细线图标及目录的 Bootstrap `BsFolder / BsFolder2Open` 图标、与 `@` 候选一致的目录 16px / 文件 18px 尺寸（非整数 DPI 的 CSS 布局量化误差最多 0.05px）、行高及 hover 背景。展开后点击目录树右上刷新，确认已展开节点仍展开、未展开目录不会被全部展开。
 - Oracle：`node_modules` 及其内容在初次加载和刷新后均隐藏，对齐 `SET-WORKSPACE-008-AC8`。子目录展开前不读取其子项，展开时显示局部 loading。点开头文件或目录在任意层级均不显示。页面没有全部展开/折叠入口，顶层地址行可单独折叠，对齐 `SET-WORKSPACE-008-AC1/AC4/AC5`。目录树右上刷新只更新已展示节点状态、不重置展开折叠，对齐 `SET-WORKSPACE-008-AC6`。
-- Oracle：Office 原有彩色图标、MD/普通文件/目录库图标、目录 16px / 文件 18px 尺寸与开/关形状、行对齐和未选中行无 hover 底色对齐 `SET-WORKSPACE-008-AC7`。黑名单嵌套、特征目录与旧索引清理由 [Knowledge 扫描契约](knowledge-test.md#workspace-scan-contract) 提供 backend 证据，对齐 `SET-WORKSPACE-008-AC9`。
+- Oracle：Office 中性缩写图标、MD/普通文件/目录库图标、目录 16px / 文件 18px 尺寸与开/关形状、行对齐和未选中行无 hover 底色对齐 `SET-WORKSPACE-008-AC7`。黑名单嵌套、特征目录与旧索引清理由 [Knowledge 扫描契约](knowledge-test.md#workspace-scan-contract) 提供 backend 证据，对齐 `SET-WORKSPACE-008-AC9`。
 - Oracle：首次及新增地址默认折叠；通过只读 DOM 观察检查离开返回时的首个目录画面已经包含上次展开的子项，加载与后台刷新不会将其清空。手动展开根和子目录后，离开返回及真实重启均恢复展开，折叠后重启仍折叠，重新展开父目录恢复子目录记录，对齐 `SET-WORKSPACE-008-AC5`。
 
 #### `workspace-remove-from-list`
@@ -284,7 +284,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - What：界面语言独立持久化，官方服务按发行包固定，旧线路偏好不能覆盖。
 - Why：保留旧切线逻辑会把账号、目录和埋点投向另一系统，也会使国际包误用国内服务。
 - How：在国内包通过「应用偏好」分组里的语言卡片（`AUTO` / `中` / `EN`）修改语言和通知偏好并重启，核对英文及各页布局与分组顺序（`视觉风格,应用偏好,数据与诊断`）。使用带相反线路偏好的历史升级 fixture 分别启动国内、国际配置，核对官网、目录、免费服务及埋点目标，改语言及保存其他偏好后再次检查。发行标识无效及失败不跨系统由配置解析和网关 Unit 补证。
-- Oracle：无线路切换控件，合法发行版绑定自身官方入口，旧字段不覆盖，覆盖 `SET-GENERAL-006-AC1/AC2`；非法正式标识阻断官方请求、重试和凭证不跨系统，覆盖 `SET-GENERAL-006-AC3`；语言、自定义地址和固定更新通道独立，覆盖 `SET-GENERAL-006-AC4`。中文和英文布局、统一限宽及窄窗口可操作覆盖 `SET-GENERAL-002-AC3`、`SET-GENERAL-005-AC1/AC2/AC4`，系统通知语言由真机检查补证 `SET-GENERAL-005-AC3`。
+- Oracle：无线路切换控件，合法发行版绑定自身官方入口，旧字段不覆盖，覆盖 `SET-GENERAL-006-AC1/AC2`；非法正式标识阻断官方请求、重试和凭证不跨系统，覆盖 `SET-GENERAL-006-AC3`；语言、自定义地址和固定更新通道独立，覆盖 `SET-GENERAL-006-AC4`。中文和英文布局、统一限宽、通用及模型页面滚动条靠右沿且不贴控件、窄窗口可操作覆盖 `SET-GENERAL-002-AC3`、`SET-GENERAL-005-AC1/AC2/AC4`，系统通知语言由真机检查补证 `SET-GENERAL-005-AC3`。
 
 #### `partner-cache-cleanup`
 

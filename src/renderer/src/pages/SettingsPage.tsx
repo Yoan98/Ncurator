@@ -173,7 +173,7 @@ const SettingsPage: React.FC = () => {
                 {sectionMeta.description && <p>{sectionMeta.description}</p>}
               </header>
 
-              <div className="min-h-0 flex-1 overflow-hidden">
+              <div className="min-h-0 flex-1">
                 {currentSection === 'general' ? <GeneralSettingsPanel /> : null}
                 {currentSection === 'workspace' ? <WorkspaceSettingsPanel /> : null}
                 {currentSection === 'model' ? <ModelSettingsPanel /> : null}

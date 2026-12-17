@@ -17,8 +17,13 @@ const readSettingsLayout = async (page: Page) =>
     const contentRect = content.getBoundingClientRect()
     const paneRect = pane.getBoundingClientRect()
     const general = document.querySelector('.nc-settings-general')
+    const scroll = document.querySelector('.nc-settings-scroll')?.getBoundingClientRect()
     return {
       width: contentRect.width,
+      scrollAtEdge:
+        !!scroll &&
+        Math.abs(scroll.right - paneRect.right) <= 1.5 &&
+        scroll.right - contentRect.right >= 23,
       centered:
         Math.abs(contentRect.x + contentRect.width / 2 - paneRect.x - paneRect.width / 2) < 2,
       groups: Array.from(document.querySelectorAll('.nc-settings-group-title')).map(
@@ -105,7 +110,8 @@ describe('application language and service region', () => {
             }
           }
           await navigateToSettingsSection(runtime.page, 'general')
-          const routeControlAbsent = (await runtime.page.getByTestId('settings-service-route').count()) === 0
+          const routeControlAbsent =
+            (await runtime.page.getByTestId('settings-service-route').count()) === 0
           await runtime.page.getByTestId(settingsSelectors.backRow).click()
           await createPartnerThroughWorkbenchUi(runtime.page, 'English UI check')
           await runtime.page.getByTestId(workbenchSelectors.input).waitFor({ state: 'visible' })
@@ -135,11 +141,13 @@ describe('application language and service region', () => {
             Math.abs(result.chineseLayout.width - 1080) <= CSS_LAYOUT_TOLERANCE_PX &&
               Math.abs(result.englishLayout.width - 1080) <= CSS_LAYOUT_TOLERANCE_PX &&
               result.chineseLayout.groups.join(',') === '视觉风格,应用偏好,数据与诊断' &&
-              result.englishLayout.groups.join(',') === 'Visual style,App preferences,Data and diagnostics' &&
+              result.englishLayout.groups.join(',') ===
+                'Visual style,App preferences,Data and diagnostics' &&
               [result.chineseLayout, result.englishLayout, result.narrowLayout].every(
                 (layout) =>
                   layout.width <= 1080 + CSS_LAYOUT_TOLERANCE_PX &&
                   layout.centered &&
+                  layout.scrollAtEdge &&
                   layout.noHorizontalOverflow &&
                   layout.controlsFit &&
                   layout.cardHeights.length === 6 &&
@@ -147,7 +155,9 @@ describe('application language and service region', () => {
               ) &&
               result.otherLayouts.every(
                 (layout) =>
-                  layout.centered && Math.abs(layout.width - result.englishLayout.width) < 1
+                  (layout.section === 'workspace' || layout.scrollAtEdge) &&
+                  layout.centered &&
+                  Math.abs(layout.width - result.englishLayout.width) < 1
               ),
             {
               name: 'grouped-settings-responsive-layout',
@@ -157,7 +167,8 @@ describe('application language and service region', () => {
             }
           )
           await runtime.assertThat(
-            result.initial.serviceRoute === (process.env.NCURATOR_DISTRIBUTION || 'domestic') && result.initial.language === 'system',
+            result.initial.serviceRoute === (process.env.NCURATOR_DISTRIBUTION || 'domestic') &&
+              result.initial.language === 'system',
             {
               name: 'distribution-initial-preferences',
               message: 'The application uses its configured distribution.',
@@ -174,8 +185,7 @@ describe('application language and service region', () => {
               result.englishBrand?.includes('NCurator'),
             {
               name: 'independent-persistent-preferences',
-              message:
-                'Language persists and no setting changes the official service region.',
+              message: 'Language persists and no setting changes the official service region.',
               data: result
             }
           )

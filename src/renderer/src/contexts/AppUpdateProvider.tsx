@@ -109,7 +109,14 @@ export const AppUpdateProvider: React.FC<React.PropsWithChildren> = ({ children 
   }, [message])
 
   const value = useMemo(
-    () => ({ snapshot, actionPending, downloadUpdate, retryUpdate, installUpdate }),
+    () => ({
+      snapshot,
+      actionPending,
+      downloadUpdate,
+      retryUpdate,
+      installUpdate,
+      confirmRestart: () => setRestartPromptOpen(true)
+    }),
     [actionPending, downloadUpdate, installUpdate, retryUpdate, snapshot]
   )
 

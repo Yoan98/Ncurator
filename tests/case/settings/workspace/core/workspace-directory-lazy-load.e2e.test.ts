@@ -74,20 +74,20 @@ describe('settings workspace e2e', () => {
             background: getComputedStyle(node).backgroundColor
           }))
           const sharedIcons = await tree.evaluate((node) => {
-            const coloredLabels = [
-              ['docx', 'DOC', '--file-icon-doc'],
-              ['xlsx', 'XLS', '--file-icon-xls'],
-              ['ppt', 'PPT', '--file-icon-ppt']
+            const documentLabels = [
+              ['docx', 'DOC'],
+              ['xlsx', 'XLS'],
+              ['ppt', 'PPT']
             ]
             return (
-              coloredLabels.every(([kind, label, color]) => {
+              documentLabels.every(([kind, label]) => {
                 const svg = node.querySelector(`svg[data-file-icon="${kind}"]`)
                 const shape = svg?.querySelector('path')
                 return (
                   svg?.querySelector('text')?.textContent === label &&
                   Math.abs(svg.getBoundingClientRect().width - 18) <= 0.05 &&
                   !!shape &&
-                  svg.classList.contains(`text-[var(${color})]`) &&
+                  svg.classList.contains('text-[var(--notion-text-soft)]') &&
                   getComputedStyle(shape).fill === getComputedStyle(svg).color
                 )
               }) &&
@@ -114,7 +114,7 @@ describe('settings workspace e2e', () => {
           await runtime.captureScreenshot({
             name: 'workspace-tree-file-icons',
             message:
-              '目录使用库里的打开/关闭图标，Office 文件复用原输入框彩色图标；MD/普通文件使用库内实心图标，统一 18px。'
+              '目录使用库里的打开/关闭图标，Office 文件复用中性缩写图标，MD/普通文件使用库内线性图标，统一 18px。'
           })
           const hiddenChildCount = await tree.getByText('.draft.txt', { exact: true }).count()
           const globalTreeControls = await tree.getByLabel(/全部折叠|恢复默认展开/u).count()

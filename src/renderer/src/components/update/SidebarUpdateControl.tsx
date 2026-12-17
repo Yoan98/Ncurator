@@ -7,7 +7,7 @@ import { useAppUpdate } from '../../contexts/AppUpdateContext'
 import { workbenchSelectors } from '../../testing/selectors'
 
 const SidebarUpdateControl: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const { snapshot, actionPending, downloadUpdate, retryUpdate, installUpdate } = useAppUpdate()
+  const { snapshot, actionPending, downloadUpdate, retryUpdate, confirmRestart } = useAppUpdate()
   if (!snapshot) {
     if (compact) return null
     return (
@@ -43,7 +43,26 @@ const SidebarUpdateControl: React.FC<{ compact?: boolean }> = ({ compact = false
   }
 
   if (compact) {
-    if (snapshot.status === 'downloaded') return null
+    if (snapshot.status === 'downloaded') {
+      return (
+        <Tooltip
+          title={t(($) => $.common.updateDownloadedClickToRestartAndInstall)}
+          placement="top"
+          trigger={['hover', 'focus']}
+        >
+          <button
+            type="button"
+            className="nc-account-update is-ready"
+            onClick={confirmRestart}
+            disabled={actionPending}
+            aria-label={t(($) => $.common.restartToUpdate)}
+            data-testid={workbenchSelectors.updateButton}
+          >
+            <span>{t(($) => $.common.installUpdateLabel)}</span>
+          </button>
+        </Tooltip>
+      )
+    }
 
     const downloading = snapshot.status === 'downloading' || actionPending
     const percent = snapshot.status === 'downloading' ? progressPercent : undefined
@@ -124,7 +143,7 @@ const SidebarUpdateControl: React.FC<{ compact?: boolean }> = ({ compact = false
           : t(($) => $.common.versionAvailable, { value1: snapshot.availableVersion || '' })
   const handleClick = (): void => {
     if (snapshot.status === 'downloaded') {
-      void installUpdate()
+      confirmRestart()
     } else if (retryable) {
       void retryUpdate()
     } else if (snapshot.status === 'available') {

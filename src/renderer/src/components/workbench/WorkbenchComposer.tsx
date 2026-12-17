@@ -1,7 +1,6 @@
 import VideoFeedbackGroups from './composer/VideoFeedbackGroups'
 import { VideoFeedbackContext } from './composer/VideoFeedbackContext'
 import { t, getRendererRuntime } from '../../i18n'
-import FileIcon from '../FileIcon'
 import UsageRing from '../UsageRing'
 import React, {
   useCallback,
@@ -14,7 +13,7 @@ import React, {
 } from 'react'
 import { DocumentSelectionContext } from './composer/DocumentSelectionContext'
 import { App as AntdApp, Spin, Tooltip } from 'antd'
-import { HiArrowUp, HiPhoto, HiStop, HiXMark } from 'react-icons/hi2'
+import { HiArrowUp, HiStop } from 'react-icons/hi2'
 import { LuPlus } from 'react-icons/lu'
 import type {
   ChatAttachment,
@@ -34,7 +33,7 @@ import type {
   WorkbenchFileRef
 } from './types'
 import { buildComposerPlaceholder } from './composer/constants'
-import AttachmentFileIcon from './composer/AttachmentFileIcon'
+import AttachmentTile from './composer/AttachmentTile'
 import { isAttachmentDocumentPreviewable } from './composer/attachmentPresentation'
 import ReferenceMentionPanel from './composer/ReferenceMentionPanel'
 import { useReferenceMention } from './composer/useReferenceMention'
@@ -173,9 +172,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
   const compositionGuardTimeoutRef = useRef<number | null>(null)
   const isComposingRef = useRef(false)
   const compositionJustEndedRef = useRef(false)
-  const attachmentPreviewUrlsRef = useRef<Record<string, string>>({})
   const [hasContent, setHasContent] = useState(false)
-  const [attachmentPreviewUrls, setAttachmentPreviewUrls] = useState<Record<string, string>>({})
 
   useLayoutEffect(() => {
     draftValueRef.current = draftValue
@@ -796,53 +793,6 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
   )
   const currentAttachments = useMemo(() => draftValue.attachments || [], [draftValue.attachments])
 
-  useEffect(() => {
-    const imageAttachments = currentAttachments.filter((attachment) => attachment.kind === 'image')
-    const imageIds = new Set(imageAttachments.map((attachment) => attachment.id))
-    const nextUrls = { ...attachmentPreviewUrlsRef.current }
-    let changed = false
-
-    Object.entries(nextUrls).forEach(([attachmentId, url]) => {
-      if (imageIds.has(attachmentId)) return
-      URL.revokeObjectURL(url)
-      delete nextUrls[attachmentId]
-      changed = true
-    })
-
-    if (changed) {
-      attachmentPreviewUrlsRef.current = nextUrls
-      setAttachmentPreviewUrls(nextUrls)
-    }
-
-    imageAttachments.forEach((attachment) => {
-      if (attachmentPreviewUrlsRef.current[attachment.id]) return
-      void window.api
-        .readFile(attachment.path)
-        .then((bytes) => {
-          if (attachmentPreviewUrlsRef.current[attachment.id]) return
-          const arrayBuffer = new ArrayBuffer(bytes.byteLength)
-          new Uint8Array(arrayBuffer).set(bytes)
-          const blob = new Blob([arrayBuffer], { type: attachment.mimeType || 'image/png' })
-          const url = URL.createObjectURL(blob)
-          attachmentPreviewUrlsRef.current = {
-            ...attachmentPreviewUrlsRef.current,
-            [attachment.id]: url
-          }
-          setAttachmentPreviewUrls(attachmentPreviewUrlsRef.current)
-        })
-        .catch(() => {
-          // Sending still uses the original file path; preview failure should not block it.
-        })
-    })
-  }, [currentAttachments])
-
-  useEffect(() => {
-    return () => {
-      Object.values(attachmentPreviewUrlsRef.current).forEach((url) => URL.revokeObjectURL(url))
-      attachmentPreviewUrlsRef.current = {}
-    }
-  }, [])
-
   const sendingWhileRunning = showCancel && !cancelling && canSubmit
   const stoppingRun = showCancel && !sendingWhileRunning
   const sendButtonDisabled = cancelling || (!showCancel && (loading || !canSubmit))
@@ -857,7 +807,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
     !showCancel && !loading && !canSubmit && submitDisabledReason ? sendButtonTooltip : ''
 
   return (
-    <div className="relative" inert={locked || undefined}>
+    <div className="nc-composer-files relative" inert={locked || undefined}>
       <WorkbenchPlanProgress plan={plan} running={loading && showCancel && !cancelling} />
       {mention.query !== null ? (
         <ReferenceMentionPanel
@@ -882,20 +832,14 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
         }}
       >
         {currentAttachments.length > 0 ? (
-          <div className="mb-1.5 flex max-h-[72px] gap-1.5 overflow-x-auto overflow-y-hidden pb-0.5 pr-0.5">
+          <div className="-mx-1 -mt-1.5 mb-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-1.5">
             {currentAttachments.map((attachment) => (
-              <button
+              <AttachmentTile
                 key={attachment.id}
-                type="button"
-                className={`group relative h-[44px] shrink-0 rounded-[8px] border border-[var(--notion-line-strong)] bg-[var(--notion-page)] text-left shadow-[0_1px_2px_rgba(15,15,15,0.04)] transition hover:border-[var(--notion-line-strong)] ${
-                  attachment.kind === 'image'
-                    ? 'w-[44px] overflow-hidden p-0'
-                    : 'flex w-[200px] items-center gap-1.5 px-1.5 py-1 pr-6'
-                }`}
-                data-testid={`${workbenchSelectors.attachmentCardPrefix}-${attachment.id}`}
-                onClick={() => {
+                attachment={attachment}
+                onRemove={() => removeAttachment(attachment.id)}
+                onOpen={(src) => {
                   if (attachment.kind === 'image') {
-                    const src = attachmentPreviewUrls[attachment.id]
                     if (src) onPreviewImage?.({ name: attachment.name, src })
                     return
                   }
@@ -917,58 +861,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
                   }
                   void window.api.revealPath(attachment.path)
                 }}
-                title={attachment.name}
-              >
-                {attachment.kind === 'image' ? (
-                  <span className="flex h-full w-full items-center justify-center bg-[var(--notion-surface)] text-[var(--notion-text-soft)]">
-                    {attachmentPreviewUrls[attachment.id] ? (
-                      <img
-                        src={attachmentPreviewUrls[attachment.id]}
-                        alt={attachment.name}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <HiPhoto className="h-5 w-5" />
-                    )}
-                  </span>
-                ) : attachment.kind === 'directory' ? (
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--notion-surface)] text-[var(--notion-text-soft)]">
-                    <FileIcon
-                      kind="directory"
-                      className="h-[21px] w-[21px] text-[var(--notion-text-soft)]"
-                    />
-                  </span>
-                ) : (
-                  <AttachmentFileIcon fileName={attachment.name} />
-                )}
-                {attachment.kind !== 'image' ? (
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium leading-5 text-[var(--notion-text)]">
-                      {attachment.name}
-                    </span>
-                  </span>
-                ) : null}
-                <span
-                  role="button"
-                  tabIndex={0}
-                  aria-label={t(($) => $.workbench.removeAttachment)}
-                  className="absolute right-1 top-1 hidden h-4 w-4 items-center justify-center rounded-full bg-[var(--notion-accent)] text-[var(--notion-accent-contrast)] shadow group-hover:flex"
-                  data-testid={`${workbenchSelectors.attachmentRemoveButtonPrefix}-${attachment.id}`}
-                  onClick={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    removeAttachment(attachment.id)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' && event.key !== ' ') return
-                    event.preventDefault()
-                    event.stopPropagation()
-                    removeAttachment(attachment.id)
-                  }}
-                >
-                  <HiXMark className="h-2.5 w-2.5" />
-                </span>
-              </button>
+              />
             ))}
           </div>
         ) : null}

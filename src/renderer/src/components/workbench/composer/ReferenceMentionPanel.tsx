@@ -241,7 +241,7 @@ const ReferenceMentionPanel: React.FC<ReferenceMentionPanelProps> = ({
                         <Tooltip title={status}>
                           <span
                             data-reference-index-status
-                            className="ml-1 flex h-6 w-5 shrink-0 items-center justify-end text-[var(--file-icon-neutral)]"
+                            className="ml-1 flex h-6 w-5 shrink-0 items-center justify-end text-[var(--notion-text-soft)]"
                           >
                             <StatusIcon className="h-3.5 w-3.5" aria-hidden="true" />
                             <span className="sr-only">{status}</span>

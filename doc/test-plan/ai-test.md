@@ -26,7 +26,7 @@
 
 ## 3. 领域特有规则
 
-电脑操作的单元测试见 `tests/case/unit/ai/computer-use*.test.ts`。覆盖常驻工具契约、开关原文、任务隔离、取消、授权回调和图片投递。微信交付仅通过 `pnpm test:ai:computer-use` 单独执行一次，会在已登录的真实微信中发送消息和文件。系统权限和应用授权交互见 [Workbench 测试计划](./workbench-test.md#电脑操作的真实桌面验收)。
+电脑操作的单元测试见 `tests/case/unit/ai/computer-use*.test.ts`。覆盖原生构建输入的平台隔离、开发缓存失效原因、常驻工具契约、开关原文、任务隔离、取消、授权回调和图片投递。微信交付仅通过 `pnpm test:ai:computer-use` 单独执行一次，会在已登录的真实微信中发送消息和文件。系统权限和应用授权交互见 [Workbench 测试计划](./workbench-test.md#电脑操作的真实桌面验收)。
 
 ### 3.1 Harness 规则
 

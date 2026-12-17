@@ -4,7 +4,7 @@ import { access, cp, mkdir, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
-import { resolveSwiftCompiler } from '../build/computer-use/native.mjs'
+import { resolveSwiftCompiler } from '../build/computer-use/macos.mjs'
 import { createReleaseBundle } from './artifact-bundle.mjs'
 import {
   assertCandidatePublishable,

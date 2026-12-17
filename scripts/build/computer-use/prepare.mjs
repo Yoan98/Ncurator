@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { buildMac, buildWindows } from './native.mjs'
+import { buildMac } from './macos.mjs'
+import { buildWindows } from './windows.mjs'
 import { stageRuntime } from './runtime.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -89,6 +90,7 @@ export function computerUseBuildKey(variant) {
   for (const file of [
     '../package/strip-source-maps.mjs',
     'native.mjs',
+    mac ? 'macos.mjs' : 'windows.mjs',
     'runtime.mjs',
     'prepare.mjs',
     mac ? 'ComputerUseMain.swift' : 'windows-json.patch',
@@ -102,12 +104,14 @@ export function computerUseBuildKey(variant) {
 
 // Only inspect local inputs and entry points on a normal dev launch. The expensive
 // Electron + native runtime smoke test belongs to builds and explicit verification.
-export function isComputerUseReady(dir, variant, key) {
+export function computerUseCacheIssue(dir, variant, key) {
   const { title } = components[variant]
   const helper = helperPath(dir, title)
   const packages = path.join(dir, 'node_modules/@deepseek-ai')
   try {
-    if (fs.readFileSync(path.join(dir, 'version'), 'utf8') !== key) return false
+    const marker = path.join(dir, 'version')
+    if (!fs.existsSync(marker)) return '首次构建或缺少缓存'
+    if (fs.readFileSync(marker, 'utf8') !== key) return '构建输入已变化'
     fs.accessSync(helper, fs.constants.X_OK)
     const files = [
       helper,
@@ -122,12 +126,13 @@ export function isComputerUseReady(dir, variant, key) {
         path.join(contents, 'Helpers/NCuratorWindowCapture')
       )
     }
-    return files.every((file) => {
+    const complete = files.every((file) => {
       const stat = fs.statSync(file, { throwIfNoEntry: false })
       return stat?.isFile() && stat.size > 0
     })
+    return complete ? null : '组件文件缺失或为空'
   } catch {
-    return false
+    return '组件文件缺失或不可用'
   }
 }
 
@@ -142,12 +147,16 @@ export async function prepareComputerUse(
 ) {
   if (!supported) throw new Error('Unsupported computer use platform: ' + target)
   const key = computerUseBuildKey(variant)
-  if (isComputerUseReady(dest, variant, key)) {
+  const reason = computerUseCacheIssue(dest, variant, key)
+  if (!reason) {
     if (verifyCached) await verifyComputerUse(dest, variant)
+    else console.log('[computer-use] 已复用', components[variant].title)
     return
   }
   const { title } = components[variant]
-  console.log('[computer-use] preparing', title)
+  const started = performance.now()
+  const seconds = () => ((performance.now() - started) / 1000).toFixed(1)
+  console.log(`[computer-use] ${title} · ${reason}，正在准备依赖…`)
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ncurator-cua-build-'))
   try {
     fs.cpSync(runtime, work, { recursive: true })
@@ -163,13 +172,16 @@ export async function prepareComputerUse(
       execFileSync(process.execPath, [pnpm, ...args], { cwd: work, stdio: 'inherit' })
     else execFileSync(mac ? 'pnpm' : 'pnpm.cmd', args, { cwd: work, shell: !mac, stdio: 'inherit' })
     const native = path.join(work, 'out/native')
-    if (mac) buildMac(work, native, title, variant === 'development')
+    console.log(`[computer-use] 正在编译原生组件（${mac ? 'Swift' : '.NET'}）…`)
+    if (mac) await buildMac(work, native, title, variant === 'development')
     else buildWindows(work, native, title, version, variant)
+    console.log(`[computer-use] 正在整理运行文件并验证组件（已用 ${seconds()} 秒）…`)
     stageRuntime(work, path.join(work, 'out'))
     await verifyComputerUse(path.join(work, 'out'), variant)
     fs.rmSync(dest, { force: true, recursive: true })
     fs.cpSync(path.join(work, 'out'), dest, { recursive: true })
     fs.writeFileSync(path.join(dest, 'version'), key)
+    console.log(`[computer-use] ${title}已就绪，用时 ${seconds()} 秒`)
   } finally {
     fs.rmSync(work, { recursive: true, force: true, maxRetries: 3 })
   }
