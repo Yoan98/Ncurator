@@ -18,6 +18,7 @@ import {
   selectWorkbenchModel,
   sendWorkbenchMessage,
   setupWorkbenchWithTempWorkspace,
+  waitForResumedSubagent,
   waitForWorkbenchAiRunCompletion,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
@@ -125,12 +126,19 @@ describe('subagent approvals through the shared execution chain', () => {
                 '```'
               ].join('\n')
             )
-            const readChildren = async (runId?: string) => {
+            let dispatchId: string | undefined
+            await waitUntil(async () => {
               const events = await collectWorkbenchAiRunEvents(runtime)
-              const id =
-                runId ||
-                events.find((event) => event.type === 'run_started' && event.createdAt >= start)
-                  ?.runId
+              dispatchId = events.find(
+                (event) =>
+                  event.type === 'run_started' &&
+                  event.createdAt >= start &&
+                  event.input.includes(`SAVED_${mode}`)
+              )?.runId
+              return Boolean(dispatchId)
+            })
+            const readChildren = async (id = dispatchId) => {
+              const events = await collectWorkbenchAiRunEvents(runtime)
               return events.filter(
                 (event): event is Extract<AiRunEvent, { type: 'subagent_updated' }> =>
                   event.type === 'subagent_updated' && event.runId === id
@@ -146,7 +154,7 @@ describe('subagent approvals through the shared execution chain', () => {
               const events = await collectWorkbenchAiRunEvents(runtime)
               const blocked = events.find(
                 (event) =>
-                  event.createdAt >= start &&
+                  event.runId === dispatchId &&
                   ['human_interaction_required', 'run_failed', 'run_cancelled'].includes(event.type)
               )
               const directoryExists = await Promise.all(directories.map(exists))
@@ -178,6 +186,7 @@ describe('subagent approvals through the shared execution chain', () => {
             })
             const owner = (await readApprovalOwner())!
             const first = owner.pendingApproval!
+            expect(first.runId).toBe(dispatchId)
             expect(['running', 'completed', 'continued']).toContain(owner.run.status)
             const expandOwner = async () => {
               const toggle = getWorkbenchLocator(
@@ -331,21 +340,7 @@ describe('subagent approvals through the shared execution chain', () => {
                 setup.env.modelName,
                 300_000
               )
-              const continued = (await collectWorkbenchAiRunEvents(runtime)).filter(
-                (event): event is Extract<AiRunEvent, { type: 'subagent_updated' }> =>
-                  event.type === 'subagent_updated' && event.createdAt >= continuedStart
-              )
-              expect(
-                continued.some(
-                  (event) =>
-                    event.update.status === 'completed' &&
-                    waiting.some(
-                      (child) =>
-                        child.agentId === event.update.agentId &&
-                        child.childRunId !== event.update.childRunId
-                    )
-                )
-              ).toBe(true)
+              await waitForResumedSubagent(runtime, continuedStart, waiting, 300_000)
               expect(await fs.readFile(continuedPath, 'utf8')).toContain(`SAVED_${mode}`)
               for (const directory of directories) expect(await exists(directory)).toBe(true)
             } else {

@@ -1413,6 +1413,8 @@ describe('unit ai persistence backend', () => {
     })
     await service['queueRunEvent'](run.id, { type: 'run_completed', runId: run.id })
     expect(setup.service.listPartnersNeedingHelp()).toEqual([run.partnerId])
+    expect(service.hasActivePartnerRun(run.partnerId)).toBe(true)
+    expect(service.hasActivePartnerRun('other-partner')).toBe(false)
     expect((await setup.service.submitHumanInteraction({
       runId: run.id, interactionId: 'idle-question',
       answers: { answers: [{ questionId: 'q', selectedOptionIds: [], userText: '已确认' }] }

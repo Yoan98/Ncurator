@@ -135,11 +135,12 @@ const collectProcessRenderSnapshot = async (page: Page): Promise<ProcessRenderSn
       expect((await heading.locator('.nc-activity-label').textContent())?.trim()).toBe(summaryText)
       if (hasExpandableBody) {
         const line = await body.evaluate((el) => ({
-          width: getComputedStyle(el).borderLeftWidth,
+          width: parseFloat(getComputedStyle(el).borderLeftWidth),
+          dpr: window.devicePixelRatio,
           left: el.getBoundingClientRect().left
         }))
         const icon = await heading.locator(icons).boundingBox()
-        expect(line.width).toBe('1px')
+        expect(line.width * line.dpr).toBeCloseTo(Math.max(1, Math.floor(line.dpr)), 3)
         expect(Math.abs(line.left - (icon!.x + icon!.width / 2))).toBeLessThanOrEqual(1)
       }
     }
@@ -263,7 +264,7 @@ describe('workbench run e2e', () => {
         fixtures: ['tests/fixtures/workspace'],
         knowledge: 'cached',
         serviceMode: 'real',
-        execution: 'live',
+        execution: 'exclusive',
         windowMode: 'visible',
         runMode: 'single',
         execute: async (runtime) => {

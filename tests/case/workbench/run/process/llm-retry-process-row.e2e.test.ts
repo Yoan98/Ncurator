@@ -130,19 +130,19 @@ const retryRowLocator = (root: Page | Locator): Locator =>
 const processRootLocator = (page: Page): Locator =>
   page
     .locator(
-      `[data-testid^="${workbenchSelectors.assistantProcessPrefix}-"]:not([data-testid^="${workbenchSelectors.assistantProcessItemPrefix}-"])`
+      `div[data-testid^="${workbenchSelectors.assistantProcessPrefix}-"]:not([data-testid^="${workbenchSelectors.assistantProcessItemPrefix}-"])`
     )
     .last()
 
 const sampleRetryUi = async (
-  root: Page | Locator
+  root: Locator
 ): Promise<{
   processText: string
   rowCount: number
   attempts: number[]
   retryAndLiveSignalCoexist: boolean
 }> => {
-  const processText = ((await root.textContent({ timeout: 2_000 }).catch(() => '')) || '').trim()
+  const processText = ((await root.textContent({ timeout: 2_000 })) || '').trim()
   const liveSignalCount = await root
     .locator(`[data-live-tail="true"], [data-testid="${workbenchSelectors.assistantLiveDot}"]`)
     .count()
@@ -211,7 +211,7 @@ describe('workbench run e2e', () => {
             { page }
           )
           recordWorkbenchAiEvidence(runtime, evidence, 0.9)
-          const completedUi = await sampleRetryUi(page)
+          const completedUi = await sampleRetryUi(processLocator)
           const retryGroupIds = [
             ...new Set(
               evidence.events

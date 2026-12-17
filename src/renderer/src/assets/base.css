@@ -194,6 +194,12 @@
   --ui-tooltip-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
 }
 
+/* PDF.js measures text on a separate canvas while adding spans. Lay out each
+   page's text only once React-PDF has finished populating it. */
+#my-pdf-renderer .react-pdf__Page__textContent:not(:has(.endOfContent)) {
+  display: none;
+}
+
 html,
 body {
   width: 100%;

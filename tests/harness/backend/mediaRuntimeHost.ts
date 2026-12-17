@@ -31,7 +31,7 @@ const main = async (): Promise<void> => {
   app.setPath('userData', path.join(directory, 'user-data'))
   const keepAlive = new BrowserWindow({ show: false })
   const endpoint = new CdpEndpointService()
-  if (scenario.includes('drawing')) configureDrawingHost(endpoint)
+  configureDrawingHost(endpoint)
   const collector = new EventCollector()
   const live = scenario.includes('live') ? loadLiveLlmConfigFromEnv() : undefined
   const harness = await createRealAiHarness({
@@ -276,7 +276,8 @@ const main = async (): Promise<void> => {
             workspaceRootPath: source,
             environment: { ...bridge.environment, NCURATOR_NODE: process.execPath },
             command,
-            maxWaitSeconds: 30
+            // Encoding can take longer than a polling interval on a busy Windows host.
+            maxWaitSeconds: 90
           })
           if (result.exitCode !== 0) throw Error(JSON.stringify(result))
           return result.output
@@ -355,7 +356,7 @@ const main = async (): Promise<void> => {
         `ncurator-drawing render --source "${project}" --out "${chosenOutput}"`
       )
       checks.resultDelivery =
-        rendered.includes(chosenOutput) &&
+        rendered.includes(JSON.stringify(chosenOutput)) &&
         nativeImage.createFromPath(chosenOutput).getSize().width === 96
       checks.artifact = (await ctx.listFileChangeRecords({ runId })).some(
         (record) => record.path === chosenOutput && !!record.afterSnapshotPath

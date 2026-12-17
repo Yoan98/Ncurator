@@ -21,7 +21,7 @@ import {
   loadPresentation,
   savePresentation
 } from 'pptx-kit'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runE2ECase, type E2ETestRuntime } from '../../../../harness/e2e/run-e2e-case'
 import { getExcelGridCanvas } from '../../../../harness/e2e/excel'
 import { copyDocumentSelection } from '../../../../harness/e2e/documentSelection'
@@ -31,6 +31,7 @@ import {
   pasteWorkbenchText,
   waitForWorkbenchMentionPanelText,
   openWorkbenchWorkspaceFile,
+  waitForPdfPreviewPage,
   getWorkbenchLocator,
   workbenchSelectors,
   submitWorkbenchCurrentDraft,
@@ -628,6 +629,7 @@ describe('workbench conversation e2e', () => {
           await thought.waitFor({ state: 'visible' })
           await page.getByTestId('text-selection-save').click()
           await openPreviewFile(names[2])
+          expect(await waitForPdfPreviewPage(page)).toBe(true)
           const pdfSample = await selectVisibleText(page, '[data-pdf-page="1"] .textLayer', true)
           await page.getByTestId('pdf-selection-ai-reference').waitFor({ state: 'visible' })
           const copiedPdf = await copyDocumentSelection(runtime)

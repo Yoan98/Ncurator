@@ -1,4 +1,5 @@
 import { createHumanGraphRunner } from '../../../src/main/services/ai/human/graph/humanGraph'
+import { releaseRunFiles } from '../../../src/main/services/ai/run/fileLease'
 import { AiRunResourceManager } from '../../../src/main/services/ai/run/AiRunResourceManager'
 import { releaseDocxRunSession } from '../../../src/main/services/ai/human/tools/docx/worker/docxWorkerClient'
 import { releasePdfRunSession } from '../../../src/main/services/pdf/worker/pdfWorkerClient'
@@ -29,7 +30,11 @@ export const createHumanTestRunner = (
       try {
         return (await run(taskInput, dispatchOptions)) as HumanTaskOutput
       } finally {
-        await resourceManager.releaseRun(ctx.runId)
+        try {
+          await resourceManager.releaseRun(ctx.runId)
+        } finally {
+          releaseRunFiles(ctx.runId)
+        }
       }
     }
   }

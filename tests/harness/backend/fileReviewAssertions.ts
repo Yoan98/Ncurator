@@ -12,7 +12,7 @@ import type { BackendTestRuntime } from './test-types'
 const checksum = (buffer: Buffer) => createHash('sha256').update(buffer).digest('hex')
 
 /** Verifies production finalization and parses the retained review after working B was removed. */
-export const assertRunFileReviews = async (runtime: BackendTestRuntime, output: AiRunState) => {
+export const assertRunFileReviews = async (runtime: BackendTestRuntime, output: Pick<AiRunState, 'finalArtifacts'>) => {
   for (const artifact of output.finalArtifacts.filter((item) => item.applyId)) {
     const record = (
       await runtime.storageService.aiFileChange.getRecord({ changeId: artifact.applyId! })

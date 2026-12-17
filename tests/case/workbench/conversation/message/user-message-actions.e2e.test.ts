@@ -197,7 +197,7 @@ describe('workbench conversation e2e', () => {
           await page.waitForFunction(
             (input: { sendButtonTestId: string }) => {
               const button = document.querySelector(`[data-testid="${input.sendButtonTestId}"]`)
-              return (button?.getAttribute('aria-label') || '').includes('停止')
+              return (button?.getAttribute('aria-label') || '').includes('终止本次运行')
             },
             { sendButtonTestId: workbenchSelectors.sendButton },
             { timeout: WORKBENCH_RESULT_E2E_TIMEOUT_MS }
@@ -305,7 +305,7 @@ describe('workbench conversation e2e', () => {
             (await getWorkbenchLocator(page, workbenchSelectors.sendButton).getAttribute(
               'aria-label'
             )) || ''
-          if (stopButtonLabel.includes('停止')) {
+          if (stopButtonLabel.includes('终止本次运行')) {
             await getWorkbenchLocator(page, workbenchSelectors.sendButton).click()
           }
           const interruptedRunCancelled = await waitForWorkbenchAiEvent(runtime, {
@@ -319,7 +319,7 @@ describe('workbench conversation e2e', () => {
           await page.waitForFunction(
             (input: { sendButtonTestId: string }) => {
               const button = document.querySelector(`[data-testid="${input.sendButtonTestId}"]`)
-              return !(button?.getAttribute('aria-label') || '').includes('停止')
+              return !(button?.getAttribute('aria-label') || '').includes('终止本次运行')
             },
             { sendButtonTestId: workbenchSelectors.sendButton },
             { timeout: WORKBENCH_RESULT_E2E_TIMEOUT_MS }

@@ -27,6 +27,7 @@ import {
   getWorkbenchPrefixLocator,
   navigateToWorkbench,
   openWorkbenchWorkspaceFile,
+  waitForPdfPreviewPage,
   prepareWorkbenchWorkspaceThroughUi,
   createPartnerThroughWorkbenchUi,
   openWorkbenchResourceTab,
@@ -97,25 +98,6 @@ const setupPreviewWorkspace = async (
     rootPath: workspace.rootPath,
     workbookBytes
   }
-}
-
-const waitForPdfPreviewPage = async (page: Page): Promise<boolean> => {
-  // React-PDF creates the page wrappers before it paints the canvases and builds the text layers.
-  await page.waitForFunction(
-    (testId) => {
-      const pages = document.querySelectorAll(`[data-testid="${testId}"] [data-pdf-page]`)
-      return pages.length > 0 && Array.from(pages).every((page) => {
-        const canvas = page.querySelector('canvas')
-        return canvas && canvas.width > 0 && getComputedStyle(canvas).visibility === 'visible' &&
-          page.querySelector('.textLayer .endOfContent')
-      })
-    },
-    workbenchSelectors.documentView,
-    { timeout: 60_000 }
-  )
-  return getWorkbenchLocator(page, workbenchSelectors.documentView)
-    .locator('[data-pdf-page="1"] canvas')
-    .isVisible()
 }
 
 const waitForMarkdownPreview = async (page: Page): Promise<boolean> => {
@@ -591,14 +573,22 @@ describe('workbench result e2e', () => {
           const applicationRowsHaveNoButtons =
             (await openWithApplicationItems.getByRole('button').count()) === 0
           const footerEntriesVisible = await visibleOpenWithMenu.evaluate((menu) => {
-            const bounds = menu.getBoundingClientRect()
+            const bounds = menu.closest('.open-with-popup')?.getBoundingClientRect()
+            if (!bounds) return false
             return ['默认打开应用…', '打开所在文件夹'].every((label) => {
               const row = [...menu.querySelectorAll('[role="menuitem"]')].find(
                 (item) => item.textContent?.trim() === label
               )
               if (!row) return false
               const rect = row.getBoundingClientRect()
-              return rect.top >= bounds.top && rect.bottom <= bounds.bottom
+              const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+              return (
+                rect.top >= Math.max(0, bounds.top) &&
+                rect.bottom <= Math.min(window.innerHeight, bounds.bottom) &&
+                rect.left >= Math.max(0, bounds.left) &&
+                rect.right <= Math.min(window.innerWidth, bounds.right) &&
+                row.contains(hit)
+              )
             })
           })
           await runtime.captureScreenshot({

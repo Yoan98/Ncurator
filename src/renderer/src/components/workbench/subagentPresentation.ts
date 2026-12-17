@@ -29,6 +29,9 @@ export const presentSubagentGroups = (groups: AssistantProcessGroup[]): Assistan
     const previousId = child.agentId ? agentRows.get(child.agentId) || pendingId : pendingId
     const id = previousId || child.id
     const previous = rows.get(id)
+    // A rejected repeat dispatch has no execution of its own. Keep the real
+    // task and its detail link until a new execution actually starts.
+    if (previous?.child.childRunId && !child.childRunId) return
     rows.set(id, { groupId: previous?.groupId || groupId, child: { ...child, id } })
     if (child.agentId) agentRows.set(child.agentId, id)
     if (child.childRunId) {

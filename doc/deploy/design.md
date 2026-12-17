@@ -6,7 +6,7 @@
 
 ### Windows
 
-本地 Windows x64：Node.js 22 x64、项目指定 pnpm、Python 3.12 x64、Git、tar、.NET 10 SDK；发布时还需 AWS CLI、COS 存储配置，以及已配置认证且具备公开仓库写权限的 GitHub CLI。`pnpm release:doctor` 检查本机条件。prepare / test / publish 只消费本机候选包。
+本地 Windows x64：Node.js 22 x64（支持 Node-API 10）、项目指定 pnpm、Python 3.12 x64、Git、tar、.NET 10 SDK；发布时还需 AWS CLI、COS 存储配置，以及已配置认证且具备公开仓库写权限的 GitHub CLI。`pnpm release:doctor` 检查本机条件。prepare / test / publish 只消费本机候选包。
 
 ### macOS
 

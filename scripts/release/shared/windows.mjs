@@ -107,8 +107,11 @@ export const inspectLocalWindowsRelease = async (root, { requirePublish = true }
   if (issues.length > 0) return { ready: false, issues }
 
   const nodeMajor = Number(process.versions.node.split('.')[0])
-  if (nodeMajor !== 22)
-    issues.push(`Node ${process.versions.node} is installed; Node 22 is required`)
+  if (nodeMajor !== 22 || Number(process.versions.napi) < 10)
+    issues.push(`Node ${process.versions.node} is installed; Node 22 with Node-API 10 is required`)
+
+  const sdks = await commandResult('dotnet', ['--list-sdks'])
+  if (!sdks.ok || !/^10\.\d+\.\d+ /mu.test(sdks.stdout)) issues.push('.NET 10 SDK is not available')
 
   const pnpmExecutable = 'pnpm.cmd'
   const pnpm = await commandResult(pnpmExecutable, ['--version'], { cwd: root })

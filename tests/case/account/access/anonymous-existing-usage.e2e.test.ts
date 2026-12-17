@@ -356,7 +356,8 @@ it('anonymous-existing-usage', async () => {
               }
               if (stage === 7) {
                 await webB.goto('https://www.guanzhangai.cn/account')
-                await webB.getByRole('button', { name: '退出全部设备', exact: true }).click()
+                await webB.getByRole('button', { name: '账户菜单', exact: true }).click()
+                await webB.getByRole('menuitem', { name: '退出全部设备', exact: true }).click()
                 await webB.getByRole('button', { name: '确认退出', exact: true }).click()
                 await webB.waitForURL((url) => url.pathname === '/login')
                 await observeInvalid()
@@ -368,7 +369,7 @@ it('anonymous-existing-usage', async () => {
               if (stage === 8) {
                 webB = await login(emailB, webB, true)
                 await manager.goto('https://www.guanzhangai.cn/ops/users')
-                await manager.getByRole('textbox', { name: '按邮箱或用户编号搜索' }).fill(emailB)
+                await manager.getByRole('textbox', { name: '搜索用户', exact: true }).fill(emailB)
                 await manager.getByRole('button', { name: /^查\s*询$/u }).click()
                 await manager
                   .getByRole('row')

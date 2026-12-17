@@ -15,6 +15,7 @@ import {
   collectWorkbenchAiRunEvents,
   collectWorkbenchLlmIoRecords,
   waitForWorkbenchAiEvent,
+  waitForResumedSubagent,
   waitForWorkbenchAiRunCompletion,
   createPartnerThroughWorkbenchUi,
   getWorkbenchLocator,
@@ -83,6 +84,7 @@ const verifyScreenshotDelivery = (() => {
     const runs = events.filter(
       (e) =>
         e.type === 'run_started' &&
+        !e.continuationMessages?.length &&
         Number.isFinite(e.createdAt) &&
         e.createdAt >= started &&
         typeof e.input === 'string' &&
@@ -223,6 +225,26 @@ const updates = async (runtime: E2ETestRuntime, started: number) => {
   return events.filter(
     (event): event is Extract<AiRunEvent, { type: 'subagent_updated' }> =>
       event.type === 'subagent_updated' && event.runId === run?.runId
+  )
+}
+
+const dispatchMessageId = async (runtime: E2ETestRuntime, runId: string) => {
+  const run = (await collectWorkbenchAiRunEvents(runtime)).find(
+    (event) => event.type === 'run_started' && event.runId === runId
+  )
+  if (run?.type !== 'run_started' || !run.assistantMessageId) throw new Error('缺少派发消息')
+  return run.assistantMessageId
+}
+
+const expandDispatch = async (runtime: E2ETestRuntime, messageId: string) => {
+  const toggle = getWorkbenchLocator(
+    runtime.page,
+    `${workbenchSelectors.assistantProcessTogglePrefix}-${messageId}`
+  )
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  return getWorkbenchLocator(
+    runtime.page,
+    `${workbenchSelectors.assistantProcessPrefix}-${messageId}`
   )
 }
 
@@ -605,23 +627,25 @@ describe('subagent browser and sidecar real UI', () => {
           expect(reportText).toContain('31415')
           expect(reportText).toContain('27182')
           expect(reportText).toMatch(/https:\/\/docs.python.org/)
-          const processToggle = getWorkbenchPrefixLocator(
-            runtime.page,
-            workbenchSelectors.assistantProcessTogglePrefix
-          ).last()
-          await processToggle.click()
-          expect(await runtime.page.getByTestId('subagent-task').count()).toBe(
-            finalChildRunIds.size
+          const dispatch = await expandDispatch(
+            runtime,
+            await dispatchMessageId(runtime, subagentEvents[0].runId)
           )
-          const completedChild = runtime.page.locator(
+          const displayedIds = await dispatch.getByTestId('subagent-task').evaluateAll((rows) =>
+            rows.map((row) => row.getAttribute('data-child-run-id'))
+          )
+          expect(displayedIds.sort()).toEqual([...finalChildRunIds].sort())
+          const completedChild = dispatch.locator(
             `[data-testid="subagent-task"][data-child-run-id="${previewChildRunId}"]`
           )
           expect(await completedChild.textContent()).not.toMatch(/干活中|已干完/)
           expect(await completedChild.locator('.nc-partner-avatar-animated').count()).toBe(0)
+          await runtime.page.mouse.move(0, 0)
+          await tooltip.waitFor({ state: 'hidden' })
           await revealActivityRow(completedChild)
           await completedChild.hover()
-          await tooltip.waitFor({ state: 'visible' })
-          expect(await tooltip.textContent()).toBe((await completedChild.innerText()) + ' · 已完成')
+          const expectedTooltip = (await completedChild.innerText()) + ' · 已完成'
+          await expect.poll(() => tooltip.allTextContents()).toEqual([expectedTooltip])
           await runtime.captureScreenshot({
             name: 'subagent-tooltip-completed',
             message: '已完成的助手恢复正面，悬浮只显示名称与状态。'
@@ -672,23 +696,18 @@ describe('subagent browser and sidecar real UI', () => {
             const completed = before.find((event) => event.update.status === 'completed')!
             expect(await fs.readFile(saved, 'utf8')).toContain(crash ? 'SAVED_CRASH' : 'SAVED_STOP')
             if (crash) {
+              const messageId = await dispatchMessageId(runtime, completed.runId)
               await runtime.restartApp({ crash: true })
               await getWorkbenchPrefixLocator(runtime.page, workbenchSelectors.partnerItemPrefix)
                 .filter({ hasText: phasePartner })
                 .click()
-              await getWorkbenchPrefixLocator(
-                runtime.page,
-                workbenchSelectors.assistantProcessTogglePrefix
+              const owner = await expandDispatch(runtime, messageId)
+              await revealActivityRow(
+                owner.locator('[data-testid="subagent-task"][data-status="interrupted"]')
               )
-                .last()
-                .click()
-              await runtime.page
-                .locator('[data-testid="subagent-task"][data-status="interrupted"]')
-                .last()
-                .waitFor({ state: 'visible' })
-              expect(await tooltip.count()).toBe(0)
+              expect(await runtime.page.locator(TASK_TOOLTIP).count()).toBe(0)
               expect(
-                await runtime.page
+                await owner
                   .locator(`[data-child-run-id="${completed.update.childRunId}"]`)
                   .getAttribute('data-status')
               ).toBe('completed')
@@ -703,9 +722,12 @@ describe('subagent browser and sidecar real UI', () => {
                   .map((contents) => contents.id)
               )
               expect(loadingPages.length).toBeGreaterThan(0)
-              const pendingChild = runtime.page
-                .locator('[data-testid="subagent-task"][data-status="running"]')
-                .last()
+              const owner = await expandDispatch(
+                runtime,
+                await dispatchMessageId(runtime, completed.runId)
+              )
+              const pendingChild = owner.locator('[data-testid="subagent-task"][data-status="running"]')
+              await revealActivityRow(pendingChild)
               await pendingChild.hover()
               await tooltip.waitFor({ state: 'visible' })
               expect(await tooltip.textContent()).toContain('运行中')
@@ -714,7 +736,8 @@ describe('subagent browser and sidecar real UI', () => {
                 async () => !(await pendingChild.evaluate((row) => row.matches(':hover, :focus'))),
                 5000
               )
-              await runtime.page.getByRole('button', { name: '终止本次运行', exact: true }).click()
+              await pendingChild.click()
+              await runtime.page.getByTestId('workbench-background-task-terminate').click()
               await waitUntil(async () => {
                 const latest = new Map(
                   (await updates(runtime, start)).map((event) => [
@@ -770,19 +793,12 @@ describe('subagent browser and sidecar real UI', () => {
               setup.env.modelName,
               600_000
             )
-            const continued = await updates(runtime, continueStart)
-            expect(
-              continued.some(
-                (event) =>
-                  event.update.status === 'completed' &&
-                  before.some(
-                    (previous) =>
-                      previous.update.agentId === event.update.agentId &&
-                      previous.update.childRunId !== event.update.childRunId &&
-                      previous.update.status !== 'completed'
-                  )
-              )
-            ).toBe(true)
+            await waitForResumedSubagent(
+              runtime,
+              continueStart,
+              before.filter(({ update }) => update.status !== 'completed').map(({ update }) => update),
+              600_000
+            )
             expect(await fs.readFile(`${saved}.continued.md`, 'utf8')).toContain('94217')
           }
           await runInterruptedPhase(false)

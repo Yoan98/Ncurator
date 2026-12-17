@@ -232,7 +232,7 @@ export function DesktopAccountMenu() {
       onOpenChange={(value) => {
         setOpen(value)
         if (value && signedIn) {
-          void run('refresh-wallet').catch(() => {})
+          void run('wallet').catch(() => {})
           if (snapshot.maskedEmail === undefined) void run('profile').catch(() => {})
         }
       }}

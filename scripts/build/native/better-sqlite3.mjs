@@ -24,6 +24,10 @@ const targetInfo = (target) => {
   const platform = process.platform
   const arch = process.arch
   if (target === 'node') {
+    // The bundled addon requires Node-API 10. Loading it on older Windows hosts can crash Node.
+    if (Number(process.versions.napi) < 10) {
+      throw new Error(`better-sqlite3 requires Node-API 10. Update Node ${process.version} to a recent Node 22 release.`)
+    }
     return {
       target,
       runtime: 'node',

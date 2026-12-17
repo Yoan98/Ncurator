@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
 import { mkdir, readFile, readdir, rm, stat, writeFile, rename } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
@@ -1164,9 +1165,13 @@ const runTypeWorkflow = async (input) => {
   if (sendingWechat) runtimeEnv.NCURATOR_WECHAT_LIVE_RUN = WECHAT_LIVE
   let e2eTargets = input.e2eTargets || []
   if (input.type === 'e2e') {
+    // The Windows sandbox must set an integrity label on its own run directory.
+    // A repository on a secondary drive may grant Modify but not WRITE_OWNER.
+    const desktopTests =
+      process.platform === 'win32' && testFiles.some((file) => path.dirname(file) === COMPUTER_USE_E2E)
     const e2eTempRoot = path.resolve(
       String(process.env.NCURATOR_E2E_TEMP_ROOT || '').trim() ||
-        path.join(TESTS_ROOT, '.tmp', 'e2e')
+        (desktopTests ? path.join(tmpdir(), 'ncurator-cua-e2e') : path.join(TESTS_ROOT, '.tmp', 'e2e'))
     )
     await mkdir(e2eTempRoot, { recursive: true })
     const removedTempCount = await cleanupStaleE2ETempRoot(e2eTempRoot)

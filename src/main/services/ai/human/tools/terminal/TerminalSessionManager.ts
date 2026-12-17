@@ -95,6 +95,7 @@ type ManagedTerminalSession = {
   ownerPartnerId?: string
   workspaceId: string
   runtimeDirectory: string
+  commandCleanup?: Promise<void>
   adapter: TerminalPlatformAdapter
   protocol: TerminalProtocol
   process: IPty
@@ -451,11 +452,8 @@ export class TerminalSessionManager {
       }
     }
 
-    if (input.closeTerminal && session.status !== 'closed') {
+    if (input.closeTerminal) {
       await this.closeSession(session)
-    } else if (input.closeTerminal) {
-      this.sessions.delete(session.terminalId)
-      await rm(session.runtimeDirectory, { recursive: true, force: true })
     } else if (session.status === 'stopping') {
       session.status = session.currentCommand ? 'running' : 'idle'
     }
@@ -674,13 +672,14 @@ export class TerminalSessionManager {
     )
   }
 
-  private async closeSession(session: ManagedTerminalSession): Promise<void> {
-    if (session.status === 'closed') {
-      this.sessions.delete(session.terminalId)
-      await rm(session.runtimeDirectory, { recursive: true, force: true })
-      return
-    }
+  private removeCommandFile(session: ManagedTerminalSession, filePath: string): void {
+    // Windows can reject lstat during recursive removal while a file is pending deletion.
+    session.commandCleanup = Promise.resolve(session.commandCleanup)
+      .then(() => unlink(filePath))
+      .catch(() => undefined)
+  }
 
+  private async closeSession(session: ManagedTerminalSession): Promise<void> {
     if (!session.currentCommand && session.status === 'idle') {
       try {
         session.process.write(session.adapter.buildExitCommand())
@@ -705,7 +704,8 @@ export class TerminalSessionManager {
 
     session.status = 'closed'
     this.sessions.delete(session.terminalId)
-    await rm(session.runtimeDirectory, { recursive: true, force: true })
+    await session.commandCleanup
+    await rm(session.runtimeDirectory, { recursive: true, force: true, maxRetries: 3 })
   }
 
   private async forceTerminateSession(session: ManagedTerminalSession): Promise<void> {
@@ -726,7 +726,7 @@ export class TerminalSessionManager {
     session.status = 'closed'
     session.lastExitCode = exitCode
     if (session.currentCommand) {
-      void unlink(session.currentCommand.commandFilePath).catch(() => undefined)
+      this.removeCommandFile(session, session.currentCommand.commandFilePath)
       session.currentCommand.exitCode = exitCode
       session.currentCommand.returnReason = wasStopping ? 'command_stopped' : 'terminal_closed'
       this.recordCompletedCommand(
@@ -798,7 +798,7 @@ export class TerminalSessionManager {
     command.returnReason = session.status === 'stopping' ? 'command_stopped' : 'command_completed'
     session.lastExitCode = command.exitCode
     session.lastUsedAt = Date.now()
-    void unlink(command.commandFilePath).catch(() => undefined)
+    this.removeCommandFile(session, command.commandFilePath)
     this.recordCompletedCommand(command.commandId, command.exitCode, command.returnReason)
     command.observer?.finish(command.returnReason === 'command_stopped' ? 'cancelled' : command.exitCode === 0 ? 'completed' : 'failed')
     session.status = 'idle'

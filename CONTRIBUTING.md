@@ -22,7 +22,7 @@
 
 项目协作规则见 [AGENTS.md](./AGENTS.md)，文档修改遵循[文档准则](./doc/doc-guidelines.md)，系统设计见[架构文档](./doc/architecture.md)。
 
-使用 Node.js 22、pnpm 9.12.2、Python 3.12；原生模块需要本地编译时，安装 macOS Command Line Tools 或 Windows C++ Build Tools。首次启动需要联网准备原生模块、电脑操作组件和网页抓取 sidecar。电脑操作组件在 Apple Silicon Mac 上需要 Swift 6 和 macOS SDK，在 Windows x64 上需要 Git 和 .NET 10 SDK。后续启动复用开发版组件，详见[构建说明](./doc/deploy/design.md)。只开发桌面界面时可先使用 `pnpm dev:no-sidecar`。
+使用 Node.js 22（支持 Node-API 10）、pnpm 9.12.2、Python 3.12；原生模块需要本地编译时，安装 macOS Command Line Tools 或 Windows C++ Build Tools。首次启动需要联网准备原生模块、电脑操作组件和网页抓取 sidecar。电脑操作组件在 Apple Silicon Mac 上需要 Swift 6 和 macOS SDK，在 Windows x64 上需要 Git 和 .NET 10 SDK。后续启动复用开发版组件，详见[构建说明](./doc/deploy/design.md)。只开发桌面界面时可先使用 `pnpm dev:no-sidecar`。
 
 克隆自己的 Fork 后，在项目目录安装依赖，按[环境变量示例](./.env-example)准备 `.env` 和选中环境的 Key，再启动：
 

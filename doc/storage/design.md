@@ -90,7 +90,7 @@ SQLite 使用 `better-sqlite3`。启动时 `SqliteCore` 负责：
 
 ### Native 运行环境
 
-`better-sqlite3` 在 Node backend 与 Electron 中使用不同 ABI。两套 binding 通过独立缓存准备和注入，不覆盖 `node_modules` 中的同一个 `.node` 文件；测试 runner 和打包流程负责选择正确 binding。
+`better-sqlite3` 使用当前平台与架构的 Node-API 10 预编译文件。Node backend 与 Electron 按各自 ABI 分目录缓存同一份二进制，准备时比对驱动包中的文件内容。测试 runner 和打包流程选择对应缓存，Node backend 在加载前检查 Node-API 版本。构建环境见[部署设计](../deploy/design.md#1-平台与构建)。
 
 ## 3. 索引存储
 

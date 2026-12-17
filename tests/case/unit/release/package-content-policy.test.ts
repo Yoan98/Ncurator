@@ -23,7 +23,10 @@ const execFileAsync = promisify(execFile)
 let temporaryDirectory = ''
 
 afterEach(async () => {
-  if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true, force: true })
+  if (!temporaryDirectory) return
+  // Windows can briefly retain the executable after the audit subprocess exits.
+  await rm(temporaryDirectory, { recursive: true, force: true, maxRetries: 5 })
+  temporaryDirectory = ''
 })
 
 describe('package content policy paths', () => {

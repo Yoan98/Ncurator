@@ -528,7 +528,9 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
     )
     const rotated = at('rotated.mp4'),
       rotatedProject = at('rotated.json')
-    await ffmpeg(['-i', source, '-c', 'copy', '-metadata:s:v:0', 'rotate=90', rotated])
+    await ffmpeg(['-display_rotation:v:0', '90', '-i', source, '-c', 'copy', rotated])
+    const rotatedVideo = (await probe(rotated)).streams.find((s) => s.codec_type === 'video')
+    assert.ok(rotatedVideo?.side_data_list?.some((data) => data.rotation === 90))
 
     await apply(rotatedProject, { op: 'insert', track: 'V1', items: [{ path: rotated }] })
     const rotation = (await loadVideoRecipe(rotatedProject)).canvas

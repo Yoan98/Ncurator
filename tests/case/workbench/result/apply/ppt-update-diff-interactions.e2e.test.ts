@@ -165,8 +165,7 @@ describe('workbench result e2e', () => {
             .waitFor({ state: 'visible', timeout: 10_000 })
             .then(() => true)
             .catch(() => false)
-          const documentToolbar = getWorkbenchLocator(page, workbenchSelectors.documentToolbar)
-          const reviewToolbarText = ((await documentToolbar.textContent()) || '').trim()
+          const reviewCounts = await page.locator('.nc-document-counts').innerText()
           const documentModeToggle = getWorkbenchLocator(
             page,
             workbenchSelectors.documentModeToggle
@@ -322,7 +321,7 @@ describe('workbench result e2e', () => {
             updatedText,
             updatedSlideTexts,
             externalApplicationHintVisible,
-            reviewToolbarText,
+            reviewCounts,
             initialModeTag,
             previewModeTag,
             restoredModeTag,
@@ -357,8 +356,8 @@ describe('workbench result e2e', () => {
               result.updatedSlideTexts[2]?.includes('风险与应对') &&
               result.updatedSlideTexts[3]?.includes('附录数据') &&
               result.externalApplicationHintVisible &&
-              result.reviewToolbarText.includes('+3') &&
-              result.reviewToolbarText.includes('-1') &&
+              result.reviewCounts.includes('+3') &&
+              result.reviewCounts.includes('-1') &&
               result.initialModeTag === '审核' &&
               result.previewSvg.includes('EXTERNAL_PPT_C') &&
               !result.reviewSvg.includes('EXTERNAL_PPT_C') &&

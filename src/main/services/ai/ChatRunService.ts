@@ -407,7 +407,9 @@ export class ChatRunService {
         this.backgroundBindings.delete(id)
         const run = this.deps.aiRunStore.readRun(id)
         if (!run) continue
-        void this.backgroundTasks.terminateScope(run.partnerId, run.conversationRunId || id)
+        const ownerRunId = run.conversationRunId || id
+        this.cancelQuestions(run.partnerId, ownerRunId)
+        void this.backgroundTasks.terminateScope(run.partnerId, ownerRunId)
           .catch(error => console.error('[BACKGROUND-ACCOUNT]', error))
       }
     }, { once: true })
@@ -565,6 +567,8 @@ export class ChatRunService {
     if (!id) return false
     return (
       this.pendingPartnerSubmissions.has(id) ||
+      // A question can outlive the foreground run while its answer is pending.
+      Array.from(this.activeQuestions.values()).some((question) => question.partnerId === id) ||
       Array.from(this.activeRuns.values()).some((entry) => entry.run.partnerId === id)
     )
   }
@@ -1334,7 +1338,11 @@ export class ChatRunService {
   public hasManagedSessionWork(session: AbortSignal): boolean {
     // A child can still be awaiting approval after its parent has left activeRuns.
     for (const [runId, binding] of this.backgroundBindings) {
-      if (binding.session === session && this.backgroundTasks.hasWorkFromRun(runId)) return true
+      if (binding.session !== session) continue
+      if (this.backgroundTasks.hasWorkFromRun(runId)) return true
+      for (const question of this.activeQuestions.values()) {
+        if (question.runId === runId) return true
+      }
     }
     return [...this.pendingManagedSubmissions].some(binding => binding.session === session) ||
       [...this.activeRuns.values()].some(entry => !entry.cancelled &&

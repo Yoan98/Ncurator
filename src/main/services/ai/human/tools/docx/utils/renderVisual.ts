@@ -76,7 +76,13 @@ window.renderDocxForCapture=async function(base64,binding){
       show: false,
       width: 1400,
       height: 1000,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+      webPreferences: {
+        offscreen: process.platform === 'win32',
+        backgroundThrottling: false,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false
+      }
     })
     await window.loadFile(htmlPath)
     const base64 = (await fs.readFile(input.sourcePath)).toString('base64')
@@ -96,6 +102,9 @@ window.renderDocxForCapture=async function(base64,binding){
     window.setContentSize(
       Math.max(1400, Math.ceil(rect.x + width)),
       Math.max(1000, Math.ceil(rect.y + height))
+    )
+    await window.webContents.executeJavaScript(
+      'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))'
     )
     const image = await window.webContents.capturePage({
       x: Math.max(0, Math.floor(rect.x)),

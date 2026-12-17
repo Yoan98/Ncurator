@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { presentRunFailureText } from '../../../../src/shared/llmFailureText'
 import type { AiRunEvent } from '../../../../src/shared/types'
-import { reduceAssistantProcessGroups } from '../../../harness/core/assistantProcessGroups'
+import {
+  type AssistantProcessGroup,
+  presentSubagentGroups,
+  reduceAssistantProcessGroups
+} from '../../../harness/core/assistantProcessGroups'
 
 const retryStarted = (
   groupId: string,
@@ -24,6 +28,52 @@ const retryStarted = (
 })
 
 describe('assistant process retry groups', () => {
+  it('keeps a real execution when the same agent rejects a duplicate dispatch', () => {
+    const base = {
+      kind: 'toolset',
+      toolsetKey: 'generic',
+      iconKind: 'agent',
+      toolName: 'delegate_to_subagent',
+      status: 'completed',
+      sourceEventType: 'subagent_updated',
+      runningText: [],
+      completedText: [],
+      failedText: [],
+      partialFailedText: [],
+      createdAt: 1
+    } satisfies Omit<AssistantProcessGroup, 'id' | 'items'>
+    const child = {
+      id: 'child',
+      name: 'Reviewer',
+      agentId: 'reviewer',
+      toolCallId: 'dispatch',
+      childRunId: 'first',
+      task: 'Review',
+      status: 'completed'
+    } as const
+    const original = { ...base, id: 'one', subagents: [child], items: [] }
+    const rejected = {
+      ...base,
+      id: 'two',
+      items: [
+        {
+          ...base,
+          id: 'rejected',
+          status: 'failed' as const,
+          error: 'Agent is busy',
+          input: { agents: [{ agentId: child.agentId }] }
+        }
+      ]
+    }
+    expect(presentSubagentGroups([original, rejected])).toEqual([original])
+    const resumed = { ...child, toolCallId: 'resume', childRunId: 'next' }
+    const retry = { ...original, id: 'three', subagents: [resumed] }
+    expect(presentSubagentGroups([original, rejected, retry])).toEqual([
+      { ...original, subagents: [resumed] }
+    ])
+  })
+
+
   it('keeps a single retry row when attempts and later LLM calls reuse the run', () => {
     const first = reduceAssistantProcessGroups([], retryStarted('run-1:llm-retry:call-a', 1, 10))
     const second = reduceAssistantProcessGroups(first, retryStarted('run-1:llm-retry:call-a', 2, 20))

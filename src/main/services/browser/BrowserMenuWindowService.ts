@@ -171,16 +171,17 @@ export class BrowserMenuWindowService {
       y: parent.y + Math.round((offsetY + BROWSER_MENU_INSET) * zoomFactor)
     }
     const display = screen.getDisplayNearestPoint(anchor)
+    const bounds = browserMenuBounds(
+      parent,
+      display.workArea,
+      offsetX,
+      offsetY,
+      zoomFactor,
+      SHOW_BROWSER_IMPORT
+    )
     const menuWindow = new BrowserWindow({
       parent: this.mainWindow,
-      ...browserMenuBounds(
-        parent,
-        display.workArea,
-        offsetX,
-        offsetY,
-        zoomFactor,
-        SHOW_BROWSER_IMPORT
-      ),
+      ...bounds,
       show: false,
       frame: false,
       transparent: true,
@@ -201,6 +202,9 @@ export class BrowserMenuWindowService {
         webSecurity: true
       }
     })
+    // At fractional Windows display scales, initial sizing can add several
+    // pixels to a frameless window. Apply the intended bounds before showing it.
+    if (process.platform === 'win32') menuWindow.setBounds(bounds)
     this.menuWindow = menuWindow
     // Chromium may restore a previous data: page zoom during navigation.
     menuWindow.webContents.once('dom-ready', () => {

@@ -36,6 +36,12 @@ export class ElectronDrawingHost {
         partition: `drawing-${randomUUID()}`
       }
     })
+    if (process.platform === 'win32') {
+      // Windows needs a visible compositor for CDP capture of accelerated canvases.
+      // Keep the window invisible to the user and leave keyboard focus untouched.
+      this.window.setOpacity(0)
+      this.window.showInactive()
+    }
     this.window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     const marker = `about:blank#ncurator-drawing-${randomUUID()}`
     await this.window.loadURL(marker)

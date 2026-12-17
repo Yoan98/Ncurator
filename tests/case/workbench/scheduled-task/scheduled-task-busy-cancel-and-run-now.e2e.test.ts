@@ -44,7 +44,7 @@ describe('workbench scheduled-task e2e', () => {
         description: '真实伙伴等待用户时跳过到点任务，胶囊可关闭，立即执行遵守占用限制。',
         fixtures: [],
         serviceMode: 'real',
-        execution: 'live',
+        execution: 'exclusive',
         windowMode: 'visible',
         runMode: 'single',
         execute: async (runtime) => {
@@ -95,7 +95,9 @@ describe('workbench scheduled-task e2e', () => {
           const before = await page.evaluate(() => window.api.scheduledTaskList())
           if (
             before.length !== 2 ||
-            before.some((task) => !task.nextRunAt || task.nextRunAt <= Date.now())
+            before.some(
+              (task) => task.timeOfDay !== hhmm || !task.nextRunAt || task.nextRunAt <= Date.now()
+            )
           ) {
             throw new Error('both tasks must be saved before their actual due time')
           }

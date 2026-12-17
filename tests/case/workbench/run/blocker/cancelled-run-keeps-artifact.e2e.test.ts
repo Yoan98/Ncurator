@@ -65,7 +65,7 @@ describe('workbench run e2e', () => {
               document
                 .querySelector(`[data-testid="${testId}"]`)
                 ?.getAttribute('aria-label')
-                ?.includes('停止') ?? false,
+                ?.includes('终止本次运行') ?? false,
             workbenchSelectors.sendButton
           )
           await sendButton.click()

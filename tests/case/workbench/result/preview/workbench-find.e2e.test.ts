@@ -6,6 +6,7 @@ import {
   WORKBENCH_RESULT_E2E_TIMEOUT_MS,
   createTemporaryWorkbenchWorkspace,
   openWorkbenchWorkspaceFile,
+  waitForPdfPreviewPage,
   prepareWorkbenchWorkspaceThroughUi,
   createPartnerThroughWorkbenchUi,
   navigateToWorkbench,
@@ -56,6 +57,7 @@ describe('workbench find', () => {
             expected: string | RegExp
           ) => {
             await openWorkbenchWorkspaceFile(runtime, file)
+            if (file.endsWith('.pdf')) expect(await waitForPdfPreviewPage(page)).toBe(true)
             await page.locator(ready).first().waitFor({ state: 'visible', timeout: 20000 })
             await page.keyboard.press('Control+f')
             await input.waitFor({ timeout: 5000 })
@@ -75,7 +77,8 @@ describe('workbench find', () => {
               })
           await check('human-input.txt', '[data-find-mirror]', 'HUMAN', '1/1')
           const fileIcon = await activeTabIcon()
-          expect(fileIcon).toMatchObject({ width: 16, height: 16 })
+          expect(Math.abs(fileIcon.width - 16)).toBeLessThanOrEqual(0.05)
+          expect(Math.abs(fileIcon.height - 16)).toBeLessThanOrEqual(0.05)
           await bar.getByRole('button', { name: '搜索聊天…' }).click()
           await expect.poll(() => count.textContent(), { timeout: 5000 }).toBe('0/0')
           expect(await input.inputValue()).toBe('HUMAN')

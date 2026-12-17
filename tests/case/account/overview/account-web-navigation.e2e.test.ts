@@ -4,7 +4,7 @@ import {
   available,
   externalUrls,
   labels,
-  mask,
+  expectAccountIdentity,
   menuItem,
   newTestEmail,
   openAccountMenu,
@@ -62,7 +62,7 @@ it('account-web-navigation', async () => {
         const differentBrowser = await service.browserPage()
         await service.signIn(differentBrowser, newTestEmail('browser'), rechargeUrl)
         expect(await service.userNumber(differentBrowser)).not.toBe(desktopNumber)
-        expect(await trigger.getByText(mask(desktopEmail), { exact: true }).isVisible()).toBe(true)
+        await expectAccountIdentity(page, desktopEmail)
         const billingBrowser = await service.browserPage()
         await service.signIn(billingBrowser, newTestEmail('billing'), billingUrl)
         await billingBrowser.getByRole('heading', { name: '账单', exact: true }).waitFor()

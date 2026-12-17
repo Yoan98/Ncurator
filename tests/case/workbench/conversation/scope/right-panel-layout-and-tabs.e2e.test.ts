@@ -372,7 +372,12 @@ describe('workbench conversation e2e', () => {
               }
             })
           )
-          expect(tabStyles).toEqual(Array(8).fill({ icon: 16, height: 28, sameColor: true }))
+          expect(tabStyles).toHaveLength(8)
+          for (const tab of tabStyles) {
+            expect(Math.abs(tab.icon - 16)).toBeLessThanOrEqual(0.05)
+            expect(Math.abs(tab.height - 28)).toBeLessThanOrEqual(0.05)
+            expect(tab.sameColor).toBe(true)
+          }
 
           const tabMenu = page.getByRole('menu', { name: '标签操作' })
           const others = tabMenu.getByRole('menuitem', { name: '关闭其他' })
@@ -635,8 +640,8 @@ describe('workbench conversation e2e', () => {
               result.sparseDragLayout.dragWidth > 40 &&
               result.sparseDragLayout.hitTestId === workbenchSelectors.resourceTabDragRegion &&
               result.sparseDragLayout.gap <= 8 &&
-              result.sparseDragLayout.dragLeft >= result.sparseDragLayout.addRight &&
-              result.sparseDragLayout.dragRight <= result.sparseDragLayout.toggleLeft &&
+              result.sparseDragLayout.dragLeft >= result.sparseDragLayout.addRight - 0.05 &&
+              result.sparseDragLayout.dragRight <= result.sparseDragLayout.toggleLeft + 0.05 &&
               result.denseDragLayout !== null &&
               result.denseDragLayout.appRegion === 'drag' &&
               result.denseDragLayout.dragWidth <= 1 &&

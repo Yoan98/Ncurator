@@ -257,6 +257,25 @@ export const dismissWorkbenchPartnerDeleteConfirmation = async (
   await dismissNativeConfirmation(popup, action, '删除')
 }
 
+export const waitForPdfPreviewPage = async (page: Page): Promise<boolean> => {
+  // React-PDF creates the page wrappers before it paints the canvases and builds the text layers.
+  await page.waitForFunction(
+    (testId) => {
+      const pages = document.querySelectorAll(`[data-testid="${testId}"] [data-pdf-page]`)
+      return pages.length > 0 && Array.from(pages).every((page) => {
+        const canvas = page.querySelector('canvas')
+        return canvas && canvas.width > 0 && getComputedStyle(canvas).visibility === 'visible' &&
+          page.querySelector('.textLayer .endOfContent')
+      })
+    },
+    workbenchSelectors.documentView,
+    { timeout: 60_000 }
+  )
+  return getWorkbenchLocator(page, workbenchSelectors.documentView)
+    .locator('[data-pdf-page="1"] canvas')
+    .isVisible()
+}
+
 export const openWorkbenchWorkspaceFile = async (
   runtime: E2ETestRuntime,
   fileName: string
@@ -1793,15 +1812,20 @@ export const selectScheduledTaskWorkspace = async (
 
 export const fillScheduledTaskTime = async (page: Page, hhmm: string): Promise<void> => {
   const timePicker = getWorkbenchLocator(page, scheduledTaskSelectors.formTime)
-  await timePicker.locator('input').click()
-  await timePicker.locator('input').fill(hhmm)
-  await timePicker.locator('input').press('Enter')
+  const input = timePicker.locator('input')
+  await input.click()
+  const panel = page.locator('.ant-picker-dropdown:visible')
+  const columns = panel.locator('.ant-picker-time-panel-column')
+  for (const [index, value] of hhmm.split(':').entries()) {
+    await columns.nth(index).getByText(value, { exact: true }).click()
+  }
+  await panel.locator('.ant-picker-ok button').click()
+  await panel.waitFor({ state: 'hidden' })
+  if ((await input.inputValue()) !== hhmm) throw new Error(`未能选中任务时间 ${hhmm}`)
 }
 
 export const selectScheduledTaskPartner = async (page: Page, partnerId: string): Promise<void> => {
-  const partners = (await page.evaluate(
-    async () => await window.api.partnerList()
-  )) as PartnerListItem[]
+  const partners = await page.evaluate(() => window.api.partnerList())
   const partner = partners.find((item) => item.id === partnerId)
   if (!partner) throw new Error(`scheduled-task partner not found: ${partnerId}`)
   const option = getWorkbenchLocator(
@@ -2013,7 +2037,7 @@ export const waitForWorkbenchApplyPanelReady = async (page: Page): Promise<Locat
   const panel = getWorkbenchLocator(page, workbenchSelectors.applyPanel)
   await panel.waitFor({ state: 'visible' })
   await page.waitForFunction(
-    ({ panelTestId, docxViewerTestId, textDiffViewerTestId, revertButtonTestId }) => {
+    ({ panelTestId, docxViewerTestId, textDiffViewerTestId, pptDiffViewerTestId, revertButtonTestId }) => {
       const root = document.querySelector(`[data-testid="${panelTestId}"]`)
       if (!(root instanceof HTMLElement)) return false
       const text = root.innerText.trim()
@@ -2244,6 +2268,27 @@ export const waitForWorkbenchAiEvent = async (
       setTimeout(resolve, 500)
     })
   }
+}
+
+// A foreground answer may finish before the resumed child writes its result.
+export const waitForResumedSubagent = async (
+  runtime: E2ETestRuntime,
+  startedAt: number,
+  previous: Array<{ agentId: string; childRunId: string }>,
+  timeoutMs: number
+): Promise<void> => {
+  await waitForWorkbenchAiEvent(runtime, {
+    name: 'resumed-subagent-completed',
+    timeoutMs,
+    matches: (event) =>
+      event.type === 'subagent_updated' &&
+      event.createdAt >= startedAt &&
+      event.update.status === 'completed' &&
+      previous.some(
+        (child) =>
+          child.agentId === event.update.agentId && child.childRunId !== event.update.childRunId
+      )
+  })
 }
 
 export const decideWorkbenchApprovalBatch = async (

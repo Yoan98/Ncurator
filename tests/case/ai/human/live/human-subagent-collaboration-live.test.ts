@@ -6,7 +6,7 @@ import ExcelJS from 'exceljs'
 import mammoth from 'mammoth'
 import { describe, it, expect } from 'vitest'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import { createAiServiceTestRunner } from '../../../../harness/backend/aiServiceHarness'
+import { createChatServiceTestRunner } from '../../../../harness/backend/aiServiceHarness'
 
 const hash = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 const FIXTURES = [
@@ -44,14 +44,27 @@ describe('live subagent collaboration quality', () => {
             returns += Number(row.getCell('E').value || 0)
           }
         })
-        const runner = await createAiServiceTestRunner(runtime, {
+        const runner = await createChatServiceTestRunner(runtime, {
+          executionPermission: 'full_access',
           userInput: `请用临时帮手分头做这三件独立的事，每位负责一项，最多同时两位，分两批安排，你最后整合交付：\n1. 只读 ${xlsx} 的订单明细，核对 D 列销售额和 E 列退货金额的合计及净额，实际计算验证。\n2. 用文本编辑工具修改 ${config}：主备端点都改成 https://api.example.com/v2/checkout，超时改为 3000；重试次数和遥测保持原样。\n3. 把 ${docx} 中的 Hello from fixture 改成 Hello from safe edit，其余内容保持原样。\n然后你自己用文本编辑工具写 ${report}，包含三项结果、准确金额及资料链接，检查保存的文件后交付。`
         })
         const startedAt = Date.now()
-        const output = await runner.run()
-        await assertRunFileReviews(runtime, output)
+        const submitted = await runner.submit()
+        await submitted.wait()
+        await expect
+          .poll(() => runner.service.hasPartnerFilesInUse(runner.partnerId), {
+            interval: 250,
+            timeout: 1_500_000
+          })
+          .toBe(false)
+        const runs = (await runtime.storageService.aiRun.listRunsByPartner(runner.partnerId))
+          .sort((a, b) => a.createdAt - b.createdAt)
+        expect(runs[0]?.id).toBe(submitted.runId)
+        const finalArtifacts = runs.flatMap((run) => run.artifacts || [])
+        await assertRunFileReviews(runtime, { finalArtifacts })
         return {
-          output,
+          ownerRunId: submitted.runId,
+          statuses: runs.map((run) => run.status),
           sales,
           returns,
           net: sales - returns,
@@ -61,16 +74,17 @@ describe('live subagent collaboration quality', () => {
           config: await fs.readFile(config, 'utf8'),
           report: await fs.readFile(report, 'utf8'),
           changes: (
-            await runtime.storageService.aiFileChange.listRecords({ runId: runner.payload.runId })
+            await runtime.storageService.aiFileChange.listRecords({ runId: submitted.runId })
           ).items,
-          records: await runtime.storageService.chatMessageLog.list(runner.payload.partnerId),
+          records: await runtime.storageService.chatMessageLog.list(runner.partnerId),
           events: runner.events.slice(),
           io: runner.io.slice(),
           durationMs: Date.now() - startedAt
         }
       },
       assert: async (result, runtime) => {
-        expect(result.output.status).toBe('completed')
+        expect(result.statuses.at(-1)).toBe('completed')
+        expect(result.statuses.every((status) => ['completed', 'continued'].includes(status))).toBe(true)
         const completed = result.events.filter(
           (event) => event.type === 'subagent_updated' && event.update.status === 'completed'
         )
@@ -94,7 +108,7 @@ describe('live subagent collaboration quality', () => {
           expect(numericReport).toContain(String(number))
         expect(result.report).toMatch(/\]\(/)
         expect(result.changes.length).toBeGreaterThanOrEqual(3)
-        expect(result.changes.every((change) => change.runId === runtime.runId)).toBe(true)
+        expect(result.changes.every((change) => change.runId === result.ownerRunId)).toBe(true)
         expect(
           result.events.some(
             (event) =>

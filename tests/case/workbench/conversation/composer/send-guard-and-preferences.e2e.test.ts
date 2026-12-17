@@ -129,7 +129,7 @@ describe('workbench conversation e2e', () => {
           })
           await page.waitForFunction((testId: string) => {
             const element = document.querySelector(`[data-testid="${testId}"]`)
-            return element?.getAttribute('aria-label')?.includes('停止')
+            return element?.getAttribute('aria-label')?.includes('终止本次运行')
           }, workbenchSelectors.sendButton)
           const runningButtonLabel =
             (await getWorkbenchLocator(page, workbenchSelectors.sendButton).getAttribute(
@@ -185,7 +185,7 @@ describe('workbench conversation e2e', () => {
               result.permissionAfterCancel.includes('审核') &&
               result.permissionAfterConfirm.includes('完全访问') &&
               result.permissionAfterReset.includes('审核') &&
-              result.runningButtonLabel.includes('停止') &&
+              result.runningButtonLabel.includes('终止本次运行') &&
               result.finalAnswerText.trim().length > 0,
             {
               name: 'workbench-send-guard-preference-real-path',

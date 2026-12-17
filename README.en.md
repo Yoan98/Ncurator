@@ -93,7 +93,7 @@ Current progress and planned work. Join the discussion and help shape what comes
 
 ### Development environment
 
-Recommended: Node.js 22, pnpm 9.12.2, and Python 3.12. For local Computer Use development, run `pnpm build:computer-use` to prepare the native component. See the [build requirements](doc/deploy/design.md#1-平台与构建).
+Recommended: Node.js 22 with Node-API 10, pnpm 9.12.2, and Python 3.12. For local Computer Use development, run `pnpm build:computer-use` to prepare the native component. See the [build requirements](doc/deploy/design.md#1-平台与构建).
 
 ## Browser extension
 

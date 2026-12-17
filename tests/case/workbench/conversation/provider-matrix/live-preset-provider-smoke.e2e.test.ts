@@ -1,8 +1,10 @@
+import type { Page } from 'playwright'
 import { describe, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import { listConfiguredLiveLlmTargets } from '../../../../harness/core/liveProviders'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
+  WORKBENCH_MODEL_LIST_TIMEOUT_MS,
   createPartnerThroughWorkbenchUi,
   configureLiveModelThroughSettingsUi,
   getWorkbenchLocator,
@@ -16,28 +18,33 @@ import {
 const CASE_ID = 'live-preset-provider-smoke'
 const PARTNER_NAME = '内置服务商冒烟'
 
-const selectPresetModelThroughUi = async (
-  page: import('playwright').Page,
-  modelName: string
-): Promise<string> => {
+const openModelList = async (page: Page) => {
   const modelSelect = getWorkbenchLocator(page, workbenchSelectors.modelSelect)
   await modelSelect.click()
   const menu = page.locator('.workbench-select-menu.workbench-composer-menu').last()
   await menu.waitFor({ state: 'visible' })
-  await menu
-    .getByText('正在加载模型目录…', { exact: true })
-    .waitFor({ state: 'hidden', timeout: 30_000 })
-    .catch(() => undefined)
+  const current = menu.getByTestId(workbenchSelectors.effortModelName)
+  if (await current.isVisible()) await current.click()
+  return { menu, modelSelect }
+}
 
-  const presetOption = menu.getByTestId(
-    `${workbenchSelectors.modelSelectPresetOptionPrefix}-${modelName}`
-  )
-  await presetOption.waitFor({ state: 'visible', timeout: 30_000 })
-  const disabled = (await presetOption.getAttribute('aria-disabled')) === 'true'
-  if (disabled) {
-    throw new Error(`预设模型 ${modelName} 在 UI 中不可用（aria-disabled）`)
-  }
-  await presetOption.click()
+const selectPresetModelThroughUi = async (
+  page: Page,
+  provider: string,
+  modelName: string
+): Promise<string> => {
+  const { menu, modelSelect } = await openModelList(page)
+  await menu.getByTestId(workbenchSelectors.modelSelectCustomEntry).click()
+  const group = menu
+    .locator(`[data-testid^="${workbenchSelectors.modelConfigGroupPrefix}-"]`)
+    .filter({ has: page.getByText(provider, { exact: true }) })
+  const option = group.getByRole('option').filter({
+    has: page.getByText(modelName, { exact: true })
+  })
+  await option.waitFor({ state: 'visible', timeout: WORKBENCH_MODEL_LIST_TIMEOUT_MS })
+  await option.click()
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
   return (await modelSelect.innerText()).trim()
 }
 
@@ -81,7 +88,11 @@ describe('workbench conversation e2e', () => {
           }> = []
 
           for (const target of targets) {
-            const selectedLabel = await selectPresetModelThroughUi(page, target.modelName)
+            const selectedLabel = await selectPresetModelThroughUi(
+              page,
+              target.label,
+              target.modelName
+            )
             const startedAt = Date.now()
             await sendWorkbenchMessage(page, '你好')
             const evidence = await waitForWorkbenchAiRunCompletion(
@@ -114,11 +125,11 @@ describe('workbench conversation e2e', () => {
             finalAnswerText: string
           } | null = null
           if (freeModel) {
-            const modelSelect = getWorkbenchLocator(page, workbenchSelectors.modelSelect)
-            await modelSelect.click()
-            await page
+            const { modelSelect, menu } = await openModelList(page)
+            await menu
               .getByTestId(`${workbenchSelectors.modelSelectFreeOptionPrefix}-${freeModel.id}`)
               .click()
+            await page.keyboard.press('Escape')
             const selectedLabel = (await modelSelect.innerText()).trim()
             const startedAt = Date.now()
             await sendWorkbenchMessage(page, '你好')
@@ -161,7 +172,7 @@ describe('workbench conversation e2e', () => {
             {
               name: 'live-preset-provider-smoke-ok',
               message:
-                '必须经真实 Settings 推荐配置与 Composer 预设 option 选模；每个已配置 Key 的内置服务商都应完成一次「你好」live 回答。',
+                '必须在设置中创建连接并从对应服务商分组选中指定型号；每个已配置 Key 的内置服务商都应完成一次「你好」live 回答。',
               data: result
             }
           )

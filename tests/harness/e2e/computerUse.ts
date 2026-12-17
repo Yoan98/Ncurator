@@ -211,7 +211,7 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
         const positions = currentIds.flatMap((id) =>
           id && invoked.includes(id) ? [invoked.indexOf(id)] : []
         )
-        expect(positions).toEqual([...positions].sort((a, b) => b - a))
+        expect(positions).toEqual([...positions].sort((a, b) => a - b))
         expect(displayed.some((row) => /^电脑操作\s*\d+\s*次$/u.test(row.text))).toBe(false)
         await summary.click()
         await waiting.waitFor({ state: 'visible' })

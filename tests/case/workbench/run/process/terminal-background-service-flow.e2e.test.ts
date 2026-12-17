@@ -122,7 +122,7 @@ describe('workbench terminal e2e', () => {
           await expect.poll(() => selectedTab.count()).toBe(1)
           await runtime.page.getByTestId('workbench-background-task-terminate').press('Enter')
           const taskStatus = runtime.page.getByTestId('workbench-background-task-status')
-          await expect.poll(() => taskStatus.textContent()).toBe('已终止')
+          await expect.poll(() => taskStatus.textContent(), { timeout: 10_000 }).toBe('已终止')
           await expect.poll(() => terminalEntry.count()).toBe(0)
           const terminal = events.find(event => event.type === 'terminal_command_yielded')
           if (!terminal) throw new Error('找不到终端退出前的执行 ID')

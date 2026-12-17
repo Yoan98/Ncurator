@@ -152,10 +152,7 @@ describe('workbench result e2e', () => {
           const workspaceExplorerText = ((await workspaceExplorer.textContent()) || '').trim()
           await page.keyboard.press('Escape')
           await workspaceExplorer.waitFor({ state: 'hidden' })
-          const reviewToolbarText = (
-            (await getWorkbenchLocator(page, workbenchSelectors.documentToolbar).textContent()) ||
-            ''
-          ).trim()
+          const reviewCounts = await page.locator('.nc-document-counts').innerText()
           const documentModeToggle = getWorkbenchLocator(
             page,
             workbenchSelectors.documentModeToggle
@@ -251,7 +248,7 @@ describe('workbench result e2e', () => {
             applyEntryText,
             assistantApplyEntriesText,
             workspaceExplorerText,
-            reviewToolbarText,
+            reviewCounts,
             initialModeTag,
             previewModeTag,
             restoredModeTag,
@@ -295,8 +292,8 @@ describe('workbench result e2e', () => {
               /本次运行改动\s*1(?!\d)/u.test(result.workspaceExplorerText) &&
               result.workspaceExplorerText.includes(FILE_NAME) &&
               !/[/\\]runtime[/\\](?:assets|scripts)[/\\]/u.test(result.workspaceExplorerText) &&
-              result.reviewToolbarText.includes('+2') &&
-              result.reviewToolbarText.includes('-0') &&
+              result.reviewCounts.includes('+2') &&
+              result.reviewCounts.includes('-0') &&
               result.initialModeTag === '审核' &&
               result.previewModeTag === '预览' &&
               result.restoredModeTag === '审核' &&

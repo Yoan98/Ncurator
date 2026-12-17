@@ -444,6 +444,15 @@ type AccountEvidence = {
 export const newTestEmail = (prefix: string) => prefix + '-' + randomUUID() + '@example.test'
 export const mask = (email: string) => email[0] + '***@example.test'
 
+export async function expectAccountIdentity(page: Page, email: string): Promise<void> {
+  const trigger = accountButton(page)
+  await trigger.getByText(/^(?:1[3-9]\d\*{4}\d{4}|.\*{3}@example\.test)$/).waitFor()
+  const profile = await page.evaluate(() => window.api.desktopAccount('profile'))
+  if (profile.status !== 'signed_in') throw new Error('Expected a signed-in desktop account')
+  expect(profile.maskedEmail).toBe(mask(email))
+  await trigger.getByText(profile.maskedPhone || mask(email), { exact: true }).waitFor()
+}
+
 export async function openDesktopAuthorization(desktop: Desktop) {
   const { page } = desktop
   const before = (await externalUrls(desktop)).length
@@ -688,7 +697,7 @@ export async function withAccountFixture(
           else await service.signIn(page, email, target.href)
           await deliverDesktopAuthorization(desktop, await service.approveDesktop(page))
           await page.getByRole('heading', { name: '登录成功', exact: true }).waitFor()
-          await accountButton(desktop.page).getByText(mask(email), { exact: true }).waitFor()
+          await expectAccountIdentity(desktop.page, email)
         },
         async approveDesktop(page) {
           const [approval] = await Promise.all([
@@ -740,10 +749,9 @@ export async function withAccountFixture(
           page.on('request', request)
           page.on('pageerror', error)
           try {
-            const amount = page.getByRole('textbox', { name: '自选金额' })
-            await amount.fill('5')
+            await page.getByText('¥5', { exact: true }).click()
             await expect.poll(() => payable.innerText()).toBe('¥5.00')
-            const submit = page.getByRole('button', { name: '立即充值' })
+            const submit = page.getByRole('button', { name: '去支付' })
             expect(
               await submit.evaluate((button: HTMLButtonElement) => button.form?.checkValidity())
             ).toBe(true)

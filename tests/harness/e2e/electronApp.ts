@@ -363,12 +363,13 @@ export const assertMinimumWindowBounds = (
   minimum: number[]
 ): void => {
   expect(minimum).toEqual([1400, 800])
-  // Windows converts native pixels back to DIP after enforcing the minimum.
-  const roundingAllowance = process.platform === 'win32' ? 2 : 0
+  // Windows enforces the minimum in native pixels. At 105% scale Electron
+  // reports a 1400×800 minimum as 1403×801 or 1403×802 DIP.
+  const windows = process.platform === 'win32'
   expect(bounds.width).toBeGreaterThanOrEqual(minimum[0])
-  expect(bounds.width).toBeLessThanOrEqual(minimum[0] + roundingAllowance)
+  expect(bounds.width).toBeLessThanOrEqual(minimum[0] + (windows ? 3 : 0))
   expect(bounds.height).toBeGreaterThanOrEqual(minimum[1])
-  expect(bounds.height).toBeLessThanOrEqual(minimum[1] + roundingAllowance)
+  expect(bounds.height).toBeLessThanOrEqual(minimum[1] + (windows ? 2 : 0))
 }
 
 const buildElectronLaunchEnv = (

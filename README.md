@@ -93,7 +93,7 @@ WPS 联动需启用加载项。Word 和 Excel 的改动默认在应用内定位�
 
 ### 开发环境
 
-建议使用 Node.js 22、pnpm 9.12.2、Python 3.12。开发电脑操作功能时，运行 `pnpm build:computer-use` 准备本机组件。构建工具要求见[桌面端构建说明](doc/deploy/design.md#1-平台与构建)。
+建议使用 Node.js 22（支持 Node-API 10）、pnpm 9.12.2、Python 3.12。开发电脑操作功能时，运行 `pnpm build:computer-use` 准备本机组件。构建工具要求见[桌面端构建说明](doc/deploy/design.md#1-平台与构建)。
 
 ## 浏览器插件
 

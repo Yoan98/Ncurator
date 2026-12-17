@@ -100,6 +100,8 @@ export function buildWindows(work, dest, title, version, variant) {
   const project = 'packages/computer-use/cua-windows/native'
   git(
     'clone',
+    '--config',
+    'core.autocrlf=false',
     '--depth',
     '1',
     '--filter=blob:none',
@@ -136,6 +138,8 @@ export function buildWindows(work, dest, title, version, variant) {
     [
       'publish',
       'CuaWindows.csproj',
+      '--source',
+      'https://api.nuget.org/v3/index.json',
       '-c',
       'Release',
       '-r',
