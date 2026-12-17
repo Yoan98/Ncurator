@@ -368,7 +368,8 @@ describe('workbench conversation e2e', () => {
               return {
                 icon: icon.getBoundingClientRect().width,
                 height: node.getBoundingClientRect().height,
-                sameColor: getComputedStyle(icon).color === getComputedStyle(title).color
+                color: getComputedStyle(icon).color,
+                kind: icon.getAttribute('data-file-icon')
               }
             })
           )
@@ -376,7 +377,8 @@ describe('workbench conversation e2e', () => {
           for (const tab of tabStyles) {
             expect(Math.abs(tab.icon - 16)).toBeLessThanOrEqual(0.05)
             expect(Math.abs(tab.height - 28)).toBeLessThanOrEqual(0.05)
-            expect(tab.sameColor).toBe(true)
+            expect(tab.kind).toBe('web')
+            expect(tab.color).toBe('rgb(131, 132, 128)')
           }
 
           const tabMenu = page.getByRole('menu', { name: '标签操作' })

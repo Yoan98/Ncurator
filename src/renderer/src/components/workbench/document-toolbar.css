@@ -29,6 +29,10 @@
   color: var(--notion-blue);
   background: var(--notion-blue-bg);
 }
+.nc-document-toolbar .nc-icon-button[aria-pressed='true'] svg[data-file-icon='directory'] {
+  --nc-folder-front: var(--notion-blue);
+  color: var(--notion-blue);
+}
 .nc-document-toolbar button:focus-visible {
   outline: 2px solid var(--notion-accent-blue);
   outline-offset: 1px;

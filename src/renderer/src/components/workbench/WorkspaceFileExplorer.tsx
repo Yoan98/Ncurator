@@ -395,7 +395,7 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
           icon: (
             <FileIcon
               extension={type === 'other' ? '' : type}
-              className="h-4 w-4 shrink-0 text-[var(--notion-text-soft)]"
+              className="size-[16px] shrink-0"
             />
           )
         }))

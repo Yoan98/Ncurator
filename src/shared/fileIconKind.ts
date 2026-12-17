@@ -16,6 +16,10 @@ export type FileIconKind =
   | 'image'
   | 'markdown'
   | 'html'
+  | 'txt'
+  | 'csv'
+  | 'code'
+  | 'archive'
   | 'file'
 
 const normalizeFileExtension = (value: string | undefined): string => {
@@ -31,9 +35,13 @@ export const getFileIconKind = (name: string, extension?: string): FileIconKind 
   if (fileExt === 'md' || fileExt === 'markdown') return 'markdown'
   if (fileExt === 'html' || fileExt === 'htm') return 'html'
   if (isImageFileExtension(fileExt)) return 'image'
+  if (fileExt === 'txt' || fileExt === 'csv') return fileExt
+  if (['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz'].includes(fileExt)) return 'archive'
+  if (/^(?:[cm]?[jt]sx?|json|css|py|sh|vue|rs|go|xml|java|cpp|c|h|sql|yaml|yml)$/u.test(fileExt))
+    return 'code'
   if (fileExt === 'pdf') return 'pdf'
   if (fileExt === 'doc' || fileExt === 'docx') return 'docx'
-  if (['xls', 'xlsx', 'xlsm', 'xltx', 'xltm', 'csv'].includes(fileExt)) return 'xlsx'
+  if (['xls', 'xlsx', 'xlsm', 'xltx', 'xltm'].includes(fileExt)) return 'xlsx'
   if (fileExt === 'ppt' || fileExt === 'pptx') return 'ppt'
   if (['aac', 'flac', 'm4a', 'mp3', 'oga', 'ogg', 'opus', 'wav', 'weba'].includes(fileExt)) {
     return 'audio'

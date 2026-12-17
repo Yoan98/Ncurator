@@ -1,56 +1,14 @@
-import React from 'react'
-import type { FileReference } from '../../../../../shared/types'
-import ReferenceIcon from './ReferenceIcon'
-import { getReferenceVisualSpec } from './referenceVisuals'
+import FileIcon from '../../FileIcon'
+import { getFileIconKind } from '../../../../../shared/fileIconKind'
 
-type AttachmentFileIconProps = {
-  fileName: string
-  className?: string
-  /** 尺寸类单独传，避免与默认尺寸在 Tailwind 中互相覆盖失败 */
-  sizeClassName?: string
-}
-
-const getFileExtension = (fileName: string): string => {
-  const lastSegment = String(fileName || '')
-    .split(/[\\/]/u)
-    .pop()
-  if (!lastSegment) return ''
-  const dotIndex = lastSegment.lastIndexOf('.')
-  return dotIndex > -1
-    ? lastSegment
-        .slice(dotIndex + 1)
-        .trim()
-        .toLowerCase()
-    : ''
-}
-
-const createAttachmentFileReference = (fileName: string): FileReference => ({
-  kind: 'file',
-  workspaceId: '',
-  nodeId: `attachment:${fileName}`,
-  name: fileName,
-  relativePath: fileName,
-  absolutePath: '',
-  fileExt: getFileExtension(fileName),
-  kbDocumentIds: [],
-  kbAvailability: 'not_indexed'
-})
-
-const AttachmentFileIcon: React.FC<AttachmentFileIconProps> = ({
-  fileName,
-  className = '',
-  sizeClassName = 'h-8 w-8'
-}) => {
-  const reference = createAttachmentFileReference(fileName)
-  const visualSpec = getReferenceVisualSpec(reference)
-
+export default function AttachmentFileIcon({ fileName }: { fileName: string }) {
+  const kind = getFileIconKind(fileName)
   return (
     <span
-      className={`flex shrink-0 items-center justify-center rounded-[8px] bg-[var(--notion-surface)] ${sizeClassName} ${visualSpec.iconClassName} ${className}`}
+      className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-[var(--notion-surface)]"
+      data-reference-icon-kind={kind}
     >
-      <ReferenceIcon reference={reference} size="md" />
+      <FileIcon kind={kind} className="size-[21px]" />
     </span>
   )
 }
-
-export default AttachmentFileIcon

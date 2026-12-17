@@ -83,7 +83,7 @@ describe('image file metadata', () => {
 })
 
 describe('reference icon kind', () => {
-  it('separates images from generic files', () => {
+  it('identifies document, media and common file formats across surfaces', () => {
     expect(getFileIconKind('/tmp/cover.png')).toBe('image')
     expect(getFileIconKind('/tmp/notes.md')).toBe('markdown')
     expect(getFileIconKind('/tmp/report.pdf')).toBe('pdf')
@@ -91,5 +91,15 @@ describe('reference icon kind', () => {
     expect(getFileIconKind('/tmp/report.html')).toBe('html')
     expect(getFileIconKind('https://example.com/clip.MOV?download=1')).toBe('video')
     expect(getFileIconKind('/tmp/legacy.doc')).toBe('docx')
+    expect(getFileIconKind('report.DOCX')).toBe('docx')
+    expect(getFileIconKind('notes.txt')).toBe('txt')
+    expect(getFileIconKind('dataset.csv')).toBe('csv')
+    expect(getFileIconKind('budget.XLSX')).toBe('xlsx')
+    expect(getFileIconKind('summary.ppt')).toBe('ppt')
+    expect(getFileIconKind('summary.pptx')).toBe('ppt')
+    expect(getFileIconKind('archive.zip')).toBe('archive')
+    expect(getFileIconKind('index.tsx')).toBe('code')
+    expect(getFileIconKind('component', '.js')).toBe('code')
+    expect(getFileIconKind('recording.m4a')).toBe('audio')
   })
 })

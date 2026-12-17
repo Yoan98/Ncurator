@@ -807,7 +807,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
     !showCancel && !loading && !canSubmit && submitDisabledReason ? sendButtonTooltip : ''
 
   return (
-    <div className="nc-composer-files relative" inert={locked || undefined}>
+    <div className="relative" inert={locked || undefined}>
       <WorkbenchPlanProgress plan={plan} running={loading && showCancel && !cancelling} />
       {mention.query !== null ? (
         <ReferenceMentionPanel

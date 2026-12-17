@@ -14,6 +14,7 @@ const USER_MESSAGE_TEXT_MAX_HEIGHT = 168
 type UserMessageBodyProps = {
   messageId: string
   contentNodes: ChatMessageContentNode[]
+  onOpenFile: (path: string, name: string) => void
   actions?: React.ReactNode
   onToggle?: () => void
 }
@@ -21,6 +22,7 @@ type UserMessageBodyProps = {
 const UserMessageBody: React.FC<UserMessageBodyProps> = ({
   messageId,
   contentNodes,
+  onOpenFile,
   actions,
   onToggle
 }) => {
@@ -83,7 +85,7 @@ const UserMessageBody: React.FC<UserMessageBodyProps> = ({
               }`}
               data-testid={workbenchSelectors.userMessageReferences}
             >
-              <ChatContent nodes={body} />
+              <ChatContent nodes={body} onOpenFile={onOpenFile} />
             </div>
           )}
           {overflowing && !expanded ? (

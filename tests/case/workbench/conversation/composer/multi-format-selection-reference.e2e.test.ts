@@ -1055,14 +1055,19 @@ describe('workbench conversation e2e', () => {
               const icon = token.querySelector('[data-reference-icon-kind] svg')
               return (
                 style.color === 'rgb(55, 53, 47)' &&
-                style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+                style.backgroundColor === 'rgb(252, 252, 251)' &&
+                style.boxShadow.includes('inset') &&
+                getComputedStyle(token, '::before').content === '"@"' &&
+                token.firstElementChild?.contains(icon) &&
+                token.children[1].textContent === token.getAttribute('title') &&
                 !!icon &&
                 Math.abs(icon.getBoundingClientRect().width - 18) <= 0.05
               )
             }),
             {
               name: 'reference-sent-message-style',
-              message: '已发送用户消息中的 @ 引用与输入区一致：正文色、无灰底、18px 图标。'
+              message:
+                '已发送用户消息中的 @ 引用与输入区一致：浅底标签内依次为 @、18px 图标、正文色文件名。'
             }
           )
           const evidence = await waitForWorkbenchAiRunCompletion(

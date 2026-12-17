@@ -1,37 +1,24 @@
-import FileIcon from '../../FileIcon'
-import { DIRECTORY_ICON_SIZE_CLASSES, FILE_ICON_SIZE_CLASSES } from '../../../utils/fileIcons'
-import React from 'react'
 import type { SelectedReference } from '../../../../../shared/types'
-import { getReferenceVisualSpec } from './referenceVisuals'
+import { getFileIconKind } from '../../../../../shared/fileIconKind'
+import FileIcon from '../../FileIcon'
 
 type ReferenceIconProps = {
   reference: SelectedReference
-  size?: 'sm' | 'md' | 'inline'
+  size: 'sm' | 'inline'
 }
 
-const containerSizeClassName = {
-  sm: 'h-[22px] w-[22px]',
-  md: 'h-8 w-8',
-  inline: 'relative top-[0.15em] h-[18px] w-[18px]'
-} as const
-
-const ReferenceIcon: React.FC<ReferenceIconProps> = ({ reference, size = 'md' }) => {
-  const visualSpec = getReferenceVisualSpec(reference)
-  const iconSize =
-    visualSpec.kind === 'directory'
-      ? DIRECTORY_ICON_SIZE_CLASSES[size]
-      : FILE_ICON_SIZE_CLASSES[size]
-  const iconClassName = `${iconSize} ${visualSpec.iconClassName}`
-
+export default function ReferenceIcon({ reference, size }: ReferenceIconProps) {
+  const kind =
+    reference.kind === 'file'
+      ? getFileIconKind(reference.relativePath || reference.name, reference.fileExt)
+      : reference.kind
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center ${containerSizeClassName[size]}`}
-      data-reference-icon-kind={visualSpec.kind}
+      className={`inline-flex shrink-0 items-center justify-center ${size === 'inline' ? 'size-[18px]' : 'size-[22px]'}`}
+      data-reference-icon-kind={kind}
     >
-      <FileIcon kind={visualSpec.kind} className={iconClassName} />
+      <FileIcon kind={kind} />
     </span>
   )
 }
-
-export default ReferenceIcon

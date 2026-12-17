@@ -153,11 +153,11 @@ describe('workbench conversation e2e', () => {
             (await mentionPanel.locator('[data-reference-icon-kind="pdf"]').count()) > 0
           const markdownIconPresent =
             (await mentionPanel.locator('[data-reference-icon-kind="markdown"]').count()) > 0
-          const genericFileIconPresent =
+          const textFileIconPresent =
             (await mentionPanel
               .getByRole('button')
               .filter({ hasText: 'human-input.txt' })
-              .locator('[data-reference-icon-kind="file"]')
+              .locator('[data-reference-icon-kind="txt"]')
               .count()) > 0
           const markdownUsesDedicatedIcon =
             (await mentionPanel
@@ -291,7 +291,7 @@ describe('workbench conversation e2e', () => {
             docxIconPresent,
             pdfIconPresent,
             markdownIconPresent,
-            genericFileIconPresent,
+            textFileIconPresent,
             markdownUsesDedicatedIcon,
             duplicateCandidateVisible,
             textFileIndexedVisible,
@@ -326,7 +326,7 @@ describe('workbench conversation e2e', () => {
               result.docxIconPresent &&
               result.pdfIconPresent &&
               result.markdownIconPresent &&
-              result.genericFileIconPresent &&
+              result.textFileIconPresent &&
               result.markdownUsesDedicatedIcon &&
               !result.duplicateCandidateVisible &&
               result.textFileIndexedVisible &&

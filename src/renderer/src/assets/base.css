@@ -335,7 +335,7 @@ textarea,
 }
 
 .nc-context-menu button svg,
-.workspace-file-menu .ant-dropdown-menu-item-icon {
+.workspace-file-menu :where(.ant-dropdown-menu-item-icon) {
   width: 16px;
   height: 16px;
   flex: none;
@@ -2353,59 +2353,81 @@ textarea,
   justify-content: center;
 }
 
-/* 附件与 @ 引用保留格式色，工作空间文件树沿用中性色。 */
-.nc-composer-files {
-  --file-icon-pdf: #c92a2a;
-  --file-icon-pdf-accent: #f9b4b4;
-  --file-icon-doc: #2563eb;
-  --file-icon-doc-accent: #bfdbfe;
-  --file-icon-xls: #16803c;
-  --file-icon-xls-accent: #bbf7d0;
-  --file-icon-ppt: #d97706;
-  --file-icon-ppt-accent: #fde68a;
-  --file-icon-media: #8b5cf6;
+/* 文件类型色独立于所在行的文字、悬停与选中状态。 */
+svg[data-file-icon='directory'] {
+  --nc-folder-front: light-dark(#edbd68, #e6b668);
+  color: light-dark(#ab772e, #e3b569);
 }
 
-[data-theme='dark'] .nc-composer-files {
-  --file-icon-pdf: #f0918d;
-  --file-icon-pdf-accent: #4a2a28;
-  --file-icon-doc: #7fb3f5;
-  --file-icon-doc-accent: #1f2a3a;
-  --file-icon-xls: #6fcf97;
-  --file-icon-xls-accent: #1c2e22;
-  --file-icon-ppt: #f2b457;
-  --file-icon-ppt-accent: #3a2e1a;
-  --file-icon-media: #bfa0f0;
+svg[data-file-icon='pdf'] {
+  color: light-dark(#c15050, #f68f8b);
 }
 
-.nc-composer-files [data-reference-icon-kind='docx'] svg {
-  color: var(--file-icon-doc);
-  --file-fold: var(--file-icon-doc-accent);
+svg[data-file-icon='docx'] {
+  color: light-dark(#386fbb, #82b4f7);
 }
 
-.nc-composer-files [data-reference-icon-kind='xlsx'] svg {
-  color: var(--file-icon-xls);
-  --file-fold: var(--file-icon-xls-accent);
+svg[data-file-icon='ppt'] {
+  color: light-dark(#c56636, #f7a470);
 }
 
-.nc-composer-files [data-reference-icon-kind='ppt'] svg {
-  color: var(--file-icon-ppt);
-  --file-fold: var(--file-icon-ppt-accent);
+svg[data-file-icon='xlsx'],
+svg[data-file-icon='csv'] {
+  color: light-dark(#317f60, #73c8a4);
 }
 
-.nc-composer-files [data-reference-icon-kind='pdf'] svg {
-  color: var(--file-icon-pdf);
-  --file-fold: var(--file-icon-pdf-accent);
+svg[data-file-icon='markdown'],
+svg[data-file-icon='archive'],
+svg[data-file-icon='code'] {
+  color: light-dark(#647283, #acb9c9);
 }
 
-.nc-composer-files
-  :is(
-    [data-reference-icon-kind='image'],
-    [data-reference-icon-kind='audio'],
-    [data-reference-icon-kind='video']
-  )
-  svg {
-  color: var(--file-icon-media);
+svg[data-file-icon='image'],
+svg[data-file-icon='html'] {
+  color: light-dark(#3d829d, #83c2d9);
+}
+
+svg[data-file-icon='audio'],
+svg[data-file-icon='video'] {
+  color: light-dark(#7760b2, #b9a4f1);
+}
+
+svg[data-file-icon='web'],
+svg[data-file-icon='txt'],
+svg[data-file-icon='file'],
+.nc-tab-terminal-icon {
+  color: light-dark(#838480, #aaa9a6);
+}
+
+.nc-reference-token {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100% - 6px);
+  margin: 0 3px 2px;
+  padding: 2px 7px 2px 6px;
+  border-radius: 6px;
+  background: light-dark(#fcfcfb, #353535);
+  box-shadow: inset 0 0 0 1px light-dark(#dfdfdb, #4a4a49);
+  color: var(--notion-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+/* @ 只作视觉前缀，不写入可编辑正文或剪贴板。 */
+.nc-reference-token::before {
+  content: '@';
+  color: light-dark(#2964a3, #93bff3);
+}
+
+:is(button, [role='button']).nc-reference-token:hover {
+  background: var(--notion-accent-selection);
+}
+
+.nc-reference-token:focus-visible {
+  outline: 2px solid var(--notion-accent-blue);
 }
 
 .nc-floating-composer {

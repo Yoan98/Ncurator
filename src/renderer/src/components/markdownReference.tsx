@@ -1,6 +1,6 @@
 import React from 'react'
 import FileIcon from './FileIcon'
-import { getFileIconKind, getFileVisualSpec } from '../utils/fileIcons'
+import { getFileIconKind } from '../../../shared/fileIconKind'
 import {
   findMarkdownLinkAccess,
   transformAssistantMarkdownUrl,
@@ -31,10 +31,5 @@ export const renderReferenceIcon = (input: {
 }): React.ReactNode => {
   const fileKind = getFileIconKind(input.path)
   const kind = input.resourceType === 'web' && fileKind === 'file' ? 'web' : fileKind
-  return (
-    <FileIcon
-      kind={kind}
-      className={`h-[18px] w-[18px] shrink-0 ${getFileVisualSpec(kind).iconClassName}`}
-    />
-  )
+  return <FileIcon kind={kind} />
 }

@@ -54,13 +54,13 @@ describe('workbench conversation e2e', () => {
             return ((await activeMention.textContent()) || '').trim()
           }
 
-          const originalMentionIcons = await mentionPanel.evaluate((node) => {
+          const wordMentionIcon = await mentionPanel.evaluate((node) => {
             const word = node.querySelector('[data-reference-icon-kind="docx"] svg')
             const shape = word?.querySelector('path')
             return (
-              word?.querySelector('text')?.textContent === 'DOC' &&
+              !!word?.querySelector('g path') &&
               !!shape &&
-              getComputedStyle(shape).fill === 'rgb(37, 99, 235)' &&
+              getComputedStyle(shape).fill === 'rgb(56, 111, 187)' &&
               Math.abs(word.getBoundingClientRect().width - 18) <= 0.05
             )
           })
@@ -110,7 +110,7 @@ describe('workbench conversation e2e', () => {
 
           await page.keyboard.press('Enter')
           const input = getWorkbenchLocator(page, workbenchSelectors.input)
-          const originalTokenIcon = await input
+          const matchingTokenIcon = await input
             .locator('[data-reference-icon-kind] svg')
             .evaluateAll(
               (icons, shapes) =>
@@ -133,14 +133,17 @@ describe('workbench conversation e2e', () => {
                 }),
               mentionIconShapes
             )
-          const neutralToken = await input
-            .locator('[data-role="scope-token"]')
-            .evaluate((token) => {
-              const style = getComputedStyle(token)
-              return (
-                style.color === 'rgb(55, 53, 47)' && style.backgroundColor === 'rgba(0, 0, 0, 0)'
-              )
-            })
+          const mentionChip = await input.locator('[data-role="scope-token"]').evaluate((token) => {
+            const style = getComputedStyle(token)
+            return (
+              style.color === 'rgb(55, 53, 47)' &&
+              style.backgroundColor === 'rgb(252, 252, 251)' &&
+              style.boxShadow.includes('inset') &&
+              getComputedStyle(token, '::before').content === '"@"' &&
+              token.firstElementChild?.hasAttribute('data-reference-icon-kind') &&
+              token.children[1].textContent === token.getAttribute('title')
+            )
+          })
           const tokenBeforeTyping = await input.locator('[data-role="scope-token"]').innerHTML()
           await appendWorkbenchInputText(page, '继续输入')
           const tokenStableAfterTyping =
@@ -340,10 +343,10 @@ describe('workbench conversation e2e', () => {
           await sameFile.click()
           await mentionPanel.waitFor({ state: 'detached' })
           return {
-            originalMentionIcons,
-            originalTokenIcon,
+            wordMentionIcon,
+            matchingTokenIcon,
             neutralMentionLabels,
-            neutralToken,
+            mentionChip,
             compactDirectoryIcon,
             tokenStableAfterTyping,
             emptyHeight,
@@ -380,10 +383,10 @@ describe('workbench conversation e2e', () => {
             }
           )
           await runtime.assertThat(
-            result.originalMentionIcons &&
-              result.originalTokenIcon &&
+            result.wordMentionIcon &&
+              result.matchingTokenIcon &&
               result.neutralMentionLabels &&
-              result.neutralToken &&
+              result.mentionChip &&
               result.compactDirectoryIcon &&
               result.tokenStableAfterTyping &&
               result.activeBeforeArrowDown.length > 0 &&

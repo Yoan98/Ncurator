@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { HiPhoto, HiXMark } from 'react-icons/hi2'
+import { HiXMark } from 'react-icons/hi2'
 import { t } from '../../../i18n'
 import { workbenchSelectors } from '../../../testing/selectors'
 import type { ChatAttachment } from '../../../../../shared/types'
 import FileIcon from '../../FileIcon'
-import AttachmentFileIcon from './AttachmentFileIcon'
+import { getFileIconKind } from '../../../../../shared/fileIconKind'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
 /** Render just the first page. Large, encrypted or unreadable files keep the file icon. */
@@ -92,12 +92,7 @@ export default function AttachmentTile({ attachment, onOpen, onRemove }: Props) 
     kind === 'file' &&
     (/\.pdf$/i.test(name) || mimeType === 'application/pdf') &&
     (size ?? 0) <= 20 * 1024 * 1024
-  const icon =
-    kind === 'directory' ? (
-      <FileIcon kind="directory" className="size-5" />
-    ) : (
-      <AttachmentFileIcon fileName={name} sizeClassName="size-4" />
-    )
+  const iconKind = kind === 'directory' ? 'directory' : getFileIconKind(name)
   return (
     <div
       className="group relative size-[122px] shrink-0"
@@ -119,17 +114,20 @@ export default function AttachmentTile({ attachment, onOpen, onRemove }: Props) 
               onError={() => setSrc(undefined)}
             />
           ) : (
-            <HiPhoto className="m-auto size-8" />
+            <FileIcon kind="image" className="m-auto size-8" />
           )
         ) : (
           <>
             <span className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
-              <span className="scale-[1.8]">{icon}</span>
+              <FileIcon kind={iconKind} className="size-[38px]" />
               {pdf && <PdfCover key={path} path={path} />}
             </span>
             <span className="flex h-8 w-full shrink-0 items-center gap-1.5 bg-[var(--notion-surface)] px-2 text-left text-[12px] font-medium text-[var(--notion-text)]">
-              <span className="flex size-4 shrink-0 items-center justify-center text-[var(--notion-text-soft)]">
-                {icon}
+              <span
+                className="flex size-[16px] shrink-0 items-center justify-center"
+                data-reference-icon-kind={iconKind}
+              >
+                <FileIcon kind={iconKind} className="size-[16px]" />
               </span>
               <span className="truncate">{name}</span>
             </span>

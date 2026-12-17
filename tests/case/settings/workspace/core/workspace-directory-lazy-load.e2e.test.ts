@@ -74,35 +74,28 @@ describe('settings workspace e2e', () => {
             background: getComputedStyle(node).backgroundColor
           }))
           const sharedIcons = await tree.evaluate((node) => {
-            const documentLabels = [
-              ['docx', 'DOC'],
-              ['xlsx', 'XLS'],
-              ['ppt', 'PPT']
-            ]
-            return (
-              documentLabels.every(([kind, label]) => {
-                const svg = node.querySelector(`svg[data-file-icon="${kind}"]`)
-                const shape = svg?.querySelector('path')
-                return (
-                  svg?.querySelector('text')?.textContent === label &&
-                  Math.abs(svg.getBoundingClientRect().width - 18) <= 0.05 &&
-                  !!shape &&
-                  svg.classList.contains('text-[var(--notion-text-soft)]') &&
-                  getComputedStyle(shape).fill === getComputedStyle(svg).color
-                )
-              }) &&
-              ['directory', 'markdown', 'file'].every((kind) => {
-                const svg = node.querySelector(`svg[data-file-icon="${kind}"]`)
-                return (
-                  !!svg &&
-                  Math.abs(svg.getBoundingClientRect().width - (kind === 'directory' ? 16 : 18)) <=
-                    0.05 &&
-                  svg.getAttribute('fill') === 'currentColor' &&
-                  svg.getAttribute('viewBox') ===
-                    (kind === 'directory' ? '0 0 16 16' : '0 0 256 256')
-                )
-              })
-            )
+            const colors = {
+              docx: 'rgb(56, 111, 187)',
+              xlsx: 'rgb(49, 127, 96)',
+              ppt: 'rgb(197, 102, 54)',
+              directory: 'rgb(171, 119, 46)',
+              markdown: 'rgb(100, 114, 131)',
+              txt: 'rgb(131, 132, 128)',
+              file: 'rgb(131, 132, 128)'
+            }
+            const shapes = new Set<string>()
+            return Object.entries(colors).every(([kind, color]) => {
+              const svg = node.querySelector(`svg[data-file-icon="${kind}"]`)
+              if (!svg || shapes.has(svg.innerHTML)) return false
+              shapes.add(svg.innerHTML)
+              return (
+                Math.abs(svg.getBoundingClientRect().width - (kind === 'directory' ? 16 : 18)) <=
+                  0.05 &&
+                getComputedStyle(svg).color === color &&
+                getComputedStyle(svg).fill === color &&
+                svg.getAttribute('viewBox') === '0 0 18 18'
+              )
+            })
           })
           const folderBefore = await docsNode.locator('svg[data-file-icon="directory"]').innerHTML()
           const rowStyleConsistent =
@@ -113,8 +106,7 @@ describe('settings workspace e2e', () => {
           const folderChangesWhenExpanded = folderBefore !== folderAfter
           await runtime.captureScreenshot({
             name: 'workspace-tree-file-icons',
-            message:
-              '目录使用库里的打开/关闭图标，Office 文件复用中性缩写图标，MD/普通文件使用库内线性图标，统一 18px。'
+            message: '目录开合图标为 16px，Office 实色折页、MD、TXT 和普通文件图标为 18px。'
           })
           const hiddenChildCount = await tree.getByText('.draft.txt', { exact: true }).count()
           const globalTreeControls = await tree.getByLabel(/全部折叠|恢复默认展开/u).count()

@@ -174,9 +174,6 @@ export const syncComposerTokens = (
     const scope = references.get(token.dataset.scopeKey || '') || referenceElements.get(token)
     if (!scope) continue
     referenceElements.set(token, scope)
-    const openable = scope.kind === 'file' && Boolean(onOpenFile)
-    token.className =
-      REFERENCE_TOKEN_CLASS_NAME + (openable ? ' cursor-pointer hover:underline' : '')
     if (scope.kind === 'file' && onOpenFile) {
       token.setAttribute('role', 'button')
       token.tabIndex = 0

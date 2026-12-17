@@ -5059,6 +5059,7 @@ const ChatPage: React.FC = () => {
               </div>
             ) : null}
             <UserMessageBody
+              onOpenFile={openWorkspaceFile}
               messageId={messageItem.id}
               contentNodes={contentNodes}
               onToggle={() => {

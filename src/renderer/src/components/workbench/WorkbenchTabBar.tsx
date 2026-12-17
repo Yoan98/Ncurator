@@ -3,23 +3,7 @@ import { useCallback, useEffect, useRef, useState, type WheelEvent } from 'react
 import { Tooltip } from 'antd'
 import { HiXMark } from 'react-icons/hi2'
 import { LuCopyMinus, LuCopyX, LuPlus, LuSquareTerminal } from 'react-icons/lu'
-import {
-  PiFileAudio,
-  PiFileCode,
-  PiFileDoc,
-  PiFileJs,
-  PiFileMd,
-  PiFilePdf,
-  PiFilePpt,
-  PiFileText,
-  PiFileTs,
-  PiFileXls,
-  PiFolderOpen,
-  PiGlobe,
-  PiImage,
-  PiVideoCamera
-} from 'react-icons/pi'
-import { getFileIconKind, type FileIconKind } from '../../utils/fileIcons'
+import FileIcon from '../FileIcon'
 import type { WorkbenchResourceTab } from './types'
 import { workbenchSelectors } from '../../testing/selectors'
 import SidebarPanelIcon from '../SidebarPanelIcon'
@@ -39,20 +23,6 @@ type WorkbenchTabBarProps = {
 
 const tabIconSize = 'size-[16px] shrink-0'
 const tabOutlineIcon = `${tabIconSize} stroke-[1.7]`
-const tabIcons = {
-  directory: PiFolderOpen,
-  web: PiGlobe,
-  pdf: PiFilePdf,
-  docx: PiFileDoc,
-  xlsx: PiFileXls,
-  ppt: PiFilePpt,
-  audio: PiFileAudio,
-  video: PiVideoCamera,
-  image: PiImage,
-  markdown: PiFileMd,
-  html: PiFileCode,
-  file: PiFileText
-} satisfies Record<FileIconKind, typeof PiFileText>
 
 const getTabIcon = (tab: WorkbenchResourceTab, backgroundTasks: BackgroundTask[]) => {
   if (tab.kind === 'new_tab') return <LuPlus className={tabOutlineIcon} aria-hidden />
@@ -60,20 +30,13 @@ const getTabIcon = (tab: WorkbenchResourceTab, backgroundTasks: BackgroundTask[]
     const id = tab.state.taskId
     const task = backgroundTasks.find((item) => item.id === id)
     if (task?.kind === 'terminal' || tab.state.terminalNumber != null) {
-      return <LuSquareTerminal className={tabOutlineIcon} aria-hidden />
+      return <LuSquareTerminal className={`${tabOutlineIcon} nc-tab-terminal-icon`} aria-hidden />
     }
     return task ? <BackgroundTaskIcon task={task} size={16} /> : null
   }
   const path = tab.filePath ?? ''
-  const kind = tab.kind === 'browser' ? 'web' : path ? getFileIconKind(path) : 'directory'
-  const Icon = /\.[cm]?tsx?$/i.test(path)
-    ? PiFileTs
-    : /\.[cm]?jsx?$/i.test(path)
-      ? PiFileJs
-      : /\.(json|css|py|sh|vue|rs|go|xml)$/i.test(path)
-        ? PiFileCode
-        : tabIcons[kind]
-  return <Icon data-file-icon={kind} className={tabIconSize} aria-hidden />
+  const kind = tab.kind === 'browser' ? 'web' : path ? undefined : 'directory'
+  return <FileIcon name={path} kind={kind} expanded className={tabIconSize} />
 }
 
 const WorkbenchTabBar = ({

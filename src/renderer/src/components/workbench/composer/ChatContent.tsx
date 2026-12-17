@@ -5,19 +5,21 @@ import DocumentSelectionToken from './DocumentSelectionToken'
 import { DocumentSelectionContext } from './DocumentSelectionContext'
 
 export default function ChatContent({
-  nodes
+  nodes,
+  onOpenFile
 }: {
+  onOpenFile: (path: string, name: string) => void
   nodes: Exclude<ChatMessageContentNode, VideoFeedbackNode>[]
 }) {
   const selections = useContext(DocumentSelectionContext)
   return nodes.map((node, index) => {
     if (node.kind === 'text') return <span key={index}>{node.text}</span>
     if (node.kind === 'reference')
-      return <ReferenceInlineToken key={index} reference={node.reference} />
+      return <ReferenceInlineToken key={index} reference={node.reference} onOpenFile={onOpenFile} />
     return (
       <span key={node.id}>
         <DocumentSelectionToken node={node} onClick={() => selections?.navigate(node)} />
-        <ChatContent nodes={node.children} />
+        <ChatContent nodes={node.children} onOpenFile={onOpenFile} />
       </span>
     )
   })
