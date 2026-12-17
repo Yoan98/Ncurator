@@ -188,12 +188,15 @@ describe('subagent approvals through the shared execution chain', () => {
             const first = owner.pendingApproval!
             expect(first.runId).toBe(dispatchId)
             expect(['running', 'completed', 'continued']).toContain(owner.run.status)
-            const expandOwner = async () => {
-              const toggle = getWorkbenchLocator(
+            const ownerToggle = () =>
+              getWorkbenchLocator(
                 runtime.page,
                 `${workbenchSelectors.assistantProcessTogglePrefix}-${owner.run.assistantMessageId}`
               )
-              if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+            const ownerCollapsed = async () =>
+              (await ownerToggle().getAttribute('aria-expanded')) === 'false'
+            const expandOwner = async () => {
+              if (await ownerCollapsed()) await ownerToggle().click()
             }
             const waiting = [
               ...new Map(
@@ -240,10 +243,8 @@ describe('subagent approvals through the shared execution chain', () => {
             const row = runtime.page.locator(
               `[data-testid="subagent-task"][data-child-run-id="${first.source!.childRunId}"]`
             )
-            await expandOwner()
-            await revealActivityRow(row)
-            expect(await row.locator('.nc-partner-avatar-animated').count()).toBe(0)
             const tooltip = runtime.page.locator('[data-testid="task-process-tooltip"]:visible')
+            let reopened = false
             await waitUntil(async () => {
               expect(
                 await getWorkbenchLocator(
@@ -251,10 +252,26 @@ describe('subagent approvals through the shared execution chain', () => {
                   chatSelectors.approvalBatchGuideInput
                 ).getAttribute('placeholder')
               ).toBe(`告诉${first.source!.name}该怎么做`)
+              await expandOwner()
               await runtime.page.mouse.move(0, 0)
-              await row.hover()
+              try {
+                await revealActivityRow(row, 2_000)
+                await row.hover({ timeout: 2_000 })
+              } catch (error) {
+                // Finishing the parent collapses its process once, even during a click.
+                if (
+                  reopened ||
+                  !(error instanceof Error && error.name === 'TimeoutError') ||
+                  !(await ownerCollapsed())
+                ) {
+                  throw error
+                }
+                reopened = true
+                return false
+              }
               return tooltip.isVisible()
             }, 10_000)
+            expect(await row.locator('.nc-partner-avatar-animated').count()).toBe(0)
             expect(await tooltip.textContent()).toContain('待审批')
             await runtime.captureScreenshot({
               name: `subagent-approval-${mode}`,
