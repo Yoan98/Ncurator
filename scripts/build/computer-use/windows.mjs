@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { change } from './native.mjs'
 
@@ -42,8 +42,9 @@ export function buildWindows(work, dest, title, version, variant) {
   for (const file of ['DesktopSession.cs', 'NativeExceptionLog.cs'])
     change(path.join(entry, file), { 'dsh-cua-windows': title })
   mkdirSync(dest, { recursive: true })
+  const localDotnet = path.resolve('.runvenv/dotnet/dotnet.exe')
   execFileSync(
-    'dotnet',
+    variant === 'development' && existsSync(localDotnet) ? localDotnet : 'dotnet',
     [
       'publish',
       'CuaWindows.csproj',

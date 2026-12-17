@@ -8,6 +8,8 @@
 
 本地 Windows x64：Node.js 22 x64（支持 Node-API 10）、项目指定 pnpm、Python 3.12 x64、Git、tar、.NET 10 SDK；发布时还需 AWS CLI、COS 存储配置，以及已配置认证且具备公开仓库写权限的 GitHub CLI。`pnpm release:doctor` 检查本机条件。prepare / test / publish 只消费本机候选包。
 
+编译开发版电脑操作组件时，优先使用项目下的 `.runvenv/dotnet/dotnet.exe`，文件不存在时从 `PATH` 查找 `dotnet`。正式包构建和发布前检查仍使用 `PATH` 中的 `dotnet`。
+
 ### macOS
 
 prepare 必须在 Apple Silicon Mac；需已信任的 `Ncurator Update Signing` P12（自建更新签名，`timestamp: none`、`notarize: false`，非 Apple Developer ID 公证）。候选包须完成正式包 E2E；发布时需 AWS CLI、COS 存储配置及已配置认证的 GitHub CLI。不构建、测试或发布 Intel Mac。
