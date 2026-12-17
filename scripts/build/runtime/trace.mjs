@@ -204,7 +204,11 @@ export const traceRuntimeDependencies = async ({
     base: root,
     processCwd: root,
     mixedModules: true,
-    ignore: policy.traceIgnore
+    // NFT resolves glob strings to native paths, turning Windows separators into escapes.
+    ignore: (filePath) => {
+      const relative = normalizePath(filePath)
+      return policy.traceIgnore.some((pattern) => path.posix.matchesGlob(relative, pattern))
+    }
   })
   const tracedFiles = [...trace.fileList].map(normalizePath).sort()
   const warnings = [...trace.warnings].map((warning) =>

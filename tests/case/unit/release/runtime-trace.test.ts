@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  loadRuntimeTracePolicy,
   packageNamesFromTracePath,
   traceRuntimeDependencies
 } from '../../../../scripts/build/runtime/trace.mjs'
@@ -30,6 +31,30 @@ const writePackage = async (
 }
 
 describe('recursive packaged runtime trace', () => {
+  it('excludes Electron installation files but still traces electron-updater', async () => {
+    temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-runtime-trace-'))
+    const entryPath = path.join(temporaryDirectory, 'entry.js')
+    const policyPath = path.join(temporaryDirectory, 'runtime-trace-policy.json')
+    const policy = loadRuntimeTracePolicy(path.resolve('build/runtime-trace-policy.json'))
+    await writeFile(policyPath, JSON.stringify({ ...policy, requiredFiles: [] }))
+    await writeFile(
+      path.join(temporaryDirectory, 'package.json'),
+      JSON.stringify({ dependencies: { 'electron-updater': '1.0.0' } })
+    )
+    await writeFile(entryPath, "require('electron')\nrequire('electron-updater')\n")
+    await writePackage(temporaryDirectory, 'electron', {}, "require('./install-only.node')\n")
+    await writePackage(temporaryDirectory, 'electron-updater', {}, 'module.exports = {}\n')
+
+    const report = await traceRuntimeDependencies({
+      rootDirectory: temporaryDirectory,
+      entryPaths: [entryPath],
+      directPackageNames: ['electron', 'electron-updater'],
+      policyPath
+    })
+    expect(report.trace.files).toContain('node_modules/electron-updater/index.js')
+    expect(report.trace.files).not.toContain('node_modules/electron/index.js')
+  })
+
   it('maps pnpm paths back to logical package names', () => {
     expect(
       packageNamesFromTracePath(
