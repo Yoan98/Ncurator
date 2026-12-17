@@ -216,15 +216,14 @@ export function excelAdapter(
       const marks = [...unique.values()].flatMap((node) => {
         const a = matching(node)
         if (!a || workbook()?.getActiveSheet().getSheetId() !== a.sheetId) return []
+        // Univer draws on the sheet canvas, which requires concrete colors.
+        const focused = node.id === hoverId || node.id === active?.id
         return [
           sheetFor(a)!
             .getRange(a.range)
             .highlight({
-              stroke: '#B990DF',
-              fill:
-                node.id === hoverId || node.id === active?.id
-                  ? 'rgba(219,197,246,0.45)'
-                  : 'rgba(233,221,251,0.35)'
+              stroke: focused ? '#0B6BCB' : 'rgba(11,107,203,0.45)',
+              fill: focused ? 'rgba(11,107,203,0.22)' : 'rgba(11,107,203,0.12)'
             })
         ]
       })

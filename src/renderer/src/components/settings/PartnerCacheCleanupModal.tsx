@@ -2,7 +2,7 @@ import { normalizeUserFacingError } from '../../utils/userFacingError'
 import { t } from '../../i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { App, Checkbox, DatePicker, Modal, Select, Spin, Tooltip } from 'antd'
-import FileIcon from '../FileIcon'
+import { LuFolderOpen } from 'react-icons/lu'
 import PartnerAvatar from '../workbench/PartnerAvatar'
 import { HiOutlineUserGroup } from 'react-icons/hi2'
 import dayjs from 'dayjs'
@@ -421,7 +421,7 @@ export default function PartnerCacheCleanupModal({
                       onClick={() => void openDirectory(category)}
                       className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface)] disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <FileIcon kind="directory" expanded className="h-4 w-4" />
+                      <LuFolderOpen aria-hidden className="h-4 w-4" />
                     </button>
                   </Tooltip>
                 </div>

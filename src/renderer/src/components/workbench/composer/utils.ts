@@ -2,7 +2,8 @@ import { t } from '../../../i18n'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ReferenceIcon from './ReferenceIcon'
-import { selectionTooltip } from '../../../../../shared/documentSelection'
+import { SelectionContent } from './DocumentSelectionToken'
+import ReferenceName from './ReferenceName'
 import { chatContentText, chatReferences, selectionLabel } from '../../../../../shared/chatContent'
 import type {
   ChatMessageContentNode,
@@ -12,14 +13,7 @@ import type {
 import type { ComposerDraftValue, ComposerNode } from './types'
 import { getReferenceKey } from '../../../utils/reference'
 import { videoFeedback } from '../../../../../shared/videoFeedback'
-import {
-  INLINE_TOKEN_LABEL_CLASS_NAME,
-  REFERENCE_TOKEN_CLASS_NAME,
-  selectionIconPath,
-  SELECTION_NUMBER_CLASS_NAME,
-  SELECTION_TOKEN_CLASS_NAME,
-  selectionFileName
-} from './referenceVisuals'
+import { REFERENCE_TOKEN_CLASS_NAME, selectionLocations, selectionTitle } from './referenceVisuals'
 
 /**
  * Invisible text host for programmatic carets. Chromium anchors an IME composition at the
@@ -154,11 +148,15 @@ export const createComposerNodesFromDraftValue = (draft: ComposerDraftValue): Co
 const selectionElements = new WeakMap<HTMLElement, DocumentSelectionNode>()
 const referenceElements = new WeakMap<HTMLElement, SelectedReference>()
 
-const updateSelectionToken = (token: HTMLElement, selection: DocumentSelectionNode): void => {
-  token.title = selectionLabel(selection) + '\n' + selectionTooltip(selection)
+const updateSelectionToken = (
+  token: HTMLElement,
+  selection: DocumentSelectionNode,
+  location: string
+): void => {
   token.setAttribute('aria-label', selectionLabel(selection))
-  const number = token.querySelector('[data-role="selection-number"]')
-  if (number) number.textContent = String(selection.number)
+  token.setAttribute('aria-description', location)
+  const suffix = token.querySelector('[data-role="selection-location"]')
+  if (suffix && suffix.textContent !== location) suffix.textContent = location
 }
 
 /** Refresh atomic token visuals and metadata without replacing editable content or the caret. */
@@ -176,6 +174,7 @@ export const syncComposerTokens = (
     referenceElements.set(token, scope)
     if (scope.kind === 'file' && onOpenFile) {
       token.setAttribute('role', 'button')
+      token.setAttribute('aria-label', scope.name)
       token.tabIndex = 0
       token.onmousedown = (event) => event.preventDefault()
       token.onclick = () => onOpenFile(scope)
@@ -201,6 +200,7 @@ export const syncComposerTokens = (
   const selections = new Map(
     contentNodes.filter((node) => node.kind === 'document_selection').map((node) => [node.id, node])
   )
+  const locations = selectionLocations([...selections.values()])
   for (const fragment of editor.querySelectorAll<HTMLElement>(
     '[data-role="document-selection-fragment"]'
   )) {
@@ -208,7 +208,7 @@ export const syncComposerTokens = (
     const token = fragment.querySelector<HTMLElement>('[data-role="document-selection-token"]')
     if (!selection || !token) continue
     selectionElements.set(fragment, selection)
-    updateSelectionToken(token, selection)
+    updateSelectionToken(token, selection, locations.get(selection.id)!)
   }
 }
 
@@ -281,10 +281,12 @@ export const createScopeTokenElement = (scope: SelectedReference): HTMLElement =
 
   appendReferenceIcon(token, scope)
 
-  const label = document.createElement('span')
-  label.className = INLINE_TOKEN_LABEL_CLASS_NAME
-  label.textContent = scope.name
-  token.appendChild(label)
+  token.insertAdjacentHTML(
+    'beforeend',
+    renderToStaticMarkup(
+      createElement(ReferenceName, { name: scope.name, file: scope.kind === 'file' })
+    )
+  )
 
   const suffix = document.createElement('span')
   suffix.className = 'sr-only'
@@ -301,6 +303,9 @@ export const createScopeTokenElement = (scope: SelectedReference): HTMLElement =
 
 export const renderComposerNodesToEditor = (editor: HTMLElement, nodes: ComposerNode[]): void => {
   editor.replaceChildren()
+  const locations = selectionLocations(
+    nodes.flatMap((n) => (n.kind === 'selection' ? [n.selection] : []))
+  )
   nodes.forEach((node) => {
     if (node.kind === 'text') editor.appendChild(document.createTextNode(node.text))
     else if (node.kind === 'scope') editor.appendChild(createScopeTokenElement(node.scope))
@@ -313,7 +318,8 @@ export const renderComposerNodesToEditor = (editor: HTMLElement, nodes: Composer
       token.contentEditable = 'false'
       token.dataset.role = 'document-selection-token'
       token.dataset.selectionId = node.selection.id
-      token.className = SELECTION_TOKEN_CLASS_NAME
+      token.className = REFERENCE_TOKEN_CLASS_NAME
+      token.title = selectionTitle(node.selection)
       token.setAttribute('role', 'button')
       token.tabIndex = 0
       token.addEventListener('keydown', (event) => {
@@ -322,26 +328,11 @@ export const renderComposerNodesToEditor = (editor: HTMLElement, nodes: Composer
         event.stopPropagation()
         token.click()
       })
-      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      icon.setAttribute('viewBox', '0 0 18 18')
-      icon.setAttribute('fill', 'none')
-      icon.setAttribute('stroke', 'currentColor')
-      icon.setAttribute('stroke-width', '1.4')
-      icon.setAttribute('stroke-linecap', 'round')
-      icon.setAttribute('stroke-linejoin', 'round')
-      icon.setAttribute('aria-hidden', 'true')
-      icon.setAttribute('class', 'relative top-[0.1em] h-[1em] w-[1em] shrink-0 self-center')
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-      path.setAttribute('d', selectionIconPath(node.selection))
-      icon.appendChild(path)
-      const label = document.createElement('span')
-      label.className = INLINE_TOKEN_LABEL_CLASS_NAME
-      label.textContent = selectionFileName(node.selection)
-      const number = document.createElement('span')
-      number.dataset.role = 'selection-number'
-      number.className = SELECTION_NUMBER_CLASS_NAME
-      token.append(icon, label, number)
-      updateSelectionToken(token, node.selection)
+      const location = locations.get(node.selection.id)!
+      token.innerHTML = renderToStaticMarkup(
+        createElement(SelectionContent, { node: node.selection, location })
+      )
+      updateSelectionToken(token, node.selection, location)
       fragment.appendChild(token)
       const thought = document.createElement('span')
       thought.dataset.role = 'document-selection-thought'

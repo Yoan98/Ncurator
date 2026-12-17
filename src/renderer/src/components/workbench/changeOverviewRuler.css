@@ -54,7 +54,7 @@
 .nc-change-overview-marker.reference {
   left: 2px;
   width: 14px;
-  background: #a480c5;
+  background: var(--notion-accent-blue);
 }
 .nc-change-overview:focus-visible,
 .nc-change-overview-marker:focus-visible {

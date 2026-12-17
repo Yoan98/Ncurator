@@ -22,7 +22,7 @@ type Target = {
 }
 type Marker = { key: string; top: number; bottom: number; targets: Target[] }
 const colors = {
-  reference: '#A480C5',
+  reference: 'var(--notion-accent-blue)',
   inserted: '#2F6F4E',
   deleted: '#B3261E',
   formatted: '#2F6F4E'

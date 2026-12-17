@@ -26,7 +26,7 @@
 }
 
 .docx-content ::selection {
-  background: var(--notion-purple-hover);
+  background: var(--nc-reference-active);
   color: inherit;
 }
 

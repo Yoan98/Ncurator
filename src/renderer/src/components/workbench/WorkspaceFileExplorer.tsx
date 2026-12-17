@@ -9,7 +9,17 @@ import type {
   WorkspaceTreeEntry
 } from '../../../../shared/types'
 import { filterVisibleFileChangeRecords } from '../../../../shared/fileChangeVisibility'
-import { LuFilePlus2, LuPencil, LuTrash2 } from 'react-icons/lu'
+import {
+  LuFile,
+  LuFilePlus2,
+  LuFileSpreadsheet,
+  LuFileText,
+  LuPencil,
+  LuPresentation,
+  LuSearchX,
+  LuTrash2,
+  LuX
+} from 'react-icons/lu'
 import FileIcon from '../FileIcon'
 import { getVisibleExpandedPaths, useWorkspaceTreeExpansion } from '../useWorkspaceTreeExpansion'
 import FileNameInput from './FileNameInput'
@@ -60,12 +70,22 @@ let directorySnapshot: Record<string, WorkspaceTreeEntry[]> = {}
 const getParentPath = (relativePath: string): string =>
   relativePath.split('/').slice(0, -1).join('/')
 
+const newFileIcons = {
+  docx: LuFileText,
+  xlsx: LuFileSpreadsheet,
+  pptx: LuPresentation,
+  other: LuFile
+}
+
 const newFileTypes: { type: NewFileType; label: string; name: string }[] = [
   { type: 'docx', label: 'Word', name: t(($) => $.workbench.newDocument) },
   { type: 'xlsx', label: 'Excel', name: t(($) => $.workbench.newWorkbook) },
   { type: 'pptx', label: 'PPT', name: t(($) => $.workbench.newPresentation) },
   { type: 'other', label: t(($) => $.workbench.otherFiles), name: t(($) => $.workbench.newFile) }
 ]
+
+const rootName = (workspace: WorkspaceSource): string =>
+  workspace.root_path.replace(/\\/g, '/').split('/').filter(Boolean).at(-1) || workspace.root_path
 
 const getRelativePath = (workspaces: WorkspaceSource[], filePath: string): string => {
   const workspace = workspaces.find((item) =>
@@ -109,6 +129,11 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
   const [loading, setLoading] = useState<Set<string>>(() => new Set())
   const [directoryErrors, setDirectoryErrors] = useState<Set<string>>(() => new Set())
   const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+  const clearSearch = (): void => {
+    setQuery('')
+    searchRef.current?.focus()
+  }
   const [contextTarget, setContextTarget] = useState<WorkspaceTreeEntry | null>(null)
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
   const [draft, setDraft] = useState<FileNameDraft | null>(null)
@@ -389,16 +414,10 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
         label: t(($) => $.workbench.newFile),
         icon: <LuFilePlus2 aria-hidden className="h-4 w-4" />,
         popupClassName: 'workspace-file-menu',
-        children: newFileTypes.map(({ type, label }) => ({
-          key: type,
-          label,
-          icon: (
-            <FileIcon
-              extension={type === 'other' ? '' : type}
-              className="size-[16px] shrink-0"
-            />
-          )
-        }))
+        children: newFileTypes.map(({ type, label }) => {
+          const Icon = newFileIcons[type]
+          return { key: type, label, icon: <Icon aria-hidden className="size-[16px] shrink-0" /> }
+        })
       },
       ...(contextTarget?.kind === 'file' && contextTarget.relative_path
         ? [
@@ -478,6 +497,36 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
     }
   }
 
+  const normalizedQuery = query.trim().toLowerCase()
+  // Filter only the expanded tree. Keep parents of hits and branches with pending/error rows.
+  const matches = useMemo(() => {
+    if (mode !== 'all' || !normalizedQuery) return null
+    const visible = new Set<string>()
+    for (const workspace of workspaces) {
+      const expanded = new Set(expandedDirectories[workspace.id])
+      const visit = (path: string): boolean => {
+        const key = getDirectoryKey(workspace.id, path)
+        const entries = childrenByPath[key]
+        if (!entries || directoryErrors.has(key)) return true
+        let found = false
+        for (const entry of entries) {
+          const child = entry.relative_path
+          const descendant = entry.kind === 'directory' && expanded.has(child) && visit(child)
+          if (descendant || child.toLowerCase().includes(normalizedQuery)) {
+            visible.add(getDirectoryKey(workspace.id, child))
+            found = true
+          }
+        }
+        return found
+      }
+      const childrenMatch = workspace.root_kind !== 'file' && expanded.has('') && visit('')
+      if (childrenMatch || rootName(workspace).toLowerCase().includes(normalizedQuery)) {
+        visible.add(getDirectoryKey(workspace.id, ''))
+      }
+    }
+    return visible
+  }, [childrenByPath, directoryErrors, expandedDirectories, mode, normalizedQuery, workspaces])
+
   const renderEntries = (
     workspaceId: string,
     parentPath: string,
@@ -485,7 +534,6 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
   ): React.ReactNode => {
     const entries = childrenByPath[getDirectoryKey(workspaceId, parentPath)] || []
     const firstFileIndex = entries.findIndex((entry) => entry.kind === 'file')
-    const normalizedQuery = query.trim().toLowerCase()
     return (
       <>
         {draft?.kind === 'create' && firstFileIndex === -1 && entries.length === 0
@@ -496,8 +544,8 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
           const isExpanded =
             expandedDirectories[workspaceId]?.includes(entry.relative_path) === true
           const change = changesByPath.get(normalizePath(entry.absolute_path))
-          const visible =
-            !normalizedQuery || entry.relative_path.toLowerCase().includes(normalizedQuery)
+          if (matches && !matches.has(getDirectoryKey(workspaceId, entry.relative_path)))
+            return null
           const entryKey = `file:${normalizePath(entry.absolute_path)}`
           const selected = selectedKey === entryKey
           return (
@@ -514,7 +562,7 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
                     selected
                       ? 'bg-[var(--notion-line)] text-[var(--notion-text)]'
                       : 'text-[var(--notion-text-soft)]'
-                  } ${visible ? '' : 'hidden'}`}
+                  }`}
                   style={{ paddingLeft: 8 + depth * 18 }}
                   title={entry.relative_path}
                   aria-current={selected ? 'true' : undefined}
@@ -633,12 +681,14 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
     )
   }
 
-  const normalizedQuery = query.trim().toLowerCase()
   const filteredChanges = activeChanges.filter(({ latest }) =>
     getRelativePath(workspaces, latest.afterPath || latest.beforePath || latest.path)
       .toLowerCase()
       .includes(normalizedQuery)
   )
+
+  const noMatches =
+    mode === 'all' ? matches?.size === 0 : activeChanges.length > 0 && filteredChanges.length === 0
 
   return (
     <div
@@ -668,15 +718,33 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
         </div>
       </div>
       <div className="shrink-0 p-2">
-        <label className="flex h-8 items-center gap-2 rounded-[6px] border border-[var(--notion-line-strong)] px-2.5 text-[var(--notion-text-faint)]">
+        <div className="flex h-8 items-center gap-2 rounded-[6px] border border-[var(--notion-line-strong)] px-2.5 text-[var(--notion-text-faint)]">
           <HiOutlineMagnifyingGlass className="h-4 w-4 shrink-0" />
           <input
+            ref={searchRef}
             value={query}
+            aria-label={t(($) => $.workbench.filterFiles)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !query || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              event.stopPropagation()
+              clearSearch()
+            }}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t(($) => $.workbench.filterFiles)}
             className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--notion-text)] outline-none placeholder:text-[var(--notion-text-faint)]"
           />
-        </label>
+          {query && (
+            <button
+              type="button"
+              className="-mr-1 rounded p-1 hover:bg-[var(--notion-surface)] hover:text-[var(--notion-text)]"
+              aria-label={t(($) => $.workbench.clearFileSearch)}
+              onClick={clearSearch}
+            >
+              <LuX className="size-3.5" aria-hidden />
+            </button>
+          )}
+        </div>
       </div>
       <Dropdown
         trigger={['contextMenu']}
@@ -718,11 +786,29 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
             <div role="status" className="px-3 py-2 text-xs text-[var(--notion-text-faint)]">
               {t(($) => $.workbench.loadingFiles)}
             </div>
+          ) : noMatches ? (
+            <div
+              role="status"
+              className="flex flex-col items-center gap-2 px-3 py-12 text-[13px] text-[var(--notion-text-soft)]"
+            >
+              <LuSearchX
+                aria-hidden
+                className="size-[26px] text-[var(--notion-text-faint)]"
+                strokeWidth={1.5}
+              />
+              {t(($) => $.workbench.noMatchingFiles)}
+              <button
+                type="button"
+                className="rounded px-2 py-1 text-[12px] text-[var(--notion-blue)] hover:bg-[var(--notion-blue-bg)]"
+                onClick={clearSearch}
+              >
+                {t(($) => $.workbench.clearFileSearch)}
+              </button>
+            </div>
           ) : mode === 'all' ? (
             workspaces.map((workspace) => {
-              const name =
-                workspace.root_path.replace(/\\/g, '/').split('/').filter(Boolean).at(-1) ||
-                workspace.root_path
+              if (matches && !matches.has(getDirectoryKey(workspace.id, ''))) return null
+              const name = rootName(workspace)
               const isDirectory = workspace.root_kind !== 'file'
               const isExpanded =
                 isDirectory && expandedDirectories[workspace.id]?.includes('') === true

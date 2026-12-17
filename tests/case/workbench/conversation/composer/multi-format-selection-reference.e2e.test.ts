@@ -667,16 +667,32 @@ describe('workbench conversation e2e', () => {
           const excelTitle = (await tokens.last().getAttribute('title')) || ''
           const excelLocation = excelTitle.match(/\n位置：([^\n]+)!([A-Z]+\d+(?::[A-Z]+\d+)?)\n/)
           if (!excelLocation) throw new Error('Excel 引用没有工作表和范围')
-          const excelSnapshot = excelTitle.slice(excelLocation.index! + excelLocation[0].length)
-          const excelDisplay = (JSON.parse(excelSnapshot) as { display: string[][] }).display
+          const badge = tokens.last().locator('[data-role="selection-location"]')
+          await runtime.assertThat(
+            (await badge.textContent()) === excelLocation[2] &&
+              (await badge.evaluate((e) => getComputedStyle(e).color === 'rgb(47, 95, 143)')) &&
+              (await tokens.last().locator('[data-reference-icon-kind="xlsx"]').isVisible()),
+            {
+              name: 'excel-inline-location',
+              message: '表格显示实色图标与蓝色单元格范围。'
+            }
+          )
+          const excelText = excelTitle.slice(excelLocation.index! + excelLocation[0].length)
+          await runtime.assertThat(
+            !excelText.includes('"display":') && !excelText.includes('"merges":'),
+            {
+              name: 'excel-readable-tooltip',
+              message: '悬停显示单元格值，隐藏内部快照。'
+            }
+          )
           const expectedExcel = {
             sheetName: excelLocation[1],
             range: excelLocation[2],
-            values: excelDisplay.flat().filter(Boolean)
+            values: excelText.split(/[\n\t]/).filter(Boolean)
           }
           await runtime.captureScreenshot({
             name: 'excel-reference',
-            message: 'Excel 区域引用与原生紫色高亮'
+            message: 'Excel 区域引用与原生蓝色高亮'
           })
           await openPreviewFile(names[4])
           await page.locator('[data-ppt-interactive] svg').waitFor({ state: 'visible' })
@@ -929,7 +945,23 @@ describe('workbench conversation e2e', () => {
             message: '点击图片引用该图片元素的真实标识。',
             data: { imageTitle, selectedImageId }
           })
-          await page.locator('[data-ppt-reference-page]').focus()
+          const citePage = page.getByRole('button', { name: '引用本页', exact: true })
+          await citePage.hover()
+          await page.getByText(/引用第 \d+ 页整页内容/).first().waitFor()
+          const buttonSize = await citePage.evaluate((button) => ({
+            height: button.getBoundingClientRect().height,
+            icon: button.querySelector('svg')?.getBoundingClientRect().width
+          }))
+          await runtime.assertThat(
+            Math.abs(buttonSize.height - 26) <= 0.05 &&
+              Math.abs((buttonSize.icon ?? 0) - 14) <= 0.05,
+            {
+              name: 'ppt-cite-page-button',
+              message: '引用本页使用紧凑按钮和引用图标。',
+              data: buttonSize
+            }
+          )
+          await citePage.focus()
           await page.keyboard.press('Enter')
           await confirm(
             page,
@@ -1039,6 +1071,29 @@ describe('workbench conversation e2e', () => {
           ).last()
           const sentReference = sentContent.locator('[data-role="reference-inline-token"]')
           await sentReference.waitFor({ state: 'visible' })
+          await runtime.assertThat(
+            await sentContent
+              .locator('[data-role="selection-location"]')
+              .evaluateAll(
+                (badges, range) =>
+                  badges.some((b) => b.textContent === range) &&
+                  badges.every(
+                    (b) =>
+                      getComputedStyle(b.parentElement!.parentElement!).display === 'inline' &&
+                      getComputedStyle(b).color === 'rgb(47, 95, 143)' &&
+                      !!b.parentElement?.querySelector('[data-reference-icon-kind] svg')
+                  ),
+                expectedExcel.range
+              ),
+            {
+              name: 'sent-reference-locations',
+              message: '消息内连续引用随正文行内排列，保留格式图标、蓝色位置及原单元格范围。'
+            }
+          )
+          await runtime.captureScreenshot({
+            name: 'sent-inline-references',
+            message: '多格式文档引用在消息中紧凑行内混排。'
+          })
           const sentText = (await sentContent.textContent()) || ''
           await runtime.assertThat(
             sentText.match(/^\s*/)?.[0] === expectedLeadingWhitespace &&
@@ -1191,7 +1246,6 @@ describe('workbench conversation e2e', () => {
             titles,
             brain,
             expectedExcel,
-            excelSnapshot,
             excelReadContent,
             excelRangeReads,
             expectedSlideId,
@@ -1246,7 +1300,8 @@ describe('workbench conversation e2e', () => {
               result.brain.includes(
                 `<定位信息>\n工作表：${result.expectedExcel.sheetName}\n选中单元格范围：${result.expectedExcel.range}\n</定位信息>`
               ) &&
-              !result.brain.includes(result.excelSnapshot) &&
+              !result.brain.includes('"display":[') &&
+              !result.brain.includes('"cells":[') &&
               !result.brain.includes('merges') &&
               !result.brain.includes('不属于选中内容') &&
               !result.brain.includes('以下片段仅用于定位。') &&

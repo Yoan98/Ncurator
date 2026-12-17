@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Page } from 'playwright'
 import JSZip from 'jszip'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import { createEmptyE2EWorkspace } from '../../../../harness/e2e/workspaceFixture'
 import { accountButton, labels, menuItem, openAccountMenu } from '../../../../harness/e2e/account'
@@ -13,7 +13,10 @@ import {
   getSettingsLocator,
   removeWorkspaceDirectoryThroughSettingsUi
 } from '../../../../harness/e2e/settings'
-import { settingsSelectors } from '../../../../../src/renderer/src/testing/selectors'
+import {
+  importSelectors,
+  settingsSelectors
+} from '../../../../../src/renderer/src/testing/selectors'
 import {
   WORKBENCH_RESULT_E2E_TIMEOUT_MS,
   assertNoWorkbenchFakeSignals,
@@ -108,10 +111,14 @@ const startFileCreation = async (
   const typeItem = page.getByRole('menuitem', { name: typeLabel, exact: true })
   await typeItem.waitFor({ state: 'visible' })
   await page.waitForTimeout(250)
-  const iconSize = await typeItem.locator('svg[data-file-icon]').evaluate((icon) => ({
-    width: Number.parseFloat(getComputedStyle(icon).width),
-    height: Number.parseFloat(getComputedStyle(icon).height)
-  }))
+  expect(await typeItem.locator('[data-file-icon]').count()).toBe(0)
+  const iconSize = await typeItem
+    .locator('svg')
+    .first()
+    .evaluate((icon) => ({
+      width: Number.parseFloat(getComputedStyle(icon).width),
+      height: Number.parseFloat(getComputedStyle(icon).height)
+    }))
   if (Math.abs(iconSize.width - 16) > 0.05 || Math.abs(iconSize.height - 16) > 0.05)
     throw new Error(`Menu icon must be 16px: ${JSON.stringify(iconSize)}`)
   await typeItem.hover()
@@ -182,10 +189,14 @@ describe('workbench result e2e', () => {
             page.url().endsWith('#/settings/workspace') &&
             (await page.getByRole('tab', { name: /文件/u }).getAttribute('aria-selected')) ===
               'true'
+          const addDirectory = page.getByTestId(importSelectors.createWorkspaceButton)
+          await addDirectory.locator('svg').waitFor()
+          expect(await addDirectory.locator('[data-file-icon]').count()).toBe(0)
           await addWorkspaceDirectoryThroughNativeDialog(page, workspace.rootPath)
           await getSettingsLocator(page, settingsSelectors.backRow).click()
           const firstRoot = page.getByTitle(workspace.rootPath, { exact: true })
           await firstRoot.waitFor()
+          expect(await firstRoot.locator('[data-file-icon="directory"]').count()).toBe(1)
           const initiallyCollapsed = (await firstRoot.getAttribute('aria-expanded')) === 'false'
           await firstRoot.click()
           await page.getByText('目录中暂无文件', { exact: true }).waitFor({ state: 'visible' })
@@ -458,8 +469,25 @@ describe('workbench result e2e', () => {
           const focusWhileOpenDidRefresh = openFocusCallCount > openFocusBaseline
           const lateCVisibleAfterOpenFocus = await waitForExplorerFile(page, LATE_FILE_C)
 
-          await page.getByPlaceholder('筛选文件…').fill('')
-          await page.getByPlaceholder('筛选文件…').fill('无匹配项')
+          const search = page.getByPlaceholder('筛选文件…')
+          const toggle = getWorkbenchLocator(page, workbenchSelectors.workspaceExplorerToggle)
+          await toggle.locator('svg').waitFor()
+          expect(await toggle.locator('[data-file-icon]').count()).toBe(0)
+          await search.fill('无匹配项')
+          await list.getByText('未找到匹配的文件或文件夹').waitFor()
+          expect(await list.locator('[data-workspace-root]').count()).toBe(0)
+          await runtime.captureScreenshot({
+            name: 'file-search-empty',
+            message: '无匹配时提供一处清除入口。'
+          })
+          await list.getByRole('button', { name: '清空搜索' }).click()
+          expect(await search.inputValue()).toBe('')
+          expect(await firstRoot.getAttribute('aria-expanded')).toBe('true')
+          await search.fill('无匹配项')
+          await search.press('Escape')
+          expect(await search.inputValue()).toBe('')
+          expect(await list.isVisible()).toBe(true)
+          await search.fill('无匹配项')
           await startFileCreation(page, '其他文件')
           await newNameInput.press('Escape')
           const floatingEscapePreservedList =

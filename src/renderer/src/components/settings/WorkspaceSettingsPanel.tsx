@@ -1,4 +1,5 @@
 import { t } from '../../i18n'
+import { LuFolderPlus } from 'react-icons/lu'
 import FileIcon from '../FileIcon'
 import { getVisibleExpandedPaths, useWorkspaceTreeExpansion } from '../useWorkspaceTreeExpansion'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -797,7 +798,7 @@ const WorkspaceSettingsPanel: React.FC = () => {
                             <Button
                               type="primary"
                               className="w-full"
-                              icon={<FileIcon kind="directory" className="h-4 w-4" />}
+                              icon={<LuFolderPlus aria-hidden className="h-4 w-4" />}
                               onClick={() => void handleAddRoot()}
                               data-testid={importSelectors.createWorkspaceButton}
                             >

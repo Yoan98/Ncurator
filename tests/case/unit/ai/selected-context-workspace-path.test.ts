@@ -307,9 +307,11 @@ describe('ai unit selected context workspace path', () => {
       expect(text).not.toContain('<定位信息>')
     }
     expect(selectionTooltip(node)).toBe(
-      example.location
-        ? `${example.location}${example.selectedText ? `\n${example.selectedText}` : ''}`
-        : example.selectedText
+      example.anchor?.kind === 'excel'
+        ? '位置：订单明细!B2\n订单'
+        : example.location
+          ? `${example.location}${example.selectedText ? `\n${example.selectedText}` : ''}`
+          : example.selectedText
     )
     const locatorOnly = example.anchor?.kind === 'ppt' || example.anchor?.kind === 'excel'
     if (example.selectedText && !locatorOnly) {

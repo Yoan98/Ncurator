@@ -63,6 +63,14 @@ describe('video feedback workbench', () => {
           const group = field.locator('[data-role="video-feedback-group"]')
           const tokens = group.locator('[data-role="video-feedback"]')
           const timeButton = '[data-role="video-feedback-time"]'
+          const expandCard = async (card: typeof group) => {
+            const heading = card.locator('button[aria-expanded]')
+            await heading.waitFor()
+            expect(await heading.getAttribute('aria-expanded')).toBe('false')
+            expect(await card.locator('img').count()).toBe(0)
+            await heading.click()
+            await card.locator('[data-role="video-feedback"]').first().waitFor()
+          }
           const playerUrl = () =>
             editor.locator('video').evaluate((v: HTMLVideoElement) => v.currentSrc)
           const pin = editor.locator('.nc-video-dot')
@@ -99,7 +107,12 @@ describe('video feedback workbench', () => {
           expect(await button('保存').isDisabled()).toBe(true)
           await frameOpinion.fill('开头文字说明。')
           await save()
-          await tokens.waitFor()
+          await group.waitFor()
+          await runtime.captureScreenshot({
+            name: 'video-feedback-collapsed',
+            message: '单条意见也默认收起。'
+          })
+          await expandCard(group)
           await pin.click()
           await frameOpinion.fill('')
           expect(await frameOpinion.inputValue()).toBe('')
@@ -167,6 +180,7 @@ describe('video feedback workbench', () => {
           const filled = (await editor.locator('.has-opinion').count()) === 1
           await runtime.captureScreenshot({ name: 'video-mark', message: '框选与编号旁的输入区。' })
           await save()
+          await expandCard(group)
           await tokens.locator('img').waitFor()
           await button('意见 1').click()
           await toggle('预览')
@@ -176,9 +190,9 @@ describe('video feedback workbench', () => {
           await first.fill('这个区域稍微提亮，颜色保持。')
           await button('意见 1').click()
           await first.waitFor({ state: 'hidden' })
-          expect(
-            await button('意见 1').evaluate((el) => getComputedStyle(el).outlineStyle)
-          ).toBe('none')
+          expect(await button('意见 1').evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
+            'none'
+          )
           await button('文字意见').click()
           await frameOpinion.fill('保留当前画面。')
           await save()
@@ -191,7 +205,10 @@ describe('video feedback workbench', () => {
           // Moving a saved mark persists its new screenshot before editing resumes.
           await expect.poll(() => first.isEnabled(), { timeout: 15000 }).toBe(true)
           const oldWidth = Number(await rectangle.getAttribute('width'))
-          await dragHandle(editor.locator('.nc-video-handle.ne'), 10, -7)
+          const resizeHandle = editor.locator('.nc-video-handle.ne')
+          await resizeHandle.hover()
+          await dragHandle(resizeHandle, 10, -7)
+          await expect.poll(() => first.isEnabled(), { timeout: 15000 }).toBe(true)
           const resized = Number(await rectangle.getAttribute('width')) > oldWidth
           await save()
           await button('箭头').click()
@@ -364,8 +381,9 @@ describe('video feedback workbench', () => {
           expect(await editor.getByRole('textbox').count()).toBe(0)
           expect(await editor.locator('.nc-video-marks rect, .nc-video-marks line').count()).toBe(0)
           const historyGroup = page
-            .locator('[data-role="video-feedback-group"]')
-            .filter({ hasText: '保留原构图' })
+            .locator('[data-find-chat="user"] [data-role="video-feedback-group"]')
+            .filter({ hasText: 'source-a.mp4' })
+          await expandCard(historyGroup)
           const historyNotes = historyGroup.locator('[data-role="video-feedback"]')
           const history = historyNotes.filter({ hasText: '保留原构图' }).last()
           await history.waitFor()
@@ -373,7 +391,7 @@ describe('video feedback workbench', () => {
           const rangeHistory = historyNotes.filter({ hasText: '降低一半' }).last()
           await rangeHistory.waitFor()
           expect(await historyGroup.count()).toBe(1)
-          expect(await historyGroup.locator('img').count()).toBe(2)
+          await expect.poll(() => historyGroup.locator('img').count()).toBe(2)
           expect(await historyGroup.getByRole('button', { name: '移除这处意见' }).count()).toBe(0)
           expect(
             await page.getByTestId(workbenchSelectors.userMessageReferences).last().innerText()
@@ -431,7 +449,7 @@ describe('video feedback workbench', () => {
           expect(await frameOpinion.inputValue()).toBe('')
           await frameOpinion.fill('新一轮的独立意见。')
           await save()
-          await tokens.waitFor()
+          await expandCard(group)
           expect(await tokens.count()).toBe(1)
           expect(await tokens.innerText()).toContain('新一轮的独立意见。')
           expect(await tokens.innerText()).not.toContain('保留原构图')
@@ -452,6 +470,7 @@ describe('video feedback workbench', () => {
             .last()
             .click()
           await page.getByTestId(workbenchSelectors.editMessageConfirmButton).click()
+          await expandCard(group)
           await expect.poll(() => tokens.count()).toBe(2)
           expect(await tokens.locator(timeButton).count()).toBe(0)
           expect(await pin.count()).toBe(0)

@@ -41,7 +41,7 @@ export default function DocumentSelectionLayer({
   const [popup, setPopup] = useState<SelectionPopup | null>(null)
   const [floating, setFloating] = useState<SelectionFloatingPosition | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
-  const [boxes, setBoxes] = useState<(SelectionRect & { outline: boolean })[]>([])
+  const [boxes, setBoxes] = useState<(SelectionRect & { outline: boolean; focused: boolean })[]>([])
   const popupRef = useRef<HTMLDivElement>(null)
   const targets = useRef<SelectionTarget[]>([])
   const handledNavigation = useRef<number | null>(null)
@@ -220,10 +220,13 @@ export default function DocumentSelectionLayer({
     }
     const key = `${testPrefix}-${crypto.randomUUID()}`
     const style = document.createElement('style')
-    const opacity = adapter.highlightOpacity ?? 1
     const surface = `[data-document-selection-surface="${key}"]`
     container.setAttribute('data-document-selection-surface', key)
-    style.textContent = `${surface}::selection,${surface} ::selection{background-color:rgb(219 197 246 / ${opacity});color:inherit}::highlight(${key}){background-color:rgb(233 221 251 / ${opacity})}::highlight(${key}-active),::highlight(${key}-hover){background-color:rgb(219 197 246 / ${opacity})}`
+    style.textContent = `
+      ${surface}::selection, ${surface} ::selection { background-color: var(--nc-reference-active); color: inherit }
+      ::highlight(${key}) { background-color: var(--nc-reference-wash) }
+      ::highlight(${key}-active), ::highlight(${key}-hover) { background-color: var(--nc-reference-active) }
+    `
     document.head.appendChild(style)
     let frame = 0
     let unpaint: (() => void) | undefined
@@ -238,11 +241,14 @@ export default function DocumentSelectionLayer({
       onTargetsChange?.(targets.current)
       const active =
         current.popup && current.adapter.locate(current.popup.node, current.popup.location)
-      const hovered = targets.current.find((t) => t.node.id === hoveredId)
-      CSS.highlights.set(
-        key,
-        new Highlight(...targets.current.flatMap((t) => t.geometry.ranges || []))
+      const hovered = targets.current.find(
+        (t) => t.node.id === hoveredId && t.node.id !== current.popup?.node.id
       )
+      // A translucent highlight must be painted only once, even while editing or hovering it.
+      const saved = targets.current.filter(
+        (t) => t !== hovered && t.node.id !== current.popup?.node.id
+      )
+      CSS.highlights.set(key, new Highlight(...saved.flatMap((t) => t.geometry.ranges || [])))
       const activeHighlight = new Highlight(...(active?.ranges || []))
       activeHighlight.priority = 2
       CSS.highlights.set(key + '-active', activeHighlight)
@@ -270,13 +276,21 @@ export default function DocumentSelectionLayer({
       const nextBoxes = current.adapter.paint
         ? []
         : [
-            ...targets.current.map((t) => t.geometry),
+            ...saved.map((t) => t.geometry),
             ...(active ? [active] : []),
-            ...(hovered && hovered.node.id !== current.popup?.node.id ? [hovered.geometry] : [])
+            ...(hovered ? [hovered.geometry] : [])
           ]
             .filter((g) => !g.ranges?.length)
-            .flatMap((g) => g.rects().map((rect) => ({ rect, outline: g.outline !== false })))
-            .map(({ rect: r, outline }) => {
+            .flatMap((g) =>
+              g
+                .rects()
+                .map((rect) => ({
+                  rect,
+                  outline: g.outline !== false,
+                  focused: g === active || g === hovered?.geometry
+                }))
+            )
+            .map(({ rect: r, outline, focused }) => {
               const left = Math.max(r.left, viewport.left),
                 top = Math.max(r.top, viewport.top)
               const right = Math.min(r.right, viewport.right),
@@ -288,7 +302,8 @@ export default function DocumentSelectionLayer({
                 bottom,
                 width: right - left,
                 height: bottom - top,
-                outline
+                outline,
+                focused
               }
             })
             .filter((r) => r.width > 0 && r.height > 0)
@@ -435,11 +450,19 @@ export default function DocumentSelectionLayer({
           <div
             key={index}
             data-testid="document-selection-highlight"
-            className={
-              'pointer-events-none fixed z-[40] bg-[var(--notion-purple-hover)]/30' +
-              (box.outline ? ' border border-[var(--notion-purple-line)]' : '')
-            }
-            style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+            className="pointer-events-none fixed z-[40]"
+            style={{
+              left: box.left,
+              top: box.top,
+              width: box.width,
+              height: box.height,
+              background: box.focused ? 'var(--nc-reference-active)' : 'var(--nc-reference-wash)',
+              border: box.outline
+                ? box.focused
+                  ? '2px solid var(--notion-accent-blue)'
+                  : '1px solid color-mix(in srgb, var(--notion-accent-blue) 45%, transparent)'
+                : undefined
+            }}
           />
         )),
         document.body

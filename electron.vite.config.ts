@@ -45,6 +45,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
             workspacePrepareWorker: resolve(
               'src/main/services/workspace/worker/workspacePrepareWorker.ts'
             ),
+            coverProcess: resolve('src/main/services/attachments/coverProcess.ts'),
             pdfWorker: resolve('src/main/services/pdf/worker/pdfWorker.ts'),
             embeddingRuntimeProcess: resolve(
               'src/main/services/vector/runtime/embeddingRuntimeProcess.ts'

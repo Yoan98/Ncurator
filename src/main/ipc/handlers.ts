@@ -1,3 +1,4 @@
+import { attachmentCover, cancelAttachmentCover } from '../services/attachments/attachmentCover'
 import { ComputerUseService } from '../services/computerUse/ComputerUseService'
 import { computerUseResources } from '../services/computerUse/paths'
 import { OfficialSkillService } from '../services/skills/OfficialSkillService'
@@ -2747,6 +2748,13 @@ export function registerHandlers(services: {
         return { items: [], workspaceRoots: {}, total: 0, hasMore: false, offset: 0, limit: 50 }
       }
     }
+  )
+
+  ipcMain.handle('attachment-cover', (event, path: string, id: string) =>
+    attachmentCover(path, event.sender.id + ':' + id)
+  )
+  ipcMain.on('cancel-attachment-cover', (event, id: string) =>
+    cancelAttachmentCover(event.sender.id + ':' + id)
   )
 
   ipcMain.handle('read-file', async (_event, filePath: string) => {

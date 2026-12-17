@@ -32,6 +32,11 @@ assertNoImports('PDF worker', pdfWorkerGraph, [
   '@huggingface/transformers',
   'onnxruntime-node'
 ])
+assertNoImports('Attachment cover', readBundleGraph(path.join(mainOutDir, 'coverProcess.js')), [
+  'electron',
+  '@huggingface/transformers',
+  'onnxruntime-node'
+])
 assertNoImports('Video CLI', readBundleGraph(path.join(mainOutDir, 'videoCli.js')), ['electron'])
 const drawingGraph = readBundleGraph(path.join(mainOutDir, 'drawingCli.js'))
 assertNoImports('Drawing CLI', drawingGraph, ['electron'])

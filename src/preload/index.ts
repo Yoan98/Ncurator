@@ -342,6 +342,8 @@ const api: DesktopApi = {
     })
     return ipcRenderer.invoke('write-text-file', payload)
   },
+  attachmentCover: (path, id) => ipcRenderer.invoke('attachment-cover', path, id),
+  cancelAttachmentCover: (id) => ipcRenderer.send('cancel-attachment-cover', id),
   attachmentPick: (payload) => {
     emitE2EIpcCall('attachmentPick')
     return ipcRenderer.invoke('attachment-pick', payload)

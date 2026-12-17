@@ -124,6 +124,9 @@ import ScheduledTasksView from '../components/scheduledTasks/ScheduledTasksView'
 import ScheduledTaskCountChip from '../components/scheduledTasks/ScheduledTaskCountChip'
 import MessageActionCapsule from '../components/workbench/MessageActionCapsule'
 import ImageLightbox from '../components/workbench/ImageLightbox'
+import AttachmentCover from '../components/workbench/composer/AttachmentCover'
+import { loadLocalImageUrl } from '../utils/localImageObjectUrl'
+import ReferenceName from '../components/workbench/composer/ReferenceName'
 import AttachmentFileIcon from '../components/workbench/composer/AttachmentFileIcon'
 import { isAttachmentDocumentPreviewable } from '../components/workbench/composer/attachmentPresentation'
 import type { DroppedAttachmentItem } from '../components/workbench/WorkbenchComposer'
@@ -942,9 +945,6 @@ const ChatPage: React.FC = () => {
   const [composerDraftKey, setComposerDraftKey] = useState('initial')
   const [contextUsage, setContextUsage] = useState<WorkbenchContextUsage | null>(null)
   const contextUsageRequestRef = useRef(0)
-  const [messageAttachmentPreviewUrls, setMessageAttachmentPreviewUrls] = useState<
-    Record<string, string>
-  >({})
   const [previewImage, setPreviewImage] = useState<ImageLightboxImage | null>(null)
   const [showScrollToLatest, setShowScrollToLatest] = useState(false)
   const [outlineVisible, setOutlineVisible] = useState(false)
@@ -1019,8 +1019,10 @@ const ChatPage: React.FC = () => {
   const [videoNavigation, setVideoNavigation] = useState<VideoFeedbackState['navigation']>(null)
   const videoEditorRef = useRef<VideoEditorHandle>(null)
   const lastSubmittedInputRef = useRef('')
+  // A selection can be pending while the previous partner is still flushing edits.
+  const requestedPartnerIdRef = useRef<string | null>(null)
   const partnerSwitchRequestRef = useRef(0)
-  const partnerListHydratedRef = useRef(false)
+  const [restoringPartner, setRestoringPartner] = useState(true)
   const composerDraftByPartnerIdRef = useRef<Record<string, ComposerDraftValue>>({})
   const composerDraftVersionRef = useRef(0)
   const loadApplyRecordRef = useRef<
@@ -1070,7 +1072,6 @@ const ChatPage: React.FC = () => {
   const shouldAutoScrollRef = useRef(true)
   const scrollFrameRef = useRef<number | null>(null)
   const scrollJumpFrameRef = useRef<number | null>(null)
-  const messageAttachmentPreviewUrlsRef = useRef<Record<string, string>>({})
   const notifiedNoEffectiveChangeIdsRef = useRef<Set<string>>(new Set())
   const composerAiPreferenceRef = useRef<WorkbenchAiPreference>(composerAiPreference)
   const composerExecutionPermissionRef = useRef<WorkbenchExecutionPermission>(
@@ -1099,7 +1100,6 @@ const ChatPage: React.FC = () => {
   const persistRetryTimersRef = useRef<Record<string, number>>({})
   const persistFailureNotifiedRef = useRef<Set<string>>(new Set())
   const missingAttachmentNotifiedRef = useRef<Set<string>>(new Set())
-  const uiStateInteractionVersionRef = useRef(0)
 
   const tabWorkspaceKey = currentPartnerId || ''
   const tabWorkspace = tabWorkspaces[tabWorkspaceKey] || EMPTY_TAB_WORKSPACE
@@ -1215,9 +1215,12 @@ const ChatPage: React.FC = () => {
     await persistCurrentUiStateNow({ requireReady: true })
   }, [persistCurrentUiStateNow])
 
-  const openWorkspaceSettings = useCallback((): void => {
-    void flushCurrentUiState().then(() => navigate('/settings/workspace'))
-  }, [flushCurrentUiState, navigate])
+  const openSettings = useCallback(
+    (section: 'general' | 'model' | 'workspace'): void => {
+      void flushCurrentUiState().then(() => navigate(`/settings/${section}`))
+    },
+    [flushCurrentUiState, navigate]
+  )
 
   useEffect(() => {
     if (uiStateReadyKey !== tabWorkspaceKey) return () => undefined
@@ -1305,55 +1308,6 @@ const ChatPage: React.FC = () => {
   }, [])
 
   useEffect(() => window.api.onWorkbenchUiFlushRequest(flushCurrentUiState), [flushCurrentUiState])
-
-  useEffect(() => {
-    const imageAttachments = currentMessages
-      .flatMap((messageItem) => messageItem.attachments || [])
-      .filter((attachment) => attachment.kind === 'image')
-    const imageIds = new Set(imageAttachments.map((attachment) => attachment.id))
-    const nextUrls = { ...messageAttachmentPreviewUrlsRef.current }
-    let changed = false
-
-    Object.entries(nextUrls).forEach(([attachmentId, url]) => {
-      if (imageIds.has(attachmentId)) return
-      URL.revokeObjectURL(url)
-      delete nextUrls[attachmentId]
-      changed = true
-    })
-
-    if (changed) {
-      messageAttachmentPreviewUrlsRef.current = nextUrls
-      setMessageAttachmentPreviewUrls(nextUrls)
-    }
-
-    imageAttachments.forEach((attachment) => {
-      if (messageAttachmentPreviewUrlsRef.current[attachment.id]) return
-      void window.api
-        .readFile(attachment.path)
-        .then((bytes) => {
-          if (messageAttachmentPreviewUrlsRef.current[attachment.id]) return
-          const arrayBuffer = new ArrayBuffer(bytes.byteLength)
-          new Uint8Array(arrayBuffer).set(bytes)
-          const blob = new Blob([arrayBuffer], { type: attachment.mimeType || 'image/png' })
-          const url = URL.createObjectURL(blob)
-          messageAttachmentPreviewUrlsRef.current = {
-            ...messageAttachmentPreviewUrlsRef.current,
-            [attachment.id]: url
-          }
-          setMessageAttachmentPreviewUrls(messageAttachmentPreviewUrlsRef.current)
-        })
-        .catch(() => undefined)
-    })
-  }, [currentMessages])
-
-  useEffect(() => {
-    return () => {
-      Object.values(messageAttachmentPreviewUrlsRef.current).forEach((url) =>
-        URL.revokeObjectURL(url)
-      )
-      messageAttachmentPreviewUrlsRef.current = {}
-    }
-  }, [])
 
   const saveComposerDraftForPartner = useCallback(
     (partnerId: string | null, draft: ComposerDraftValue): void => {
@@ -2629,6 +2583,8 @@ const ChatPage: React.FC = () => {
       }
 
       const nextLists = await fetchModelLists(list)
+      // An already restored selection is reconciled by the catalog effect below.
+      if (uiStateReadyKeyRef.current && modelSelectionRef.current.mainModel) return
 
       const resolveModel = (
         model: WorkbenchModelSelection['mainModel']
@@ -2664,7 +2620,7 @@ const ChatPage: React.FC = () => {
       setPresetProviders([])
       setModelListsByConfigId({})
       setModelListErrorsByConfigId({})
-      setModelSelection({ mainModel: null })
+      if (!uiStateReadyKeyRef.current) setModelSelection({ mainModel: null })
     } finally {
       setModelCatalogLoaded(true)
     }
@@ -2768,7 +2724,6 @@ const ChatPage: React.FC = () => {
 
   const handleModelSelectionChange = useCallback(
     (selection: WorkbenchModelSelection): void => {
-      uiStateInteractionVersionRef.current += 1
       /* 档位记忆只增不减：子组件拿到的可能是上一帧的 value，若直接覆盖，
          刚写入的档位会被旧闭包冲掉，表现为「切回时档位错位」。
          这里以当前 ref 为基线合并，保证各模型的记忆都能累积下来。 */
@@ -2789,7 +2744,6 @@ const ChatPage: React.FC = () => {
 
   const handleAiPreferenceChange = useCallback(
     (preference: WorkbenchAiPreference): void => {
-      uiStateInteractionVersionRef.current += 1
       composerAiPreferenceRef.current = preference
       setComposerAiPreference(preference)
       void persistCurrentUiStateNow({ requireReady: false })
@@ -2806,7 +2760,6 @@ const ChatPage: React.FC = () => {
         setFullAccessConfirmOpen(true)
         return
       }
-      uiStateInteractionVersionRef.current += 1
       composerExecutionPermissionRef.current = permission
       setComposerExecutionPermission(permission)
       void persistCurrentUiStateNow({ requireReady: false })
@@ -2816,7 +2769,6 @@ const ChatPage: React.FC = () => {
 
   const handleConfirmFullAccess = useCallback((): void => {
     setFullAccessConfirmOpen(false)
-    uiStateInteractionVersionRef.current += 1
     composerExecutionPermissionRef.current = 'full_access'
     setComposerExecutionPermission('full_access')
     void persistCurrentUiStateNow({ requireReady: false })
@@ -3028,13 +2980,17 @@ const ChatPage: React.FC = () => {
 
   const openExistingPartner = async (
     session: Partner,
-    options?: { saveCurrentDraft?: boolean }
+    options?: { saveCurrentDraft?: boolean; restoring?: boolean }
   ): Promise<void> => {
     setWorkbenchView('chat')
+    if (session.id !== requestedPartnerIdRef.current) {
+      requestedPartnerIdRef.current = session.id
+      if (!options?.restoring) void window.api.workbenchUiStateSave({ activeViewKey: session.id })
+    }
     if (session.id === currentPartnerIdRef.current && !switchingPartnerId) return
-
-    uiStateInteractionVersionRef.current += 1
     if (options?.saveCurrentDraft !== false) await flushCurrentUiState()
+    if (requestedPartnerIdRef.current !== session.id) return
+    const requestId = ++partnerSwitchRequestRef.current
 
     const previousPartnerId = currentPartnerIdRef.current
     if (previousPartnerId && previousPartnerId !== session.id) {
@@ -3044,8 +3000,6 @@ const ChatPage: React.FC = () => {
       }
     }
 
-    const requestId = partnerSwitchRequestRef.current + 1
-    partnerSwitchRequestRef.current = requestId
     uiStateReadyKeyRef.current = null
     setUiStateReadyKey(null)
     currentPartnerIdRef.current = session.id
@@ -3061,9 +3015,6 @@ const ChatPage: React.FC = () => {
     restoreContentPanelWithoutAnimationRef.current = false
     resetApplyWorkspaceState()
 
-    await window.api.workbenchUiStateSave({
-      activeViewKey: session.id
-    })
     await loadPartnerOpen(session.id, requestId)
     void refreshContextUsage(session.id)
   }
@@ -3094,11 +3045,6 @@ const ChatPage: React.FC = () => {
       const loadedSession = loadedPartners.find((item) => item.id === partnerId)
       if (loadedSession) selectPartner(loadedSession)
     }
-    const pendingSessionId = window.sessionStorage.getItem('ncurator.pending-notification-partner')
-    if (pendingSessionId) {
-      window.sessionStorage.removeItem('ncurator.pending-notification-partner')
-      void openNotificationPartner(pendingSessionId)
-    }
     return window.api.onSystemNotificationOpenPartner(openNotificationPartner)
     // Session selection intentionally uses the current list captured by this effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3122,42 +3068,33 @@ const ChatPage: React.FC = () => {
   }, [loadPartners, partners])
 
   useEffect(() => {
-    const bootstrapInteractionVersion = uiStateInteractionVersionRef.current
+    let cancelled = false
+    // Returning from Settings must not wait for remote provider catalogs.
+    void loadWorkspaces()
+    void loadModelConfigs()
     void (async () => {
       try {
-        await bootstrapWorkbench()
+        const [list, saved] = await Promise.all([loadPartners(), window.api.workbenchUiStateGet()])
+        if (cancelled) return
+        const pendingId = window.sessionStorage.getItem('ncurator.pending-notification-partner')
+        if (pendingId) window.sessionStorage.removeItem('ncurator.pending-notification-partner')
+        if (requestedPartnerIdRef.current) return
+        const pending = list.find((item) => item.id === pendingId)
+        if (pending) {
+          selectPartner(pending)
+          return
+        }
+        const partner = list.find((item) => item.id === saved.state.activeViewKey)
+        if (partner) await openExistingPartner(partner, { saveCurrentDraft: false, restoring: true })
       } finally {
-        // 首次会话（伙伴、消息、界面快照）就绪后收起启动画面。
-        dismissBootSplash()
+        if (!cancelled) {
+          setRestoringPartner(false)
+          dismissBootSplash()
+        }
       }
     })()
-
-    async function bootstrapWorkbench(): Promise<void> {
-      // 工作地址只影响侧栏路径标签，不挡首屏；模型配置要在恢复界面快照前就绪。
-      void loadWorkspaces()
-      const [, list, workbenchStateResponse] = await Promise.all([
-        loadModelConfigs(),
-        loadPartners(),
-        window.api.workbenchUiStateGet()
-      ])
-      if (partnerListHydratedRef.current) return
-      partnerListHydratedRef.current = true
-      // A user may create or open a conversation before all startup requests resolve. In that
-      // case the in-memory state is newer than the persisted startup snapshot.
-      if (uiStateInteractionVersionRef.current !== bootstrapInteractionVersion) return
-      const workbenchState = workbenchStateResponse.state
-      const savedPartner = list.find((item) => item.id === workbenchState.activeViewKey)
-      if (savedPartner) {
-        await openExistingPartner(savedPartner, { saveCurrentDraft: false })
-        return
-      }
-      if (list.length === 0) {
-        currentPartnerIdRef.current = null
-        setCurrentPartnerId(null)
-        return
-      }
-      const firstPartner = list[0]
-      if (firstPartner) await openExistingPartner(firstPartner, { saveCurrentDraft: false })
+    return () => {
+      cancelled = true
     }
     // Initial bootstrap is intentionally explicit. Later list refreshes must not reopen partners.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3531,19 +3468,25 @@ const ChatPage: React.FC = () => {
         return next
       })
       setPartners(remainingPartners)
+      if (requestedPartnerIdRef.current === id) requestedPartnerIdRef.current = null
       if (currentPartnerIdRef.current === id) {
-        const nextPartner = remainingPartners[0] || null
-        if (nextPartner) {
-          void openExistingPartner(nextPartner, { saveCurrentDraft: false })
-        } else {
-          currentPartnerIdRef.current = null
-          setCurrentPartnerId(null)
-          setMessageLog([])
-          setAssistantTurns({})
-          setAiRunId(null)
-          setLoading(false)
-          void window.api.workbenchUiStateSave({ activeViewKey: null })
-        }
+        // PartnerStore clears the persisted selection atomically with deletion.
+        partnerSwitchRequestRef.current += 1
+        uiStateReadyKeyRef.current = null
+        setUiStateReadyKey(null)
+        currentPartnerIdRef.current = null
+        setCurrentPartnerId(null)
+        setSwitchingPartnerId(null)
+        setMessageLog([])
+        setAssistantTurns({})
+        setPendingQuestions([])
+        setPendingApprovals([])
+        setAiRunId(null)
+        setLoading(false)
+        applyComposerDraft(createEmptyComposerDraft(), 'deleted')
+        setContentPanel(createEmptyPanel())
+        setContentPanelCollapsed(true)
+        setBrowserPresentationEnabled(false)
       }
       setDeleteConfirmPartner(null)
       void loadPartners()
@@ -4994,11 +4937,13 @@ const ChatPage: React.FC = () => {
                             : 'flex w-[200px] items-center gap-1.5 px-1.5 py-1'
                         }`}
                         title={attachment.name}
+                        aria-label={attachment.name}
                         data-testid={`${workbenchSelectors.userMessageAttachmentPrefix}-${attachment.id}`}
                         onClick={() => {
                           if (attachment.kind === 'image') {
-                            const src = messageAttachmentPreviewUrls[attachment.id]
-                            if (src) setPreviewImage({ name: attachment.name, src })
+                            void loadLocalImageUrl(attachment.path).then((src) => {
+                              if (src) setPreviewImage({ name: attachment.name, src })
+                            })
                             return
                           }
                           if (attachment.kind === 'directory') {
@@ -5017,17 +4962,10 @@ const ChatPage: React.FC = () => {
                         }}
                       >
                         {attachment.kind === 'image' ? (
-                          messageAttachmentPreviewUrls[attachment.id] ? (
-                            <img
-                              src={messageAttachmentPreviewUrls[attachment.id]}
-                              alt={attachment.name}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <span className="flex h-full w-full items-center justify-center bg-[var(--notion-surface)] text-[var(--notion-text-soft)]">
-                              <FileIcon kind="image" className="h-5 w-5" />
-                            </span>
-                          )
+                          <span className="relative flex size-full items-center justify-center bg-[var(--notion-surface)]">
+                            <FileIcon kind="image" className="size-5" />
+                            <AttachmentCover key={attachment.path} attachment={attachment} />
+                          </span>
                         ) : attachment.kind === 'directory' ? (
                           <>
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--notion-surface)] text-[var(--notion-text-soft)]">
@@ -5046,8 +4984,8 @@ const ChatPage: React.FC = () => {
                           <>
                             <AttachmentFileIcon fileName={attachment.name} />
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[13px] font-medium leading-5 text-[var(--notion-text)]">
-                                {attachment.name}
+                              <span className="flex text-[13px] font-medium leading-5 text-[var(--notion-text)]">
+                                <ReferenceName name={attachment.name} />
                               </span>
                             </span>
                           </>
@@ -5643,14 +5581,14 @@ const ChatPage: React.FC = () => {
         <div className="px-2 py-2">
           {getRendererRuntime().distribution === 'domestic' ? (
             <div className="nc-account-footer">
-              <DesktopAccountMenu />
+              <DesktopAccountMenu onSettings={() => openSettings('general')} />
               <SidebarUpdateControl compact />
             </div>
           ) : (
             <div className="flex items-center">
               <button
                 type="button"
-                onClick={() => navigate('/settings/model')}
+                onClick={() => openSettings('model')}
                 className="nc-sidebar-nav-row flex-1"
                 aria-label={t(($) => $.common.settings)}
               >
@@ -5930,7 +5868,7 @@ const ChatPage: React.FC = () => {
                           </button>
                         ) : null}
 
-                        {!currentPartnerId ? (
+                        {!currentPartnerId && !restoringPartner ? (
                           <div
                             className="nc-empty-state"
                             data-testid={workbenchSelectors.emptyState}
@@ -6171,7 +6109,7 @@ const ChatPage: React.FC = () => {
                         applyReverting={applyReverting}
                         workspaces={workspaces}
                         workspaceLoadState={workspaceLoadState}
-                        onOpenWorkspaceSettings={openWorkspaceSettings}
+                        onOpenWorkspaceSettings={() => openSettings('workspace')}
                         onReloadWorkspaces={loadWorkspaces}
                         fileChangeRecords={fileChangeRecords}
                         partnerFileChangeRecords={partnerFileChangeRecords}

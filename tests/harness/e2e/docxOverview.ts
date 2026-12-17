@@ -70,11 +70,11 @@ export async function assertDocxReferenceOverview(runtime: E2ETestRuntime): Prom
   }
   const color = await marker.evaluate((element) => getComputedStyle(element).backgroundColor)
   await runtime.assertThat(
-    color === 'rgb(164, 128, 197)' &&
+    color === 'rgb(11, 107, 203)' &&
       evidence.map((quotes) => quotes.join(',')).join('|') === 'Hello|from|fixture',
     {
       name: 'docx-overview-reference-cycle',
-      message: '同一行的三个引用压缩为紫色块，鼠标、Enter、Space 依次准确定位并强调对应原文。',
+      message: '同一行的三个引用压缩为蓝色块，鼠标、Enter、Space 依次准确定位并强调对应原文。',
       data: { color, evidence }
     }
   )

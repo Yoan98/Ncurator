@@ -1,5 +1,5 @@
 import { t } from '../../i18n'
-import FileIcon from '../FileIcon'
+import { LuFolder } from 'react-icons/lu'
 import { Button, Spin } from 'antd'
 import { HiArrowRight } from 'react-icons/hi2'
 import { workbenchSelectors } from '../../testing/selectors'
@@ -27,7 +27,7 @@ const WorkspaceFilesEmptyState = ({
       </div>
     ) : (
       <div className="w-full max-w-[320px]">
-        <FileIcon kind="directory" className="mx-auto h-8 w-8 text-[var(--notion-text-faint)]" />
+        <LuFolder aria-hidden className="mx-auto h-8 w-8 text-[var(--notion-text-faint)]" />
         <div className="mt-4 text-[16px] font-semibold text-[var(--notion-text)]">
           {loadState === 'error'
             ? t(($) => $.workbench.couldNotLoadDirectories)

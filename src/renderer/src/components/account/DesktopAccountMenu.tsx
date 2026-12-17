@@ -18,7 +18,7 @@ import { useAppUpdate } from '../../contexts/AppUpdateContext'
 import { workbenchSelectors } from '../../testing/selectors'
 import { DesktopAccountAvatar } from './DesktopAccountAvatar'
 
-export function DesktopAccountMenu() {
+export function DesktopAccountMenu({ onSettings }: { onSettings?: () => void }) {
   const { snapshot, run, openAccountPage } = useDesktopAccount()
   const { snapshot: update } = useAppUpdate()
   const navigate = useNavigate()
@@ -198,7 +198,7 @@ export function DesktopAccountMenu() {
       className: 'nc-account-menu-compact',
       icon: <HiOutlineCog6Tooth />,
       label: t(($) => $.common.settings),
-      onClick: () => navigate('/settings/general')
+      onClick: onSettings ?? (() => navigate('/settings/general'))
     },
     {
       key: 'help',

@@ -1,9 +1,11 @@
 import { useContext, useEffect, useState } from 'react'
 import { Tooltip } from 'antd'
-import { HiChevronUp, HiOutlineFilm, HiPhoto, HiXMark } from 'react-icons/hi2'
+import { HiChevronRight, HiPhoto, HiXMark } from 'react-icons/hi2'
 import type { VideoFeedbackNode } from '../../../../../shared/types'
 import { groupVideoFeedback } from '../../../../../shared/videoFeedback'
 import { t } from '../../../i18n'
+import FileIcon from '../../FileIcon'
+import ReferenceName from './ReferenceName'
 import { clock } from '../../media/videoNotes'
 import { VideoFeedbackContext } from './VideoFeedbackContext'
 
@@ -51,31 +53,42 @@ type Props = {
   onToggle?: () => void
 }
 
+const timeClass =
+  'rounded bg-[var(--notion-blue-bg)] px-1.5 text-left text-xs font-medium leading-5 text-[var(--notion-blue)] tabular-nums'
+
 function VideoGroup({ nodes, draft = false, onToggle }: Props) {
   const feedback = useContext(VideoFeedbackContext)
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useState(false)
   const { filePath } = nodes[0]
   const name = filePath.split(/[/\\]/).pop() || filePath
+  const count = t(($) => $.editors.videoNotes.count, { count: nodes.length })
   const removeLabel = t(($) => $.editors.videoNotes.removeFeedback)
   return (
-    <div data-role="video-feedback-group" className="min-w-0 text-[13px] leading-5">
+    <div
+      data-role="video-feedback-group"
+      className="min-w-0 overflow-hidden rounded-[11px] border border-[var(--notion-line-strong)] bg-[var(--notion-sidebar)] text-[13px] leading-5"
+    >
       <button
         type="button"
-        className="flex w-full items-center justify-between gap-2 rounded-md text-[var(--notion-text-soft)] hover:text-[var(--notion-text)]"
+        className="flex h-[36px] w-full items-center justify-between gap-2 px-[10px] text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface)] focus-visible:outline-offset-[-2px]"
         aria-expanded={expanded}
+        aria-label={name + ' · ' + count}
         title={filePath}
         onClick={() => {
           setExpanded(!expanded)
           onToggle?.()
         }}
       >
-        <span className="inline-flex min-w-0 items-center gap-1.5 rounded-md bg-[var(--notion-blue-bg)] px-[7px] py-[3px] text-[var(--notion-blue)]">
-          <HiOutlineFilm className="size-4 shrink-0" />
-          <span className="truncate">{name}</span>
+        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-[var(--notion-text)]">
+          <FileIcon kind="video" className="size-[18px] shrink-0" />
+          <ReferenceName name={name} compact={false} />
         </span>
-        <span className="flex shrink-0 items-center gap-1 pr-1 text-xs">
-          {t(($) => $.editors.videoNotes.count, { count: nodes.length })}
-          <HiChevronUp className={`size-3.5 ${expanded ? '' : 'rotate-180'}`} aria-hidden />
+        <span className="flex shrink-0 items-center gap-1.5 text-[12px]">
+          {count}
+          <HiChevronRight
+            className={`size-[14px] text-[var(--notion-text)] ${expanded ? 'rotate-90' : ''}`}
+            aria-hidden
+          />
         </span>
       </button>
       {expanded &&
@@ -89,7 +102,7 @@ function VideoGroup({ nodes, draft = false, onToggle }: Props) {
               key={node.id}
               data-role="video-feedback"
               data-feedback-id={node.id}
-              className="group/opinion relative mt-2.5 flex items-start gap-[min(3%,12px)]"
+              className="group/opinion relative mx-2.5 flex items-start gap-[min(3%,12px)] border-t border-[var(--notion-line)] py-2.5"
             >
               <Screenshot
                 key={node.screenshotPath}
@@ -102,16 +115,14 @@ function VideoGroup({ nodes, draft = false, onToggle }: Props) {
                     <button
                       type="button"
                       data-role="video-feedback-time"
-                      className="text-left text-xs leading-5 whitespace-normal text-[var(--notion-blue)] tabular-nums hover:underline"
+                      className={timeClass + ' hover:underline'}
                       title={t(($) => $.editors.videoNotes.viewFrame) + ' · ' + clock(timeSeconds)}
                       onClick={() => feedback?.navigate(node)}
                     >
                       {time}
                     </button>
                   ) : (
-                    <span className="text-xs leading-5 text-[var(--notion-text-soft)] tabular-nums">
-                      {time}
-                    </span>
+                    <span className={timeClass}>{time}</span>
                   )}
                   {draft && (
                     <Tooltip title={removeLabel}>
@@ -146,7 +157,7 @@ function VideoGroup({ nodes, draft = false, onToggle }: Props) {
 
 export default function VideoFeedbackGroups({ nodes, draft, onToggle }: Props) {
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-3.5">
+    <div className="grid min-w-0 grid-cols-1 gap-[10px]">
       {groupVideoFeedback(nodes).map(({ key, notes }) => (
         <VideoGroup key={key} nodes={notes} draft={draft} onToggle={onToggle} />
       ))}

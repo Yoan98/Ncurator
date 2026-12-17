@@ -68,10 +68,7 @@ const UserMessageBody: React.FC<UserMessageBodyProps> = ({
           }`}
         >
           {videos.length > 0 && (
-            <div
-              data-find-chat="user"
-              className={hasBody ? 'mb-2.5 border-b border-[var(--notion-line-strong)] pb-2.5' : ''}
-            >
+            <div data-find-chat="user" className={hasBody ? 'mb-2.5' : ''}>
               <VideoFeedbackGroups nodes={videos} onToggle={onToggle} />
             </div>
           )}

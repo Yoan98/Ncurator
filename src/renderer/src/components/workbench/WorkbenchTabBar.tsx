@@ -2,7 +2,7 @@ import { t } from '../../i18n'
 import { useCallback, useEffect, useRef, useState, type WheelEvent } from 'react'
 import { Tooltip } from 'antd'
 import { HiXMark } from 'react-icons/hi2'
-import { LuCopyMinus, LuCopyX, LuPlus, LuSquareTerminal } from 'react-icons/lu'
+import { LuCopyMinus, LuCopyX, LuFolderOpen, LuPlus, LuSquareTerminal } from 'react-icons/lu'
 import FileIcon from '../FileIcon'
 import type { WorkbenchResourceTab } from './types'
 import { workbenchSelectors } from '../../testing/selectors'
@@ -35,8 +35,9 @@ const getTabIcon = (tab: WorkbenchResourceTab, backgroundTasks: BackgroundTask[]
     return task ? <BackgroundTaskIcon task={task} size={16} /> : null
   }
   const path = tab.filePath ?? ''
-  const kind = tab.kind === 'browser' ? 'web' : path ? undefined : 'directory'
-  return <FileIcon name={path} kind={kind} expanded className={tabIconSize} />
+  if (tab.kind === 'browser') return <FileIcon kind="web" className={tabIconSize} />
+  if (!path) return <LuFolderOpen className={tabOutlineIcon} aria-hidden />
+  return <FileIcon name={path} className={tabIconSize} />
 }
 
 const WorkbenchTabBar = ({

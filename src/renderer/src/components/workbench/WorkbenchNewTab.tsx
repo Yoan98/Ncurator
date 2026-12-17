@@ -2,13 +2,13 @@ import { useEffect, useId, useRef, useState } from 'react'
 import {
   LuChevronRight,
   LuCornerDownLeft,
-  LuFileText,
   LuFolder,
   LuGlobe,
   LuHistory,
   LuSearch,
   LuX
 } from 'react-icons/lu'
+import FileIcon from '../FileIcon'
 import type { FileReference } from '../../../../shared/types'
 import { t } from '../../i18n'
 import { resourceChoices, type HistoryItem, type ResourceChoice } from '../../../../shared/workbench/resourceSearch'
@@ -20,7 +20,7 @@ type Props = {
   onFile: (path: string, name: string) => void
 }
 
-const icons = { file: LuFileText, address: LuGlobe, history: LuHistory, search: LuSearch }
+const icons = { file: FileIcon, address: LuGlobe, history: LuHistory, search: LuSearch }
 
 function describe(choice: ResourceChoice, query: string) {
   switch (choice.kind) {
@@ -189,7 +189,7 @@ export default function WorkbenchNewTab({ ownerId, onFiles, onBrowser, onFile }:
                   }}
                   onClick={() => choose(item)}
                 >
-                  <Icon aria-hidden />
+                  <Icon name={item.kind === 'file' ? item.file.name : undefined} aria-hidden />
                   <span className="nc-new-tab-match">
                     <span className="truncate">{title}</span>
                     {detail && <small className="truncate">{detail}</small>}

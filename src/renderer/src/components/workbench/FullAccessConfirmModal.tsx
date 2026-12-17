@@ -1,5 +1,5 @@
 import { t } from '../../i18n'
-import FileIcon from '../FileIcon'
+import { LuFolder } from 'react-icons/lu'
 import React from 'react'
 import { Modal } from 'antd'
 import { HiCommandLine, HiExclamationTriangle, HiOutlineGlobeAlt } from 'react-icons/hi2'
@@ -59,8 +59,8 @@ export const FullAccessConfirmModal: React.FC<FullAccessConfirmModalProps> = ({
 
         <div className="flex flex-col overflow-hidden rounded-[8px] border border-[var(--notion-line)] bg-[var(--notion-sidebar)]">
           <div className="flex items-start gap-3 p-3">
-            <FileIcon
-              kind="directory"
+            <LuFolder
+              aria-hidden
               className="h-5 w-5 shrink-0 mt-0.5 text-[var(--notion-text-soft)]"
             />
             <div className="flex min-w-0 flex-col gap-0.5">

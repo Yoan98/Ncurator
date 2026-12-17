@@ -196,6 +196,32 @@ describe('workbench conversation e2e', () => {
             await selectWorkbenchAttachmentThroughNativeDialog(page, spreadsheetPath)
             await waitForAttachmentCardByName(page, path.basename(spreadsheetPath))
           }
+          const sheetCard = getWorkbenchPrefixLocator(page, workbenchSelectors.attachmentCardPrefix)
+            .filter({ hasText: 'sheet-reference.xlsx' })
+            .first()
+          await sheetCard.scrollIntoViewIfNeeded()
+          const sheetCover = sheetCard.locator('img[data-role="attachment-cover"]')
+          await sheetCover.waitFor({ state: 'visible', timeout: 10000 })
+          await runtime.assertThat(
+            (await sheetCover.evaluate(async (element) => {
+              if (!(element instanceof HTMLImageElement)) return false
+              await element.decode()
+              return (
+                Math.max(element.naturalWidth, element.naturalHeight) <= 320 &&
+                element.naturalWidth > 0
+              )
+            })) &&
+              (await getWorkbenchPrefixLocator(page, workbenchSelectors.attachmentCardPrefix)
+                .filter({ hasText: 'slides-reference.pptx' })
+                .first()
+                .locator('[data-file-icon="ppt"]')
+                .first()
+                .isVisible()),
+            {
+              name: 'office-attachment-thumbnail',
+              message: 'Excel 显示有限尺寸的缩略图，损坏的 PPT 保留图标。'
+            }
+          )
           await selectWorkbenchAttachmentThroughNativeDialog(page, attachments.zipPath)
           await waitForAttachmentCardByName(page, 'unknown-bundle.zip')
           await selectWorkbenchAttachmentThroughNativeDialog(page, attachments.audioPath)

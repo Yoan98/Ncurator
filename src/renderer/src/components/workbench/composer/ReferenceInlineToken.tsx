@@ -1,6 +1,7 @@
 import type { SelectedReference } from '../../../../../shared/types'
 import ReferenceIcon from './ReferenceIcon'
-import { INLINE_TOKEN_LABEL_CLASS_NAME, REFERENCE_TOKEN_CLASS_NAME } from './referenceVisuals'
+import ReferenceName from './ReferenceName'
+import { REFERENCE_TOKEN_CLASS_NAME } from './referenceVisuals'
 
 type ReferenceInlineTokenProps = {
   reference: SelectedReference
@@ -11,12 +12,13 @@ export default function ReferenceInlineToken({ reference, onOpenFile }: Referenc
   const props = {
     className: REFERENCE_TOKEN_CLASS_NAME,
     'data-role': 'reference-inline-token',
+    'aria-label': reference.name,
     title: reference.name
   }
   const content = (
     <>
       <ReferenceIcon reference={reference} size="inline" />
-      <span className={INLINE_TOKEN_LABEL_CLASS_NAME}>{reference.name}</span>
+      <ReferenceName name={reference.name} file={reference.kind === 'file'} />
     </>
   )
   return reference.kind === 'file' ? (

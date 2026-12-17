@@ -1,7 +1,7 @@
 import { PiFolderOpen } from 'react-icons/pi'
 import type { ReviewLocation } from '../../../../shared/fileReview'
 import { t, getManualUrl } from '../../i18n'
-import FileIcon from '../FileIcon'
+import { BsFolder, BsFolder2Open } from 'react-icons/bs'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Empty, Spin, Tooltip, message } from 'antd'
 import { LuChevronDown, LuUndo2 } from 'react-icons/lu'
@@ -540,7 +540,11 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
               data-icon="folder"
               onClick={onToggleExplorer}
             >
-              <FileIcon kind="directory" expanded={explorerOpen} className="h-4 w-4" />
+              {explorerOpen ? (
+                <BsFolder2Open aria-hidden className="size-[16px]" />
+              ) : (
+                <BsFolder aria-hidden className="size-[16px]" />
+              )}
             </button>
           </Tooltip>
         ) : null}

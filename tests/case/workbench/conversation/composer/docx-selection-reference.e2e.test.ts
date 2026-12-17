@@ -272,6 +272,7 @@ describe('workbench conversation e2e', () => {
           const readDraftSelections = () =>
             composer.locator('[data-role="document-selection-fragment"]').evaluateAll((fragments) =>
               fragments.map((fragment) => ({
+                location: fragment.querySelector('[data-role="selection-location"]')?.textContent,
                 label: fragment
                   .querySelector('[data-role="document-selection-token"]')
                   ?.getAttribute('aria-label'),
@@ -446,6 +447,24 @@ describe('workbench conversation e2e', () => {
           }
           await page.locator('.docx-content .superdoc-page [data-para-id]').first().hover()
           await assertDocxReferenceOverview(runtime)
+          const inlineReferences = await composer
+            .locator('[data-role="document-selection-token"]')
+            .evaluateAll((tokens) =>
+              tokens.map((token) => ({
+                display: getComputedStyle(token.parentElement!).display,
+                top: token.getBoundingClientRect().top
+              }))
+            )
+          await runtime.assertThat(
+            inlineReferences.length === 3 &&
+              inlineReferences.every((token) => token.display === 'inline') &&
+              Math.abs(inlineReferences[0].top - inlineReferences[1].top) < 2,
+            {
+              name: 'consecutive-references-inline',
+              message: '三条文档引用与想法按正文行内混排，当前宽度足够前两条同行。',
+              data: { inlineReferences }
+            }
+          )
           const savedUi = await observeSavedSelections(page)
           const hoveredSelections: Awaited<ReturnType<typeof observeHover>>[] = []
           for (const selection of [
@@ -488,7 +507,8 @@ describe('workbench conversation e2e', () => {
               savedUi.quotes.join(',') === 'Hello,from,fixture' &&
               hoveredSelections.map((hover) => hover.quote).join(',') === 'Hello,from,fixture' &&
               hoveredSelections.every(
-                (hover) => hover.cursor === 'pointer' && hover.background === 'rgb(219, 197, 246)'
+                (hover) =>
+                  hover.cursor === 'pointer' && hover.background === 'rgba(11, 107, 203, 0.22)'
               ) &&
               spaceHover.cursor !== 'pointer' &&
               !spaceHover.quote,
@@ -506,7 +526,9 @@ describe('workbench conversation e2e', () => {
           const afterMiddleDelete = await readDraftSelections()
           const afterMiddleHighlights = await observeSavedSelections(page)
           await runtime.assertThat(
-            afterMiddleDelete[0]?.label === 'sample-edit.docx · 1' &&
+            afterMiddleDelete[0]?.location === '片段 1' &&
+              afterMiddleDelete[1]?.location === '片段 2' &&
+              afterMiddleDelete[0]?.label === 'sample-edit.docx · 1' &&
               afterMiddleDelete[0].quote === 'Hello' &&
               afterMiddleDelete[0].thought === '第一段' &&
               afterMiddleDelete[1]?.label === 'sample-edit.docx · 2' &&
@@ -567,7 +589,8 @@ describe('workbench conversation e2e', () => {
           const afterClear = await readDraftSelections()
           const afterClearHighlights = await observeSavedSelections(page)
           await runtime.assertThat(
-            afterClear[0]?.label === 'sample-edit.docx · 1' &&
+            afterClear[0]?.location === '片段' &&
+              afterClear[0]?.label === 'sample-edit.docx · 1' &&
               afterClearHighlights.quotes.join(',') === 'Hello',
             {
               name: 'selection-clear-restarts-at-one',
@@ -578,7 +601,7 @@ describe('workbench conversation e2e', () => {
           await clickSavedText(page, 0, 1)
           await runtime.captureScreenshot({
             name: 'selection-compact-confirm',
-            message: '点击紫色高亮打开对勾确认输入条，右侧无编号'
+            message: '点击蓝色高亮打开对勾确认输入条，右侧无编号'
           })
           await page.getByRole('button', { name: '删除引用', exact: true }).click()
           await composer.fill('')
@@ -600,7 +623,7 @@ describe('workbench conversation e2e', () => {
           )
           await runtime.captureScreenshot({
             name: 'selection-action',
-            message: '紫色选区与 AI 引用入口'
+            message: '蓝色选区与 AI 引用入口'
           })
           await page.getByTestId('docx-selection-ai-reference').click()
           await page.getByTestId('docx-selection-thought').waitFor({ state: 'visible' })
@@ -627,7 +650,7 @@ describe('workbench conversation e2e', () => {
           await selectText(page, 0, 0, 1, 8)
           await runtime.captureScreenshot({
             name: 'selection-popup',
-            message: 'DOCX 紫色原文高亮与紧凑确认输入条'
+            message: 'DOCX 蓝色原文高亮与紧凑确认输入条'
           })
           const emptyDisabled = await page.getByTestId('docx-selection-save').isDisabled()
           await page
@@ -1308,7 +1331,7 @@ describe('workbench conversation e2e', () => {
               result.actionUi.withinViewport &&
               result.inputUi.focused &&
               result.inputUi.quote === result.actionUi.quote &&
-              result.inputUi.background === 'rgb(219, 197, 246)' &&
+              result.inputUi.background === 'rgba(11, 107, 203, 0.22)' &&
               result.inputUi.decoration === 'none' &&
               result.inputUi.placeholder === '描述你想对引用内容做什么' &&
               result.inputUi.confirmIcon &&
@@ -1333,7 +1356,7 @@ describe('workbench conversation e2e', () => {
               result.resizedText === '缩放保留此输入',
             {
               name: 'docx-selection-edit-ui',
-              message: 'AI 引用入口、紧凑输入条、可点击的紫色高亮与碰撞翻转应符合真实预览布局。',
+              message: 'AI 引用入口、紧凑输入条、可点击的蓝色高亮与碰撞翻转应符合真实预览布局。',
               data: result
             }
           )

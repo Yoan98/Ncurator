@@ -55,7 +55,10 @@ export default function SelectionPopover({
           className="flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-[var(--notion-text)] outline-none hover:bg-[var(--notion-surface)] focus-visible:ring-2 focus-visible:ring-[var(--notion-accent-blue)] disabled:cursor-not-allowed disabled:opacity-40"
           onClick={() => setPopup((previous) => previous && { ...previous, mode: 'editor' })}
         >
-          <HiOutlineSparkles className="h-4 w-4 text-[var(--notion-purple)]" aria-hidden="true" />
+          <HiOutlineSparkles
+            className="h-4 w-4 text-[var(--notion-accent-blue)]"
+            aria-hidden="true"
+          />
           {t(($) => $.editors.aiReference)}
         </button>
       ) : (

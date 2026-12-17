@@ -25,5 +25,24 @@ export const renderSelectionLocation = (node: DocumentSelectionNode): string => 
   }
 }
 
+/** The Excel snapshot also carries formulas and merge metadata for checking a jump. */
+function excerpt(node: DocumentSelectionNode): string {
+  if (node.anchor?.kind !== 'excel') return node.selectedText
+  try {
+    const { display } = JSON.parse(node.selectedText) as { display: string[][] }
+    const lines = display.slice(0, 8).map(
+      (row) =>
+        row
+          .slice(0, 6)
+          .map((cell) => cell.slice(0, 48))
+          .join('\t') + (row.length > 6 ? ' …' : '')
+    )
+    if (display.length > 8) lines.push('…')
+    return lines.join('\n')
+  } catch {
+    return ''
+  }
+}
+
 export const selectionTooltip = (node: DocumentSelectionNode): string =>
-  [renderSelectionLocation(node), node.selectedText].filter(Boolean).join('\n')
+  [renderSelectionLocation(node), excerpt(node)].filter(Boolean).join('\n')

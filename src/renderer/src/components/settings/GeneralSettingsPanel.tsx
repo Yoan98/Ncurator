@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { Switch, message } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { updateRendererRoute, appSettingsErrorText } from '../../i18n'
-import FileIcon from '../FileIcon'
+import { LuFolderOpen } from 'react-icons/lu'
 import type { AppSettings } from '../../../../shared/types'
 import { settingsSelectors } from '../../testing/selectors'
 import PartnerCacheCleanupModal from './PartnerCacheCleanupModal'
@@ -298,7 +298,7 @@ const GeneralSettingsPanel: React.FC = () => {
             aria-label={t(($) => $.settings.openErrorLogDirectory)}
             title={t(($) => $.settings.openErrorLogDirectory)}
           >
-            <FileIcon kind="directory" expanded className="h-4 w-4" />
+            <LuFolderOpen aria-hidden className="h-4 w-4" />
             <span>{t(($) => $.settings.open)}</span>
           </button>
         </SettingsRow>

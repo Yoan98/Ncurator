@@ -867,10 +867,8 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
         ) : null}
 
         {videos?.nodes.length ? (
-          <div className="mb-2.5 border-b border-[var(--notion-line-strong)] pb-2.5">
-            <div className="max-h-[min(280px,32dvh)] overflow-y-auto overscroll-contain">
-              <VideoFeedbackGroups nodes={videos.nodes} draft />
-            </div>
+          <div className="mb-2.5 max-h-[min(280px,32dvh)] overflow-y-auto overscroll-contain">
+            <VideoFeedbackGroups nodes={videos.nodes} draft />
           </div>
         ) : null}
         <div className={videos?.nodes.length ? 'relative min-h-8' : 'relative min-h-[46px]'}>
@@ -882,7 +880,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
             aria-multiline="true"
             tabIndex={0}
             spellCheck={false}
-            className="block max-h-[min(240px,30dvh)] min-h-[32px] w-full overflow-x-hidden overflow-y-auto overscroll-y-contain whitespace-pre-wrap break-words bg-transparent text-[15px] leading-6 text-[var(--notion-text)] outline-none [&_[data-role='scope-token']]:align-baseline"
+            className="block max-h-[min(240px,30dvh)] min-h-[32px] w-full overflow-x-hidden overflow-y-auto overscroll-y-contain whitespace-pre-wrap break-words bg-transparent text-[15px] leading-6 text-[var(--notion-text)] outline-none"
             data-testid={workbenchSelectors.input}
             onClick={(event) => {
               const token =

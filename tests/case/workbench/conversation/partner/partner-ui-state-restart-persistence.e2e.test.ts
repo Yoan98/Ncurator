@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { accountButton, labels, menuItem, openAccountMenu } from '../../../../harness/e2e/account'
+import { settingsSelectors } from '../../../../../src/renderer/src/testing/selectors'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_E2E_TIMEOUT_MS,
@@ -56,7 +58,26 @@ describe('workbench conversation e2e', () => {
           let { page } = runtime
           await navigateToWorkbench(page, { waitForSessionListText: false })
           await createPartnerThroughWorkbenchUi(page, '重启恢复伙伴')
+          await createPartnerThroughWorkbenchUi(page, '另一位伙伴')
+          const original = page
+            .getByTestId(workbenchSelectors.partnersList)
+            .getByText('重启恢复伙伴', { exact: true })
+          await original.click()
+          await page.getByText('找俺干啥？', { exact: true }).waitFor()
           await setWorkbenchInput(page, '重启后仍在的草稿')
+          if (await accountButton(page).isVisible()) {
+            await openAccountMenu(page)
+            await menuItem(page, labels.settings).click()
+          } else {
+            await page.getByRole('button', { name: '设置', exact: true }).click()
+          }
+          await page.getByTestId(settingsSelectors.backRow).click()
+          await expect
+            .poll(() => page.getByTestId(workbenchSelectors.input).innerText())
+            .toBe('重启后仍在的草稿')
+          expect(await original.evaluate((node) => !!node.closest('.nc-sidebar-item-active'))).toBe(
+            true
+          )
           await selectWorkbenchExecutionPermission(page, '完全访问')
           const partner = (await page.evaluate(() => window.api.partnerList())).find(
             (item) => item.name === '重启恢复伙伴'

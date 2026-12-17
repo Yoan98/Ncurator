@@ -12,7 +12,7 @@ import DocumentSelectionLayer from './selection/DocumentSelectionLayer'
 import { pptAdapter, interactivePptSvg } from './selection/pptAdapter'
 import { POINTER_CLICK_THRESHOLD, type SelectionAdapter } from './selection/types'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Empty, Spin } from 'antd'
+import { Empty, Spin, Tooltip } from 'antd'
 import { HiHandRaised, HiMinus, HiPlus } from 'react-icons/hi2'
 
 export type PptViewerSlide = {
@@ -443,16 +443,29 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-9 shrink-0 items-center justify-end gap-1 border-b border-[var(--notion-line)] bg-[var(--notion-page)] px-2">
-          {selectionFilePath && (
-            <button
-              type="button"
-              data-ppt-reference-page
-              data-selection-trigger
-              className="mr-auto rounded px-2 py-1 text-xs text-[var(--notion-purple)] hover:bg-[var(--notion-purple-bg)]"
+        <div className="flex h-[36px] shrink-0 items-center justify-end gap-1 border-b border-[var(--notion-line)] bg-[var(--notion-page)] px-2">
+          {selectionFilePath && activeSlide && (
+            <Tooltip
+              placement="bottomLeft"
+              title={t(($) => $.editors.referenceWholeSlide, { value1: activeSlide.index })}
             >
-              {t(($) => $.editors.referenceThisSlide)}
-            </button>
+              <button
+                type="button"
+                data-ppt-reference-page
+                data-selection-trigger
+                className="mr-auto inline-flex h-[26px] shrink-0 items-center gap-[5px] rounded-[6px] border border-[var(--notion-line-strong)] bg-[var(--notion-sidebar)] px-[8px] text-[12px] font-medium text-[var(--notion-text)] transition-colors hover:border-[var(--nc-reference-active)] hover:bg-[var(--notion-blue-bg)] hover:text-[var(--notion-blue)] focus-visible:bg-[var(--notion-blue-bg)] focus-visible:text-[var(--notion-blue)] active:bg-[var(--nc-reference-active)]"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  className="size-[14px]"
+                >
+                  <path d="M1.4 11.7V8.2c0-2.85 1.62-4.76 4.75-5.43l.54 1.75c-1.81.57-2.78 1.6-2.92 3.02h2.24c.53 0 .92.43.92.94v3.22c0 .52-.39.92-.92.92H2.34a.93.93 0 0 1-.94-.92Zm7.35 0V8.2c0-2.85 1.62-4.76 4.75-5.43l.54 1.75c-1.81.57-2.78 1.6-2.92 3.02h2.24c.53 0 .92.43.92.94v3.22c0 .52-.39.92-.92.92H9.69a.93.93 0 0 1-.94-.92Z" />
+                </svg>
+                {t(($) => $.editors.referenceThisSlide)}
+              </button>
+            </Tooltip>
           )}
           <button
             type="button"
@@ -519,7 +532,7 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
       </div>
       <div className="flex w-[136px] shrink-0 flex-col border-l border-[var(--notion-line)] bg-[var(--notion-surface-sunken)]">
         {filter ? (
-          <div className="flex h-9 shrink-0 items-center justify-center gap-0.5 border-b border-[var(--notion-line)] p-1">
+          <div className="flex h-[36px] shrink-0 items-center justify-center gap-0.5 border-b border-[var(--notion-line)] p-1">
             <button
               type="button"
               aria-label={t(($) => $.editors.showChangedSlidesOnly)}

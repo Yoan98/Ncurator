@@ -286,6 +286,8 @@ export type DesktopApi = {
   ) => Promise<WriteTextFileResponse>
   writeOfficeFile: (payload: WriteOfficeFileRequest) => Promise<WriteTextFileResponse>
   writeTextFile: (payload: WriteTextFileRequest) => Promise<WriteTextFileResponse>
+  attachmentCover: (path: string, id: string) => Promise<string | null>
+  cancelAttachmentCover: (id: string) => void
   attachmentPick: (payload: AttachmentPickRequest) => Promise<AttachmentPickResponse>
   attachmentGetSourcePath: (file: File) => string
   attachmentCreateFromPath: (

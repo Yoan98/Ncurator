@@ -1,11 +1,14 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import path from 'node:path'
 import { resolveRunArtifactsDir } from '../../../../harness/core/write-run-log'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
+import { navigateToSettingsSection } from '../../../../harness/e2e/settings'
+import { settingsSelectors } from '../../../../../src/renderer/src/testing/selectors'
 import { nativeConfirmationCoversOwner } from '../../../../harness/e2e/nativeConfirm'
 import {
   WORKBENCH_E2E_TIMEOUT_MS,
   assertNoWorkbenchFakeSignals,
+  createPartnerThroughWorkbenchUi,
   dismissWorkbenchPartnerDeleteConfirmation,
   getWorkbenchLocator,
   getWorkbenchPrefixLocator,
@@ -57,6 +60,9 @@ describe('workbench conversation e2e', () => {
             throw new Error('failed to read created partner id from UI')
           }
 
+          const remainingName = await createPartnerThroughWorkbenchUi(page, '保留伙伴')
+          await selectedPartner.click()
+          await page.getByText('找俺干啥？', { exact: true }).waitFor()
           let heartbeat = 0
           const server = await startLocalWorkbenchHttpServer(
             `<!doctype html><html><head><title>Delete confirmation browser</title></head>
@@ -175,6 +181,18 @@ describe('workbench conversation e2e', () => {
             .catch(async () => !(await selectedPartner.isVisible().catch(() => false)))
 
           const afterDeletion = await inspectNativeViews()
+          const empty = page.getByTestId(workbenchSelectors.emptyState)
+          await empty.waitFor()
+          await navigateToSettingsSection(page, 'general')
+          await page.getByTestId(settingsSelectors.backRow).click()
+          await empty.waitFor()
+          const list = page.getByTestId(workbenchSelectors.partnersList)
+          expect(await list.locator('.nc-sidebar-item-active').count()).toBe(0)
+          expect(
+            (await page.evaluate(() => window.api.workbenchUiStateGet())).state.activeViewKey
+          ).toBeNull()
+          await list.getByText(remainingName, { exact: true }).click()
+          await page.getByTestId(workbenchSelectors.input).waitFor()
           return { cancellations, partnerRemovedAfterConfirm, afterDeletion }
         },
         assert: async (result, runtime) => {
