@@ -1057,7 +1057,8 @@ describe('workbench conversation e2e', () => {
                 style.color === 'rgb(55, 53, 47)' &&
                 style.backgroundColor === 'rgb(252, 252, 251)' &&
                 style.boxShadow.includes('inset') &&
-                getComputedStyle(token, '::before').content === '"@"' &&
+                getComputedStyle(token, '::before').content === 'none' &&
+                token.firstChild === token.firstElementChild &&
                 token.firstElementChild?.contains(icon) &&
                 token.children[1].textContent === token.getAttribute('title') &&
                 !!icon &&
@@ -1066,8 +1067,7 @@ describe('workbench conversation e2e', () => {
             }),
             {
               name: 'reference-sent-message-style',
-              message:
-                '已发送用户消息中的 @ 引用与输入区一致：浅底标签内依次为 @、18px 图标、正文色文件名。'
+              message: '消息和输入区的浅底引用标签只显示 18px 图标和正文色文件名。'
             }
           )
           const evidence = await waitForWorkbenchAiRunCompletion(

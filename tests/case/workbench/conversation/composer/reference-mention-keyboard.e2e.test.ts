@@ -139,7 +139,8 @@ describe('workbench conversation e2e', () => {
               style.color === 'rgb(55, 53, 47)' &&
               style.backgroundColor === 'rgb(252, 252, 251)' &&
               style.boxShadow.includes('inset') &&
-              getComputedStyle(token, '::before').content === '"@"' &&
+              getComputedStyle(token, '::before').content === 'none' &&
+              token.firstChild === token.firstElementChild &&
               token.firstElementChild?.hasAttribute('data-reference-icon-kind') &&
               token.children[1].textContent === token.getAttribute('title')
             )

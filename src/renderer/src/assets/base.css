@@ -2416,12 +2416,6 @@ svg[data-file-icon='file'],
   line-height: 18px;
 }
 
-/* @ 只作视觉前缀，不写入可编辑正文或剪贴板。 */
-.nc-reference-token::before {
-  content: '@';
-  color: light-dark(#2964a3, #93bff3);
-}
-
 :is(button, [role='button']).nc-reference-token:hover {
   background: var(--notion-accent-selection);
 }
