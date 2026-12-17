@@ -9,7 +9,7 @@ export function DesktopAccountAvatar({
 }) {
   const [initial] = maskedEmail?.trim().toUpperCase() ?? ''
   const color = signedIn
-    ? 'border border-[var(--notion-green-line)] bg-[var(--notion-green-bg)] text-[var(--notion-green)]'
+    ? 'border border-[var(--notion-line-strong)] bg-[var(--notion-surface)] text-[var(--notion-text)]'
     : 'bg-[var(--notion-surface-hover)] text-[var(--notion-text-soft)]'
 
   return (

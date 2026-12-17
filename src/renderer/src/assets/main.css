@@ -21,7 +21,7 @@
 }
 .nc-terminal-icon[data-running='true']::after,
 .nc-terminal-caret {
-  background: #a7e4b4;
+  background: var(--notion-accent-blue-on-dark);
   animation: nc-terminal-blink 1.25s steps(1) infinite;
 }
 .nc-terminal-caret {
@@ -53,6 +53,7 @@
   background: #101112;
   color: #b2b5b6;
   border-color: #292a2c;
+  --notion-accent-blue: var(--notion-accent-blue-on-dark);
   --notion-surface: #2d2f30;
   --notion-text: #e3e5e4;
   --notion-red-bg: #492224;
@@ -65,12 +66,12 @@
   background: currentColor;
 }
 .nc-task-controls[data-status='running'] .nc-task-signal {
-  color: #359966;
+  color: var(--notion-accent-blue);
   animation: nc-task-pulse 1.9s ease-out infinite;
 }
 .nc-task-controls[data-status='waiting_approval'] .nc-task-signal { color: var(--notion-warning); }
 @keyframes nc-task-pulse {
-  0% { box-shadow: 0 0 0 0 #35996660; }
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 38%, transparent); }
   75%, 100% { box-shadow: 0 0 0 5px transparent; }
 }
 .nc-task-terminate {

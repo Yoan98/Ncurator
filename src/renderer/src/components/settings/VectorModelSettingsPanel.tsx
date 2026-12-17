@@ -624,7 +624,7 @@ const VectorModelSettingsPanel: React.FC = () => {
                       >
                         <span>{item.name}</span>
                         {item.id === QWEN_REPO && (
-                          <span className="rounded px-1.5 py-0.5 text-xs font-normal text-[var(--notion-green)] bg-[var(--notion-green-bg)]">
+                          <span className="rounded px-1.5 py-0.5 text-xs font-normal text-[var(--notion-text)] bg-[var(--notion-surface)]">
                             {t(($) => $.settings.embedding.recommended)}
                           </span>
                         )}
@@ -973,7 +973,7 @@ const VectorModelSettingsPanel: React.FC = () => {
             {draftError || operationError || testResult ? (
               <div
                 role={draftError || operationError ? 'alert' : 'status'}
-                className={`break-words text-[13px] ${draftError || operationError ? 'text-[var(--notion-red)]' : 'text-[var(--notion-green)]'}`}
+                className={`break-words text-[13px] ${draftError || operationError ? 'text-[var(--notion-red)]' : 'text-[var(--notion-text)]'}`}
                 data-testid={vectorSelectors.remoteFeedback}
               >
                 {draftError || operationError || testResult}

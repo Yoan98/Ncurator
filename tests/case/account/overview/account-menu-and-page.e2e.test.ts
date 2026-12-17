@@ -102,7 +102,7 @@ it('account-menu-and-page', async () => {
         await expect.poll(() => avatar.innerText()).toBe(email[0].toUpperCase())
         const readAvatarPalette = (element: HTMLElement | SVGElement) => {
           const channels = ['backgroundColor', 'borderTopColor', 'color'] as const
-          const tokens = ['--notion-green-bg', '--notion-green-line', '--notion-green'] as const
+          const tokens = ['--notion-surface', '--notion-line-strong', '--notion-text'] as const
           const style = getComputedStyle(element)
           const tokenValues = tokens.map((token) => style.getPropertyValue(token).trim())
           if (tokenValues.some((value) => !value))
