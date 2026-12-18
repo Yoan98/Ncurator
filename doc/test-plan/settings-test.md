@@ -92,7 +92,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - 测试类型：`e2e`
 - What：真实文件检查、网页检查和网页更新索引在程序关闭时被中断，重启后任务退出执行中状态并收敛为失败。
 - Why：后台任务若在进程退出后永久保持 running，会残留执行中状态并给用户错误进度。
-- How：通过 Settings UI 对 200,000 个真实文件启动检查；再对延迟响应的本地真实网页分别启动检查和更新索引；每次在进度可见时关闭并复用同一用户目录重启应用。关闭时确定的失败终态须抵御晚到的扫描进度和完成回调。
+- How：通过 Settings UI 对 200,000 个真实文件启动检查，在进度可见时强制结束隔离测试进程，避免等待正常退出时扫描已经完成。再对延迟响应的本地真实网页分别启动检查和更新索引，在进度可见时正常关闭。每次都复用同一用户目录重启应用。关闭时确定的失败终态须抵御晚到的扫描进度和完成回调。
 - Oracle：文件检查退出执行中状态、「检查更新」按钮恢复可点且 job 为失败，对齐 `SET-WORKSPACE-003-AC4`（「更新索引」可因无向量模型或无文件地址保持禁用，不纳入本断言）；网页检查 job 为失败，对齐 `SET-WEB-003-AC4`；网页索引 job 与执行中的网页均收敛为失败，对齐 `SET-WEB-004-AC6`。
 
 ### 3.3 `workspace / files`
@@ -120,7 +120,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - 测试类型：`e2e / exclusive`
 - What：独立小目录上，默认慢速真实更新索引一次，再补文件切高速再更新索引一次，比较两档嵌入进程的操作系统线程证据。
 - Why：档位是否生效，看的是更新索引时电脑上嵌入进程的线程数是否按 intraOp 增加，不是进程名里的数字，也不是共享索引 fixture。
-- How：通过原生目录选择添加空临时目录；每次更新索引前从 `workspace-scenarios/workspace-index-speed` 复制固定 ≥50KB / 400 段 txt 内容并检查更新，确认可索引数 ≥ 1 且「更新索引」可点。点击检查更新或更新索引前，先将指针移出工具栏，让上一按钮的悬浮提示自然关闭，不使用强制点击或移除遮罩。点击后以慢/高速变为 disabled 为同步点（允许进度块可见作为并列信号，10–30s，失败 dump actionable / 按钮 / embedding / job）；不要把进度条可见当作唯一同步点，也不用 360s 去等它。锁定后再数嵌入进程线程。嵌入 runtime PID 由主进程只读 IPC 提供。线程数分别用 `ps -M` 与 `Get-Process.Threads.Count`。
+- How：通过原生目录选择添加空临时目录；每次更新索引前从 `workspace-scenarios/workspace-index-speed` 复制固定 ≥50KB / 400 段 txt 内容并检查更新，确认可索引数 ≥ 1 且「更新索引」可点。点击检查更新或更新索引前，先将指针移出工具栏，让上一按钮的悬浮提示自然关闭，不使用强制点击或移除遮罩。点击后以慢/高速变为 disabled 为同步点（允许进度块可见作为并列信号，10–30s，失败 dump actionable / 按钮 / embedding / job）；不要把进度条可见当作唯一同步点，也不用 360s 去等它。锁定后再数嵌入进程线程。嵌入 runtime PID 由主进程只读 IPC 提供。线程数分别用 `ps -M` 与 `Get-Process.Threads.Count`。macOS 在 ready 前连续两次观测到相同的多线程数后取基线，排除刚创建进程时的单线程瞬间。
 - Oracle：默认慢速后可切换高速，对齐 `SET-WORKSPACE-009-AC1`；更新索引进行中禁用慢/高速，终态后恢复，对齐 `SET-WORKSPACE-009-AC4`；两次更新索引拉起不同嵌入进程，线程增量及 Windows 零增量时的稳态差按 [Knowledge 线程预算用例](knowledge-test.md#index-speed-thread-budget) 判定；两个 txt 均索引完成。
 
 #### `workspace-prepare-sequential-addresses`

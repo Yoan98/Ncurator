@@ -27,7 +27,9 @@ const isPageClosedError = (error: unknown): boolean => {
   return /Target page, context or browser has been closed|Target closed|Page closed/i.test(message)
 }
 
-const readEmbeddingRuntimeSnapshot = async (page: Page): Promise<EmbeddingRuntimeSnapshot | null> => {
+const readEmbeddingRuntimeSnapshot = async (
+  page: Page
+): Promise<EmbeddingRuntimeSnapshot | null> => {
   if (page.isClosed()) return null
   try {
     return await page.evaluate(async () => await window.api.getEmbeddingStatus())
@@ -78,6 +80,7 @@ export const measureEmbeddingRuntimeThreadDelta = async (input: {
   let lastThreadSampleAt = 0
   let lastThreads = 0
   let sawNonReady = false
+  let previousStartupThreads = 0
 
   while (Date.now() < deadline) {
     if (input.page.isClosed()) {
@@ -103,7 +106,15 @@ export const measureEmbeddingRuntimeThreadDelta = async (input: {
           : (parseEmbeddingRuntimeBudgetFromCommand(titled?.command)?.intraOpNumThreads ??
             intraOpNumThreads)
       const now = Date.now()
-      if (now - lastThreadSampleAt >= THREAD_SAMPLE_INTERVAL_MS || lastThreads === 0) {
+      // macOS may expose the PID before Electron has created its utility process threads.
+      // Measure a stable pre-ready baseline, excluding the transient single-thread launch.
+      const samplingStartup =
+        process.platform === 'darwin' && before === null && snapshot.status !== 'ready'
+      if (
+        samplingStartup ||
+        now - lastThreadSampleAt >= THREAD_SAMPLE_INTERVAL_MS ||
+        lastThreads === 0
+      ) {
         try {
           lastThreads = countProcessThreads(resolvedPid)
           lastThreadSampleAt = now
@@ -115,7 +126,12 @@ export const measureEmbeddingRuntimeThreadDelta = async (input: {
       const threads = lastThreads
       if (snapshot.status !== 'ready') {
         sawNonReady = true
-        before = before === null ? threads : Math.min(before, threads)
+        if (samplingStartup) {
+          if (threads > 1 && threads === previousStartupThreads) before = threads
+          previousStartupThreads = threads
+        } else {
+          before = before === null ? threads : Math.min(before, threads)
+        }
         readyAt = null
       } else {
         if (before === null) before = threads

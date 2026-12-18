@@ -101,7 +101,9 @@ describe('settings workspace recovery e2e', () => {
             return response.job.id
           }, workspaceId)
 
-          ;({ page } = await runtime.restartApp())
+          // A packaged app may finish scanning while Playwright waits for a graceful close.
+          // Interrupt this isolated test process while the persisted scan is still running.
+          ;({ page } = await runtime.restartApp({ crash: true }))
           await navigateToSettingsSection(page, 'workspace')
           await getSettingsLocator(page, importSelectors.workspaceQuickScanButton).waitFor({
             state: 'visible'
