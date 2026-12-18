@@ -102,18 +102,11 @@ boolean 并重新校验。修复成功后按正常工具调用执行，不产生
 
 工具执行 → 结构化 `ToolCallResult` → `modelResult.render*` → `renderedText`；成功结果的**整段文本**按以下规则处理，失败结果经错误渲染后直接投递：
 
-| 条件                                   | 行为                                                                                                              |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| > 51,200 UTF-8 bytes **或** > 2,000 行 | `ok: false`，提示缩小范围                                                                                         |
-| 否则 > 32,000 字符                     | 全文落盘 `userData/partners/{id}/runtime/toolresult/<runId>/` 目录，返回 head/tail 预览 + 路径 + `file_read` 指引 |
-| 否则                                   | 整段直出 ToolMessage                                                                                              |
-
-实现：`buildModelToolResultDelivery`（`shared/modelToolResult.ts`）。
-预览常量：`HEAD=6000` chars，`TAIL=2000` chars。
+渲染后最多 32,000 个 Unicode 字符（含标记和换行）直接返回。超过预算时将完整文本写入对应伙伴的 `runtime/toolresult/<runId>/`，返回文件路径、规模、头 6,000 和尾 2,000 字符预览，模型可按需用 `file_read` 续读。保存失败明确返回写入错误。行数和 UTF-8 字节数只用于规模说明。
 
 ### 5.1 生产者有界读取
 
-搜索、列表和文件读取在工具执行层限制结果范围，通过分页或数量上限控制单次返回；参数和缺省值由各工具 schema 维护。生产者有界读取与上述 delivery 大小守卫分别生效。
+搜索、列表和文件读取在工具执行层限制结果范围，通过分页或数量上限控制单次返回；`file_read` 每页最多 2,000 行，按实际渲染字符预算在完整行处提前分页，说明字符限制及下一行位置，避免再次落盘。单行只保留前 2,000 字符并标记裁剪。
 
 ---
 
@@ -129,9 +122,9 @@ boolean 并重新校验。修复成功后按正常工具调用执行，不产生
 | **D** 分组纯文本      | search / list / outline；`web_search`（search） | 标题 + 分组列表；SERP 用 rank / title / url / snippet |
 | **E** Markdown/Web    | `web_search`（fetch）、`browser_use`（extract） | 不可信内容前缀 + Markdown 正文                        |
 
-终端命令只要求非空的 `command`。可选的 `description` 仅用于展示，省略时使用命令本身。单次 `workdir` 在审批和启动进程时使用同一解析规则。运行与读取的等待规则见 [WB-TERMINAL-001](../prd/workbench.md#wb-terminal-001-终端执行)。
+终端命令只要求非空的 `command`。可选的 `description` 仅用于展示，省略时使用命令本身。单次 `workdir` 只接受绝对路径，审批和进程启动使用同一目录。运行与读取的等待规则见 [WB-TERMINAL-001](../prd/workbench.md#wb-terminal-001-终端执行)。
 
-模型回执保留输出和 `status`，已退出时附 `exitCode`。只有运行中或有剩余输出时才发送 `readEndPosition` 和启动调用的 `terminalId`，只有当前页没有读完已有输出时才附 `hasMoreOutput: true`。退出状态与是否还有未读输出独立。
+模型回执保留输出和 `status`，已退出时附 `exitCode`。只有运行中或有剩余输出时才发送 `readEndPosition` 和启动调用的 `terminalId`，只有当前页没有读完已有输出时才附 `hasMoreOutput: true`。退出状态与是否还有未读输出独立。每次最多读取 16,000 个游标单位，滚动历史保留 100 万个单位。请求起点早于最早可读位置时，`skippedChars` 报告本次缺失量，沿用游标的 UTF-16 计数。省略游标时从会话起点计算。
 
 `terminal_run` 的失败结果由 `modelResult.renderError` 单独投影：并发上限渲染可回收的会话清单（`terminalId`、命令、运行时长），其余错误回退通用错误渲染。
 

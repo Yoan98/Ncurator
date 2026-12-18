@@ -14,7 +14,11 @@ export type TerminalArtifactCandidate = {
   operation?: AiFileArtifactOperation
 }
 
-export type TerminalCapabilityToolsInput = WorkspaceCapabilityBuildInput<TerminalToolContext> & {
+export type TerminalCapabilityToolsInput = Omit<
+  WorkspaceCapabilityBuildInput<TerminalToolContext>,
+  'workspaceRootPath'
+> & {
+  defaultDirectory?: string
   workspaceId: string
   sessionManager: TerminalSessionManager
 }

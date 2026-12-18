@@ -187,7 +187,7 @@ export const createTerminalToolHarness = (
     runId: runtime.runId,
     taskId: runtime.taskId,
     partnerId: contextInput.partnerId || contextInput.sessionId || 'test-partner',
-    workspaceRootPath: runtime.workspaceRoot,
+    defaultDirectory: runtime.workspaceRoot,
     workspaceId: ctx.workspace?.workspaceId || 'test-workspace',
     sessionManager,
     emitActivity: (activity) => {

@@ -14,10 +14,11 @@ export const withToolLifecycle = async <TResult>(input: {
   emitter: ToolEventEmitter
   toolName: string
   args: IpcJsonObject
+  displayInput?: IpcJsonObject
   execute: (session: ToolLifecycleSession) => Promise<TResult>
   onError?: (error: Error, session: ToolLifecycleSession) => void | Promise<void>
 }): Promise<TResult> => {
-  const toolCallId = input.emitter.emitStarted(input.toolName, input.args)
+  const toolCallId = input.emitter.emitStarted(input.toolName, input.args, input.displayInput)
   const session: ToolLifecycleSession = {
     toolName: input.toolName,
     toolCallId,

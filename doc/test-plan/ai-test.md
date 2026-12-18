@@ -229,10 +229,10 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 ##### `text-file-bounded-line-window`
 
 - 测试类型：`backend`
-- What：`file_read` 只按行返回有界窗口，覆盖最多 2,000 行、约 51,200 UTF-8 bytes、单行 2,000 字符和 `nextStartLine`。
+- What：`file_read` 只按行返回有界窗口，覆盖最多 2,000 行、渲染字符预算、单行 2,000 字符和 `nextStartLine`。
 - Why：工具结果日志已经是多行渲染文本；生产者直接分页比“全量返回后再次 spill”更简单，也不会形成递归落盘。
 - How：真实读取 3,000 行中英文文件、2,500 行短文件、超长单行和越界 `lineCount`，使用返回的 `nextStartLine` 连续读取。
-- Oracle：窗口停在完整行边界；短行最多返回 2,000 行；超长行追加英文裁剪标记且不破坏 Unicode；续读位置连续；超过最大 `lineCount` 被 schema 拒绝。模型 delivery 为 `<content>` 原始行文本 + `totalLines` + 可选 `nextStartLine`，不含路径、行号前缀或英文 footer。
+- Oracle：窗口停在完整行边界；短行最多返回 2,000 行；超长行追加英文裁剪标记且不破坏 Unicode；续读位置连续；超过最大 `lineCount` 被 schema 拒绝。模型结果包含路径、行号和范围，只有字符预算导致提前分页时说明限制。检查包含转义路径、长行换行和页尾提示的完整投递文本。
 
 ##### `text-file-search-contract`
 
@@ -271,8 +271,8 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 ##### `pdf-result-size-contract`
 
 - 测试类型：`backend`
-- What：PDF 工具返回完整正文，统一结果投递层按 `doc/ai-harness/tool-design.md` 第 5 节判定拒绝、全文落盘或内联返回。
-- Why：结果大小由统一投递层判断；仅超过内联字符预算且未超过字节或行数拒绝上限时，全文落盘并提供首尾预览与 `file_read` 续读指引。工具层不重复实现大小守卫。
+- What：PDF 工具返回完整正文，统一结果投递层按 `doc/ai-harness/tool-design.md` 第 5 节判定全文落盘或内联返回。
+- Why：结果大小由统一投递层判断；超过内联字符预算时，全文落盘并提供首尾预览与 `file_read` 续读指引。工具层不重复实现大小守卫。
 - How：构造 PDF 读取结果，调用 `pdf_read_pages` 检查完整正文正常返回。
 - Oracle：工具层返回完整 `pages` 正文（不携带 `error`），不生成伪造内容，源 PDF 不变。
 
@@ -449,8 +449,8 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend`
 - What：真实 PTY 终端在隔离工作目录执行命令，验证长命令让出控制权、增量读取、退出状态、后台分离执行与 fd 合并重定向。
 - Why：后台服务和长任务不能依赖单次 shell 超时；分离执行（`&` / `Start-Process`）由模型自行管理生命周期，框架只关闭 PTY 会话本身；`2>&1` 等 fd 合并重定向只是输出流合并，不能误判为危险重定向。
-- How：通过 tool harness 在隔离目录构建生产终端工具，分别验证指定相对目录、无效目录、恢复默认目录、单命令内 `cd + pwd`、写文件后的长命令、持续输出与非零退出；携带返回的 `readEndPosition` 调用 `terminal_read`，覆盖立即读取和设定等待上限。以 `sleep … & wait`（Windows `Start-Process … -Wait`）验证分离执行，以 `echo redirect-ok 2>&1` 验证输出流合并；指定 `maxWaitSeconds` 观察到点后命令仍运行。
-- Oracle：工作目录仅影响本次调用，无效目录在执行前失败。长命令返回 `running`，增量读取包含真实输出并最终 `succeeded`；成功与失败返回相应的实际退出码，非零退出为 `failed`。写文件只落磁盘，不产生修改记录；分离执行和重定向成功，包含对应输出标记。`maxWaitSeconds` 到点返回时命令仍在运行，对齐 `WB-TERMINAL-001-AC8`。分页字符上限、`hasMoreOutput` / 游标连续读取和 Windows `Set-Location -LiteralPath` 由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充；生产入口默认主目录不由本隔离 backend 验证。
+- How：通过终端工具族入口执行只读命令确认默认主目录。通过 tool harness 在隔离目录分别验证绝对目录、拒绝相对路径、无效目录、恢复默认目录、单命令内 `cd + pwd`、写文件后的长命令、持续输出与非零退出；携带返回的 `readEndPosition` 调用 `terminal_read`，覆盖立即读取和设定等待上限。以 `sleep … & wait`（Windows `Start-Process … -Wait`）验证分离执行，以 `echo redirect-ok 2>&1` 验证输出流合并；指定 `maxWaitSeconds` 观察到点后命令仍运行。
+- Oracle：工作目录仅影响本次调用，相对路径校验失败，无效目录在执行前失败。长命令返回 `running`，增量读取包含真实输出并最终 `succeeded`；成功与失败返回相应的实际退出码，非零退出为 `failed`。写文件只落磁盘，不产生修改记录；分离执行和重定向成功，包含对应输出标记。`maxWaitSeconds` 到点返回时命令仍在运行，对齐 `WB-TERMINAL-001-AC8`。滚动历史淘汰后按请求游标反馈 `skippedChars`、分页字符上限、`hasMoreOutput` / 游标连续读取和 Windows `Set-Location -LiteralPath` 由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
 
 ##### `terminal-stop-and-session-limit`
 
@@ -520,7 +520,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：目录自动发现与按需配置工具的列表查询、当前伙伴批量启停及大清单续读。
 - Why：文件内容不应依赖登记，配置不能影响其他伙伴；损坏资产仍须能停用。
 - How：真实工具、文件、Skill 服务与 SQLite；直接创建目录后立即查询/启用，修改后验证读取到新内容；两个伙伴保留各自选择；组合停用旧项与启用新项验证最终预算，非法项导致整批回滚。Unit 补充迁移、文件监听、发布回滚、名称变更及精确预算边界。
-- Oracle：无 Skill 索引表，查询不写文件或配置；列表无标题、修改仅返回空对象及简短确认，刚创建立即可用；空数组/重复名称拒绝、配置原子性、损坏停用、其他选择与伙伴隔离有效；长正文和长清单经真实文件工具续读。对应 `WB-SKILL-002-AC1/AC2/AC3/AC6`。
+- Oracle：无 Skill 索引表，查询不修改技能文件或启用配置；列表无标题、修改仅返回空对象及简短确认，刚创建立即可用；空数组/重复名称拒绝、配置原子性、损坏停用、其他选择与伙伴隔离有效；长正文经真实文件工具续读，长清单经通用投递层落盘后按页读取同一文件至末尾，内容连续且不再落盘。对应 `WB-SKILL-002-AC1/AC2/AC3/AC6`。
 
 #### 主模型多模态类别
 
@@ -735,9 +735,9 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 
 - 测试类型：`backend / mock-llm`
 - What：human 同轮读取大小两个文本文件，大文件收到有界窗口和 `nextStartLine`，小文件保持完整，随后按返回行号续读。
-- Why：`file_read` 在工具执行层按行分页；若投影后仍超统一 spill 阈值，则与其他工具一样走 render 后落盘管道。
-- How：脚本化 LLM 决策同轮读取两个文件，从大文件 delivery 的 `nextStartLine` 字段提取续读位置后继续读取。
-- Oracle：任务完成；两个独立结果都到达模型；第二次调用使用返回的续读行。
+- Why：`file_read` 在完整行处提前分页，确保渲染后可直接投递，避免递归落盘。
+- How：脚本化 LLM 决策同轮读取两个文件，从大文件的英文页尾提取续读位置后继续读取。
+- Oracle：任务完成；两个独立结果都到达模型；大文件标明字符限制，第二次调用使用返回的续读行。
 
 ##### `ai-run-service-human-only`
 

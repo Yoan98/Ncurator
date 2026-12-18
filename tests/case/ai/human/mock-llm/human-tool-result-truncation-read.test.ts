@@ -57,7 +57,8 @@ describe('ai human mock-llm bounded text file reading', () => {
                 modelReceivedBothResults =
                   Boolean(nextStartLine) &&
                   user.includes('SMALL_RESULT_REMAINS_COMPLETE') &&
-                  user.includes('of 8000')
+                  user.includes('of 8000') &&
+                  user.includes('Output limited to 32000 characters.')
                 if (!nextStartLine) throw new Error('missing next startLine')
                 return {
                   thought: { next: '从返回的下一行继续读取。' },

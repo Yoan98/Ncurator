@@ -16,12 +16,14 @@ export const renderFileEnvelope = (input: {
   return wrapModelTextLines(lines.join('\n'))
 }
 
+export const numberFileLine = (line: string, lineNumber: number): string => `${lineNumber}: ${line}`
+
 export const renderNumberedFileLines = (input: {
   content: string
   startLine: number
 }): string[] => {
   const lines = input.content.split(/\r\n|\r|\n/u)
-  return lines.map((line, index) => `${input.startLine + index}: ${line}`)
+  return lines.map((line, index) => numberFileLine(line, input.startLine + index))
 }
 
 export const formatReadRangeFooter = (input: {
@@ -29,9 +31,11 @@ export const formatReadRangeFooter = (input: {
   endLine: number
   totalLines: number
   nextStartLine?: number
+  outputLimit?: number
 }): string => {
   if (input.nextStartLine !== undefined) {
-    return `(Showing lines ${input.startLine}-${input.endLine} of ${input.totalLines}. Use startLine=${input.nextStartLine} to continue.)`
+    const limit = input.outputLimit ? ` Output limited to ${input.outputLimit} characters.` : ''
+    return `(Showing lines ${input.startLine}-${input.endLine} of ${input.totalLines}.${limit} Use startLine=${input.nextStartLine} to continue.)`
   }
   return `(Showing lines ${input.startLine}-${input.endLine} of ${input.totalLines}.)`
 }

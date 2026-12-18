@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { AiRunEvent } from '../../../../../src/shared/types'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
@@ -59,6 +59,9 @@ describe('workbench terminal unicode e2e', () => {
           )
 
           const deadline = Date.now() + WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS
+          const panel = runtime.page.locator('details[data-activity-group="terminal"]').last()
+          const heading = panel.locator(':scope > summary[data-process-item-status="completed"]')
+          let checkedHeader = false
           let events: AiRunEvent[] = []
           for (;;) {
             events = await collectWorkbenchAiRunEvents(runtime)
@@ -73,6 +76,30 @@ describe('workbench terminal unicode e2e', () => {
               })
               continue
             }
+            if (!checkedHeader && (await heading.isVisible())) {
+              const label = heading.locator('.nc-roll-current .nc-activity-label')
+              const title = await label.textContent()
+              expect(title).toMatch(/^正在执行 /u)
+              expect(await heading.getAttribute('title')).toBe(title)
+              expect(await heading.locator('.workbench-thinking-shimmer').count()).toBe(1)
+              await runtime.captureScreenshot({
+                name: 'terminal-live',
+                message: '命令返回后标题仍展示最新动作。'
+              })
+              await heading.click()
+              const rows = panel.locator('.nc-activity-rows')
+              const detail = await rows.locator('.nc-activity-label').last().textContent()
+              expect(title).toBe(detail?.replace(/^执行命令 /u, '正在执行 '))
+              expect(await rows.locator('.workbench-thinking-shimmer, [data-active]').count()).toBe(
+                0
+              )
+              expect(await heading.locator('.workbench-thinking-shimmer').count()).toBe(1)
+              await runtime.captureScreenshot({
+                name: 'terminal-expanded',
+                message: '标题保持流光，展开明细静止。'
+              })
+              checkedHeader = true
+            }
             const failed = events.find((event) => event.type === 'run_failed')
             if (failed?.type === 'run_failed') throw new Error(failed.message)
             if (events.some((event) => event.type === 'run_completed')) break
@@ -80,6 +107,7 @@ describe('workbench terminal unicode e2e', () => {
             await runtime.page.waitForTimeout(500)
           }
 
+          expect(checkedHeader).toBe(true)
           const finalAnswerText =
             events
               .filter(

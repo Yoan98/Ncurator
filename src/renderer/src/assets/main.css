@@ -93,7 +93,7 @@
   .nc-terminal-icon[data-running='true']::after,
   .nc-terminal-caret,
   .nc-task-controls[data-status='running'] .nc-task-signal,
-  .nc-task-panel .workbench-thinking-shimmer,
+  .workbench-thinking-shimmer,
   .nc-task-panel .nc-live-dot { animation: none; }
 }
 

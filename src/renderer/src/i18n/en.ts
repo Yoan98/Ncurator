@@ -606,10 +606,13 @@ export const en = {
     backToWorkbench: 'Back to workbench'
   },
   activity: {
+    attemptedFiles: 'Attempted file operations',
+    browserMethods: { click: 'Clicking', hover: 'Hovering over', fill: 'Filling in' },
+    browserInstruction: 'In progress · {{instruction}}',
     workbooks: 'Read {{count}} Excel workbooks',
     workbooks_one: 'Read {{count}} Excel workbook',
     terminal_run: {
-      running: 'Running a terminal command',
+      running: 'Running',
       done: 'Ran {{count}} terminal commands',
       done_one: 'Ran {{count}} terminal command',
       error: 'Command failed'
@@ -626,7 +629,7 @@ export const en = {
       error: 'Could not stop command'
     },
     file_read: {
-      running: 'Reading a file',
+      running: 'Reading',
       done: 'Read {{count}} files',
       done_one: 'Read {{count}} file',
       error: 'Could not read file'
@@ -637,7 +640,7 @@ export const en = {
       error: 'Could not search files'
     },
     file_edit: {
-      running: 'Editing a file',
+      running: 'Editing',
       done: 'Edited {{count}} files',
       done_one: 'Edited {{count}} file',
       error: 'Could not edit file'
@@ -653,12 +656,12 @@ export const en = {
       error: 'Knowledge search failed'
     },
     web_search: {
-      running: 'Searching the web',
+      running: 'Searching the web for',
       done: 'Searched the web',
       error: 'Web search failed'
     },
-    fetch: { running: 'Fetching a page', done: 'Fetched a page', error: 'Could not fetch page' },
-    navigate: { running: 'Opening a page', done: 'Opened a page', error: 'Could not open page' },
+    fetch: { running: 'Fetching', done: 'Fetched a page', error: 'Could not fetch page' },
+    navigate: { running: 'Opening', done: 'Opened a page', error: 'Could not open page' },
     list_tabs: { running: 'Listing tabs', done: 'Listed tabs', error: 'Could not list tabs' },
     observe: { running: 'Viewing a page', done: 'Viewed a page', error: 'Could not view page' },
     extract: {
@@ -811,13 +814,13 @@ export const en = {
       error: 'Could not read image'
     },
     load_toolset: {
-      running: 'Loading tools',
+      running: 'Loading',
       done: 'Loaded {{count}} toolsets',
       done_one: 'Loaded {{count}} toolset',
       error: 'Could not load tools'
     },
     load_skill: {
-      running: 'Loading a skill',
+      running: 'Loading',
       done: 'Loaded {{count}} skills',
       done_one: 'Loaded {{count}} skill',
       error: 'Could not load skill'
@@ -835,7 +838,7 @@ export const en = {
     },
     memory_edit: {
       detail: 'Edit a memory',
-      running: 'Preparing a memory update',
+      running: 'Updating memory',
       done: 'Submitted a memory update',
       error: 'Could not update memory'
     },
@@ -1338,10 +1341,9 @@ export const en = {
     connectionRetrying: 'Reconnecting',
     someRetriesFailed: 'Some retries failed',
     retryFailed: 'Retry failed',
-    organizingTheConversationContext: 'Organizing the conversation context',
-    conversationContextOrganized: 'Conversation context organized',
-    someContextOrganizationStepsFailed: 'Some context organization steps failed',
-    couldNotOrganizeTheContext: 'Could not organize the context',
+    organizingTheConversationContext: 'Organizing context',
+    conversationContextOrganized: 'Context organized',
+    couldNotOrganizeTheContext: 'Could not organize context',
     justNow: 'Just now',
     h: '{{value1}}h',
     d: '{{value1}}d',
@@ -1928,6 +1930,10 @@ export const en = {
     newCapability: 'New capability',
     runCommand: 'Run command',
     runCommand2: 'Run command ',
+    readTerminalOutput: 'Read terminal output',
+    stopTerminalCommand: 'Stop command',
+    inspectAnnotations: 'View comments and revisions',
+    inspectAnnotationsWithFile: 'View comments and revisions in ',
     readTerminal: 'Read terminal',
     readTerminal2: 'Read terminal ',
     executionResult: 'Execution result',

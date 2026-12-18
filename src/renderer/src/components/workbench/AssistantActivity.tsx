@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { HiChevronRight } from 'react-icons/hi2'
 import { detailIcon, toolAction, type ActivityGroup } from './activityGroup'
-import { activityHeader } from './activitySummary'
+import { activityHeader, terminalCommand } from './activitySummary'
 import type { ComputerUseConsent } from '../../../../shared/types'
 import {
   reviewsForCall,
@@ -31,8 +31,10 @@ export type TaskActions = {
 }
 
 const getActivityItemText = (
-  item: AssistantProcessGroup['items'][number]
+  item: AssistantProcessGroupItem,
+  command?: string
 ): AssistantRichTextSegment[] => {
+  if (command) return [...getProcessText(item), { text: ' ' }, { text: command, param: true }]
   const action = toolAction(item)
   if (
     action === 'scheduled_task_action' ||
@@ -258,12 +260,14 @@ type ActivityProps = TaskActions & {
 function ToolLine({
   item,
   task,
+  command,
   onOpenTask,
   category,
   denied
 }: {
   item: AssistantProcessGroupItem
   task?: BackgroundTask
+  command?: string
   onOpenTask?: (id: string) => void
   category: ActivityGroup
   denied: boolean
@@ -273,7 +277,7 @@ function ToolLine({
     item.terminalReviewState !== 'not_executed' &&
     task?.status !== 'cancelled' &&
     (item.status === 'failed' || item.status === 'partial_failed' || task?.status === 'failed')
-  const parts = getActivityItemText(item)
+  const parts = getActivityItemText(item, command)
   const normal = parts
     .map((part) => (part.param ? part.text : localizeSystemText(part.text)))
     .join('')
@@ -340,6 +344,7 @@ export default function AssistantActivity({
     >
       <summary
         className="nc-activity-heading"
+        title={header.text}
         tabIndex={expandable ? 0 : -1}
         data-expandable={expandable || undefined}
         data-latest-item-id={latest?.id}
@@ -394,6 +399,7 @@ export default function AssistantActivity({
                   <ToolLine
                     item={row.item}
                     category={entry.category}
+                    command={terminalCommand(row.item, tasksById)}
                     denied={denied}
                     task={
                       row.item.toolName === 'terminal_run' ? terminalTasks?.get(row.id) : undefined

@@ -32,26 +32,23 @@ export type TerminalSessionSnapshot = {
   startedAt: number | null
 }
 
-export type TerminalCommandResult = {
-  terminalId: string
-  commandId: string
-  terminalStatus: TerminalSessionStatus
-  returnReason: TerminalCommandReturnReason
-  currentTerminalPath: string
+type TerminalOutputPage = {
   output: string
   readEndPosition: number
   hasMoreOutput: boolean
+  skippedChars?: number
+}
+
+export type TerminalReadResult = TerminalOutputPage & {
+  terminalId: string
+  terminalStatus: TerminalSessionStatus
+  currentTerminalPath: string
   exitCode: number | null
 }
 
-export type TerminalReadResult = {
-  terminalId: string
-  terminalStatus: TerminalSessionStatus
-  currentTerminalPath: string
-  output: string
-  readEndPosition: number
-  hasMoreOutput: boolean
-  exitCode: number | null
+export type TerminalCommandResult = TerminalReadResult & {
+  commandId: string
+  returnReason: TerminalCommandReturnReason
 }
 
 export type TerminalStopResult = {
@@ -377,9 +374,7 @@ export class TerminalSessionManager {
           ? commandState.returnReason || 'command_completed'
           : 'command_still_running',
         currentTerminalPath: session.currentTerminalPath,
-        output: commandOutput.output,
-        readEndPosition: commandOutput.readEndPosition,
-        hasMoreOutput: commandOutput.hasMoreOutput,
+        ...commandOutput,
         exitCode: completed ? commandState.exitCode : null
       }
       if (completed && !commandOutput.hasMoreOutput) {
@@ -411,9 +406,7 @@ export class TerminalSessionManager {
       terminalId: session.terminalId,
       terminalStatus: session.status,
       currentTerminalPath: session.currentTerminalPath,
-      output: result.output,
-      readEndPosition: result.readEndPosition,
-      hasMoreOutput: result.hasMoreOutput,
+      ...result,
       exitCode: session.status === 'running' ? null : session.lastExitCode
     }
     if (!session.currentCommand && !result.hasMoreOutput) {
@@ -879,18 +872,14 @@ export class TerminalSessionManager {
   // 从请求游标读到当前末尾，但单次最多返回 readMaxChars 个字符；
   // readEndPosition 是本次返回内容之后的下一个位置，模型原样传回即可续读；
   // hasMoreOutput 表示缓冲里是否还有更新的输出未读完。
-  private readOutput(
-    session: ManagedTerminalSession,
-    requestedCursor?: number
-  ): { output: string; readEndPosition: number; hasMoreOutput: boolean } {
+  private readOutput(session: ManagedTerminalSession, requestedCursor = 0): TerminalOutputPage {
     const watermark = session.outputCursor
-    const start = Math.max(
-      session.outputBaseCursor,
-      Math.min(watermark, Number(requestedCursor ?? session.outputBaseCursor))
-    )
+    const skippedChars = session.outputBaseCursor - requestedCursor
+    const start = Math.max(session.outputBaseCursor, Math.min(watermark, requestedCursor))
     const end = Math.min(start + this.readMaxChars, watermark)
     const offset = start - session.outputBaseCursor
     return {
+      ...(skippedChars > 0 ? { skippedChars } : {}),
       output: session.output.slice(offset, offset + (end - start)),
       readEndPosition: end,
       hasMoreOutput: end < watermark

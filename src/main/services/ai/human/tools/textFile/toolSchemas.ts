@@ -4,7 +4,6 @@ import type { TextFileEditOutput, TextFileReadOutput, TextFileSearchOutput } fro
 const STRUCTURED_FILE_EXTENSION_PATTERN = /\.(?:doc|docx|ppt|pptx|pdf|xls|xlsx|odt|ods|odp)$/iu
 
 export const TEXT_FILE_READ_MAX_LINES = 2_000
-export const TEXT_FILE_READ_MAX_BYTES = 51_200
 export const TEXT_FILE_READ_MAX_LINE_CHARS = 2_000
 
 export const TEXT_FILE_SEARCH_MAX_MATCHES = 10

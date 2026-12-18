@@ -144,36 +144,17 @@ const AssistantProcessGroupView: React.FC<{
       </details>
     )
   }
-  const shouldShowIcon = group.kind === 'compaction'
+  if (group.kind !== 'compaction') return null
   return (
-    <details
-      className="group/process nc-activity"
-      open={group.items.length === 0 ? true : undefined}
+    <div
+      className="nc-activity nc-activity-line text-[13px] leading-[22px] text-[var(--notion-text-faint)]"
       data-testid={`${workbenchSelectors.assistantProcessItemPrefix}-${group.id}`}
     >
-      <summary
-        className={`flex list-none items-start rounded-[8px] outline-none [&::-webkit-details-marker]:hidden ${
-          group.items.length > 0 ? 'cursor-pointer' : ''
-        }`}
-      >
-        <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-[14px] leading-7 text-[var(--notion-text)]">
-          {shouldShowIcon ? <ActivityIcon iconKind={group.iconKind} active={isRunning} /> : null}
-          <span className={`min-w-0 truncate ${isRunning ? 'font-medium' : ''}`}>
-            {renderSegments(groupText, { shimmer: isRunning })}
-          </span>
-          {group.items.length > 0 ? (
-            <HiChevronRight className="h-4 w-4 shrink-0 text-[var(--notion-text-faint)] transition-transform duration-200 group-open/process:rotate-90" />
-          ) : null}
-        </span>
-      </summary>
-      {group.items.length > 0 ? (
-        <div className="mt-1 space-y-0.5 pl-5 text-[13px] leading-[22px] text-[var(--notion-text)]">
-          {group.items.map((item) => (
-            <div key={item.id}>{renderSegments(getProcessText(item))}</div>
-          ))}
-        </div>
-      ) : null}
-    </details>
+      <ActivityIcon iconKind={group.iconKind} active={isRunning} />
+      <span className="nc-activity-label truncate">
+        {renderSegments(groupText, { shimmer: isRunning })}
+      </span>
+    </div>
   )
 }
 

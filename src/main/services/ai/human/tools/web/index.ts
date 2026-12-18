@@ -430,11 +430,22 @@ export const webToolFamily: ToolFamilyDefinition = {
     )
 
     const browserUse = tool(
-      async (args) =>
-        await withToolLifecycle({
+      async (args) => {
+        const cached =
+          args.action === 'act' ? observeActionCache.get(args.actionId.trim()) : undefined
+        const displayInput =
+          args.action === 'act' && cached?.tabId === args.tabId.trim()
+            ? {
+                action: args.action,
+                method: cached.action.method,
+                instruction: cached.action.description
+              }
+            : undefined
+        return await withToolLifecycle({
           emitter: toolEvents,
           toolName: BROWSER_USE_TOOL_SPEC.name,
           args: args as IpcJsonObject,
+          displayInput,
           execute: async (session) => {
             ctx.checkCancelled()
             const service = ctx.browserUseService
@@ -515,7 +526,6 @@ export const webToolFamily: ToolFamilyDefinition = {
                 const tabId = String(args.tabId || '').trim()
                 const actionId = String(args.actionId || '').trim()
                 emitBrowserPanelOpened(tabId)
-                const cached = observeActionCache.get(actionId)
                 if (!cached) {
                   return finishBrowserUse({
                     session,
@@ -649,7 +659,8 @@ export const webToolFamily: ToolFamilyDefinition = {
               return payload
             }
           }
-        }),
+        })
+      },
       {
         name: BROWSER_USE_TOOL_SPEC.name,
         description: BROWSER_USE_TOOL_SPEC.promptSpec.description,

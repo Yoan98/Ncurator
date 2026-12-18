@@ -6,7 +6,6 @@ import { TOOLSET_DEFINITIONS } from '../../../../src/main/services/ai/human/tool
 import { TEXT_FILE_TOOL_SPECS } from '../../../../src/main/services/ai/human/tools/textFile/toolSpecs'
 import {
   TEXT_FILE_EDIT_SCHEMA,
-  TEXT_FILE_READ_MAX_BYTES,
   TEXT_FILE_READ_MAX_LINES,
   TEXT_FILE_READ_SCHEMA,
   TEXT_FILE_SEARCH_MAX_MATCHES,
@@ -64,7 +63,6 @@ describe('ai unit text-file tool contract', () => {
 
   it('keeps read pagination limits in schema', () => {
     expect(TEXT_FILE_READ_MAX_LINES).toBe(2_000)
-    expect(TEXT_FILE_READ_MAX_BYTES).toBe(51_200)
     expect(
       TEXT_FILE_READ_SCHEMA.safeParse({
         sourcePath: 'notes.md',

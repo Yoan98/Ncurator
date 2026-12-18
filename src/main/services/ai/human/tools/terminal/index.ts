@@ -1,7 +1,6 @@
 import { createWorkspaceBoundToolFamily } from '../utils/workspaceGuards'
 import { buildTerminalCapabilityTools } from './terminalTools'
 import { terminalSessionManager } from './TerminalSessionManager'
-import { getTerminalStartDirectory } from './workingDirectory'
 
 export const terminalToolFamily = createWorkspaceBoundToolFamily({
   familyId: 'terminal',
@@ -57,7 +56,6 @@ export const terminalToolFamily = createWorkspaceBoundToolFamily({
       runId,
       partnerId: ctx.isSubagent ? runId : partnerId,
       taskId,
-      workspaceRootPath: getTerminalStartDirectory(),
       workspaceId: '',
       sessionManager: terminalSessionManager,
       emitActivity

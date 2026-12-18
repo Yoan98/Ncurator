@@ -4,6 +4,7 @@ export type TextFileReadOutput = {
   endLine: number
   totalLines: number
   nextStartLine?: number
+  outputLimit?: number
 }
 
 export const TEXT_FILE_SEARCH_OUTPUT = {

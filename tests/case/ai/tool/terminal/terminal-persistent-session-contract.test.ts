@@ -1,5 +1,8 @@
 import fs from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
+import { terminalToolFamily } from '../../../../../src/main/services/ai/human/tools/terminal'
+import { createHumanRuntimeCache } from '../../../../../src/main/services/ai/human/node/utils/runtimeCache'
 import { describe, it } from 'vitest'
 import { createTerminalToolHarness } from '../../../../harness/backend/aiToolHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
@@ -39,9 +42,33 @@ describe('ai tool terminal backend', () => {
         await fs.mkdir(path.join(runtime.workspaceRoot, 'nested'))
         const harness = createTerminalToolHarness(runtime, {}, { yieldMs: 2000 })
 
+        const { ctx } = harness
+        const productionRun = terminalToolFamily
+          .buildTools({
+            ctx,
+            cache: createHumanRuntimeCache(),
+            runId: ctx.runId,
+            partnerId: ctx.partnerId,
+            taskId: runtime.taskId
+          })
+          .find((item) => item.name === 'terminal_run')
+        if (!productionRun) throw new Error('Missing terminal_run')
+        const home = (await productionRun.invoke({
+          command: isWindows ? '(Get-Location).Path' : 'pwd'
+        })) as TerminalRunResult
+
+        const relativeRejected = await harness
+          .invoke('terminal_run', {
+            command: 'echo invalid',
+            workdir: 'nested'
+          })
+          .then(
+            () => false,
+            () => true
+          )
         const inDirectory = await harness.invoke<TerminalRunResult>('terminal_run', {
           command: isWindows ? 'Get-Location' : 'pwd',
-          workdir: 'nested'
+          workdir: path.join(runtime.workspaceRoot, 'nested')
         })
         const missing = await harness.invoke<{ error: string }>('terminal_run', {
           command: 'echo should-not-run',
@@ -111,6 +138,8 @@ describe('ai tool terminal backend', () => {
         }
         const fileChangeRecords = await harness.ctx.listFileChangeRecords({ runId: runtime.runId })
         return {
+          home,
+          relativeRejected,
           inDirectory,
           missing,
           pwdAtRoot,
@@ -130,7 +159,9 @@ describe('ai tool terminal backend', () => {
       },
       assert: async (result, runtime) => {
         runtime.assertThat(
-          result.inDirectory.output.includes('nested') &&
+          result.home.output.trim() === os.homedir() &&
+            result.relativeRejected &&
+            result.inDirectory.output.includes('nested') &&
             result.missing.error.includes('workdir') &&
             !result.pwdAtRoot.output.includes('nested') &&
             result.pwdAtRoot.status === 'succeeded' &&
@@ -138,8 +169,8 @@ describe('ai tool terminal backend', () => {
             result.cdNested.status === 'succeeded' &&
             result.cdNested.output.includes('nested'),
           {
-            name: 'terminal-runs-from-workspace-root',
-            message: '终端应从工作区根目录执行命令，并可在单条命令内 cd 切换目录。',
+            name: 'terminal-uses-absolute-workdir',
+            message: '只接受绝对工作目录，未指定时回到隔离默认目录，命令内可用相对路径。',
             data: result
           }
         )

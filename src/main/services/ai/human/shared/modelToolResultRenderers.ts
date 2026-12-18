@@ -45,19 +45,11 @@ export const renderGenericModelError: ModelResultRenderer = ({ toolName, data })
 
 export const renderSkillConfigModelResult: ModelResultRenderer = ({ args, data }) => {
   if (args.action === 'update') return renderPlainConfirmation('修改成功。')
-  if (Array.isArray(data))
-    return data.length
-      ? data
-          .filter(isObject)
-          .map(
-            (item) => `- ${readString(item.name)}：${item.enabled === true ? '已启用' : '未启用'}`
-          )
-          .join('\n')
-      : '暂无可配置的 skill。'
-  const output = isObject(data) ? data : {}
-  if (typeof output.filePath === 'string')
-    return `完整 Skill 配置清单：${output.filePath}\n可使用 file_read 读取。`
-  return '暂无可配置的 skill。'
+  if (!Array.isArray(data) || !data.length) return '暂无可配置的 skill。'
+  return data
+    .filter(isObject)
+    .map((item) => `- ${readString(item.name)}：${item.enabled === true ? '已启用' : '未启用'}`)
+    .join('\n')
 }
 
 const readBoolean = (value: JsonValue | undefined): boolean | undefined =>
@@ -108,7 +100,8 @@ const renderTerminalResult: ModelResultRenderer = ({ data, toolName }) => {
       ['exitCode', status !== 'running' ? readNumber(obj.exitCode) : undefined],
       ['terminalId', readable && toolName === 'terminal_run' ? readString(obj.terminalId) : undefined],
       ['readEndPosition', readable ? readNumber(obj.readEndPosition) : undefined],
-      ['hasMoreOutput', obj.hasMoreOutput === true ? true : undefined]
+      ['hasMoreOutput', obj.hasMoreOutput === true ? true : undefined],
+      ['skippedChars', readNumber(obj.skippedChars) || undefined]
     ])
   })
 }
@@ -160,7 +153,13 @@ export const renderTextFileReadModelResult: ModelResultRenderer = ({ args, data 
     path,
     type: 'text',
     bodyLines: renderNumberedFileLines({ content, startLine }),
-    footer: formatReadRangeFooter({ startLine, endLine, totalLines, nextStartLine })
+    footer: formatReadRangeFooter({
+      startLine,
+      endLine,
+      totalLines,
+      nextStartLine,
+      outputLimit: readNumber(obj.outputLimit)
+    })
   })
 }
 

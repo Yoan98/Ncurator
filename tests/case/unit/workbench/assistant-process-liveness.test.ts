@@ -8,29 +8,135 @@ import {
   isAssistantActivityToolGroup,
   isAssistantRunAlive,
   isBrainThinkingOpenInLog,
-  resolveAssistantLiveTailOwner,
-  isActivityItemRunning
+  resolveAssistantLiveTailOwner
 } from '../../../../src/shared/assistantProcessLiveness'
 
 describe('latest activity', () => {
-  it('stops text shimmer on return, refusal and waiting', () => {
-    expect(isActivityItemRunning({ status: 'running' })).toBe(true)
-    expect(isActivityItemRunning({ status: 'running', terminalReviewState: 'reviewing' })).toBe(
-      true
-    )
-    expect(
-      isActivityItemRunning({ status: 'running', terminalReviewState: 'waiting_approval' })
-    ).toBe(false)
-    expect(isActivityItemRunning({ status: 'running', terminalReviewState: 'not_executed' })).toBe(
-      false
-    )
-    expect(isActivityItemRunning({ status: 'completed' })).toBe(false)
-    expect(isActivityItemRunning({ status: 'partial_failed' })).toBe(false)
-    expect(isActivityItemRunning({ status: 'failed' })).toBe(false)
-    expect(isActivityItemRunning()).toBe(false)
+  it.each([
+    [
+      'browser_use',
+      { action: 'act', method: 'click', instruction: '悬停后出现的退出登录按钮' },
+      '正在点击 悬停后出现的退出登录按钮'
+    ],
+    [
+      'browser_use',
+      { action: 'act', method: 'click', instruction: '打开产品说明' },
+      '正在打开产品说明'
+    ],
+    ['browser_use', { action: 'act', instruction: '打开产品说明' }, '正在打开产品说明'],
+    [
+      'browser_use',
+      { action: 'act', method: 'hover', instruction: '消息图标，悬停可查看详情。' },
+      '正在悬停 消息图标'
+    ],
+    [
+      'browser_use',
+      { action: 'act', method: 'fill', instruction: '操作备注输入框' },
+      '正在填写 操作备注输入框'
+    ],
+    [
+      'browser_use',
+      { action: 'act', method: 'click', instruction: '退出登录按钮' },
+      '正在点击 退出登录按钮'
+    ],
+    ['browser_use', { action: 'observe', instruction: '导航菜单' }, '正在查看网页 · 导航菜单'],
+    ['browser_use', { action: 'act', actionId: 'click-13' }, '正在操作网页'],
+    ['browser_use', { action: 'observe', instruction: '查看导航菜单' }, '正在查看导航菜单'],
+    ['browser_use', { action: 'screenshot', tabId: 'tab_03' }, '正在截取网页'],
+    ['browser_use', { action: 'scroll', tabId: 'tab_03' }, '正在滚动网页'],
+    ['memory', { action: 'edit' }, '正在更新记忆'],
+    ['terminal_read', { terminalId: 'term_8d31b' }, '正在读取终端输出'],
+    ['terminal_stop', { terminalId: 'term_8d31b' }, '正在终止终端命令'],
+    ['file_read', { path: '/tmp/report.txt' }, '正在读取 report.txt'],
+    ['file_edit', { path: 'C:\\docs\\plan.txt', content: 'private body' }, '正在编辑 plan.txt'],
+    ['web_search', { query: 'Electron IPC' }, '正在搜索 Electron IPC'],
+    ['web_search', { type: 'fetch', url: 'https://example.com/' }, '正在抓取 https://example.com/'],
+    [
+      'browser_use',
+      { action: 'navigate', url: 'https://example.com/' },
+      '正在打开 https://example.com/'
+    ],
+    ['docx_read_nodes', { fileName: '方案.docx' }, '正在读取 Word 文档 方案.docx'],
+    ['load_toolset', { toolsetNames: ['terminal'] }, '正在加载 命令执行器'],
+    ['load_skill', { skillNames: ['demo'] }, '正在加载 demo'],
+    ['update_plan', {}, '正在更新任务计划']
+  ] as const)('retains the %s title until the next visible event', (toolName, input, text) => {
+    const groups = reduceAssistantProcessGroups([], {
+      type: 'assistant_process_item_started',
+      runId: 'run',
+      groupId: 'group',
+      itemId: 'item',
+      createdAt: 1,
+      display: { kind: 'tool', toolName, input }
+    })
+    const [entry] = buildAssistantTimeline({ groups, messageId: 'msg', thoughts: [] })
+    if (entry.kind !== 'activity' || entry.rows[0].kind !== 'tool') throw Error('expected tool')
+    const item = entry.rows[0].item
+    for (const status of ['running', 'completed', 'failed', 'partial_failed'] as const) {
+      item.status = status
+      expect(activityHeader(entry, undefined, [], true)).toMatchObject({
+        text,
+        animate: true,
+        shimmer: true
+      })
+      expect(activityHeader(entry, undefined, [], false)).toMatchObject({
+        animate: false,
+        shimmer: false
+      })
+    }
   })
 
-  it('summarizes consecutive calls without leaking arguments or marking skipped commands as executed', () => {
+  it('counts only distinct successfully processed files, even after a failed edit', () => {
+    let groups: Parameters<typeof buildAssistantTimeline>[0]['groups'] = []
+    for (const [i, path] of ['a.txt', 'a.txt', 'b.txt', 'c.txt'].entries()) {
+      const ids = { runId: 'r', groupId: 'g' + i, itemId: 'c' + i }
+      groups = reduceAssistantProcessGroups(groups, {
+        ...ids,
+        type: 'assistant_process_item_started',
+        createdAt: i + 1,
+        display: { kind: 'tool', toolName: i === 3 ? 'file_edit' : 'file_read', input: { path } }
+      })
+      groups = reduceAssistantProcessGroups(
+        groups,
+        i < 2
+          ? { ...ids, type: 'assistant_process_item_completed', completedAt: 10 + i }
+          : { ...ids, type: 'assistant_process_item_failed', error: 'missing', failedAt: 10 + i }
+      )
+    }
+    const summarize = (start: number) => {
+      const [entry] = buildAssistantTimeline({
+        groups: groups.slice(start),
+        messageId: 'm',
+        thoughts: []
+      })
+      if (entry.kind !== 'activity') throw Error('expected activity')
+      return activityHeader(entry, undefined, [], false).text
+    }
+    expect(summarize(0)).toBe('已读取 1 个文件')
+    expect(summarize(2)).toBe('已尝试处理文件')
+  })
+
+  it('keeps the same compaction row and updates its status copy', () => {
+    const common = { runId: 'r', groupId: 'r:compaction', display: { kind: 'compaction' as const } }
+    const groups = reduceAssistantProcessGroups([], {
+      ...common,
+      type: 'assistant_process_group_started',
+      kind: 'compaction',
+      createdAt: 1
+    })
+    expect(groups[0].runningText[0].text).toBe('正在整理上下文')
+    const result = reduceAssistantProcessGroups(groups, {
+      ...common,
+      type: 'assistant_process_group_completed',
+      completedAt: 2
+    })
+    expect(result).toHaveLength(1)
+    expect(result[0].id).toBe(groups[0].id)
+    expect(result[0].completedText[0].text).toBe('已整理上下文')
+    expect(result[0].failedText[0].text).toBe('上下文整理失败')
+  })
+
+  it('keeps the newest command through late results and summarizes only issued commands', () => {
     let groups: Parameters<typeof buildAssistantTimeline>[0]['groups'] = []
     for (let i = 0; i < 3; i++) {
       groups = reduceAssistantProcessGroups(groups, {
@@ -39,19 +145,29 @@ describe('latest activity', () => {
         groupId: 'g' + i,
         itemId: 'c' + i,
         createdAt: i + 1,
-        display: { kind: 'tool', toolName: 'terminal_run', input: { command: 'pwd' } }
+        display: {
+          kind: 'tool',
+          toolName: 'terminal_run',
+          input: { command: ['pwd', 'ls', 'pnpm build'][i] }
+        }
       })
     }
     const [entry] = buildAssistantTimeline({ groups, messageId: 'msg', thoughts: [] })
     if (entry.kind !== 'activity') throw Error('expected terminal activity')
-    const header = () => activityHeader(entry, undefined, [], false)
-    expect(header()).toMatchObject({ text: '正在执行终端命令', animate: true, shimmer: true })
+    const header = (active = false) => activityHeader(entry, undefined, [], active)
+    const live = { text: '正在执行 pnpm build', animate: true, shimmer: true }
+    expect(header(true)).toMatchObject(live)
     const items = entry.rows.flatMap((row) => (row.kind === 'tool' ? [row.item] : []))
+    items[2].status = 'completed'
+    expect(header(true)).toMatchObject(live)
+    entry.waitingApproval = true
+    expect(header()).toMatchObject({ text: '等待你审批', shimmer: false })
+    entry.waitingApproval = false
     items[0].terminalReviewState = 'reviewing'
-    expect(header().text).toBe('正在审核终端命令')
+    expect(header(true).text).toBe('正在审核终端命令')
     items[0].terminalReviewState = 'not_executed'
     items[1].status = 'failed'
-    items[2].status = 'completed'
+    expect(header(true)).toMatchObject(live)
     expect(header()).toMatchObject({ text: '已执行 1 条终端命令', animate: false, shimmer: false })
     items[2].status = 'failed'
     expect(header().text).toBe('命令未执行')
@@ -73,6 +189,7 @@ describe('latest activity', () => {
     ])
     expect(activityHeader(entry, undefined, [], false, executed).text).toBe('已执行 1 条终端命令')
     for (const item of items) item.terminalReviewState = 'not_executed'
+    expect(header(true)).toMatchObject({ text: '命令未执行', shimmer: false })
     expect(header().text).toBe('命令未执行')
   })
 

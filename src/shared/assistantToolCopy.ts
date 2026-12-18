@@ -67,8 +67,6 @@ const displayKeys = new Set([
   'command',
   'type',
   'action',
-  'actionId',
-  'tabId',
   'url',
   'instruction',
   'range',
@@ -97,12 +95,6 @@ const readWebUrlLabel = (input?: IpcJsonObject): string => {
   if (!input) return '网页'
   const url = readStringValue(input, 'url')
   return url ? truncateMiddle(url, 96) : '网页'
-}
-
-const readInstructionLabel = (input?: IpcJsonObject): string => {
-  if (!input) return '当前页面'
-  const instruction = readStringValue(input, 'instruction')
-  return instruction ? truncateMiddle(instruction.replace(/：/gu, ' '), 96) : '当前页面'
 }
 
 const readDocxRangeLabel = (input?: IpcJsonObject): string => {
@@ -153,6 +145,21 @@ export const getToolDisplayInput = (
   data?: JsonValue
 ): JsonObject | undefined => {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined
+  if (toolName === 'browser_use' && data.action === 'act') {
+    const action = data.executed
+    if (
+      action &&
+      typeof action === 'object' &&
+      !Array.isArray(action) &&
+      typeof action.description === 'string' &&
+      action.description.trim()
+    )
+      return {
+        action: 'act',
+        ...(typeof action.method === 'string' ? { method: action.method } : {}),
+        instruction: action.description
+      }
+  }
   if (toolName === 'load_skill' && Array.isArray(data.requestedSkillNames))
     return {
       ...args,
@@ -201,16 +208,8 @@ const loadingCopy = (name: string, input?: IpcJsonObject): ToolItemCopy => {
 const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
   terminal_run: (input) =>
     toolCopy('执行命令', sentence(text('执行命令 '), param(readCommandLabel(input)))),
-  terminal_read: (input) =>
-    toolCopy(
-      '读取终端',
-      sentence(text('读取终端 '), param(readStringValue(input || {}, 'terminalId') || '运行结果'))
-    ),
-  terminal_stop: (input) =>
-    toolCopy(
-      '终止终端',
-      sentence(text('终止终端 '), param(readStringValue(input || {}, 'terminalId') || '会话'))
-    ),
+  terminal_read: () => toolCopy('读取终端输出', sentence(text('读取终端输出'))),
+  terminal_stop: () => toolCopy('终止终端命令', sentence(text('终止终端命令'))),
   file_read: (input) =>
     toolCopy('读取文件', sentence(text('读取文件 '), param(readToolFileLabel(input)))),
   file_search: (input) =>
@@ -231,7 +230,7 @@ const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
       sentence(text('在 Word 文档中搜索 '), param(readToolQueryLabel(input)))
     ),
   docx_read_annotations: (input) =>
-    toolCopy('查询 Word 批注和修订', sentence(param(readToolFileLabel(input)))),
+    toolCopy('查看批注和修订', sentence(text('查看批注和修订 '), param(readToolFileLabel(input)))),
   docx_read_nodes: (input) =>
     toolCopy(
       '读取 Word 文档',
@@ -316,41 +315,14 @@ const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
   },
   browser_use: (input) => {
     const action = input ? readStringValue(input, 'action') || '' : ''
-    const urlLabel = readWebUrlLabel(input)
-    const instructionLabel = readInstructionLabel(input)
-    const actionIdLabel = input ? readStringValue(input, 'actionId') || '' : ''
-    const tabIdLabel = input ? readStringValue(input, 'tabId') || '' : ''
-    if (action === 'navigate') {
-      return toolCopy('打开网页', sentence(text('打开网页 '), param(urlLabel)))
-    }
-    if (action === 'list_tabs') {
-      return toolCopy('列出标签', sentence(text('列出浏览器标签')))
-    }
-    if (action === 'observe') {
-      return toolCopy('查看页面', sentence(text('查看页面并'), param(instructionLabel)))
-    }
-    if (action === 'extract') {
-      return toolCopy('提取内容', sentence(text('从页面中'), param(instructionLabel)))
-    }
-    if (action === 'act') {
-      return toolCopy(
-        '操作页面',
-        sentence(text('在页面上执行 '), param(actionIdLabel || instructionLabel || '动作'))
-      )
-    }
-    if (action === 'act_instruction') {
-      return toolCopy(
-        '操作页面',
-        sentence(text('在页面上执行 '), param(instructionLabel || '动作'))
-      )
-    }
-    if (action === 'screenshot') {
-      return toolCopy('截取页面', sentence(text('截取页面 '), param(tabIdLabel || '当前标签')))
-    }
-    if (action === 'scroll') {
-      return toolCopy('滚动页面', sentence(text('滚动页面 '), param(tabIdLabel || '当前标签')))
-    }
-    return toolCopy('操作浏览器', sentence(text('操作浏览器 '), param(instructionLabel)))
+    if (action === 'navigate')
+      return toolCopy('打开网页', sentence(text('打开网页 '), param(readWebUrlLabel(input))))
+    if (action === 'list_tabs') return toolCopy('列出标签', sentence(text('列出浏览器标签')))
+    if (action === 'screenshot') return toolCopy('截取页面', sentence(text('截取页面')))
+    if (action === 'scroll') return toolCopy('滚动页面', sentence(text('滚动页面')))
+    const label = action === 'observe' ? '查看页面' : action === 'extract' ? '提取内容' : '操作页面'
+    const instruction = input && readStringValue(input, 'instruction')
+    return toolCopy(label, sentence(instruction ? param(instruction) : text(label)))
   },
   read_image: () => toolCopy('读取图片', sentence(text('读取图片'))),
   ask_user_question: () => toolCopy('询问用户', sentence(text('等待用户确认关键信息'))),

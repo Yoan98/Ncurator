@@ -135,8 +135,6 @@ const getDisplayGroupText = (
       return sentence(text(t(($) => $.workbench.organizingTheConversationContext)))
     if (status === 'completed')
       return sentence(text(t(($) => $.workbench.conversationContextOrganized)))
-    if (status === 'partial_failed')
-      return sentence(text(t(($) => $.workbench.someContextOrganizationStepsFailed)))
     return sentence(text(t(($) => $.workbench.couldNotOrganizeTheContext)))
   }
   if (display.kind === 'tool') {

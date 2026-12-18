@@ -286,7 +286,7 @@ const INPUT_EXAMPLES_OVERRIDE: Record<string, Array<{ label: string; input: Json
       input: { command: 'python -c "print(1+1)"', description: '计算 1+1' }
     }
   ],
-  text_file_read: [
+  file_read: [
     { label: 'from_start', input: { sourcePath: '/workspace/readme.md' } },
     {
       label: 'paginated',
@@ -356,8 +356,7 @@ const INPUT_EXAMPLES_OVERRIDE: Record<string, Array<{ label: string; input: Json
 const OUTPUT_FIELDS: Record<string, OutField[]> = {
   skill_config: [
     { path: '[].name / [].enabled', description: '只读配置：已发现 Skill 对当前伙伴的启用配置' },
-    { path: '{}', description: '批量修改成功，无额外字段' },
-    { path: 'filePath', description: '超长状态清单的真实工具结果文件' }
+    { path: '{}', description: '批量修改成功，无额外字段' }
   ],
   terminal_run: [
     { path: 'status', description: "'running' | 'succeeded' | 'failed' | 'cancelled'" },
@@ -365,6 +364,7 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     { path: 'exitCode', description: '已结束命令的退出码，运行中为 null' },
     { path: 'readEndPosition', description: '读取结束位置' },
     { path: 'hasMoreOutput', description: '是否还有更多输出' },
+    { path: 'skippedChars?', description: '本次请求因历史淘汰缺失的字符数' },
     { path: 'output', description: '增量输出文本' }
   ],
   terminal_read: [
@@ -372,13 +372,15 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     { path: 'exitCode', description: '已结束命令的退出码，运行中为 null' },
     { path: 'readEndPosition', description: '读取结束位置' },
     { path: 'hasMoreOutput', description: '是否还有更多输出' },
+    { path: 'skippedChars?', description: '本次请求因历史淘汰缺失的字符数' },
     { path: 'output', description: '增量输出文本' }
   ],
-  text_file_read: [
+  file_read: [
     { path: 'content', description: '读取文本' },
     { path: 'startLine / endLine', description: '行范围' },
     { path: 'totalLines', description: '总行数' },
-    { path: 'nextStartLine?', description: '续读行号' }
+    { path: 'nextStartLine?', description: '续读行号' },
+    { path: 'outputLimit?', description: '因字符预算提前分页时的上限' }
   ],
   text_file_search: [
     { path: 'totalMatchCount', description: '总命中数' },
@@ -586,6 +588,20 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       }
     },
     {
+      label: '滚动历史淘汰（正文节选）',
+      input: { command: 'pnpm test' },
+      ok: true,
+      data: {
+        terminalId: 'term-history',
+        status: 'succeeded',
+        exitCode: 0,
+        output: '...test output...',
+        readEndPosition: 3416000,
+        skippedChars: 3400000,
+        hasMoreOutput: true
+      }
+    },
+    {
       label: '命令成功完成（测试通过）',
       input: {
         command: 'pnpm exec vitest run tests/case/unit/ai/terminal-tool-contract.test.ts',
@@ -704,9 +720,9 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       data: { error: 'Unknown terminalId: term-expired' }
     }
   ],
-  text_file_read: [
+  file_read: [
     {
-      label: '首次读取（含续读提示）',
+      label: '首次读取（字符预算提前分页，正文节选）',
       input: { sourcePath: '/workspace/docs/architecture.md' },
       ok: true,
       data: {
@@ -724,6 +740,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
         startLine: 1,
         endLine: 9,
         totalLines: 48,
+        outputLimit: 32000,
         nextStartLine: 10
       }
     },

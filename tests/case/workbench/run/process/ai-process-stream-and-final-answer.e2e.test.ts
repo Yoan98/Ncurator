@@ -56,13 +56,20 @@ const checkLiveActivity = async (root: Locator) => {
     .locator('details.nc-activity:has(> summary .nc-activity-icon[data-active])')
     .last()
   const heading = current.locator(':scope > summary')
+  expect(await heading.locator('.workbench-thinking-shimmer').count()).toBe(1)
+  expect(await heading.getAttribute('title')).toMatch(/^正在/u)
   if (await heading.locator('.nc-activity-chevron').count()) {
     const id = await heading.getAttribute('data-latest-item-id')
     await heading.click()
     expect(await current.evaluate((el) => el.hasAttribute('open'))).toBe(true)
     expect(await heading.getAttribute('data-latest-item-id')).toBe(id)
     expect(await heading.locator('.nc-activity-icon[data-active]').count()).toBe(1)
-    expect(await current.locator(':scope > div .nc-activity-icon[data-active]').count()).toBe(0)
+    expect(await heading.locator('.workbench-thinking-shimmer').count()).toBe(1)
+    expect(
+      await current
+        .locator('.nc-activity-rows :is(.nc-activity-icon[data-active], .workbench-thinking-shimmer)')
+        .count()
+    ).toBe(0)
     await heading.click()
   }
 }
@@ -149,6 +156,15 @@ const collectProcessRenderSnapshot = async (page: Page): Promise<ProcessRenderSn
       await block.locator('.workbench-thinking-shimmer, .nc-activity-icon[data-active]').count()
     ).toBe(0)
     const itemTexts = (await items.allTextContents()).map((text) => text.trim()).filter(Boolean)
+    if (
+      itemTexts.some((text) => text.startsWith('读取文件失败 ')) &&
+      itemTexts.every((text) => /^读取文件(?:失败)? /u.test(text))
+    ) {
+      const successful = new Set(itemTexts.filter((text) => text.startsWith('读取文件 ')))
+      expect(summaryText).toBe(
+        successful.size ? `已读取 ${successful.size} 个文件` : '已尝试处理文件'
+      )
+    }
     const failedItemColors = await block
       .locator('[data-process-item-status="failed"], [data-process-item-status="partial_failed"]')
       .evaluateAll((els) =>

@@ -9,11 +9,20 @@ import type {
   JsonObject
 } from '../../../../../../shared/types'
 import type { WorkspaceCapabilityBuildInput } from '../types'
+import {
+  countUnicodeCharacters,
+  TOOL_RESULT_SPILL_MAX_CHARS
+} from '../../shared/toolResultPersistence'
+import {
+  numberFileLine,
+  renderFileEnvelope,
+  formatReadRangeFooter
+} from '../../shared/renderFamilies/envelope'
+import { wrapModelTextLines } from '../../shared/renderFamilies/shared'
 import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
 import {
   TEXT_FILE_EDIT_TOOL_SPEC,
-  TEXT_FILE_READ_MAX_BYTES,
   TEXT_FILE_READ_MAX_LINE_CHARS,
   TEXT_FILE_READ_MAX_LINES,
   TEXT_FILE_READ_TOOL_SPEC,
@@ -228,12 +237,10 @@ const editTextFile = async (
 }
 
 const truncateTextFileLine = (value: string): string => {
-  const characters = Array.from(value)
+  const characters = Array.from(value.slice(0, 2 * TEXT_FILE_READ_MAX_LINE_CHARS + 1))
   if (characters.length <= TEXT_FILE_READ_MAX_LINE_CHARS) return value
   return `${characters.slice(0, TEXT_FILE_READ_MAX_LINE_CHARS).join('')}... (line truncated to ${TEXT_FILE_READ_MAX_LINE_CHARS} characters)`
 }
-
-const TEXT_FILE_READ_CONTENT_MAX_BYTES = TEXT_FILE_READ_MAX_BYTES - 3_200
 
 const readTextFile = async (args: FileReadInput): Promise<FileReadOutput> => {
   const sourcePath = await resolveSafeTextFilePath({
@@ -254,27 +261,36 @@ const readTextFile = async (args: FileReadInput): Promise<FileReadOutput> => {
     totalLines,
     startLine + (args.lineCount || TEXT_FILE_READ_MAX_LINES) - 1
   )
+  // 按渲染后的路径、行号和长行换行计算字符数。页尾取决于实际结束行，最后再为它腾出空间。
+  const envelope = renderFileEnvelope({ path: args.sourcePath, type: 'text', bodyLines: [] })
+  let remaining = TOOL_RESULT_SPILL_MAX_CHARS - countUnicodeCharacters(envelope)
   const selected: string[] = []
-  let selectedBytes = 0
-  let endLine = startLine - 1
-  for (let lineNumber = startLine; lineNumber <= requestedEndLine; lineNumber += 1) {
-    const line = truncateTextFileLine(lines[lineNumber - 1] || '')
-    const displayedBytes = Buffer.byteLength(`${lineNumber}: ${line}\n`, 'utf8')
-    if (selected.length > 0 && selectedBytes + displayedBytes > TEXT_FILE_READ_CONTENT_MAX_BYTES)
-      break
+  const lineSizes: number[] = []
+  for (let n = startLine; n <= requestedEndLine; n++) {
+    const line = truncateTextFileLine(lines[n - 1])
+    const size = countUnicodeCharacters(wrapModelTextLines(numberFileLine(line, n))) + 1
+    if (size > remaining) break
     selected.push(line)
-    selectedBytes += displayedBytes
-    endLine = lineNumber
+    lineSizes.push(size)
+    remaining -= size
   }
-  const content = selected.join('\n')
-  const nextStartLine = endLine < totalLines ? endLine + 1 : undefined
-  return {
-    content,
-    startLine,
-    endLine,
-    totalLines,
-    ...(nextStartLine ? { nextStartLine } : {})
+
+  while (selected.length) {
+    const endLine = startLine + selected.length - 1
+    const range = {
+      startLine,
+      endLine,
+      totalLines,
+      ...(endLine < totalLines ? { nextStartLine: endLine + 1 } : {}),
+      ...(endLine < requestedEndLine ? { outputLimit: TOOL_RESULT_SPILL_MAX_CHARS } : {})
+    }
+    if (countUnicodeCharacters(formatReadRangeFooter(range)) + 1 <= remaining) {
+      return { ...range, content: selected.join('\n') }
+    }
+    selected.pop()
+    remaining += lineSizes[selected.length]
   }
+  throw new Error('File path and first line exceed the output limit.')
 }
 
 export const buildTextFileCapabilityTools = (

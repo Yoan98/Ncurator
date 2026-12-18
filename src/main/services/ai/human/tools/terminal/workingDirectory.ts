@@ -5,5 +5,5 @@ export const getTerminalStartDirectory = (): string => os.homedir()
 
 export const resolveTerminalWorkdir = (
   workdir?: string,
-  base = getTerminalStartDirectory()
-): string => path.resolve(base, workdir?.trim() || '.')
+  defaultDirectory = getTerminalStartDirectory()
+): string => (workdir ? path.normalize(workdir.trim()) : defaultDirectory)

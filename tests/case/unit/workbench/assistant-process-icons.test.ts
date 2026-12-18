@@ -8,6 +8,35 @@ import { resolveItemIconKind } from '../../../../src/shared/assistantExecutionSu
 
 type ToolName = NonNullable<Parameters<typeof resolveItemIconKind>[0]['toolName']>
 describe('assistant process icons and latest action', () => {
+  it('uses readable action descriptions without leaking browser or terminal identifiers', () => {
+    const detail = (tool: ToolName, input: object) =>
+      getAssistantToolItemCopy(tool, 'completed', input)
+        .detail.map((part) => part.text)
+        .join('')
+    const args = { action: 'act', actionId: 'click-13', tabId: 'tab_03', text: 'private input' }
+    const projection = getToolDisplayInput('browser_use', args, {
+      action: 'act',
+      executed: {
+        method: 'click',
+        description: '打开产品说明',
+        selector: '#details',
+        arguments: ['private input']
+      }
+    })
+    expect(projection).toEqual({ action: 'act', method: 'click', instruction: '打开产品说明' })
+    expect(detail('browser_use', projection!)).toBe('打开产品说明')
+    expect(detail('browser_use', args)).toBe('操作页面')
+    expect(detail('browser_use', { action: 'observe', instruction: '查看导航菜单' })).toBe(
+      '查看导航菜单'
+    )
+    expect(detail('browser_use', { action: 'screenshot', tabId: 'tab_03' })).toBe('截取页面')
+    expect(detail('terminal_read', { terminalId: 'term_8d31b' })).toBe('读取终端输出')
+    expect(detail('terminal_stop', { terminalId: 'term_8d31b' })).toBe('终止终端命令')
+    expect(detail('docx_read_annotations', { fileName: '方案.docx' })).toBe(
+      '查看批注和修订 方案.docx'
+    )
+  })
+
   it('separates loading categories and preserves names, partial failures and resolved management names', () => {
     const skill = getToolDisplayInput(
       'load_skill',

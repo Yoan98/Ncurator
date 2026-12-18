@@ -581,10 +581,13 @@ export const zh = {
     backToWorkbench: '返回工作台'
   },
   activity: {
+    attemptedFiles: '已尝试处理文件',
+    browserMethods: { click: '正在点击', hover: '正在悬停', fill: '正在填写' },
+    browserInstruction: '正在{{instruction}}',
     workbooks: '已读取 {{count}} 个 Excel 文件',
     workbooks_one: '已读取 {{count}} 个 Excel 文件',
     terminal_run: {
-      running: '正在执行终端命令',
+      running: '正在执行',
       done: '已执行 {{count}} 条终端命令',
       done_one: '已执行 {{count}} 条终端命令',
       error: '命令执行失败'
@@ -601,14 +604,14 @@ export const zh = {
       error: '终止命令失败'
     },
     file_read: {
-      running: '正在读取文件',
+      running: '正在读取',
       done: '已读取 {{count}} 个文件',
       done_one: '已读取 {{count}} 个文件',
       error: '读取文件失败'
     },
     file_search: { running: '正在搜索文件', done: '已搜索文件', error: '搜索文件失败' },
     file_edit: {
-      running: '正在编辑文件',
+      running: '正在编辑',
       done: '已编辑 {{count}} 个文件',
       done_one: '已编辑 {{count}} 个文件',
       error: '编辑文件失败'
@@ -619,9 +622,9 @@ export const zh = {
       error: '查看资料列表失败'
     },
     kb_search: { running: '正在检索知识库', done: '已检索知识库', error: '知识库检索失败' },
-    web_search: { running: '正在搜索网页', done: '已搜索网页', error: '搜索网页失败' },
-    fetch: { running: '正在抓取网页', done: '已抓取网页', error: '抓取网页失败' },
-    navigate: { running: '正在打开网页', done: '已打开网页', error: '打开网页失败' },
+    web_search: { running: '正在搜索', done: '已搜索网页', error: '搜索网页失败' },
+    fetch: { running: '正在抓取', done: '已抓取网页', error: '抓取网页失败' },
+    navigate: { running: '正在打开', done: '已打开网页', error: '打开网页失败' },
     list_tabs: {
       running: '正在查看浏览器标签',
       done: '已查看浏览器标签',
@@ -758,13 +761,13 @@ export const zh = {
       error: '读取图片失败'
     },
     load_toolset: {
-      running: '正在加载工具包',
+      running: '正在加载',
       done: '已加载 {{count}} 个工具包',
       done_one: '已加载 {{count}} 个工具包',
       error: '加载工具包失败'
     },
     load_skill: {
-      running: '正在加载 Skill',
+      running: '正在加载',
       done: '已加载 {{count}} 个 Skill',
       done_one: '已加载 {{count}} 个 Skill',
       error: '加载 Skill 失败'
@@ -778,7 +781,7 @@ export const zh = {
     },
     memory_edit: {
       detail: '修改长期记忆',
-      running: '正在整理记忆修改',
+      running: '正在更新记忆',
       done: '已提交记忆修改',
       error: '修改记忆失败'
     },
@@ -1252,10 +1255,9 @@ export const zh = {
     connectionRetrying: '重新连接中',
     someRetriesFailed: '部分重试失败',
     retryFailed: '重试失败',
-    organizingTheConversationContext: '东西太多了，让俺整理下',
-    conversationContextOrganized: '呼，终于整理好了，累死俺了',
-    someContextOrganizationStepsFailed: '上下文整理有部分失败',
-    couldNotOrganizeTheContext: '上下文整理失败了',
+    organizingTheConversationContext: '正在整理上下文',
+    conversationContextOrganized: '已整理上下文',
+    couldNotOrganizeTheContext: '上下文整理失败',
     justNow: '刚刚',
     h: '{{value1}}小时',
     d: '{{value1}}天',
@@ -1815,6 +1817,10 @@ export const zh = {
     newCapability: '新能力',
     runCommand: '执行命令',
     runCommand2: '执行命令 ',
+    readTerminalOutput: '读取终端输出',
+    stopTerminalCommand: '终止终端命令',
+    inspectAnnotations: '查看批注和修订',
+    inspectAnnotationsWithFile: '查看批注和修订 ',
     readTerminal: '读取终端',
     readTerminal2: '读取终端 ',
     executionResult: '运行结果',

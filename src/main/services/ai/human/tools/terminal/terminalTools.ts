@@ -13,7 +13,12 @@ import {
 } from './terminalExec'
 import { mapTerminalReadStatus, mapTerminalRunStatus } from './terminalToolStatus'
 import type { TerminalCapabilityToolsInput, TerminalCapabilityToolsRuntimeState } from './types'
-import type { TerminalSessionEntry, TerminalSessionLimitOutput } from './outputTypes'
+import type { TerminalReadResult } from './TerminalSessionManager'
+import type {
+  TerminalReadOutput,
+  TerminalSessionEntry,
+  TerminalSessionLimitOutput
+} from './outputTypes'
 import {
   createTerminalRunToolSpec,
   TERMINAL_READ_TOOL_SPEC,
@@ -46,6 +51,19 @@ const buildTerminalToolResult = (input: {
   toolName: input.toolName,
   ok: input.ok,
   data: input.data
+})
+
+const buildReadOutput = (
+  result: TerminalReadResult,
+  status: TerminalReadOutput['status'],
+  output: string
+): TerminalReadOutput => ({
+  status,
+  exitCode: result.exitCode,
+  output,
+  readEndPosition: result.readEndPosition,
+  hasMoreOutput: result.hasMoreOutput,
+  ...(result.skippedChars ? { skippedChars: result.skippedChars } : {})
 })
 
 const buildFailure = (input: { error: string }) => ({ error: input.error })
@@ -261,7 +279,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
             return failure
           }
 
-          const cwd = resolveTerminalWorkdir(args.workdir, input.workspaceRootPath)
+          const cwd = resolveTerminalWorkdir(args.workdir, input.defaultDirectory)
           state.stepIndex += 1
           const stepId = randomUUID()
           emitTerminalStepStarted({
@@ -403,11 +421,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
           const status = mapTerminalRunStatus(result.returnReason, result.exitCode)
           const payload = {
             terminalId: result.terminalId,
-            status,
-            exitCode: result.exitCode,
-            output: guarded.output,
-            readEndPosition: result.readEndPosition,
-            hasMoreOutput: result.hasMoreOutput
+            ...buildReadOutput(result, status, guarded.output)
           }
           if (!guarded.ok) {
             const failurePayload = {
@@ -476,13 +490,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
               output: result.output
             })
             const status = mapTerminalReadStatus(result.terminalStatus, result.exitCode)
-            const payload = {
-              status,
-              exitCode: result.exitCode,
-              output: guarded.output,
-              readEndPosition: result.readEndPosition,
-              hasMoreOutput: result.hasMoreOutput
-            }
+            const payload = buildReadOutput(result, status, guarded.output)
             if (!guarded.ok) {
               const failurePayload = {
                 ...payload,

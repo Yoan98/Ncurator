@@ -94,7 +94,6 @@ export type {
 } from './toolSchemas'
 
 export {
-  TEXT_FILE_READ_MAX_BYTES,
   TEXT_FILE_READ_MAX_LINE_CHARS,
   TEXT_FILE_READ_MAX_LINES,
   TEXT_FILE_SEARCH_CONTEXT_CHARS,

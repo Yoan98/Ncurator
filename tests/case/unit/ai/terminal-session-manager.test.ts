@@ -280,6 +280,29 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     expect(observed.trim()).toBe('超长命令正常')
   })
 
+  it('reports only the gap before the requested cursor after scrollback eviction', async () => {
+    const manager = new TerminalSessionManager({ retainedScrollbackChars: 1024, readMaxChars: 256 })
+    managers.push(manager)
+    const scope = { chatSessionId: 'trim', workspaceId: 'tmp' }
+    const first = await manager.run({
+      ...scope,
+      workspaceRootPath: await createRoot(),
+      platform: 'macos',
+      runId: 'trim',
+      command: "printf '%02048d' 1"
+    })
+    const lost = first.readEndPosition - first.output.length
+    expect(lost).toBeGreaterThanOrEqual(1024)
+    expect(first.skippedChars).toBe(lost)
+    const read = (readEndPosition?: number) =>
+      manager.read({ ...scope, terminalId: first.terminalId, readEndPosition })
+    expect((await read()).skippedChars).toBe(lost)
+    expect((await read(12)).skippedChars).toBe(lost - 12)
+    const second = await read(first.readEndPosition)
+    expect(second.skippedChars).toBeUndefined()
+    expect(second.readEndPosition).toBe(first.readEndPosition + second.output.length)
+  })
+
   it('keeps completed output readable until every chunk has been consumed', async () => {
     const manager = createManager(undefined, 2_000, 1_000)
     const root = await createRoot()

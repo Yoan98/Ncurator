@@ -10,7 +10,12 @@ import {
   renderTerminalRunModelResult,
   renderTerminalStopModelResult
 } from '../../shared/modelToolResultRenderers'
-import { TERMINAL_READ_SCHEMA, TERMINAL_RUN_SCHEMA, TERMINAL_STOP_SCHEMA } from './toolSchemas'
+import {
+  getTerminalRunSchema,
+  TERMINAL_READ_SCHEMA,
+  TERMINAL_RUN_SCHEMA,
+  TERMINAL_STOP_SCHEMA
+} from './toolSchemas'
 import { resolveTerminalWorkdir } from './workingDirectory'
 
 type TerminalRunToolSpec = HumanToolSpec<
@@ -37,7 +42,7 @@ export const createTerminalRunToolSpec = (
   name: 'terminal_run',
   familyId: 'terminal',
   toolsetIds: ['terminal'],
-  inputSchema: TERMINAL_RUN_SCHEMA,
+  inputSchema: getTerminalRunSchema(platform),
   promptSpec: {
     name: 'terminal_run',
     description: '在用户本机终端执行命令。默认工作目录为用户主目录。'

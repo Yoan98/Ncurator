@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it } from 'vitest'
+import { buildModelToolResultDelivery } from '../../../../../src/main/services/ai/human/shared/modelToolResult'
+import type { TextFileReadOutput } from '../../../../../src/main/services/ai/human/tools/textFile/outputTypes'
 import { UserSkillService } from '../../../../../src/main/services/skills/UserSkillService'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
@@ -137,12 +139,36 @@ describe('Skill configuration real tools', () => {
               description: 'Keep',
               body: 'Read'
             })
-          const list = await tools.invoke<{ filePath: string }>('skill_config', { action: 'list' })
-          const listed = await reader.invoke('file_read', {
-            sourcePath: list.filePath,
-            startLine: 790,
-            lineCount: 20
+          const list = await tools.invoke('skill_config', { action: 'list' })
+          const delivery = await buildModelToolResultDelivery({
+            ctx: reader.ctx,
+            toolCallId: 'catalog',
+            args: { action: 'list' },
+            result: { toolName: 'skill_config', ok: true, data: list }
           })
+          const sourcePath = delivery.content.match(/^Full result: (.+)$/mu)?.[1]
+          if (!sourcePath || !delivery.ok) throw new Error(delivery.content.slice(0, 300))
+          const pages: string[] = []
+          let startLine = 1
+          for (;;) {
+            const args = { sourcePath, startLine }
+            const page = await reader.invoke<TextFileReadOutput>('file_read', args)
+            const delivered = await buildModelToolResultDelivery({
+              ctx: reader.ctx,
+              toolCallId: `page-${startLine}`,
+              args,
+              result: { toolName: 'file_read', ok: true, data: page }
+            })
+            if (!delivered.ok || !delivered.content.startsWith('<file '))
+              throw new Error('Unexpected page delivery')
+            pages.push(page.content)
+            if (!page.nextStartLine) break
+            if (page.nextStartLine <= startLine) throw new Error('Cursor did not advance')
+            startLine = page.nextStartLine
+          }
+          const listed = pages.join('\n')
+          const complete = pages.length > 1 && listed === (await fs.readFile(sourcePath, 'utf8'))
+          const storedFiles = await fs.readdir(path.dirname(sourcePath))
           return {
             empty,
             discovered,
@@ -162,6 +188,8 @@ describe('Skill configuration real tools', () => {
             overflow,
             afterOverflow,
             listed,
+            complete,
+            storedFiles,
             events: runtime.eventCollector.snapshot()
           }
         },
@@ -202,7 +230,9 @@ describe('Skill configuration real tools', () => {
           )
           runtime.assertThat(
             JSON.stringify(result.tail).includes('TAIL-MARKER') &&
-              JSON.stringify(result.listed).includes('catalog-0799') &&
+              result.listed.includes('catalog-0799') &&
+              result.complete &&
+              result.storedFiles.join() === 'catalog.txt' &&
               result.events.some(
                 (event) => event.type === 'tool_call_result' && event.result?.ok === false
               ),

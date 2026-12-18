@@ -1,3 +1,6 @@
+import os from 'node:os'
+import { resolveTerminalWorkdir } from '../../../../src/main/services/ai/human/tools/terminal/workingDirectory'
+import { formatZodErrorForTool } from '../../../../src/main/services/ai/human/shared/schemaError'
 import { describe, expect, it } from 'vitest'
 import { toJSONSchema } from 'zod/v4'
 import {
@@ -8,6 +11,7 @@ import {
 } from '../../../../src/main/services/ai/human/shared/modelToolResultRenderers'
 import { TOOLSET_DEFINITIONS } from '../../../../src/main/services/ai/human/toolsets'
 import {
+  getTerminalRunSchema,
   TERMINAL_READ_SCHEMA,
   TERMINAL_RUN_SCHEMA,
   TERMINAL_STOP_SCHEMA
@@ -42,12 +46,32 @@ describe('ai unit terminal tool contract', () => {
     const parse = (args: Record<string, string | number>) => TERMINAL_RUN_SCHEMA.safeParse(args)
     expect(parse({ command: 'pwd' }).success).toBe(true)
     expect(parse({ command: 'pwd', explanation: 'ignored' }).data).toEqual({ command: 'pwd' })
-    expect(parse({ command: 'pwd', description: '查看目录', workdir: 'nested' }).success).toBe(true)
+    expect(parse({ command: 'pwd', description: '查看目录', workdir: os.homedir() }).success).toBe(
+      true
+    )
     expect(parse({ description: '说明' }).success).toBe(false)
     expect(parse({ command: '   ' }).success).toBe(false)
     expect(parse({ command: 'pwd', workdir: '  ' }).success).toBe(false)
     expect(parse({ command: 'pwd', maxWaitSeconds: -1 }).success).toBe(false)
     expect(parse({ command: 'pwd', description: 1 }).success).toBe(false)
+  })
+
+  it('requires a fully qualified workdir before execution on both platforms', () => {
+    expect(resolveTerminalWorkdir()).toBe(os.homedir())
+    for (const platform of ['macos', 'windows'] as const) {
+      const schema = getTerminalRunSchema(platform)
+      const parse = (workdir: string) => schema.safeParse({ command: 'pwd', workdir })
+      for (const relative of ['.', '..', './nested', 'nested', '~/work', 'C:relative']) {
+        const result = parse(relative)
+        if (result.success) throw new Error(`unexpected relative path: ${relative}`)
+        const message = formatZodErrorForTool('terminal_run', result.error)
+        expect(message).toContain(`- workdir: 必须是绝对路径，收到 ${JSON.stringify(relative)}`)
+      }
+      expect(parse('/用户/test dir').success).toBe(platform === 'macos')
+      expect(parse('C:\\用户\\test dir').success).toBe(platform === 'windows')
+      expect(parse('\\\\server\\share\\folder').success).toBe(platform === 'windows')
+      expect(parse('\\relative-to-drive').success).toBe(false)
+    }
   })
 
   it('accepts only 0 to 600 whole seconds for terminal_read', () => {
@@ -173,6 +197,7 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('[exitCode: 0]')
     expect(rendered).not.toContain('readEndPosition')
     expect(rendered).not.toContain('hasMoreOutput')
+    expect(rendered).not.toContain('skippedChars')
     expect(rendered).not.toContain('private-terminal-trace')
   })
 
@@ -208,6 +233,18 @@ describe('tool result data fidelity', () => {
 
     expect(rendered).toContain('running')
     expect(rendered).not.toContain('term-001')
+  })
+
+  it('renders history loss even on the final page', () => {
+    for (const toolName of ['terminal_run', 'terminal_read']) {
+      const rendered = renderTerminalRunModelResult({
+        toolName,
+        args: {},
+        data: { status: 'succeeded', exitCode: 0, output: 'tail', skippedChars: 300 }
+      })
+      expect(rendered).toContain('[skippedChars: 300]')
+      expect(rendered).not.toContain('readEndPosition')
+    }
   })
 
   it('renders terminal_stop confirmation', () => {

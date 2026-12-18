@@ -1,13 +1,6 @@
 export type TerminalToolStatus = 'running' | 'succeeded' | 'failed' | 'cancelled'
 
-export type TerminalRunOutput = {
-  terminalId: string
-  status: TerminalToolStatus
-  exitCode: number | null
-  output: string
-  readEndPosition: number
-  hasMoreOutput: boolean
-}
+export type TerminalRunOutput = TerminalReadOutput & { terminalId: string }
 
 export type TerminalReadOutput = {
   status: TerminalToolStatus
@@ -15,6 +8,7 @@ export type TerminalReadOutput = {
   output: string
   readEndPosition: number
   hasMoreOutput: boolean
+  skippedChars?: number
 }
 
 export type TerminalStopOutput = {

@@ -34,6 +34,7 @@ export const emitToolCallStarted = (input: {
   taskId?: string
   toolName: string
   args: IpcJsonObject
+  displayInput?: IpcJsonObject
   stage?: 'human_hand' | 'human_toolset_loading' | 'human_skill_loading' | 'human_plan'
   toolCallId?: string
 }): string => {
@@ -43,7 +44,7 @@ export const emitToolCallStarted = (input: {
     runId: input.runId,
     toolCallId,
     toolName: input.toolName,
-    args: input.args
+    args: input.displayInput ?? input.args
   })
   input.ctx.sendEvent({
     type: 'tool_call_started',
@@ -111,13 +112,14 @@ export const createToolEventEmitter = (input: {
   stage?: 'human_hand' | 'human_toolset_loading' | 'human_skill_loading' | 'human_plan'
   resolveDraftRef?: (draftDocId: string) => DraftRef | undefined
 }) => ({
-  emitStarted: (toolName: string, args: IpcJsonObject): string =>
+  emitStarted: (toolName: string, args: IpcJsonObject, displayInput?: IpcJsonObject): string =>
     emitToolCallStarted({
       ctx: input.ctx,
       runId: input.runId,
       taskId: input.taskId,
       toolName,
       args,
+      displayInput,
       toolCallId: resolveToolCallId(toolName, input.toolCallId),
       stage: input.stage
     }),

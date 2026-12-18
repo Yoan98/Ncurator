@@ -1,7 +1,8 @@
 import { readImagePathsFromInput } from '../../../../shared/workbench/readImageThumbUtils'
 import type { AssistantApprovalReview } from '../../../../shared/workbench/approvalReview'
 import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
-import { isActivityItemRunning } from '../../../../shared/assistantProcessLiveness'
+import { getRuntimeToolsetDisplayName } from '../../../../shared/runtimeCapabilities'
+import { localizeSystemText } from '../../i18n/systemText'
 import { t } from '../../i18n'
 import { toolAction, groupIcon } from './activityGroup'
 import type { ActivityEntry } from './assistantTimeline'
@@ -10,18 +11,84 @@ import { resolveQuestionInteraction } from './utils'
 import type { ActivityGlyph } from './ActivityIcon'
 
 type Item = AssistantProcessGroupItem
-function countTargets(items: Item[]) {
-  return new Set(items.map((i) => i.targetLabel || i.id)).size
+export function terminalCommand(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) {
+  if (item.toolName !== 'terminal_read' && item.toolName !== 'terminal_stop') return
+  const id = item.input && 'terminalId' in item.input ? item.input.terminalId : undefined
+  const task = typeof id === 'string' ? tasks?.get(id) : undefined
+  if (task?.kind !== 'terminal') return
+  return task.messages
+    .find((m) => m.kind === 'request')
+    ?.text.trim()
+    .replace(/\s+/gu, ' ')
 }
-function countNames(items: Item[]) {
-  const names = items.flatMap((item) => {
-    const input = item.input as
-      | { loadingSuccessfulNames?: string[]; skillNames?: string[]; toolsetNames?: string[] }
-      | undefined
-    const values = input?.loadingSuccessfulNames ?? input?.skillNames ?? input?.toolsetNames
-    return Array.isArray(values) ? values.filter((v) => typeof v === 'string') : []
-  })
-  return new Set(names).size
+
+function loadNames(item: Item, successfulOnly = false) {
+  const input = item.input as
+    | { loadingSuccessfulNames?: string[]; skillNames?: string[]; toolsetNames?: string[] }
+    | undefined
+  const names =
+    (successfulOnly ? input?.loadingSuccessfulNames : undefined) ??
+    input?.skillNames ??
+    input?.toolsetNames
+  return Array.isArray(names) ? names.filter((v) => typeof v === 'string') : []
+}
+
+function currentAction(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) {
+  const action = toolAction(item)
+  const label = t(($) => $.activity[action].running)
+  const input = item.input
+  if (action === 'act' || action === 'observe' || action === 'extract') {
+    const instruction = input && 'instruction' in input ? input.instruction : undefined
+    if (typeof instruction !== 'string' || !instruction.trim()) return label
+    // Observed controls may be named by a noun phrase instead of an action.
+    const description = instruction.trim().replace(/^正在/u, '').replace(/。$/u, '')
+    const method = action === 'act' && input && 'method' in input ? input.method : undefined
+    // A control's description can mention another action, e.g. a button revealed by hovering.
+    if (method === 'click' || method === 'hover' || method === 'fill') {
+      const verbs = {
+        click: /^(?:点击|单击|打开|关闭|展开|切换|选择)/u,
+        hover: /^悬停/u,
+        fill: /^(?:填写|输入(?!框))/u
+      }
+      const target = description.split('，')[0]
+      if (!verbs[method].test(target))
+        return [t(($) => $.activity.browserMethods[method]), target].join(' ')
+      return t(($) => $.activity.browserInstruction, { instruction: target })
+    }
+    if (
+      /^(?:打开|查看|读取|提取|点击|悬停|填写|输入|搜索|选择|切换|查找|展开|关闭|滚动|获取|检查)/u.test(
+        description
+      )
+    )
+      return t(($) => $.activity.browserInstruction, { instruction: description })
+    return [label, description].join(' · ')
+  }
+  // Use display parameters only. Never put edit bodies, scripts or raw tool input in a title.
+  function target() {
+    if (action === 'load_toolset' || action === 'load_skill') {
+      return loadNames(item)
+        .map((name) => {
+          const toolset = action === 'load_toolset' && getRuntimeToolsetDisplayName(name)
+          return toolset ? localizeSystemText(toolset) : name
+        })
+        .join('、')
+    }
+    if (item.toolName === 'scheduled_task_action' && input && 'name' in input)
+      return typeof input.name === 'string' ? input.name : ''
+    if (action === 'terminal_read' || action === 'terminal_stop')
+      return terminalCommand(item, tasks)
+    if (
+      (action === 'navigate' || action === 'fetch') &&
+      input &&
+      'url' in input &&
+      typeof input.url === 'string'
+    )
+      return input.url
+    const param = item.runningText.find((part) => part.param)?.text
+    if (param && param === item.targetLabel) return param.split(/[\\/]/u).at(-1)
+    return param
+  }
+  return [label, target()?.trim()].filter(Boolean).join(' ')
 }
 
 function summary(
@@ -57,8 +124,10 @@ function summary(
   switch (category) {
     case 'terminal': {
       const commands = items.filter((i) => i.toolName === 'terminal_run')
-      const issued = commands.filter((i) =>
-        i.terminalReviewState !== 'not_executed' && (i.status === 'completed' || terminalTasks?.has(i.id))
+      const issued = commands.filter(
+        (i) =>
+          i.terminalReviewState !== 'not_executed' &&
+          (i.status === 'completed' || terminalTasks?.has(i.id))
       )
       if (commands.length && !issued.length) return t(($) => $.activity.notRun)
       if (issued.length) return done('terminal_run', issued.length)
@@ -82,7 +151,7 @@ function summary(
       return done('read_image', imageCount || n)
     case 'load_skill':
     case 'load_toolset': {
-      const count = countNames(items)
+      const count = new Set(items.flatMap((item) => loadNames(item, true))).size
       if (!count && items.every((i) => i.status === 'failed'))
         return t(($) => $.activity.loadingFailed)
       return done(action, count || n)
@@ -98,10 +167,6 @@ function summary(
           count: n
         })
       break
-    case 'text-file':
-      return mixed
-        ? t(($) => $.activity.processed, { count: countTargets(items) })
-        : done(action, countTargets(items))
     case 'kb-retrieval':
       if (mixed) return done('kb_search')
       break
@@ -114,6 +179,7 @@ function summary(
     case 'skill-management':
       if (mixed) return done('configure')
       break
+    case 'text-file':
     case 'docx-read':
     case 'docx-write':
     case 'pdf-read':
@@ -121,18 +187,22 @@ function summary(
     case 'ppt-write':
     case 'excel-read':
     case 'excel-write': {
+      const completed = items.filter((item) => item.status === 'completed')
+      if (!completed.length) return t(($) => $.activity.attemptedFiles)
+      const count = new Set(completed.map((item) => item.targetLabel || item.id)).size
+      const first = toolAction(completed[0])
+      if (completed.every((item) => toolAction(item) === first)) return done(first, count)
+      if (category === 'text-file') return t(($) => $.activity.processed, { count })
+      if (category === 'excel-read') return t(($) => $.activity.workbooks, { count })
       const documentActions = {
         'docx-read': 'docx_read_nodes',
         'docx-write': 'docx_content_edit',
         'pdf-read': 'pdf_read_pages',
         'ppt-read': 'ppt_read_slides',
         'ppt-write': 'ppt_edit',
-        'excel-read': 'excel_range',
         'excel-write': 'excel_edit'
       } as const
-      if (category === 'excel-read' && mixed)
-        return t(($) => $.activity.workbooks, { count: countTargets(items) })
-      return done(mixed ? documentActions[category] : action, countTargets(items))
+      return done(documentActions[category], count)
     }
   }
   return done(action)
@@ -148,7 +218,7 @@ export function activityHeader(
   const items = entry.rows.flatMap((row) => (row.kind === 'tool' ? [row.item] : []))
   const paths =
     entry.category === 'read_image' ? items.flatMap((i) => readImagePathsFromInput(i.input)) : []
-  const current = items.findLast(isActivityItemRunning)
+  const latest = items.at(-1)
   const background = entry.rows.some(
     (row) =>
       row.kind === 'child' &&
@@ -186,7 +256,7 @@ export function activityHeader(
       'question',
       true
     )
-  if (reviewing)
+  if (active && reviewing)
     return header(
       reviewing === 1
         ? t(($) => $.workbench.reviewingTerminalCommand)
@@ -195,22 +265,20 @@ export function activityHeader(
       true,
       true
     )
-  if (current && !current.interaction?.answers?.length) {
-    const action = toolAction(current)
-    return header(
-      t(($) => $.activity[action].running),
-      icon,
-      true,
-      entry.category !== 'ask_user_question'
+  // The timeline owns liveness. A result can arrive well before the next visible event.
+  if (
+    active &&
+    latest &&
+    entry.category !== 'delegate_to_subagent' &&
+    entry.category !== 'ask_user_question' &&
+    latest.terminalReviewState !== 'waiting_approval' &&
+    latest.terminalReviewState !== 'not_executed' &&
+    !(
+      entry.category === 'computer-use' &&
+      reviews.some((r) => r.toolCallId === latest.id && r.computerUse && r.action !== 'approve')
     )
+  ) {
+    return header(currentAction(latest, tasks), icon, true, true)
   }
-  return header(
-    summary(entry, items, paths.length, reviews, terminalTasks),
-    icon,
-    background ||
-      (active &&
-        entry.category !== 'delegate_to_subagent' &&
-        entry.category !== 'ask_user_question' &&
-        items.length > 0)
-  )
+  return header(summary(entry, items, paths.length, reviews, terminalTasks), icon, background)
 }
