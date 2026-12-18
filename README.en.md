@@ -68,14 +68,6 @@ See the [website](https://www.ncurator.com/en) for demos and real task examples.
 2. Create a partner and select a model, or configure your own endpoint and API key. Enter a task to get started. Adding a folder is optional.
 3. To use the knowledge base, add folders or web sources in Settings. Download a local embedding model or configure a remote one, then update the index.
 
-**Language and editions**
-
-Choose Simplified Chinese or English in General settings and restart the app. Changing the language keeps your existing services and update channel. The domestic edition (馆长) continues to receive updates. New releases of the international edition (NCurator) are on hold.
-
-**Data and costs**
-
-Remote models receive the messages and material needed for your request. Remote embedding models receive the text being indexed and your search queries. Check that you can share this material and review your provider’s rates before use.
-
 ## Roadmap
 
 ### ✅ Completed
