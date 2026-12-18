@@ -41,7 +41,7 @@ describe('ai human mock-llm backend', () => {
                         command: isWindows
                           ? 'Get-Content -LiteralPath definitely-missing-file.txt'
                           : 'cat definitely-missing-file.txt',
-                        commandExplanation: '读取不存在的文件以验证失败恢复'
+                        description: '读取不存在的文件以验证失败恢复'
                       }
                     }
                   ]

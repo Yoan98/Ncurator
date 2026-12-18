@@ -326,7 +326,7 @@ export default function AssistantActivity({
 }: ActivityProps) {
   const { rows, waitingApproval, waitingInteraction } = entry
   const latest = rows.at(-1)
-  const header = activityHeader(entry, tasksById, approvalReviews, Boolean(active))
+  const header = activityHeader(entry, tasksById, approvalReviews, Boolean(active), terminalTasks)
   const item = latest?.kind === 'tool' ? latest.item : undefined
   const expandable = rows.length > 0
   return (

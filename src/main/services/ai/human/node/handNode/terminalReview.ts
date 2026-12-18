@@ -93,7 +93,7 @@ export const reviewTerminalCommands = async (input: {
       platform: input.ctx.platform,
       workspaceRoots: input.ctx.workspaceRoots,
       terminalStartDirectory: getTerminalStartDirectory(),
-      commands: input.commands.map(({ commandId, command }) => ({ commandId, command })),
+      commands: input.commands.map(({ commandId, command, workdir }) => ({ commandId, command, workdir })),
       retryHint: retryIndex > 0
     })
     try {

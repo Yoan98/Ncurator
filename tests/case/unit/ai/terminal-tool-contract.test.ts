@@ -38,53 +38,59 @@ describe('ai unit terminal tool contract', () => {
     })
   })
 
-  it('requires command and commandExplanation for terminal_run', () => {
-    expect(
-      TERMINAL_RUN_SCHEMA.safeParse({
-        command: 'pwd',
-        commandExplanation: '查看当前目录'
-      }).success
-    ).toBe(true)
-    expect(
-      TERMINAL_RUN_SCHEMA.safeParse({
-        command: 'pwd'
-      }).success
-    ).toBe(false)
-    expect(
-      TERMINAL_RUN_SCHEMA.safeParse({
-        commandExplanation: '说明'
-      }).success
-    ).toBe(false)
+  it('requires only a nonblank command and validates optional execution fields', () => {
+    const parse = (args: Record<string, string | number>) => TERMINAL_RUN_SCHEMA.safeParse(args)
+    expect(parse({ command: 'pwd' }).success).toBe(true)
+    expect(parse({ command: 'pwd', explanation: 'ignored' }).data).toEqual({ command: 'pwd' })
+    expect(parse({ command: 'pwd', description: '查看目录', workdir: 'nested' }).success).toBe(true)
+    expect(parse({ description: '说明' }).success).toBe(false)
+    expect(parse({ command: '   ' }).success).toBe(false)
+    expect(parse({ command: 'pwd', workdir: '  ' }).success).toBe(false)
+    expect(parse({ command: 'pwd', maxWaitSeconds: -1 }).success).toBe(false)
+    expect(parse({ command: 'pwd', description: 1 }).success).toBe(false)
+  })
+
+  it('accepts only 0 to 600 whole seconds for terminal_read', () => {
+    for (const maxWaitSeconds of [0, 1, 600, -1, 0.1, 601]) {
+      expect(TERMINAL_READ_SCHEMA.safeParse({ terminalId: 't', maxWaitSeconds }).success).toBe(
+        [0, 1, 600].includes(maxWaitSeconds)
+      )
+    }
   })
 
   it('accepts integer maxWaitSeconds and rejects fractions', () => {
     expect(
       TERMINAL_RUN_SCHEMA.safeParse({
         command: 'sleep 40; echo done',
-        commandExplanation: '等待页面就绪',
+        description: '等待页面就绪',
         maxWaitSeconds: 40
       }).success
     ).toBe(true)
     expect(
       TERMINAL_RUN_SCHEMA.safeParse({
         command: 'pwd',
-        commandExplanation: '查看当前目录',
+        description: '查看当前目录',
         maxWaitSeconds: 1.5
       }).success
     ).toBe(false)
   })
 
   it('caps maxWaitSeconds at the watch limit and rejects anything longer', () => {
-    const call = (maxWaitSeconds: number) => TERMINAL_RUN_SCHEMA.safeParse({
-      command: 'npm run build', commandExplanation: '构建项目', maxWaitSeconds
-    })
+    const call = (maxWaitSeconds: number) =>
+      TERMINAL_RUN_SCHEMA.safeParse({
+        command: 'npm run build',
+        description: '构建项目',
+        maxWaitSeconds
+      })
     // 上限本身就是合法值，超出一秒即拒绝，由模型改在范围内重试。
     expect(TERMINAL_MAX_WATCH_SECONDS).toBe(120)
     expect(call(TERMINAL_MAX_WATCH_SECONDS).success).toBe(true)
     expect(call(TERMINAL_MAX_WATCH_SECONDS + 1).success).toBe(false)
     expect(call(600).success).toBe(false)
     // 省略时仍可用，交给默认盯守时长。
-    expect(TERMINAL_RUN_SCHEMA.safeParse({ command: 'pwd', commandExplanation: '查看目录' }).success).toBe(true)
+    expect(TERMINAL_RUN_SCHEMA.safeParse({ command: 'pwd', description: '查看目录' }).success).toBe(
+      true
+    )
   })
 
   it('tells the model the upper bound and that the command keeps running', () => {
@@ -138,10 +144,10 @@ describe('ai unit terminal tool contract', () => {
     expect(mapTerminalRunStatus('command_completed', 0)).toBe('succeeded')
     expect(mapTerminalRunStatus('command_completed', 1)).toBe('failed')
 
-    expect(mapTerminalReadStatus('running', null, true)).toBe('running')
-    expect(mapTerminalReadStatus('idle', 130, false)).toBe('cancelled')
-    expect(mapTerminalReadStatus('idle', 0, false)).toBe('succeeded')
-    expect(mapTerminalReadStatus('idle', 2, false)).toBe('failed')
+    expect(mapTerminalReadStatus('running', null)).toBe('running')
+    expect(mapTerminalReadStatus('idle', 130)).toBe('cancelled')
+    expect(mapTerminalReadStatus('idle', 0)).toBe('succeeded')
+    expect(mapTerminalReadStatus('idle', 2)).toBe('failed')
   })
 })
 
@@ -163,9 +169,29 @@ describe('tool result data fidelity', () => {
 
     expect(rendered).toContain('done')
     expect(rendered).toContain('succeeded')
-    expect(rendered).toContain('term-001')
-    expect(rendered).not.toContain('exitCode')
+    expect(rendered).not.toContain('term-001')
+    expect(rendered).toContain('[exitCode: 0]')
+    expect(rendered).not.toContain('readEndPosition')
+    expect(rendered).not.toContain('hasMoreOutput')
     expect(rendered).not.toContain('private-terminal-trace')
+  })
+
+  it('keeps pagination usable after the process exits', () => {
+    const rendered = renderTerminalRunModelResult({
+      toolName: 'terminal_run',
+      args: {},
+      data: {
+        status: 'failed',
+        exitCode: 127,
+        terminalId: 'term',
+        readEndPosition: 42,
+        hasMoreOutput: true
+      }
+    })
+    expect(rendered).toContain('[exitCode: 127]')
+    expect(rendered).toContain('[terminalId: term]')
+    expect(rendered).toContain('[readEndPosition: 42]')
+    expect(rendered).toContain('[hasMoreOutput: true]')
   })
 
   it('preserves terminal_read data', () => {

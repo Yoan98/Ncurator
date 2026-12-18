@@ -1,9 +1,11 @@
+import os from 'node:os'
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod/v4'
+import { terminalSearchPath } from '../ai/human/tools/terminal/environment/TerminalEnvironment'
 import { recordCreatedMedia } from '../ai/fileChanges/recordCreatedMedia'
 import type { AiRunContext } from '../ai/types'
 import { mediaBinaries, runMediaProcess } from './MediaProcess'
@@ -12,25 +14,32 @@ import { ElectronDrawingHost } from './engine/ElectronDrawingHost'
 import { parseDrawingArgs } from './engine/protocol'
 import { failure } from './video/protocol'
 
-let launcherDirectory: Promise<string> | undefined
-const launcher = async () => {
-  const bin = path.join(app.getPath('userData'), 'runtime', 'bin')
-  await fs.mkdir(bin, { recursive: true })
+// Each command has its own endpoint. Only an explicit invocation of a bundled launcher
+// passes the corresponding request variable to the CLI, never to arbitrary child programs.
+const writeLauncher = async (bin: string, kind: 'drawing' | 'video', cli: string, url: string) => {
+  const key = 'NCURATOR_' + kind.toUpperCase() + '_REQUEST'
   const windows = process.platform === 'win32'
-  for (const kind of ['drawing', 'video']) {
-    const file = path.join(bin, windows ? 'ncurator-' + kind + '.cmd' : 'ncurator-' + kind)
-    const script = (
-      windows
-        ? '@echo off\r\nsetlocal\r\nset "ELECTRON_RUN_AS_NODE=1"\r\n"%NCURATOR_NODE%" "%NCURATOR_DRAWING_CLI%" %*\r\n'
-        : '#!/bin/sh\nexport ELECTRON_RUN_AS_NODE=1\nexec "$NCURATOR_NODE" "$NCURATOR_DRAWING_CLI" "$@"\n'
-    ).replace('NCURATOR_DRAWING_CLI', 'NCURATOR_' + kind.toUpperCase() + '_CLI')
-    if ((await fs.readFile(file, 'utf8').catch(() => '')) !== script) {
-      const staging = file + '.' + randomUUID()
-      await fs.writeFile(staging, script, { mode: 0o755 })
-      await fs.rename(staging, file)
-    }
-  }
-  return bin
+  const file = path.join(bin, 'ncurator-' + kind + (windows ? '.cmd' : ''))
+  const quote = (value: string) =>
+    windows ? '"' + value.replaceAll('%', '%%') + '"' : "'" + value.replaceAll("'", "'\\''") + "'"
+  const command = quote(process.execPath) + ' ' + quote(cli)
+  const script = windows
+    ? [
+        '@echo off',
+        'setlocal DisableDelayedExpansion',
+        'set "ELECTRON_RUN_AS_NODE=1"',
+        'set "' + key + '=' + url + '"',
+        command + ' %*',
+        ''
+      ].join('\r\n')
+    : [
+        '#!/bin/sh',
+        'export ELECTRON_RUN_AS_NODE=1',
+        'export ' + key + '=' + quote(url),
+        'exec ' + command + ' "$@"',
+        ''
+      ].join('\n')
+  await fs.writeFile(file, script, { mode: 0o700 })
 }
 
 const execute = async (ctx: AiRunContext, cli: string, argv: string[], signal: AbortSignal) => {
@@ -63,11 +72,8 @@ const execute = async (ctx: AiRunContext, cli: string, argv: string[], signal: A
 // Each terminal command owns its capability until the PTY reports completion,
 // including commands that outlive terminal_run's initial wait.
 export async function openMediaCommands(ctx: AiRunContext) {
-  launcherDirectory ??= launcher().catch((error) => {
-    launcherDirectory = undefined
-    throw error
-  })
-  const bin = await launcherDirectory
+  const searchPath = await terminalSearchPath()
+  const videoCli = path.join(app.getAppPath(), 'out', 'main', 'videoCli.js')
   const cli = path.join(app.getAppPath(), 'out', 'main', 'drawingCli.js')
   const route = '/' + randomUUID()
   const server = createServer(async (req, res) => {
@@ -131,21 +137,27 @@ export async function openMediaCommands(ctx: AiRunContext) {
   })
   const address = server.address()
   if (!address || typeof address === 'string') throw Error('Media endpoint unavailable')
-  const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH'
-  // Keep installed commands first and make bundled media utilities available on clean systems.
-  const { ffmpeg, ffprobe } = mediaBinaries()
-  const searchPath = [bin, process.env[key], path.dirname(ffmpeg), path.dirname(ffprobe)]
-  return {
-    environment: {
-      [key]: searchPath.filter(Boolean).join(path.delimiter),
-      NCURATOR_DRAWING_CLI: cli,
-      NCURATOR_VIDEO_CLI: path.join(app.getAppPath(), 'out', 'main', 'videoCli.js'),
-      NCURATOR_VIDEO_REQUEST: `http://127.0.0.1:${address.port}${route}/video`,
-      NCURATOR_DRAWING_REQUEST: `http://127.0.0.1:${address.port}${route}`
-    },
-    close: () => {
-      server.close()
-      server.closeAllConnections()
+  const endpoint = 'http://127.0.0.1:' + address.port + route
+  let bin: string | undefined
+  const close = () => {
+    server.close()
+    server.closeAllConnections()
+    if (bin) void fs.rm(bin, { recursive: true, force: true }).catch(console.error)
+  }
+  try {
+    const { ffmpeg, ffprobe } = mediaBinaries()
+    bin = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-media-bin-'))
+    await writeLauncher(bin, 'drawing', cli, endpoint)
+    await writeLauncher(bin, 'video', videoCli, endpoint + '/video')
+    const paths = [bin, searchPath, path.dirname(ffmpeg), path.dirname(ffprobe)]
+    return {
+      environment: { PATH: paths.filter(Boolean).join(path.delimiter) },
+      videoCli,
+      videoEndpoint: endpoint + '/video',
+      close
     }
+  } catch (error) {
+    close()
+    throw error
   }
 }

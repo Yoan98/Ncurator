@@ -52,7 +52,26 @@ describe('latest activity', () => {
     items[0].terminalReviewState = 'not_executed'
     items[1].status = 'failed'
     items[2].status = 'completed'
-    expect(header()).toMatchObject({ text: '已执行 2 条终端命令', animate: false, shimmer: false })
+    expect(header()).toMatchObject({ text: '已执行 1 条终端命令', animate: false, shimmer: false })
+    items[2].status = 'failed'
+    expect(header().text).toBe('命令未执行')
+    const executed = new Map([
+      [
+        items[1].id,
+        {
+          id: 'terminal',
+          partnerId: 'partner',
+          runId: 'run',
+          ownerRunId: 'run',
+          kind: 'terminal' as const,
+          name: '终端',
+          status: 'failed' as const,
+          createdAt: 1,
+          messages: []
+        }
+      ]
+    ])
+    expect(activityHeader(entry, undefined, [], false, executed).text).toBe('已执行 1 条终端命令')
     for (const item of items) item.terminalReviewState = 'not_executed'
     expect(header().text).toBe('命令未执行')
   })

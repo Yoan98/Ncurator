@@ -47,7 +47,7 @@ describe('approval review projection', () => {
                 toolName: 'cua_run_code',
                 computerUse: { kind: 'application' as const, name: 'Preview', canRemember: true },
                 command: '',
-                commandExplanation: 'Preview',
+                description: 'Preview',
                 order: 0,
                 reason: ''
               }
@@ -99,14 +99,14 @@ describe('approval review projection', () => {
                   toolCallId: 'call-1',
                   toolName: 'terminal_run',
                   command: 'mkdir a',
-                  commandExplanation: '创建目录 a',
+                  description: '创建目录 a',
                   action: 'approve'
                 },
                 {
                   toolCallId: 'call-2',
                   toolName: 'terminal_run',
                   command: 'mkdir b',
-                  commandExplanation: '创建目录 b',
+                  description: '创建目录 b',
                   action: 'guide',
                   message: '改到 docs'
                 }
@@ -121,7 +121,7 @@ describe('approval review projection', () => {
         toolCallId: 'call-1',
         toolName: 'terminal_run',
         command: 'mkdir a',
-        commandExplanation: '创建目录 a',
+        description: '创建目录 a',
         action: 'approve',
         message: undefined
       },
@@ -129,7 +129,7 @@ describe('approval review projection', () => {
         toolCallId: 'call-2',
         toolName: 'terminal_run',
         command: 'mkdir b',
-        commandExplanation: '创建目录 b',
+        description: '创建目录 b',
         action: 'guide',
         message: '改到 docs'
       }

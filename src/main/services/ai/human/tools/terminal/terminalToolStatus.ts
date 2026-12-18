@@ -13,10 +13,9 @@ export const mapTerminalRunStatus = (
 
 export const mapTerminalReadStatus = (
   terminalStatus: string,
-  exitCode: number | null,
-  hasMoreOutput: boolean
+  exitCode: number | null
 ): TerminalToolStatus => {
-  if (terminalStatus === 'running' || hasMoreOutput) return 'running'
+  if (terminalStatus === 'running' || terminalStatus === 'stopping') return 'running'
   if (exitCode === 130) return 'cancelled'
   if (exitCode === null || exitCode === 0) return 'succeeded'
   return 'failed'

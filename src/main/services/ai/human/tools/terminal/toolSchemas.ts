@@ -1,12 +1,19 @@
 import { z } from 'zod/v4'
-import { TERMINAL_MAX_WATCH_SECONDS } from './terminalConstants'
+import { TERMINAL_MAX_WATCH_SECONDS, TERMINAL_MAX_READ_WAIT_SECONDS } from './terminalConstants'
 
 export const TERMINAL_RUN_SCHEMA = z.object({
-  command: z.string().min(1).describe('要在终端执行的命令'),
-  commandExplanation: z.string().min(1).describe('命令意图说明，供审批与日志使用'),
+  command: z.string().trim().min(1).describe('要在终端执行的命令'),
+  description: z.string().optional().describe('命令用途，供用户查看'),
+  workdir: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe('本次命令的工作目录，相对路径基于用户主目录解析'),
   maxWaitSeconds: z
     .number()
     .int()
+    .nonnegative()
     .max(TERMINAL_MAX_WATCH_SECONDS)
     .optional()
     .describe(
@@ -15,7 +22,16 @@ export const TERMINAL_RUN_SCHEMA = z.object({
 })
 
 export const TERMINAL_READ_SCHEMA = z.object({
-  terminalId: z.string().min(1).describe('terminal_run 返回的终端会话 ID'),
+  terminalId: z.string().trim().min(1).describe('terminal_run 返回的终端会话 ID'),
+  maxWaitSeconds: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(TERMINAL_MAX_READ_WAIT_SECONDS)
+    .optional()
+    .describe(
+      `默认立即读取。可等待命令结束，最多 ${TERMINAL_MAX_READ_WAIT_SECONDS} 秒。到点仍在运行则返回当前输出，不中断命令`
+    ),
   readEndPosition: z
     .number()
     .int()

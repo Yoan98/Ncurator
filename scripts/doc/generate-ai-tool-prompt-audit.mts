@@ -283,7 +283,7 @@ const INPUT_EXAMPLES_OVERRIDE: Record<string, Array<{ label: string; input: Json
   terminal_run: [
     {
       label: 'default',
-      input: { command: 'python -c "print(1+1)"', commandExplanation: '计算 1+1' }
+      input: { command: 'python -c "print(1+1)"', description: '计算 1+1' }
     }
   ],
   text_file_read: [
@@ -362,12 +362,14 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
   terminal_run: [
     { path: 'status', description: "'running' | 'succeeded' | 'failed' | 'cancelled'" },
     { path: 'terminalId', description: '终端会话 ID' },
+    { path: 'exitCode', description: '已结束命令的退出码，运行中为 null' },
     { path: 'readEndPosition', description: '读取结束位置' },
     { path: 'hasMoreOutput', description: '是否还有更多输出' },
     { path: 'output', description: '增量输出文本' }
   ],
   terminal_read: [
     { path: 'status', description: '同上' },
+    { path: 'exitCode', description: '已结束命令的退出码，运行中为 null' },
     { path: 'readEndPosition', description: '读取结束位置' },
     { path: 'hasMoreOutput', description: '是否还有更多输出' },
     { path: 'output', description: '增量输出文本' }
@@ -563,12 +565,14 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       label: '命令执行中（长命令让出控制权）',
       input: {
         command: 'pnpm install',
-        commandExplanation: '安装项目依赖，命令可能持续输出数秒'
+        workdir: '/workspace/project',
+        description: '安装项目依赖，命令可能持续输出数秒'
       },
       ok: true,
       data: {
         terminalId: 'term-a1b2c3',
         status: 'running',
+        exitCode: null,
         output: [
           'Lockfile is up to date, resolution step is skipped',
           'Progress: resolved 1, reused 0, downloaded 0, added 0',
@@ -585,12 +589,13 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       label: '命令成功完成（测试通过）',
       input: {
         command: 'pnpm exec vitest run tests/case/unit/ai/terminal-tool-contract.test.ts',
-        commandExplanation: '运行 terminal 契约单元测试，确认四态 status 与 payload 字段'
+        description: '运行 terminal 契约单元测试，确认四态 status 与 payload 字段'
       },
       ok: true,
       data: {
         terminalId: 'term-a1b2c3',
         status: 'succeeded',
+        exitCode: 0,
         output: [
           '',
           ' RUN  v4.0.18 D:/1-work-space/Ncurator-Desktop',
@@ -611,12 +616,13 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       label: '命令失败（非零退出码）',
       input: {
         command: 'pnpm exec vitest run tests/case/unit/app.test.ts',
-        commandExplanation: '运行 app 单元测试，预期因断言失败而返回 failed'
+        description: '运行 app 单元测试，预期因断言失败而返回 failed'
       },
       ok: true,
       data: {
         terminalId: 'term-a1b2c3',
         status: 'failed',
+        exitCode: 1,
         output: [
           '',
           ' FAIL  tests/case/unit/app.test.ts > compile > should pass typecheck',
@@ -639,12 +645,13 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       label: '命令执行失败（非零退出）',
       input: {
         command: 'node -e "process.exit(2)"',
-        commandExplanation: '故意以非零退出码结束，验证 failed 状态回流'
+        description: '故意以非零退出码结束，验证 failed 状态回流'
       },
       ok: true,
       data: {
         terminalId: 'term-fail-exit',
         status: 'failed',
+        exitCode: 2,
         output: '',
         readEndPosition: 0,
         hasMoreOutput: false
@@ -658,6 +665,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       ok: true,
       data: {
         status: 'running',
+        exitCode: null,
         output: [
           'Progress: resolved 128, reused 96, downloaded 24, added 96',
           'Progress: resolved 128, reused 96, downloaded 31, added 118',
@@ -671,10 +679,11 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
     },
     {
       label: '读取完成（命令已结束）',
-      input: { terminalId: 'term-a1b2c3', readEndPosition: 548 },
+      input: { terminalId: 'term-a1b2c3', readEndPosition: 548, maxWaitSeconds: 60 },
       ok: true,
       data: {
         status: 'succeeded',
+        exitCode: 0,
         output: [
           '',
           'dependencies:',
@@ -802,7 +811,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
         items: [
           {
             id: 'chunk-17',
-            text: 'Terminal 工具输出 status 为 running | succeeded | failed | cancelled；terminal_run 返回 terminalId，terminal_read 不回传。',
+            text: 'Terminal 工具输出 status 为 running | succeeded | failed | cancelled；结束时返回 exitCode，terminal_run 仅在可续读时向模型提供 terminalId。',
             documentName: 'architecture.md',
             documentId: 'doc-arch',
             sourceType: 'file',

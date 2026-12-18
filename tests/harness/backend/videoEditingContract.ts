@@ -31,16 +31,17 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
   const original = await hashMediaFile(source)
 
   const bridge = await openMediaCommands(ctx)
+  assert.deepEqual(Object.keys(bridge.environment), ['PATH'])
   const environment = {
     ...process.env,
     ...bridge.environment,
-    NCURATOR_NODE: process.execPath,
+    NCURATOR_VIDEO_REQUEST: bridge.videoEndpoint,
     ELECTRON_RUN_AS_NODE: '1'
   }
   const invoke = (...args: string[]) =>
     runMediaProcess(
       process.execPath,
-      [bridge.environment.NCURATOR_VIDEO_CLI, ...args],
+      [bridge.videoCli, ...args],
       ctx.abortSignal,
       environment,
       dir
@@ -70,7 +71,7 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
       platform: ctx.platform,
       workspaceId: '',
       workspaceRootPath: dir,
-      environment: { ...bridge.environment, NCURATOR_NODE: process.execPath },
+      environment: bridge.environment,
       command: 'ncurator-video --help',
       maxWaitSeconds: 30
     })
@@ -647,7 +648,7 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
     const running = runMediaProcess(
       process.execPath,
       [
-        cancelling.environment.NCURATOR_VIDEO_CLI,
+        cancelling.videoCli,
         'export',
         editPath,
         '--out',
@@ -656,7 +657,7 @@ export async function verifyVideoEditing(ctx: AiRunContext, dir: string) {
         '60'
       ],
       undefined,
-      { ...environment, ...cancelling.environment },
+      { ...environment, NCURATOR_VIDEO_REQUEST: cancelling.videoEndpoint },
       dir
     )
     const timer = setTimeout(() => controller.abort(), 320)

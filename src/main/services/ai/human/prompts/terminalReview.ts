@@ -3,6 +3,7 @@ import type { AiRuntimePlatform } from '../../types'
 export type TerminalReviewPromptCommand = {
   commandId: string
   command: string
+  workdir?: string
 }
 
 export const TERMINAL_REVIEW_SYSTEM_PROMPT = `你负责判断待审终端命令现在是否具备执行授权。以本次任务要求作为授权依据，按命令实际效果核对作用对象、范围、重要副作用及用户约束。
@@ -19,7 +20,11 @@ JSON 样例：
 `
 
 const renderCommand = (item: TerminalReviewPromptCommand, index: number): string =>
-  [`${index + 1}. 命令 ID：${item.commandId}`, `命令：${item.command}`].join('\n')
+  [
+    `${index + 1}. 命令 ID：${item.commandId}`,
+    ...(item.workdir ? ['工作目录：' + JSON.stringify(item.workdir)] : []),
+    `命令：${item.command}`
+  ].join('\n')
 
 export const buildTerminalReviewPrompt = (input: {
   userRequest: string

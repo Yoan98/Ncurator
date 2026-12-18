@@ -59,9 +59,9 @@ describe('ai unit plan status schema', () => {
   })
 
   it('keeps schema-native diagnostics for unknown fields', () => {
-    const parsed = z.object({}).strict().safeParse({ extra: true })
+    const parsed = z.object({ args: z.strictObject({}) }).safeParse({ args: { extra: true } })
     if (parsed.success) throw new Error('Unknown field was accepted')
-    expect(formatZodErrorForTool('test', parsed.error)).toContain(parsed.error.issues[0].message)
+    expect(formatZodErrorForTool('test', parsed.error)).toContain('args.extra: ' + parsed.error.issues[0].message)
   })
 
   it('rejects unknown plan item status in the update_plan tool input schema', () => {

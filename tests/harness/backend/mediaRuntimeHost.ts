@@ -274,7 +274,7 @@ const main = async (): Promise<void> => {
             platform: ctx.platform,
             workspaceId: '',
             workspaceRootPath: source,
-            environment: { ...bridge.environment, NCURATOR_NODE: process.execPath },
+            environment: bridge.environment,
             command,
             // Encoding can take longer than a polling interval on a busy Windows host.
             maxWaitSeconds: 90

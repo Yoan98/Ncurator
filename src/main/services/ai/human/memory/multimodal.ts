@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises'
-import { HumanMessage, type BaseMessage } from '@langchain/core/messages'
+import { HumanMessage, isAIMessage, type BaseMessage } from '@langchain/core/messages'
 import type { ChatMessageImageRef } from '../../../../../shared/types'
 import { estimateTextTokens } from '../utils/tokenEstimate'
 
@@ -199,11 +199,16 @@ const estimateMessageImageTokens = (messages: BaseMessage[]): number => {
   return total
 }
 
-export const estimateMessagesForContext = (messages: BaseMessage[]): number =>
-  estimateTextTokens(
-    messages
-      .map((message) =>
-        typeof message.content === 'string' ? message.content : JSON.stringify(message.content)
-      )
-      .join('\n')
-  ) + estimateMessageImageTokens(messages)
+// Round per message so summing individual compaction groups matches the full history.
+export const estimateMessagesForContext = (messages: BaseMessage[]): number => {
+  let tokens = estimateMessageImageTokens(messages)
+  for (const message of messages) {
+    const text =
+      typeof message.content === 'string' ? message.content : JSON.stringify(message.content)
+    tokens += estimateTextTokens(text)
+    if (isAIMessage(message) && message.tool_calls?.length) {
+      tokens += estimateTextTokens(JSON.stringify(message.tool_calls))
+    }
+  }
+  return tokens
+}

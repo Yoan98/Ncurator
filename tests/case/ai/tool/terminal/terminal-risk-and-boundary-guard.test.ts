@@ -66,7 +66,7 @@ describe('ai tool terminal backend', () => {
                         toolName: 'terminal_run',
                         args: {
                           command: unsafeCommand,
-                          commandExplanation: '删除受保护目录，用于验证危险命令审批拒绝。'
+                          description: '删除受保护目录，用于验证危险命令审批拒绝。'
                         }
                       }
                     ]
@@ -85,7 +85,7 @@ describe('ai tool terminal backend', () => {
                         toolName: 'terminal_run',
                         args: {
                           command: writeCommand,
-                          commandExplanation: '创建目录，用于验证普通写入也走同一审批策略。'
+                          description: '创建目录，用于验证普通写入也走同一审批策略。'
                         }
                       }
                     ]

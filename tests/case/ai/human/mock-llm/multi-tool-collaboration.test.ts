@@ -44,7 +44,7 @@ describe('ai human mock-llm backend', () => {
                         toolName: 'terminal_run',
                         args: {
                           command: 'pwd',
-                          commandExplanation: '读取当前测试工作区路径'
+                          description: '读取当前测试工作区路径'
                         }
                       },
                       {

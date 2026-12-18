@@ -8,6 +8,7 @@ type TerminalRunResult = {
   terminalId: string
   status: 'running' | 'succeeded' | 'failed' | 'cancelled'
   output: string
+  exitCode: number | null
   readEndPosition: number
   hasMoreOutput: boolean
 }
@@ -15,6 +16,7 @@ type TerminalRunResult = {
 type TerminalReadResult = {
   status: 'running' | 'succeeded' | 'failed' | 'cancelled'
   output: string
+  exitCode: number | null
   readEndPosition: number
   hasMoreOutput: boolean
 }
@@ -37,6 +39,14 @@ describe('ai tool terminal backend', () => {
         await fs.mkdir(path.join(runtime.workspaceRoot, 'nested'))
         const harness = createTerminalToolHarness(runtime, {}, { yieldMs: 2000 })
 
+        const inDirectory = await harness.invoke<TerminalRunResult>('terminal_run', {
+          command: isWindows ? 'Get-Location' : 'pwd',
+          workdir: 'nested'
+        })
+        const missing = await harness.invoke<{ error: string }>('terminal_run', {
+          command: 'echo should-not-run',
+          workdir: path.join(runtime.workspaceRoot, 'missing')
+        })
         const pwdAtRoot = await harness.invoke<TerminalRunResult>('terminal_run', {
           command: isWindows ? 'Get-Location' : 'pwd'
         })
@@ -57,14 +67,14 @@ describe('ai tool terminal backend', () => {
           terminalId: running.terminalId,
           readEndPosition: running.readEndPosition
         })
-        let completedRead = read
-        for (let attempt = 0; attempt < 60 && completedRead.status === 'running'; attempt += 1) {
-          await new Promise<void>((resolve) => setTimeout(resolve, 50))
-          completedRead = await harness.invoke<TerminalReadResult>('terminal_read', {
-            terminalId: running.terminalId,
-            readEndPosition: completedRead.readEndPosition
-          })
-        }
+        const completedRead =
+          read.status === 'running'
+            ? await harness.invoke<TerminalReadResult>('terminal_read', {
+                terminalId: running.terminalId,
+                maxWaitSeconds: 10,
+                readEndPosition: read.readEndPosition
+              })
+            : read
         const nonZero = await harness.invoke<TerminalRunResult>('terminal_run', {
           command: isWindows
             ? 'Set-Content -LiteralPath terminal-nonzero.txt -Value nonzero; cmd /c exit 1'
@@ -101,6 +111,8 @@ describe('ai tool terminal backend', () => {
         }
         const fileChangeRecords = await harness.ctx.listFileChangeRecords({ runId: runtime.runId })
         return {
+          inDirectory,
+          missing,
           pwdAtRoot,
           cdNested,
           completedFile,
@@ -118,7 +130,10 @@ describe('ai tool terminal backend', () => {
       },
       assert: async (result, runtime) => {
         runtime.assertThat(
-          result.pwdAtRoot.status === 'succeeded' &&
+          result.inDirectory.output.includes('nested') &&
+            result.missing.error.includes('workdir') &&
+            !result.pwdAtRoot.output.includes('nested') &&
+            result.pwdAtRoot.status === 'succeeded' &&
             result.pwdAtRoot.output.length > 0 &&
             result.cdNested.status === 'succeeded' &&
             result.cdNested.output.includes('nested'),
@@ -131,6 +146,7 @@ describe('ai tool terminal backend', () => {
         runtime.assertThat(
           result.running.status === 'running' &&
             result.completedRead.status === 'succeeded' &&
+            result.completedRead.exitCode === 0 &&
             (result.running.output.includes('terminal-tick') ||
               result.read.output.includes('terminal-tick')) &&
             result.detachedAllowed.status === 'succeeded' &&
@@ -161,6 +177,7 @@ describe('ai tool terminal backend', () => {
           result.redirectAllowed.status === 'succeeded' &&
             result.redirectAllowed.output.includes('redirect-ok') &&
             result.nonZero.status === 'failed' &&
+            result.nonZero.exitCode === 1 &&
             result.writtenFiles.completed.includes('completed') &&
             result.writtenFiles.running.includes('running') &&
             result.writtenFiles.nonzero.includes('nonzero') &&

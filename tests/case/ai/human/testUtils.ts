@@ -51,15 +51,7 @@ export const buildToolDecision = (input: {
     calls: [
       {
         toolName: input.toolName,
-        args:
-          input.toolName === 'terminal_run' &&
-          typeof input.args.command === 'string' &&
-          typeof input.args.commandExplanation !== 'string'
-            ? {
-                ...input.args,
-                commandExplanation: `执行测试命令：${input.args.command}`
-              }
-            : input.args
+        args: input.args
       }
     ]
   }

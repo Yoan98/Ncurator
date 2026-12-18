@@ -11,6 +11,7 @@ import {
   renderTerminalStopModelResult
 } from '../../shared/modelToolResultRenderers'
 import { TERMINAL_READ_SCHEMA, TERMINAL_RUN_SCHEMA, TERMINAL_STOP_SCHEMA } from './toolSchemas'
+import { resolveTerminalWorkdir } from './workingDirectory'
 
 type TerminalRunToolSpec = HumanToolSpec<
   z.infer<typeof TERMINAL_RUN_SCHEMA>,
@@ -43,7 +44,8 @@ export const createTerminalRunToolSpec = (
   },
   resolveExecutionMeta: (args) => {
     const command = readStringArg(args, 'command') || ''
-    const analysis = analyzeTerminalCommand({ command, platform })
+    const cwd = resolveTerminalWorkdir(readStringArg(args, 'workdir'))
+    const analysis = analyzeTerminalCommand({ command, cwd, platform })
     const riskPolicy = analyzeTerminalCommandPolicy(command, platform)
     if (riskPolicy.executionPolicy === 'auto_allow' && analysis.artifactCandidates.length === 0) {
       return { mutability: 'read_only', resourceKey: analysis.resourceKey }

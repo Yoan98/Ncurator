@@ -88,6 +88,61 @@ afterEach(async () => {
 })
 
 describe.skipIf(process.platform === 'win32')('terminal session manager', () => {
+  it('interrupts read waits for new input and resumes the same process until exit', async () => {
+    const manager = createManager(undefined, 50)
+    const scope = { chatSessionId: 'chat-wait', workspaceId: 'workspace-wait' }
+    const root = await createRoot()
+    const running = await manager.run({
+      ...scope,
+      workspaceRootPath: root,
+      platform: 'macos',
+      runId: 'run-wait',
+      command: 'while [ ! -f ready ]; do sleep 0.05; done; echo finished; false'
+    })
+    const read = {
+      ...scope,
+      terminalId: running.terminalId,
+      readEndPosition: running.readEndPosition
+    }
+    const timed = await manager.read({ ...read, maxWaitSeconds: 1 })
+    expect(timed.terminalStatus).toBe('running')
+    let pending = false
+    const interrupted = manager.read({
+      ...read,
+      maxWaitSeconds: 600,
+      hasPendingUserMessages: () => pending
+    })
+    pending = true
+    expect((await interrupted).terminalStatus).toBe('running')
+    const finished = manager.read({ ...read, maxWaitSeconds: 600 })
+    await fs.writeFile(path.join(root, 'ready'), '')
+    expect(await finished).toMatchObject({
+      terminalStatus: 'idle',
+      exitCode: 1,
+      output: expect.stringContaining('finished')
+    })
+  }, 10_000)
+
+  it('reports a direct shell exit and releases the session once the last page is read', async () => {
+    const manager = createManager(undefined, 50)
+    const scope = { chatSessionId: 'chat-exit', workspaceId: 'workspace-exit' }
+    const root = await createRoot()
+    const statuses: string[] = []
+    const running = await manager.run({
+      ...scope,
+      workspaceRootPath: root,
+      platform: 'macos',
+      runId: 'run-exit',
+      command: 'while [ ! -f ready ]; do sleep 0.05; done; exit 0',
+      observe: () => ({ append: () => undefined, finish: (status) => statuses.push(status) })
+    })
+    const read = { ...scope, terminalId: running.terminalId, maxWaitSeconds: 5 }
+    await fs.writeFile(path.join(root, 'ready'), '')
+    expect(await manager.read(read)).toMatchObject({ terminalStatus: 'closed', exitCode: 0 })
+    expect(statuses).toEqual(['completed'])
+    await expect(manager.read(read)).rejects.toThrow('terminal_not_found')
+  })
+
   it('updates cwd from a leading cd before yielding a long-running command', async () => {
     const manager = createManager(undefined, 250)
     const root = await createRoot()

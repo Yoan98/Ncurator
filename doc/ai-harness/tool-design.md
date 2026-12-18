@@ -94,7 +94,7 @@ boolean 并重新校验。修复成功后按正常工具调用执行，不产生
 
 跳过 schema 的工具仍走 `normalizeToolCallArgs`。
 
-参数失败统一保留校验器的字段路径和诊断，节点自有校验同样复用公共格式化；错误来源、语言与兜底规则见 [Human Harness 工具错误反馈原则](human-harness.md#工具错误反馈原则)。
+参数失败统一保留校验器的字段路径和诊断，严格对象的未知字段定位到具体键名，节点自有校验同样复用公共格式化；错误来源、语言与兜底规则见 [Human Harness 工具错误反馈原则](human-harness.md#工具错误反馈原则)。
 
 ---
 
@@ -129,6 +129,10 @@ boolean 并重新校验。修复成功后按正常工具调用执行，不产生
 | **D** 分组纯文本      | search / list / outline；`web_search`（search） | 标题 + 分组列表；SERP 用 rank / title / url / snippet |
 | **E** Markdown/Web    | `web_search`（fetch）、`browser_use`（extract） | 不可信内容前缀 + Markdown 正文                        |
 
+终端命令只要求非空的 `command`。可选的 `description` 仅用于展示，省略时使用命令本身。单次 `workdir` 在审批和启动进程时使用同一解析规则。运行与读取的等待规则见 [WB-TERMINAL-001](../prd/workbench.md#wb-terminal-001-终端执行)。
+
+模型回执保留输出和 `status`，已退出时附 `exitCode`。只有运行中或有剩余输出时才发送 `readEndPosition` 和启动调用的 `terminalId`，只有当前页没有读完已有输出时才附 `hasMoreOutput: true`。退出状态与是否还有未读输出独立。
+
 `terminal_run` 的失败结果由 `modelResult.renderError` 单独投影：并发上限渲染可回收的会话清单（`terminalId`、命令、运行时长），其余错误回退通用错误渲染。
 
 ### 6.1 控制类工具
@@ -151,7 +155,7 @@ boolean 并重新校验。修复成功后按正常工具调用执行，不产生
 ```text
 hand 收到 call batch
   → terminal_run 副作用规则判断（未命中则默认通过）
-  → 命中项由本次主模型做一次结构化 AI 审核（传入本次任务、用户默认工作区目录、平台、终端默认启动目录和 commandId + command）
+  → 命中项由本次主模型做一次结构化 AI 审核（传入本次任务、用户默认工作区目录、平台、终端默认启动目录和 commandId + workdir + command）
   → AI 未自动通过的项进入人工批量审批（整批执行前）
   → 执行 tool runtime
   → buildModelToolResultDelivery

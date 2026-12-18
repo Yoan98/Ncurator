@@ -1,3 +1,5 @@
+import { AIMessage } from '@langchain/core/messages'
+import { estimateMessagesForContext } from '../../../../src/main/services/ai/human/memory/multimodal'
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS,
@@ -7,19 +9,27 @@ import {
 } from '../../../../src/main/services/ai/human/constants'
 
 describe('ai unit context window resolve', () => {
-  it('defaults unknown or invalid model context to 475k', () => {
+  it('counts structured calls even when the reply has no text', () => {
+    const message = new AIMessage({
+      content: '',
+      tool_calls: [{ id: 'call', name: 'file_edit', args: { content: 'x'.repeat(4000) } }]
+    })
+    expect(estimateMessagesForContext([message])).toBeGreaterThan(1000)
+  })
+
+  it('defaults unknown or invalid model context to 256k', () => {
     expect(resolveModelContextTokens()).toBe(DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS)
     expect(resolveModelContextTokens(0)).toBe(DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS)
     expect(resolveModelContextTokens(-1)).toBe(DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS)
     expect(resolveModelContextTokens(Number.NaN)).toBe(DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS)
   })
 
-  it('applies 80% utilization and caps at 475k', () => {
-    expect(resolveEffectiveContextWindowTokens()).toBe(380_000)
+  it('applies 80% utilization and caps at 256k', () => {
+    expect(resolveEffectiveContextWindowTokens()).toBe(204_800)
     expect(resolveEffectiveContextWindowTokens(32_000)).toBe(25_600)
     expect(resolveEffectiveContextWindowTokens(131_072)).toBe(104_857)
-    expect(resolveEffectiveContextWindowTokens(600_000)).toBe(475_000)
-    expect(resolveEffectiveContextWindowTokens(1_000_000)).toBe(475_000)
+    expect(resolveEffectiveContextWindowTokens(600_000)).toBe(256_000)
+    expect(resolveEffectiveContextWindowTokens(1_000_000)).toBe(256_000)
     expect(resolveEffectiveContextWindowTokens(256_000)).toBe(204_800)
   })
 
@@ -27,6 +37,5 @@ describe('ai unit context window resolve', () => {
     expect(resolveCompactionTailTokens(204_800)).toBe(20_480)
     expect(resolveCompactionTailTokens(25_600)).toBe(2_560)
     expect(resolveCompactionTailTokens(256_000)).toBe(25_600)
-    expect(resolveCompactionTailTokens(380_000)).toBe(38_000)
   })
 })

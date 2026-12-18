@@ -49,7 +49,7 @@ export async function askConsent(
         order: 0,
         toolName: 'cua_run_code',
         command: '',
-        commandExplanation: call.program?.description || '电脑操作',
+        description: call.program?.description || '电脑操作',
         reason: '',
         computerUse: consent
       }

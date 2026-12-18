@@ -25,3 +25,4 @@ export const TERMINAL_DEFAULT_WATCH_SECONDS = 8
 // 命令提前结束就提前返回，到这里只是让出控制权的天花板。
 // 超过上限由 schema 直接拒绝，让模型改在范围内重试；长任务靠多次 terminal_read 接力。
 export const TERMINAL_MAX_WATCH_SECONDS = 120
+export const TERMINAL_MAX_READ_WAIT_SECONDS = 600

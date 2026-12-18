@@ -97,30 +97,24 @@ const buildTerminalMarkers = (
     .filter(([, value]) => value !== undefined && value !== '')
     .map(([key, value]) => formatTerminalMarker(key, value as string | number | boolean))
 
-export const renderTerminalRunModelResult: ModelResultRenderer = ({ data }) => {
+const renderTerminalResult: ModelResultRenderer = ({ data, toolName }) => {
   const obj = isObject(data) ? data : {}
+  const status = readString(obj.status) || 'succeeded'
+  const readable = status === 'running' || obj.hasMoreOutput === true
   return renderTerminalStream({
     output: readString(obj.output) || '',
     markers: buildTerminalMarkers([
-      ['status', readString(obj.status) || 'succeeded'],
-      ['terminalId', readString(obj.terminalId)],
-      ['readEndPosition', readNumber(obj.readEndPosition)],
-      ['hasMoreOutput', typeof obj.hasMoreOutput === 'boolean' ? obj.hasMoreOutput : undefined]
+      ['status', status],
+      ['exitCode', status !== 'running' ? readNumber(obj.exitCode) : undefined],
+      ['terminalId', readable && toolName === 'terminal_run' ? readString(obj.terminalId) : undefined],
+      ['readEndPosition', readable ? readNumber(obj.readEndPosition) : undefined],
+      ['hasMoreOutput', obj.hasMoreOutput === true ? true : undefined]
     ])
   })
 }
 
-export const renderTerminalReadModelResult: ModelResultRenderer = ({ data }) => {
-  const obj = isObject(data) ? data : {}
-  return renderTerminalStream({
-    output: readString(obj.output) || '',
-    markers: buildTerminalMarkers([
-      ['status', readString(obj.status) || 'succeeded'],
-      ['readEndPosition', readNumber(obj.readEndPosition)],
-      ['hasMoreOutput', typeof obj.hasMoreOutput === 'boolean' ? obj.hasMoreOutput : undefined]
-    ])
-  })
-}
+export const renderTerminalRunModelResult = renderTerminalResult
+export const renderTerminalReadModelResult = renderTerminalResult
 
 export const renderTerminalRunModelError: ModelResultRenderer = ({ toolName, data }) => {
   const obj = isObject(data) ? data : {}

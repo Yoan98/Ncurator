@@ -45,7 +45,7 @@ const approvalItem = (itemId: string) => ({
   order: 1,
   toolName: 'terminal_run',
   command: `echo ${itemId}`,
-  commandExplanation: '创建核对结果',
+  description: '创建核对结果',
   reason: '需要用户确认'
 })
 const approvalRequest = (
@@ -1787,7 +1787,7 @@ describe('unit ai persistence backend', () => {
           order: 1,
           toolName: 'terminal_run',
           command: 'echo hello',
-          commandExplanation: '输出问候语',
+          description: '输出问候语',
           reason: '测试审批'
         }
       ],

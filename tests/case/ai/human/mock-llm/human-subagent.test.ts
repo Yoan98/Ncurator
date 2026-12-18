@@ -130,7 +130,7 @@ describe('temporary subagents through production AiRunService', () => {
                               ? 'Get-Location'
                               : 'pwd'
                             : `mkdir "${target}"`,
-                        commandExplanation: '创建核对目录'
+                        description: '创建核对目录'
                       },
                       summary: '创建任务结果目录'
                     })
@@ -300,7 +300,7 @@ describe('temporary subagents through production AiRunService', () => {
                   toolName: 'terminal_run',
                   args: {
                     command: `mkdir "${targets.find((item) => item.name === name)!.path}"`,
-                    commandExplanation: '创建核对结果目录'
+                    description: '创建核对结果目录'
                   },
                   summary: '准备核对目录'
                 })
@@ -656,7 +656,7 @@ describe('temporary subagents through production AiRunService', () => {
                     args: {
                       command:
                         process.platform === 'win32' ? 'Start-Sleep -Seconds 30' : 'sleep 30',
-                      commandExplanation: '等待检查'
+                      description: '等待检查'
                     },
                     summary: '等待检查'
                   })
@@ -886,7 +886,7 @@ describe('temporary subagents through production AiRunService', () => {
               if (count === 5)
                 return buildToolDecision({
                   toolName: 'terminal_run',
-                  args: { command: 'pwd', commandExplanation: '确认子终端工作区' },
+                  args: { command: 'pwd', description: '确认子终端工作区' },
                   summary: '子终端'
                 })
               return count === 1

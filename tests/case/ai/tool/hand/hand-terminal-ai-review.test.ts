@@ -46,7 +46,7 @@ describe('ai tool hand terminal review', () => {
                     calls: [
                       {
                         toolName: 'terminal_run',
-                        args: { command: query, commandExplanation: '查看文件' }
+                        args: { command: query, description: '查看文件' }
                       }
                     ]
                   }
@@ -103,7 +103,7 @@ describe('ai tool hand terminal review', () => {
       execute: async (runtime) => {
         const target = path.join(runtime.workspaceRoot, 'ai-approved-dir')
         const command = createDirectoryCommand(target)
-        const commandExplanation = '仅供人工审批展示的目录创建说明'
+        const description = '仅供人工审批展示的目录创建说明'
         const reviewRequests: string[] = []
         const runner = createHumanTestRunner(runtime, {
           approvalPolicy: 'deny-all',
@@ -133,7 +133,7 @@ describe('ai tool hand terminal review', () => {
                     calls: [
                       {
                         toolName: 'terminal_run',
-                        args: { command, commandExplanation }
+                        args: { command, description, workdir: runtime.workspaceRoot }
                       }
                     ]
                   }
@@ -167,11 +167,11 @@ describe('ai tool hand terminal review', () => {
         return {
           output,
           command,
-          commandExplanation,
+          description,
           explanationRecorded: records.some(
             ({ entry }) =>
               entry.kind === 'assistant' &&
-              entry.toolCalls.some((call) => call.args.commandExplanation === commandExplanation)
+              entry.toolCalls.some((call) => call.args.description === description)
           ),
           exists: await fs
             .stat(target)
@@ -207,10 +207,11 @@ describe('ai tool hand terminal review', () => {
             result.reviewRequests[0].includes('请创建 ai-approved-dir 目录') &&
             result.reviewRequests[0].includes('命令 ID：') &&
             result.reviewRequests.every(
-              (request) => !request.includes(result.commandExplanation)
+              (request) => !request.includes(result.description)
             ) &&
             result.explanationRecorded &&
             result.reviewRequests[0].includes(result.command) &&
+            result.reviewRequests[0].includes(JSON.stringify(runtime.workspaceRoot)) &&
             result.reviewRequests[0].includes(`用户默认工作区目录：\n- ${runtime.workspaceRoot}`) &&
             result.reviewRequests[0].includes('终端默认启动目录：') &&
             !result.reviewRequests[0].includes('执行目录：') &&
@@ -280,7 +281,7 @@ describe('ai tool hand terminal review', () => {
                         toolName: 'terminal_run',
                         args: {
                           command: createDirectoryCommand(target),
-                          commandExplanation: '创建目录'
+                          description: '创建目录'
                         }
                       }
                     ]
@@ -364,7 +365,7 @@ describe('ai tool hand terminal review', () => {
                         toolName: 'terminal_run',
                         args: {
                           command: createDirectoryCommand(target),
-                          commandExplanation: '创建目录'
+                          description: '创建目录'
                         }
                       }
                     ]
@@ -445,7 +446,7 @@ describe('ai tool hand terminal review', () => {
                     calls: [
                       {
                         toolName: 'terminal_run',
-                        args: { command: query, commandExplanation: '查看目录' }
+                        args: { command: query, description: '查看目录' }
                       }
                     ]
                   }
@@ -461,7 +462,7 @@ describe('ai tool hand terminal review', () => {
                         toolName: 'terminal_run',
                         args: {
                           command: createDirectoryCommand(target),
-                          commandExplanation: '创建目录'
+                          description: '创建目录'
                         }
                       }
                     ]

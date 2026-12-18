@@ -230,7 +230,7 @@ describe('subagent approvals through the shared execution chain', () => {
             await card.waitFor({ state: 'visible' })
             expect(await getWorkbenchLocator(runtime.page, workbenchSelectors.input).count()).toBe(0)
             expect(await getWorkbenchLocator(runtime.page, workbenchSelectors.sendButton).count()).toBe(0)
-            expect(await card.textContent()).toContain(first.items[0].commandExplanation)
+            expect(await card.textContent()).toContain(first.items[0].description)
             expect(await card.getByTestId(chatSelectors.approvalBatchSource).textContent()).toBe(
               first.source!.name
             )

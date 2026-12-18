@@ -1,11 +1,11 @@
 import path from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
-import { chmod, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
+import { stat, chmod, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
 import * as pty from 'node-pty'
 import type { IPty } from 'node-pty'
 import type { AiRuntimePlatform } from '../../../types'
-import { buildTerminalEnvironment } from './environment/TerminalEnvironment'
+import { buildTerminalEnvironment, terminalSearchPath } from './environment/TerminalEnvironment'
 import { getTerminalPlatformAdapter, type TerminalPlatformAdapter } from './platform'
 import { TerminalProtocol, type TerminalProtocolEvent } from './protocol/TerminalProtocol'
 import { isTerminalTerminationCommand } from './commandPolicy'
@@ -119,6 +119,12 @@ export type CompletedCommand = {
   returnReason: TerminalCommandReturnReason
 }
 
+type WatchOptions = {
+  maxWaitSeconds?: number
+  checkCancelled?: () => void
+  hasPendingUserMessages?: () => boolean
+}
+
 export type TerminalSessionManagerOptions = {
   yieldMs?: number
   stopGraceMs?: number
@@ -177,6 +183,34 @@ const raceWithTimeout = async <T>(input: {
     ])
   } finally {
     if (timeoutId) clearTimeout(timeoutId)
+  }
+}
+
+// User input can interrupt a wait without terminating the underlying command.
+const watchCommand = async (command: ActiveCommand, timeoutMs: number, options: WatchOptions) => {
+  let timer: ReturnType<typeof setInterval> | undefined
+  try {
+    const interrupted = new Promise<void>((resolve, reject) => {
+      const check = () => {
+        try {
+          options.checkCancelled?.()
+          if (options.hasPendingUserMessages?.()) resolve()
+        } catch (error) {
+          reject(error)
+        }
+      }
+      if (options.hasPendingUserMessages || options.checkCancelled) {
+        timer = setInterval(check, 250)
+        check()
+      }
+    })
+    await raceWithTimeout({
+      promise: Promise.race([command.completion, interrupted]),
+      timeoutMs,
+      onTimeout: () => undefined
+    })
+  } finally {
+    clearInterval(timer)
   }
 }
 
@@ -264,10 +298,8 @@ export class TerminalSessionManager {
     platform: AiRuntimePlatform
     runId: string
     command: string
-    maxWaitSeconds?: number
     observe?: TerminalCommandObserver
-    checkCancelled?: () => void
-  }): Promise<TerminalCommandResult> {
+  } & WatchOptions): Promise<TerminalCommandResult> {
     const allowConcurrentOverLimit = isTerminalTerminationCommand(input.command)
     const releaseRunSlot = this.acquireRunSlot(input, allowConcurrentOverLimit)
     let session: ManagedTerminalSession | null = null
@@ -333,11 +365,7 @@ export class TerminalSessionManager {
       // 命令已挂上会话，后续并发额度由会话本身计数，释放预占名额。
       releaseRunSlot()
 
-      await raceWithTimeout({
-        promise: commandState.completion,
-        timeoutMs: resolveWatchMs(input.maxWaitSeconds, this.yieldMs),
-        onTimeout: () => undefined
-      })
+      await watchCommand(commandState, resolveWatchMs(input.maxWaitSeconds, this.yieldMs), input)
 
       const completed = commandState.returnReason !== undefined
       const commandOutput = this.readOutput(session, commandState.outputStartCursor)
@@ -372,9 +400,12 @@ export class TerminalSessionManager {
     chatSessionId: string
     workspaceId: string
     readEndPosition?: number
-  }): Promise<TerminalReadResult> {
+  } & WatchOptions): Promise<TerminalReadResult> {
     const session = this.requireSession(input)
     session.lastUsedAt = Date.now()
+    if (session.currentCommand && input.maxWaitSeconds) {
+      await watchCommand(session.currentCommand, input.maxWaitSeconds * 1000, input)
+    }
     const result = this.readOutput(session, input.readEndPosition)
     const output: TerminalReadResult = {
       terminalId: session.terminalId,
@@ -385,7 +416,7 @@ export class TerminalSessionManager {
       hasMoreOutput: result.hasMoreOutput,
       exitCode: session.status === 'running' ? null : session.lastExitCode
     }
-    if (session.status === 'idle' && !result.hasMoreOutput) {
+    if (!session.currentCommand && !result.hasMoreOutput) {
       await this.closeSession(session)
     }
     return output
@@ -530,6 +561,10 @@ export class TerminalSessionManager {
     platform: AiRuntimePlatform
   }): Promise<ManagedTerminalSession> {
     const rootPath = path.resolve(input.workspaceRootPath)
+    const directory = await stat(rootPath).catch(() => undefined)
+    if (!directory?.isDirectory()) {
+      throw new Error('Invalid workdir: not an accessible directory: ' + rootPath)
+    }
     const ready = createDeferred()
     const exited = createDeferred()
     const runtimeDirectory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-terminal-runtime-'))
@@ -546,7 +581,7 @@ export class TerminalSessionManager {
         encoding: 'utf8',
         env: buildTerminalEnvironment({
           platform: input.platform,
-          managerEnvironment: this.environment,
+          managerEnvironment: { PATH: await terminalSearchPath(), ...this.environment },
           sessionEnvironment: input.environment
         })
       })
@@ -580,7 +615,9 @@ export class TerminalSessionManager {
     }
     this.sessions.set(session.terminalId, session)
     terminalProcess.onData((data) => this.consumeProtocolData(session, data))
-    terminalProcess.onExit(({ exitCode }) => this.finalizeSessionExit(session, exitCode))
+    terminalProcess.onExit(({ exitCode, signal }) => {
+      this.finalizeSessionExit(session, signal ? 128 + signal : exitCode)
+    })
     try {
       terminalProcess.write(adapter.buildBootstrapCommand(protocol))
       await raceWithTimeout({
@@ -734,7 +771,9 @@ export class TerminalSessionManager {
         exitCode,
         session.currentCommand.returnReason
       )
-      session.currentCommand.observer?.finish(wasStopping ? 'cancelled' : 'failed')
+      session.currentCommand.observer?.finish(
+        wasStopping || exitCode === 130 ? 'cancelled' : exitCode === 0 ? 'completed' : 'failed'
+      )
       session.currentCommand.complete()
       session.currentCommand = null
     }

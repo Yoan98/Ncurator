@@ -8,7 +8,8 @@ export type AssistantApprovalReview = {
   toolCallId: string
   toolName: string
   command: string
-  commandExplanation?: string
+  workdir?: string
+  description?: string
   action: ApprovalReviewAction
   message?: string
 }
@@ -35,7 +36,8 @@ export function approvalDecisions(
         toolCallId: item.originToolCallId ?? item.itemId,
         toolName: item.toolName,
         command: item.command,
-        commandExplanation: item.commandExplanation,
+        workdir: item.workdir,
+        description: item.description,
         computerUse: item.computerUse,
         remember: decision.remember,
         action: decision.action,
@@ -69,7 +71,8 @@ export const projectApprovalReviews = (input: {
         toolCallId: item.toolCallId,
         toolName: item.toolName,
         command: item.command,
-        commandExplanation: item.commandExplanation,
+        workdir: item.workdir,
+        description: item.description,
         action: item.action,
         message: item.message
       })

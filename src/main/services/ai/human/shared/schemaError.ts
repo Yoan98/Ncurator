@@ -1,5 +1,6 @@
 export type ZodIssueLike = {
   code?: string
+  keys?: readonly string[]
   expected?: string
   path?: PropertyKey[]
   message?: string
@@ -46,10 +47,12 @@ export const formatZodError = (error: ZodErrorLike, maxIssues = 3): string => {
         walk(issue.issues, path)
         continue
       }
-      leaves.push({
-        path: toDotPath(path),
-        message: renderLeafMessage(issue)
-      })
+      const message = renderLeafMessage(issue)
+      if (issue.code === 'unrecognized_keys' && issue.keys?.length) {
+        for (const key of issue.keys) leaves.push({ path: toDotPath([...path, key]), message })
+      } else {
+        leaves.push({ path: toDotPath(path), message })
+      }
     }
   }
 

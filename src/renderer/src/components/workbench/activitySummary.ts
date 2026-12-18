@@ -28,7 +28,8 @@ function summary(
   entry: ActivityEntry,
   items: Item[],
   imageCount: number,
-  reviews: readonly AssistantApprovalReview[]
+  reviews: readonly AssistantApprovalReview[],
+  terminalTasks?: ReadonlyMap<string, BackgroundTask>
 ) {
   const category = entry.category
   const n = entry.rows.length
@@ -56,7 +57,9 @@ function summary(
   switch (category) {
     case 'terminal': {
       const commands = items.filter((i) => i.toolName === 'terminal_run')
-      const issued = commands.filter((i) => i.terminalReviewState !== 'not_executed')
+      const issued = commands.filter((i) =>
+        i.terminalReviewState !== 'not_executed' && (i.status === 'completed' || terminalTasks?.has(i.id))
+      )
       if (commands.length && !issued.length) return t(($) => $.activity.notRun)
       if (issued.length) return done('terminal_run', issued.length)
       break
@@ -139,7 +142,8 @@ export function activityHeader(
   entry: ActivityEntry,
   tasks: ReadonlyMap<string, BackgroundTask> | undefined,
   reviews: readonly AssistantApprovalReview[],
-  active: boolean
+  active: boolean,
+  terminalTasks?: ReadonlyMap<string, BackgroundTask>
 ) {
   const items = entry.rows.flatMap((row) => (row.kind === 'tool' ? [row.item] : []))
   const paths =
@@ -201,7 +205,7 @@ export function activityHeader(
     )
   }
   return header(
-    summary(entry, items, paths.length, reviews),
+    summary(entry, items, paths.length, reviews, terminalTasks),
     icon,
     background ||
       (active &&

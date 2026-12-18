@@ -156,7 +156,7 @@ append-only 伙伴消息转录；模型上下文、UI、resume 均由此投影�
 | `approval_requested` | `{ batchId, taskId, source?, items }` | 主日志内审批来源和原操作；不参与主模型上下文，不生成主工具项 |
 | `approval_decided` | `{ batchId, taskId, source?, decisions }` | 用户决定与下一批快照同事务提交；按批次关联原请求 |
 | `approval_cancelled` | `{ batchId, taskId, source?, reason }` | 停止或执行者取消记录，不伪造拒绝决定 |
-| `approval_batch_resolved` | `{ batchId, notExecutedToolCallIds?, items: [{ toolCallId, toolName, command, commandExplanation?, action, message? }] }` | 人工审批的同意、拒绝或指导结果按 `toolCallId` 投影到原工具项下的内嵌审核结果区域 |
+| `approval_batch_resolved` | `{ batchId, notExecutedToolCallIds?, items: [{ toolCallId, toolName, command, workdir, description?, action, message? }] }` | 人工审批的同意、拒绝或指导结果按 `toolCallId` 投影到原工具项下的内嵌审核结果区域 |
 | `terminal_review_started` | `{ reviewId, commandIds }` | 持久化 AI 终端审核开始；用 assistant toolCalls 中的同一 `toolCallId` 在 Activity 显示审核中 |
 | `terminal_review_resolved` | `{ reviewId, decisions: [{ commandId, decision, reason }] }` | `terminal_run` 副作用命中后的 AI 审核结论；按 `commandId` 投影到同一工具项下的内嵌审核结果区域；reason 记录逐项判断依据但不投影到 UI，命令编号对应 hand 批次中的 toolCallId |
 
@@ -624,11 +624,11 @@ Compaction 会重建消息前缀；Skill 首次加载、绑定或正文变化会
 `context_budget` 节点判定。有效窗口：
 
 ```text
-modelContext = 馆长/免费/推荐目录 contextWindowTokens | 缺失/自定义 → 475_000
-effectiveWindow = min(475_000, floor(modelContext × 0.8))
+modelContext = 馆长/免费/推荐目录 contextWindowTokens | 缺失/自定义 → 256_000
+effectiveWindow = min(256_000, floor(modelContext × 0.8))
 ```
 
-- 预算 > **effectiveWindow** 才压。没到线不压。有真实 brain usage 时用 `usage + delta`；compaction 后需等下一轮真实 usage（`post_compaction`）。
+- 预算 > **effectiveWindow** 才压。没到线不压。历史消息估算同时计入正文、结构化工具调用（含参数）和图片。有真实 brain usage 时用 `usage + delta`；compaction 后需等下一轮真实 usage（`post_compaction`）。
 - 去掉从末尾留下的 tail 之后，还剩更早的原文可折。folded 里若只有 Compact User、没有别的原文，视为不可折，避免空转。
 - 仅当前 build user 自身超 **effectiveWindow** → `input_too_long`，不 compaction、不调 brain；日志边界见第 6.5 节。
 - 无 LLM usage 时 brain 发 `run_warning`（`code: llm_usage_unavailable`），预算改用消息 token estimate；estimate 超 effectiveWindow 且有可折历史时仍可 compaction。
@@ -638,7 +638,7 @@ effectiveWindow = min(475_000, floor(modelContext × 0.8))
 
 只认伙伴 log。可见行：`seq > historyFloorSeq` 且 `kind` 为 `user | assistant | tool`。已压进 checkpoint 的原文不再进压缩模型。按 **组**（一条 `user` 一组，或一条 `assistant` 带上紧随的 `tool`，含挂在 tool 上的图）从末尾往回累加 token；一条 `tool` 若带 `images[]`，按「ToolMessage + 图片 Human」估，与 `messagesFromLogEntries` 一致。
 
-- 额度：`floor(effectiveWindow × 10%)`（`CONTEXT_COMPACTION_TAIL_RATIO`）。`modelContext` 缺失/自定义时 effectiveWindow 380_000、tail 38_000；目录窗口 ≥ 593_750 时封顶到 effectiveWindow 475_000、tail 47_500；更小的窗口只按 80% 缩放。测试 / live 只 override `modelContextWindowTokens`（真实窗），effective 与 tail 由同一公式算出。历史压缩无上限。
+- 额度：`floor(effectiveWindow × 10%)`（`CONTEXT_COMPACTION_TAIL_RATIO`）。`modelContext` 缺失/自定义时 effectiveWindow 204_800、tail 20_480；目录窗口 ≥ 320_000 时封顶到 effectiveWindow 256_000、tail 25_600；更小的窗口只按 80% 缩放。测试 / live 只 override `modelContextWindowTokens`（真实窗），effective 与 tail 由同一公式算出。历史压缩无上限。
 - 真 User = `kind === 'user'`。图片不是 log 行，Compact User 不是 log 行，都不能当切点。碰到 User **不停**（整组可留在 tail）。
 - 切断必须落在完整组上，禁止拆开一对 tool_call / result。单轮自己大于 keep 时允许切在轮中间（split）。
 - 刀落在 `user`：只做历史压缩（该 user 起为 tail）。刀落在 `assistant|tool`：往前最近 `user` 到刀 = 当前轮压缩；再往前 = 历史压缩。

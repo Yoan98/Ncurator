@@ -13,6 +13,8 @@ import { buildToolFeedback } from '../../shared/toolFeedback'
 import { resolveToolErrorMessage } from '../../shared/toolError'
 import { buildToolCallDisplayText } from '../../shared/toolResultRenderers'
 import { assertExternalLoadedToolsetIds } from '../../toolsets'
+import { readStringArg } from '../../tools/utils/toolSpecUtils'
+import { resolveTerminalWorkdir } from '../../tools/terminal/workingDirectory'
 import { analyzeTerminalCommandPolicy } from '../../tools/terminal/commandPolicy'
 import type { HumanRuntimeCache, HumanState, ToolCallResult } from '../../types'
 import { executeToolCall } from './toolExecutor'
@@ -27,16 +29,6 @@ import {
 
 const isTerminalRunCall = (toolName: string): boolean => toolName === 'terminal_run'
 
-const readTerminalCommandArg = (args: JsonObject): string | undefined =>
-  typeof args.command === 'string' && args.command.trim().length > 0
-    ? args.command.trim()
-    : undefined
-
-const readCommandExplanationArg = (args: JsonObject): string | undefined =>
-  typeof args.commandExplanation === 'string' && args.commandExplanation.trim().length > 0
-    ? args.commandExplanation.trim()
-    : undefined
-
 type ParsedHandCall = {
   toolCallId: string
   toolName: string
@@ -48,7 +40,7 @@ const collectApprovalBatchItems = (input: {
   platform: AiRunContext['platform']
 }): Array<
   TerminalReviewCandidate & {
-    commandExplanation: string
+    description: string
     itemId: string
     order: number
     toolName: string
@@ -57,7 +49,7 @@ const collectApprovalBatchItems = (input: {
 > => {
   return input.calls.flatMap((call, index) => {
     if (isTerminalRunCall(call.toolName)) {
-      const command = readTerminalCommandArg(call.args)
+      const command = readStringArg(call.args, 'command')
       if (!command) return []
       const riskPolicy = analyzeTerminalCommandPolicy(command, input.platform)
       if (riskPolicy.executionPolicy === 'auto_allow') return []
@@ -68,7 +60,8 @@ const collectApprovalBatchItems = (input: {
           order: index,
           toolName: call.toolName,
           command,
-          commandExplanation: readCommandExplanationArg(call.args) || '执行这条终端指令。',
+          description: readStringArg(call.args, 'description') || command,
+          workdir: resolveTerminalWorkdir(readStringArg(call.args, 'workdir')),
           reason: riskPolicy.reason
         }
       ]
@@ -190,7 +183,8 @@ const buildApprovalBatchResolvedAnnotation = (input: {
     itemId: string
     toolName: string
     command: string
-    commandExplanation: string
+    workdir?: string
+    description: string
   }>
 }): ChatMessageLogEntry => {
   const decisionByItemId = new Map(input.decisions.map((decision) => [decision.itemId, decision]))
@@ -206,7 +200,8 @@ const buildApprovalBatchResolvedAnnotation = (input: {
           toolCallId: item.itemId,
           toolName: item.toolName,
           command: item.command,
-          commandExplanation: item.commandExplanation,
+          workdir: item.workdir,
+          description: item.description,
           action: decision?.action || 'reject',
           message:
             typeof decision?.message === 'string' && decision.message.trim()

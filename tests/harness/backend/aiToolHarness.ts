@@ -70,14 +70,7 @@ const createToolInvoker = (tools: readonly ToolLike[]) => {
       if (!tool) {
         throw new Error(`tool not found: ${name}`)
       }
-      const normalizedArgs =
-        name === 'terminal_run' && !('commandExplanation' in args)
-          ? {
-              ...args,
-              commandExplanation: '执行当前测试用例声明的终端命令。'
-            }
-          : args
-      return (await tool.invoke(normalizedArgs)) as TResult
+      return (await tool.invoke(args)) as TResult
     }
   }
 }

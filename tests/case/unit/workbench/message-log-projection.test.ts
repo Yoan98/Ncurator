@@ -287,7 +287,7 @@ it('restores a pending computer call once across several grants and replaces it 
     order: 0,
     reason: '',
     command: '',
-    commandExplanation: '保存'
+    description: '保存'
   }
   const records: Parameters<typeof projectProcessGroups>[0]['records'] = [
     {

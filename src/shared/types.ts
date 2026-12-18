@@ -1639,7 +1639,8 @@ export type AiApprovalBatchItem = {
   order: number
   toolName: string
   command: string
-  commandExplanation: string
+  workdir?: string
+  description: string
   reason: string
 }
 
@@ -2400,7 +2401,8 @@ export type ChatMessageLogAnnotationEntry =
           toolCallId: string
           toolName: string
           command: string
-          commandExplanation?: string
+          workdir?: string
+          description?: string
           action: 'approve' | 'reject' | 'guide'
           message?: string
         }>

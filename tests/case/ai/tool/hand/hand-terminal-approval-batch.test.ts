@@ -62,14 +62,14 @@ describe('ai tool hand backend', () => {
                         toolName: 'terminal_run',
                         args: {
                           command: 'cp allowed.txt allowed-copy.txt',
-                          commandExplanation: '复制测试文件，用于验证多命令审批批次的原子阻断。'
+                          description: '复制测试文件，用于验证多命令审批批次的原子阻断。'
                         }
                       },
                       {
                         toolName: 'terminal_run',
                         args: {
                           command: 'mkdir blocked-dir',
-                          commandExplanation: '创建测试目录，用于验证审批未全部通过时整批不执行。'
+                          description: '创建测试目录，用于验证审批未全部通过时整批不执行。'
                         }
                       }
                     ]
@@ -153,7 +153,7 @@ describe('ai tool hand backend', () => {
             approvalRequiredEvents[0].items[0].itemId ===
               reviewStartedEvents[0].commands[1].commandId &&
             approvalRequiredEvents[0].items[0].command === 'mkdir blocked-dir' &&
-            approvalRequiredEvents[0].items[0].commandExplanation ===
+            approvalRequiredEvents[0].items[0].description ===
               '创建测试目录，用于验证审批未全部通过时整批不执行。' &&
             reviewBlockedEvents.length === 1 &&
             reviewBlockedEvents[0].toolCallIds.length === 2 &&

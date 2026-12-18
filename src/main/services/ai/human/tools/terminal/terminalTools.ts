@@ -19,6 +19,7 @@ import {
   TERMINAL_READ_TOOL_SPEC,
   TERMINAL_STOP_TOOL_SPEC
 } from './toolSpecs'
+import { resolveTerminalWorkdir } from './workingDirectory'
 
 type PendingTerminalCommand = {
   terminalId: string
@@ -260,8 +261,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
             return failure
           }
 
-          // Default session start is homedir.
-          const cwd = input.workspaceRootPath
+          const cwd = resolveTerminalWorkdir(args.workdir, input.workspaceRootPath)
           state.stepIndex += 1
           const stepId = randomUUID()
           emitTerminalStepStarted({
@@ -302,9 +302,9 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
                 : observe,
               checkCancelled: input.ctx.checkCancelled,
               workspaceId: input.workspaceId,
-              workspaceRootPath: input.workspaceRootPath,
+              workspaceRootPath: cwd,
+              hasPendingUserMessages: input.ctx.hasPendingUserMessages,
               environment: {
-                ...input.ctx.terminalEnvironment,
                 ...runtime?.environment,
                 ...input.ctx.humanRuntimeOverrides?.terminalEnvironment
               },
@@ -374,10 +374,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
                 await finalizeCommand({
                   commandId: result.commandId,
                   exitCode,
-                  executionStatus:
-                    returnReason === 'command_stopped' || returnReason === 'terminal_closed'
-                      ? 'cancelled'
-                      : 'completed'
+                  executionStatus: returnReason === 'command_stopped' ? 'cancelled' : 'completed'
                 })
               })
               .catch((error) => void failCommand(result.commandId, error))
@@ -407,6 +404,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
           const payload = {
             terminalId: result.terminalId,
             status,
+            exitCode: result.exitCode,
             output: guarded.output,
             readEndPosition: result.readEndPosition,
             hasMoreOutput: result.hasMoreOutput
@@ -460,6 +458,9 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
               terminalId,
               chatSessionId: input.partnerId,
               workspaceId: input.workspaceId,
+              maxWaitSeconds: args.maxWaitSeconds,
+              hasPendingUserMessages: input.ctx.hasPendingUserMessages,
+              checkCancelled: input.ctx.checkCancelled,
               readEndPosition:
                 typeof args.readEndPosition === 'number' ? args.readEndPosition : undefined
             })
@@ -474,13 +475,10 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
               toolName: TERMINAL_READ_TOOL_SPEC.name,
               output: result.output
             })
-            const status = mapTerminalReadStatus(
-              result.terminalStatus,
-              result.exitCode,
-              result.hasMoreOutput
-            )
+            const status = mapTerminalReadStatus(result.terminalStatus, result.exitCode)
             const payload = {
               status,
+              exitCode: result.exitCode,
               output: guarded.output,
               readEndPosition: result.readEndPosition,
               hasMoreOutput: result.hasMoreOutput

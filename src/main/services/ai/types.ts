@@ -494,7 +494,7 @@ export type TerminalToolContext = Pick<
   | 'sendEvent'
   | 'humanRuntimeOverrides'
 > & {
-  terminalEnvironment?: Record<string, string>
+  hasPendingUserMessages?: () => boolean
   ownerPartnerId?: string
   openCommandRuntime?: () => Promise<{ environment: Record<string, string>; close: () => void } | undefined>
   observeTerminal?: (toolCallId: string) => import('./human/tools/terminal/TerminalSessionManager').TerminalCommandObserver

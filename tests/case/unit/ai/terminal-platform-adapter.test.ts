@@ -1,9 +1,37 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildTerminalEnvironment } from '../../../../src/main/services/ai/human/tools/terminal/environment/TerminalEnvironment'
 import { getTerminalPlatformAdapter } from '../../../../src/main/services/ai/human/tools/terminal/platform'
 import { TerminalProtocol } from '../../../../src/main/services/ai/human/tools/terminal/protocol/TerminalProtocol'
 
 describe('terminal platform adapters', () => {
+  it('does not leak an outer media runtime to ordinary programs', () => {
+    try {
+      vi.stubEnv('NCURATOR_DRAWING_REQUEST', 'outer')
+      vi.stubEnv('NCURATOR_VIDEO_REQUEST', 'outer')
+      vi.stubEnv('NCURATOR_NODE', 'outer')
+      vi.stubEnv('NCURATOR_FFMPEG', 'outer')
+      for (const platform of ['macos', 'windows'] as const) {
+        const env = buildTerminalEnvironment({ platform })
+        expect(env.NCURATOR_DRAWING_REQUEST).toBeUndefined()
+        expect(env.NCURATOR_VIDEO_REQUEST).toBeUndefined()
+        expect(env.NCURATOR_NODE).toBeUndefined()
+        expect(env.NCURATOR_FFMPEG).toBeUndefined()
+      }
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('respects case-insensitive Windows Path overrides at each layer', () => {
+    const env = buildTerminalEnvironment({
+      platform: 'windows',
+      managerEnvironment: { PATH: 'managed' },
+      sessionEnvironment: { Path: 'session' }
+    })
+    expect(env.PATH).toBe('session')
+    expect(env.Path).toBeUndefined()
+  })
+
   it('enforces deterministic macOS UTF-8 after runtime overrides', () => {
     const environment = buildTerminalEnvironment({
       platform: 'macos',

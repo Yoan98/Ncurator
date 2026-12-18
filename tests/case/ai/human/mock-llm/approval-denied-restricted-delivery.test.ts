@@ -44,7 +44,7 @@ describe('ai human mock-llm backend', () => {
                       name: 'terminal_run',
                       args: {
                         command: 'mkdir blocked-dir',
-                        commandExplanation: '创建审批测试目录'
+                        description: '创建审批测试目录'
                       }
                     },
                     { name: 'kb_list_documents', args: {} }

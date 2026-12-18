@@ -105,7 +105,7 @@ const ApprovalInteractionCard: React.FC<Props> = ({
             : undefined
   return (
     <WorkbenchInteractionCard
-      title={item.commandExplanation}
+      title={item.description}
       itemLabel={t(($) => $.workbench.confirmOperation)}
       currentIndex={index}
       total={items.length}
@@ -153,6 +153,7 @@ const ApprovalInteractionCard: React.FC<Props> = ({
         <div className="mb-1 flex items-center gap-1.5 text-[11px] text-[var(--notion-text-soft)]">
           <HiCommandLine className="h-[13px] w-[13px]" />
           {t(($) => $.workbench.terminalCommand)}
+          {item.workdir && <code className="break-all select-text">{item.workdir}</code>}
         </div>
         <code className="block max-h-[min(25vh,240px)] overflow-auto font-mono text-[13px] leading-[22px] whitespace-pre-wrap [overflow-wrap:anywhere]">
           {item.command}

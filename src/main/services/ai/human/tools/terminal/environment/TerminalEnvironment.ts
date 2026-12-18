@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process'
+import os from 'node:os'
+import path from 'node:path'
 import type { AiRuntimePlatform } from '../../../../types'
 
 export type TerminalEnvironmentInput = {
@@ -6,12 +9,49 @@ export type TerminalEnvironmentInput = {
   sessionEnvironment?: Record<string, string>
 }
 
+// Never let a terminal created by an older app route a new app's media jobs back to it.
+const privateRuntimeKey =
+  /^(?:ELECTRON_RUN_AS_NODE|NCURATOR_(?:NODE|FFMPEG|FFPROBE|(?:DRAWING|VIDEO)_(?:CLI|REQUEST|TEMP)))$/i
+
 const inheritedEnvironment = (): Record<string, string> =>
   Object.fromEntries(
     Object.entries(process.env).filter(
-      (entry): entry is [string, string] => typeof entry[1] === 'string'
+      (entry): entry is [string, string] =>
+        typeof entry[1] === 'string' && !privateRuntimeKey.test(entry[0])
     )
   )
+
+let loginPath: Promise<string> | undefined
+
+// Finder launches may lack the user's development tools. Import PATH alone, never shell output
+// or the rest of the login environment. Keep the PTY itself free of startup scripts.
+export const terminalSearchPath = (): Promise<string> => {
+  const fallback = process.env.PATH || ''
+  if (process.platform !== 'darwin') return Promise.resolve(fallback)
+  loginPath ??= new Promise<string>((resolve) => {
+    const shell = os.userInfo().shell || '/bin/zsh'
+    const child = execFile(
+      shell,
+      ['-ilc', 'printf "\\0%s\\0" "$PATH"'],
+      {
+        cwd: os.homedir(),
+        env: inheritedEnvironment(),
+        timeout: 3000,
+        killSignal: 'SIGKILL',
+        maxBuffer: 256 * 1024
+      },
+      (error, stdout) => {
+        const value = error ? '' : stdout.split('\0').at(-2)
+        const paths = [value, fallback].flatMap((item) => item?.split(path.delimiter) || [])
+        resolve(
+          [...new Set(paths.filter((dir) => path.isAbsolute(dir)))].join(path.delimiter) || fallback
+        )
+      }
+    )
+    child.stdin?.end()
+  }).catch(() => fallback)
+  return loginPath
+}
 
 // AI 终端必须能自己退出：关闭分页器、编辑器与 Git 凭据提示，避免常见交互把命令挂住。
 // 放在继承环境之后，避免宿主进程里的 PAGER 等反过来影响 AI 终端；显式 manager / session
@@ -37,11 +77,21 @@ const NON_INTERACTIVE_ENVIRONMENT = {
 export const buildTerminalEnvironment = (
   input: TerminalEnvironmentInput
 ): Record<string, string> => {
-  const environment = {
-    ...inheritedEnvironment(),
+  // Normalize PATH before merging. On Windows an explicit Path must override an inherited PATH.
+  const environmentLayer = (layer?: Record<string, string>) => {
+    if (input.platform !== 'windows' || !layer) return layer
+    return Object.fromEntries(
+      Object.entries(layer).map(([key, value]) => [
+        key.toUpperCase() === 'PATH' ? 'PATH' : key,
+        value
+      ])
+    )
+  }
+  const environment: Record<string, string> = {
+    ...environmentLayer(inheritedEnvironment()),
     ...NON_INTERACTIVE_ENVIRONMENT,
-    ...input.managerEnvironment,
-    ...input.sessionEnvironment,
+    ...environmentLayer(input.managerEnvironment),
+    ...environmentLayer(input.sessionEnvironment),
     TERM: 'xterm-256color'
   }
 
