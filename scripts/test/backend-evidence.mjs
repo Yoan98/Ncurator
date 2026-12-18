@@ -1,7 +1,22 @@
 import { createHash } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { stripVTControlCharacters } from 'node:util'
 import path from 'node:path'
+
+export async function readBackendManifest(file) {
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(file, JSON.stringify({ schemaVersion: 1, attempts: [] }) + '\n', {
+    flag: 'wx'
+  }).catch((error) => {
+    if (error.code !== 'EEXIST') throw error
+  })
+  const manifest = JSON.parse(await readFile(file, 'utf8'))
+  if (manifest?.schemaVersion !== 1 || !Array.isArray(manifest.attempts))
+    throw new Error('invalid backend evidence manifest')
+  return manifest
+}
 
 export const backendEvidenceHash = (value) => createHash('sha256').update(value).digest('hex')
 const fail = (message) => {
@@ -58,7 +73,7 @@ const normalizeFile = (file) => {
     typeof file !== 'string' ||
     !file ||
     file === '.' ||
-    /[\x00-\x1f\x7f]/.test(file) ||
+    /\p{Cc}/u.test(file) ||
     file.includes('\\') ||
     path.posix.normalize(file) !== file ||
     file.startsWith('/') ||
@@ -197,17 +212,25 @@ export async function verifyBackendSourceSnapshot({ root, identity }) {
     if (!['unspecified', 'unset'].includes(attributes[index + 2]))
       fail('custom checkout conversion is not accepted for historical evidence')
   }
-  for (const file of mismatches) {
-    // Per-path output has no misleading pre-conversion batch byte count.
-    const bytes = git(root, [
-      '-c',
-      'core.autocrlf=true',
-      'cat-file',
-      '--filters',
-      identity.commit + ':' + file
-    ])
-    if (backendEvidenceHash(bytes) !== identity.files[file])
-      fail('source snapshot does not match its original commit')
+  // Let Git apply its own checkout conversion in one batch, isolated from the real index.
+  const scratch = await mkdtemp(path.join(tmpdir(), 'ncurator-checkout-'))
+  try {
+    const source = path.join(scratch, 'source')
+    await mkdir(source)
+    const checkout = (args, input) =>
+      execFileSync('git', ['--work-tree=' + source, ...args], {
+        cwd: root,
+        env: { ...process.env, GIT_INDEX_FILE: path.join(scratch, 'index') },
+        input
+      })
+    checkout(['read-tree', identity.commit])
+    checkout(['checkout-index', '--stdin', '-z'], mismatches.join('\0') + '\0')
+    for (const file of mismatches) {
+      if (backendEvidenceHash(await readFile(path.join(source, file))) !== identity.files[file])
+        fail('source snapshot does not match its original commit')
+    }
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
   }
 }
 
@@ -222,7 +245,7 @@ const validateInput = ({ text, expectedSha256, identity, expectedFiles }) => {
     if (!caseFile(normalizeFile(file)) || !identity.files[file])
       fail(`missing source hash: ${file}`)
 }
-const finish = ({ text, expectedSha256, identity, expectedFiles }, format, results, provenance) => {
+const finish = ({ expectedSha256, identity, expectedFiles }, format, results, provenance) => {
   if (stable(Object.keys(results).sort()) !== stable([...expectedFiles].sort()))
     fail('report file coverage mismatch')
   const attempt = { schema: 1, format, reportSha256: expectedSha256, identity, provenance, results }
@@ -250,7 +273,7 @@ export function importLegacyBackendReport(input) {
     !provenance.statement?.trim()
   )
     fail('legacy report requires explicit clean-commit provenance')
-  const text = input.text.replace(/\x1b\[[0-9;]*m/g, '')
+  const text = stripVTControlCharacters(input.text)
   if ([...text.matchAll(/^\s*RUN\s+v\S+/gm)].length !== 1 || !/^\s*Duration\s+/m.test(text))
     fail('incomplete or multiple Vitest runs')
   if (/Unhandled Errors|Unhandled Rejection|Uncaught Exception|^\s*Errors\s+\d+/m.test(text))
@@ -391,7 +414,12 @@ export function planBackendResume({
       oldRuntime.environmentSha256 === null &&
       oldRuntime.environmentEvidence === 'not-recorded'
     if (legacyEnvironment) {
-      const base = ({ environmentSha256, environmentEvidence, ...rest }) => rest
+      const base = (runtime) => {
+        const copy = { ...runtime }
+        delete copy.environmentSha256
+        delete copy.environmentEvidence
+        return copy
+      }
       if (
         !['platform', 'arch', 'nodeVersion'].every(
           (key) => typeof oldRuntime[key] === 'string' && oldRuntime[key]

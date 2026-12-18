@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm, symlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -22,6 +22,12 @@ import {
   partitionBackendTestFiles
 } from '../../../../scripts/test/workflow.mjs'
 
+import {
+  resolveTestCommit,
+  checkTestSources
+} from '../../../../scripts/release/shared/test-source.mjs'
+import { dependencyKey } from '../../../../scripts/release/workspace.mjs'
+
 const providerMatrixFile = path.resolve(
   'tests/case/workbench/conversation/provider-matrix/live-preset-provider-smoke.e2e.test.ts'
 )
@@ -37,6 +43,83 @@ const defaultScope = {
 }
 
 describe('release regression selection', () => {
+  it('limits alternate commits to test inputs and invalidates matching evidence only', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'regression-'))
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim()
+    const change = async (file: string, text: string) => {
+      await mkdir(path.dirname(path.join(root, file)), { recursive: true })
+      await writeFile(path.join(root, file), text)
+      git('add', '.')
+      git('commit', '-m', 'fixture')
+      return git('rev-parse', 'HEAD')
+    }
+    try {
+      git('init')
+      git('config', 'user.email', 'fixture@example.test')
+      git('config', 'user.name', 'Fixture')
+      const file = 'tests/case/workbench/first.e2e.test.ts'
+      const release = await change(file, 'original')
+      const docs = await change('doc/test.md', 'documentation')
+      const fixed = await change(file, 'new assertion')
+      expect(resolveTestCommit(root, release, 'HEAD')).toBe(fixed)
+      const previous = [file.replaceAll('/', '\\'), 'tests/case/workbench/other.e2e.test.ts'].map(
+        (file) => ({ file, status: 'passed', cases: [{ status: 'passed' }] })
+      )
+      checkTestSources(root, release, previous, docs)
+      expect(previous[0].status).toBe('passed')
+      checkTestSources(root, release, previous, fixed)
+      expect(previous.map((test) => test.status)).toEqual(['stale', 'passed'])
+      const shared = await change('tests/harness/e2e/helper.ts', 'helper')
+      const retest = checkTestSources(root, release, previous, shared)
+      expect(retest.has(previous[1].file)).toBe(true)
+      expect(previous[1].status).toBe('passed')
+      const executed = {
+        file,
+        targetId: 'windows-x64',
+        cases: [{ caseId: 'first', runId: 'actual', status: 'passed' }]
+      }
+      const [result] = mergeE2ETestResults([], [executed], fixed)
+      expect(result.cases[0].testCommit).toBe(fixed)
+      const [reused] = mergeE2ETestResults([], [{ ...result, reused: true }], shared)
+      expect(reused.cases[0].testCommit).toBe(fixed)
+      const product = await change('src/main/index.ts', 'product')
+      expect(() => resolveTestCommit(root, release, product)).toThrow(/rebuild required/)
+      expect(() =>
+        checkTestSources(root, release, [{ file, cases: [{ testCommit: product }] }])
+      ).toThrow(/rebuild required/)
+      expect(() => validateReleaseArgs(['--publish-only', '--test-commit', 'HEAD'])).toThrow(
+        /--test-only/
+      )
+      expect(() => validateReleaseArgs(['--test-only', '--test-commit', 'HEAD'])).not.toThrow()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+  it('keeps a version bump warm but invalidates changes to install inputs', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'release-key-'))
+    const key = () => dependencyKey(root, '9.12.2', {})
+    try {
+      const manifest = path.join(root, 'package.json')
+      await writeFile(manifest, JSON.stringify({ version: '1.0.0' }))
+      const first = await key()
+      await writeFile(manifest, JSON.stringify({ version: '1.0.1' }))
+      expect(await key()).toBe(first)
+      expect(await dependencyKey(root, '10.0.0', {})).not.toBe(first)
+      expect(await dependencyKey(root, '9.12.2', { NODE_ENV: 'production' })).not.toBe(first)
+      await writeFile(path.join(root, 'pnpm-lock.yaml'), 'lockfileVersion: 9')
+      expect(await key()).not.toBe(first)
+      await writeFile(
+        manifest,
+        JSON.stringify({ pnpm: { patchedDependencies: { lib: 'lib.patch' } } })
+      )
+      const before = await key()
+      await writeFile(path.join(root, 'lib.patch'), 'patch')
+      expect(await key()).not.toBe(before)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
   it.each([
     {
       type: 'backend',

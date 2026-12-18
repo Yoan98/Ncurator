@@ -15,7 +15,7 @@
 - Workbench 正式 e2e 不允许直接调用 `workspacePrepare`、直接写模型配置、fake model、fake search、fake docx、fake AI event、fake attachment pick 或固定 document id。现有用例的执行缺口见第 6 节。
 - Workbench e2e 按 `knowledge: none / cached / cold` 声明索引需求，默认 none。需要真实索引时复用生产 split/vector 计算缓存并隔离本用例统计；不自动追加 UI 预热用例，不复用存储和 UI 状态。缓存身份、按需预热与清理规则遵循 [测试规范](../test.md)。
 - Workbench 模型选择 helper 在 `custom` live 配置下直接进入「自定义模型」按名称搜索，等待异步返回的匹配选项可见后再判定是否存在，避免同名预设或免费模型改变测试入口；内置目标在同一自定义服务分组按公开内置型号的精确调用名选择；不因同名馆长或免费条目改变调用方式。
-- Workbench UI E2E 测试需要真实索引完成信号和 UI 可见状态作为等待条件；IPC observer 和 job 查询只能作为辅助证据，不能用来造业务状态。
+- 文件索引在点击前订阅当前工作区的任务进度，任务成功后核对界面状态。未启动、取消或失败时报告对应步骤和可用错误。监听和查询只读取状态。
 - 文件浏览用例通过真实点击展开工作地址根和所需子目录，已展开节点保持展开。
 - `file-preview-actions` 当前按生产真实索引能力覆盖 `pdf/docx/md/txt/xlsx/xlsm/xltx/xltm`：连续打开的文件要分别保留为资源 Tab，并能切回旧 Tab；Excel 普通预览覆盖可写 XLSX 编辑保存与撤销、宏/模板只读、切 Sheet 和拖列宽后仍可用。
 - `workspace-file-explorer-open-refresh` 覆盖列表打开/焦点刷新、右键行内新建和确认移到回收站，以及删除后禁止自动保存重建。
@@ -435,7 +435,7 @@ pnpm test:update:e2e
 
 ### 5.2 `run`
 
-电脑操作专项通过 `pnpm test:workbench:computer-use` 串行独占桌面，常规回归不启动外部编辑器。每条使用独立的馆长配置、真实模型和临时文本文件。Windows 电脑操作专项将隔离目录放在当前用户的系统临时目录，保留沙箱权限限制。通过设置 UI 开启「允许 AI 操作电脑」，只操作 macOS 文本编辑或 Windows 记事本中本次打开的文档。等待用户选择时通过真实授权卡操作，检查 UI、事件和文件内容。需要桌面解锁及操作系统权限。源码专项与开发启动使用同一开发组件，正式包使用随包组件。核对授权卡、系统权限列表和 Finder 定位的组件名与[当前版本](../brand.md)一致。
+电脑操作专项通过 `pnpm test:workbench:computer-use` 串行独占桌面，常规回归不启动外部编辑器。每条使用独立的馆长配置、真实模型和临时文本文件。Windows 使用[统一隔离目录](../test.md#32-runner-与常用命令)，保留沙箱权限限制。清理时只关闭本次新建且标题匹配测试文档的记事本窗口。通过设置 UI 开启「允许 AI 操作电脑」，只操作 macOS 文本编辑或 Windows 记事本中本次打开的文档。等待用户选择时通过真实授权卡操作，检查 UI、事件和文件内容。需要桌面解锁及操作系统权限。源码专项与开发启动使用同一开发组件，正式包使用随包组件。核对授权卡、系统权限列表和 Finder 定位的组件名与[当前版本](../brand.md)一致。
 
 #### `computer-use-approval`
 

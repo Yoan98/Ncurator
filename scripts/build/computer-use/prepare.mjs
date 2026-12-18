@@ -5,8 +5,8 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { buildMac } from './macos.mjs'
-import { buildWindows } from './windows.mjs'
+import { buildMac, resolveSwiftCompiler } from './macos.mjs'
+import { buildWindows, resolveDotnet } from './windows.mjs'
 import { stageRuntime } from './runtime.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -81,9 +81,12 @@ export async function verifyComputerUse(dir, variant, command) {
   }
 }
 
-export function computerUseBuildKey(variant) {
+export function computerUseBuildKey(variant, compilerVersion = '') {
   const hash = createHash('sha256')
     .update(target)
+    .update(process.version)
+    .update(compilerVersion)
+    .update(process.env.npm_config_user_agent || '')
     .update(variant)
     .update(components[variant].title)
     .update(require('electron/package.json').version)
@@ -146,12 +149,22 @@ export async function prepareComputerUse(
   { dest = path.resolve('resources', components[variant].directory), verifyCached = true } = {}
 ) {
   if (!supported) throw new Error('Unsupported computer use platform: ' + target)
-  const key = computerUseBuildKey(variant)
-  const reason = computerUseCacheIssue(dest, variant, key)
+  const compilerVersion =
+    variant === 'development'
+      ? ''
+      : execFileSync(mac ? resolveSwiftCompiler(process.cwd()) : resolveDotnet(), ['--version'], {
+          encoding: 'utf8'
+        }).trim()
+  const key = computerUseBuildKey(variant, compilerVersion)
+  let reason = computerUseCacheIssue(dest, variant, key)
   if (!reason) {
-    if (verifyCached) await verifyComputerUse(dest, variant)
-    else console.log('[computer-use] 已复用', components[variant].title)
-    return
+    try {
+      if (verifyCached) await verifyComputerUse(dest, variant)
+      console.log('[computer-use] 已复用', components[variant].title)
+      return
+    } catch (error) {
+      reason = '缓存验证失败 ' + error.message
+    }
   }
   const { title } = components[variant]
   const started = performance.now()

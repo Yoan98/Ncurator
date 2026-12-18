@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawnSync, execFileSync } from 'node:child_process'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { verifySidecarStartup } from './verify.mjs'
@@ -125,8 +125,16 @@ const computeRequirementsHash = () => {
   return hash.digest('hex')
 }
 
-const computeSourceHash = () => {
+const computeSourceHash = (python) => {
   const hash = crypto.createHash('sha256')
+  hash.update(process.platform + '-' + process.arch)
+  hash.update(
+    execFileSync(python.command, [
+      ...python.args,
+      '-c',
+      'import sys, platform; print(sys.version, platform.machine())'
+    ])
+  )
   hash.update(fs.readFileSync(SIDECAR_SCRIPT_PATH))
   hash.update(fs.readFileSync(REQUIREMENTS_PATH))
   hash.update(fs.readFileSync(BUILD_SCRIPT_PATH))
@@ -136,9 +144,9 @@ const computeSourceHash = () => {
   return hash.digest('hex')
 }
 
-const hasCurrentBuiltSidecar = () => {
+const hasCurrentBuiltSidecar = (sourceHash) => {
   if (!pathExists(SOURCE_STAMP_PATH)) return false
-  if (fs.readFileSync(SOURCE_STAMP_PATH, 'utf8').trim() !== computeSourceHash()) return false
+  if (fs.readFileSync(SOURCE_STAMP_PATH, 'utf8').trim() !== sourceHash) return false
   if (!pathExists(EXECUTABLE_PATH)) return false
 
   const forbiddenBrowserPaths = []
@@ -192,14 +200,18 @@ const main = () => {
     throw new Error(`Missing sidecar requirements: ${REQUIREMENTS_PATH}`)
   }
 
-  if (hasCurrentBuiltSidecar()) {
-    verifySidecarStartup(EXECUTABLE_PATH)
-    process.stdout.write(`[sidecar] current ${process.platform}-${process.arch} bundle reused\n`)
-    return
-  }
-
   const bootstrapPython = resolveBootstrapPython()
-  const sourceHash = computeSourceHash()
+  const sourceHash = computeSourceHash(bootstrapPython)
+  if (hasCurrentBuiltSidecar(sourceHash)) {
+    try {
+      verifySidecarStartup(EXECUTABLE_PATH)
+      process.stdout.write(`[sidecar] current ${process.platform}-${process.arch} bundle reused\n`)
+      return
+    } catch (error) {
+      console.warn('[sidecar] cached startup failed, rebuilding:', error.message)
+    }
+  }
+  fs.rmSync(BIN_DIR, { force: true, recursive: true })
   const venvPythonPath = ensureVenv(bootstrapPython)
   ensureSidecarDependencies(venvPythonPath)
   buildSidecar(venvPythonPath)

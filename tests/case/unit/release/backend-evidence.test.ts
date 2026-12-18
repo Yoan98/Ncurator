@@ -5,6 +5,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   backendEvidenceHash,
+  readBackendManifest,
   backendEnvironmentHash,
   backendRuntimeHash,
   captureBackendIdentity,
@@ -46,6 +47,20 @@ const plan = (
 ) => planBackendResume({ attempts, currentIdentity, files, approvedSchedulingChanges })
 
 describe('backend evidence', () => {
+  it('initializes a missing manifest once and refuses to overwrite bad evidence', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'backend-manifest-'))
+    const manifest = path.join(root, 'nested', 'backend.json')
+    try {
+      expect(await readBackendManifest(manifest)).toEqual({ schemaVersion: 1, attempts: [] })
+      const previous = { schemaVersion: 1, attempts: [{ reportPath: 'original.json' }] }
+      await writeFile(manifest, JSON.stringify(previous))
+      expect(await readBackendManifest(manifest)).toEqual(previous)
+      await writeFile(manifest, '{}')
+      await expect(readBackendManifest(manifest)).rejects.toThrow(/invalid backend evidence/)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
   it('captures commit blobs with binary streaming and ignores docs/generated files', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'backend-evidence-'))
     const git = (...args: string[]) => execFileSync('git', args, { cwd: root, stdio: 'pipe' })

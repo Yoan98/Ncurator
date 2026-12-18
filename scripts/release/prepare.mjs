@@ -51,7 +51,7 @@ const stageDeadline = createReleaseStageDeadline('release preparation')
 
 if (!RELEASE_VERSION_PATTERN.test(version) || !['mac', 'windows'].includes(platform)) {
   throw new Error(
-    'usage: node scripts/release/prepare.mjs --platform <mac|windows> --version <1.2.3> (--notes <text> | --notes-file <path>)'
+    'usage: node scripts/release/prepare.mjs --platform <mac|windows> --version <1.2.3> (--notes <text> | --notes-file <path>) [--backend-evidence <path>]'
   )
 }
 const notes = await readReleaseNotes({
@@ -87,7 +87,8 @@ const { stdout: worktreeStatus } = await execFileAsync('git', ['status', '--porc
 })
 if (worktreeStatus.trim()) throw new Error('desktop releases require a clean worktree')
 
-await run('git', ['fetch', '--tags', 'origin', 'main'])
+const tags = `refs/tags/${platform}-v*`
+await run('git', ['fetch', '--no-tags', 'origin', 'main', `${tags}:${tags}`])
 const [{ stdout: localHead }, { stdout: remoteHead }] = await Promise.all([
   execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: ROOT }),
   execFileAsync('git', ['rev-parse', 'origin/main'], { cwd: ROOT })
@@ -133,6 +134,7 @@ if (platform === 'windows') {
       `local Windows release is unavailable:\n- ${localInspection.issues.join('\n- ')}`
     )
   }
+  process.env.NCURATOR_SIDECAR_BUILD_PYTHON = localInspection.python.executable
 }
 
 const sqliteMigrationLockScript = path.join(
@@ -149,15 +151,18 @@ await Promise.all([
   run(pnpmExecutable, ['typecheck:web']),
   run(process.execPath, [path.join(ROOT, 'scripts', 'build', 'sidecar', 'ensure.mjs')])
 ])
+const evidence =
+  valueAfter('--backend-evidence') ||
+  path.join(ROOT, '.codex-tmp', `release-${releaseTag}`, `backend-${Date.now()}.json`)
+process.stdout.write(`[release] resume backend with --backend-evidence "${evidence}"\n`)
 await run(process.execPath, [
   path.join(ROOT, 'scripts', 'test', 'workflow.mjs'),
   '--type',
   'backend',
   '--exclude-group',
   'live',
-  ...(valueAfter('--backend-evidence')
-    ? ['--backend-evidence', valueAfter('--backend-evidence')]
-    : [])
+  '--backend-evidence',
+  evidence
 ])
 
 await run(process.execPath, [sqliteMigrationLockScript, '--promote-current'])

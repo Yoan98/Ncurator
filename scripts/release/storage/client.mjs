@@ -11,7 +11,13 @@ import { assertLivePublishAllowed, resolveReleaseStorageConfig } from './config.
 const execFileAsync = promisify(execFile)
 
 export const createAwsCliRuntime = async (config) => {
-  const env = { ...process.env, ...config.credentials }
+  const env = {
+    ...process.env,
+    ...config.credentials,
+    PYTHONUTF8: '1',
+    PYTHONIOENCODING: 'utf-8',
+    AWS_CLI_FILE_ENCODING: 'UTF-8'
+  }
   if (config.addressingStyle === 'virtual') {
     const directory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-aws-'))
     const configPath = path.join(directory, 'config')

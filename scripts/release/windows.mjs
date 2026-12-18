@@ -16,19 +16,19 @@ import {
 } from './candidate.mjs'
 import { inspectLocalWindowsRelease } from './shared/windows.mjs'
 import { assertLivePublishAllowed } from './storage/config.mjs'
-import { prepareReleaseWorkspace } from './workspace.mjs'
+import { resolveTestCommit } from './shared/test-source.mjs'
+import { withReleaseWorkspace } from './workspace.mjs'
 import { parseReleaseTag } from './tag.mjs'
 import {
   hasRegressionSelectionArgs,
   readRegressionSelection,
   validateReleaseArgs
 } from './regression.mjs'
-import { cleanupLocalTestLogs, preserveReleaseTestLogs } from './shared/test-logs.mjs'
+import { cleanupLocalTestLogs } from './shared/test-logs.mjs'
 import { createReleaseStageDeadline } from './shared/stage-deadline.mjs'
 import { loadReleaseEnvironment } from './shared/environment.mjs'
 import { createGitHubReleasePublisher } from './github.mjs'
 import { prepareReleaseStoragePublication, publishReleaseStorage } from './storage/publish.mjs'
-import { cpSync, existsSync } from 'node:fs'
 
 const execFileAsync = promisify(execFile)
 const ROOT = process.cwd()
@@ -57,7 +57,7 @@ try {
 }
 if (!releaseVersion || modes.length !== 1) {
   throw new Error(
-    'usage: node scripts/release/windows.mjs --tag <windows-v1.2.3> (--prepare-only|--test-only|--recheck-only|--publish-only) [--domain <name>] [--suite <name>] [--group <name>] [--case <caseId> ...] [--gates-only --impact-reason <reason>] [--fresh-knowledge-cache]'
+    'usage: node scripts/release/windows.mjs --tag <windows-v1.2.3> (--prepare-only|--test-only|--recheck-only|--publish-only) [--test-commit <ref>] [--domain <name>] [--suite <name>] [--group <name>] [--case <caseId> ...] [--gates-only --impact-reason <reason>] [--fresh-knowledge-cache]'
   )
 }
 const mode = modes[0][0]
@@ -153,6 +153,7 @@ const cleanupLocalTestLogsSafely = async () => {
 const releaseEnvironment = () => {
   const environment = {
     ...process.env,
+    NCURATOR_DOTNET: inspection.dotnetExecutable,
     CSC_IDENTITY_AUTO_DISCOVERY:
       String(process.env.CSC_IDENTITY_AUTO_DISCOVERY || '').trim() || 'false',
     NCURATOR_SIDECAR_VENV_ROOT:
@@ -203,42 +204,6 @@ const testEnvironment = (environment) => {
   return sanitized
 }
 
-const seedNativeCacheFromRoot = (sourceDirectory) => {
-  const relativeCache = path.join('node_modules', '.native-cache')
-  const from = path.join(ROOT, relativeCache)
-  const to = path.join(sourceDirectory, relativeCache)
-  if (!existsSync(from)) return
-  cpSync(from, to, { recursive: true, force: true })
-  process.stdout.write(`[release] seeded native cache into test worktree from ${relativeCache}\n`)
-}
-
-const extractTagSource = async (defaultRootName) => {
-  const workspace = await prepareReleaseWorkspace({
-    releaseTag,
-    defaultRootName,
-    keepWork: false
-  })
-  const sourceDirectory = path.join(workspace.workDirectory, 'source')
-  await run('git', ['worktree', 'add', '--detach', sourceDirectory, releaseTag])
-  return {
-    sourceDirectory,
-    workspace: {
-      dispose: async () => {
-        try {
-          await run('git', ['worktree', 'remove', '--force', sourceDirectory])
-        } catch (error) {
-          await workspace.dispose()
-          await run('git', ['worktree', 'prune', '--expire', 'now'])
-          const message = error instanceof Error ? error.message : String(error)
-          process.stderr.write(`[release] worktree cleanup recovered after: ${message}\n`)
-          return
-        }
-        await workspace.dispose()
-      }
-    }
-  }
-}
-
 const runCandidateE2E = async ({ candidate, sourceDirectory, environment }) => {
   const resultPath = path.join(candidate.directory, 'package-e2e-result.json')
   try {
@@ -250,7 +215,7 @@ const runCandidateE2E = async ({ candidate, sourceDirectory, environment }) => {
         resultPath,
         ...regression.workflowArgs
       ],
-      { cwd: sourceDirectory, env: testEnvironment(environment) }
+      { cwd: sourceDirectory, env: environment }
     )
     return await recordCandidateE2E({
       tag: releaseTag,
@@ -283,64 +248,58 @@ if (mode === 'prepare') {
       'This tag predates domestic-only packaging; reuse its tested domestic candidate'
     )
   }
-  const { workspace, sourceDirectory } = await extractTagSource('p')
-  try {
-    const environment = releaseEnvironment()
-    await run(inspection.pnpmExecutable, ['install', '--frozen-lockfile'], {
-      cwd: sourceDirectory,
-      env: environment
-    })
-    await run(inspection.pnpmExecutable, ['run', 'build:win'], {
-      cwd: sourceDirectory,
-      env: environment
-    })
-    for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
-      const distDirectory = path.join(sourceDirectory, 'dist', distribution)
-      const fragmentPath = path.join(distDirectory, 'windows-x64.json')
-      await run(
-        process.execPath,
-        [
-          path.join(sourceDirectory, 'scripts', 'release', 'r2', 'create-fragment.mjs'),
-          distDirectory,
-          fragmentPath,
-          releaseTag,
-          'windows-x64',
-          distribution
-        ],
-        { cwd: sourceDirectory, env: environment }
-      )
-      const bundlePath = path.join(distDirectory, 'release-bundle-windows-x64.json')
-      await createReleaseBundle({ fragmentPath, outputPath: bundlePath, commit: taggedCommit })
-      const candidate = await materializeReleaseCandidate({ bundlePath })
-      process.stdout.write(
-        `[release] ${distribution} candidate prepared: ${candidate.bundlePath}\n`
-      )
+  const environment = releaseEnvironment()
+  await withReleaseWorkspace(
+    { root: ROOT, commit: taggedCommit, pnpm: inspection.pnpmExecutable, env: environment, run },
+    async (sourceDirectory) => {
+      await run(inspection.pnpmExecutable, ['run', 'build:win'], {
+        cwd: sourceDirectory,
+        env: environment
+      })
+      for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
+        const distDirectory = path.join(sourceDirectory, 'dist', distribution)
+        const fragmentPath = path.join(distDirectory, 'windows-x64.json')
+        await run(
+          process.execPath,
+          [
+            path.join(sourceDirectory, 'scripts', 'release', 'r2', 'create-fragment.mjs'),
+            distDirectory,
+            fragmentPath,
+            releaseTag,
+            'windows-x64',
+            distribution
+          ],
+          { cwd: sourceDirectory, env: environment }
+        )
+        const bundlePath = path.join(distDirectory, 'release-bundle-windows-x64.json')
+        await createReleaseBundle({ fragmentPath, outputPath: bundlePath, commit: taggedCommit })
+        const candidate = await materializeReleaseCandidate({ bundlePath })
+        process.stdout.write(
+          `[release] ${distribution} candidate prepared: ${candidate.bundlePath}\n`
+        )
+      }
     }
-  } finally {
-    await workspace.dispose()
-  }
+  )
   process.exit(0)
 }
 
 if (mode === 'test') {
-  let candidate = await readReleaseCandidate({ tag: releaseTag, platform: 'windows-x64' })
-  if (candidate.state.commit !== taggedCommit) {
+  const candidate = await readReleaseCandidate({ tag: releaseTag, platform: 'windows-x64' })
+  if (candidate.state.commit !== taggedCommit)
     throw new Error('candidate commit does not match release tag')
+  const commit = resolveTestCommit(ROOT, taggedCommit, valueAfter('--test-commit'))
+  const environment = {
+    ...testEnvironment(releaseEnvironment()),
+    NCURATOR_RELEASE_TEST_COMMIT: commit,
+    NCURATOR_RELEASE_REPOSITORY: ROOT
   }
-  const { workspace, sourceDirectory } = await extractTagSource('t')
-  try {
-    const environment = releaseEnvironment()
-    await run(inspection.pnpmExecutable, ['install', '--frozen-lockfile'], {
-      cwd: sourceDirectory,
-      env: environment
-    })
-    seedNativeCacheFromRoot(sourceDirectory)
-    candidate = await runCandidateE2E({ candidate, sourceDirectory, environment })
-    process.stdout.write(`[release] candidate E2E passed: ${candidate.bundlePath}\n`)
-  } finally {
-    await preserveReleaseTestLogs(sourceDirectory, ROOT)
-    await workspace.dispose()
-  }
+  await withReleaseWorkspace(
+    { root: ROOT, commit, pnpm: inspection.pnpmExecutable, env: environment, run, testing: true },
+    async (sourceDirectory) => {
+      await runCandidateE2E({ candidate, sourceDirectory, environment })
+    }
+  )
+  process.stdout.write(`[release] candidate E2E passed: ${candidate.bundlePath}\n`)
   process.exit(0)
 }
 

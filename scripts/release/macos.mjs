@@ -1,6 +1,6 @@
 import { ACTIVE_RELEASE_DISTRIBUTIONS } from './shared/distribution.mjs'
 import { execFile, spawn } from 'node:child_process'
-import { access, cp, mkdir, readdir } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
@@ -15,9 +15,10 @@ import {
   recordCandidateE2E
 } from './candidate.mjs'
 import { loadReleaseEnvironment } from './shared/environment.mjs'
-import { cleanupLocalTestLogs, preserveReleaseTestLogs } from './shared/test-logs.mjs'
+import { cleanupLocalTestLogs } from './shared/test-logs.mjs'
 import { createReleaseStageDeadline } from './shared/stage-deadline.mjs'
-import { prepareReleaseWorkspace } from './workspace.mjs'
+import { resolveTestCommit } from './shared/test-source.mjs'
+import { withReleaseWorkspace } from './workspace.mjs'
 import { parseReleaseTag } from './tag.mjs'
 import {
   hasRegressionSelectionArgs,
@@ -58,7 +59,7 @@ try {
 }
 if (!releaseVersion || modes.length !== 1) {
   throw new Error(
-    'usage: node scripts/release/macos.mjs --tag <mac-v1.2.3> (--prepare-only|--test-only|--publish-only) [--domain <name>] [--suite <name>] [--group <name>] [--case <caseId> ...] [--gates-only --impact-reason <reason>] [--fresh-knowledge-cache]'
+    'usage: node scripts/release/macos.mjs --tag <mac-v1.2.3> (--prepare-only|--test-only|--publish-only) [--test-commit <ref>] [--domain <name>] [--suite <name>] [--group <name>] [--case <caseId> ...] [--gates-only --impact-reason <reason>] [--fresh-knowledge-cache]'
   )
 }
 const mode = modes[0][0]
@@ -143,21 +144,6 @@ const findApp = async (directory) => {
   return path.join(match.parentPath, match.name)
 }
 
-const extractTag = async (archivePath, directory) => {
-  await mkdir(directory, { recursive: true })
-  await run('/usr/bin/tar', ['-xf', archivePath, '-C', directory])
-}
-
-const seedNativeCache = async (sourceDirectory) => {
-  const cacheSource = path.join(ROOT, 'node_modules', '.native-cache')
-  const cacheTarget = path.join(sourceDirectory, 'node_modules', '.native-cache')
-  const available = await access(cacheSource)
-    .then(() => true)
-    .catch(() => false)
-  if (!available) return
-  await cp(cacheSource, cacheTarget, { recursive: true, force: false })
-}
-
 const createCandidate = async (sourceDirectory, platform, commit, distribution) => {
   const distDirectory = path.join(sourceDirectory, 'dist', distribution)
   const appPath = await findApp(distDirectory)
@@ -217,7 +203,7 @@ const sanitizedTestEnvironment = () => {
   return environment
 }
 
-const runCandidateE2E = async ({ candidates, sourceDirectory }) => {
+const runCandidateE2E = async ({ candidates, sourceDirectory, environment }) => {
   const resultPaths = candidates.map((candidate) =>
     path.join(candidate.directory, 'package-e2e-result.json')
   )
@@ -230,7 +216,7 @@ const runCandidateE2E = async ({ candidates, sourceDirectory }) => {
         resultPaths[0],
         ...regression.workflowArgs
       ],
-      { cwd: sourceDirectory, env: sanitizedTestEnvironment() }
+      { cwd: sourceDirectory, env: environment }
     )
     return await Promise.all(
       candidates.map((candidate, index) =>
@@ -274,72 +260,53 @@ if (mode === 'prepare') {
       'This tag predates domestic-only packaging; reuse its tested domestic candidate'
     )
   }
-  const workspace = await prepareReleaseWorkspace({
-    releaseTag,
-    defaultRootName: 'ncurator-macos-prepare',
-    keepWork: false
-  })
-  const archivePath = path.join(workspace.workDirectory, 'source.tar')
-  const sourceDirectory = path.join(workspace.workDirectory, 'arm64')
-  try {
-    await run('git', ['archive', '--format=tar', '--output', archivePath, releaseTag])
-    await extractTag(archivePath, sourceDirectory)
-    const buildEnvironment = {
-      ...process.env,
-      // The clean tag archive does not contain the checkout's local toolchain.
-      NCURATOR_SWIFT: resolveSwiftCompiler(ROOT),
-      NCURATOR_SIDECAR_VENV_ROOT: tools.sidecarVenvRoot,
-      NCURATOR_SIDECAR_PIP_CACHE: path.join(tools.sidecarPipCacheRoot, 'darwin-arm64')
-    }
-    await run(tools.pnpmPath, ['install', '--frozen-lockfile'], {
-      cwd: sourceDirectory,
-      env: buildEnvironment
-    })
-    await seedNativeCache(sourceDirectory)
-    await run(tools.pnpmPath, ['run', 'build:mac:release:arm64'], {
-      cwd: sourceDirectory,
-      env: buildEnvironment
-    })
-    for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
-      const candidate = await createCandidate(
-        sourceDirectory,
-        MACOS_PLATFORM,
-        taggedCommit,
-        distribution
-      )
-      process.stdout.write(
-        `[release] ${distribution} macOS candidate prepared: ${candidate.bundlePath}\n`
-      )
-    }
-  } finally {
-    await workspace.dispose()
+  const buildEnvironment = {
+    ...process.env,
+    // The clean tag archive does not contain the checkout's local toolchain.
+    NCURATOR_SWIFT: resolveSwiftCompiler(ROOT),
+    NCURATOR_SIDECAR_VENV_ROOT: tools.sidecarVenvRoot,
+    NCURATOR_SIDECAR_PIP_CACHE: path.join(tools.sidecarPipCacheRoot, 'darwin-arm64')
   }
+  await withReleaseWorkspace(
+    { root: ROOT, commit: taggedCommit, pnpm: tools.pnpmPath, env: buildEnvironment, run },
+    async (sourceDirectory) => {
+      await run(tools.pnpmPath, ['run', 'build:mac:release:arm64'], {
+        cwd: sourceDirectory,
+        env: buildEnvironment
+      })
+      for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
+        const candidate = await createCandidate(
+          sourceDirectory,
+          MACOS_PLATFORM,
+          taggedCommit,
+          distribution
+        )
+        process.stdout.write(
+          `[release] ${distribution} macOS candidate prepared: ${candidate.bundlePath}\n`
+        )
+      }
+    }
+  )
   process.exit(0)
 }
 
 if (mode === 'test') {
-  const workspace = await prepareReleaseWorkspace({
-    releaseTag,
-    defaultRootName: 'ncurator-macos-test',
-    keepWork: false
-  })
-  const archivePath = path.join(workspace.workDirectory, 'source.tar')
-  const sourceDirectory = path.join(workspace.workDirectory, 'source')
-  try {
-    await run('git', ['archive', '--format=tar', '--output', archivePath, releaseTag])
-    await extractTag(archivePath, sourceDirectory)
-    await run(tools.pnpmPath, ['install', '--frozen-lockfile'], { cwd: sourceDirectory })
-    await seedNativeCache(sourceDirectory)
-    const candidate = await readReleaseCandidate({ tag: releaseTag, platform: MACOS_PLATFORM })
-    if (candidate.state.commit !== taggedCommit) {
-      throw new Error(`${MACOS_PLATFORM} candidate commit does not match release tag`)
-    }
-    await runCandidateE2E({ candidates: [candidate], sourceDirectory })
-  } finally {
-    await preserveReleaseTestLogs(sourceDirectory, ROOT)
-    await workspace.dispose()
+  const candidate = await readReleaseCandidate({ tag: releaseTag, platform: MACOS_PLATFORM })
+  if (candidate.state.commit !== taggedCommit)
+    throw new Error('candidate commit does not match release tag')
+  const commit = resolveTestCommit(ROOT, taggedCommit, valueAfter('--test-commit'))
+  const environment = {
+    ...sanitizedTestEnvironment(),
+    NCURATOR_RELEASE_TEST_COMMIT: commit,
+    NCURATOR_RELEASE_REPOSITORY: ROOT
   }
-  process.stdout.write(`[release] macOS arm64 candidate E2E passed\n`)
+  await withReleaseWorkspace(
+    { root: ROOT, commit, pnpm: tools.pnpmPath, env: environment, run, testing: true },
+    async (sourceDirectory) => {
+      await runCandidateE2E({ candidates: [candidate], sourceDirectory, environment })
+    }
+  )
+  process.stdout.write(`[release] candidate E2E passed: ${candidate.bundlePath}\n`)
   process.exit(0)
 }
 

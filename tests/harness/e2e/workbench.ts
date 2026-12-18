@@ -14,7 +14,8 @@ import type {
   AiLlmIoRecord,
   AiRunEvent,
   JsonValue,
-  WorkspaceIndexJobAction
+  WorkspaceIndexJobAction,
+  WorkspaceIndexJobRecord
 } from '../../../src/shared/types'
 import {
   buildDocumentNodeIndex,
@@ -1129,35 +1130,51 @@ const waitForButtonEnabled = async (locator: Locator): Promise<void> => {
     )
 }
 
-const waitForWorkspaceFileJobCycle = async (
+const runWorkspaceFileJob = async (
   page: Page,
   workspaceId: string,
-  action: WorkspaceIndexJobAction
+  action: WorkspaceIndexJobAction,
+  button: Locator
 ): Promise<void> => {
-  const deadline = Date.now() + WORKBENCH_LONG_E2E_TIMEOUT_MS
-  const startedAt = Date.now()
-  let sawExpectedJob = false
-  for (;;) {
-    const response = await page.evaluate(
-      async (input: { workspaceId: string }) =>
-        await window.api.workspaceIndexJobGet({
-          workspaceId: input.workspaceId,
-          sourceKind: 'file'
-        }),
-      { workspaceId }
-    )
-    if (!response.success) {
-      throw new Error(response.error || 'failed to read workspace file index job')
+  await waitForButtonEnabled(button)
+  // Subscribe before clicking so even a job that finishes during the click is observed.
+  const observer = await page.evaluateHandle(
+    ({ workspaceId, action }) => {
+      let latest: WorkspaceIndexJobRecord | undefined
+      const stop = window.api.onWorkspaceIndexJobProgress((job) => {
+        if (
+          job.workspace_id === workspaceId &&
+          job.source_kind === 'file' &&
+          job.action === action &&
+          (!latest || latest.id === job.id)
+        )
+          latest = job
+      })
+      return { read: () => latest, stop }
+    },
+    { workspaceId, action }
+  )
+  try {
+    await button.click()
+    const started = Date.now()
+    for (;;) {
+      const job = await observer.evaluate((state) => state.read())
+      if (job?.status === 'succeeded' && !job.failed_count) return
+      if (
+        job &&
+        (job.status !== 'running' || Date.now() - started > WORKBENCH_LONG_E2E_TIMEOUT_MS)
+      ) {
+        throw new Error(
+          `workspace ${action} ${job.id}: ${job.status} (${job.processed_count}/${job.total_count}, ${job.failed_count} failed) ${job.last_error || job.message || ''}`
+        )
+      }
+      if (!job && Date.now() - started > 15000)
+        throw new Error(`workspace file ${action} did not start`)
+      await page.waitForTimeout(250)
     }
-    if (response.job?.action === action) {
-      sawExpectedJob = true
-    }
-    if (sawExpectedJob && !response.job) return
-    if (!sawExpectedJob && !response.job && Date.now() - startedAt > 3000) return
-    if (Date.now() >= deadline) {
-      throw new Error(`workspace file ${action} job did not finish`)
-    }
-    await page.waitForTimeout(500)
+  } finally {
+    await observer.evaluate((state) => state.stop())
+    await observer.dispose()
   }
 }
 
@@ -1167,21 +1184,12 @@ export const prepareSelectedWorkspaceFilesThroughSettingsUi = async (
 ): Promise<void> => {
   const scanButton = getSettingsLocator(page, importSelectors.workspaceQuickScanButton)
   const prepareButton = getSettingsLocator(page, importSelectors.workspaceQuickPrepareButton)
-  await waitForButtonEnabled(scanButton)
-  await scanButton.click()
-  await waitForWorkspaceFileJobCycle(page, workspaceId, 'scan')
-  await waitForSettingsCountAbove(
-    page,
-    importSelectors.workspacePendingIndexCount,
-    0,
-    WORKBENCH_LONG_E2E_TIMEOUT_MS
-  )
-  await waitForButtonEnabled(prepareButton)
-  await prepareButton.click()
-  await waitForWorkspaceFileJobCycle(page, workspaceId, 'prepare')
+  await runWorkspaceFileJob(page, workspaceId, 'scan', scanButton)
+  await waitForSettingsCountAbove(page, importSelectors.workspacePendingIndexCount, 0, 15000)
+  await runWorkspaceFileJob(page, workspaceId, 'prepare', prepareButton)
   await getSettingsLocator(page, importSelectors.workspaceIndexCurrent).waitFor({
     state: 'visible',
-    timeout: WORKBENCH_LONG_E2E_TIMEOUT_MS
+    timeout: 15000
   })
 }
 

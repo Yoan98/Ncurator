@@ -8,21 +8,12 @@ Windows x64（`windows-vX.Y.Z`）与 macOS arm64（`mac-vX.Y.Z`）独立递增�
 
 ## 1. 发布流程
 
-发布按以下顺序进行：
+1. 在干净的 `main` 上对比上一已发布的同平台版本，整理双语更新日志并评估回归范围。
+2. 执行 `release:start` 完成发布前检查、推送平台 Tag。Windows 自动构建候选包，macOS 在 Apple Silicon Mac 上执行 `--prepare-only`。
+3. 按实际差异复核范围，执行 `--test-only` 验证安装态候选包，记录结果和剩余风险。
+4. 本次上线已获授权且回归通过后执行 `--publish-only`。COS 和 GitHub 均验证通过后，更新并核验官网对应平台的中英文更新日志。
 
-1. 在干净的 `main` 上检查版本、环境和发布前置条件，对比上一已发布同平台版本并准备中英文更新日志。
-2. 创建并推送平台 annotated Tag。
-3. 从 Tag 导出干净代码，构建并审计国内候选包。
-4. 对比当前 Tag 与上一已发布同平台版本，评估改动影响并确定正式包回归范围。
-5. 安装国内候选包完成选定的正式包 E2E，需要时在该包验证中英文界面。通过国内包的制品审计核对发行标识和区域绑定。
-6. 记录构建信息、回归结果和剩余风险。
-7. 校验 GitHub 权限、Tag 和国内候选包，创建或恢复草稿，上传国内安装包及校验文件。
-8. 国内包发布 COS，验证公开下载和自动更新通道。
-9. 公开 GitHub Release，匿名下载安装包并校验大小与 SHA-256。
-10. 两个渠道全部验证成功后，标记发布完成并清理本地临时工作区和过期候选包。
-11. 发布成功后，发版 AI 更新并核验官网对应平台的中英文更新日志。
-
-候选包测试或公开验证失败时，不得放宽构建、审计、哈希和公开通道校验。
+同一候选包的构建、回归、复核和发布串行执行。失败时保留证据，按[中断与恢复](#4-中断与恢复)处理。
 
 ### 1.1 发布准备与 Tag
 
@@ -33,7 +24,7 @@ Windows x64（`windows-vX.Y.Z`）与 macOS arm64（`mac-vX.Y.Z`）独立递增�
 1. 校验双语更新日志，缺少有效内容时在网络操作和耗时检查前失败。
 2. 校验 `released-migrations.json` 中已锁定 migration 的版本、名称、文件名和 SHA-256。
 3. 并行执行 `typecheck:node`、`typecheck:web`，并准备网页抓取 sidecar。
-4. 验证全部非 live backend（AI、Knowledge、Unit，包含 update backend）。普通用例使用 6 个 worker；DOCX 性能用例先独占 1 个 worker 执行，PPT 浏览器用例也固定 1 个 worker 串行。可通过 `--backend-evidence <manifest.json>` 续跑，只执行失败、变更、新增或缺少可信证据的文件；完整覆盖规则见 [`test.md`](../test.md)。
+4. 执行完整非 live backend，自动在 `.codex-tmp/release-<tag>/` 创建清单并打印路径。中断后在原命令追加 `--backend-evidence <清单路径>`，只补跑失败、变更、新增和缺少可信证据的文件。校验规则见[测试体系](../test.md#常用命令与参数)。
 5. 全部通过后，把当前连续 migration 纳入发布锁，与 `package.json` 版本一并提交，创建含双语日志的 annotated Tag，并原子推送 `main` 和 Tag。
 
 第一个平台执行 `release:start` 时锁定本次新增 migration；另一平台使用同一份已锁源码。已锁 migration 不能合并、重排或修改，只能新增更高版本。
@@ -77,55 +68,39 @@ pnpm release:abort --tag windows-vX.Y.Z
 
 ### 2.1 候选包
 
-prepare 从 Tag 创建独立工作区，执行 `pnpm install --frozen-lockfile`、正式构建、安装包审计和 bundle 固化。不复用当前源码、旧 `node_modules` 或旧 `dist`，也不上传对象存储。暂停前的 Tag 若已有完成回归的国内候选包，可沿用该候选进行国内发布；不通过旧 Tag 重跑 prepare，以免其旧打包脚本再次构建国际包。
+`--prepare-only` 从平台 Tag 导出干净源码，执行冻结依赖安装、正式构建和审计，固化 bundle 与安装包。构建缓存的边界见[发布设计](design.md#构建与产物边界)。此时不上传制品。旧 Tag 的打包脚本若仍构建国际包，只能沿用已验证的国内候选包。
 
-候选包目录为 `~/.ncurator/release-candidates/<tag>/<platform>/<distribution>/`（`domestic` / `international`），状态按以下顺序流转：
-
-```text
-prepared → ready → published
-             └→ rejected
-```
-
-国内正式包 E2E 通过后国内候选包变为 `ready`，失败为 `rejected`。国际包发布资格由同平台、同 Tag、同 commit、同共用资源哈希的国内通过结果决定，记录为未独立执行 E2E 并保存国内 bundle 的 SHA-256 引用，不能伪记为国际回归通过。当前只构建和发布国内包；COS 与 GitHub 均验证后才标记发布完成。国际包证据规则保留，当前不执行。候选包、bundle 和对象存储布局见 [`design.md`](./design.md)。
+国内候选目录为 `~/.ncurator/release-candidates/<tag>/<platform>/domestic/`。构建后状态为 `prepared`，回归通过为 `ready`，失败为 `rejected`。两个渠道验证通过后才标为 `published`。
 
 ### 2.2 影响评估
 
-先对比当前 Tag 与上一已发布同平台 Tag：
+用 `git diff <上一已发布同平台Tag>..<当前Tag>` 检查功能、数据迁移、安装更新、平台构建和跨模块影响。另一平台有新提交时也按实际差异判断。记录版本、评估依据、实际执行与沿用的用例、结果和剩余风险。
 
-```bash
-git diff <previous-platform-tag>..<current-platform-tag>
-```
+| 实际影响 | 正式包回归选择 |
+| --- | --- |
+| 范围明确 | 用 `--domain`、`--suite`、`--group` 或 `--case` 选择受影响用例，按需验证中英文界面 |
+| 范围广或无法可靠收敛 | 不加过滤参数，执行全部发版回归用例 |
+| 确认没有其他受影响用例 | `--gates-only --impact-reason '<评估依据>'` |
 
-评估版本实际改动涉及的产品能力、数据升级、平台构建、安装更新和跨模块风险，然后从正式包 E2E 回归用例中确定回归测试范围：
+固定门槛只有 `prefix-cache-retain-live` 和 `subagent-prefix-cache-retain-live`。先核验这两项真实模型缓存用例，再跑其余范围。两项均须在当前候选包上通过，Tag、构建提交、平台和安装包 SHA-256 必须一致。失败立即停止，按[中断与恢复](#4-中断与恢复)处理。账号、模型联调和 WPS 按影响选择，账号夹具见[账号回归](../test-plan/account-test.md#执行)。
 
-- 影响边界可以可靠收敛时，只执行受影响能力对应的用例。
-- 影响范围较广，或无法可靠判断是否遗漏时，执行全部发版回归用例。
-- 评估结论必须记录版本、影响范围、实际执行和沿用的用例、结果及剩余风险；沿用结果保留原始 commit、安装包 SHA-256 和日志来源。
-- 同一次发布中，已通过且后续修复未波及的用例沿用原结果，包括缓存用例。复测只选择受影响或缺少有效通过证据的用例。复测前仍须评估影响范围，并满足下方固定门槛的证据要求。
+`--test-only` 复验 bundle、fragment 和文件哈希，安装 EXE 或 DMG 后通过真实入口运行。源码测试、单独 AI 测试、索引[计算缓存](../test.md#调度与缓存)均不能替代安装态通过证据。
 
-国内正式包的固定用例只有两个真实模型缓存门槛：`prefix-cache-retain-live` 和 `subagent-prefix-cache-retain-live`。均必须在安装态候选包上实际通过并绑定同一 Tag、commit、平台及安装包 SHA-256；定向回归过滤也不能跳过。其余账号、资金、换号、馆长目录、调用准入和图文联调用例按影响范围选择，不是桌面发版固定必过项；可用 `--test-only --case <caseId>` 选择。WPS 同样按影响范围选择。夹具准备见[账号回归](../test-plan/account-test.md#执行)。
+- Windows 静默安装到 `%LOCALAPPDATA%\NCurator-E2E`。同一 `appId` 下 NSIS 可能覆盖本机正式包。结束后关闭测试进程，清理指向测试目录的快捷方式、卸载项和安装目录。
+- macOS 使用 `ditto` 复制到 `~/Applications/NCurator-E2E/<platform>/` 并改名为「馆长 E2E.app」。结束后清理测试目录，保留正式的「馆长.app」。
 
-正式包 E2E 只消费国内发行包已构建的 `release-bundle-*.json`：执行前复验 Tag、commit、fragment 和哈希，安装 EXE/DMG 后测试安装态程序，不重新构建。未指定过滤参数时，发版命令执行全部发版回归用例；指定 `--domain`、`--suite`、`--group` 或 `--case` 时执行定向范围。过滤参数只允许用于 `--test-only`。
+### 2.3 同一轮发布的复测
 
-两项固定缓存门槛先于其它用例。有同一候选、未受影响的通过证据时直接复用；缺证据才执行。任何一项失败即停止，不启动后续回归、不发布，处理见「中断与恢复」。
+| 后续差异 | 处理 |
+| --- | --- |
+| 仅文档 | 沿用已有证据，无需重建或重跑 |
+| 环境故障 | 在原候选包补跑失败或缺少证据的范围 |
+| 仅用例、定位器、测试辅助代码或夹具 | 保留原包和 Tag，用 `--test-only --test-commit <提交>` 指定修复后的测试代码，复测受影响范围 |
+| 产品、依赖、构建或其他发布输入 | 重新构建，按实际差异评估回归范围。未上线先中止原 Tag，已上线必须升版本 |
 
-索引计算 seed 与前缀缓存门槛是不同机制。正式包测试使用安装包内的真实解析/嵌入身份检查持久 seed，并复制纯结果到每个用例的隔离目录；发布临时工作区清理不能删除 seed。无身份的旧包禁用计算缓存。准备 seed 不计入正式包功能通过证据，完整性与隔离规则见 [测试体系](../test.md#调度与缓存)。
+默认用 Tag 内的测试代码。`--test-commit` 只接受以构建提交为祖先的提交，差异限于 `tests/case/`、`tests/harness/`、`tests/fixtures/`、`doc/` 和根目录 README。后续复测继续指定同一测试提交。修改用例文件会使其旧通过结果失效，共用辅助代码或夹具变更时须覆盖受影响的用例。
 
-同一候选包的复测合并实际用例结果。发布前复验本次执行结果中的 Tag、commit、平台、安装包 SHA-256 及实际正式包通过证据；跨候选包沿用的结果保留在影响评估中，不改记为本次安装包执行。结果保存在候选目录，原始日志在清理临时测试源码前回存到仓库 `tests/logs/**`。
-
-正式包 E2E 不改变候选包品牌，测试安装只落到本机隔离目录：
-
-- Windows 静默安装到 `%LOCALAPPDATA%\NCurator-E2E`。同一 `appId` 下 NSIS 可能覆盖本机已安装的正式包；测试结束后关闭 E2E 进程，删除指向测试目录的快捷方式、卸载项和安装目录。
-- macOS 使用 `ditto` 复制到 `~/Applications/NCurator-E2E/<platform>/`，并将副本改名为「馆长 E2E.app」。不触碰正式的「馆长.app」；测试结束后删除 `~/Applications/NCurator-E2E`。
-
-正式包 E2E 和真实 AI / 服务用例按选定范围执行。源码 E2E、backend、Unit 和独立 AI 测试不能替代正式包 E2E。
-
-### 2.3 问题处理
-
-临时环境问题可以在同一候选包上复测。修改了产品、打包或测试代码时：
-
-- 未上线：执行 `release:abort`，在修复后的 `main` 上用同一版本重新 `release:start` 和 prepare。
-- 已上线：必须创建更高版本的新 Tag 和候选包。
+`package-e2e-result.json` 中的 `releaseCommit` 始终指向安装包。仅当测试提交不同时，在实际执行的 `tests[].cases[]` 上记录 `testCommit`。复用项保留原始来源。每次运行的汇总和日志回存 `tests/logs/`，复测合并当前结果。换包后可在影响评估中引用同轮未受影响项的原始提交、安装包哈希和日志，不能将其计为新包的执行结果。
 
 ## 3. 发布与公开验证
 
@@ -185,8 +160,7 @@ gh release edit <tag> --repo Yoan98/Ncurator --notes-file <release-body.md>
 
 ## 4. 中断与恢复
 
-- Tag 已创建但 prepare 中断：同 Tag 重跑 `--prepare-only`；如果源码已改变且版本尚未上线，先 abort 再用同版本重打。
-- 候选包已生成但测试中断：对同一候选包重跑 `--test-only`。
+- 已推送 Tag 但构建中断时，用同一 Tag 重跑 `--prepare-only`。候选包已生成时，按[复测规则](#23-同一轮发布的复测)恢复。
 - GitHub 下载验证过慢或频繁断线时，尽早提醒用户尝试切换代理节点。
 - 上传、COS finalize、GitHub 公开或下载验证中断：修复原因后，对同一候选包重跑原平台的 `--publish-only`；复验已完成的渠道，补齐未完成渠道，不重新构建、不覆盖已公开附件。任一渠道失败时保留候选包、测试证据和 logs，不能宣称整次发布完成；`release:storage:finalize` 仅恢复选定存储，不完成其他渠道。
 - 未上线整轮作废：abort 后用同一版本重打，不要另起版本号。
@@ -201,7 +175,7 @@ gh release edit <tag> --repo Yoan98/Ncurator --notes-file <release-body.md>
 - **Windows 实时模型用例**：先复用固定缓存门槛证据；确需重跑门槛且使用本机自定义代理时，只预检该门槛的配置。两项门槛通过后，再根据未验证的可选用例决定是否检查本机代理；同轮同配置成功只探测一次。校验真实 `POST /chat/completions` 文本返回，20 秒超时；模型清单或 HTTP 200 空结果都不算通过。登录失败先查端口实际监听进程、配置和授权目录，不假定固定安装路径。不要在聊天或日志中贴密钥或原始响应。
 - **Mac WPS 用例**：只有纳入影响范围且缺少有效证据时，先通过两个固定缓存门槛，再以正式候选执行 `--test-only --case wps-sync-dispatch-on-write-and-revert`（自动复用门槛证据），然后跑其余长用例；保留通过证据。终端访问 WPS 文件、能打开 WPS 或查到进程都不能代表候选获准。出现「馆长 E2E 想访问其他 App 的数据」弹窗时停在该步骤，等用户授权或亲点，不扩大系统权限。这是先跑既有真实用例，不是新增或模拟 OS 权限探针。
 - **发布前只读盘点**：`pnpm release:inventory --tag <tag>` 检查本地国内候选与标签、公开 GitHub 标签与权限、COS 当前版本，并输出 COS 按 finalize 同一选择器将被清理的对象。只做读取，不需要打开生产发布锁，不创建草稿、不上传、不删除；盘点不代表候选回归已通过或已经获得发布许可，正式前复核变化。Windows 的旧包清理规则保持不变。
-- **正式必过条件**：国内候选标签、提交、安装包和资源匹配；国内正式包证据必须对应同一标签、提交、平台、安装包 SHA-256，所纳入回归项目均通过且必须包含两项真实模型缓存门槛；WPS 与账号、模型用例按影响范围选择。图文真实联调独立，不属于桌面发包必过项。上线后分别验 COS、GitHub 两渠道的版本和实际下载。
+- `pnpm release:doctor` 在 Windows 检查本地工具链和存储访问。
 
 ### 候选包
 
@@ -216,9 +190,13 @@ pnpm release:mac --tag mac-vX.Y.Z --test-only [回归过滤参数]
 pnpm release:mac --tag mac-vX.Y.Z --publish-only
 ```
 
-只有影响评估明确没有其他受影响用例时，使用 `--test-only --gates-only --impact-reason '<评估依据>'`。无过滤参数仍为全量回归，适用于影响广或无法界定的变更。Windows 可明确用 `--recheck-only --gates-only --impact-reason '<评估依据>'` 把历史结果复核范围限定为两个缓存门槛；保留原始 JSON，记录排除项、原因和原结果哈希。若还有其它受影响用例，不能使用仅门槛复核；所选用例缺证据或失败仍阻止发布。发布时重验原始证据哈希。`--test-only --gates-only` 不移除历史失败记录，因此即使两项缓存刚补测通过，汇总仍可能保守拒绝；只有影响评估确认其它历史失败均不在范围内，才可另执行前述 Windows 仅门槛复核。不在测试流程中改写或清掉这些失败。
+例如，修正测试断言后只复测对应场景，并自动核验两项缓存门槛。
 
-Windows 门禁调整后，`--recheck-only` 用当前发布工具复核既有候选的原始正式包结果。标签 commit、平台、安装包 SHA-256 和当前必过项必须匹配；失败记录不会变成通过。此步骤不重跑测试、不改写原结果、不移动标签或上传制品。同一候选的准备、补测、复核和发布必须串行，等上一进程退出后再执行。
+```bash
+pnpm release:win --tag windows-vX.Y.Z --test-only --test-commit HEAD --case <caseId>
+```
+
+Windows 的 `--recheck-only` 按当前规则复核已有正式包结果，不运行测试、修改原结果或上传。历史失败仍会阻止发布。仅当影响评估确认其他历史失败均不在范围内，才可加 `--gates-only --impact-reason '<评估依据>'` 限定复核范围。记录排除项、理由和原结果哈希，发布前重新校验。`--test-only --gates-only` 只选择执行范围，不能排除历史失败。
 
 独立验证已构建候选包：
 

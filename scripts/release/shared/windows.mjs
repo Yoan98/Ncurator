@@ -110,8 +110,15 @@ export const inspectLocalWindowsRelease = async (root, { requirePublish = true }
   if (nodeMajor !== 22 || Number(process.versions.napi) < 10)
     issues.push(`Node ${process.versions.node} is installed; Node 22 with Node-API 10 is required`)
 
-  const sdks = await commandResult('dotnet', ['--list-sdks'])
-  if (!sdks.ok || !/^10\.\d+\.\d+ /mu.test(sdks.stdout)) issues.push('.NET 10 SDK is not available')
+  let dotnetExecutable
+  for (const executable of [path.join(root, '.runvenv', 'dotnet', 'dotnet.exe'), 'dotnet']) {
+    const sdk = await commandResult(executable, ['--version'], { cwd: root })
+    if (sdk.ok && /^10\.\d+\.\d+$/mu.test(sdk.stdout)) {
+      dotnetExecutable = executable
+      break
+    }
+  }
+  if (!dotnetExecutable) issues.push('.NET 10 SDK is not available')
 
   const pnpmExecutable = 'pnpm.cmd'
   const pnpm = await commandResult(pnpmExecutable, ['--version'], { cwd: root })
@@ -135,12 +142,7 @@ export const inspectLocalWindowsRelease = async (root, { requirePublish = true }
     )
   }
 
-  for (const [command, label] of [
-    ['git', 'Git'],
-    ['tar', 'tar']
-  ]) {
-    if (!(await commandResult(command, ['--version'])).ok) issues.push(`${label} is not available`)
-  }
+  if (!(await commandResult('git', ['--version'])).ok) issues.push('Git is not available')
 
   if (requirePublish) {
     try {
@@ -154,6 +156,7 @@ export const inspectLocalWindowsRelease = async (root, { requirePublish = true }
     ready: issues.length === 0,
     issues,
     awsExecutable,
+    dotnetExecutable,
     pnpmExecutable,
     python
   }

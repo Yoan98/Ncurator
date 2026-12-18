@@ -1,3 +1,4 @@
+import { checkTestSources } from './shared/test-source.mjs'
 import { createHash } from 'node:crypto'
 import { assertDistribution } from './shared/distribution.mjs'
 import {
@@ -238,6 +239,7 @@ const verifyCandidateRegression = async (candidate, resultPath = '', scopeReview
   if (!file) throw new Error('candidate requires a package E2E result file')
   const bytes = await readFile(file)
   const original = JSON.parse(bytes)
+  checkTestSources(process.cwd(), candidate.verified.bundle.commit, original.tests || [])
   const installer = candidate.verified.bundle.files.find((item) => item.role === 'installer')
   const scope = resultPath ? scopeReview : candidate.state.e2e.scopeReview
   if (scope) {

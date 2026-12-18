@@ -3,6 +3,11 @@ import { cpSync, existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { change } from './native.mjs'
 
+export function resolveDotnet() {
+  const local = path.resolve('.runvenv/dotnet/dotnet.exe')
+  return process.env.NCURATOR_DOTNET || (existsSync(local) ? local : 'dotnet')
+}
+
 export function buildWindows(work, dest, title, version, variant) {
   const git = (...args) => execFileSync('git', args, { cwd: work, encoding: 'utf8' }).trim()
   const upstream = path.join(work, 'upstream')
@@ -42,9 +47,8 @@ export function buildWindows(work, dest, title, version, variant) {
   for (const file of ['DesktopSession.cs', 'NativeExceptionLog.cs'])
     change(path.join(entry, file), { 'dsh-cua-windows': title })
   mkdirSync(dest, { recursive: true })
-  const localDotnet = path.resolve('.runvenv/dotnet/dotnet.exe')
   execFileSync(
-    variant === 'development' && existsSync(localDotnet) ? localDotnet : 'dotnet',
+    resolveDotnet(),
     [
       'publish',
       'CuaWindows.csproj',

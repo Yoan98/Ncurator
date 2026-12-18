@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -79,7 +80,16 @@ async function openDocument(runtime: E2ETestRuntime, caseId: string) {
       }
     })
   } else if (process.platform === 'win32') {
-    const app = spawn('notepad.exe', [file], { stdio: 'ignore' })
+    // Store apps can hand the window to a different process from the launcher.
+    const powershell = (command: string) =>
+      exec('powershell.exe', ['-NoProfile', '-Command', command])
+    const previous = (
+      await powershell(
+        '(Get-Process -Name Notepad -ErrorAction SilentlyContinue).Id -join ","; exit 0'
+      )
+    ).stdout.trim()
+    if (previous && !/^\d+(,\d+)*$/u.test(previous)) throw new Error('无法确认已有记事本进程')
+    const app = spawn('notepad.exe', [file], { cwd: homedir(), stdio: 'ignore' })
     await new Promise<void>((resolve, reject) => {
       app.once('spawn', resolve)
       app.once('error', reject)
@@ -88,12 +98,13 @@ async function openDocument(runtime: E2ETestRuntime, caseId: string) {
       name: 'notepad',
       phase: 'before-app-close',
       dispose: async () => {
-        if (app.exitCode === null && app.pid)
-          await exec('powershell.exe', [
-            '-NoProfile',
-            '-Command',
-            `$p=Get-Process -Id ${app.pid} -ErrorAction SilentlyContinue; if($p.MainWindowTitle -like '*馆长电脑操作测试*'){[void]$p.CloseMainWindow()}`
-          ])
+        await powershell(String.raw`
+          $windows = @(Get-Process -Name Notepad -ErrorAction SilentlyContinue | Where-Object {
+            $_.Id -notin @(${previous}) -and $_.MainWindowTitle -match '^\*?馆长电脑操作测试(\.txt)? - (Notepad|记事本|Windows Notepad)$'
+          })
+          if ($windows.Count -eq 1) { [void]$windows[0].CloseMainWindow() }
+          exit 0
+        `)
       }
     })
   } else throw new Error('需要 macOS 或 Windows 桌面')

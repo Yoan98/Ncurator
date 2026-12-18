@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
 import { mkdir, readFile, readdir, rm, stat, writeFile, rename } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
@@ -29,6 +29,7 @@ import {
 } from './knowledge-seed-store.mjs'
 import {
   captureBackendIdentity,
+  readBackendManifest,
   verifyBackendSourceSnapshot,
   importLegacyBackendReport,
   importVitestBackendReport,
@@ -486,14 +487,6 @@ const runSpawnAsync = (bin, args, env, omitNpmEnv, deadlineAt) =>
       activeAsyncChildren.delete(child)
       resolve(code)
     }
-    const timer = setTimeout(() => {
-      timedOut = true
-      process.stderr.write(
-        `[test-workflow] deadline reached; stopping ${formatCommand(bin, args)}\n`
-      )
-      controller.abort()
-      terminateProcessTree(child)
-    }, remainingMs)
     const child = spawn(bin, args, {
       cwd: ROOT,
       stdio: 'inherit',
@@ -502,6 +495,14 @@ const runSpawnAsync = (bin, args, env, omitNpmEnv, deadlineAt) =>
       signal: controller.signal,
       detached: process.platform !== 'win32'
     })
+    const timer = setTimeout(() => {
+      timedOut = true
+      process.stderr.write(
+        `[test-workflow] deadline reached; stopping ${formatCommand(bin, args)}\n`
+      )
+      controller.abort()
+      terminateProcessTree(child)
+    }, remainingMs)
     activeAsyncChildren.add(child)
     child.once('error', (error) => {
       if (!timedOut) {
@@ -637,7 +638,7 @@ const runVitest = async (input) => {
     ...(input.reportPath
       ? ['--reporter=default', '--reporter=json', `--outputFile=${input.reportPath}`]
       : []),
-    ...input.testFiles
+    ...input.testFiles.map((file) => path.relative(ROOT, file).split(path.sep).join('/'))
   ]
   return await runSpawnAsync(
     process.execPath,
@@ -664,17 +665,19 @@ const openBackendEvidence = async (manifestPath, files) => {
     throw new Error('backend evidence requires a clean tracked worktree')
   }
   const absolutePath = path.resolve(manifestPath)
-  const manifest = JSON.parse(await readFile(absolutePath, 'utf8'))
-  if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.attempts)) {
-    throw new Error('invalid backend evidence manifest')
-  }
+  const manifest = await readBackendManifest(absolutePath)
   const currentIdentity = await captureBackendIdentity({
     root: ROOT,
     runtime: backendEvidenceRuntime()
   })
   const attempts = []
+  const verified = new Set()
   for (const record of manifest.attempts) {
-    await verifyBackendSourceSnapshot({ root: ROOT, identity: record.identity })
+    const snapshot = JSON.stringify(record.identity)
+    if (!verified.has(snapshot)) {
+      await verifyBackendSourceSnapshot({ root: ROOT, identity: record.identity })
+      verified.add(snapshot)
+    }
     const text = await readFile(path.resolve(path.dirname(absolutePath), record.reportPath), 'utf8')
     const input = {
       text,
@@ -803,7 +806,7 @@ const runE2ETestFilesConcurrently = async (
   testNamePattern,
   deadlineAt,
   configPath = 'vitest.e2e.config.mts',
-  { gateCaseIds = [], previousResults = [] } = {}
+  { gateCaseIds = [], previousResults = [], retestFiles } = {}
 ) => {
   const fileTasks = await Promise.all(
     testFiles.map(async (testFile) => ({
@@ -877,6 +880,7 @@ const runE2ETestFilesConcurrently = async (
       caseIds,
       reusable:
         previous &&
+        !retestFiles?.has(relativeFile) &&
         passedPackageTest(previous, task.env.NCURATOR_E2E_ARTIFACT_SHA256) &&
         caseIds.length > 0 &&
         caseIds.every((id) => previous.cases.some((item) => item.caseId === id))
@@ -980,7 +984,7 @@ const runE2ETestFilesConcurrently = async (
   const gateFailure = await runE2EGates(gateTasks, (task) => runTask(task))
   if (gateFailure) {
     process.stderr.write(
-      `[release-cache-gate] ${toCaseId(gateFailure.task.testFile)} failed. Stop and report the cause; user decision is required before any correction, retry or further release work.\n`
+      `[release-cache-gate] ${toCaseId(gateFailure.task.testFile)} failed. Regression stopped. Check the original log and follow doc/deploy/release.md for retries.\n`
     )
     return {
       exitCode: gateFailure.code,
@@ -1167,13 +1171,16 @@ const runTypeWorkflow = async (input) => {
   if (input.type === 'e2e') {
     // The Windows sandbox must set an integrity label on its own run directory.
     // A repository on a secondary drive may grant Modify but not WRITE_OWNER.
-    const desktopTests =
-      process.platform === 'win32' && testFiles.some((file) => path.dirname(file) === COMPUTER_USE_E2E)
     const e2eTempRoot = path.resolve(
       String(process.env.NCURATOR_E2E_TEMP_ROOT || '').trim() ||
-        (desktopTests ? path.join(tmpdir(), 'ncurator-cua-e2e') : path.join(TESTS_ROOT, '.tmp', 'e2e'))
+        (process.platform === 'win32'
+          ? path.join(homedir(), '.ncurator', 'e2e')
+          : path.join(TESTS_ROOT, '.tmp', 'e2e'))
     )
     await mkdir(e2eTempRoot, { recursive: true })
+    const probe = path.join(e2eTempRoot, randomUUID())
+    await mkdir(probe)
+    await rm(probe, { recursive: true })
     const removedTempCount = await cleanupStaleE2ETempRoot(e2eTempRoot)
     if (removedTempCount > 0) {
       process.stdout.write(
@@ -1328,7 +1335,11 @@ const runTypeWorkflow = async (input) => {
         testNamePattern,
         input.deadlineAt,
         input.showcase ? 'vitest.showcase.config.mts' : 'vitest.e2e.config.mts',
-        { gateCaseIds: input.gateCaseIds || [], previousResults: input.previousResults || [] }
+        {
+          gateCaseIds: input.gateCaseIds,
+          previousResults: input.previousResults,
+          retestFiles: input.retestFiles
+        }
       )
       e2eResults.push(...runResult.results)
       if (runResult.exitCode !== 0) {
@@ -1372,6 +1383,7 @@ export const runTestWorkflow = async (argv, options = {}) => {
   const args = parseArgs(argv)
   args.gateCaseIds = options.gateCaseIds || []
   args.previousResults = options.previousResults || []
+  args.retestFiles = options.retestFiles
   if (args.help) {
     process.stdout.write(USAGE)
     process.exit(0)
@@ -1527,9 +1539,11 @@ export const runTestWorkflow = async (argv, options = {}) => {
       })
       exitCode = result.exitCode
       for (const target of packageTargets) {
+        const executed = result.e2eResults.filter((test) => test.targetId === target.id)
         const targetTests = mergeE2ETestResults(
           args.previousResults.filter((test) => test.targetId === target.id),
-          result.e2eResults.filter((test) => test.targetId === target.id)
+          executed,
+          options.testCommit
         )
         const targetStatus =
           targetTests.length > 0 &&

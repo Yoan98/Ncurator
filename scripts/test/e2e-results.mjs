@@ -86,13 +86,17 @@ export const readE2ECaseResults = async ({ root, testFile, startedAt, caseIds })
   return results
 }
 
-export const mergeE2ETestResults = (previous = [], current = []) => {
+export const mergeE2ETestResults = (previous = [], current = [], testCommit) => {
   const results = new Map(previous.map((test) => [`${test.targetId}/${test.file}`, test]))
   for (const test of current) {
     const key = `${test.targetId}/${test.file}`
     const old = results.get(key)
     const cases = new Map((old?.cases || []).map((item) => [item.caseId, item]))
-    for (const item of test.cases || []) cases.set(item.caseId, item)
+    for (const item of test.cases || [])
+      cases.set(
+        item.caseId,
+        testCommit && !test.reused && item.runId ? { ...item, testCommit } : item
+      )
     const merged = { ...test, cases: [...cases.values()] }
     if (merged.cases.some((item) => item.status !== 'passed')) merged.status = 'failed'
     results.set(key, merged)

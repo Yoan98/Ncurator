@@ -1,3 +1,4 @@
+import { checkTestSources } from './shared/test-source.mjs'
 import { realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -14,6 +15,7 @@ const valueAfter = (args, name) => {
 
 const VALUE_OPTIONS = new Set([
   '--tag',
+  '--test-commit',
   '--domain',
   '--suite',
   '--group',
@@ -29,6 +31,8 @@ const FLAG_OPTIONS = new Set([
 ])
 
 export const validateReleaseArgs = (args, { allowRecheck = false } = {}) => {
+  if (args.includes('--test-commit') && !args.includes('--test-only'))
+    throw new Error('--test-commit requires --test-only')
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index]
     if (VALUE_OPTIONS.has(argument)) {
@@ -145,6 +149,7 @@ export const assertPackageRegressionPassed = (result, bundle, installer) => {
 
 const runPackageRegression = async (bundlePath, resultPath, args) => {
   const { bundle, installer } = await resolveBundleInstaller(bundlePath)
+  const source = process.env.NCURATOR_RELEASE_TEST_COMMIT || bundle.commit
   let previousResults = []
   try {
     const previous = JSON.parse(await readFile(resultPath, 'utf8'))
@@ -153,6 +158,12 @@ const runPackageRegression = async (bundlePath, resultPath, args) => {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error
   }
+  const retestFiles = checkTestSources(
+    process.env.NCURATOR_RELEASE_REPOSITORY,
+    bundle.commit,
+    previousResults,
+    source
+  )
   const { runTestWorkflow } = await import('../test/workflow.mjs')
   const code = await runTestWorkflow(
     [
@@ -166,7 +177,12 @@ const runPackageRegression = async (bundlePath, resultPath, args) => {
       resultPath,
       ...args
     ],
-    { gateCaseIds: RELEASE_CACHE_CASES, previousResults }
+    {
+      retestFiles,
+      gateCaseIds: RELEASE_CACHE_CASES,
+      previousResults,
+      testCommit: source === bundle.commit ? undefined : source
+    }
   )
   if (code !== 0) return code
   assertPackageRegressionPassed(JSON.parse(await readFile(resultPath, 'utf8')), bundle, installer)

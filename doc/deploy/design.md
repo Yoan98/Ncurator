@@ -6,9 +6,9 @@
 
 ### Windows
 
-本地 Windows x64：Node.js 22 x64（支持 Node-API 10）、项目指定 pnpm、Python 3.12 x64、Git、tar、.NET 10 SDK；发布时还需 AWS CLI、COS 存储配置，以及已配置认证且具备公开仓库写权限的 GitHub CLI。`pnpm release:doctor` 检查本机条件。prepare / test / publish 只消费本机候选包。
+本地 Windows x64：Node.js 22 x64（支持 Node-API 10）、项目指定 pnpm、Python 3.12 x64、Git、.NET 10 SDK；发布时还需 AWS CLI、COS 存储配置，以及已配置认证且具备公开仓库写权限的 GitHub CLI。`pnpm release:doctor` 检查本机条件。prepare / test / publish 只消费本机候选包。
 
-编译开发版电脑操作组件时，优先使用项目下的 `.runvenv/dotnet/dotnet.exe`，文件不存在时从 `PATH` 查找 `dotnet`。正式包构建和发布前检查仍使用 `PATH` 中的 `dotnet`。
+发布预检优先检查项目下的 `.runvenv/dotnet/dotnet.exe`，再检查 `PATH`，将可用的 .NET 10 SDK 路径传给独立构建目录。存储客户端以 UTF-8 处理中文对象名和响应。
 
 ### macOS
 
@@ -17,6 +17,12 @@ prepare 必须在 Apple Silicon Mac；需已信任的 `Ncurator Update Signing` 
 构建电脑操作组件需要 Python 3、macOS SDK 与 Swift 6 工具链。依次使用 `NCURATOR_SWIFT` 指定的可执行文件、项目下的 `.runvenv/swift/usr/bin/swift` 或系统 `swift`。macOS 候选包在启动发布的项目目录解析编译器，将路径传给从 Tag 导出的独立构建目录。
 
 ### 构建与产物边界
+
+构建和复测使用独立 Git 索引导出指定提交。发布工作区按仓库、平台和架构隔离，同一目录串行使用。
+
+- 依赖清单（忽略应用版本号）、锁文件、安装配置、安装脚本、Node ABI、Node 和 pnpm 版本匹配时，复用发布专用依赖目录。每次仍执行冻结安装并校验原生依赖。缓存安装失败时清空依赖重试一次。
+- sidecar 和电脑操作组件分别检查源码、依赖、构建脚本和工具链。命中后仍做启动验证，验证失败则重建。
+- 每次重新生成源码目录、`out`、`release-stage` 和 `dist`。开发目录的依赖和打包结果不进入缓存。
 
 `pnpm run build` 生成并审计 `release-stage/app`，包括 native 与 sidecar 准备、类型检查、应用构建、生产依赖追踪、关键读写路径验证和 Main 混淆。`build:win` / `build:mac:release:arm64` 随后调用 electron-builder 打包，并审计实际的 `win-unpacked` / `.app`；macOS 另做签名与启动验证。
 
@@ -76,7 +82,7 @@ COS 与 GitHub 独立生效，国内候选包在两方验证通过后标记 `pub
 
 ### 本地保留与清理
 
-`~/.ncurator/release-work`（Windows）或系统临时目录（非 Windows）：prepare/test 临时目录，阶段结束删除。`~/.ncurator/release-candidates`：发布并公开验证后只保留本平台最新候选及其 E2E 结果。`~/.ncurator/release-tools`：可复用构建缓存，不随发布删除。
+`~/.ncurator/release-work` 保存发布专用依赖和组件缓存，支持用 `NCURATOR_RELEASE_WORK_ROOT` 指定根目录。每次运行结束清理临时源码与产物。`~/.ncurator/release-candidates` 在发布并公开验证后只保留本平台最新候选及其 E2E 结果。`~/.ncurator/release-tools` 保存本地构建工具。
 
 两个渠道全部发布验证成功后，同时清理仓库 `tests/logs/` 和 `.codex-tmp/release-{tag}/` 中本次及更早同平台版本的临时复测目录，包括复制的日志和回放包。较新版本、其他平台及普通 `.codex-tmp/` 目录保留；失败、prepare-only、test-only 不触发这项清理。清理拒绝通过符号链接进入仓库外目录。
 
