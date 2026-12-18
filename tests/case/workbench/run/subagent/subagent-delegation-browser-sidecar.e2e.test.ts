@@ -131,7 +131,7 @@ const verifyScreenshotDelivery = (() => {
         const reply = messages[i]
         if (reply.role !== 'tool' || typeof reply.content !== 'string') continue
         const match =
-          /^Browser screenshot completed\.\nTab: ([^\r\n]+)\nPage: [^\r\n]+\nPath: ([^\r\n]+)$/.exec(
+          /^浏览器截图完成。\n标签页：([^\r\n]+)\n页面：[^\r\n]+\n路径：([^\r\n]+)$/.exec(
             reply.content
           )
         if (!match) continue
