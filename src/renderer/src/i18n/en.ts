@@ -566,8 +566,10 @@ export const en = {
     fileLocations: 'File locations',
     addYourUsualWorkingDirectories: 'Add your usual working directories.',
     addDirectory: 'Add directory',
-    indexedFilesImproveSearchSpeedAndCanReduceToken:
-      'Indexing makes document searches faster and more accurate. Check for updates detects changes. Update index syncs added, modified and deleted files.',
+    fileIndexBenefit: 'Indexing makes document searches faster and more accurate',
+    fileIndexCheck: 'Find new or changed files that need indexing',
+    fileIndexUpdate: 'Index new and changed files',
+    fileIndexResourceNote: 'Indexing may slow down your computer. Try it when your computer is idle',
     directoryTree: 'Directory tree',
     refreshDirectoryTree: 'Refresh directory tree',
     noFileLocationsYet: 'No file locations yet',

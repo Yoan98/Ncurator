@@ -542,8 +542,10 @@ export const zh = {
     fileLocations: '文件地址',
     addYourUsualWorkingDirectories: '添加你默认工作的目录。',
     addDirectory: '添加目录',
-    indexedFilesImproveSearchSpeedAndCanReduceToken:
-      '建立索引后，搜索文档更快、更准确。「检查更新」只检查文件变化，「更新索引」会同步新增、修改和删除的文件。',
+    fileIndexBenefit: '建立索引后，搜索文档更快、更准确',
+    fileIndexCheck: '检查是否有新文件和改动需要更新',
+    fileIndexUpdate: '对新文件和改动进行索引',
+    fileIndexResourceNote: '更新索引时电脑可能会变慢，建议在空闲时进行',
     directoryTree: '目录树',
     refreshDirectoryTree: '刷新目录树',
     noFileLocationsYet: '还没有文件地址',

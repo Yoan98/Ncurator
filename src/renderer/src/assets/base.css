@@ -739,6 +739,10 @@ textarea,
   max-width: 280px !important;
 }
 
+.ant-tooltip.nc-file-index-help {
+  max-width: min(360px, calc(100vw - 32px)) !important;
+}
+
 .ant-tooltip .ant-tooltip-inner {
   min-height: 0 !important;
   padding: 8px 10px !important;

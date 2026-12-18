@@ -20,9 +20,24 @@ export function KnowledgeIndexStatus({
   complete
 }: IndexStatusProps) {
   const files = source === 'file'
-  const help = files
-    ? t(($) => $.settings.indexedFilesImproveSearchSpeedAndCanReduceToken)
-    : t(($) => $.settings.webpageIndexingFetchesTheMainContentAndAddsIt)
+  const help = files ? (
+    <div className="grid gap-1">
+      <div>{t(($) => $.settings.fileIndexBenefit)}</div>
+      <div className="flex gap-3">
+        <strong className="shrink-0 font-semibold">{t(($) => $.common.checkForUpdates)}</strong>
+        <span>{t(($) => $.settings.fileIndexCheck)}</span>
+      </div>
+      <div className="flex gap-3">
+        <strong className="shrink-0 font-semibold">{t(($) => $.settings.updateIndex)}</strong>
+        <span>{t(($) => $.settings.fileIndexUpdate)}</span>
+      </div>
+      <div className="mt-1 border-t border-[var(--notion-line)] pt-1.5 text-[var(--notion-text-soft)]">
+        {t(($) => $.settings.fileIndexResourceNote)}
+      </div>
+    </div>
+  ) : (
+    t(($) => $.settings.webpageIndexingFetchesTheMainContentAndAddsIt)
+  )
   // Stale records can overlap both groups. Keep retries exclusively in the failed row.
   const waiting = Math.max(pending, stale - failed)
   const unit = getRendererRuntime().locale === 'zh-CN' && (
@@ -36,7 +51,7 @@ export function KnowledgeIndexStatus({
     <>
       <div className="nc-workspace-heading">
         {t(($) => $.settings.indexStatus)}
-        <Tooltip title={help}>
+        <Tooltip title={help} rootClassName={files ? 'nc-file-index-help' : undefined}>
           <button
             type="button"
             aria-label={t(($) => $.settings.indexStatus)}
