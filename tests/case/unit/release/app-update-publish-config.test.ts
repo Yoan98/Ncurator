@@ -5,11 +5,13 @@ import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 
 type BuilderConfig = {
+  compression?: string
   productName?: string
   publish?: { provider?: string; url?: string }
-  win?: { executableName?: string }
+  win?: { executableName?: string; compression?: string }
   nsis?: { include?: string; oneClick?: boolean; artifactName?: string }
-  mac?: { artifactName?: string }
+  mac?: { artifactName?: string; compression?: string }
+  dmg?: { format?: string }
   linux?: unknown
 }
 
@@ -17,6 +19,13 @@ const readBuilderConfig = async (): Promise<BuilderConfig> =>
   parse(await readFile(path.resolve('electron-builder.yml'), 'utf8')) as BuilderConfig
 
 describe('app update publish config', () => {
+  it('uses normal compression for Mac updates while preserving DMG and Windows compression', async () => {
+    const config = await readBuilderConfig()
+    expect(config.mac?.compression).toBe('normal')
+    expect(config.dmg?.format).toBe('UDBZ')
+    expect(config.win?.compression ?? config.compression).toBe('maximum')
+  })
+
   it('binds names and fixed update sources to the distribution', async () => {
     const base = await readBuilderConfig()
     const domestic = createDistributionConfig(base, {

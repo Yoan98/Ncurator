@@ -129,6 +129,7 @@ runner 不负责：
 
 #### 调度与缓存
 
+- macOS 和 Windows 的 `real` E2E 默认在 `~/.ncurator/test-models/` 复用嵌入模型，独立于用户模型、发布工作区和临时目录。沿用模型服务的文件检查与下载锁，缺失时自动准备，下载失败即报错。用例显式指定的 `NCURATOR_MODELS_PATH` 优先，`fixture` 模式不注入模型目录。
 - E2E 的 `execution` 只控制调度：默认 `normal`；真实 AI / 服务调用为 `live`；需要桌面焦点或原生对话框为 `exclusive`。原有 Settings 索引 UI case 独立执行，不再作为批量测试的自动前置。
 - case 通过 `knowledge: 'none' | 'cached' | 'cold'` 声明知识库需求，默认 `none`；仅需直接读取文件的 Skill / 文档任务不预热知识库。需要真实索引的 case 声明 `cached`，模型安装/损坏、冷启动、线程预算与嵌入专项声明 `cold`。
 - 初始工作空间来自固定 fixture：专用输入位于 `tests/fixtures/workspace-scenarios/<case>/`，不得将时间/随机值写入预置正文或文件名来制造 cache miss。空目录在隔离根中创建；仅测试行为本身要求新增/修改时才动态写入隔离副本，例如绑定空目录后复制扫描 fixture、UI 编辑保存或外部修改刷新。现有 WPS 用例的随机重命名尚未迁移，独立等待系统权限和真实验收，不计入本次固定名称完成范围。

@@ -39,6 +39,7 @@ prepare 必须在 Apple Silicon Mac；需已信任的 `Ncurator Update Signing` 
 - 正式构建在暂存时独立准备并验证 `resources/computer-use`。服务从独立锁文件安装 `@deepseek-ai/dsh@0.3.0-rc.2`，仅随包提供独立服务所需依赖。使用 Electron 44.11.5 内置 Node 24 启动，无需用户安装 Node 或首次联网安装依赖。SQLite 驱动从锁定的 `better-sqlite3` 包提取目标平台的 Node-API 预编译文件。
 - macOS arm64 用同版本 npm 包内的 Swift 源码、产品图标和本地权限申请入口构建独立签名应用。组件名称按[发行包](../brand.md)区分，保持组件标识不变，核对实际运行副本的权限归属。Windows x64 用同版标签与固定提交构建面向 .NET Framework 4.8 的原生组件并随包携带依赖，锁定还原图并应用 `System.Text.Json` 11.0.1 补丁。升级时同步检查源码标识、补丁、许可回调和两端签名。
 - Mac 包签名前保留中文和英文的 Chromium 语言资源，并移除 ONNX 动态库的本地符号。
+- macOS 自动更新 ZIP 使用普通压缩以缩短构建时间，安装镜像单独指定 UDBZ 以控制体积。调整 ZIP 压缩参数会改变分块，切换时的差分更新可能接近全量下载。
 - 签名前把暂存的服务依赖复制到 `resources/computer-use/node_modules`，避免被 electron-builder 忽略。打包审计用包内可执行文件实际查询接口说明、运行无桌面副作用的程序并校验结果。
 - 网页抓取 sidecar 只使用正文提取和搜索，排除未使用的大模型、聚类与桌面 GUI 后端。保留 Playwright 驱动 JS，复用 Electron 提供的 Node 与浏览器，不重复打包这些运行时。搜索库与 HTTP 客户端固定为相互兼容的版本，避免浏览器指纹协议随传递依赖升级失效；构建、缓存复用和打包后检查 sidecar 能否实际启动。
 - 候选 bundle 绑定 Tag、commit、fragment、安装包、更新文件与哈希，测试和发布消费同一份可校验产物。

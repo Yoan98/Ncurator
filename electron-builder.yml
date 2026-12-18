@@ -63,6 +63,7 @@ nsis:
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
+  compression: normal
   icon: build/icon.icns
   artifactName: Ncurator-mac-${arch}.${ext}
   # @electron/osx-sign 会把部分二进制格式的数据文件误判成可执行文件。
@@ -84,6 +85,7 @@ mac:
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false
 dmg:
+  format: UDBZ
   artifactName: Ncurator-mac-${arch}.${ext}
 npmRebuild: false
 publish:

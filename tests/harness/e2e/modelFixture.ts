@@ -4,12 +4,8 @@ import { ModelService } from '../../../src/main/services/model/ModelService'
 
 export const E2E_MODEL_REPO_ID = 'jinaai/jina-embeddings-v2-base-zh'
 
-const SHARED_MODELS_DIRNAME = 'ncurator-e2e-shared-models'
-
-export const resolveSharedE2EModelsPath = (): string => {
-  const tempRoot = String(process.env.NCURATOR_E2E_TEMP_ROOT || '').trim() || os.tmpdir()
-  return path.join(tempRoot, SHARED_MODELS_DIRNAME)
-}
+export const resolveSharedE2EModelsPath = (): string =>
+  path.join(os.homedir(), '.ncurator', 'test-models')
 
 export const ensureE2EModelReady = async (): Promise<string> => {
   const modelsPath = resolveSharedE2EModelsPath()

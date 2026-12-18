@@ -4,6 +4,7 @@ import path from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ModelService, type ModelDownloadProgress } from '../../../../../src/main/services/model/ModelService'
 import { DEFAULT_MODEL_SOURCE } from '../../../../../src/shared/modelSources'
+import { ensureE2EModelReady } from '../../../../harness/e2e/modelFixture'
 
 const REPO_ID = 'jinaai/jina-embeddings-v2-base-zh'
 
@@ -106,16 +107,40 @@ const mockFetch = (overrides: { failMetadata?: boolean; failFiles?: boolean } = 
 
 beforeEach(() => {
   isolatedModelsPath = fs.mkdtempSync(path.join(os.tmpdir(), 'ncurator-model-source-'))
-  process.env.NCURATOR_MODELS_PATH = isolatedModelsPath
+  vi.stubEnv('NCURATOR_MODELS_PATH', isolatedModelsPath)
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
-  delete process.env.NCURATOR_MODELS_PATH
   fs.rmSync(isolatedModelsPath, { recursive: true, force: true })
 })
 
 describe('unit vector model download source', () => {
+  it('reuses the E2E model after workspace cleanup and repairs missing files', async () => {
+    vi.spyOn(os, 'homedir').mockReturnValue(isolatedModelsPath)
+    const firstRun = path.join(isolatedModelsPath, 'run-1')
+    fs.mkdirSync(firstRun)
+    vi.stubEnv('NCURATOR_E2E_TEMP_ROOT', firstRun)
+    const { calls } = mockFetch()
+    const cache = await ensureE2EModelReady()
+    expect(cache).toBe(path.join(isolatedModelsPath, '.ncurator', 'test-models'))
+    expect(calls.length).toBeGreaterThan(0)
+
+    fs.rmSync(firstRun, { recursive: true })
+    vi.stubEnv('NCURATOR_E2E_TEMP_ROOT', path.join(isolatedModelsPath, 'run-2'))
+    calls.length = 0
+    expect(await ensureE2EModelReady()).toBe(cache)
+    expect(calls).toHaveLength(0)
+
+    const weights = path.join(cache, REPO_ID, 'onnx', 'model.onnx')
+    fs.unlinkSync(weights)
+    await ensureE2EModelReady()
+    expect(calls.length).toBeGreaterThan(0)
+    expect(fs.readFileSync(weights, 'utf8')).toBe('data')
+  })
+
   it('uses modelscope metadata and file endpoints when source=modelscope', async () => {
     const { calls } = mockFetch()
     const events: ModelDownloadProgress[] = []
