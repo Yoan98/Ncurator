@@ -166,10 +166,12 @@ describe('production media runtime', () => {
             const token = page
               .getByTestId(workbenchSelectors.referenceField)
               .locator('[data-role="video-feedback-group"]')
-            await token.waitFor()
+            const heading = token.getByRole('button', { name: /^final\.mp4 · /u })
+            await heading.waitFor()
+            // ReferenceName renders the stem and extension in separate flex items.
             const outputLabel =
-              (await token.innerText()).includes('final.mp4') &&
-              (await token.locator('button[aria-expanded]').getAttribute('title')) === final
+              (await heading.innerText()).replace(/\r?\n/g, '').startsWith('final.mp4') &&
+              (await heading.getAttribute('title')) === final
             const snapshot = await page.evaluate(async (file) => {
               const preview = await window.api.previewVideoOpen({ source: file })
               await window.api.previewResourceRelease(preview.id)

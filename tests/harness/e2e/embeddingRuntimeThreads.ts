@@ -81,6 +81,7 @@ export const measureEmbeddingRuntimeThreadDelta = async (input: {
   let lastThreads = 0
   let sawNonReady = false
   let previousStartupThreads = 0
+  let stableReadySamples = 0
 
   while (Date.now() < deadline) {
     if (input.page.isClosed()) {
@@ -110,14 +111,21 @@ export const measureEmbeddingRuntimeThreadDelta = async (input: {
       // Measure a stable pre-ready baseline, excluding the transient single-thread launch.
       const samplingStartup =
         process.platform === 'darwin' && before === null && snapshot.status !== 'ready'
+      const readyOnMac = process.platform === 'darwin' && snapshot.status === 'ready'
       if (
         samplingStartup ||
+        (readyOnMac && readyAt === null) ||
         now - lastThreadSampleAt >= THREAD_SAMPLE_INTERVAL_MS ||
         lastThreads === 0
       ) {
         try {
           lastThreads = countProcessThreads(resolvedPid)
           lastThreadSampleAt = now
+          // Count only fresh OS samples. A transient worker spike must not define the ready count.
+          if (readyOnMac) {
+            stableReadySamples = lastThreads === after ? stableReadySamples + 1 : 1
+            after = lastThreads
+          }
         } catch {
           await wait(10)
           continue
@@ -129,16 +137,17 @@ export const measureEmbeddingRuntimeThreadDelta = async (input: {
         if (samplingStartup) {
           if (threads > 1 && threads === previousStartupThreads) before = threads
           previousStartupThreads = threads
-        } else {
+        } else if (process.platform !== 'darwin') {
           before = before === null ? threads : Math.min(before, threads)
         }
+        stableReadySamples = 0
         readyAt = null
       } else {
         if (before === null) before = threads
-        after = Math.max(after, threads)
+        if (!readyOnMac) after = Math.max(after, threads)
         if (readyAt === null) readyAt = Date.now()
         const settleMs = sawNonReady ? 400 : 600
-        if (Date.now() - readyAt >= settleMs) {
+        if (readyOnMac ? stableReadySamples >= 3 : Date.now() - readyAt >= settleMs) {
           return {
             pid,
             before,

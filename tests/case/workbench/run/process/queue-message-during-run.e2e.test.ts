@@ -320,9 +320,8 @@ describe('workbench run e2e', () => {
           })
           const restoredReference = page.locator(`[data-message-id="${referenceId}"]`)
           const restoredAttachment = page.locator(`[data-message-id="${attachmentId}"]`)
-          await restoredReference
-            .locator('[data-role="reference-inline-token"]')
-            .waitFor({ state: 'visible' })
+          const restoredToken = restoredReference.locator('[data-role="reference-inline-token"]')
+          await restoredToken.waitFor({ state: 'visible' })
           await restoredAttachment
             .locator(`[title="${attachmentName}"]`)
             .waitFor({ state: 'visible' })
@@ -331,7 +330,7 @@ describe('workbench run e2e', () => {
               idleAttachmentBlocked &&
               terminal.type === 'run_completed' &&
               (await pending.count()) === 0 &&
-              (await restoredReference.innerText()).includes(referenceName) &&
+              (await restoredToken.innerText()).replace(/\r?\n/g, '').trim() === referenceName &&
               (await restoredAttachment
                 .getByTestId(workbenchSelectors.userMessageReferences)
                 .count()) === 0,
