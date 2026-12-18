@@ -174,6 +174,10 @@ describe('workbench result e2e', () => {
             .locator(`[data-testid^="${workbenchSelectors.openWithApplicationPrefix}-"]`)
             .first()
           await xlsxOpenWithApplication.waitFor({ state: 'visible', timeout: 10_000 })
+          const wpsNotice = page.getByRole('dialog').filter({ hasText: 'WPS 联动暂不可用' })
+          await page.addLocatorHandler(wpsNotice, () =>
+            wpsNotice.getByRole('button', { name: /稍\s*后/ }).click()
+          )
           await xlsxOpenWithApplication.click()
           const externalApplicationHintVisible = await page
             .getByText(EXTERNAL_APPLICATION_NOTICE, { exact: true })
