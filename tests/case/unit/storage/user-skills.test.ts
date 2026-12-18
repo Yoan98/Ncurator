@@ -212,7 +212,7 @@ describe('shared user Skill files and partner bindings', () => {
         { name: 'one', enabled: true },
         { name: 'one', enabled: false }
       ])
-    ).toThrow(/Duplicate/)
+    ).toThrow('技能名称重复：one')
     fs.rmSync(service.getRootDirectory(), { recursive: true })
     service.configureForPartner('alice', [
       { name: 'one', enabled: false },
@@ -313,11 +313,11 @@ describe('shared user Skill files and partner bindings', () => {
     const skill = service.create(parseSkillMarkdown(markdown()))
     expect(skill.name).toBe('example')
     expect(service.listEnabled('alice')).toEqual([])
-    expect(() => service.loadEnabled('alice', skill.name)).toThrow(/not enabled/)
+    expect(() => service.loadEnabled('alice', skill.name)).toThrow('技能未启用')
     service.setEnabled('alice', [skill.name, skill.name])
     expect(service.listEnabled('alice')).toEqual([skill])
     expect(service.listEnabled('bob')).toEqual([])
-    expect(() => service.loadEnabled('bob', skill.name)).toThrow(/not enabled/)
+    expect(() => service.loadEnabled('bob', skill.name)).toThrow('技能未启用')
     const loaded = service.loadEnabled('alice', skill.name)
     expect(loaded.body).toContain('references/guide.md')
     expect(loaded.resourceBase).toBe(path.join(root, 'skills', 'example'))
@@ -362,7 +362,7 @@ describe('shared user Skill files and partner bindings', () => {
     service = new UserSkillService(store, path.join(root, 'skills'))
     expect(service.loadEnabled('alice', skill.name).skill.name).toBe(skill.name)
     service.setEnabled('alice', [])
-    expect(() => service.loadEnabled('alice', skill.name)).toThrow(/not enabled/)
+    expect(() => service.loadEnabled('alice', skill.name)).toThrow('技能未启用')
     expect(service.loadEnabled('bob', skill.name).skill.name).toBe(skill.name)
     expect(() => service.setEnabled('bob', ['missing'])).toThrow(/not found/)
     expect(service.listEnabled('bob')).toEqual([skill])
@@ -463,7 +463,7 @@ describe('shared user Skill files and partner bindings', () => {
     service.setEnabled('alice', [skill.name])
     fs.writeFileSync(path.join(root, 'skills', 'example', 'SKILL.md'), markdown('renamed'))
     expect(() => service.loadEnabled('alice', skill.name)).toThrow(/must match/)
-    expect(() => service.loadEnabled('alice', '../outside')).toThrow(/not enabled/)
+    expect(() => service.loadEnabled('alice', '../outside')).toThrow('技能未启用')
   })
 
   it('removes broken metadata entries even when their asset directory was deleted externally', () => {

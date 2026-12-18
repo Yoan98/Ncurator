@@ -1,8 +1,4 @@
-import {
-  renderGenerateImageModelResult,
-  renderGenericModelError
-} from '../../shared/modelToolResultRenderers'
-import { readToolErrorMessage } from '../../shared/toolError'
+import { renderGenerateImageModelResult } from '../../shared/modelToolResultRenderers'
 import type { HumanToolSpec } from '../types'
 import { createStaticExecutionMetaResolver, readStringArg } from '../utils/toolSpecUtils'
 import { generateImageSchema, type GenerateImageInput } from './toolSchemas'
@@ -27,13 +23,7 @@ export const GENERATE_IMAGE_TOOL_SPEC: HumanToolSpec<
     mutability: 'mutating',
     getResourceKey: (args) => readStringArg(args, 'outputPath')
   }),
-  modelResult: {
-    renderSuccess: renderGenerateImageModelResult,
-    renderError: (input) =>
-      readToolErrorMessage(input.data) === IMAGE_GENERATION_DISABLED
-        ? IMAGE_GENERATION_DISABLED
-        : renderGenericModelError(input)
-  }
+  modelResult: { renderSuccess: renderGenerateImageModelResult }
 }
 
 export const IMAGE_GENERATION_TOOL_SPECS = [GENERATE_IMAGE_TOOL_SPEC] as const

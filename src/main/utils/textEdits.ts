@@ -7,7 +7,7 @@ export interface TextEdit {
 export function applyUniqueTextEdits(
   content: string,
   edits: readonly TextEdit[],
-  label = 'text'
+  label = '文本'
 ): string {
   if (!edits.length) throw new Error('edits 不能为空')
   const replacements = edits
@@ -16,7 +16,7 @@ export function applyUniqueTextEdits(
       const newText = edit.newText.replace(/\r\n?/g, '\n')
       if (!oldText) throw new Error(`edits[${index}].oldText 不能为空`)
       const start = content.indexOf(oldText)
-      if (start < 0) throw new Error(`edits[${index}].oldText 在 ${label} 中未找到`)
+      if (start < 0) throw new Error(`在「${label}」中未找到 edits[${index}].oldText`)
       let matches = 1
       let offset = start + 1
       while ((offset = content.indexOf(oldText, offset)) >= 0) {
@@ -25,7 +25,7 @@ export function applyUniqueTextEdits(
       }
       if (matches > 1)
         throw new Error(
-          `edits[${index}].oldText 在 ${label} 中匹配了 ${matches} 处。请补充更多上下文，确保只匹配一处。`
+          `edits[${index}].oldText 在「${label}」中匹配了 ${matches} 处。请补充更多上下文，确保只匹配一处。`
         )
       return { start, end: start + oldText.length, newText }
     })

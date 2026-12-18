@@ -179,7 +179,7 @@ describe('sqlite storage core and stores', () => {
         action: 'edit',
         edits: [{ oldText: '自然表达', newText: '随意表达' }]
       })
-    ).toThrow(/not found/)
+    ).toThrow('在「最新记忆」中未找到 edits[0].oldText')
   })
 
   it('protects user edits and unseen AI updates with revisions and retains data on disable and restart', async () => {
@@ -209,10 +209,10 @@ describe('sqlite storage core and stores', () => {
         action: 'append',
         content: '不应保存'
       })
-    ).toThrow(/disabled/)
+    ).toThrow('未开启当前伙伴的长期记忆')
     expect(() =>
       store.propose('partner-1', 'project_background', { action: 'append', content: '不应保存' })
-    ).toThrow(/disabled/)
+    ).toThrow('未开启当前伙伴的长期记忆')
     sqlite.close()
     sqlite = new SqliteCore(path.join(tempDir, 'app.sqlite'))
     sqlite.initialize()

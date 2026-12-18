@@ -1,10 +1,7 @@
 import { z } from 'zod/v4'
-import { PARTNER_MEMORY_DISABLED } from '../../../../storage/domains/PartnerMemoryStore'
-import { readToolErrorMessage } from '../../shared/toolError'
 import type { HumanToolSpec } from '../types'
 import { createStaticExecutionMetaResolver } from '../utils/toolSpecUtils'
 import {
-  renderGenericModelError,
   renderAskUserQuestionModelResult,
   renderDelegateToSubagentModelResult,
   renderLoadToolsetModelResult,
@@ -182,11 +179,7 @@ export const MEMORY_TOOL_SPEC: HumanToolSpec<
     resourceKey: `memory:${args.category}`
   }),
   modelResult: {
-    renderSuccess: () => '修改已提交，待用户确认。',
-    renderError: (input) =>
-      readToolErrorMessage(input.data) === PARTNER_MEMORY_DISABLED
-        ? '用户未开启当前伙伴的长期记忆。'
-        : renderGenericModelError(input)
+    renderSuccess: () => '修改已提交，待用户确认。'
   }
 }
 
