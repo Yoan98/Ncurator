@@ -165,14 +165,14 @@ const buildApprovalBlockedToolMessage = (input: {
   command: string
 }): string => {
   if (input.decision.action === 'reject') {
-    return `The user did not approve this operation, so it was not executed: ${input.command}`
+    return `用户未批准此操作，未执行：${input.command}`
   }
   if (input.decision.action === 'guide') {
-    return `The user provided additional guidance, so this operation was not executed: ${input.command}. Guidance: ${String(
+    return `用户补充了要求，此操作未执行：${input.command}。用户要求：${String(
       input.decision.message || ''
     ).trim()}`
   }
-  return `This operation was approved but was not executed because another operation in the same batch was not approved: ${input.command}`
+  return `此操作已获批准，但同批次有其他操作未获批准，因此未执行：${input.command}`
 }
 
 const buildApprovalBatchResolvedAnnotation = (input: {
@@ -231,7 +231,7 @@ const appendBlockedApprovalToolMessages = (input: {
     const message =
       item && decision
         ? buildApprovalBlockedToolMessage({ decision, command: item.command })
-        : 'This tool call was not executed because the batch contained an unapproved operation.'
+        : '同批次有操作未获批准，此工具调用未执行。'
     emitToolProcessStarted({
       sendEvent: input.ctx.sendEvent,
       runId: input.ctx.runId,
@@ -253,8 +253,7 @@ const appendBlockedApprovalToolMessages = (input: {
         toolCallId: call.toolCallId,
         toolName: call.toolName,
         ok: false,
-        errorMessage: message,
-        content: `Error: ${message}`
+        errorMessage: message
       })
     )
   })

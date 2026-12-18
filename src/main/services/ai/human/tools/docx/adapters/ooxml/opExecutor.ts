@@ -120,7 +120,7 @@ const documentForPart = (
 ): Document => {
   if (partName === 'word/document.xml') return bundle.documentDom
   const story = bundle.stories.find((candidate) => candidate.partName === partName)
-  if (!story) throw new Error(`DOCX story part not found: ${partName}`)
+  if (!story) throw new Error(`找不到 DOCX 故事部件：${partName}`)
   return story.dom
 }
 
@@ -130,19 +130,19 @@ const buildCurrentIndex = (bundle: Awaited<ReturnType<typeof loadDocxBundle>>): 
 const editableElement = (index: NodeIndex, id: string): Element => {
   const node = index.nodesById.get(id)
   if (node) return node.node
-  throw new Error(`DOCX node not found: ${id}`)
+  throw new Error(`找不到 DOCX 节点：${id}`)
 }
 
 const ownerNodeId = (index: NodeIndex, id: string): string => {
   const node = index.nodesById.get(id)
   if (node) return isRootNode(node) ? node.nodeId : node.ownerNodeId
-  throw new Error(`DOCX node owner not found: ${id}`)
+  throw new Error(`找不到 DOCX 节点的所属对象：${id}`)
 }
 
 const partNameForNode = (index: NodeIndex, id: string): string => {
   const node = index.nodesById.get(id)
   if (node) return node.partName
-  throw new Error(`DOCX node part not found: ${id}`)
+  throw new Error(`找不到 DOCX 节点所属的部件：${id}`)
 }
 
 const changedNode = (
@@ -192,17 +192,17 @@ const applyMoveNode = async (
   const anchor = anchorVisual
     ? removableVisualNode(anchorVisual.node)
     : editableElement(index, op.anchorNodeId)
-  if (!movingEntry || !anchorEntry) throw new Error('move node identity is missing')
+  if (!movingEntry || !anchorEntry) throw new Error('缺少待移动节点的标识')
   if (movingEntry.partName !== anchorEntry.partName) {
     throw new Error(
-      'cross-story move is not supported because relationships cannot be preserved safely'
+      '无法安全保留引用关系，不支持跨 story 移动'
     )
   }
   if (moving === anchor && (op.position === 'before' || op.position === 'after'))
     return { buffer, changedNodes: [] }
   let anchorAncestor: Node | null = anchor
   while (anchorAncestor) {
-    if (anchorAncestor === moving) throw new Error('cannot move a node into itself')
+    if (anchorAncestor === moving) throw new Error('不能将节点移入自身')
     anchorAncestor = anchorAncestor.parentNode
   }
   const sourceOwner = ownerNodeId(index, op.nodeId)
@@ -221,7 +221,7 @@ const applyMoveNode = async (
       }
     }
     const parent = anchor.parentNode
-    if (!parent || parent.nodeType !== 1) throw new Error('move anchor has no element parent')
+    if (!parent || parent.nodeType !== 1) throw new Error('移动锚点缺少父元素')
     assertCompatibleInsertion(parent as Element, moving)
     const next = op.position === 'before' ? anchor : anchor.nextSibling
     if (next === moving || (moving.parentNode === parent && moving.nextSibling === next))
@@ -233,10 +233,10 @@ const applyMoveNode = async (
       !container ||
       !['p', 'tc', 'sdtContent', 'txbxContent', 'body'].includes(container.localName)
     ) {
-      throw new Error(`node ${op.anchorNodeId} cannot contain child content`)
+      throw new Error(`节点 ${op.anchorNodeId} 不能包含子内容`)
     }
     if (container.localName === 'p' && !movingVisual) {
-      throw new Error(`only visual nodes can move directly inside paragraph ${op.anchorNodeId}`)
+      throw new Error(`只能将 visual 节点直接移入段落 ${op.anchorNodeId}`)
     }
     assertCompatibleInsertion(container, moving)
     const next = op.position === 'inside_start' ? container.firstChild : null
@@ -337,7 +337,7 @@ const contentDraftElement = (
     return field
   }
   if (draft.type === 'visual') {
-    throw new Error('visual drafts must be compiled to media operations before OOXML execution')
+    throw new Error('执行 OOXML 操作前必须先将 visual 草稿编译为媒体操作')
   }
   const run = wordElement(doc, 'r')
   const br = wordElement(doc, 'br')
@@ -366,15 +366,15 @@ const assertCompatibleInsertion = (parent: Element, node: Element): void => {
   if (containerParent && !isNodeElement(node)) {
     if (parent.localName === 'hdr' || parent.localName === 'ftr')
       throw new Error(
-        `Header/footer containers can only contain paragraph or table nodes; inline content such as ${node.localName} must be placed inside a paragraph.`
+        `页眉和页脚容器只能包含段落或表格节点，${node.localName} 等行内内容必须放在段落内。`
       )
-    throw new Error(`${node.localName} cannot be inserted directly inside ${parent.localName}`)
+    throw new Error(`无法将 ${node.localName} 直接插入 ${parent.localName} 内`)
   }
   if (parent.localName === 'p' && isNodeElement(node)) {
-    throw new Error(`${node.localName} cannot be inserted inside a paragraph`)
+    throw new Error(`无法将 ${node.localName} 插入段落内`)
   }
   if (!containerParent && parent.localName !== 'p' && parent.localName !== 'hyperlink') {
-    throw new Error(`${parent.localName} is not an editable content container`)
+    throw new Error(`${parent.localName} 不是可编辑的内容容器`)
   }
 }
 
@@ -405,7 +405,7 @@ const applyContentDomainOp = async (
         })
       })
     }
-    if (!changed) throw new Error(`replace_text not found in node: ${op.oldText}`)
+    if (!changed) throw new Error(`replace_text 在指定节点中找不到待替换的文本：${op.oldText}`)
     return {
       buffer: await writeDocumentXml(bundle),
       changedNodes: [
@@ -421,7 +421,7 @@ const applyContentDomainOp = async (
     let anchor: Element | undefined
     if (op.position === 'document_end') {
       const body = bundle.documentDom.getElementsByTagNameNS(WORD_NS, 'body').item(0)
-      if (!body) throw new Error('DOCX body is missing')
+      if (!body) throw new Error('DOCX 缺少正文')
       const relationships = await createRelationshipWriter(bundle.zip, partName)
       const created = op.nodes.map((draft) =>
         contentDraftElement(targetDocument, draft, relationships)
@@ -433,7 +433,7 @@ const applyContentDomainOp = async (
       await relationships.persist()
       owner = index.rootNodeIds.at(-1) || ''
     } else {
-      if (!op.nodeId) throw new Error(`${op.position} requires nodeId`)
+      if (!op.nodeId) throw new Error(`${op.position} 需要指定 nodeId`)
       anchor = editableElement(index, op.nodeId)
       targetDocument = anchor.ownerDocument
       partName = partNameForNode(index, op.nodeId)
@@ -449,7 +449,7 @@ const applyContentDomainOp = async (
           container = wordElement(anchor.ownerDocument, 'sdtContent')
           anchor.appendChild(container)
         }
-        if (!container) throw new Error('content control has no sdtContent')
+        if (!container) throw new Error('内容控件缺少 sdtContent')
         created.forEach((node) => assertCompatibleInsertion(container, node))
         const reference =
           op.position === 'inside_start'
@@ -460,7 +460,7 @@ const applyContentDomainOp = async (
       } else {
         const parent = anchor.parentNode
         if (!parent || parent.nodeType !== 1)
-          throw new Error('content anchor has no element parent')
+          throw new Error('内容锚点缺少父元素')
         created.forEach((node) => assertCompatibleInsertion(parent as Element, node))
         const reference = op.position === 'before' ? anchor : anchor.nextSibling
         created.forEach((node) => parent.insertBefore(node, reference))
@@ -493,7 +493,7 @@ const applyContentDomainOp = async (
     const replacement = contentDraftElement(target.ownerDocument, op.node, relationships)
     const parent = target.parentNode
     if (!parent || parent.nodeType !== 1)
-      throw new Error('replacement target has no element parent')
+      throw new Error('替换目标缺少父元素')
     assertCompatibleInsertion(parent as Element, replacement)
     if (target.localName === replacement.localName) {
       const propertyName = target.localName === 'p' ? 'pPr' : target.localName === 'r' ? 'rPr' : ''
@@ -531,7 +531,7 @@ type TableDomainOp = Extract<
 
 const tableForOp = (index: NodeIndex, id: string): Element => {
   const node = editableElement(index, id)
-  if (node.localName !== 'tbl') throw new Error(`target is not a table: ${id}`)
+  if (node.localName !== 'tbl') throw new Error(`目标不是表格：${id}`)
   return node
 }
 
@@ -546,7 +546,7 @@ const applyTableDomainOp = async (
     op.rows.forEach((cells) => table.appendChild(createPlainRow(bundle.documentDom, cells)))
     if (op.position === 'document_end') {
       const body = bundle.documentDom.getElementsByTagNameNS(WORD_NS, 'body').item(0)
-      if (!body) throw new Error('DOCX body is missing')
+      if (!body) throw new Error('DOCX 缺少正文')
       body.insertBefore(table, firstChildElement(body, 'sectPr') || null)
       const owner = index.rootNodeIds.at(-1)
       return {
@@ -554,10 +554,10 @@ const applyTableDomainOp = async (
         changedNodes: owner ? [changedNode(index, owner, 'insert_nodes')] : []
       }
     }
-    if (!op.nodeId) throw new Error(`${op.position} requires nodeId`)
+    if (!op.nodeId) throw new Error(`${op.position} 需要指定 nodeId`)
     const anchor = editableElement(index, op.nodeId)
     const parent = anchor.parentNode
-    if (!parent) throw new Error('table anchor has no parent')
+    if (!parent) throw new Error('表格锚点缺少父节点')
     parent.insertBefore(table, op.position === 'before' ? anchor : anchor.nextSibling)
     return {
       buffer: await writeDocumentXml(bundle),
@@ -566,7 +566,7 @@ const applyTableDomainOp = async (
   }
   if (op.type === 'delete_table') {
     const table = editableElement(index, op.tableNodeId)
-    if (table.localName !== 'tbl') throw new Error('delete_table target is not a table')
+    if (table.localName !== 'tbl') throw new Error('delete_table 的目标不是表格')
     table.parentNode?.removeChild(table)
     return {
       buffer: await writeDocumentXml(bundle),
@@ -576,18 +576,18 @@ const applyTableDomainOp = async (
   let table: Element
   if (op.type === 'delete_row') {
     const row = editableElement(index, op.rowNodeId)
-    if (row.localName !== 'tr') throw new Error('delete_row target is not a row')
+    if (row.localName !== 'tr') throw new Error('delete_row 的目标不是行')
     table = row.parentNode as Element
-    if (childElements(table, 'tr').length <= 1) throw new Error('cannot delete the last table row')
+    if (childElements(table, 'tr').length <= 1) throw new Error('不能删除表格的最后一行')
     table.removeChild(row)
   } else if (op.type === 'split_cell') {
     const cell = editableElement(index, op.cellNodeId)
-    if (cell.localName !== 'tc') throw new Error('split_cell target is not a cell')
+    if (cell.localName !== 'tc') throw new Error('split_cell 的目标不是单元格')
     const row = cell.parentNode as Element
     table = row.parentNode as Element
     const originalCells = childElements(row, 'tc')
     const targetColumn = originalCells.indexOf(cell)
-    if (targetColumn < 0) throw new Error('split_cell target is detached from its row')
+    if (targetColumn < 0) throw new Error('split_cell 的目标已脱离所在行')
     const reference = cell.nextSibling
     for (let column = 1; column < op.columns; column += 1) {
       row.insertBefore(createPlainCell(bundle.documentDom, ''), reference)
@@ -622,17 +622,17 @@ const applyTableDomainOp = async (
     const rows = childElements(table, 'tr')
     if (op.type === 'insert_row') {
       const anchor = op.rowNodeId ? editableElement(index, op.rowNodeId) : rows.at(-1)
-      if (!anchor || anchor.localName !== 'tr') throw new Error('insert_row anchor not found')
+      if (!anchor || anchor.localName !== 'tr') throw new Error('找不到 insert_row 的锚点')
       const next = op.position === 'before' ? anchor : anchor.nextSibling
       table.insertBefore(createPlainRow(bundle.documentDom, op.cells), next)
     } else if (op.type === 'insert_column') {
       if (op.cells && op.cells.length !== rows.length) {
-        throw new Error(`insert_column cells must contain exactly ${String(rows.length)} values`)
+        throw new Error(`insert_column 的 cells 必须恰好包含 ${String(rows.length)} 个值`)
       }
       const columnIndex = op.columnIndex - 1
       rows.forEach((row, rowIndex) => {
         const cells = childElements(row, 'tc')
-        if (columnIndex > cells.length) throw new Error('insert_column index is out of range')
+        if (columnIndex > cells.length) throw new Error('insert_column 索引越界')
         row.insertBefore(
           createPlainCell(bundle.documentDom, op.cells?.[rowIndex] || ''),
           cells[columnIndex] || null
@@ -642,9 +642,9 @@ const applyTableDomainOp = async (
       const columnIndex = op.columnIndex - 1
       rows.forEach((row) => {
         const cells = childElements(row, 'tc')
-        if (cells.length <= 1) throw new Error('cannot delete the last table column')
+        if (cells.length <= 1) throw new Error('不能删除表格的最后一列')
         const cell = cells[columnIndex]
-        if (!cell) throw new Error('delete_column index is out of range')
+        if (!cell) throw new Error('delete_column 索引越界')
         row.removeChild(cell)
       })
     } else {
@@ -652,10 +652,10 @@ const applyTableDomainOp = async (
       const toRow = Math.max(op.fromRow, op.toRow) - 1
       const fromColumn = Math.min(op.fromColumn, op.toColumn) - 1
       const toColumn = Math.max(op.fromColumn, op.toColumn) - 1
-      if (toRow >= rows.length) throw new Error('merge_cells row is out of range')
+      if (toRow >= rows.length) throw new Error('merge_cells 行号越界')
       for (let rowIndex = fromRow; rowIndex <= toRow; rowIndex += 1) {
         const cells = childElements(rows[rowIndex]!, 'tc')
-        if (toColumn >= cells.length) throw new Error('merge_cells column is out of range')
+        if (toColumn >= cells.length) throw new Error('merge_cells 列号越界')
         const keeper = cells[fromColumn]!
         const removedCells = cells.slice(fromColumn + 1, toColumn + 1)
         const properties = ensureProperties(keeper, 'tcPr')
@@ -669,7 +669,7 @@ const applyTableDomainOp = async (
   const tableId = [...index.nodesById.values()].find(
     (candidate) => candidate.node === table
   )?.nodeId
-  if (!tableId) throw new Error('table owner not found')
+  if (!tableId) throw new Error('找不到表格所属对象')
   if (op.type === 'delete_row') {
     return {
       buffer: await writeDocumentXml(bundle),
@@ -776,7 +776,7 @@ const resolveSectionProperties = (
   const match = /^section:(\d+)$/.exec(id)
   const sections = sectionProperties(bundle)
   if (!match || Number(match[1]) >= sections.length)
-    throw new Error('format_section requires a section nodeId')
+    throw new Error('format_section 需要指定节的 nodeId')
   const section = sections[Number(match[1])]
   if (section) return section
   const final = wordElement(bundle.documentDom, 'sectPr')
@@ -800,7 +800,7 @@ const applyFormatDomainOp = async (
       tc: 'tcPr'
     }
     const name = propertyName[target.localName]
-    if (!name) throw new Error(`reset_format does not support ${target.localName}`)
+    if (!name) throw new Error(`reset_format 不支持 ${target.localName}`)
     const properties = firstChildElement(target, name)
     if (properties) {
       const preserved = new Set(name === 'pPr' ? ['pStyle', 'numPr', 'sectPr'] : [])
@@ -823,7 +823,7 @@ const applyFormatDomainOp = async (
   }
   if (op.type === 'set_numbering') {
     const paragraph = editableElement(index, op.nodeId)
-    if (paragraph.localName !== 'p') throw new Error('set_numbering target is not a paragraph')
+    if (paragraph.localName !== 'p') throw new Error('set_numbering 的目标不是段落')
     const pPr = ensureProperties(paragraph, 'pPr')
     removeProperty(pPr, 'numPr')
     if (op.kind !== 'none') {
@@ -846,7 +846,7 @@ const applyFormatDomainOp = async (
 
   const styles = await stylesDocument(bundle.zip)
   if (op.type === 'create_named_style') {
-    if (styleById(styles, op.styleId)) throw new Error(`named style already exists: ${op.styleId}`)
+    if (styleById(styles, op.styleId)) throw new Error(`命名样式已存在：${op.styleId}`)
     const style = wordElement(styles, 'style')
     setWordAttr(style, 'type', 'paragraph')
     setWordAttr(style, 'styleId', op.styleId)
@@ -854,18 +854,18 @@ const applyFormatDomainOp = async (
     styles.documentElement.appendChild(style)
   } else if (op.type === 'update_named_style') {
     const style = styleById(styles, op.styleId)
-    if (!style) throw new Error(`named style not found: ${op.styleId}`)
+    if (!style) throw new Error(`找不到命名样式：${op.styleId}`)
     patchNamedStyle(style, op)
   } else {
     const style = styleById(styles, op.styleId)
-    if (!style) throw new Error(`named style not found: ${op.styleId}`)
+    if (!style) throw new Error(`找不到命名样式：${op.styleId}`)
     const references = storyDocuments(bundle).flatMap((document) =>
       descendantElements(document.documentElement, 'pStyle').filter(
         (node) => getAttr(node, 'val') === op.styleId
       )
     )
     if (references.length > 0 && !op.replacementStyleId) {
-      throw new Error('named style is still in use; provide replacementStyleId')
+      throw new Error('命名样式仍在使用，请提供 replacementStyleId')
     }
     references.forEach((node) => setWordAttr(node, 'val', op.replacementStyleId!))
     styles.documentElement.removeChild(style)
@@ -933,7 +933,7 @@ const applyRevisionDomainOp = async (
   const all = indexAnnotations(bundle, index).revisions
   const chosen = revisionId ? [all.get(revisionId)] : [...all.values()]
   for (const record of chosen) {
-    if (!record) throw new Error('revision not found: ' + revisionId)
+    if (!record) throw new Error('找不到修订：' + revisionId)
     if (record.record.unsupportedReason)
       throw new Error(record.record.revisionId + ': ' + record.record.unsupportedReason)
   }
@@ -963,10 +963,10 @@ const imageContentTypes: Readonly<Record<string, string>> = {
 const readImage = async (
   imagePath: string
 ): Promise<{ bytes: Buffer; extension: string; contentType: string }> => {
-  if (!path.isAbsolute(imagePath)) throw new Error('imagePath must be an absolute path')
+  if (!path.isAbsolute(imagePath)) throw new Error('imagePath 必须是绝对路径')
   const extension = path.extname(imagePath).slice(1).toLowerCase()
   const contentType = imageContentTypes[extension]
-  if (!contentType) throw new Error(`unsupported image type: ${extension || '(missing extension)'}`)
+  if (!contentType) throw new Error(`不支持的图片类型：${extension || '（缺少扩展名）'}`)
   return { bytes: await fs.readFile(imagePath), extension, contentType }
 }
 
@@ -1247,7 +1247,7 @@ const visualElement = (
   node: Element
 } => {
   const descriptor = index.nodesById.get(nodeId)
-  if (!descriptor || !isVisualNode(descriptor)) throw new Error(`media not found: ${nodeId}`)
+  if (!descriptor || !isVisualNode(descriptor)) throw new Error(`找不到媒体：${nodeId}`)
   return { descriptor, node: descriptor.node }
 }
 
@@ -1259,7 +1259,7 @@ const createImageRunForPart = async (
   targetDocument: Document,
   visual: VisualDraft
 ): Promise<Element> => {
-  if (!visual.imagePath) throw new Error('Replacing a node with a visual requires imagePath')
+  if (!visual.imagePath) throw new Error('用 visual 替换节点时需要提供 imagePath')
   const image = await readImage(visual.imagePath)
   const relationships = await partRelationships(bundle.zip, partName)
   const relationshipId = nextRelationshipId(relationships)
@@ -1298,7 +1298,7 @@ const replaceExistingImageBytes = async (
   const relation = childElements(relationships.documentElement, 'Relationship').find(
     (node) => node.getAttribute('Id') === relationshipId
   )
-  if (!relation) throw new Error(`image relationship not found: ${relationshipId}`)
+  if (!relation) throw new Error(`找不到图片引用关系：${relationshipId}`)
   const previousRelation = relation.cloneNode(true) as Element
   const nextTarget = nextImageTarget(bundle.zip, image.extension)
   relation.setAttribute('Target', nextTarget)
@@ -1359,11 +1359,11 @@ const applyVisualNodeReplacement = async (
     const replacement = contentDraftElement(current.node.ownerDocument, op.node, relationships)
     const removable = removableVisualNode(current.node)
     const parent = removable.parentNode
-    if (!parent || parent.nodeType !== 1) throw new Error('visual replacement target has no parent')
+    if (!parent || parent.nodeType !== 1) throw new Error('visual 替换目标缺少父节点')
     if (replacement.localName === 'p' && (parent as Element).localName === 'p') {
       const paragraph = parent as Element
       const paragraphParent = paragraph.parentNode
-      if (!paragraphParent) throw new Error('visual paragraph has no parent')
+      if (!paragraphParent) throw new Error('visual 所在段落缺少父节点')
       paragraphParent.replaceChild(replacement, paragraph)
     } else {
       assertCompatibleInsertion(parent as Element, replacement)
@@ -1379,7 +1379,7 @@ const applyVisualNodeReplacement = async (
     }
   }
 
-  if (op.node.type !== 'visual') throw new Error(`replacement target not found: ${op.nodeId}`)
+  if (op.node.type !== 'visual') throw new Error(`找不到替换目标：${op.nodeId}`)
   const target = editableElement(index, op.nodeId)
   const partName = partNameForNode(index, op.nodeId)
   const replacementRun = await createImageRunForPart(
@@ -1389,7 +1389,7 @@ const applyVisualNodeReplacement = async (
     op.node
   )
   const parent = target.parentNode
-  if (!parent || parent.nodeType !== 1) throw new Error('replacement target has no parent')
+  if (!parent || parent.nodeType !== 1) throw new Error('替换目标缺少父节点')
   if (target.localName === 'p') {
     const paragraph = wordElement(target.ownerDocument, 'p')
     const properties = firstChildElement(target, 'pPr')
@@ -1399,7 +1399,7 @@ const applyVisualNodeReplacement = async (
   } else if ((parent as Element).localName === 'p') {
     parent.replaceChild(replacementRun, target)
   } else {
-    throw new Error(`node ${op.nodeId} cannot be replaced by an inline visual`)
+    throw new Error(`节点 ${op.nodeId} 无法替换为行内 visual`)
   }
   return {
     buffer: await writeDocumentXml(bundle),
@@ -1469,7 +1469,7 @@ const applyMediaDomainOp = async (
       : [...index.nodesById.values()]
           .filter((node) => node.kind === 'paragraph' && node.story.type === 'body')
           .at(-1)?.node
-    if (!anchor) throw new Error('image insertion requires an existing paragraph or run anchor')
+    if (!anchor) throw new Error('插入图片需要已有的段落或 run 锚点')
     const paragraph =
       anchor.localName === 'p'
         ? anchor
@@ -1477,7 +1477,7 @@ const applyMediaDomainOp = async (
           ? (anchor.parentNode as Element)
           : undefined
     if (!paragraph || paragraph.localName !== 'p')
-      throw new Error('image anchor must be a paragraph or run')
+      throw new Error('图片锚点必须是段落或 run')
     const drawingIds = storyDocuments(bundle)
       .flatMap((document) => descendantElements(document.documentElement, 'docPr'))
       .map((node) => Number(node.getAttribute('id') || '0'))
@@ -1516,7 +1516,7 @@ const applyMediaDomainOp = async (
       (node) => node.getAttribute('Id') === visual.descriptor.relationshipId
     )
     if (!relation)
-      throw new Error(`image relationship not found: ${visual.descriptor.relationshipId}`)
+      throw new Error(`找不到图片引用关系：${visual.descriptor.relationshipId}`)
     const nextTarget = nextImageTarget(bundle.zip, image.extension)
     relation.setAttribute('Target', nextTarget)
     await ensureImageContentType(bundle.zip, image.extension, image.contentType)
@@ -1618,7 +1618,7 @@ const paragraphForCommentTarget = (index: NodeIndex, nodeId: string, text: strin
             (candidate.textContent || '').includes(text)
           )
   if (!paragraph || !(paragraph.textContent || '').includes(text)) {
-    throw new Error(`comment text not found in target node: ${text}`)
+    throw new Error(`在目标节点中找不到待批注的文本：${text}`)
   }
   return paragraph
 }
@@ -1639,12 +1639,12 @@ const commentAnchorRuns = (
     return { run, start, end: combined.length }
   })
   const start = combined.indexOf(query)
-  if (start < 0) throw new Error(`comment text not found: ${query}`)
+  if (start < 0) throw new Error(`找不到待批注的文本：${query}`)
   const end = start + query.length
   const first = ranges.find((range) => range.end > start)?.run
   const last = [...ranges].reverse().find((range) => range.start < end)?.run
   if (!first || !last || first.parentNode !== last.parentNode) {
-    throw new Error('comment range must be inside one paragraph content container')
+    throw new Error('批注范围必须位于同一个段落内容容器内')
   }
   return { first, last }
 }
@@ -1722,7 +1722,7 @@ const applyCommentDomainOp = async (
     const paragraph = paragraphForCommentTarget(index, op.nodeId, op.text)
     const anchors = commentAnchorRuns(paragraph, op.text)
     const parent = anchors.first.parentNode
-    if (!parent) throw new Error('comment range has no parent')
+    if (!parent) throw new Error('批注范围缺少父节点')
     const commentId = nextCommentId(comments)
     const start = wordElement(paragraph.ownerDocument, 'commentRangeStart')
     setWordAttr(start, 'id', commentId)
@@ -1739,7 +1739,7 @@ const applyCommentDomainOp = async (
     const comment = commentElements(comments).find(
       (candidate) => getAttr(candidate, 'id') === op.commentId
     )
-    if (!comment) throw new Error(`comment not found: ${op.commentId}`)
+    if (!comment) throw new Error(`找不到批注：${op.commentId}`)
     affectedOwners = commentOwnerIds(index, op.commentId)
     if (op.type === 'update_comment') replaceCommentText(comment, op.comment)
     else if (op.type === 'delete_comment') {
@@ -1808,7 +1808,7 @@ const applyCommentDomainOp = async (
         ? parentParagraph.getAttributeNS(WORD_2010_NS, 'paraId') ||
           parentParagraph.getAttribute('w14:paraId')
         : ''
-      if (!parentParagraph) throw new Error('Missing parent comment paragraph')
+      if (!parentParagraph) throw new Error('缺少父批注段落')
       if (!parentParagraphId) {
         parentParagraphId = randomHexId()
         parentParagraph.setAttributeNS(WORD_2010_NS, 'w14:paraId', parentParagraphId)
@@ -2278,14 +2278,14 @@ export const validateDocxOperationTargets = async (
     const node = index.nodesById.get(operation.nodeId)
     const actualKind = node?.kind
     const element = node?.node
-    if (!actualKind || !element) throw new Error(`format target not found: ${operation.nodeId}`)
+    if (!actualKind || !element) throw new Error(`找不到格式设置目标：${operation.nodeId}`)
     if (operation.type === 'format_text') {
       const targetText = collectText(element)
       if (operation.text && !targetText.includes(operation.text)) {
-        throw new Error(`format_text target text not found: ${operation.nodeId}`)
+        throw new Error(`找不到 format_text 的目标文本：${operation.nodeId}`)
       }
       if (!operation.text && targetText.length === 0) {
-        throw new Error(`format_text target contains no text: ${operation.nodeId}`)
+        throw new Error(`format_text 的目标不含文本：${operation.nodeId}`)
       }
       return
     }
@@ -2293,7 +2293,7 @@ export const validateDocxOperationTargets = async (
       operation.type === 'reset_format' &&
       !['r', 'p', 'tbl', 'tr', 'tc'].includes(element.localName)
     ) {
-      throw new Error(`reset_format does not support ${element.localName}`)
+      throw new Error(`reset_format 不支持 ${element.localName}`)
     }
     const requiredKind =
       operation.type === 'format_paragraph' || operation.type === 'apply_named_style'
@@ -2309,7 +2309,7 @@ export const validateDocxOperationTargets = async (
                 : undefined
     if (requiredKind && actualKind !== requiredKind) {
       throw new Error(
-        `format patch type mismatch: target is ${actualKind}, expected ${requiredKind}`
+        `格式修改类型不匹配，目标类型为 ${actualKind}，预期为 ${requiredKind}`
       )
     }
   })
@@ -2354,12 +2354,12 @@ const applyDirectFormat = async (buffer: Buffer, op: DirectFormatOp) => {
           changed = true
         })
     })
-    if (!changed) throw new Error('format_text target contains no text')
+    if (!changed) throw new Error('format_text 的目标不含文本')
   } else {
     const node = index.nodesById.get(op.nodeId)
     const actualKind = node?.kind
     const element = node?.node
-    if (!actualKind || !element) throw new Error(`format target not found: ${op.nodeId}`)
+    if (!actualKind || !element) throw new Error(`找不到格式设置目标：${op.nodeId}`)
     const patch: DocxStylePatch =
       op.type === 'format_paragraph'
         ? { kind: 'paragraph', ...op.format }
@@ -2371,7 +2371,7 @@ const applyDirectFormat = async (buffer: Buffer, op: DirectFormatOp) => {
               ? { kind: 'table_cell', ...op.format }
               : { kind: 'paragraph', styleId: op.styleId }
     if (expectedKind(actualKind) !== patch.kind)
-      throw new Error(`format patch type mismatch: target is ${actualKind}, patch is ${patch.kind}`)
+      throw new Error(`格式修改类型不匹配，目标类型为 ${actualKind}，修改类型为 ${patch.kind}`)
     patchNodeStyle(element, patch)
   }
   changedNodes.push({ action: 'format', nodeId: owner, beforeText, afterText: beforeText })
@@ -2458,7 +2458,7 @@ async function insertStoryBlocks(
     !['header', 'footer'].includes(story.story.type) ||
     !['inside_start', 'inside_end'].includes(op.position)
   )
-    throw new Error('invalid header/footer insertion target')
+    throw new Error('页眉或页脚的插入目标无效')
   const writer = await createRelationshipWriter(bundle.zip, story.partName)
   const blocks: Element[] = []
   if (op.type === 'create_table') {
@@ -2469,7 +2469,7 @@ async function insertStoryBlocks(
     for (const draft of op.nodes) {
       if (draft.type !== 'paragraph')
         throw new Error(
-          `Header/footer containers only accept paragraph nodes, but received ${draft.type}. Inline nodes such as field and run must be inserted inside a paragraph.`
+          `页眉或页脚容器仅接受段落节点，实际收到 ${draft.type}。field 和 run 等行内节点必须插入段落内。`
         )
       blocks.push(contentDraftElement(story.dom, draft, writer))
     }
@@ -2573,7 +2573,7 @@ export const applyDocxOps = async (input: {
       buffer = result.buffer
       changedNodes.push(...result.changedNodes)
     } else {
-      throw new Error('DOCX operation is not implemented by the OOXML writer')
+      throw new Error('OOXML 写入器尚未实现此 DOCX 操作')
     }
   }
   return { buffer, changedNodes }

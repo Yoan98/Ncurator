@@ -23,10 +23,10 @@ const RED = 'FFD14343'
 const assertExcelPath = (sourcePath: string, mode: 'read' | 'write'): void => {
   const extension = path.extname(sourcePath).toLowerCase()
   if (!EXCEL_READ_EXTENSIONS.has(extension)) {
-    throw new Error('Excel tools only support .xlsx, .xlsm, .xltx and .xltm files')
+    throw new Error('Excel 工具仅支持 .xlsx、.xlsm、.xltx 和 .xltm 文件')
   }
   if (mode === 'write' && !EXCEL_WRITE_EXTENSIONS.has(extension)) {
-    throw new Error('excel_edit only supports .xlsx to avoid losing macros or template information')
+    throw new Error('为避免丢失宏或模板信息，excel_edit 仅支持 .xlsx 文件')
   }
 }
 
@@ -74,12 +74,12 @@ const parseRange = (
   range: string
 ): { top: number; left: number; bottom: number; right: number } => {
   const match = range.trim().match(/^\$?([A-Za-z]+)\$?(\d+)(?::\$?([A-Za-z]+)\$?(\d+))?$/)
-  if (!match) throw new Error(`Invalid A1 range: ${range}`)
+  if (!match) throw new Error(`A1 范围无效：${range}`)
   const left = columnNumber(match[1])
   const top = Number(match[2])
   const right = columnNumber(match[3] || match[1])
   const bottom = Number(match[4] || match[2])
-  if (bottom < top || right < left) throw new Error(`Invalid A1 range: ${range}`)
+  if (bottom < top || right < left) throw new Error(`A1 范围无效：${range}`)
   return { top, left, bottom, right }
 }
 
@@ -417,7 +417,7 @@ const toColumnNumber = (column: string | number): number =>
 
 const requireSheet = (workbook: ExcelJS.Workbook, sheetName: string): ExcelJS.Worksheet => {
   const sheet = workbook.getWorksheet(sheetName)
-  if (!sheet) throw new Error(`Worksheet not found: ${sheetName}`)
+  if (!sheet) throw new Error(`找不到工作表：${sheetName}`)
   return sheet
 }
 
@@ -508,7 +508,7 @@ const applyOperation = (input: {
   const { workbook, operation, sheetLineage } = input
   if (operation.type === 'add_sheet') {
     if (workbook.getWorksheet(operation.sheetName))
-      throw new Error(`Worksheet already exists: ${operation.sheetName}`)
+      throw new Error(`工作表已存在：${operation.sheetName}`)
     workbook.addWorksheet(operation.sheetName)
     sheetLineage.set(operation.sheetName, null)
     return
@@ -516,7 +516,7 @@ const applyOperation = (input: {
   if (operation.type === 'delete_sheet') {
     const sheet = requireSheet(workbook, operation.sheetName)
     if (workbook.worksheets.length === 1)
-      throw new Error('The workbook must retain at least one worksheet')
+      throw new Error('工作簿必须保留至少一个工作表')
     workbook.removeWorksheet(sheet.id)
     sheetLineage.delete(sheet.name)
     return
@@ -524,7 +524,7 @@ const applyOperation = (input: {
   if (operation.type === 'rename_sheet') {
     const sheet = requireSheet(workbook, operation.sheetName)
     if (workbook.getWorksheet(operation.newName))
-      throw new Error(`Worksheet already exists: ${operation.newName}`)
+      throw new Error(`工作表已存在：${operation.newName}`)
     const previousName = sheet.name
     sheet.name = operation.newName
     const baselineName = sheetLineage.get(previousName) ?? null
@@ -544,7 +544,7 @@ const applyOperation = (input: {
       operation.values.some((row) => row.length !== expectedColumns)
     ) {
       throw new Error(
-        `set_range values must match range ${operation.range}: ${String(expectedRows)} rows x ${String(expectedColumns)} columns`
+        `set_range 的 values 必须与范围 ${operation.range} 匹配，需要 ${String(expectedRows)} 行、${String(expectedColumns)} 列`
       )
     }
     for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
@@ -659,7 +659,7 @@ export const createExcelToolRuntime = (input: ExcelCapabilityToolsInput): ExcelT
   const currentBytesByPath = new Map<string, Buffer>()
   const resolvePath = (rawPath: string, mode: 'read' | 'write' = 'read'): string => {
     const resolved = resolveToolPath(rawPath)
-    if (!resolved) throw new Error('Invalid Excel file path')
+    if (!resolved) throw new Error('Excel 文件路径无效')
     assertExcelPath(resolved, mode)
     return resolved
   }
@@ -756,7 +756,7 @@ export const createExcelToolRuntime = (input: ExcelCapabilityToolsInput): ExcelT
       if (hashBytes(diskBytes) !== hashBytes(cachedBytes)) {
         currentBytesByPath.delete(sourcePath)
         throw new Error(
-          `The Excel file changed during the operation. Read it again before editing: ${args.sourcePath}`
+          `操作期间 Excel 文件已变化，请重新读取后再编辑：${args.sourcePath}`
         )
       }
     }
@@ -805,7 +805,7 @@ export const createExcelToolRuntime = (input: ExcelCapabilityToolsInput): ExcelT
     }
     applyOperation({ workbook, operation: args, sheetLineage })
     if (workbook.worksheets.length === 0)
-      throw new Error('The workbook must retain at least one worksheet')
+      throw new Error('工作簿必须保留至少一个工作表')
     workbook.calcProperties.fullCalcOnLoad = true
     const afterBytes = Buffer.from(await workbook.xlsx.writeBuffer())
     try {

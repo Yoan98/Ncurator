@@ -2,6 +2,8 @@
 
 Human Harness 通过 human graph、持久化消息和上下文投影推进任务。
 
+应用自写的模型提示、工具说明、回执、校验和操作指引统一使用简体中文，与界面语言无关。协议标识、用户输入、技能和资料正文、工具原始输出、校验器及底层异常保留原文。
+
 ## 1. Graph 流转
 
 human graph 是单次 AI run 的 LangGraph 编排；**每轮调主模型前必过 `context_budget`**。节点只通过 `AiRunContext.appendMessageLog` 写 transcript，通过 `HumanRuntimeCache.messages` 维护 brain 侧运行时消息序。
@@ -95,12 +97,12 @@ Conversation 行（`user` / `assistant` / `tool`）进 `cache.messages` 只经 `
 
 - 普通 `running` run 可在 `ai_run.pending_messages_json` 保存多条待处理消息。[运行中追加](../prd/workbench.md#wb-composer-017-运行中追加消息)允许单独发送引用或附件，附件消息的 `input` 可以为空，投影须保留原附件快照。异步提问和子任务审批允许普通消息追加。主任务等待审批时由操作确认卡接管。
 - Main 在追加消息校验开始前同步登记一次待处理提交。`context_budget` 和 Brain 入口都等待这些提交结束，再检查 `pending_messages_json`；若校验成功且消息已入队，graph 以 `yielded` 结束当前调用。Brain 入口复查用于覆盖 `context_budget` 已通过、Brain 尚未开始的调度间隙；校验失败则原 run 继续。
-- 提问先落工具回执，再发布可独立回答的问题卡。回答和后台结果先在 `ai_background_input` 登记，按唯一 ID 进入相同的安全交接。来源与执行 ID 作为关联元数据。Main 按生成时的界面语言拼成正文，模型通过 user 角色收到同一份正文。用户回答逐题拼接问题和答案；后台交付包含伙伴名称、状态、结果与产物。单独终止终端时在正文中保留可定位的 terminalId。回传与补发在同一执行中记录发送时对应的过程位置，用于历史恢复。实时和历史投影均使用 user，依据来源区分用户输入与任务回传。任务回传按来源投影为可随整轮收起的过程行，展示任务快照摘要，保留完整正文供模型使用。只有用户补发与问答回复参与折叠时的相邻文案保留。空闲时回答与子任务终态可唤醒续做；终端自然退出只更新记录，单独终止只在已有主执行时交接。
+- 提问先落工具回执，再发布可独立回答的问题卡。回答和后台结果先在 `ai_background_input` 登记，按唯一 ID 进入相同的安全交接。来源与执行 ID 作为关联元数据。Main 将任务回传的中文正文通过 user 角色交给模型，展示正文按生成时的界面语言保存。用户回答逐题拼接问题和答案；后台交付包含伙伴名称、状态、结果与产物。单独终止终端时在正文中保留可定位的 terminalId。回传与补发在同一执行中记录发送时对应的过程位置，用于历史恢复。实时和历史投影均使用 user，依据来源区分用户输入与任务回传。任务回传按来源投影为可随整轮收起的过程行，展示任务快照摘要，保留完整正文供模型使用。只有用户补发与问答回复参与折叠时的相邻文案保留。空闲时回答与子任务终态可唤醒续做；终端自然退出只更新记录，单独终止只在已有主执行时交接。
 - 交接只会在前序工具结果已写入 transcript 且 dispatch 队列清空后发生，因此下一次 brain 不会越过尚未记录的工具结果。Brain 已开始后才到达的追加请求由下一处 `context_budget` 边界处理。
 - 若最终回答已经开始，human graph 正常完成原交付；Main 先登记续接 run，再通过 `run_completed.continuationRunId` 通知交接。各执行段的终态事件携带同一 `conversationRunId`，只有无后续交接的终态结束前台计时。批次内的 user 按 FIFO 进入 transcript，各自保留正文、引用和附件快照；最后一条真实用户追加消息决定续接模型、偏好与执行权限；自动回传沿用当前授权。
 - 安全交接时较早的追加消息以 `context_only` run 和 user log 落库，最后一条由续接 run 写入。运行正常结束时自动启动续接；停止、失败和应用重启恢复时只把待处理消息转成普通 user log，不自动调用模型。
 - 桌面会话结束或应用重启恢复时，尚未执行的馆长追加消息只保留在本地时间轴，不进入模型上下文。会话绑定只存在于 Main 内存。
-- 停止若发生在工具调用中途，已落库结果保持原样。`repairInterruptedToolCalls` 只在模型上下文投影中为没有结果的悬空调用补充合成 ToolMessage（“The run was interrupted before this tool call could be executed.”）；不会写成真实工具失败记录。
+- 停止若发生在工具调用中途，已落库结果保持原样。`repairInterruptedToolCalls` 只在模型上下文投影中为没有结果的悬空调用补充合成 ToolMessage，说明运行已中断、调用尚未执行；不会写成真实工具失败记录。
 
 ### 1.7 子会话与派发
 
@@ -459,7 +461,7 @@ flowchart TD
 4. 其余 conversation 行走 `messagesFromLogEntries`（第 1.5 节；图片见第 3.5 节）。
 5. 当前消息已保存时从历史投影中取出，并以发送时冻结的 build user content 放到末尾；尚未保存的内部运行用 `buildBrainUserMessage` 构建。
 6. `repairInterruptedToolCalls`：每个 AIMessage 的 `tool_call_id` 若无对应 ToolMessage，插入
-   `Error: The run was interrupted before this tool call could be executed.`
+   `错误：本次运行已中断，该工具调用尚未执行。`
 
 **build 各块**
 
@@ -650,7 +652,7 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 1. `context_budget` **先** append 本轮 `user`（若尚未写入），再 load 伙伴 log 判断有无可折、是否 compact。当前 User 必须已经在 log 里再切。
 2. 压缩模型：system 只锁角色（不要继续对话，只出摘要）。格式指令在 user 侧。切点前的原文进 `<conversation>`。历史压缩只用六栏提示词；半截压缩用三栏提示词。不要 `<previous-summary>`。各栏保持简短，保留精确路径、函数名和报错原文。
 3. **先**算 `throughSeq`（全量 log 里 `< firstKept.seq` 的最大 seq，可以是 annotation；tail 为空时取全量最大 seq）。对不上则 **硬停** `compaction_bookmark_unresolved`：不调压缩模型、不发 started、不写 checkpoint。
-4. 再调压缩模型；只 append **一条** `compaction_checkpoint`（`throughSeq`、`summary` 等）。`summary` 是压缩模型原文，不含英文外壳。`context_compaction_started` / `completed` 带切点：`throughSeq`、`firstKeptSeq`、`historyFloorSeq`、`historyFloorKind`（`compaction` / `none`）、`isSplitTurn`、`foldedCount`、`tailCount`。`targetMessageCount` / `sourceMessageCount` 仍等于 `foldedCount`。
+4. 再调压缩模型；只 append **一条** `compaction_checkpoint`（`throughSeq`、`summary` 等）。`summary` 是压缩模型原文，不含注入时的说明和标签。`context_compaction_started` / `completed` 带切点：`throughSeq`、`firstKeptSeq`、`historyFloorSeq`、`historyFloorKind`（`compaction` / `none`）、`isSplitTurn`、`foldedCount`、`tailCount`。`targetMessageCount` / `sourceMessageCount` 仍等于 `foldedCount`。
 5. 写完 checkpoint 后整段重投影：`projectBrainMessagesFromLog({ appendCurrentUser: false })`，再 `[System, …projection]`。同 run 压完时本轮 user 已在 log：若它 `seq > throughSeq` 会出现在 tail；若半截把它折进摘要，则不会再投影出来，也不得再 append 一条当前 User。投影后 `context_budget` 会把本次 run 缓存的 Workspace Instructions 重插到 System 之后。
 6. `stage → context_budget`（与图边 `context_compaction → context_budget` 一致），再由 budget 进 brain。同 run 过程继续 `appendLogEntriesToCache`，不每次全量重投影。
 
@@ -693,7 +695,7 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 
 ---
 
-**Turn Context (split turn):**
+**本轮上下文（本轮已拆分）**
 
 （前半轮摘要）
 ```
@@ -701,7 +703,7 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 Compact User 外壳（发给主模型时套上，不入库）：
 
 ```text
-The conversation history before this point was compacted into the following summary:
+此前的对话历史已压缩为以下摘要：
 
 <summary>
 …
@@ -729,7 +731,7 @@ The conversation history before this point was compacted into the following summ
 ```text
 压缩后：
 [System]
-[Compact User]   含历史六栏 + Turn Context
+[Compact User]   含历史六栏 + 本轮上下文
 [AI][Tool]…         该轮后缀（无该轮原始 User）
 ```
 
@@ -900,11 +902,11 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 #### 工具错误反馈原则
 
 1. **校验器错误**：保留 schema／参数校验器提供的字段路径和诊断，只做排版；不人工枚举错误或重复实现校验规则。
-2. **预设工具错误**：知识库未就绪、文件过大等已知条件，在产生处使用明确的英文文案；我们编写的自定义校验和处理指引也用英文。
+2. **预设工具错误**：知识库未就绪、文件过大等已知条件，在产生处编写中文诊断。
 3. **执行异常**：保留工具、依赖及系统已有的原始诊断，不按语言过滤、翻译或替换原因；有效错误码和上下文继续保留。
-4. **最终兜底**：仅在没有有效诊断时返回英文 `Tool <toolName> failed.`；工具名未知时使用 `Tool call failed.`。
+4. **最终兜底**：仅在没有有效诊断时返回 `工具 <toolName> 调用失败。`，工具名未知时使用 `工具调用失败。`。
 
-事件、日志和模型反馈保留一致的失败原因；统一投递层只包装与排版，不靠匹配报错文案分类。用户取消仍按取消处理。
+事件、日志和模型反馈保留一致的失败原因；通用投递层直接保留原始诊断，不按报错文案分类、增删前缀或改写内容。用户取消仍按取消处理。
 
 #### 失败码（互斥）
 

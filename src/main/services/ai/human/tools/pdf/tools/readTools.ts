@@ -117,7 +117,7 @@ export const buildPdfReadTools = (runtime: PdfToolRuntime): StructuredToolInterf
                 })
               }
               if (response.payload.action !== 'search')
-                throw new Error('PDF worker protocol error (search)')
+                throw new Error('PDF 工作进程协议错误 (search)')
               return {
                 totalMatchCount: response.payload.totalMatchCount,
                 returnedMatchCount: response.payload.matches.length,
@@ -155,10 +155,10 @@ export const buildPdfReadTools = (runtime: PdfToolRuntime): StructuredToolInterf
                 pageNumbers = uniquePageNumbers(selection.pageNumbers)
               } else {
                 if (selection.fromPage > selection.toPage) {
-                  throw new Error('fromPage must not exceed toPage')
+                  throw new Error('fromPage 不能大于 toPage')
                 }
                 const pageCount = selection.toPage - selection.fromPage + 1
-                if (pageCount > 50) throw new Error('At most 50 pages can be read per call')
+                if (pageCount > 50) throw new Error('每次最多读取 50 页')
                 pageNumbers = Array.from(
                   { length: pageCount },
                   (_, index) => selection.fromPage + index
@@ -166,7 +166,7 @@ export const buildPdfReadTools = (runtime: PdfToolRuntime): StructuredToolInterf
               }
               if (pageNumbers.length === 0 || pageNumbers.length > 50) {
                 throw new Error(
-                  'At most 50 pages can be read per call, and the page range must not be empty'
+                  '每次最多读取 50 页，页码范围不能为空'
                 )
               }
               const response = await runtime.callWorker({
@@ -183,7 +183,7 @@ export const buildPdfReadTools = (runtime: PdfToolRuntime): StructuredToolInterf
                 })
               }
               if (response.payload.action !== 'read_pages')
-                throw new Error('PDF worker protocol error (read_pages)')
+                throw new Error('PDF 工作进程协议错误 (read_pages)')
               const rendered = await runtime.callWorker({
                 action: 'materialize_pages',
                 payload: {
@@ -201,7 +201,7 @@ export const buildPdfReadTools = (runtime: PdfToolRuntime): StructuredToolInterf
                 })
               }
               if (rendered.payload.action !== 'materialize_pages')
-                throw new Error('PDF worker protocol error (materialize_pages)')
+                throw new Error('PDF 工作进程协议错误 (materialize_pages)')
               const imageByPage = new Map(
                 rendered.payload.images.map((image) => [image.pageNumber, image.path])
               )
@@ -209,7 +209,7 @@ export const buildPdfReadTools = (runtime: PdfToolRuntime): StructuredToolInterf
                 pages: response.payload.pages.map((page) => {
                   const pageImagePath = imageByPage.get(page.pageNumber)
                   if (!pageImagePath)
-                    throw new Error(`The rendered PDF page is missing: ${String(page.pageNumber)}`)
+                    throw new Error(`找不到渲染后的 PDF 页面：${String(page.pageNumber)}`)
                   return {
                     pageNumber: page.pageNumber,
                     text: page.text,

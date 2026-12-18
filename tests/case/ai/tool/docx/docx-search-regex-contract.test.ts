@@ -48,7 +48,7 @@ describe('ai tool docx backend', () => {
             result.valid.matches[0]?.matchText.includes('多个采样') === true &&
             result.valid.matches[0]?.textContext.includes('边缘锯齿') === true &&
             result.invalid.error.length > 0 &&
-            result.invalid.error.includes('invalid regex pattern'),
+            result.invalid.error.includes('Invalid regular expression: /反(/'),
           {
             name: 'regex-search-stays-stable-for-valid-and-invalid-patterns',
             message: 'regex 搜索应能稳定命中，非法模式则应直接返回 invalid_input。',

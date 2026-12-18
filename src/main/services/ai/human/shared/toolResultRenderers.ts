@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue } from '../../../../../shared/types'
 import type { ToolCallResult, ToolResourceContext } from '../types'
-import { resolveToolErrorMessage } from './toolError'
+import { readToolErrorMessage, resolveToolErrorMessage } from './toolError'
 
 const isJsonObject = (value: JsonValue | undefined): value is JsonObject =>
   Boolean(value && typeof value === 'object' && !Array.isArray(value))
@@ -420,19 +420,11 @@ export const buildToolCallDisplayText = (result: Pick<ToolCallResult, 'toolName'
 export const resolveToolResultErrorText = (
   result: Pick<ToolCallResult, 'toolName' | 'data'>
 ): string => {
-  if (isJsonObject(result.data)) {
-    const explicit =
-      readStringField(result.data, 'error') ||
-      readStringField(result.data, 'message') ||
-      readStringField(result.data, 'output') ||
-      readStringField(result.data, 'stdout') ||
-      readStringField(result.data, 'stderr')
-    if (explicit) return explicit
-  }
-
-  if (typeof result.data === 'string' && result.data.trim()) {
-    return result.data.trim()
-  }
-
-  return resolveToolErrorMessage(result.toolName)
+  const data = result.data
+  const error = readToolErrorMessage(data)
+  if (error) return error
+  const output = isJsonObject(data)
+    ? readToolErrorMessage(data.output) || readToolErrorMessage(data.stdout) || readToolErrorMessage(data.stderr)
+    : undefined
+  return resolveToolErrorMessage(result.toolName, output)
 }

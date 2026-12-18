@@ -250,7 +250,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
               ? Math.trunc(args.maxWaitSeconds)
               : undefined
           if (!command) {
-            const failure = buildFailure({ error: 'empty command' })
+            const failure = buildFailure({ error: '命令不能为空' })
             session.fail(
               failure.error,
               undefined,
@@ -265,7 +265,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
           if (isTerminalExcelMutationCommand(command)) {
             const failure = buildFailure({
               error:
-                'Do not use terminal commands to create or modify Excel files. Use excel_edit instead.'
+                '禁止使用终端命令创建或修改 Excel 文件。请使用 excel_edit。'
             })
             session.fail(
               failure.error,
@@ -550,7 +550,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
           input.ctx.checkCancelled()
           const terminalId = String(args.terminalId || '').trim()
           if (!terminalId) {
-            const failure = buildFailure({ error: 'empty terminalId' })
+            const failure = buildFailure({ error: 'terminalId 不能为空' })
             session.fail(
               failure.error,
               undefined,

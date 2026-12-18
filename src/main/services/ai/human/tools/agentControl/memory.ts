@@ -14,8 +14,8 @@ export function buildMemoryTool({ ctx, runId, taskId }: ToolFamilyBuildInput) {
         args,
         execute: async (session) => {
           ctx.checkCancelled()
-          if (ctx.isSubagent) throw new Error('Memory changes are only available to the main agent')
-          if (!ctx.partnerMemory) throw new Error('Memory service unavailable')
+          if (ctx.isSubagent) throw new Error('只有主 agent 可以修改记忆')
+          if (!ctx.partnerMemory) throw new Error('记忆服务不可用')
           ctx.partnerMemory.propose(ctx.partnerId, args.category, args)
           const data = {}
           session.succeed(undefined, { toolName: 'memory', ok: true, data })

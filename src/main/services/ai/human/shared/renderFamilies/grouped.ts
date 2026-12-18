@@ -8,4 +8,4 @@ export const joinGroupedSections = (sections: string[]): string =>
   wrapModelTextLines(sections.filter(Boolean).join('\n'))
 
 export const renderNoMatches = (scope: string): string =>
-  wrapModelTextLines(`No matches found${scope ? ` in ${scope}` : ''}.`)
+  wrapModelTextLines(`${scope ? `在 ${scope} 中` : ''}未找到匹配项。`)

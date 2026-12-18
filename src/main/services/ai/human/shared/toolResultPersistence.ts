@@ -48,14 +48,14 @@ export const buildTruncatedToolResultMessage = (input: {
   totalLines: number
 }): string =>
   [
-    'Result too large to include inline.',
-    `Full result: ${input.filePath}`,
-    'Use file_read to read additional content as needed.',
-    `Size: ${input.totalChars.toLocaleString('en-US')} characters; ${input.totalBytes.toLocaleString('en-US')} UTF-8 bytes; ${input.totalLines.toLocaleString('en-US')} lines.`,
-    'Preview (head):',
+    '结果过长，无法完整显示。',
+    `完整结果：${input.filePath}`,
+    '如需更多内容，请使用 file_read 读取。',
+    `大小：${input.totalChars.toLocaleString('en-US')} 个字符，${input.totalBytes.toLocaleString('en-US')} 个 UTF-8 字节，共 ${input.totalLines.toLocaleString('en-US')} 行。`,
+    '开头预览：',
     input.head,
-    '... [content omitted] ...',
-    'Preview (tail):',
+    '... [中间内容已省略] ...',
+    '结尾预览：',
     input.tail
   ].join('\n')
 

@@ -18,7 +18,7 @@ export const renderDocxVisualToPng = async (input: {
   visualCountInNode: number
 }): Promise<{ data?: Buffer; error?: string }> => {
   if (typeof BrowserWindow !== 'function') {
-    return { error: 'DOCX visual rendering requires the Electron browser runtime' }
+    return { error: '渲染 DOCX 中的 visual 需要 Electron 浏览器运行环境' }
   }
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-docx-render-'))
   let window: BrowserWindow | undefined
@@ -47,14 +47,14 @@ window.renderDocxForCapture=async function(base64,binding){
     });
   }
   const node=nodes[binding.nodeIndex];
-  if(!node) return {error:'DOCX preview owner node was not found'};
+  if(!node) return {error:'找不到 DOCX 预览的所属节点'};
   const candidates=Array.from(node.querySelectorAll('img,svg,canvas')).map((element)=>{
     const rect=element.getBoundingClientRect();
     return {x:rect.left+window.scrollX,y:rect.top+window.scrollY,width:rect.width,height:rect.height};
   }).filter(rect=>rect.width>=8&&rect.height>=8);
   if(candidates.length===binding.visualCountInNode){
     const rect=candidates[binding.visualIndexInNode];
-    return rect?{rect}:{error:'DOCX preview visual binding was not found'};
+    return rect?{rect}:{error:'找不到 DOCX 预览的 visual 绑定'};
   }
   if(binding.visualCountInNode===1){
     if(candidates.length===0){
@@ -67,7 +67,7 @@ window.renderDocxForCapture=async function(base64,binding){
     const bottom=Math.max(...candidates.map(rect=>rect.y+rect.height));
     return {rect:{x:left,y:top,width:right-left,height:bottom-top}};
   }
-  return {error:'DOCX preview visual binding is ambiguous'};
+  return {error:'DOCX 预览的 visual 绑定不唯一'};
 };
 </script></body></html>`,
       'utf8'
@@ -96,7 +96,7 @@ window.renderDocxForCapture=async function(base64,binding){
       true
     )) as { rect?: RenderRect; error?: string }
     const rect = rendered.rect
-    if (!rect) return { error: rendered.error || 'DOCX preview visual binding was not found' }
+    if (!rect) return { error: rendered.error || '找不到 DOCX 预览的 visual 绑定' }
     const width = Math.max(1, Math.ceil(rect.width))
     const height = Math.max(1, Math.ceil(rect.height))
     window.setContentSize(
@@ -113,10 +113,10 @@ window.renderDocxForCapture=async function(base64,binding){
       height
     })
     const data = image.toPNG()
-    return data.byteLength > 0 ? { data } : { error: 'DOCX preview produced an empty visual image' }
+    return data.byteLength > 0 ? { data } : { error: 'DOCX 预览生成的 visual 图片为空' }
   } catch (error) {
     return {
-      error: `DOCX preview rendering failed: ${error instanceof Error ? error.message : String(error)}`
+      error: error instanceof Error ? error.message : String(error)
     }
   } finally {
     window?.destroy()

@@ -49,7 +49,7 @@ describe('section-scoped footer tools', () => {
           const original = await fs.readFile(sourcePath)
           expect(
             await insert(footer.nodeId, [{ type: 'field', instruction: 'PAGE' }])
-          ).toMatchObject({ error: expect.stringContaining('paragraph') })
+          ).toMatchObject({ error: expect.stringContaining('段落') })
           expect(
             await harness.invoke('docx_format', {
               sourcePath,
@@ -74,7 +74,7 @@ describe('section-scoped footer tools', () => {
               sourcePath: missing,
               ...operation
             })
-            expect(failure.error).toContain('File not found')
+            expect(failure.error).toContain('找不到文件')
             expect(failure.error).toContain(missing)
           }
           expect(await fs.readFile(sourcePath)).toEqual(original)
@@ -91,7 +91,7 @@ describe('section-scoped footer tools', () => {
               nodeId: paragraph.createdIds[0]!,
               node: { type: 'field', instruction: 'PAGE' }
             })
-          ).toMatchObject({ error: expect.stringContaining('paragraph') })
+          ).toMatchObject({ error: expect.stringContaining('段落') })
           expect(await fs.readFile(sourcePath)).toEqual(beforeInvalidReplacement)
           expect(
             await insert(paragraph.createdIds[0]!, [

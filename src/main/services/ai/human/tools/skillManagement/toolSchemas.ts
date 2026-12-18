@@ -21,7 +21,7 @@ export const SKILL_CONFIG_SCHEMA = z.discriminatedUnion('action', [
         const names = new Set<string>()
         skills.forEach(({ name }, index) => {
           if (names.has(name))
-            ctx.addIssue({ code: 'custom', path: [index, 'name'], message: 'Duplicate Skill name' })
+            ctx.addIssue({ code: 'custom', path: [index, 'name'], message: '技能名称重复' })
           names.add(name)
         })
       })

@@ -34,8 +34,8 @@ export const formatReadRangeFooter = (input: {
   outputLimit?: number
 }): string => {
   if (input.nextStartLine !== undefined) {
-    const limit = input.outputLimit ? ` Output limited to ${input.outputLimit} characters.` : ''
-    return `(Showing lines ${input.startLine}-${input.endLine} of ${input.totalLines}.${limit} Use startLine=${input.nextStartLine} to continue.)`
+    const limit = input.outputLimit ? `输出上限为 ${input.outputLimit} 个字符。` : ''
+    return `（显示第 ${input.startLine}-${input.endLine} 行，共 ${input.totalLines} 行。${limit}使用 startLine=${input.nextStartLine} 继续读取。）`
   }
-  return `(Showing lines ${input.startLine}-${input.endLine} of ${input.totalLines}.)`
+  return `（显示第 ${input.startLine}-${input.endLine} 行，共 ${input.totalLines} 行。）`
 }

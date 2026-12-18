@@ -87,7 +87,7 @@ export const createPlanNode = (input: { ctx: AiRunContext; cache: HumanRuntimeCa
         toolName: call.toolName,
         ok: true,
         content: [
-          'Plan updated successfully:',
+          '计划已更新：',
           ...parsed.plan.map((item) => `- [${item.status}] ${item.title}`)
         ].join('\n'),
         additionalTranscriptEntries: [

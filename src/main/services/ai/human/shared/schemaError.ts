@@ -20,9 +20,8 @@ const toDotPath = (path: PropertyKey[]): string =>
   }, '')
 
 const renderLeafMessage = (issue: ZodIssueLike): string => {
-  const message = typeof issue.message === 'string' ? issue.message.trim() : ''
-  if (message) return message
-  return issue.code ? `invalid value (${issue.code})` : 'invalid value'
+  if (issue.message?.trim()) return issue.message
+  return issue.code ? `无效值（${issue.code}）` : '无效值'
 }
 
 export const formatZodError = (error: ZodErrorLike, maxIssues = 3): string => {
@@ -58,14 +57,14 @@ export const formatZodError = (error: ZodErrorLike, maxIssues = 3): string => {
 
   walk(error.issues, [])
   const details = [...new Set(leaves.map((leaf) => `${leaf.path || '<root>'}: ${leaf.message}`))]
-  if (details.length === 0) return '- <root>: invalid arguments'
+  if (details.length === 0) return '- <root>: 参数无效'
   return [
     ...details.slice(0, maxIssues).map((detail) => `- ${detail}`),
     ...(details.length > maxIssues
-      ? [`- ${details.length - maxIssues} more validation errors.`]
+      ? [`- 另有 ${details.length - maxIssues} 个校验错误。`]
       : [])
   ].join('\n')
 }
 
 export const formatZodErrorForTool = (toolName: string, error: ZodErrorLike): string =>
-  `Invalid arguments for ${toolName}.\n${formatZodError(error)}`
+  `工具 ${toolName} 的参数无效。\n${formatZodError(error)}`

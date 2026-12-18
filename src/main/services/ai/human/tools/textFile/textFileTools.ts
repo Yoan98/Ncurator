@@ -113,11 +113,11 @@ const applyReplaceAll = (input: {
 }): { content: string; changeCount: number } => {
   const oldText = normalizeToLf(input.oldText)
   const newText = normalizeToLf(input.newText)
-  if (oldText === newText) throw new Error(`No changes were made to ${input.sourcePath}.`)
+  if (oldText === newText) throw new Error(`未对 ${input.sourcePath} 作出任何更改。`)
   const matches = findAllOccurrences(input.content, oldText)
   if (matches.length === 0) {
     throw new Error(
-      `The specified oldText was not found in ${input.sourcePath}. Use the exact file text; line numbers from file_read are display-only and must not be included.`
+      `在 ${input.sourcePath} 中找不到指定的 oldText。请使用文件原文，不要包含 file_read 仅用于展示的行号。`
     )
   }
   const replacements = matches.map((start) => ({
@@ -134,7 +134,7 @@ const applyReplaceAll = (input: {
 const ensureCreateTargetAvailable = async (sourcePath: string): Promise<void> => {
   try {
     await fs.lstat(sourcePath)
-    throw new Error(`Cannot create ${sourcePath}: the file already exists.`)
+    throw new Error(`无法创建 ${sourcePath}，文件已存在。`)
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return
     throw error
@@ -215,11 +215,11 @@ const editTextFile = async (
         bom: decoded.bom
       })
       if (beforeBuffer.equals(afterBuffer))
-        throw new Error(`No changes were made to ${args.sourcePath}.`)
+        throw new Error(`未对 ${args.sourcePath} 作出任何更改。`)
     }
 
     if (afterNormalized.includes('\0')) {
-      throw new Error(`Cannot write ${args.sourcePath}: binary text is not supported.`)
+      throw new Error(`无法写入 ${args.sourcePath}，不支持二进制文本。`)
     }
 
     const confirmed = await buildInput.ctx.writeFileChange({
@@ -239,7 +239,7 @@ const editTextFile = async (
 const truncateTextFileLine = (value: string): string => {
   const characters = Array.from(value.slice(0, 2 * TEXT_FILE_READ_MAX_LINE_CHARS + 1))
   if (characters.length <= TEXT_FILE_READ_MAX_LINE_CHARS) return value
-  return `${characters.slice(0, TEXT_FILE_READ_MAX_LINE_CHARS).join('')}... (line truncated to ${TEXT_FILE_READ_MAX_LINE_CHARS} characters)`
+  return `${characters.slice(0, TEXT_FILE_READ_MAX_LINE_CHARS).join('')}...（本行已截断至 ${TEXT_FILE_READ_MAX_LINE_CHARS} 个字符）`
 }
 
 const readTextFile = async (args: FileReadInput): Promise<FileReadOutput> => {
@@ -254,7 +254,7 @@ const readTextFile = async (args: FileReadInput): Promise<FileReadOutput> => {
   const startLine = args.startLine || 1
   if (startLine > totalLines) {
     throw new Error(
-      `startLine ${startLine} is out of range for ${args.sourcePath} (${totalLines} lines)`
+      `startLine ${startLine} 超出 ${args.sourcePath} 的范围（共 ${totalLines} 行）`
     )
   }
   const requestedEndLine = Math.min(
@@ -290,7 +290,7 @@ const readTextFile = async (args: FileReadInput): Promise<FileReadOutput> => {
     selected.pop()
     remaining += lineSizes[selected.length]
   }
-  throw new Error('File path and first line exceed the output limit.')
+  throw new Error('文件路径和首行内容超出输出上限。')
 }
 
 export const buildTextFileCapabilityTools = (

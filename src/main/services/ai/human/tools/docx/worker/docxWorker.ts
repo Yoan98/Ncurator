@@ -178,9 +178,9 @@ const createLegacyDocSnapshot = async (input: {
 
 const getSnapshot = (runId: string, docId: string): DocSnapshot => {
   const runSession = getRunSession(runId, false)
-  if (!runSession) throw new Error(`run session not found: ${runId}`)
+  if (!runSession) throw new Error(`找不到运行会话：${runId}`)
   const snapshot = runSession.get(docId)
-  if (!snapshot) throw new Error(`doc not found: ${docId}`)
+  if (!snapshot) throw new Error(`找不到文档：${docId}`)
   return snapshot
 }
 
@@ -209,7 +209,7 @@ const getDetailedNodeCached = (snapshot: DocSnapshot, nodeId: string): DocxDetai
     snapshot.structure?.slots.get(first!)?.partName !==
       snapshot.index.nodesById.get(internal)?.partName
   )
-    throw new Error('invalid scoped target')
+    throw new Error('作用范围内的目标无效')
   const detail = getDetailedNode(snapshot.index, internal)
   if (!detail) return null
   const ids = snapshot.annotationIds?.get(internal)
@@ -437,7 +437,7 @@ export const handleDocxWorkerRequest = async (
             })
       const runSession = getRunSession(request.runId, true)
       if (!runSession) {
-        throw new Error(`cannot create run session: ${request.runId}`)
+        throw new Error(`无法创建运行会话：${request.runId}`)
       }
       runSession.set(docId, snapshot)
       return {
@@ -492,7 +492,7 @@ export const handleDocxWorkerRequest = async (
             children
           }
         }
-        if (!getDetailedNodeCached(snapshot, id)) throw new Error('unknown node: ' + id)
+        if (!getDetailedNodeCached(snapshot, id)) throw new Error('未知节点：' + id)
         return { nodeId: id }
       })
       return {
@@ -525,7 +525,7 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'invalid_input',
-          error: 'annotations are only available for .docx files'
+          error: '仅 .docx 文件支持批注和修订'
         }
       }
       const records = await readAnnotationRecords(snapshot, request.payload.nodeIds)
@@ -544,7 +544,7 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'invalid_input',
-          error: `node not found: ${request.payload.nodeId}`
+          error: `找不到节点：${request.payload.nodeId}`
         }
       }
       return {
@@ -580,7 +580,7 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'invalid_input',
-          error: `node not found: ${request.payload.nodeId}`
+          error: `找不到节点：${request.payload.nodeId}`
         }
       }
       const ownerNodeId = 'ownerNodeId' in entry ? entry.ownerNodeId : entry.nodeId
@@ -590,7 +590,7 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'invalid_input',
-          error: `node owner not found: ${request.payload.nodeId}`
+          error: `找不到节点所属对象：${request.payload.nodeId}`
         }
       }
       const publicOwnerNodeId = snapshot.identity.publicIdByInternalId.get(owner.nodeId)
@@ -599,7 +599,7 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'failed',
-          error: `node identity missing: ${request.payload.nodeId}`
+          error: `缺少节点标识：${request.payload.nodeId}`
         }
       }
       return {
@@ -648,12 +648,12 @@ export const handleDocxWorkerRequest = async (
       if (mode === 'regex') {
         try {
           void new RegExp(normalizeRegexPattern(request.payload.query))
-        } catch {
+        } catch (error) {
           return {
             requestId: request.requestId,
             ok: false,
             code: 'invalid_input',
-            error: 'invalid regex pattern'
+            error: error instanceof Error ? error.message : String(error)
           }
         }
       }
@@ -681,7 +681,7 @@ export const handleDocxWorkerRequest = async (
           const [scope, canonical] = id.split(scopeSeparator)
           const target = snapshot.aliases?.get(id) ?? canonical!
           const detail = getDetailedNodeCached(snapshot, id)
-          if (!detail) throw new Error('unknown search scope')
+          if (!detail) throw new Error('未知搜索范围')
           const slot = snapshot.structure?.slots.get(scope!)
           if (slot?.partName) selectedSlots.set(slot.partName, new Set([scope!]))
           return [target]
@@ -711,7 +711,7 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'invalid_input',
-          error: `stale, unknown, or unsupported search nodeId: ${invalidScopeNodeId}; read the document again`
+          error: `搜索范围内的 nodeId 已失效、未知或不受支持：${invalidScopeNodeId}。请重新读取文档`
         }
       }
       const searchResult = searchNodes({
@@ -760,7 +760,7 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'invalid_input',
-          error: 'DOCX visual materialization does not support legacy .doc files'
+          error: '旧版 .doc 文件不支持导出 visual'
         }
       }
       const internalVisualNodeId = resolveInternalVisualNodeId(
@@ -770,13 +770,13 @@ export const handleDocxWorkerRequest = async (
       )
       const visualEntry = snapshot.index.nodesById.get(internalVisualNodeId)
       if (!visualEntry || !isVisualNode(visualEntry)) {
-        throw new Error(`visual not found: ${request.payload.nodeId}`)
+        throw new Error(`找不到 visual：${request.payload.nodeId}`)
       }
       const visual = visualEntry
       if ((visual.kind !== 'image' && visual.kind !== 'embedded_object') || !visual.target) {
         const owner = snapshot.index.nodesById.get(visual.ownerNodeId)
         if (!owner || !isRootNode(owner)) {
-          throw new Error(`visual owner node not found: ${request.payload.nodeId}`)
+          throw new Error(`找不到 visual 所属节点：${request.payload.nodeId}`)
         }
         const visualsInNode = [...snapshot.index.nodesById.entries()].filter(
           (entry): entry is [string, typeof visual] => {
@@ -806,7 +806,7 @@ export const handleDocxWorkerRequest = async (
         }
       }
       const target = resolveDocxRelationshipTarget(visual.target, visual.partName)
-      if (!target) throw new Error(`invalid visual relationship target: ${visual.target}`)
+      if (!target) throw new Error(`visual 引用目标无效：${visual.target}`)
       const file = snapshot.bundle.zip.file(target)
       if (!file) {
         return {
@@ -816,7 +816,7 @@ export const handleDocxWorkerRequest = async (
             action: 'get_visual',
             nodeId: request.payload.nodeId,
             kind: visual.kind,
-            error: `visual media is missing: ${target}`
+            error: `缺少 visual 媒体：${target}`
           }
         }
       }
@@ -840,7 +840,7 @@ export const handleDocxWorkerRequest = async (
             action: 'get_visual',
             nodeId: request.payload.nodeId,
             kind: visual.kind,
-            error: `unsupported visual media type: ${extension || 'unknown'}`
+            error: `不支持的 visual 媒体类型：${extension || 'unknown'}`
           }
         }
       }
@@ -864,7 +864,7 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'invalid_input',
-          error: 'DOCX writing tools do not support legacy .doc files'
+          error: 'DOCX 写入工具不支持旧版 .doc 文件'
         }
       }
       if (request.payload.operations.length === 0) {
@@ -872,7 +872,7 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'invalid_input',
-          error: 'apply_operations requires at least one operation'
+          error: 'apply_operations 至少需要一个操作'
         }
       }
       let base = snapshot
@@ -893,7 +893,7 @@ export const handleDocxWorkerRequest = async (
           const slot = base.structure?.slots.get(scope!)
           if (!slot) {
             if (op.type === 'create_table' && ['inside_start', 'inside_end'].includes(op.position))
-              throw new Error('insert tables inside a header or footer')
+              throw new Error('请在页眉或页脚内插入表格')
             const entry = base.index.nodesById.get(resolveInternalNodeId(base.identity, target))
             if (
               entry &&
@@ -914,7 +914,7 @@ export const handleDocxWorkerRequest = async (
             ? resolveInternalNodeId(base.identity, base.aliases?.get(target) ?? canonical)
             : undefined
           if (internal && base.index.nodesById.get(internal)?.partName !== part)
-            throw new Error('invalid scoped target')
+            throw new Error('作用范围内的目标无效')
           if (
             !part ||
             slot.ref.state !== 'local' ||
@@ -959,7 +959,7 @@ export const handleDocxWorkerRequest = async (
             const id =
               base.identity.publicIdByInternalId.get(mapped) ??
               base.identity.publicNodeIdByInternalId.get(mapped)
-            if (!id) throw new Error('cannot resolve copied header/footer target')
+            if (!id) throw new Error('无法解析复制的页眉或页脚目标')
             Reflect.set(op, key, id)
           } else {
             if (
@@ -968,8 +968,8 @@ export const handleDocxWorkerRequest = async (
             )
               throw new Error(
                 op.type === 'format_paragraph'
-                  ? `format_paragraph requires paragraph node IDs, but received a ${slot.kind} container ID. Read the container's children to find paragraph node IDs.`
-                  : `A ${slot.kind} container only supports inserting paragraphs or tables with inside_start or inside_end. To edit its contents, use the corresponding content node ID.`
+                  ? `format_paragraph 需要段落节点 ID，收到的是 ${slot.kind} 容器 ID。请读取容器的子节点以获取段落节点 ID。`
+                  : `${slot.kind} 容器仅支持使用 inside_start 或 inside_end 插入段落或表格。编辑其内容时请使用对应的内容节点 ID。`
               )
             const root = 'storyRoot:' + story
             bindIdentity(base.identity, root, root)
@@ -1002,11 +1002,11 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'failed',
-          error: `apply_operations introduced invalid docx structure: ${validationProblems.map((problem) => problem.message).join('; ')}`
+          error: `apply_operations 导致 DOCX 结构无效：${validationProblems.map((problem) => problem.message).join('; ')}`
         }
       }
       const runSession = getRunSession(request.runId, true)
-      if (!runSession) throw new Error(`run session missing: ${request.runId}`)
+      if (!runSession) throw new Error(`缺少运行会话：${request.runId}`)
       const newDocId = randomUUID()
       const nextSnapshot = await createDocSnapshot({
         docId: newDocId,
@@ -1055,7 +1055,7 @@ export const handleDocxWorkerRequest = async (
           requestId: request.requestId,
           ok: false,
           code: 'invalid_input',
-          error: 'DOCX writing tools do not support legacy .doc files'
+          error: 'DOCX 写入工具不支持旧版 .doc 文件'
         }
       }
       await fs.mkdir(path.dirname(request.payload.outPath), { recursive: true })
@@ -1073,7 +1073,7 @@ export const handleDocxWorkerRequest = async (
       }
     }
 
-    throw new Error('unknown action')
+    throw new Error('未知操作')
   } catch (error) {
     return {
       requestId: request.requestId,

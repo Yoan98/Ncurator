@@ -17,7 +17,7 @@ function buildSkillConfigTool({ ctx, runId, taskId }: ToolFamilyBuildInput) {
         execute: async (session) => {
           const service = ctx.userSkillService
           if (!service?.statusForPartner || !service.configureForPartner)
-            throw new Error('Skill configuration service unavailable')
+            throw new Error('技能配置服务不可用')
           ctx.checkCancelled()
           let data: SkillStatus[] | Record<string, never>
           if (args.action === 'list') data = service.statusForPartner(ctx.partnerId)

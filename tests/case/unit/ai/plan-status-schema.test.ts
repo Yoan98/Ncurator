@@ -55,7 +55,7 @@ describe('ai unit plan status schema', () => {
       expect(message).toContain(issue.path.join('.'))
       expect(message).toContain(issue.message)
     }
-    expect(formatZodErrorForTool('test', parsed.error)).toContain('1 more validation errors.')
+    expect(formatZodErrorForTool('test', parsed.error)).toContain('另有 1 个校验错误。')
   })
 
   it('keeps schema-native diagnostics for unknown fields', () => {

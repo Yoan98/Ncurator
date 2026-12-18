@@ -2,7 +2,8 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promise
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { getAppRuntime, initializeAppRuntime } from '../../../../../src/main/services/app/AppRuntime'
 import { AIMessage } from '@langchain/core/messages'
 import { getAiContextUsage } from '../../../../../src/main/services/ai/contextUsage'
 import type { AiApprovalBatchRequest } from '../../../../../src/main/services/ai/types'
@@ -1436,7 +1437,10 @@ describe('unit ai persistence backend', () => {
     expect(setup.service.listPartnersNeedingHelp()).toEqual([])
   })
 
-  it('batches early background results in arrival order and ignores a repeated completion', async () => {
+  it.each(['zh-CN', 'en'])('batches background results once with a Chinese model message and %s display', async (locale) => {
+    const previous = getAppRuntime()
+    initializeAppRuntime([locale])
+    onTestFinished(() => initializeAppRuntime([previous.locale]))
     const setup = await createTestService()
     const run = await submitAiRun(setup)
     const service = setup.service
@@ -1480,7 +1484,12 @@ describe('unit ai persistence backend', () => {
     expect(outputs[1]).toContain(`[paint.png](<${pathToFileURL(paintPath).href}>)`)
     const visible = (await service.listPartnerMessages(run.partnerId))
       .filter(message => message.inputSource === 'subagent')
-    expect(visible.map(message => message.content)).toEqual(outputs)
+    const display = locale === 'en' ? [
+      'Subagent “查验” is complete.\n\n查验完毕',
+      `Subagent “墨汁鲸” is complete.\n\n绘制完毕\n\n[paint.png](<${pathToFileURL(paintPath).href}>)`
+    ] : outputs
+    expect(queued.map(message => message.content)).toEqual(display)
+    expect(visible.map(message => message.content)).toEqual(display)
     expect(visible.map(message => [message.role, message.inputTaskId])).toEqual([
       ['user', 'check'], ['user', 'paint']
     ])

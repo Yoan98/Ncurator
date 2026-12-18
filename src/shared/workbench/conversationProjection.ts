@@ -143,7 +143,7 @@ export const projectAiConversationMessages = (input: {
         processAnchor: pending.processAnchor,
         runId: run.id,
         conversationRunId: run.conversationRunId || run.id,
-        content: pending.input,
+        content: pending.displayInput ?? pending.input,
         timestamp: pendingTimestamp,
         contentNodes: pending.contentNodes,
         selectedReferences: pending.selectedReferences,

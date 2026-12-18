@@ -31,7 +31,7 @@ export const createSkillLoadingNode = (input: { ctx: AiRunContext; cache: HumanR
     for (const name of requestedSkillNames) {
       const skill = enabled.find((item) => item.name === name)
       if (!skill || !input.ctx.userSkillService) {
-        unavailableSkills.push({ name, error: 'Skill is not available' })
+        unavailableSkills.push({ name, error: '技能不可用' })
         continue
       }
       if (current.some((item) => item.skill.name === skill.name)) {
@@ -43,7 +43,7 @@ export const createSkillLoadingNode = (input: { ctx: AiRunContext; cache: HumanR
       } catch (error) {
         unavailableSkills.push({
           name,
-          error: error instanceof Error ? error.message : 'Unable to read skill'
+          error: error instanceof Error ? error.message : '无法读取技能'
         })
       }
     }
@@ -56,7 +56,7 @@ export const createSkillLoadingNode = (input: { ctx: AiRunContext; cache: HumanR
       unavailableSkills.push(
         ...newlyLoaded.map(({ skill }) => ({
           name: skill.name,
-          error: 'Skill instructions exceed 64 KiB; adjust the enabled skills'
+          error: '技能说明超过 64 KiB，请调整已启用的技能'
         }))
       )
       newlyLoaded.length = 0

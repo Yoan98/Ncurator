@@ -69,14 +69,14 @@ export const SCHEDULED_TASK_ACTION_SCHEMA = z
         context.addIssue({
           code: 'custom',
           path: ['weekday'],
-          message: 'Weekly tasks require weekday'
+          message: '每周任务需要指定 weekday'
         })
       }
       if (input.scheduleType === 'daily' && input.weekday != null) {
         context.addIssue({
           code: 'custom',
           path: ['weekday'],
-          message: 'Daily tasks must not specify weekday'
+          message: '每天任务不能指定 weekday'
         })
       }
       return
@@ -93,14 +93,14 @@ export const SCHEDULED_TASK_ACTION_SCHEMA = z
       if (!hasChange) {
         context.addIssue({
           code: 'custom',
-          message: 'Updating a task requires at least one field to change'
+          message: '更新定时任务时至少需要修改一个字段'
         })
       }
       if (input.scheduleType === 'daily' && input.weekday != null) {
         context.addIssue({
           code: 'custom',
           path: ['weekday'],
-          message: 'weekday must be null when switching to a daily schedule'
+          message: '切换为每天执行时，weekday 必须为 null'
         })
       }
     }

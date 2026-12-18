@@ -15,7 +15,7 @@
 - `tool / pdf` 使用真实 `深度学习.pdf`，覆盖元数据、页级正文、literal/regex 搜索、页面 PNG、工作地址外绝对路径读取、损坏文件和结果大小限制。
 - `tool / web-browsing` 包含 `web-crawl-contract`，用于守住 `web_search` 和 `browser_use` 工具契约。`browser_use` 网址协议、系统错误页、加载超时与 `navigate` 成败字段由 Workbench `browser-navigate-error-page` 与 unit `navigate-plan` 覆盖。
 - 工具契约由 family unit contract（如 `docx-tool-contract`、`terminal-tool-contract`、`text-file-tool-contract`）和 backend tool integration 共同验证；注册完整性由 [registry 编译检查](../../src/main/services/ai/human/tools/registry.ts) 保证。不对 prompt 措辞或 Renderer 投影字句做 unit 单测。
-- 工具失败同时核对具体错误原因与文件、状态不变量；当前面向模型的错误使用英文，覆盖工作表保留、文本匹配、PPT 缺失内容与文字溢出、SVG 校验、HTTP 状态和定时任务归属等原因。
+- 工具失败同时核对具体错误原因与文件、状态不变量；自写错误使用中文，动态诊断保留原文，覆盖工作表保留、文本匹配、PPT 缺失内容与文字溢出、SVG 校验、HTTP 状态和定时任务归属等原因。
 - 约束：使用真实工具、store、docx apply service 和 artifact 流；禁止 fake `documentsStore`、`embeddingService`、`resolveDocxOpenTarget` 或 tool result。参数分发、SERP 字段裁剪、tabId 透传与 act 文本覆盖由 `tests/case/unit/ai/web-tool-contract.test.ts` 验证；其替身服务只证明适配契约，真实网页抓取和浏览器操作分别由本域 tool 与 Workbench E2E 验证。
 - `web-browsing` 工具测试先启动测试 Electron CDP host 和专用非持久化 partition，再让冻结 sidecar bin 的 Python Playwright 显式复用该测试 Electron 的 Node，通过隔离 context 抓取；host 必须 headless 且不得挂主窗口。该独立 host 可以继续开进程级调试口，与正式 App 无关。另覆盖 `browser_use` 服务不可用诊断。禁止使用 sidecar 内置 Node/浏览器或 Electron 默认 context。`web_search` 结果只回模型，不得自动展开右侧搜索列表。
 
@@ -206,7 +206,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：regex 搜索执行显式正则并拒绝无效表达式。
 - Why：复杂定位需要可预测的模式匹配和明确失败。
 - How：对真实段落执行有效与无效 regex。
-- Oracle：有效表达式按文档顺序返回节点；无效表达式不修改会话并返回输入错误。
+- Oracle：有效表达式按文档顺序返回节点；无效表达式不修改会话并返回正则引擎的原始诊断。
 
 #### text-file 类别
 
@@ -232,7 +232,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：`file_read` 只按行返回有界窗口，覆盖最多 2,000 行、渲染字符预算、单行 2,000 字符和 `nextStartLine`。
 - Why：工具结果日志已经是多行渲染文本；生产者直接分页比“全量返回后再次 spill”更简单，也不会形成递归落盘。
 - How：真实读取 3,000 行中英文文件、2,500 行短文件、超长单行和越界 `lineCount`，使用返回的 `nextStartLine` 连续读取。
-- Oracle：窗口停在完整行边界；短行最多返回 2,000 行；超长行追加英文裁剪标记且不破坏 Unicode；续读位置连续；超过最大 `lineCount` 被 schema 拒绝。模型结果包含路径、行号和范围，只有字符预算导致提前分页时说明限制。检查包含转义路径、长行换行和页尾提示的完整投递文本。
+- Oracle：窗口停在完整行边界；短行最多返回 2,000 行；超长行追加中文裁剪标记且不破坏 Unicode；续读位置连续；超过最大 `lineCount` 被 schema 拒绝。模型结果包含路径、行号和范围，只有字符预算导致提前分页时说明限制。检查包含转义路径、长行换行和页尾提示的完整投递文本。
 
 ##### `text-file-search-contract`
 
@@ -240,7 +240,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：`file_search` 的 literal/regex 检索返回准确行号、单行超长文本的上下文裁剪与 truncated 标记、命中数上限和无效正则错误。
 - Why：模型可先用搜索定位目标行，再用 `file_read(startLine)` 获取最小必要范围。
 - How：真实调用 `file_search` 搜索多行文件（literal/regex）、含 emoji 文件（验证码点对齐）、单行超长 toolresult 日志、超过 10 个命中的文件，并构造无效正则。
-- Oracle：行号为 1-based；命中行未超长时 `textContext` 返回整行且 `truncated=false`；单行超长文本裁剪上下文并标记 `truncated`；5 万个命中只保留前 10 条详情，`totalMatchCount` 仍为全量、`returnedMatchCount` 为 10；无效正则报错。
+- Oracle：行号为 1-based；命中行未超长时 `textContext` 返回整行且 `truncated=false`；单行超长文本裁剪上下文并标记 `truncated`；5 万个命中只保留前 10 条详情，`totalMatchCount` 仍为全量、`returnedMatchCount` 为 10；无效正则保留正则引擎的原始诊断。
 
 #### pdf 类别
 
@@ -712,7 +712,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend / mock-llm`
 - What：通过 `file_search` 定位大文本目标行，再用 `file_read(startLine/lineCount)` 精确读取目标片段。
 - Why：搜索行号 + 按行窗口是现行大文本定位闭环，不依赖字符偏移和单行序列化结果。
-- How：脚本化 LLM 决策：搜索“第 5000 行” → 从英文结果取得行号 → 从 `startLine=5000` 读取 1 行 → 交付。
+- How：脚本化 LLM 决策：搜索“第 5000 行” → 从中文结果取得行号 → 从 `startLine=5000` 读取 1 行 → 交付。
 - Oracle：任务完成；真实出现 search 和基于命中行号的 read；模型结果包含目标行内容。
 
 ##### `human-ppt-read-search-edit`
@@ -736,7 +736,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend / mock-llm`
 - What：human 同轮读取大小两个文本文件，大文件收到有界窗口和 `nextStartLine`，小文件保持完整，随后按返回行号续读。
 - Why：`file_read` 在完整行处提前分页，确保渲染后可直接投递，避免递归落盘。
-- How：脚本化 LLM 决策同轮读取两个文件，从大文件的英文页尾提取续读位置后继续读取。
+- How：脚本化 LLM 决策同轮读取两个文件，从大文件的中文页尾提取续读位置后继续读取。
 - Oracle：任务完成；两个独立结果都到达模型；大文件标明字符限制，第二次调用使用返回的续读行。
 
 ##### `ai-run-service-human-only`
@@ -769,7 +769,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：真实 KB 不可用只产生工具错误，后续文件工具和最终交付仍正常。
 - Why：知识库失败应交给 AI 决策，不能终止整个 run。
 - How：隔离空模型目录，生产 AiRunService 中 scripted LLM 先调用 kb_search，再读取真实文本并交付；捕获下一轮模型上下文。
-- Oracle：KB 结果 ok=false 且上下文含预设英文模型缺失原因及停止调用 KB 指引，事件与日志保留同一原因；真实文本读取成功；run completed，无 run_failed，目录无下载产物。
+- Oracle：KB 结果 ok=false 且上下文含预设中文模型缺失原因及停止调用 KB 指引，事件与日志保留同一原因；真实文本读取成功；run completed，无 run_failed，目录无下载产物。
 
 ##### `learning-hand-mouth-smoke`
 
@@ -784,7 +784,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend`
 - What：真实 `toolset_loading` 会持续记录当前 active tool 数，并在预算未超限时保留当前已加载 toolset 集。
 - Why：`toolset_loading` 的 active tool 预算是后续扩展 `excel / ppt` 等新能力时的重要长期边界，回归 case 需要先守住基础统计与状态可见性。
-- How：通过 scripted structured output 先加载 `docx-read`，重新加载习 `docx-write`，最后故意请求 builtin toolset（如 `terminal + kb-retrieval`）；检查最后一轮真实 `human_toolset_loading` 事件中的 `loadedToolsetIds`、`availableToolNames` 与 summary，并确认 builtin toolset 请求被过滤（toolset_loading 返回「加载失败，请求中没有可加载的工具包。」工具结果）。
+- How：通过 scripted structured output 先加载 `docx-read`，重新加载 `docx-write`，最后故意请求 builtin toolset（如 `terminal + kb-retrieval`）；检查最后一轮真实 `human_toolset_loading` 事件中的 `loadedToolsetIds`、`availableToolNames` 与 summary，并确认 builtin toolset 请求被过滤（toolset_loading 返回「错误：请求中没有可加载的工具组。」工具结果）。
 - Oracle：任务最终完成；最后一轮真实 `human_toolset_loading` 事件中只保留 external toolset，`availableToolNames` 同时包含 builtin 与 learned external 的工具集合，summary 包含 `当前 active tools=` 且不包含 toolset 淘汰文案；builtin toolset 始终计入 active tool 上限统计，但请求 builtin toolset 名称不会进入 `loadedToolsetIds`。
 
 ##### `tool-failure-recovery`
@@ -888,7 +888,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend`
 - What：`human` 会通过真实 `hand` 执行一次顺序多工具协作。
 - Why：`human` 不能只验证单工具 happy path，还必须覆盖真实多工具串行读工具场景。
-- How：先 seed 真实 KB 文档，重新加载习 terminal 与 KB toolset，随后在一次 `hand` 决策中按顺序执行 `terminal_run(pwd)` 与 `kb_list_documents`。
+- How：先 seed 真实 KB 文档，重新加载 terminal 与 KB toolset，随后在一次 `hand` 决策中按顺序执行 `terminal_run(pwd)` 与 `kb_list_documents`。
 - Oracle：同一条任务中真实出现 terminal 与 KB 两类工具结果，任务最终完成。
 
 ##### `human-pdf-read-image-collaboration`
@@ -1101,7 +1101,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - How：Run 2 若未压出 checkpoint，不发 Run 3，直接按 Run 2 断言失败。Run 3 同伙伴、不再 @ 上周周报/已交周报，要求对照本周周报和上周周报、补风险对照、标题改为「九月第一周」、核法务口径。逐项对照上周 48 条风险记录与本周法务复核明细，列出变化、依据和后续事项，续改期间应再压至少一次。
 - How：Run 3 首次 brain 用 `cachedInputTokens / Run2 末次 brain inputTokens` 与公用跨 run 门槛 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`（当前 0.85，定义于 `tests/harness/core/continuation-prefix-cache.ts`）对比。
 - How：brain 的 `llm-io` 另记 `requestWire`（发给 LangChain 的 messages 含 assistant `toolCalls.arguments` 字符串，以及每个工具的完整 `parameters` schema），跨 run 缓存断言会把 Run2 末次 vs Run3 首次的第一处 diff 写进 timeline。固定开销（工具 schema + system）几乎不随压缩减少，过小窗口会连续压缩；固定用户请求和窗口大小，使用周报风险明细及法务复核记录提供对照所需的上下文。continuation / resume live 仍分开，不并入本 case。
-- Oracle：Run 1 `completed`，不要求压缩。Run 2 至少一次完整 compaction；每次 started/completed 都带有效切点字段；压完后下一次 brain 消息为 `system + human(checkpoint) + 原文 tail`，不能 System 后直接 AI；落库 checkpoint 为六栏（半轮可含 Turn Context）；提示词无 `<previous-summary>` / `[round]` / `<current>` / `<earlier>`；含「上周周报」、不编造「上周工作周报.docx」；周报 docx 交付成功，生成和修订后原始资料字节不变；不对 tail 逐条复述。
+- Oracle：Run 1 `completed`，不要求压缩。Run 2 至少一次完整 compaction；每次 started/completed 都带有效切点字段；压完后下一次 brain 消息为 `system + human(checkpoint) + 原文 tail`，不能 System 后直接 AI；落库 checkpoint 为六栏（半轮可含「本轮上下文」）；提示词无 `<previous-summary>` / `[round]` / `<current>` / `<earlier>`；含「上周周报」、不编造「上周工作周报.docx」；周报 docx 交付成功，生成和修订后原始资料字节不变；不对 tail 逐条复述。
 - Oracle：Run 3 首次 brain 为 `system, human(checkpoint), …原文…, human(新任务)`，不能 System 后直接 AI；再压至少一次且 `completed`，切点字段同样有效；「目标 / 进度 / 下一步 / 约束与偏好」说的是对照、改标题或法务，而不是整段重填周报。核对实际交付的 DOCX 含「九月第一周」，核查周报、最终回复及其引用的对照明细是否覆盖 48 项风险。另按内容检查变化、依据和待跟进事项。
 - Oracle：Run 3 首次 brain 必须带回 provider 缓存 usage，且 `cachedInputTokens / Run2 末次 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。按 10 分制评估压缩生命周期、摘要结构和文件交付，严格超过 8 分通过。
 

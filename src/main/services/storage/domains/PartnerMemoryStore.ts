@@ -68,7 +68,7 @@ export class PartnerMemoryStore {
         change.action === 'append'
           ? [current, change.content.replace(/\r\n?/g, '\n')].filter(Boolean).join('\n')
           : applyUniqueTextEdits(current, change.edits, 'the latest memory')
-      if (next === current) throw new Error('The change is empty')
+      if (next === current) throw new Error('记忆修改内容为空')
       this.write(partnerId, memory, memory.confirmed, next)
     })
     this.notify(partnerId)
@@ -114,7 +114,7 @@ export class PartnerMemoryStore {
   ): void {
     const limit = PARTNER_MEMORY_LIMITS[memory.category]
     if ([...confirmed].length > limit || (draft !== null && [...draft].length > limit))
-      throw new Error(`Memory exceeds the ${limit} character limit`)
+      throw new Error(`记忆超过 ${limit} 个字符的上限`)
     const normalizedDraft = draft === confirmed ? null : draft
     if (confirmed === memory.confirmed && normalizedDraft === memory.draft) return
     this.sqlite

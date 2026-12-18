@@ -87,7 +87,7 @@ describe('managed image generation', () => {
     })
     expect(result).toEqual({
       toolName: 'generate_image', ok: false,
-      data: { error: 'Tool generate_image is not loaded or available for execution.' }
+      data: { error: '工具 generate_image 未加载或当前不可用。' }
     })
     expect(isImageGenerationEnabled).not.toHaveBeenCalled()
     expect(account.getSnapshot).not.toHaveBeenCalled()

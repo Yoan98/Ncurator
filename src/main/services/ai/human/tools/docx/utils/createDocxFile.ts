@@ -18,7 +18,7 @@ export const createDocxFile = async (input: {
   })
   const bundle = await loadDocxBundle(await Packer.toBuffer(skeleton))
   const body = bundle.documentDom.getElementsByTagNameNS(WORD_NS, 'body').item(0)
-  if (!body) throw new Error('generated DOCX has no document body')
+  if (!body) throw new Error('生成的 DOCX 缺少正文')
   childElements(body)
     .filter((node) => node.localName !== 'sectPr')
     .forEach((node) => body.removeChild(node))

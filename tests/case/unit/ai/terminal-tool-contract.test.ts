@@ -255,7 +255,7 @@ describe('tool result data fidelity', () => {
     })
 
     expect(rendered).toContain('term-001')
-    expect(rendered).toContain('stopped')
+    expect(rendered).toContain('已停止终端会话')
   })
 
   it('renders session limit errors with actionable terminal ids', () => {
@@ -291,7 +291,7 @@ describe('tool result data fidelity', () => {
     })
 
     expect(rendered).toContain('terminal_session_limit_reached')
-    expect(rendered).toContain('retry')
+    expect(rendered).toContain('重试')
   })
 
   it('falls back to generic rendering for other terminal_run errors', () => {
@@ -301,6 +301,6 @@ describe('tool result data fidelity', () => {
       data: { error: 'empty command' }
     })
 
-    expect(rendered).toBe('Error: empty command')
+    expect(rendered).toBe('empty command')
   })
 })

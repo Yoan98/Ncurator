@@ -213,10 +213,10 @@ describe('knowledge availability through real services', () => {
                   strategy,
                   documentIds: ['missing-document']
                 })
-              ).rejects.toThrow('indexes do not match')
+              ).rejects.toThrow('索引与当前向量模型不匹配')
             }
             await expect(harness.invoke('kb_list_documents', {})).rejects.toThrow(
-              'indexes do not match'
+              '索引与当前向量模型不匹配'
             )
             // Reopening configures the executor without requesting embeddings from the reserved endpoint.
             await selection.initialize()

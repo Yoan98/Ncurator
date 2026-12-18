@@ -15,11 +15,11 @@ const textFilePathSchema = z
   .min(1)
   .refine((value) => !STRUCTURED_FILE_EXTENSION_PATTERN.test(value), {
     message:
-      'file tools only support UTF-8 text, not structured documents such as DOCX, PDF, PPTX or XLSX'
+      '文件工具仅支持 UTF-8 文本，不支持 DOCX、PDF、PPTX、XLSX 等结构化文档'
   })
   .meta({
     'x-constraint':
-      'file tools only support UTF-8 text, not structured documents such as DOCX, PDF, PPTX or XLSX'
+      '文件工具仅支持 UTF-8 文本，不支持 DOCX、PDF、PPTX、XLSX 等结构化文档'
   })
   .describe('UTF-8 文本文件绝对路径；不支持 docx、pdf、pptx、xlsx')
 

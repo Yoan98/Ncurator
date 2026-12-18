@@ -50,7 +50,7 @@ const fetchOutlineNodes = async (
     throw new Error(response.error)
   }
   if (response.payload.action !== 'outline') {
-    throw new Error('worker protocol mismatch (outline)')
+    throw new Error('工作进程协议不匹配 (outline)')
   }
   return response.payload.nodes
 }
@@ -71,7 +71,7 @@ const fetchDetailedNode = async (
     throw new Error(response.error)
   }
   if (response.payload.action !== 'get_node') {
-    throw new Error('worker protocol mismatch (get_node)')
+    throw new Error('工作进程协议不匹配 (get_node)')
   }
   return response.payload.node
 }
@@ -124,7 +124,7 @@ const resolveCreatedVisualIds = async (input: {
     )
   ).flat()
   if (createdVisualIds.length === 0 && input.operation.type === 'insert_image') {
-    throw new Error('inserted media could not be read back')
+    throw new Error('无法回读已插入的媒体')
   }
   return [...new Set(createdVisualIds)]
 }
@@ -196,7 +196,7 @@ const failIfPositionedNode = async (input: {
       toolName: input.toolName,
       toolCallId: input.toolCallId,
       reason: 'failed',
-      error: 'worker protocol mismatch (get_node_layout)',
+      error: '工作进程协议不匹配 (get_node_layout)',
       draftDocId: input.docId
     })
   }
@@ -319,12 +319,12 @@ export const compileDocxOperations = (request: DocxWriteRequest): DocxOperation[
   if (operation.type === 'insert_nodes' && operation.nodes.some((node) => node.type === 'visual')) {
     if (operation.nodes.some((node) => node.type !== 'visual')) {
       throw new Error(
-        'Insert visual and text nodes in separate insert_nodes calls to preserve a clear insertion order'
+        '请分别调用 insert_nodes 插入 visual 和文本节点，以明确插入顺序'
       )
     }
     return operation.nodes.map((node) => {
       if (node.type !== 'visual' || !node.imagePath)
-        throw new Error('Inserting a visual requires imagePath')
+        throw new Error('插入 visual 需要提供 imagePath')
       return {
         type: 'insert_image',
         nodeId: operation.nodeId,
@@ -469,7 +469,7 @@ const applyEdit = async (input: {
         toolName: input.toolName,
         toolCallId: input.toolCallId,
         reason: 'failed',
-        error: 'worker protocol mismatch (apply_operations)',
+        error: '工作进程协议不匹配 (apply_operations)',
         draftDocId: input.currentDocId
       })
     }
@@ -499,7 +499,7 @@ const applyEdit = async (input: {
         toolName: input.toolName,
         toolCallId: input.toolCallId,
         reason: 'failed',
-        error: `docx post-write readback failed: ${error instanceof Error ? error.message : String(error)}`,
+        error: `DOCX 写入后回读失败：${error instanceof Error ? error.message : String(error)}`,
         draftDocId: input.currentDocId,
         resourceContext: input.runtime.buildResourceContext({
           sourcePath: input.sourcePath,
@@ -521,7 +521,7 @@ const applyEdit = async (input: {
         toolName: input.toolName,
         toolCallId: input.toolCallId,
         reason: 'failed',
-        error: `docx post-write persistence failed: ${error instanceof Error ? error.message : String(error)}`,
+        error: `DOCX 写入后保存失败：${error instanceof Error ? error.message : String(error)}`,
         resourceContext: input.runtime.buildResourceContext({
           sourcePath: input.sourcePath,
           effectKind: 'mutated',
@@ -548,7 +548,7 @@ const applyEdit = async (input: {
         toolName: input.toolName,
         toolCallId: input.toolCallId,
         reason: 'failed',
-        error: `The document has been written, but the internal session update failed. Read the file again and report the issue: ${error instanceof Error ? error.message : String(error)}`,
+        error: `文档已写入，但内部会话更新失败。请重新读取文件并报告此问题：${error instanceof Error ? error.message : String(error)}`,
         resourceContext: input.runtime.buildResourceContext({
           sourcePath: input.sourcePath,
           effectKind: 'mutated',
@@ -609,7 +609,7 @@ const buildWriteToolResult = async (input: {
     })
     if (!response.ok) throw new Error(response.error)
     if (response.payload.action !== 'get_annotations') {
-      throw new Error('worker protocol mismatch (get_annotations)')
+      throw new Error('工作进程协议不匹配 (get_annotations)')
     }
     if (operation.type === 'update_comment') return {}
     const before = await input.runtime.callWorker({
@@ -617,10 +617,10 @@ const buildWriteToolResult = async (input: {
       payload: { docId: input.previousDocId }
     })
     if (!before.ok || before.payload.action !== 'get_annotations')
-      throw new Error('Cannot identify added comment')
+      throw new Error('无法识别新增批注')
     const existing = new Set(before.payload.comments.map((c) => c.commentId))
     const added = response.payload.comments.filter((c) => !existing.has(c.commentId))
-    if (added.length !== 1) throw new Error('Expected one new comment')
+    if (added.length !== 1) throw new Error('预期新增一条批注')
     return { createdIds: [added[0]!.commentId] }
   }
   const createdIds = new Set(input.createdNodes.map((node) => node.nodeId))
@@ -694,7 +694,7 @@ export const createDocxWriteTool = <TSchema extends z.ZodType<{ sourcePath: stri
             toolName,
             toolCallId,
             reason: 'invalid_input',
-            error: 'sourcePath must be a .docx path'
+            error: 'sourcePath 必须是 .docx 文件路径'
           }),
           activity: {
             actionType: input.spec.activityActionType
@@ -721,7 +721,7 @@ export const createDocxWriteTool = <TSchema extends z.ZodType<{ sourcePath: stri
               toolName,
               toolCallId,
               reason: 'invalid_input',
-              error: `File not found: ${requestedSourcePath}. Check sourcePath. Creating a DOCX only supports inserting paragraphs or creating a table at document_end; other operations require an existing document.`,
+              error: `找不到文件：${requestedSourcePath}。请检查 sourcePath。新建 DOCX 仅支持在 document_end 插入段落或创建表格，其他操作需要已有文档。`,
               resourceContext: runtime.buildResourceContext({
                 sourcePath: requestedSourcePath,
                 effectKind: 'mutated'
@@ -793,7 +793,7 @@ export const createDocxWriteTool = <TSchema extends z.ZodType<{ sourcePath: stri
                 toolName,
                 toolCallId,
                 reason: 'failed',
-                error: 'worker protocol mismatch (baseline open)',
+                error: '工作进程协议不匹配 (baseline open)',
                 resourceContext: runtime.buildResourceContext({
                   sourcePath: requestedSourcePath,
                   effectKind: 'mutated'
@@ -836,7 +836,7 @@ export const createDocxWriteTool = <TSchema extends z.ZodType<{ sourcePath: stri
                 toolName,
                 toolCallId,
                 reason: 'failed',
-                error: 'worker protocol mismatch (working open)',
+                error: '工作进程协议不匹配 (working open)',
                 resourceContext: runtime.buildResourceContext({
                   sourcePath: requestedSourcePath,
                   effectKind: 'mutated'
@@ -874,7 +874,7 @@ export const createDocxWriteTool = <TSchema extends z.ZodType<{ sourcePath: stri
                 toolName,
                 toolCallId,
                 reason: 'failed',
-                error: `docx create readback failed: ${error instanceof Error ? error.message : String(error)}`,
+                error: `DOCX 创建后回读失败：${error instanceof Error ? error.message : String(error)}`,
                 resourceContext: runtime.buildResourceContext({
                   sourcePath: requestedSourcePath,
                   effectKind: 'mutated'
@@ -897,7 +897,7 @@ export const createDocxWriteTool = <TSchema extends z.ZodType<{ sourcePath: stri
                 toolName,
                 toolCallId,
                 reason: 'failed',
-                error: `docx create persistence failed: ${error instanceof Error ? error.message : String(error)}`,
+                error: `DOCX 创建后保存失败：${error instanceof Error ? error.message : String(error)}`,
                 resourceContext: runtime.buildResourceContext({
                   sourcePath: requestedSourcePath,
                   effectKind: 'mutated'
@@ -924,7 +924,7 @@ export const createDocxWriteTool = <TSchema extends z.ZodType<{ sourcePath: stri
                 toolName,
                 toolCallId,
                 reason: 'failed',
-                error: `The document has been created, but the internal session update failed. Read the file again and report the issue: ${error instanceof Error ? error.message : String(error)}`,
+                error: `文档已创建，但内部会话更新失败。请重新读取文件并报告此问题：${error instanceof Error ? error.message : String(error)}`,
                 resourceContext: runtime.buildResourceContext({
                   sourcePath: requestedSourcePath,
                   effectKind: 'mutated'

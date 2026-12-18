@@ -2,7 +2,7 @@ import type { ChatMessageLogEntry, JsonObject } from '../../../../../shared/type
 import type { AiRunContext } from '../../types'
 import type { HumanRuntimeCache } from '../types'
 import { appendLogEntriesToCache } from '../memory/conversationLogMessages'
-import { readToolErrorMessage, renderToolError, resolveToolErrorMessage } from './toolError'
+import { readToolErrorMessage, resolveToolErrorMessage } from './toolError'
 
 export type ToolFeedbackInput = {
   toolCallId: string
@@ -14,21 +14,13 @@ export type ToolFeedbackInput = {
 }
 
 export const buildToolFeedback = (input: ToolFeedbackInput): ChatMessageLogEntry => {
-  const explicitContent = input.content?.trim()
+  const explicitContent = readToolErrorMessage(input.content)
   const error = input.ok
     ? undefined
-    : resolveToolErrorMessage(
-        input.toolName,
-        readToolErrorMessage(input.errorMessage) || explicitContent?.replace(/^Error:\s*/u, '')
-      )
-  let content = explicitContent
-  if (!content) {
-    content = input.ok
-      ? 'Tool feedback completed successfully.'
-      : renderToolError(input.toolName, error)
-  } else if (error && !content.includes(error)) {
-    content = `${renderToolError(input.toolName, error)}\n${content}`
-  }
+    : resolveToolErrorMessage(input.toolName, readToolErrorMessage(input.errorMessage) || explicitContent)
+  const content = error && explicitContent && !explicitContent.includes(error)
+    ? `${error}\n${explicitContent}`
+    : explicitContent || error || '工具反馈成功。'
   return {
     kind: 'tool',
     toolCallId: input.toolCallId,

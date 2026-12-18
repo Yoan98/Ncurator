@@ -6,7 +6,7 @@ import { DOCX_FORMAT_MAX_TARGETS } from './constants'
 const docxHexColorSchema = z
   .string()
   .trim()
-  .regex(/^#?[0-9a-fA-F]{6}$/, 'color must be 6 hexadecimal characters, for example FF0000')
+  .regex(/^#?[0-9a-fA-F]{6}$/, 'color 必须是 6 位十六进制值，例如 FF0000')
   .describe('6 位十六进制，如 FF0000')
 export const runSpecSchema = z.object({
   text: z.string(),
@@ -175,11 +175,11 @@ const docxCreateHyperlinkNodeSchema = z
   })
   .strict()
   .refine((value) => Boolean(value.target || value.anchor), {
-    message: 'hyperlink requires target or anchor'
+    message: 'hyperlink 需要指定 target 或 anchor'
   })
   .meta({
     id: 'DocxCreateHyperlink',
-    'x-constraint': 'hyperlink requires target or anchor'
+    'x-constraint': 'hyperlink 需要指定 target 或 anchor'
   })
 const docxCreateParagraphNodeSchema = z
   .object({
@@ -262,7 +262,7 @@ export const docxOutlineSchema = z
   .strict()
   .refine((value) => value.toPercent >= value.fromPercent, {
     path: ['toPercent'],
-    message: 'toPercent must be greater than or equal to fromPercent'
+    message: 'toPercent 必须大于或等于 fromPercent'
   })
 
 export const docxReadAnnotationsSchema = z
@@ -328,7 +328,7 @@ export const docxReadNodesSchema = z
       context.addIssue({
         code: 'custom',
         path: ['range', 'toNodeIndex'],
-        message: 'toNodeIndex must be greater than or equal to fromNodeIndex'
+        message: 'toNodeIndex 必须大于或等于 fromNodeIndex'
       })
       return
     }
@@ -336,30 +336,30 @@ export const docxReadNodesSchema = z
       context.addIssue({
         code: 'custom',
         path: ['range'],
-        message: 'At most 50 root nodes can be read per call'
+        message: '每次最多读取 50 个根节点'
       })
     }
   })
 
 const nonEmptyRunStyleSchema = docxRunStyleSchema.refine(
   (value) => Object.values(value).some((entry) => entry !== undefined),
-  { message: 'format must specify at least one property' }
+  { message: 'format 必须指定至少一个属性' }
 )
 const nonEmptyParagraphStyleSchema = docxParagraphStyleSchema.refine(
   (value) => Object.values(value).some((entry) => entry !== undefined),
-  { message: 'format must specify at least one property' }
+  { message: 'format 必须指定至少一个属性' }
 )
 const nonEmptyTableStyleSchema = docxTableStyleSchema.refine(
   (value) => Object.values(value).some((entry) => entry !== undefined),
-  { message: 'format must specify at least one property' }
+  { message: 'format 必须指定至少一个属性' }
 )
 const nonEmptyRowStyleSchema = docxTableRowStyleSchema.refine(
   (value) => Object.values(value).some((entry) => entry !== undefined),
-  { message: 'format must specify at least one property' }
+  { message: 'format 必须指定至少一个属性' }
 )
 const nonEmptyCellStyleSchema = docxTableCellStyleSchema.refine(
   (value) => Object.values(value).some((entry) => entry !== undefined),
-  { message: 'format must specify at least one property' }
+  { message: 'format 必须指定至少一个属性' }
 )
 
 const docxParagraphDraftSchema = z
@@ -413,7 +413,7 @@ const docxVisualDraftSchema = z
       value.widthCm !== undefined ||
       value.heightCm !== undefined ||
       value.altText !== undefined,
-    { message: 'visual must specify imagePath, dimensions or altText' }
+    { message: 'visual 必须指定 imagePath、尺寸或 altText' }
   )
 
 const docxVisualInsertDraftSchema = z
@@ -473,11 +473,11 @@ export const docxContentEditSchema = z.discriminatedUnion('type', [
         ctx.addIssue({
           code: 'custom',
           path: ['nodeId'],
-          message: 'document_end does not accept nodeId'
+          message: 'document_end 不接受 nodeId'
         })
       }
       if (value.position !== 'document_end' && !value.nodeId) {
-        ctx.addIssue({ code: 'custom', path: ['nodeId'], message: 'This position requires nodeId' })
+        ctx.addIssue({ code: 'custom', path: ['nodeId'], message: '此位置需要指定 nodeId' })
       }
     }),
   z
@@ -513,7 +513,7 @@ const rejectDuplicateNodeIds = (value: { nodeIds: string[] }, context: z.Refinem
       context.addIssue({
         code: 'custom',
         path: ['nodeIds', index],
-        message: 'nodeIds must not contain duplicates'
+        message: 'nodeIds 不得包含重复项'
       })
     }
     seen.add(nodeId)
@@ -547,7 +547,7 @@ export const docxFormatSchema = z.discriminatedUnion('type', [
               context.addIssue({
                 code: 'custom',
                 path: [index, 'nodeId'],
-                message: 'targets must not contain duplicate nodeId values'
+                message: 'targets 中的 nodeId 不得重复'
               })
             }
             seen.add(target.nodeId)
@@ -618,10 +618,10 @@ export const docxFormatSchema = z.discriminatedUnion('type', [
           differentFirstPage: z.boolean().optional().describe('是否为该节首页使用单独的页眉页脚')
         })
         .strict()
-        .refine((f) => Object.keys(f).length > 0, 'format requires a section property')
+        .refine((f) => Object.keys(f).length > 0, 'format 需要指定节属性')
         .refine(
           (f) => (f.pageWidthPt === undefined) === (f.pageHeightPt === undefined),
-          'paper dimensions must be supplied together'
+          '必须同时提供纸张宽度和高度'
         )
         .refine(
           (f) =>
@@ -631,7 +631,7 @@ export const docxFormatSchema = z.discriminatedUnion('type', [
             (f.orientation === 'landscape'
               ? f.pageWidthPt >= f.pageHeightPt
               : f.pageHeightPt >= f.pageWidthPt),
-          'paper size conflicts with orientation'
+          '纸张尺寸与方向冲突'
         )
         .describe('该节的页面布局设置，至少传一项')
     })
@@ -678,7 +678,7 @@ export const docxFormatSchema = z.discriminatedUnion('type', [
     .refine(
       (value) =>
         value.name !== undefined || value.paragraph !== undefined || value.run !== undefined,
-      { message: 'update_named_style must specify at least one property' }
+      { message: 'update_named_style 必须指定至少一个属性' }
     ),
   z
     .object({
@@ -722,11 +722,11 @@ const createTableSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['nodeId'],
-        message: 'document_end does not accept nodeId'
+        message: 'document_end 不接受 nodeId'
       })
     }
     if (value.position !== 'document_end' && !value.nodeId) {
-      ctx.addIssue({ code: 'custom', path: ['nodeId'], message: 'before/after requires nodeId' })
+      ctx.addIssue({ code: 'custom', path: ['nodeId'], message: 'before/after 需要指定 nodeId' })
     }
   })
 
@@ -839,11 +839,11 @@ const insertImageSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['nodeId'],
-        message: 'document_end does not accept nodeId'
+        message: 'document_end 不接受 nodeId'
       })
     }
     if (value.position !== 'document_end' && !value.nodeId) {
-      ctx.addIssue({ code: 'custom', path: ['nodeId'], message: 'before/after requires nodeId' })
+      ctx.addIssue({ code: 'custom', path: ['nodeId'], message: 'before/after 需要指定 nodeId' })
     }
   })
 
@@ -877,7 +877,7 @@ export const docxInternalMediaOperationSchema = z.discriminatedUnion('type', [
     .refine(
       (value) =>
         value.widthCm !== undefined || value.heightCm !== undefined || value.altText !== undefined,
-      { message: 'update_image must specify at least one property' }
+      { message: 'update_image 必须指定至少一个属性' }
     )
 ])
 

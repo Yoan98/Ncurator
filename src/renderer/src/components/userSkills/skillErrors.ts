@@ -21,7 +21,7 @@ export const skillError = (error: unknown): string => {
   if (text.includes('Skill instructions cannot be empty')) return t(($) => $.userSkills.emptyBody)
   const affected = /Skill instructions exceed 64 KiB for: (.+)/.exec(text)
   if (affected) return t(($) => $.userSkills.affectedPartners, { names: affected[1] })
-  if (text.includes('Skill instructions exceed 64 KiB')) return t(($) => $.userSkills.overBudget)
+  if (text.includes('技能说明超过 64 KiB')) return t(($) => $.userSkills.overBudget)
   if (text.includes('Skill import expired') || text.includes('Skill changed during import'))
     return t(($) => $.userSkills.importExpired)
   return normalizeUserFacingError(text)

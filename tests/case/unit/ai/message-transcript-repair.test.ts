@@ -39,7 +39,7 @@ describe('ai unit message transcript repair', () => {
         toolCallId: 'call-1',
         toolName: 'load_toolset',
         ok: true,
-        content: 'Toolset loaded successfully: docx-read.'
+        content: '工具组加载成功：docx-read。'
       },
       userEntry('第二个诉求')
     ]
@@ -50,7 +50,7 @@ describe('ai unit message transcript repair', () => {
     expect(String(skipped[0].content)).toBe('第一个诉求')
     expect(String(skipped[0].content)).not.toContain('<historical_user_turn>')
     expect(String(skipped[0].content)).not.toContain('workspace-1')
-    expect(skipped[2].content).toBe('Toolset loaded successfully: docx-read.')
+    expect(skipped[2].content).toBe('工具组加载成功：docx-read。')
     expect(skipped.some((message) => String(message.content).includes('第二个诉求'))).toBe(false)
 
     const all = deriveMessageLogMessages({ entries, skipLastUserEntry: false })
@@ -65,7 +65,7 @@ describe('ai unit message transcript repair', () => {
     expect(toolMessages.map((message) => message.tool_call_id)).toEqual(['x', 'y'])
     for (const message of toolMessages) {
       expect(message.content).toBe(
-        'Error: The run was interrupted before this tool call could be executed.'
+        '错误：本次运行已中断，该工具调用尚未执行。'
       )
     }
   })
@@ -77,7 +77,7 @@ describe('ai unit message transcript repair', () => {
     const toolMessages = repaired.filter((message) => message.getType() === 'tool') as ToolMessage[]
     expect(toolMessages.map((message) => message.tool_call_id)).toEqual(['x', 'y'])
     expect(toolMessages[0].content).toBe('{"ok":true}')
-    expect(toolMessages[1].content).toContain('interrupted')
+    expect(toolMessages[1].content).toContain('已中断')
   })
 
   it('summarizes a cancelled subagent with elapsed time, last action and resumable agent id', () => {

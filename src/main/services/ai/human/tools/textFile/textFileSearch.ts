@@ -56,13 +56,7 @@ const collectMatches = (input: {
   mode: 'literal' | 'regex'
 }): { totalMatchCount: number; matches: MatchEntry[] } => {
   if (input.mode === 'regex') {
-    let regex: RegExp
-    try {
-      regex = new RegExp(input.query, 'g')
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      throw new Error(`Invalid regular expression: ${message}`)
-    }
+    const regex = new RegExp(input.query, 'g')
     const matches: MatchEntry[] = []
     let totalMatchCount = 0
     let match: RegExpExecArray | null

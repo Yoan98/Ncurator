@@ -556,7 +556,7 @@ export class TerminalSessionManager {
     const rootPath = path.resolve(input.workspaceRootPath)
     const directory = await stat(rootPath).catch(() => undefined)
     if (!directory?.isDirectory()) {
-      throw new Error('Invalid workdir: not an accessible directory: ' + rootPath)
+      throw new Error('workdir 无效，无法访问该目录：' + rootPath)
     }
     const ready = createDeferred()
     const exited = createDeferred()

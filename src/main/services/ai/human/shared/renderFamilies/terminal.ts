@@ -1,7 +1,7 @@
 import { wrapModelTextLines } from './shared'
 
 export const renderTerminalStream = (input: { output: string; markers: string[] }): string => {
-  const body = input.output.length > 0 ? input.output.replace(/\r\n/gu, '\n').replace(/\r/gu, '\n') : '(no output)'
+  const body = input.output.length > 0 ? input.output.replace(/\r\n/gu, '\n').replace(/\r/gu, '\n') : '（无输出）'
   const trimmed = body.endsWith('\n') ? body : `${body}\n`
   const markerLines = input.markers.map((marker) => `[${marker}]`)
   return wrapModelTextLines(`${trimmed}${markerLines.join('\n')}`)

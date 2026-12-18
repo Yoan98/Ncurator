@@ -1,7 +1,7 @@
 export const wrapCompactionCheckpointContent = (summary: string): string => {
   const body = summary.trim() || '无'
   return [
-    'The conversation history before this point was compacted into the following summary:',
+    '此前的对话历史已压缩为以下摘要：',
     '',
     '<summary>',
     body,
@@ -87,4 +87,4 @@ export const joinSplitCompactionSummary = (
   historySummary: string,
   turnPrefixSummary: string
 ): string =>
-  `${historySummary.trim() || '无更早历史'}\n\n---\n\n**Turn Context (split turn):**\n\n${turnPrefixSummary.trim() || '无'}`
+  `${historySummary.trim() || '无更早历史'}\n\n---\n\n**本轮上下文（本轮已拆分）**\n\n${turnPrefixSummary.trim() || '无'}`

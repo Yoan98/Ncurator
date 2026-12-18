@@ -126,7 +126,7 @@ describe('ai unit runtime toolset contract', () => {
       args: { action: 'update', skills: [{ name: 'weekly-report', enabled: true }] },
       result: { toolName: 'skill_config', ok: false, data: { error } }
     })
-    expect(delivered).toEqual({ ok: false, content: `Error: ${error}` })
+    expect(delivered).toEqual({ ok: false, content: error })
   })
 
   it('renders list entries without a heading and mutation as a plain confirmation', async () => {

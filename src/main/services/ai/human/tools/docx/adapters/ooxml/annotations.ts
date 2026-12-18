@@ -125,7 +125,7 @@ export function indexAnnotations(bundle: ParsedDocxBundle, index: NodeIndex) {
             (el.parentNode as Element | null)?.localName ?? ''
           ))
       )
-        change.record.unsupportedReason = 'Unsupported structural revision: ' + name
+        change.record.unsupportedReason = '不支持此结构修订：' + name
       if (['insert', 'delete', 'move'].includes(kind) && name !== 'moveFrom')
         change.record.text =
           (change.record.text ?? '') +
@@ -142,7 +142,7 @@ export function indexAnnotations(bundle: ParsedDocxBundle, index: NodeIndex) {
       (!change.elements.some((e) => e.localName === 'moveFrom') ||
         !change.elements.some((e) => e.localName === 'moveTo'))
     )
-      change.record.unsupportedReason = 'Unpaired move revision'
+      change.record.unsupportedReason = '移动修订未配对'
   return { revisions, comments }
 }
 export function decideRevision(change: NativeChange, accept: boolean) {
@@ -152,7 +152,7 @@ export function decideRevision(change: NativeChange, accept: boolean) {
     if (change.record.kind === 'text_format' || change.record.kind === 'paragraph_format') {
       if (!accept) {
         const old = firstChildElement(el, parent.localName)
-        if (!old) throw new Error('Missing original formatting')
+        if (!old) throw new Error('缺少原始格式')
         for (const child of childElements(parent)) if (child !== el) parent.removeChild(child)
         for (const child of childElements(old)) parent.insertBefore(child.cloneNode(true), el)
       }

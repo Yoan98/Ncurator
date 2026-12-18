@@ -13,7 +13,7 @@ import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
 
 export const KB_INDEXING_IN_PROGRESS_ERROR =
-  'The knowledge base index is being updated. Wait until indexing finishes before searching again.'
+  '知识库索引正在更新，请等待索引更新完成后再搜索。'
 const MAX_RETRIEVAL_LIMIT = 50
 const MAX_LIST_PAGE_SIZE = 50
 
@@ -83,12 +83,12 @@ const resolveRequestedDocumentIds = (requestedIds: string[] | undefined): string
 const assertDocumentHasSourceLocation = (document: DocumentRecord): void => {
   if (document.source_type === 'file' && !document.file_path?.trim()) {
     throw new Error(
-      `The knowledge base document has no local file path: ${document.name} (${document.id})`
+      `知识库文档缺少本地文件路径：${document.name}（${document.id}）`
     )
   }
   if (document.source_type === 'web' && !document.source_url?.trim()) {
     throw new Error(
-      `The knowledge base web document has no source URL: ${document.name} (${document.id})`
+      `知识库网页文档缺少来源 URL：${document.name}（${document.id}）`
     )
   }
 }
@@ -114,7 +114,7 @@ const enrichSearchRowsWithSourceLocation = async (
     const document = row.document_id ? documentMap.get(row.document_id) : undefined
     if (!document) {
       throw new Error(
-        `The knowledge base search result has no source document metadata: ${row.document_id}`
+        `知识库搜索结果缺少来源文档元数据：${row.document_id}`
       )
     }
     assertDocumentHasSourceLocation(document)
@@ -177,7 +177,7 @@ export const buildKbCapabilityTools = (input: {
             throw new Error('向量模型已切换，请重新检索。')
           }
           if (!prepared.queryText) {
-            throw new Error('A query text is required to search the knowledge base.')
+            throw new Error('搜索知识库需要提供查询文本。')
           }
           if (
             Array.isArray(prepared.requestedDocumentIds) &&

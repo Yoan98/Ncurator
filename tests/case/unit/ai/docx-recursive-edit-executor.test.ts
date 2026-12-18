@@ -374,7 +374,7 @@ describe('docx recursive edit executor', () => {
           }
         ]
       })
-    ).rejects.toThrow('cross-story move')
+    ).rejects.toThrow('不支持跨 story 移动')
     const afterZip = await JSZip.loadAsync(mediaEdited.buffer)
     expect(await afterZip.file('word/_rels/header1.xml.rels')?.async('text')).toContain(
       '/relationships/image'
@@ -561,7 +561,7 @@ describe('docx recursive edit executor', () => {
             }
           ]
         })
-      ).rejects.toThrow('format patch type mismatch')
+      ).rejects.toThrow('格式修改类型不匹配')
     } finally {
       await fs.rm(tempDir, { recursive: true, force: true })
     }

@@ -20,12 +20,12 @@ class PdfWorkerClient {
   private readonly workerUrl = new URL('./pdfWorker.js', import.meta.url)
 
   private ensureWorker(): Worker {
-    if (this.inProcessMode) throw new Error('pdf worker is running in-process')
+    if (this.inProcessMode) throw new Error('PDF 工作进程正在当前进程内运行')
     if (this.worker) return this.worker
     const workerPath = fileURLToPath(this.workerUrl)
     if (!fs.existsSync(workerPath)) {
       this.inProcessMode = true
-      throw new Error(`pdf worker entry not found: ${workerPath}`)
+      throw new Error(`找不到 PDF 工作进程入口：${workerPath}`)
     }
     const worker = new Worker(this.workerUrl, {
       name: 'pdf-worker',
@@ -42,11 +42,11 @@ class PdfWorkerClient {
       pending.resolve(response)
     })
     worker.on('error', (error) => {
-      this.failPending(new Error(`pdf worker error: ${error.message}`))
+      this.failPending(error)
       this.worker = null
     })
     worker.on('exit', (code) => {
-      if (code !== 0) this.failPending(new Error(`pdf worker exited with code ${String(code)}`))
+      if (code !== 0) this.failPending(new Error(`PDF 工作进程已退出，退出码为 ${String(code)}`))
       this.worker = null
     })
     this.worker = worker
@@ -83,7 +83,7 @@ class PdfWorkerClient {
       const timeout = setTimeout(
         () => {
           this.pending.delete(request.requestId)
-          reject(new Error(`pdf worker timeout (${input.action})`))
+          reject(new Error(`PDF 工作进程超时 (${input.action})`))
         },
         Math.max(1000, timeoutMs)
       )

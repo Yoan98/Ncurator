@@ -6,7 +6,7 @@ import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import { buildCompleteTaskDecision, buildLoadToolsetsDecision } from '../testUtils'
 
 const readNextStartLine = (user: string): number | undefined => {
-  const value = user.match(/Use startLine=(\d+) to continue/u)?.[1]
+  const value = user.match(/使用 startLine=(\d+) 继续读取/u)?.[1]
   return value ? Number(value) : undefined
 }
 
@@ -19,7 +19,7 @@ describe('ai human mock-llm bounded text file reading', () => {
       suite: 'human',
       groups: ['mock-llm'],
       description:
-        '验证大文本读取返回英文行窗口和续读位置，同轮的小结果保持完整，不产生 toolresult 二次落盘。',
+        '验证大文本读取返回中文行窗口和续读位置，同轮的小结果保持完整，不产生 toolresult 二次落盘。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
@@ -57,8 +57,8 @@ describe('ai human mock-llm bounded text file reading', () => {
                 modelReceivedBothResults =
                   Boolean(nextStartLine) &&
                   user.includes('SMALL_RESULT_REMAINS_COMPLETE') &&
-                  user.includes('of 8000') &&
-                  user.includes('Output limited to 32000 characters.')
+                  user.includes('共 8000 行') &&
+                  user.includes('输出上限为 32000 个字符。')
                 if (!nextStartLine) throw new Error('missing next startLine')
                 return {
                   thought: { next: '从返回的下一行继续读取。' },

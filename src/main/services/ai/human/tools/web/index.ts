@@ -249,7 +249,7 @@ export const webToolFamily: ToolFamilyDefinition = {
     }): JsonObject => {
       const errorText =
         typeof input.payload.error === 'string' && input.payload.error.trim()
-          ? input.payload.error.trim()
+          ? input.payload.error
           : undefined
       if (errorText) {
         input.session.fail(
@@ -280,7 +280,7 @@ export const webToolFamily: ToolFamilyDefinition = {
             ctx.checkCancelled()
             const service = ctx.webCrawlerService
             if (!service) {
-              const payload = { error: 'web_search service unavailable' }
+              const payload = { error: 'web_search 服务不可用' }
               session.fail(
                 payload.error,
                 undefined,
@@ -386,7 +386,7 @@ export const webToolFamily: ToolFamilyDefinition = {
                 abortSignal: ctx.abortSignal
               })
               if (searchResult.results.length === 0) {
-                const payload = { error: 'web_search found no relevant results' }
+                const payload = { error: 'web_search 未找到相关结果' }
                 session.fail(
                   payload.error,
                   undefined,
@@ -450,7 +450,7 @@ export const webToolFamily: ToolFamilyDefinition = {
             ctx.checkCancelled()
             const service = ctx.browserUseService
             if (!service) {
-              const payload = { error: 'browser_use service unavailable' }
+              const payload = { error: 'browser_use 服务不可用' }
               session.fail(
                 payload.error,
                 undefined,
@@ -532,7 +532,7 @@ export const webToolFamily: ToolFamilyDefinition = {
                     payload: {
                       action: 'act',
                       tabId,
-                      error: `Unknown actionId: ${actionId}. Call observe to obtain candidate actions before calling act.`
+                      error: `未知 actionId：${actionId}。请先调用 observe 获取候选操作，再调用 act。`
                     }
                   })
                 }
@@ -542,7 +542,7 @@ export const webToolFamily: ToolFamilyDefinition = {
                     payload: {
                       action: 'act',
                       tabId,
-                      error: `actionId ${actionId} belongs to tab ${cached.tabId}, not the requested tabId ${tabId}.`
+                      error: `actionId ${actionId} 属于标签页 ${cached.tabId}，与请求的 tabId ${tabId} 不符。`
                     }
                   })
                 }
@@ -624,7 +624,7 @@ export const webToolFamily: ToolFamilyDefinition = {
                     : 'unknown'
                 return finishBrowserUse({
                   session,
-                  payload: { error: `unsupported browser_use action: ${unknownAction}` }
+                  payload: { error: `不支持的 browser_use 操作：${unknownAction}` }
                 })
               }
 

@@ -146,7 +146,7 @@ describe('Skill configuration real tools', () => {
             args: { action: 'list' },
             result: { toolName: 'skill_config', ok: true, data: list }
           })
-          const sourcePath = delivery.content.match(/^Full result: (.+)$/mu)?.[1]
+          const sourcePath = delivery.content.match(/^完整结果：(.+)$/mu)?.[1]
           if (!sourcePath || !delivery.ok) throw new Error(delivery.content.slice(0, 300))
           const pages: string[] = []
           let startLine = 1

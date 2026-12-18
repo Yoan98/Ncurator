@@ -126,7 +126,7 @@ describe('ask_user_question contract', () => {
     })
   })
 
-  it('renders an English receipt with the question details kept internal', () => {
+  it('renders a Chinese receipt with the question details kept internal', () => {
     const rendered = renderAskUserQuestionModelResult({
       toolName: 'ask_user_question',
       args: {
@@ -141,10 +141,9 @@ describe('ask_user_question contract', () => {
           }
         ]
       },
-      data: { interactionId: 'delivery-1', status: 'sent' },
-      locale: 'en'
+      data: { interactionId: 'delivery-1', status: 'sent' }
     })
-    expect(rendered).toBe('The question has been sent to the user. They will reply later. You can continue with other work.')
+    expect(rendered).toBe('提问已发送给用户，用户稍后会回复你，你可以先继续其他事项')
     expect(rendered).not.toContain('希望如何交付')
     expect(rendered).not.toContain('完整方案')
   })

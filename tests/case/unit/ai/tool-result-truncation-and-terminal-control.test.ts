@@ -44,7 +44,7 @@ describe('ai unit tool result truncation', () => {
 
       const spilled = await deliver('a' + exact)
       expect(spilled.ok).toBe(true)
-      const location = spilled.content.match(/^Full result: (.+)$/mu)?.[1]
+      const location = spilled.content.match(/^完整结果：(.+)$/mu)?.[1]
       if (!location) throw new Error('Missing result path')
       expect(await fs.readFile(location, 'utf8')).toBe('a' + exact + suffix)
 
@@ -52,15 +52,15 @@ describe('ai unit tool result truncation', () => {
       vi.stubEnv('NCURATOR_USER_DATA_PATH', location)
       const failure = await deliver('a' + exact)
       expect(failure.ok).toBe(false)
-      expect(failure.content).toContain('Could not save result from terminal_run')
-      expect(failure.content).not.toContain('Full result:')
+      expect(failure.content).toContain('无法保存工具 terminal_run 的结果')
+      expect(failure.content).not.toContain('完整结果：')
     } finally {
       vi.unstubAllEnvs()
       await fs.rm(root, { recursive: true, force: true })
     }
   })
 
-  it('renders an English head/tail spill message with totals', () => {
+  it('renders a Chinese head/tail spill message with totals', () => {
     const fullContent = 'x'.repeat(TOOL_RESULT_SPILL_MAX_CHARS + 100)
     const message = buildTruncatedToolResultMessage({
       filePath: '/workspace/.ncurator/runtime/toolresult/run-1/abc.txt',
@@ -70,14 +70,14 @@ describe('ai unit tool result truncation', () => {
       totalBytes: fullContent.length,
       totalLines: 1
     })
-    expect(message).toContain('Result too large to include inline.')
+    expect(message).toContain('结果过长，无法完整显示。')
     expect(message).toContain('abc.txt')
-    expect(message).toContain('Use file_read to read additional content as needed.')
+    expect(message).toContain('如需更多内容，请使用 file_read 读取。')
     expect(message).not.toContain('MUST')
     expect(message).not.toContain('file_search')
-    expect(message).toContain('Preview (head):')
-    expect(message).toContain('Preview (tail):')
-    expect(message.indexOf('file_read')).toBeLessThan(message.indexOf('Preview (head):'))
+    expect(message).toContain('开头预览：')
+    expect(message).toContain('结尾预览：')
+    expect(message.indexOf('file_read')).toBeLessThan(message.indexOf('开头预览：'))
   })
 
   it('returns multiline text rather than a JSON envelope', () => {

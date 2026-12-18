@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue } from '../../../../../shared/types'
 import type { ModelResultRenderer, ModelResultRendererInput } from '../tools/types'
-import { renderToolError } from './toolError'
+import { resolveToolErrorMessage } from './toolError'
 import {
   formatReadRangeFooter,
   renderFileEnvelope,
@@ -23,25 +23,19 @@ import {
 } from './renderFamilies/shared'
 
 export const renderGenericModelResult: ModelResultRenderer = ({ toolName }) =>
-  wrapModelTextLines(`${toolName} completed successfully.`)
+  wrapModelTextLines(`${toolName} 执行成功。`)
 
-export const renderAskUserQuestionModelResult: ModelResultRenderer = ({ locale }) =>
-  locale === 'en'
-    ? 'The question has been sent to the user. They will reply later. You can continue with other work.'
-    : '提问已发送给用户，用户稍后会回复你，你可以先继续其他事项'
+export const renderAskUserQuestionModelResult: ModelResultRenderer = () =>
+  '提问已发送给用户，用户稍后会回复你，你可以先继续其他事项'
 
-export const renderDelegateToSubagentModelResult: ModelResultRenderer = ({ data, locale }) => {
+export const renderDelegateToSubagentModelResult: ModelResultRenderer = ({ data }) => {
   const children = isObject(data) && Array.isArray(data.children) ? data.children : []
   const names = children.flatMap(child => isObject(child) && typeof child.name === 'string' ? [child.name] : [])
-  if (locale === 'en') {
-    const subject = names.length === 1 ? 'subagent' : 'subagents'
-    return `The work has been assigned to ${subject} ${names.map(name => `“${name}”`).join(', ')}. You'll receive the results when the work is complete. You can continue with other work.`
-  }
   return `已将任务派发给子 agent${names.map(name => `「${name}」`).join('、')}，完成后会收到结果，你可以先继续其他事项。`
 }
 
 export const renderGenericModelError: ModelResultRenderer = ({ toolName, data }) =>
-  renderToolError(toolName, data)
+  resolveToolErrorMessage(toolName, data)
 
 export const renderSkillConfigModelResult: ModelResultRenderer = ({ args, data }) => {
   if (args.action === 'update') return renderPlainConfirmation('修改成功。')
@@ -112,33 +106,33 @@ export const renderTerminalReadModelResult = renderTerminalResult
 export const renderTerminalRunModelError: ModelResultRenderer = ({ toolName, data }) => {
   const obj = isObject(data) ? data : {}
   if (readString(obj.error) !== 'terminal_session_limit_reached') {
-    return renderToolError(toolName, data)
+    return resolveToolErrorMessage(toolName, data)
   }
   const sessions = Array.isArray(obj.sessions) ? obj.sessions.filter(isObject) : []
   if (sessions.length === 0) {
     return [
-      'Error: terminal_session_limit_reached',
-      'The current batch is still starting terminal sessions. Wait for it to finish, then retry or call terminal_stop with the returned terminalId.'
+      '错误：terminal_session_limit_reached',
+      '当前批次仍在启动终端会话。请等待启动完成后重试，或使用返回的 terminalId 调用 terminal_stop。'
     ].join('\n')
   }
   const lines = [
-    'Error: terminal_session_limit_reached',
-    'Terminal sessions for this chat:',
+    '错误：terminal_session_limit_reached',
+    '当前对话的终端会话：',
     ...sessions.map((session) => {
       const terminalId = readString(session.terminalId) || ''
       const status = readString(session.status) || 'running'
-      const command = readString(session.command) || '(idle)'
+      const command = readString(session.command) || '（空闲）'
       const runningSeconds = readNumber(session.runningSeconds) ?? 0
       return `- terminalId=${terminalId}; status=${status}; command=${command}; running=${String(runningSeconds)}s`
     }),
-    'Call terminal_stop with one of these terminalId values to free a slot, then retry.'
+    '请使用上述任一 terminalId 调用 terminal_stop，释放一个会话名额后重试。'
   ]
   return lines.join('\n')
 }
 
 export const renderTerminalStopModelResult: ModelResultRenderer = ({ data }) => {
   const obj = isObject(data) ? data : {}
-  return `Terminal session ${readString(obj.terminalId) || ''} stopped.`
+  return `已停止终端会话 ${readString(obj.terminalId) || ''}。`
 }
 
 export const renderTextFileReadModelResult: ModelResultRenderer = ({ args, data }) => {
@@ -176,15 +170,15 @@ export const renderTextFileSearchModelResult: ModelResultRenderer = ({ data }) =
   const obj = isObject(data) ? data : {}
   const matches = Array.isArray(obj.matches) ? obj.matches.filter(isObject) : []
   return joinGroupedSections([
-    renderGroupedHeader('Text search completed successfully.'),
-    `Total matches: ${readNumber(obj.totalMatchCount) ?? 0}`,
-    'Returned matches:',
+    renderGroupedHeader('文本搜索完成。'),
+    `匹配总数：${readNumber(obj.totalMatchCount) ?? 0}`,
+    '返回的匹配项：',
     ...(matches.length
       ? matches.flatMap((item, index) => [
           `  ${index + 1}. line=${readNumber(item.line) ?? ''}; match=${JSON.stringify(readString(item.matchText) || '')}; truncated=${String(item.truncated === true)}`,
           indentBlock(readString(item.textContext) || '', 2)
         ])
-      : ['  none'])
+      : ['  无'])
   ])
 }
 
@@ -216,7 +210,7 @@ const normalizeKbSearchItems = (data: JsonValue | undefined): JsonObject[] => {
 }
 
 export const renderKbModelError: ModelResultRenderer = ({ toolName, data }) =>
-  `${renderToolError(toolName, data)}\nDo not call KB tools again while this condition persists. Explain the reason to the user and continue with other available capabilities.`
+  `${resolveToolErrorMessage(toolName, data)}\n在此问题解决前，请勿再次调用知识库工具。向用户说明原因，并使用其他可用能力继续处理。`
 
 export const renderKbSearchModelResult: ModelResultRenderer = ({ data }) => {
   const items = normalizeKbSearchItems(data)
@@ -246,7 +240,7 @@ export const renderKbSearchModelResult: ModelResultRenderer = ({ data }) => {
         ].filter(Boolean)
         return `  ${fields.join('; ')}`
       })
-    : ['  none']
+    : ['  无']
 
   const matchLines = items.length
     ? items.flatMap((item, index) => {
@@ -260,14 +254,14 @@ export const renderKbSearchModelResult: ModelResultRenderer = ({ data }) => {
           indentBlock(readString(item.text) || '', 3)
         ]
       })
-    : ['  none']
+    : ['  无']
 
   return joinGroupedSections([
-    renderGroupedHeader('KB search completed successfully.'),
-    `Returned matches: ${items.length}`,
-    'Sources:',
+    renderGroupedHeader('知识库检索完成。'),
+    `返回的匹配项数：${items.length}`,
+    '来源：',
     ...sourceLines,
-    'Matches:',
+    '匹配项：',
     ...matchLines
   ])
 }
@@ -276,9 +270,9 @@ export const renderKbListDocumentsModelResult: ModelResultRenderer = ({ data }) 
   const obj = isObject(data) ? data : {}
   const items = Array.isArray(obj.items) ? obj.items.filter(isObject) : []
   return joinGroupedSections([
-    renderGroupedHeader('KB document listing completed successfully.'),
-    `Total documents: ${readNumber(obj.total) ?? items.length}`,
-    'Documents:',
+    renderGroupedHeader('知识库文档列表读取完成。'),
+    `文档总数：${readNumber(obj.total) ?? items.length}`,
+    '文档：',
     ...(items.length
       ? items.map((item, index) =>
           `  ${index + 1}. id=${readString(item.id) || ''}; name=${readString(item.name) || ''}; type=${readString(item.sourceType) || ''}; ${
@@ -289,7 +283,7 @@ export const renderKbListDocumentsModelResult: ModelResultRenderer = ({ data }) 
                 : ''
           }`.trimEnd()
         )
-      : ['  none'])
+      : ['  无'])
   ])
 }
 
@@ -303,14 +297,14 @@ export const renderDocxOutlineModelResult: ModelResultRenderer = ({ data }) => {
   const sections = Array.isArray(obj.sections) ? obj.sections.filter(isObject) : []
   const segments = renderSegments(obj.segments)
   return joinGroupedSections([
-    renderGroupedHeader('DOCX outline read completed successfully.'),
-    `Range: ${readNumber(obj.fromPercent) ?? ''}-${readNumber(obj.toPercent) ?? ''}%; nodeIndex=${readNumber(obj.fromNodeIndex) ?? ''}-${readNumber(obj.toNodeIndex) ?? ''}; totalRootCount=${readNumber(obj.totalRootCount) ?? ''}`,
+    renderGroupedHeader('Word 文档大纲读取完成。'),
+    `范围：${readNumber(obj.fromPercent) ?? ''}-${readNumber(obj.toPercent) ?? ''}%；nodeIndex=${readNumber(obj.fromNodeIndex) ?? ''}-${readNumber(obj.toNodeIndex) ?? ''}；totalRootCount=${readNumber(obj.totalRootCount) ?? ''}`,
     ...sections.flatMap((section, index) => [
-      `Section ${index + 1}: type=section; nodeId=${readString(section.nodeId)}`,
+      `第 ${index + 1} 节：type=section; nodeId=${readString(section.nodeId)}`,
       ...renderSegments(section.segments)
     ]),
-    'Segments:',
-    ...(segments.length ? segments : ['  none'])
+    '分段：',
+    ...(segments.length ? segments : ['  无'])
   ])
 }
 
@@ -332,11 +326,11 @@ export const renderDocxSearchModelResult: ModelResultRenderer = ({ data }) => {
   const totalMatchCount = readNumber(obj.totalMatchCount) ?? 0
   const returnedMatchCount = readNumber(obj.returnedMatchCount) ?? matches.length
   return joinGroupedSections([
-    renderGroupedHeader('DOCX search completed successfully.'),
-    `Total matches: ${totalMatchCount}`,
-    `Returned matches: ${returnedMatchCount}`,
-    ...(totalMatchCount > returnedMatchCount ? ['(more matches not returned)'] : []),
-    'Matches:',
+    renderGroupedHeader('Word 文档搜索完成。'),
+    `匹配总数：${totalMatchCount}`,
+    `返回的匹配项数：${returnedMatchCount}`,
+    ...(totalMatchCount > returnedMatchCount ? ['（部分匹配项未返回）'] : []),
+    '匹配项：',
     ...(matches.length
       ? matches.flatMap((item, index) => [
           `  ${index + 1}. nodeId=${readString(item.nodeId) || ''}; nodeIndex=${readNumber(item.nodeIndex) ?? ''}; type=${readString(item.type) || ''}; story=${readString(item.story) || ''}${readString(item.tableNodeId) ? `; tableNodeId=${readString(item.tableNodeId)}` : ''}`,
@@ -349,7 +343,7 @@ export const renderDocxSearchModelResult: ModelResultRenderer = ({ data }) => {
           ...renderDocxNeighbor(item.before, 'before'),
           ...renderDocxNeighbor(item.after, 'after')
         ])
-      : ['  none'])
+      : ['  无'])
   ])
 }
 
@@ -462,16 +456,16 @@ export const renderDocxReadNodesModelResult: ModelResultRenderer = ({ data }) =>
   const styles = buildDocxStyleCatalog(obj.nodes)
   const nodes = Array.isArray(obj.nodes) ? obj.nodes : []
   return joinGroupedSections([
-    renderGroupedHeader('DOCX nodes read completed successfully.'),
-    'Styles:',
+    renderGroupedHeader('Word 文档节点读取完成。'),
+    '样式：',
     ...(styles.values.length
       ? styles.values.flatMap(({ id, style }) => [
           `  ${id}:`,
           indentBlock(JSON.stringify(style), 2)
         ])
-      : ['  none']),
-    'Nodes:',
-    ...(nodes.length ? nodes.flatMap((node) => renderDocxNode(node, 1, styles)) : ['  none'])
+      : ['  无']),
+    '节点：',
+    ...(nodes.length ? nodes.flatMap((node) => renderDocxNode(node, 1, styles)) : ['  无'])
   ])
 }
 
@@ -485,7 +479,7 @@ export const renderDocxContentEditModelResult: ModelResultRenderer = ({ args, da
   const createdIds = readCreatedIds(data)
   return renderFileMutationProse({
     path,
-    suffix: createdIds.length ? `Created node IDs: ${createdIds.join(', ')}` : undefined
+    suffix: createdIds.length ? `新建节点 ID：${createdIds.join(', ')}` : undefined
   })
 }
 
@@ -495,7 +489,7 @@ export const renderDocxMutationModelResult: ModelResultRenderer = ({ args, data 
   return renderFileMutationProse({
     path,
     suffix: createdIds.length
-      ? `${['add_comment', 'reply_comment'].includes(readString(args.type) ?? '') ? 'Created comment IDs' : 'Created node IDs'}: ${createdIds.join(', ')}`
+      ? `${['add_comment', 'reply_comment'].includes(readString(args.type) ?? '') ? '新建批注 ID' : '新建节点 ID'}：${createdIds.join(', ')}`
       : undefined
   })
 }
@@ -560,9 +554,9 @@ const formatExcelRangeMetadata = (range: string): string => {
       ? `${startCol}${parsed.top}`
       : `${startCol}${parsed.top}:${endCol}${parsed.bottom}`
   const columnPart =
-    parsed.left === parsed.right ? `column ${startCol}` : `columns ${startCol}–${endCol}`
+    parsed.left === parsed.right ? `第 ${startCol} 列` : `第 ${startCol}–${endCol} 列`
   const rowPart =
-    parsed.top === parsed.bottom ? `row ${parsed.top}` : `rows ${parsed.top}–${parsed.bottom}`
+    parsed.top === parsed.bottom ? `第 ${parsed.top} 行` : `第 ${parsed.top}–${parsed.bottom} 行`
   return `${rangeLabel} (${columnPart}, ${rowPart})`
 }
 
@@ -580,14 +574,14 @@ export const renderExcelReadModelResult: ModelResultRenderer = ({ args, data }) 
   if (type === 'workbook' || Array.isArray(obj.sheets)) {
     const sheets = Array.isArray(obj.sheets) ? obj.sheets.filter(isObject) : []
     return joinGroupedSections([
-      renderGroupedHeader('Excel workbook read completed.'),
-      'Sheets:',
+      renderGroupedHeader('Excel 工作簿读取完成。'),
+      '工作表：',
       ...(sheets.length
         ? sheets.map((sheet, index) => {
-            const range = readString(sheet.range) || 'empty'
+            const range = readString(sheet.range) || '空'
             return `  ${index + 1}. ${readString(sheet.name) || ''}  ${range}  rows=${readNumber(sheet.rowCount) ?? 0} cols=${readNumber(sheet.columnCount) ?? 0}`
           })
-        : ['  none'])
+        : ['  无'])
     ])
   }
   if (type === 'search' || Array.isArray(obj.matches)) {
@@ -595,11 +589,11 @@ export const renderExcelReadModelResult: ModelResultRenderer = ({ args, data }) 
     const totalMatchCount = readNumber(obj.totalMatchCount) ?? matches.length
     const returnedMatchCount = readNumber(obj.returnedMatchCount) ?? matches.length
     return joinGroupedSections([
-      renderGroupedHeader('Excel search completed.'),
-      `Total matches: ${totalMatchCount}`,
-      `Returned matches: ${returnedMatchCount}`,
-      ...(totalMatchCount > returnedMatchCount ? ['(more matches not returned)'] : []),
-      'Matches:',
+      renderGroupedHeader('Excel 搜索完成。'),
+      `匹配总数：${totalMatchCount}`,
+      `返回的匹配项数：${returnedMatchCount}`,
+      ...(totalMatchCount > returnedMatchCount ? ['（部分匹配项未返回）'] : []),
+      '匹配项：',
       ...(matches.length
         ? matches.map((item) => {
             const formula = readString(item.formula)
@@ -616,7 +610,7 @@ export const renderExcelReadModelResult: ModelResultRenderer = ({ args, data }) 
             const detail = formula ? `formula=${formula}` : `value=${value}`
             return `  sheet=${sheet} cell=${cell} ${detail}`.trimEnd()
           })
-        : ['  none'])
+        : ['  无'])
     ])
   }
   const sheetName = readString(obj.sheetName) || ''
@@ -643,31 +637,31 @@ export const renderExcelReadModelResult: ModelResultRenderer = ({ args, data }) 
       })
     })
     return joinGroupedSections([
-      renderGroupedHeader('Excel style read completed.'),
-      `Sheet: ${sheetName}`,
-      `Range: ${rangeMetadata}`,
-      '| Cell | bold | fontColor | fillColor | numberFormat |',
+      renderGroupedHeader('Excel 样式读取完成。'),
+      `工作表：${sheetName}`,
+      `范围：${rangeMetadata}`,
+      '| 单元格 | bold | fontColor | fillColor | numberFormat |',
       '| --- | --- | --- | --- | --- |',
-      ...(styleRows.length ? styleRows : ['| none | | | | |'])
+      ...(styleRows.length ? styleRows : ['| 无 | | | | |'])
     ])
   }
   return joinGroupedSections([
-    renderGroupedHeader('Excel range read completed.'),
-    `Sheet: ${sheetName}`,
-    `Range: ${rangeMetadata}`,
+    renderGroupedHeader('Excel 区域读取完成。'),
+    `工作表：${sheetName}`,
+    `范围：${rangeMetadata}`,
     ...(rows.length
       ? rows.map((row, rowIndex) => {
           if (!Array.isArray(row)) return ''
           const rowNumber = origin ? origin.top + rowIndex : rowIndex + 1
           return `| ${rowNumber} | ${row.map((cell) => formatExcelRangeCell(cell)).join(' | ')} |`
         })
-      : ['  none'])
+      : ['  无'])
   ])
 }
 
 export const renderExcelEditModelResult: ModelResultRenderer = ({ args }) => {
   const type = typeof args.type === 'string' ? args.type : 'edit'
-  return renderPlainConfirmation(`Excel ${type} completed.`)
+  return renderPlainConfirmation(`Excel 操作 ${type} 已完成。`)
 }
 
 export const renderPdfOutlineModelResult: ModelResultRenderer = ({ data }) => {
@@ -675,11 +669,11 @@ export const renderPdfOutlineModelResult: ModelResultRenderer = ({ data }) => {
   const metadata = isObject(obj.metadata) ? obj.metadata : {}
   const outline = Array.isArray(obj.outline) ? obj.outline.filter(isObject) : []
   return joinGroupedSections([
-    renderGroupedHeader('PDF outline read completed.'),
-    `Pages: ${readNumber(obj.pageCount) ?? 0}`,
-    readString(metadata.title) ? `Title: ${readString(metadata.title)}` : '',
-    readString(metadata.author) ? `Author: ${readString(metadata.author)}` : '',
-    'Outline:',
+    renderGroupedHeader('PDF 大纲读取完成。'),
+    `页数：${readNumber(obj.pageCount) ?? 0}`,
+    readString(metadata.title) ? `标题：${readString(metadata.title)}` : '',
+    readString(metadata.author) ? `作者：${readString(metadata.author)}` : '',
+    '大纲：',
     ...(outline.length
       ? outline.map((item, index) => {
           const depth = readNumber(item.depth) ?? 1
@@ -687,7 +681,7 @@ export const renderPdfOutlineModelResult: ModelResultRenderer = ({ data }) => {
           const page = readNumber(item.pageNumber)
           return `${indent}${index + 1}. ${readString(item.title) || ''}${page ? ` (p.${page})` : ''}`
         })
-      : ['  none'])
+      : ['  无'])
   ])
 }
 
@@ -695,10 +689,10 @@ export const renderPdfSearchModelResult: ModelResultRenderer = ({ data }) => {
   const obj = isObject(data) ? data : {}
   const matches = Array.isArray(obj.matches) ? obj.matches.filter(isObject) : []
   return joinGroupedSections([
-    renderGroupedHeader('PDF search completed.'),
-    `Total matches: ${readNumber(obj.totalMatchCount) ?? 0}`,
-    `Returned matches: ${readNumber(obj.returnedMatchCount) ?? matches.length}`,
-    'Matches:',
+    renderGroupedHeader('PDF 搜索完成。'),
+    `匹配总数：${readNumber(obj.totalMatchCount) ?? 0}`,
+    `返回的匹配项数：${readNumber(obj.returnedMatchCount) ?? matches.length}`,
+    '匹配项：',
     ...(matches.length
       ? matches.map((item, index) => {
           const pageNumber = readNumber(item.pageNumber) ?? ''
@@ -709,7 +703,7 @@ export const renderPdfSearchModelResult: ModelResultRenderer = ({ data }) => {
             indentBlock(snippet, 2)
           ].join('\n')
         })
-      : ['  none'])
+      : ['  无'])
   ])
 }
 
@@ -724,13 +718,13 @@ export const renderPdfReadPagesModelResult: ModelResultRenderer = ({ args, data 
         const imageCount = readNumber(page.imageCount) ?? 0
         const pageImagePath = readString(page.pageImagePath) || ''
         const text = readString(page.text) || ''
-        const lines = [`Page ${pageNumber} [${textStatus}, ${imageCount} images]`]
+        const lines = [`第 ${pageNumber} 页 [${textStatus}，${imageCount} 张图片]`]
         if (pageImagePath) lines.push(`pageImagePath: ${pageImagePath}`)
         if (text) lines.push(...renderNumberedFileLines({ content: text, startLine: 1 }))
-        else if (textStatus === 'empty') lines.push('(no text layer)')
+        else if (textStatus === 'empty') lines.push('（无文本层）')
         return lines
       })
-    : ['(no pages)']
+    : ['（无页面）']
   return renderFileEnvelope({ path, type: 'pdf', bodyLines })
 }
 
@@ -744,18 +738,18 @@ export const renderWebSearchModelResult: ModelResultRenderer = ({ args, data }) 
     const markdown = readString(obj.markdown) || ''
     const pageLabel = [title, finalUrl].filter(Boolean).join(' — ')
     return renderUntrustedWebContent([
-      'Web page fetched.',
-      pageLabel ? `Page: ${pageLabel}` : '',
-      markdown || '(empty)'
+      '网页抓取完成。',
+      pageLabel ? `页面：${pageLabel}` : '',
+      markdown || '（空）'
     ])
   }
 
   const query = readString(obj.query) || readString(args.query) || ''
   const results = Array.isArray(obj.results) ? obj.results.filter(isObject) : []
   return joinGroupedSections([
-    renderGroupedHeader('Web search completed.'),
-    query ? `Query: ${query}` : '',
-    `Results: ${results.length}`,
+    renderGroupedHeader('网页搜索完成。'),
+    query ? `查询：${query}` : '',
+    `结果数：${results.length}`,
     ...(results.length
       ? results.flatMap((item, index) => {
           const rank = readNumber(item.rank) ?? index + 1
@@ -765,39 +759,39 @@ export const renderWebSearchModelResult: ModelResultRenderer = ({ args, data }) 
           return [
             `  ${index + 1}. [${rank}] ${title}`,
             url ? `     url: ${url}` : '',
-            snippet ? indentBlock(snippet, 2) : '     snippet: (none)'
+            snippet ? indentBlock(snippet, 2) : '     摘要：（无）'
           ].filter(Boolean)
         })
-      : ['  none'])
+      : ['  无'])
   ])
 }
 
 export const renderBrowserUseModelResult: ModelResultRenderer = ({ data }) => {
   const obj = isObject(data) ? data : {}
   const error = readString(obj.error)
-  if (error) return `Error: ${error}`
+  if (error) return error
   const action = readString(obj.action) || ''
   const tabId = readString(obj.tabId) || ''
   const page = isObject(obj.page) ? obj.page : {}
   const pageLabel = [readString(page.title), readString(page.url)].filter(Boolean).join(' — ')
-  const tabLine = tabId ? `Tab: ${tabId}` : ''
+  const tabLine = tabId ? `标签页：${tabId}` : ''
   if (action === 'navigate') {
     const title = readString(page.title)
     const url = readString(page.url)
     const note = readString(obj.note)
     return renderProse([
-      'Browser navigate completed.',
+      '浏览器导航完成。',
       tabLine,
-      title ? `Title: ${title}` : '',
+      title ? `标题：${title}` : '',
       url ? `URL: ${url}` : '',
-      note ? `Note: ${note}` : ''
+      note ? `备注：${note}` : ''
     ])
   }
   if (action === 'list_tabs') {
     const tabs = Array.isArray(obj.tabs) ? obj.tabs.filter(isObject) : []
     return renderProse([
-      'Browser list_tabs completed.',
-      'Tabs:',
+      '浏览器标签页列表读取完成。',
+      '标签页：',
       ...(tabs.length
         ? tabs.flatMap((tab, index) => {
             const id = readString(tab.tabId) || ''
@@ -808,26 +802,26 @@ export const renderBrowserUseModelResult: ModelResultRenderer = ({ data }) => {
               label ? `     ${label}` : ''
             ]
           })
-        : ['  none'])
+        : ['  无'])
     ])
   }
   if (action === 'extract') {
     const content = readString(obj.content) || ''
     return renderUntrustedWebContent([
-      'Browser extract completed.',
+      '网页内容提取完成。',
       tabLine,
-      pageLabel ? `Page: ${pageLabel}` : '',
-      'Content:',
-      content || '(empty)'
+      pageLabel ? `页面：${pageLabel}` : '',
+      '内容：',
+      content || '（空）'
     ])
   }
   if (action === 'observe') {
     const actions = Array.isArray(obj.actions) ? obj.actions.filter(isObject) : []
     return renderProse([
-      'Browser observe completed.',
+      '网页观察完成。',
       tabLine,
-      pageLabel ? `Page: ${pageLabel}` : '',
-      'Actions:',
+      pageLabel ? `页面：${pageLabel}` : '',
+      '可用操作：',
       ...(actions.length
         ? actions.flatMap((item, index) => {
             const actionId = readString(item.actionId) || ''
@@ -843,7 +837,7 @@ export const renderBrowserUseModelResult: ModelResultRenderer = ({ data }) => {
               description ? `     ${description}` : ''
             ]
           })
-        : ['  none'])
+        : ['  无'])
     ])
   }
   if (action === 'act') {
@@ -859,50 +853,51 @@ export const renderBrowserUseModelResult: ModelResultRenderer = ({ data }) => {
       .filter(Boolean)
       .join('; ')
     return renderProse([
-      'Browser act completed.',
+      '浏览器操作已执行。',
       tabLine,
-      pageLabel ? `Page: ${pageLabel}` : '',
-      readString(obj.message) ? `Message: ${readString(obj.message)}` : '',
-      readString(obj.actionDescription) ? `Action: ${readString(obj.actionDescription)}` : '',
-      executedLine ? `Executed: ${executedLine}` : '',
+      pageLabel ? `页面：${pageLabel}` : '',
+      readString(obj.message) ? `消息：${readString(obj.message)}` : '',
+      readString(obj.actionDescription) ? `操作：${readString(obj.actionDescription)}` : '',
+      executedLine ? `已执行：${executedLine}` : '',
       readString(executed.selector) ? `selector: ${readString(executed.selector)}` : ''
     ])
   }
   if (action === 'act_instruction') {
     return renderProse([
-      'Browser act_instruction completed.',
+      '浏览器操作指令已执行。',
       tabLine,
-      pageLabel ? `Page: ${pageLabel}` : '',
-      readString(obj.message) ? `Message: ${readString(obj.message)}` : '',
-      readString(obj.actionDescription) ? `Action: ${readString(obj.actionDescription)}` : ''
+      pageLabel ? `页面：${pageLabel}` : '',
+      readString(obj.message) ? `消息：${readString(obj.message)}` : '',
+      readString(obj.actionDescription) ? `操作：${readString(obj.actionDescription)}` : ''
     ])
   }
   if (action === 'screenshot') {
     return renderProse([
-      'Browser screenshot completed.',
+      '浏览器截图完成。',
       tabLine,
-      pageLabel ? `Page: ${pageLabel}` : '',
-      readString(obj.path) ? `Path: ${readString(obj.path)}` : ''
+      pageLabel ? `页面：${pageLabel}` : '',
+      readString(obj.path) ? `路径：${readString(obj.path)}` : ''
     ])
   }
   if (action === 'scroll') {
     return renderProse([
-      'Browser scroll completed.',
+      '页面滚动完成。',
       tabLine,
-      pageLabel ? `Page: ${pageLabel}` : '',
-      readString(obj.message) ? `Result: ${readString(obj.message)}` : ''
+      pageLabel ? `页面：${pageLabel}` : '',
+      readString(obj.message) ? `结果：${readString(obj.message)}` : ''
     ])
   }
   return renderProse([
-    'Browser action completed.',
-    action ? `Action: ${action}` : '',
+    '浏览器操作完成。',
+    action ? `操作：${action}` : '',
     tabLine,
-    pageLabel ? `Page: ${pageLabel}` : ''
+    pageLabel ? `页面：${pageLabel}` : ''
   ])
 }
 
 export const renderBrowserUseModelError: ModelResultRenderer = (input) => {
   const obj = isObject(input.data) ? input.data : {}
+  const error = resolveToolErrorMessage(input.toolName, input.data)
   const action = readString(obj.action) || ''
   const tabId = readString(obj.tabId) || ''
   const page = isObject(obj.page) ? obj.page : {}
@@ -919,31 +914,31 @@ export const renderBrowserUseModelError: ModelResultRenderer = (input) => {
     ]
       .filter(Boolean)
       .join('; ')
-    return renderProse([
-      renderToolError(input.toolName, obj),
-      tabId ? `Tab: ${tabId}` : '',
-      pageLabel ? `Page: ${pageLabel}` : '',
+    return [
+      error,
+      tabId ? `标签页：${tabId}` : '',
+      pageLabel ? `页面：${pageLabel}` : '',
       readString(obj.error) && readString(obj.message) && obj.error !== obj.message
-        ? `Message: ${readString(obj.message)}`
+        ? `消息：${readString(obj.message)}`
         : '',
-      readString(obj.actionDescription) ? `Action: ${readString(obj.actionDescription)}` : '',
-      executedLine ? `Executed: ${executedLine}` : '',
+      readString(obj.actionDescription) ? `操作：${readString(obj.actionDescription)}` : '',
+      executedLine ? `已执行：${executedLine}` : '',
       readString(executed.selector) ? `selector: ${readString(executed.selector)}` : ''
-    ])
+    ].filter(Boolean).join('\n')
   }
-  return renderProse([renderToolError(input.toolName, obj), tabId ? `Tab: ${tabId}` : ''])
+  return tabId ? `${error}\n标签页：${tabId}` : error
 }
 
 export const renderPlanUpdateModelResult: ModelResultRenderer = () =>
-  renderPlainConfirmation('Plan updated successfully.')
+  renderPlainConfirmation('计划已更新。')
 
 export const renderPptOutlineModelResult: ModelResultRenderer = ({ data }) => {
   const obj = isObject(data) ? data : {}
   const slides = Array.isArray(obj.slides) ? obj.slides.filter(isObject) : []
   return joinGroupedSections([
-    renderGroupedHeader('PPT outline read completed successfully.'),
-    `Slide count: ${readNumber(obj.slideCount) ?? slides.length}`,
-    'Slides:',
+    renderGroupedHeader('PPT 大纲读取完成。'),
+    `幻灯片总数：${readNumber(obj.slideCount) ?? slides.length}`,
+    '幻灯片：',
     ...(slides.length
       ? slides.map((slide, index) => {
           const slideId = readString(slide.slideId) || ''
@@ -951,7 +946,7 @@ export const renderPptOutlineModelResult: ModelResultRenderer = ({ data }) => {
           const title = readString(slide.title) || ''
           return `  ${index + 1}. slideIndex=${slideIndex}; slideId=${slideId}${title ? `; title=${JSON.stringify(title)}` : ''}`
         })
-      : ['  none'])
+      : ['  无'])
   ])
 }
 
@@ -959,8 +954,8 @@ export const renderPptReadSlidesModelResult: ModelResultRenderer = ({ data }) =>
   const obj = isObject(data) ? data : {}
   const slides = Array.isArray(obj.slides) ? obj.slides.filter(isObject) : []
   return joinGroupedSections([
-    renderGroupedHeader('PPT slides read completed successfully.'),
-    `Returned slides: ${slides.length}`,
+    renderGroupedHeader('PPT 幻灯片读取完成。'),
+    `返回的幻灯片数：${slides.length}`,
     ...(slides.length
       ? slides.flatMap((slide, index) => {
           const slideId = readString(slide.slideId) || ''
@@ -997,7 +992,7 @@ export const renderPptReadSlidesModelResult: ModelResultRenderer = ({ data }) =>
           }
           return lines.filter(Boolean)
         })
-      : ['  none'])
+      : ['  无'])
   ])
 }
 
@@ -1005,11 +1000,11 @@ export const renderPptSearchModelResult: ModelResultRenderer = ({ data }) => {
   const obj = isObject(data) ? data : {}
   const matches = Array.isArray(obj.matches) ? obj.matches.filter(isObject) : []
   return joinGroupedSections([
-    renderGroupedHeader('PPT search completed successfully.'),
-    `Total matches: ${readNumber(obj.totalMatchCount) ?? 0}`,
-    `Returned matches: ${readNumber(obj.returnedMatchCount) ?? matches.length}`,
-    ...(obj.truncated === true ? ['(truncated)'] : []),
-    'Matches:',
+    renderGroupedHeader('PPT 搜索完成。'),
+    `匹配总数：${readNumber(obj.totalMatchCount) ?? 0}`,
+    `返回的匹配项数：${readNumber(obj.returnedMatchCount) ?? matches.length}`,
+    ...(obj.truncated === true ? ['（已截断）'] : []),
+    '匹配项：',
     ...(matches.length
       ? matches.map((item, index) => {
           const slideIndex = readNumber(item.slideIndex) ?? ''
@@ -1021,7 +1016,7 @@ export const renderPptSearchModelResult: ModelResultRenderer = ({ data }) => {
             indentBlock(text, 2)
           ].join('\n')
         })
-      : ['  none'])
+      : ['  无'])
   ])
 }
 
@@ -1034,7 +1029,7 @@ export const renderPptEditModelResult: ModelResultRenderer = ({ args, data }) =>
   return renderFileMutationProse({
     path,
     suffix: createdElementIds.length
-      ? `Created element IDs: ${createdElementIds.join(', ')}`
+      ? `新建元素 ID：${createdElementIds.join(', ')}`
       : undefined
   })
 }
@@ -1042,7 +1037,7 @@ export const renderPptEditModelResult: ModelResultRenderer = ({ args, data }) =>
 export const renderReadImageModelResult: ModelResultRenderer = ({ data }) => {
   const obj = isObject(data) ? data : {}
   const images = Array.isArray(obj.images) ? obj.images.filter(isObject) : []
-  if (images.length === 0) return renderPlainConfirmation('No images loaded.')
+  if (images.length === 0) return renderPlainConfirmation('未加载图片。')
   if (images.length === 1) {
     const image = images[0]
     const imagePath = readString(image.path) || ''
@@ -1056,11 +1051,11 @@ export const renderReadImageModelResult: ModelResultRenderer = ({ data }) => {
     return renderFileEnvelope({
       path: imagePath,
       type: 'image',
-      bodyLines: bodyLines.length ? bodyLines : ['(loaded)']
+      bodyLines: bodyLines.length ? bodyLines : ['（已加载）']
     })
   }
   return joinGroupedSections([
-    renderGroupedHeader(`${images.length} images loaded:`),
+    renderGroupedHeader(`已加载 ${images.length} 张图片：`),
     ...images.map((image, index) => {
       const imagePath = readString(image.path) || ''
       const width = readNumber(image.width) ?? ''
@@ -1085,9 +1080,9 @@ export const renderLoadSkillModelResult: ModelResultRenderer = ({ data }) => {
     ? outcome.unavailableSkills.filter(isObject)
     : []
   return [
-    loaded.length ? `Loaded: ${loaded.join(', ')}.` : '',
-    duplicates.length ? `Already loaded: ${duplicates.join(', ')}.` : '',
-    ...unavailable.map((item) => `Unavailable ${readString(item.name)}: ${readString(item.error)}.`)
+    loaded.length ? `已加载：${loaded.join(', ')}。` : '',
+    duplicates.length ? `已加载，跳过重复项：${duplicates.join(', ')}。` : '',
+    ...unavailable.map((item) => `${readString(item.name)} 不可用：${readString(item.error)}`)
   ]
     .filter(Boolean)
     .join(' ')
@@ -1098,7 +1093,7 @@ export const renderLoadToolsetModelResult: ModelResultRenderer = ({ args }) => {
     ? args.toolsetNames.filter((item): item is string => typeof item === 'string')
     : []
   return renderPlainConfirmation(
-    `Toolset loaded successfully: ${requested.join(', ') || 'requested toolset'}.`
+    `工具组加载成功：${requested.join(', ') || '请求的工具组'}。`
   )
 }
 

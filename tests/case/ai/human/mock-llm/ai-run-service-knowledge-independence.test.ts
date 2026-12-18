@@ -155,7 +155,7 @@ describe('AI runs independent of knowledge configuration', () => {
                 },
                 (call) => {
                   expect(call.user).toContain(EMBEDDING_MODEL_NOT_INSTALLED_ERROR)
-                  expect(call.user).toContain('Do not call KB tools again')
+                  expect(call.user).toContain('请勿再次调用知识库工具')
                   return buildToolDecision({
                     toolName: 'file_read',
                     args: { sourcePath },

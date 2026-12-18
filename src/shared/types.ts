@@ -1222,6 +1222,7 @@ export type AiRunStatus =
 export type PendingChatMessage = {
   id: string
   input: string
+  displayInput?: string
   source?: RunInputSource
   processAnchor?: ChatMessage['processAnchor']
   preference: AiPreference

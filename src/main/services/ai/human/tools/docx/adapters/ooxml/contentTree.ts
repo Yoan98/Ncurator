@@ -865,7 +865,7 @@ export const buildContainerDetail = (input: {
 }): DocxDetailedContainerNode => {
   const parsed = parseContentNode(input.container, createContext(input), 'root')
   if (!parsed || parsed.type !== 'content_control') {
-    throw new Error(`unsupported DOCX root container: ${input.container.localName}`)
+    throw new Error(`不支持的 DOCX 根容器：${input.container.localName}`)
   }
   const children = parsed.children.filter(
     (child): child is DocxReadContentNode =>

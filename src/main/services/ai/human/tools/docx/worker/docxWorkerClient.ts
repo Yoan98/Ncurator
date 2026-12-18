@@ -20,13 +20,13 @@ class DocxWorkerClient {
 
   private ensureWorker(): Worker {
     if (this.inProcessMode) {
-      throw new Error('docx worker is running in in-process mode')
+      throw new Error('DOCX 工作进程正在当前进程内运行')
     }
     if (this.worker) return this.worker
     const workerPath = fileURLToPath(this.workerUrl)
     if (!fs.existsSync(workerPath)) {
       this.inProcessMode = true
-      throw new Error(`docx worker entry not found: ${workerPath}`)
+      throw new Error(`找不到 DOCX 工作进程入口：${workerPath}`)
     }
     const worker = new Worker(this.workerUrl, {
       name: 'docx-worker'
@@ -39,12 +39,12 @@ class DocxWorkerClient {
       pending.resolve(response)
     })
     worker.on('error', (error) => {
-      this.failAllPending(new Error(`docx worker error: ${error.message}`))
+      this.failAllPending(error)
       this.worker = null
     })
     worker.on('exit', (code) => {
       if (code !== 0) {
-        this.failAllPending(new Error(`docx worker exited with code ${code}`))
+        this.failAllPending(new Error(`DOCX 工作进程已退出，退出码为 ${code}`))
       }
       this.worker = null
     })
@@ -86,7 +86,7 @@ class DocxWorkerClient {
       const timeout = setTimeout(
         () => {
           this.pending.delete(requestId)
-          reject(new Error(`docx worker timeout (${input.action})`))
+          reject(new Error(`DOCX 工作进程超时（${input.action}）`))
         },
         Math.max(1_000, timeoutMs)
       )

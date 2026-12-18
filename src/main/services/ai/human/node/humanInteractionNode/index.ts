@@ -1,6 +1,5 @@
 import { assertToolAllowed } from '../../../run/toolPolicy'
 import { randomUUID } from 'node:crypto'
-import { getAppRuntime } from '../../../../app/AppRuntime'
 import type { JsonObject, UserQuestion } from '../../../../../../shared/types'
 import type { AiRunContext } from '../../../types'
 import type { HumanRuntimeCache, HumanState, ToolCallResult } from '../../types'
@@ -38,8 +37,7 @@ export const createHumanInteractionNode = (input: {
       content: renderAskUserQuestionModelResult({
         toolName: 'ask_user_question',
         args: action.args,
-        data: responseData,
-        locale: getAppRuntime().locale
+        data: responseData
       })
     }
     await input.ctx.appendMessageLog([entry])

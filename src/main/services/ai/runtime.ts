@@ -237,7 +237,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
       )
       if (state.staleFileCount + state.staleWebCount > 0) {
         throw new Error(
-          'Knowledge base indexes do not match the current embedding model. Update indexes in Settings > Workspace or switch back to the original model before using KB tools.'
+          '知识库索引与当前向量模型不匹配。请在设置的工作空间中更新索引，或切回原模型后再使用知识库工具。'
         )
       }
       await deps.ensureEmbeddingReady()

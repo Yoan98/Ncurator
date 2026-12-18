@@ -1,5 +1,4 @@
 import type { JsonObject } from '../../../../../shared/types'
-import { getAppRuntime } from '../../../app/AppRuntime'
 import type { AiRunContext } from '../../types'
 import type { ToolCallResult } from '../types'
 import { getToolSpec } from '../tools/registry'
@@ -32,8 +31,7 @@ export const buildModelToolResultDelivery = async (input: {
   const rendererInput = {
     toolName: input.result.toolName,
     args: input.args,
-    data: input.result.data,
-    locale: getAppRuntime().locale
+    data: input.result.data
   }
   const content = renderModelResultWith(
     input.result.ok
@@ -53,7 +51,7 @@ export const buildModelToolResultDelivery = async (input: {
     const reason = error instanceof Error ? error.message : String(error)
     return {
       ok: false,
-      content: `Error: Could not save result from ${input.result.toolName}: ${reason}`
+      content: `错误：无法保存工具 ${input.result.toolName} 的结果：${reason}`
     }
   }
   return {

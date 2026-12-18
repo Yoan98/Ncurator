@@ -13,7 +13,7 @@ import { classifyThrownErrorToAiRunFailure } from './utils/runFailure'
 import { resolveAiRunFailurePresentation } from './runFailureCatalog'
 import { terminalSessionManager } from './human/tools/terminal/TerminalSessionManager'
 import type { AiRunResourceManager } from './run/AiRunResourceManager'
-import { formatBackgroundResult, formatBackgroundTermination } from './run/backgroundTaskMessages'
+import { backgroundTaskInput, formatBackgroundResult, formatBackgroundTermination } from './run/backgroundTaskMessages'
 import { normalizeSelectedReferences } from './utils/runContext'
 import { validateSelectedReferencesForRun } from '../sourceScope/validation'
 import { deletePartnerRootDir } from '../assets/WorkspaceAssetService'
@@ -296,7 +296,7 @@ export class ChatRunService {
     if (!task || task.status !== 'cancelled') return false
     await this.queueBackgroundInput({
       kind: 'termination', runId: task.runId, taskId: task.id
-    }, formatBackgroundTermination(task, getAppRuntime().locale), false)
+    }, backgroundTaskInput(task, getAppRuntime().locale, formatBackgroundTermination), false)
     return true
   }
 
@@ -352,19 +352,19 @@ export class ChatRunService {
       (entry.fileChangeOwnerRunId || entry.run.id) === task.ownerRunId)) return
     return this.createBackgroundInput(origin, {
       kind: task.kind, runId: task.runId, taskId: task.id
-    }, formatBackgroundResult(task, getAppRuntime().locale))
+    }, backgroundTaskInput(task, getAppRuntime().locale, formatBackgroundResult))
   }
 
-  private createBackgroundInput(origin: AiRunRecord, source: RunInputSource, text: string): PendingChatMessage {
+  private createBackgroundInput(origin: AiRunRecord, source: RunInputSource, text: Pick<PendingChatMessage, 'input' | 'displayInput'>): PendingChatMessage {
     return {
-      id: `background-${source.kind}-${source.taskId}`, input: text, source,
+      id: `background-${source.kind}-${source.taskId}`, ...text, source,
       mainModel: origin.mainModel, preference: normalizeAiPreference(origin.preference),
       executionPermission: normalizeExecutionPermission(origin.executionPermission),
       selectedReferences: [], attachments: [], workspaceRoots: [], createdAt: Date.now()
     }
   }
 
-  private async queueBackgroundInput(source: RunInputSource, text: string, wake: boolean): Promise<void> {
+  private async queueBackgroundInput(source: RunInputSource, text: Pick<PendingChatMessage, 'input' | 'displayInput'>, wake: boolean): Promise<void> {
     if (this.stopping) return
     const origin = await this.getMutableRun(source.runId)
     if (!origin || this.deletingPartners.has(origin.partnerId)) return
@@ -1115,7 +1115,7 @@ export class ChatRunService {
               workspaceRoots: message.workspaceRoots,
               runStartedAt: message.createdAt
             }),
-            input: message.input,
+            input: message.displayInput ?? message.input,
             context: {
               selectedReferences: message.selectedReferences,
               attachments: message.attachments,
@@ -1223,7 +1223,7 @@ export class ChatRunService {
         {
           kind: 'user',
           messageId: latest.id,
-          input: latest.input,
+          input: latest.displayInput ?? latest.input,
           content: latest.source ? latest.input : buildBrainUserMessageForInput({
             userInput: latest.input,
             preference: latest.preference,
@@ -1249,7 +1249,7 @@ export class ChatRunService {
   private projectQueuedMessage(run: AiRunRecord, input: PendingChatMessage): ChatMessage {
     return {
       id: input.id, partner_id: run.partnerId,
-      role: 'user', content: input.input,
+      role: 'user', content: input.displayInput ?? input.input,
       inputSource: input.source?.kind, runId: run.id,
       inputTaskId: input.source?.taskId,
       processAnchor: input.processAnchor,
@@ -1464,7 +1464,7 @@ export class ChatRunService {
     try {
       await this.queueBackgroundInput({
         kind: 'question_reply', runId, taskId: pending.interactionId
-      }, text, true)
+      }, { input: text }, true)
       const result: JsonObject = { answers: answers.map(answer => ({
         questionId: answer.questionId, selectedOptionIds: answer.selectedOptionIds, userText: answer.userText ?? ''
       })) }

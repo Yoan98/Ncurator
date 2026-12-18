@@ -199,7 +199,7 @@ describe('user instruction skill runtime', () => {
     expect(state.skills.loadedSkillNames).toEqual(['a'])
     expect(state.execution.lastSkillLoadingOutcome).toMatchObject({
       loadedSkillNames: ['a'],
-      unavailableSkills: [{ name: 'missing', error: 'Skill is not available' }]
+      unavailableSkills: [{ name: 'missing', error: '技能不可用' }]
     })
     expect(f.cache.familyToolsets).toEqual({})
     expect(f.cache.toolsetTools).toEqual({})
@@ -238,7 +238,7 @@ describe('user instruction skill runtime', () => {
     expect(state.skills.loadedSkillNames).toEqual(['a'])
     expect(state.execution.lastSkillLoadingOutcome).toMatchObject({
       loadedSkillNames: ['a'],
-      unavailableSkills: [{ name: 'docx-read', error: 'Skill is not available' }]
+      unavailableSkills: [{ name: 'docx-read', error: '技能不可用' }]
     })
     expect(f.cache.toolsetTools).toEqual({})
     state = await f.loadToolsets(['b', 'docx-read'], state)
@@ -275,7 +275,7 @@ describe('user instruction skill runtime', () => {
     const skillState = await f.loadSkills(['docx-read'])
     expect(skillState.execution.lastSkillLoadingOutcome).toMatchObject({
       loadedSkillNames: [],
-      unavailableSkills: [{ name: 'docx-read', error: 'Skill is not available' }]
+      unavailableSkills: [{ name: 'docx-read', error: '技能不可用' }]
     })
     const toolsetState = await f.loadToolsets(['a'], skillState)
     expect(toolsetState.execution.lastToolsetLoadingOutcome).toMatchObject({

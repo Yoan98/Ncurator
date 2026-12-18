@@ -61,7 +61,7 @@ export async function readAnnotationRecords(
       snapshot.aliases?.get(id) ?? id.split('@').at(-1)!
     )
     const content = snapshot.index.nodesById.get(internal)
-    if (!content) throw new Error('unknown annotation scope')
+    if (!content) throw new Error('未知的批注或修订范围')
     return { content }
   })
   const inScope = (ids: string[]) =>

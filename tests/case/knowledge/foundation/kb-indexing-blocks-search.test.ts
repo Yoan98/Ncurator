@@ -7,7 +7,7 @@ import {
 import type { KnowledgeRetrievalContext } from '../../../../src/main/services/ai/types'
 import { runBackendCase } from '../../../harness/backend/run-backend-case'
 
-const MODEL_FACING_INDEXING_ERROR = `Error: ${KB_INDEXING_IN_PROGRESS_ERROR}`
+const MODEL_FACING_INDEXING_ERROR = KB_INDEXING_IN_PROGRESS_ERROR
 
 const invokeTool = async (
   ctx: KnowledgeRetrievalContext,
@@ -130,7 +130,7 @@ describe('knowledge foundation', () => {
               (item) =>
                 item.ok === false &&
                 item.content.startsWith(MODEL_FACING_INDEXING_ERROR) &&
-                item.content.includes('Do not call KB tools again')
+                item.content.includes('请勿再次调用知识库工具')
             ),
           {
             name: 'indexing-error-is-model-facing',

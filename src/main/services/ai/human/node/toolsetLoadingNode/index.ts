@@ -28,7 +28,7 @@ const loadingDisplayData = (
     )
     .map((name) => ({
       name,
-      error: outcome.skippedUnknownToolsetNames.includes(name) ? 'Toolset is not available' : error!
+      error: outcome.skippedUnknownToolsetNames.includes(name) ? '工具组不可用' : error!
     }))
 })
 
@@ -92,7 +92,7 @@ const emitLoadToolsetProcessCompleted = (input: {
         ? loadingDisplayData(input.toolsetNames, input.outcome)
         : {
             ...loadingDisplayData(input.toolsetNames, input.outcome, input.error),
-            error: input.error || 'load_toolset failed'
+            error: input.error || '加载工具组失败'
           }
     },
     error: input.error,
@@ -155,18 +155,18 @@ const renderToolsetLoadingResult = (outcome: HumanToolsetLoadingOutcome): string
         ? `evicted=${outcome.evictedToolsetIds.join(', ')}`
         : undefined
     ].filter(Boolean)
-    return `Toolset loading completed successfully. ${details.join('; ')}.`
+    return `工具组加载成功。${details.join('; ')}。`
   }
   if (duplicates.length > 0 && unknown.length === 0) {
-    return `No new toolset was loaded. Already loaded: ${duplicates.join(', ')}.`
+    return `未加载新工具组。已加载：${duplicates.join(', ')}。`
   }
   if (unknown.length > 0 && duplicates.length === 0) {
-    return `Error: Unknown toolset names: ${unknown.join(', ')}.`
+    return `错误：未知工具组：${unknown.join(', ')}。`
   }
   if (duplicates.length > 0 || unknown.length > 0) {
-    return `No new toolset was loaded.${duplicates.length > 0 ? ` Already loaded: ${duplicates.join(', ')}.` : ''}${unknown.length > 0 ? ` Unknown toolset names: ${unknown.join(', ')}.` : ''}`
+    return `未加载新工具组。${duplicates.length > 0 ? `已加载：${duplicates.join(', ')}。` : ''}${unknown.length > 0 ? `未知工具组：${unknown.join(', ')}。` : ''}`
   }
-  return 'Error: The toolset request did not contain any loadable toolset.'
+  return '错误：请求中没有可加载的工具组。'
 }
 
 export const createToolsetLoadingNode = (input: {
@@ -262,8 +262,7 @@ export const createToolsetLoadingNode = (input: {
         evictedToolsetIds: [],
         activeToolCount: fittedLoadedToolsets.activeToolCount
       })
-      const toolsetLoadingResult =
-        'Error: Loading the requested toolsets would exceed the active tool limit.'
+      const error = '加载请求的工具组将超出可用工具数量上限。'
       emitLoadToolsetProcessStarted({
         ctx: input.ctx,
         toolCallId: loadToolCallId,
@@ -275,16 +274,16 @@ export const createToolsetLoadingNode = (input: {
         toolsetNames: requestedToolsetNames,
         outcome: lastToolsetLoadingOutcome,
         ok: false,
-        error: 'Loading the requested toolsets would exceed the active tool limit.'
+        error
       })
       await appendLoadToolsetMessage({
         cache: input.cache,
         ctx: input.ctx,
         toolCallId: loadToolCallId,
-        content: toolsetLoadingResult,
+        content: error,
         toolsetNames: requestedToolsetNames,
         outcome: lastToolsetLoadingOutcome,
-        error: toolsetLoadingResult.slice('Error: '.length)
+        error
       })
       return returnToDispatch(state, {
         execution: {

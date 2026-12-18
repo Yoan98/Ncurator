@@ -57,12 +57,12 @@ describe('KB query failures', () => {
           for (const sourceType of ['file', 'web']) {
             await expect(
               search.invoke({ queryText: 'quartz', strategy, sourceType })
-            ).rejects.toThrow('indexes do not match')
+            ).rejects.toThrow('索引与当前向量模型不匹配')
           }
         }
         await expect(
           tools.find((entry) => entry.name === 'kb_list_documents')!.invoke({})
-        ).rejects.toThrow('indexes do not match')
+        ).rejects.toThrow('索引与当前向量模型不匹配')
       }
     })
   })

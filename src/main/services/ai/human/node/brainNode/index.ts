@@ -275,7 +275,7 @@ export const createBrainNode = (input: {
           unrecoverableCalls.push({
             id,
             name,
-            errorMessage: 'The tool call is missing tool_call_id and was not executed.'
+            errorMessage: '工具调用缺少 tool_call_id，未执行。'
           })
           continue
         }
@@ -298,7 +298,7 @@ export const createBrainNode = (input: {
           unrecoverableCalls.push({
             id,
             name,
-            errorMessage: 'The tool call is missing tool_call_id and was not executed.'
+            errorMessage: '工具调用缺少 tool_call_id，未执行。'
           })
         } else if (repaired.ok) {
           logToolCalls.push({ id, name, args: toLogArgs(repaired.value) })
@@ -308,7 +308,7 @@ export const createBrainNode = (input: {
           unrecoverableCalls.push({
             id,
             name,
-            errorMessage: `Tool ${name || 'unknown'} arguments are not valid JSON and were not executed. Generate the tool call again with valid JSON. Details: ${repaired.error}`
+            errorMessage: `工具 ${name || 'unknown'} 的参数不是合法 JSON，未执行。请使用合法 JSON 重新生成工具调用。详情：${repaired.error}`
           })
         }
       }

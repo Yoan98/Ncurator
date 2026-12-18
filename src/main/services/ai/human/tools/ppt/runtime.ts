@@ -207,7 +207,7 @@ const parseElementId = (elementId: string): { slideId: string; shapeId: number }
 
 const findSlide = (presentation: PresentationData, slideId: string): SlideData => {
   const slide = getSlides(presentation).find((item) => slideIdOf(item) === slideId)
-  if (!slide) throw new Error(`Slide not found: slideId=${slideId}`)
+  if (!slide) throw new Error(`找不到幻灯片：slideId=${slideId}`)
   return slide
 }
 
@@ -218,10 +218,10 @@ const findElement = (
 ): SlideShapeData => {
   const parsed = parseElementId(elementId)
   if (!parsed || parsed.slideId !== slideIdOf(expectedSlide)) {
-    throw new Error(`elementId does not belong to the current slide: ${elementId}`)
+    throw new Error(`elementId 不属于当前幻灯片：${elementId}`)
   }
   const shape = findShapeById(expectedSlide, parsed.shapeId)
-  if (!shape) throw new Error(`Element not found: elementId=${elementId}`)
+  if (!shape) throw new Error(`找不到元素：elementId=${elementId}`)
   void presentation
   return shape
 }
@@ -285,7 +285,7 @@ const resolveAssetBytes = async (input: { rawPath: string }): Promise<Uint8Array
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const bytes = new Uint8Array(await response.arrayBuffer())
       if (bytes.length === 0 || !isLikelyImageBytes(bytes))
-        throw new Error('invalid image response')
+        throw new Error('图片响应无效')
       return bytes
     } catch {
       return createRemoteImagePlaceholder(input.rawPath)
@@ -296,11 +296,11 @@ const resolveAssetBytes = async (input: { rawPath: string }): Promise<Uint8Array
     try {
       rawPath = fileURLToPath(rawPath)
     } catch {
-      throw new Error(`Invalid local file URL: ${input.rawPath}`)
+      throw new Error(`本地文件 URL 无效：${input.rawPath}`)
     }
   }
   const resolved = resolveToolPath(rawPath)
-  if (!resolved) throw new Error(`Invalid resource path: ${input.rawPath}`)
+  if (!resolved) throw new Error(`资源路径无效：${input.rawPath}`)
   return new Uint8Array(await fs.readFile(resolved))
 }
 
@@ -380,14 +380,14 @@ const placeSlide = (
 ): number => {
   const slides = getSlides(presentation)
   const sourceIndex = slides.findIndex((item) => item === slide)
-  if (sourceIndex < 0) throw new Error('The target slide was not found')
+  if (sourceIndex < 0) throw new Error('找不到目标幻灯片')
   if (!location) {
     const targetIndex = slides.length - 1
     moveSlide(presentation, slide, targetIndex)
     return targetIndex
   }
   const anchorIndex = slides.findIndex((item) => slideIdOf(item) === location.slideId)
-  if (anchorIndex < 0) throw new Error(`Slide not found: location.slideId=${location.slideId}`)
+  if (anchorIndex < 0) throw new Error(`找不到幻灯片：location.slideId=${location.slideId}`)
   const insertionIndex = location.position === 'before' ? anchorIndex : anchorIndex + 1
   const targetIndex = sourceIndex < insertionIndex ? insertionIndex - 1 : insertionIndex
   moveSlide(presentation, slide, targetIndex)
@@ -437,7 +437,7 @@ const applyTableLayout = (
 ): void => {
   const bounds = getShapeBoundsResolved(presentation, table)
   const size = getSlideSize(presentation)
-  if (!bounds || !size) throw new Error('Cannot read the table or slide dimensions')
+  if (!bounds || !size) throw new Error('无法读取表格或幻灯片尺寸')
   const updateDimensions = (
     values: number[] | undefined,
     existing: readonly number[],
@@ -454,7 +454,7 @@ const applyTableLayout = (
       Math.abs(values.reduce((sum, value) => sum + value, 0) - target) > 0.1
     ) {
       throw new Error(
-        `The table must have ${existing.length} ${label} values totaling ${target.toFixed(2)}pt`
+        `表格必须提供 ${existing.length} 个${label}值，合计 ${target.toFixed(2)}pt`
       )
     }
     values.forEach((value, index) =>
@@ -467,7 +467,7 @@ const applyTableLayout = (
     bounds.w,
     DEFAULT_WIDTH,
     size.width,
-    'column width',
+    '列宽',
     setTableColumnWidth
   )
   updateDimensions(
@@ -476,7 +476,7 @@ const applyTableLayout = (
     bounds.h,
     DEFAULT_HEIGHT,
     size.height,
-    'row height',
+    '行高',
     setTableRowHeight
   )
   if (layout.fontSize !== undefined || layout.fontFamily !== undefined) {
@@ -639,7 +639,7 @@ const outlineItem = (
 
 const assertIndexRange = (fromSlideIndex: number, toSlideIndex: number): void => {
   if (fromSlideIndex > toSlideIndex) {
-    throw new Error('fromSlideIndex must not exceed toSlideIndex')
+    throw new Error('fromSlideIndex 不能大于 toSlideIndex')
   }
 }
 
@@ -656,7 +656,7 @@ const resolveSlideIndices = (slides: readonly SlideData[], ranges: readonly PptS
     }
     for (const slideId of range.slideIds) {
       const index = slides.findIndex((slide) => slideIdOf(slide) === slideId)
-      if (index < 0) throw new Error(`Slide not found: slideId=${slideId}`)
+      if (index < 0) throw new Error(`找不到幻灯片：slideId=${slideId}`)
       indices.add(index)
     }
   }
@@ -876,7 +876,7 @@ const applyElementOperation = async (input: {
   }
   if (op.type === 'update_table') {
     const table = findElement(input.document.presentation, input.slide, op.elementId)
-    if (!isTableShape(table)) throw new Error(`elementId is not a table: ${op.elementId}`)
+    if (!isTableShape(table)) throw new Error(`elementId 未指向表格：${op.elementId}`)
     for (const cell of op.cells || []) {
       setTableCellText(getTableCell(table, cell.rowIndex - 1, cell.columnIndex - 1), cell.text)
     }
@@ -889,7 +889,7 @@ const applyElementOperation = async (input: {
     const chart = getSlideCharts(input.slide).find(
       (item) => getShapeId(item.shape) === getShapeId(shape)
     )
-    if (!chart) throw new Error(`elementId is not a chart: ${op.elementId}`)
+    if (!chart) throw new Error(`elementId 未指向图表：${op.elementId}`)
     setChartSpec(chart, {
       kind: op.chartType as ChartKind,
       categories: op.categories,
@@ -902,13 +902,13 @@ const applyElementOperation = async (input: {
     const oldShape = findElement(input.document.presentation, input.slide, op.elementId)
     const description = getShapeDescription(oldShape) || ''
     if (!description.startsWith('ppt-latex:')) {
-      throw new Error(`elementId is not a formula: ${op.elementId}`)
+      throw new Error(`elementId 未指向公式：${op.elementId}`)
     }
     const bounds = boundsFromEmu(
       input.document.presentation,
       getShapeBoundsResolved(input.document.presentation, oldShape)
     )
-    if (!bounds) throw new Error(`The formula has no editable position: ${op.elementId}`)
+    if (!bounds) throw new Error(`公式没有可编辑的位置：${op.elementId}`)
     const zIndex = getShapeZIndex(oldShape)
     removeShape(oldShape)
     const shape = await addFormulaShape({
@@ -1002,7 +1002,7 @@ const applyElementOperation = async (input: {
   }
   if (element.type === 'table') {
     if (element.rows.some((row) => row.length !== element.rows[0]!.length)) {
-      throw new Error('All table rows must have the same number of columns')
+      throw new Error('表格每行的列数必须相同')
     }
     const table = addSlideTable(input.slide, { ...bounds, rows: element.rows })
     applyTableLayout(input.document.presentation, table, {
@@ -1076,7 +1076,7 @@ export const createPptToolRuntime = (input: PptToolRuntime['input']): PptToolRun
   const resolvePptPath = (rawPath: string): string => {
     const resolved = resolveToolPath(rawPath)
     if (!resolved || !resolved.toLowerCase().endsWith('.pptx')) {
-      throw new Error('sourcePath must be a .pptx file')
+      throw new Error('sourcePath 必须指向 .pptx 文件')
     }
     return resolved
   }
@@ -1089,7 +1089,7 @@ export const createPptToolRuntime = (input: PptToolRuntime['input']): PptToolRun
     const existing = documents.get(sourcePath)
     if (existing) return existing
     const exists = await fileExists(sourcePath)
-    if (!exists && !allowCreate) throw new Error(`PPTX file not found: ${rawPath}`)
+    if (!exists && !allowCreate) throw new Error(`找不到 PPTX 文件：${rawPath}`)
     const beforeBytes = exists ? new Uint8Array(await fs.readFile(sourcePath)) : undefined
     const session = await input.ctx.getFileChangeSession(sourcePath)
     const identity = session?.identity?.kind === 'ppt' ? session.identity : undefined
@@ -1126,7 +1126,7 @@ export const createPptToolRuntime = (input: PptToolRuntime['input']): PptToolRun
         continue
       }
       if (range.fromPercent > range.toPercent) {
-        throw new Error('fromPercent must not exceed toPercent')
+        throw new Error('fromPercent 不能大于 toPercent')
       }
       if (slides.length === 0) continue
       const from = Math.min(
@@ -1253,13 +1253,13 @@ export const createPptToolRuntime = (input: PptToolRuntime['input']): PptToolRun
 
   const persistDocument = async (document: PptRuntimeDocument): Promise<number> => {
     if (getSlides(document.presentation).length === 0) {
-      throw new Error('The presentation must retain at least one slide')
+      throw new Error('演示文稿必须保留至少一张幻灯片')
     }
     const issues = validatePresentation(document.presentation).filter(
       (issue) => issue.severity === 'error'
     )
     if (issues.length > 0) {
-      throw new Error(`PPTX validation failed: ${issues.map((issue) => issue.message).join('; ')}`)
+      throw new Error(`PPTX 校验失败：${issues.map((issue) => issue.message).join('; ')}`)
     }
     const afterBytes = await savePresentation(document.presentation)
     const confirmed = await input.ctx.writeFileChange({
@@ -1325,7 +1325,7 @@ export const createPptToolRuntime = (input: PptToolRuntime['input']): PptToolRun
       } else if (args.type === 'move_slide') {
         const slide = findSlide(document.presentation, args.slideId)
         if (args.location.slideId === args.slideId) {
-          throw new Error('move_slide location.slideId must differ from slideId')
+          throw new Error('move_slide 的 location.slideId 必须与 slideId 不同')
         }
         placeSlide(document.presentation, slide, args.location)
         document.movedSlideIds.add(args.slideId)
@@ -1364,7 +1364,7 @@ export const createPptToolRuntime = (input: PptToolRuntime['input']): PptToolRun
             })
           }
         }
-        if (replacements === 0) throw new Error(`The text to replace was not found: ${args.query}`)
+        if (replacements === 0) throw new Error(`找不到待替换的文本：${args.query}`)
         const uniqueChanged = [...new Set(changedSlideIds)]
         result = editOutput(uniqueChanged.length === 1 ? uniqueChanged[0] : undefined)
       } else if (args.type === 'edit_elements') {
@@ -1393,8 +1393,7 @@ export const createPptToolRuntime = (input: PptToolRuntime['input']): PptToolRun
       return result
     } catch (error) {
       documents.delete(sourcePath)
-      const message = error instanceof Error ? error.message : String(error)
-      throw new Error(`${args.type} failed: ${message}`)
+      throw error
     }
   }
 

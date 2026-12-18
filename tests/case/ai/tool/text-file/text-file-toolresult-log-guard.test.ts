@@ -106,11 +106,11 @@ describe('ai tool text-file bounded line reader', () => {
             Buffer.byteLength(result.first.content, 'utf8') > 51_200 &&
             result.firstText.includes('large-&amp;-result.txt') &&
             result.firstText.includes(
-              `Output limited to 32000 characters. Use startLine=${result.first.nextStartLine}`
+              `输出上限为 32000 个字符。使用 startLine=${result.first.nextStartLine}`
             ) &&
-            result.shortText.includes('Showing lines 1-2000 of 2500. Use startLine=2001') &&
-            result.partialText.includes('Showing lines 1-10 of 32. Use startLine=11') &&
-            result.wrappedText.includes('Showing lines 1-15 of 32. Output limited') &&
+            result.shortText.includes('显示第 1-2000 行，共 2500 行。使用 startLine=2001') &&
+            result.partialText.includes('显示第 1-10 行，共 32 行。使用 startLine=11') &&
+            result.wrappedText.includes('显示第 1-15 行，共 32 行。输出上限') &&
             [result.firstText, result.shortText, result.wrappedText].every(
               (text) => countUnicodeCharacters(text) <= TOOL_RESULT_SPILL_MAX_CHARS
             ) &&
@@ -119,7 +119,7 @@ describe('ai tool text-file bounded line reader', () => {
             result.second.nextStartLine === result.second.endLine + 1 &&
             result.lineLimited.endLine === TEXT_FILE_READ_MAX_LINES &&
             result.lineLimited.nextStartLine === TEXT_FILE_READ_MAX_LINES + 1 &&
-            result.longLine.content.includes('... (line truncated to 2000 characters)') &&
+            result.longLine.content.includes('...（本行已截断至 2000 个字符）') &&
             result.longLine.content.includes('😀') &&
             !result.longLine.content.includes('�') &&
             result.excessiveLineCountError.length > 0,

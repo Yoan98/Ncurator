@@ -85,7 +85,7 @@ describe('docx legacy worker', () => {
     expect(write.ok).toBe(false)
     if (!write.ok) {
       expect(write.code).toBe('invalid_input')
-      expect(write.error).toContain('legacy .doc')
+      expect(write.error).toContain('旧版 .doc')
     }
   })
 })

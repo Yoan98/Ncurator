@@ -74,7 +74,7 @@ export const buildPptCapabilityTools = (input: Parameters<typeof createPptToolRu
         const slide = value as Record<string, unknown>
         const slideId = String(slide.slideId || '')
         const slideImagePath = stagedBySlideId.get(slideId)
-        if (!slideImagePath) throw new Error(`The rendered PPT slide is missing: ${slideId}`)
+        if (!slideImagePath) throw new Error(`找不到渲染后的 PPT 幻灯片：${slideId}`)
         return { ...slide, slideImagePath }
       })
     }
@@ -114,7 +114,7 @@ export const buildPptCapabilityTools = (input: Parameters<typeof createPptToolRu
                   ? String((args as JsonObject).sourcePath)
                   : ''
               const failure = toPptToolFailure(sourcePath, error)
-              session.fail(String(failure.error || 'ppt tool failed'), undefined, {
+              session.fail(String(failure.error || 'PPT 工具调用失败'), undefined, {
                 toolName: params.name,
                 ok: false,
                 data: failure
@@ -122,7 +122,7 @@ export const buildPptCapabilityTools = (input: Parameters<typeof createPptToolRu
               input.emitActivity({
                 actionType: params.name,
                 status: 'failed',
-                summary: String(failure.error || 'ppt tool failed')
+                summary: String(failure.error || 'PPT 工具调用失败')
               })
               return failure
             }

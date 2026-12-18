@@ -49,6 +49,6 @@ describe('scheduled task model result renderer', () => {
         args: {},
         data: { error: '请选择星期几' }
       })
-    ).toBe('Error: 请选择星期几')
+    ).toBe('请选择星期几')
   })
 })

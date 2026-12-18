@@ -45,14 +45,14 @@ const findRelationshipsProblems = async (zip: JSZip): Promise<DocxValidationProb
       if (!normalized) {
         problems.push({
           code: 'rels_target_missing',
-          message: `missing relationship target: ${target || '(empty)'}`
+          message: `缺少引用目标：${target || '（空）'}`
         })
         continue
       }
       if (!hasZipEntry(zip, normalized)) {
         problems.push({
           code: 'rels_target_missing',
-          message: `missing relationship target: ${normalized}`
+          message: `缺少引用目标：${normalized}`
         })
       }
     }
@@ -68,7 +68,7 @@ export const validateDocxBuffer = async (buffer: Buffer): Promise<DocxValidation
     if (!hasZipEntry(zip, entry)) {
       problems.push({
         code: 'missing_entry',
-        message: `required entry is missing: ${entry}`
+        message: `缺少必需的条目：${entry}`
       })
     }
   }
@@ -82,7 +82,7 @@ export const validateDocxBuffer = async (buffer: Buffer): Promise<DocxValidation
   if (!docXmlText) {
     problems.push({
       code: 'empty_document_xml',
-      message: 'word/document.xml is empty'
+      message: 'word/document.xml 为空'
     })
     return problems
   }
@@ -95,7 +95,7 @@ export const validateDocxBuffer = async (buffer: Buffer): Promise<DocxValidation
   if (documentNode.length === 0) {
     problems.push({
       code: 'invalid_document_xml',
-      message: 'word/document.xml has no w:document root'
+      message: 'word/document.xml 缺少 w:document 根节点'
     })
   }
 

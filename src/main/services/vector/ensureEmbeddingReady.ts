@@ -2,7 +2,7 @@ import { ModelService } from '../model/ModelService'
 import { EmbeddingService } from './EmbeddingService'
 
 export const EMBEDDING_MODEL_NOT_INSTALLED_ERROR =
-  'The embedding model is not installed or its download is incomplete. Complete the model download in Settings before using the knowledge base.'
+  '向量模型尚未安装或下载不完整。请先在设置中完成模型下载，再使用知识库。'
 
 export const ensureEmbeddingReady = async (input: {
   embeddingService: EmbeddingService
@@ -24,6 +24,6 @@ export const ensureEmbeddingReady = async (input: {
   }
 
   throw new Error(
-    `The embedding model is not ready: ${repoId} (${input.embeddingService.getStatus()})`
+    `向量模型尚未就绪：${repoId}（${input.embeddingService.getStatus()}）`
   )
 }

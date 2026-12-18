@@ -94,21 +94,21 @@ export const createPdfToolRuntime = (input: PdfCapabilityToolsInput): PdfToolRun
 
   const resolvePdfPath = async (rawPath: string): Promise<string> => {
     const lexicalPath = resolveToolPath(rawPath)
-    if (!lexicalPath) throw new Error('Invalid PDF path')
+    if (!lexicalPath) throw new Error('PDF 路径无效')
     if (path.extname(lexicalPath).toLowerCase() !== '.pdf')
-      throw new Error('sourcePath must be a .pdf file')
+      throw new Error('sourcePath 必须指向 .pdf 文件')
 
     const realSourcePath = await fs.realpath(lexicalPath)
     if (path.extname(realSourcePath).toLowerCase() !== '.pdf')
-      throw new Error('sourcePath must be a .pdf file')
+      throw new Error('sourcePath 必须指向 .pdf 文件')
     const stat = await fs.stat(realSourcePath)
-    if (!stat.isFile()) throw new Error('sourcePath is not a file')
+    if (!stat.isFile()) throw new Error('sourcePath 未指向文件')
     const handle = await fs.open(realSourcePath, 'r')
     try {
       const header = Buffer.alloc(5)
       const { bytesRead } = await handle.read(header, 0, header.length, 0)
       if (bytesRead !== 5 || header.toString('ascii') !== '%PDF-') {
-        throw new Error('Invalid file header: the file is not a readable PDF')
+        throw new Error('文件头无效，无法将该文件作为 PDF 读取')
       }
     } finally {
       await handle.close()
@@ -122,7 +122,7 @@ export const createPdfToolRuntime = (input: PdfCapabilityToolsInput): PdfToolRun
     if (cached) return cached
     const response = await callWorker({ action: 'open', payload: { sourcePath } })
     if (!response.ok) throw new PdfToolRuntimeError(response)
-    if (response.payload.action !== 'open') throw new Error('PDF worker protocol error (open)')
+    if (response.payload.action !== 'open') throw new Error('PDF 工作进程协议错误 (open)')
     const session: PdfReadSession = response.payload
     sessionBySourcePath.set(sourcePath, session)
     return session

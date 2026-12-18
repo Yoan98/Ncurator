@@ -1,21 +1,15 @@
+const diagnostic = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() ? value : undefined
+
 /** Error payloads and thrown values cross tool/runtime boundaries. */
 export const readToolErrorMessage = (value: unknown): string | undefined => {
-  if (typeof value === 'string') return value.trim() || undefined
+  if (typeof value === 'string') return diagnostic(value)
   if (!value || typeof value !== 'object') return undefined
   const error = 'error' in value ? value.error : undefined
   const message = 'message' in value ? value.message : undefined
-  return (
-    (typeof error === 'string' ? error.trim() : '') ||
-    (typeof message === 'string' ? message.trim() : '') ||
-    undefined
-  )
+  return diagnostic(error) || diagnostic(message)
 }
 
 export const resolveToolErrorMessage = (toolName: string, value?: unknown): string =>
   readToolErrorMessage(value) ||
-  (toolName.trim() ? `Tool ${toolName} failed.` : 'Tool call failed.')
-
-export const renderToolError = (toolName: string, value?: unknown): string => {
-  const message = resolveToolErrorMessage(toolName, value)
-  return /^Error:\s/u.test(message) ? message : `Error: ${message}`
-}
+  (toolName.trim() ? `工具 ${toolName} 调用失败。` : '工具调用失败。')

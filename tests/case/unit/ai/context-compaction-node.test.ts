@@ -96,7 +96,7 @@ describe('ai human history compaction prompt', () => {
 
   it('joins split-turn summaries with a turn-context marker', () => {
     expect(joinSplitCompactionSummary('历史摘要', '前半轮摘要')).toContain(
-      '**Turn Context (split turn):**'
+      '**本轮上下文（本轮已拆分）**'
     )
     expect(joinSplitCompactionSummary('', '前半轮摘要')).toContain('无更早历史')
   })
@@ -349,14 +349,14 @@ describe('ai human context compaction node', () => {
 
     expect(prompts).toHaveLength(2)
     expect(prompts[0]?.user).not.toContain('<previous-summary>')
-    expect(prompts[0]?.user).toContain('compacted into the following summary')
+    expect(prompts[0]?.user).toContain('此前的对话历史已压缩为以下摘要')
     expect(prompts[0]?.user).toContain('## 目标\n写周报')
     expect(prompts[1]?.user).toContain('## 原始请求')
     expect(prompts[1]?.user).not.toContain('<previous-summary>')
     expect(appended[0]?.kind).toBe('annotation')
     if (appended[0]?.kind === 'annotation' && appended[0].eventType === 'compaction_checkpoint') {
       expect(appended[0].payload.summary).toContain('历史摘要')
-      expect(appended[0].payload.summary).toContain('**Turn Context (split turn):**')
+      expect(appended[0].payload.summary).toContain('**本轮上下文（本轮已拆分）**')
       expect(appended[0].payload.summary).toContain('前半轮摘要')
       expect(appended[0].payload.throughSeq).toBe(7)
     }

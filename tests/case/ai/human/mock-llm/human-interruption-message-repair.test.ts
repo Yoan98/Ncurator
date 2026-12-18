@@ -245,7 +245,7 @@ describe('ai human mock-llm backend', () => {
         const danglingInterrupted = danglingToolMessages.some((message) => {
           const content = String(message.content || '')
           return (
-            content === 'Error: The run was interrupted before this tool call could be executed.'
+            content === '错误：本次运行已中断，该工具调用尚未执行。'
           )
         })
         const danglingHasAssistantToolCalls = (danglingRun2Messages || []).some(

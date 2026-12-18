@@ -8,8 +8,8 @@ export const renderFileMutationProse = (input: {
   verb?: 'updated' | 'created'
   suffix?: string
 }): string => {
-  const verb = input.verb === 'created' ? 'created' : 'updated'
-  const base = `The file ${input.path} has been ${verb} successfully.`
+  const verb = input.verb === 'created' ? '创建' : '更新'
+  const base = `已${verb}文件 ${input.path}。`
   return renderProse([base, input.suffix || ''])
 }
 
@@ -20,7 +20,7 @@ export const renderResourceMutationProse = (input: {
   suffix?: string
 }): string => {
   const operation = input.operation ? `: ${input.operation}` : ''
-  const base = `${input.resourceLabel} ${input.path}${operation} completed successfully.`
+  const base = `${input.resourceLabel} ${input.path}${operation} 操作成功。`
   return renderProse([base, input.suffix || ''])
 }
 

@@ -559,7 +559,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       label: '预算拒绝，整批不变',
       ok: false,
       input: { action: 'update', skills: [{ name: 'weekly-report', enabled: true }] },
-      data: { error: 'Skill instructions exceed 64 KiB for: 周报伙伴' }
+      data: { error: '技能说明超过 64 KiB（70000 字节）' }
     }
   ],
   terminal_run: [
@@ -717,7 +717,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       label: '读取失败',
       input: { terminalId: 'term-expired' },
       ok: false,
-      data: { error: 'Unknown terminalId: term-expired' }
+      data: { error: 'terminal_not_found' }
     }
   ],
   file_read: [
@@ -802,7 +802,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
     {
       label: '搜索失败',
       ok: false,
-      data: { error: 'Invalid regular expression: Unterminated group' }
+      data: { error: 'Invalid regular expression: /(/g: Unterminated group' }
     }
   ],
   text_file_edit: [
@@ -816,7 +816,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       ok: true,
       data: {}
     },
-    { label: '编辑失败', ok: false, data: { error: 'oldText not found in file (0 matches)' } }
+    { label: '编辑失败', ok: false, data: { error: '在 example 中找不到指定的 oldText。请使用文件原文，不要包含 file_read 仅用于展示的行号。' } }
   ],
   kb_search: [
     {
@@ -846,7 +846,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       }
     },
     { label: '无结果', ok: true, data: { total: 0, items: [] } },
-    { label: '检索失败', ok: false, data: { error: 'Embedding index unavailable for workspace' } }
+    { label: '检索失败', ok: false, data: { error: '知识库索引正在更新，请等待索引更新完成后再搜索。' } }
   ],
   kb_list_documents: [
     {
@@ -1027,7 +1027,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
         error: 'Element not found: button[name="Confirm"]'
       }
     },
-    { label: '浏览器错误', ok: false, data: { error: 'Browser service unavailable' } }
+    { label: '浏览器错误', ok: false, data: { error: 'browser_use 服务不可用' } }
   ],
   docx_read_annotations: [
     {
@@ -1204,7 +1204,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       ok: true,
       data: { createdIds: ['node_27', 'n:27:1'] }
     },
-    { label: '失败', ok: false, data: { error: 'anchorNodeId node_999 not found' } }
+    { label: '失败', ok: false, data: { error: '找不到 DOCX 节点：node_999' } }
   ],
   docx_format: [
     {
@@ -1514,7 +1514,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       },
       data: {}
     },
-    { label: '编辑失败', ok: false, data: { error: 'Sheet "Missing" not found' } }
+    { label: '编辑失败', ok: false, data: { error: '找不到工作表：Missing' } }
   ],
   generate_image: [
     {

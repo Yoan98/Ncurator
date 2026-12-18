@@ -33,3 +33,12 @@ export const formatBackgroundResult = (task: BackgroundTask, locale: AppLocale):
     .join(' · ')
   return [subject + status, result, links].filter(Boolean).join('\n\n')
 }
+
+export const backgroundTaskInput = (
+  task: BackgroundTask,
+  locale: AppLocale,
+  format: typeof formatBackgroundResult
+) => ({
+  input: format(task, 'zh-CN'),
+  ...(locale === 'en' && { displayInput: format(task, locale) })
+})

@@ -216,7 +216,7 @@ export const executeToolCall = async (input: {
     cache: input.cache
   })
   if (!tool)
-    return failBeforeInvoke(`Tool ${input.toolName} is not loaded or available for execution.`)
+    return failBeforeInvoke(`工具 ${input.toolName} 未加载或当前不可用。`)
 
   if (['read_image', 'cua_run_code', 'cua_get_api_reference'].includes(input.toolName)) {
     return await withToolLifecycle({

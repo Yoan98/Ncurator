@@ -128,7 +128,7 @@ const parsePartRelationships = async (
 const getBody = (doc: Document): Element => {
   const bodies = doc.getElementsByTagNameNS(WORD_NS, 'body')
   const body = bodies.item(0)
-  if (!body) throw new Error('word/document.xml has no w:body')
+  if (!body) throw new Error('word/document.xml 缺少 w:body')
   return body
 }
 
@@ -665,7 +665,7 @@ export const loadDocxBundle = async (buffer: Buffer): Promise<ParsedDocxBundle> 
   const zip = await JSZip.loadAsync(buffer)
   const documentXml = await readZipText(zip, 'word/document.xml')
   if (!documentXml) {
-    throw new Error('docx missing word/document.xml')
+    throw new Error('DOCX 缺少 word/document.xml')
   }
   const documentDom = parseXml(documentXml)
   const stylesXml = await readZipText(zip, 'word/styles.xml')

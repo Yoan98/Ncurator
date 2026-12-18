@@ -283,7 +283,7 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
       toolName: inputValue.toolName,
       toolCallId: inputValue.toolCallId,
       reason: 'document_changed_externally',
-      error: 'document changed outside the active docx session; read the document again',
+      error: '文档已在当前 DOCX 会话外发生变化，请重新读取',
       resourceContext: { family: 'docx', sourcePath }
     })
   }
@@ -348,7 +348,7 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
       throw new Error(workerResponse.error)
     }
     if (workerResponse.payload.action !== 'open') {
-      throw new Error('worker protocol mismatch (open)')
+      throw new Error('工作进程协议不匹配 (open)')
     }
     const normalizedSourcePath = path.resolve(resolvedTarget.trackedSourcePath)
     const openedStat = await fs.stat(resolvedTarget.openPath)
@@ -398,7 +398,7 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
       throw new Error(outlineResponse.error)
     }
     if (outlineResponse.payload.action !== 'outline') {
-      throw new Error('worker protocol mismatch (outline)')
+      throw new Error('工作进程协议不匹配 (outline)')
     }
     const result = {
       nodes: outlineResponse.payload.nodes
@@ -416,7 +416,7 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
     if (existingEditSession) return existingEditSession
     const readSession = getReadSession(normalizedSourcePath)
     if (!readSession) {
-      throw new Error(`read session not found for sourcePath: ${normalizedSourcePath}`)
+      throw new Error(`找不到 sourcePath 对应的读取会话：${normalizedSourcePath}`)
     }
     const session = createEditSession({
       sourcePath: normalizedSourcePath,
@@ -444,7 +444,7 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
           toolName: params.toolName,
           toolCallId: params.toolCallId,
           reason: 'invalid_input',
-          error: 'sourcePath must be a .doc or .docx path'
+          error: 'sourcePath 必须是 .doc 或 .docx 文件路径'
         })
       }
     }
@@ -493,7 +493,7 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
           toolName: params.toolName,
           toolCallId: params.toolCallId,
           reason: 'invalid_input',
-          error: 'sourcePath must be a .docx path'
+          error: 'sourcePath 必须是 .docx 文件路径'
         })
       }
     }
@@ -526,7 +526,7 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
             toolName: params.toolName,
             toolCallId: params.toolCallId,
             reason: 'failed',
-            error: 'cannot upgrade an active editable read context'
+            error: '无法升级正在使用的可编辑读取上下文'
           })
         }
       }
@@ -560,7 +560,7 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
   }) => {
     const normalizedSourcePath = path.resolve(params.sourcePath)
     if (state.editSessionBySourcePath.has(normalizedSourcePath)) {
-      throw new Error(`docx session already exists for sourcePath: ${normalizedSourcePath}`)
+      throw new Error(`sourcePath 对应的 DOCX 会话已存在：${normalizedSourcePath}`)
     }
 
     state.readSessionBySourcePath.delete(normalizedSourcePath)
@@ -615,11 +615,11 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
     const sourcePath = path.resolve(params.sourcePath)
     const session = state.editSessionBySourcePath.get(sourcePath)
     if (!session) {
-      throw new Error(`docx session not found for sourcePath: ${sourcePath}`)
+      throw new Error(`找不到 sourcePath 对应的 DOCX 会话：${sourcePath}`)
     }
     const previousRevisionRef = session.revisionRefByDocId.get(params.previousDocId)
     if (!previousRevisionRef) {
-      throw new Error(`previous docId is not tracked in docx session: ${params.previousDocId}`)
+      throw new Error(`DOCX 会话未记录之前的 docId：${params.previousDocId}`)
     }
     const currentRevisionRef = `v${String(session.nextRevisionNumber)}`
     session.nextRevisionNumber += 1
@@ -682,11 +682,11 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
       if (!result.ok) throw new Error(result.error)
       if (result.payload.action !== 'materialize_draft')
         throw new Error(
-          'Internal error: invalid Word export protocol. Report the issue. The file has not been saved.'
+          '内部错误：Word 导出协议无效。请报告此问题。文件尚未保存。'
         )
       const buffer = await fs.readFile(tempPath)
       if (createHash('sha256').update(buffer).digest('hex') !== result.payload.checksum)
-        throw new Error('Word export verification failed. The file has not been saved.')
+        throw new Error('Word 导出校验失败，文件尚未保存。')
       publishing = true
       const confirmed = await input.ctx.writeFileChange({
         sourcePath,
@@ -700,10 +700,8 @@ export const createDocxToolRuntime = (input: DocxCapabilityToolsInput): DocxTool
       state.readSessionBySourcePath.delete(sourcePath)
       if (publishing) throw error
       console.error('[DOCX-EXPORT]', error)
-      const detail = (error instanceof Error ? error.message : String(error))
-        .replace(tempPath, '文档')
-        .replace(/(?:[A-Za-z]:)?[\\/]\S+/g, '文件位置')
-      throw new Error(`Document save preparation failed: ${detail}. The file has not been saved.`)
+      const detail = error instanceof Error ? error.message : String(error)
+      throw new Error(`准备保存文档失败，文件尚未保存。\n${detail}`)
     } finally {
       await fs.rm(tempPath, { force: true }).catch(() => undefined)
       await fs.rmdir(exportDir).catch(() => undefined)

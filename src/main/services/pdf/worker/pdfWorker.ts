@@ -35,7 +35,7 @@ const getRunSession = (runId: string, create = false): Map<string, PdfSnapshot> 
 
 const getSnapshot = (runId: string, docId: string): PdfSnapshot => {
   const snapshot = getRunSession(runId)?.get(docId)
-  if (!snapshot) throw new Error(`pdf session not found: ${docId}`)
+  if (!snapshot) throw new Error(`找不到 PDF 会话：${docId}`)
   return snapshot
 }
 
@@ -145,7 +145,7 @@ const readPage = async (snapshot: PdfSnapshot, pageNumber: number): Promise<PdfP
 const validatePageNumbers = (snapshot: PdfSnapshot, pageNumbers: number[]): void => {
   for (const pageNumber of pageNumbers) {
     if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > snapshot.pageCount) {
-      throw new Error(
+      throw new RangeError(
         `pageNumber 超出范围：${String(pageNumber)}，有效范围是 1-${String(snapshot.pageCount)}`
       )
     }
@@ -232,19 +232,17 @@ const renderPage = async (input: {
   }
 }
 
+const pdfFailureCodes = new Map<string, Extract<PdfWorkerResponse, { ok: false }>['code']>([
+  ['PasswordException', 'password_required'],
+  ['InvalidPDFException', 'invalid_pdf'],
+  ['RangeError', 'invalid_input'],
+  ['SyntaxError', 'invalid_input']
+])
+
 const toPdfFailure = (requestId: string, error: unknown): PdfWorkerResponse => {
   const message = error instanceof Error ? error.message : String(error)
-  const name = error instanceof Error ? error.name : ''
-  if (name === 'PasswordException' || /password/iu.test(message)) {
-    return { requestId, ok: false, code: 'password_required', error: 'PDF 需要密码才能读取' }
-  }
-  if (name === 'InvalidPDFException' || /invalid pdf/iu.test(message)) {
-    return { requestId, ok: false, code: 'invalid_pdf', error: 'PDF 文件无效或已损坏' }
-  }
-  if (/pageNumber 超出范围|pageNumbers|query|regex|regular expression/iu.test(message)) {
-    return { requestId, ok: false, code: 'invalid_input', error: message }
-  }
-  return { requestId, ok: false, code: 'failed', error: message }
+  const code = error instanceof Error ? pdfFailureCodes.get(error.name) : undefined
+  return { requestId, ok: false, code: code ?? 'failed', error: message }
 }
 
 export const handlePdfWorkerRequest = async (
@@ -299,7 +297,7 @@ export const handlePdfWorkerRequest = async (
       const snapshot = getSnapshot(request.runId, request.payload.docId)
       validatePageNumbers(snapshot, [request.payload.fromPage, request.payload.toPage])
       if (request.payload.fromPage > request.payload.toPage) {
-        throw new Error('fromPage 不能大于 toPage')
+        throw new RangeError('fromPage 不能大于 toPage')
       }
       if (request.payload.mode === 'regex') void new RegExp(request.payload.query, 'giu')
       const allMatches: PdfSearchMatch[] = []

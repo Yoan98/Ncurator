@@ -26,7 +26,7 @@ export const loadCurrentUserSkills = (
   )
   const bytes = current.reduce((sum, item) => sum + Buffer.byteLength(item.body, 'utf8'), 0)
   if (bytes > MAX_USER_SKILL_BODY_BYTES)
-    throw new Error('Skill instructions exceed 64 KiB; adjust the enabled skills before continuing')
+    throw new Error('技能说明超过 64 KiB，请调整已启用的技能后再继续')
   const loaded = requested.map((name) => current.find((item) => item.skill.name === name)!)
   return loaded
 }

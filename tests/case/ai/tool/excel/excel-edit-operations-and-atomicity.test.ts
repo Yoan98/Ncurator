@@ -385,7 +385,7 @@ describe('ai tool excel edit backend', () => {
         })
         runtime.assertThat(
           result.deleteLastSheet.error &&
-            String(result.deleteLastSheet.error).includes('retain at least one worksheet'),
+            String(result.deleteLastSheet.error).includes('保留至少一个工作表'),
           {
             name: 'excel-cannot-delete-last-sheet',
             message: 'Excel 不能删除最后一个工作表。',

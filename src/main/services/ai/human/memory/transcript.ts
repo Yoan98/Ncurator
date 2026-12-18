@@ -9,7 +9,7 @@ import type {
 import { messagesFromLogEntries } from './conversationLogMessages'
 
 const INTERRUPTED_TOOL_CONTENT =
-  'Error: The run was interrupted before this tool call could be executed.'
+  '错误：本次运行已中断，该工具调用尚未执行。'
 
 const formatElapsed = (elapsedMs?: number): string | undefined => {
   if (elapsedMs === undefined || !Number.isFinite(elapsedMs) || elapsedMs < 0) return undefined

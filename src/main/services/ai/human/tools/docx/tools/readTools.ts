@@ -43,7 +43,7 @@ const fetchNodesByNodeIds = async (input: {
     throw new Error(nodeResponse.error)
   }
   if (nodeResponse.payload.action !== 'get_nodes_by_ids') {
-    throw new Error('worker protocol mismatch (get_nodes_by_ids)')
+    throw new Error('工作进程协议不匹配 (get_nodes_by_ids)')
   }
   nodeResponse.payload.nodes.forEach((node) => {
     input.session?.cache.detailByNodeId.set(node.nodeId, node)
@@ -69,7 +69,7 @@ const fetchNodesByNodeIndexRange = async (input: {
     throw new Error(nodeResponse.error)
   }
   if (nodeResponse.payload.action !== 'get_nodes_by_index_range') {
-    throw new Error('worker protocol mismatch (get_nodes_by_index_range)')
+    throw new Error('工作进程协议不匹配 (get_nodes_by_index_range)')
   }
   return nodeResponse.payload.nodes
 }
@@ -119,7 +119,7 @@ const materializeDocxVisuals = async (input: {
       })
       if (!response.ok) throw new Error(response.error)
       if (response.payload.action !== 'get_visual') {
-        throw new Error('worker protocol mismatch (get_visual)')
+        throw new Error('工作进程协议不匹配 (get_visual)')
       }
       if (response.payload.error) throw new Error(response.payload.error)
       let bytes = response.payload.data ? Buffer.from(response.payload.data) : undefined
@@ -133,7 +133,7 @@ const materializeDocxVisuals = async (input: {
           })
           if (!materialized.ok) throw new Error(materialized.error)
           if (materialized.payload.action !== 'materialize_draft') {
-            throw new Error('worker protocol mismatch (materialize_draft)')
+            throw new Error('工作进程协议不匹配 (materialize_draft)')
           }
         }
         const rendered = await renderDocxVisualToPng({
@@ -149,7 +149,7 @@ const materializeDocxVisuals = async (input: {
         }
       }
       if (!bytes || !mimeType)
-        throw new Error(`Cannot render an image for visual node ${visual.nodeId}`)
+        throw new Error(`无法为 visual 节点 ${visual.nodeId} 渲染图片`)
       const hash = createHash('sha256').update(bytes).digest('hex')
       const imagePath = path.join(bucket, `${hash}.${extensionForMime(mimeType)}`)
       try {
@@ -215,7 +215,7 @@ const executeWorkerSearch = async (input: {
         toolName: input.toolName,
         toolCallId: input.toolCallId,
         reason: 'failed',
-        error: 'worker protocol mismatch (search)',
+        error: '工作进程协议不匹配 (search)',
         draftDocId: input.docId,
         resourceContext: input.runtime.buildResourceContext({
           sourcePath: input.sourcePath,
@@ -294,7 +294,7 @@ export const buildDocxReadTools = (runtime: DocxToolRuntime): StructuredToolInte
         })
         if (!segmentResponse.ok) throw new Error(segmentResponse.error)
         if (segmentResponse.payload.action !== 'segment_map') {
-          throw new Error('worker protocol mismatch (segment_map)')
+          throw new Error('工作进程协议不匹配 (segment_map)')
         }
         const allSegments = segmentResponse.payload.segments
         const totalRootCount = countOutlineRootNodes(allSegments)
@@ -497,7 +497,7 @@ export const buildDocxReadTools = (runtime: DocxToolRuntime): StructuredToolInte
             payload: { docId: sessionResult.docId, nodeIds: args.range.nodeIds }
           })
           if (!read.ok) throw new Error(read.error)
-          if (read.payload.action !== 'read_structure') throw new Error('worker protocol mismatch')
+          if (read.payload.action !== 'read_structure') throw new Error('工作进程协议不匹配')
           const shells = read.payload.nodes
           const ids = shells.flatMap((node) =>
             node.type === 'section'
@@ -601,7 +601,7 @@ export const buildDocxReadTools = (runtime: DocxToolRuntime): StructuredToolInte
         payload: { docId: session.docId, nodeIds: args.nodeIds }
       })
       if (!response.ok) throw new Error(response.error)
-      if (response.payload.action !== 'get_annotations') throw new Error('worker protocol mismatch')
+      if (response.payload.action !== 'get_annotations') throw new Error('工作进程协议不匹配')
       const records = response.payload
       const token = createHash('sha256')
         .update(

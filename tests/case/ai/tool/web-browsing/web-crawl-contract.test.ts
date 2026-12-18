@@ -283,7 +283,7 @@ describe('ai tool web backend', () => {
       },
       assert: async (result, runtime) => {
         runtime.assertThat(
-          result.error === 'Page request failed: HTTP 404' &&
+          result.error === '网页请求失败：HTTP 404' &&
             result.statusCode === 404 &&
             result.requestedUrl?.endsWith('/missing') === true &&
             result.finalUrl?.endsWith('/missing') === true,
@@ -361,7 +361,7 @@ describe('ai tool web backend', () => {
         })
       },
       assert: async (result, runtime) => {
-        runtime.assertThat(result.error === 'browser_use service unavailable', {
+        runtime.assertThat(result.error === 'browser_use 服务不可用', {
           name: 'browser-use-missing-service-returns-error',
           message: 'browser_use 缺少内置浏览器服务时应通过工具结果返回真实错误。',
           data: result

@@ -872,7 +872,7 @@ export class BrowserEmbedService implements BrowserUseService {
     if ('tabId' in input && input.tabId) {
       const scope = this.childTabScopes.get(input.tabId)
       if (scope !== input.executionScope)
-        throw new Error('browser tab is outside this execution scope')
+        throw new Error('浏览器标签页不在本次执行范围内')
       const previous = this.tabOperations.get(input.tabId) || Promise.resolve()
       const operation = previous
         .catch(() => undefined)
@@ -1027,9 +1027,9 @@ export class BrowserEmbedService implements BrowserUseService {
   }
 
   private requireTab(tabId: string | null): BrowserTabRuntime {
-    if (!tabId) throw new Error('browser tab is required')
+    if (!tabId) throw new Error('需要指定浏览器标签页')
     const runtime = this.tabs.get(tabId)
-    if (!runtime) throw new Error('browser tab not found')
+    if (!runtime) throw new Error('找不到浏览器标签页')
     return runtime
   }
 
@@ -1495,7 +1495,7 @@ export class BrowserEmbedService implements BrowserUseService {
         const page = stagehand.context
           .pages()
           .find((candidate) => candidate.targetId() === targetId)
-        if (!page) throw new Error('Stagehand target page not found')
+        if (!page) throw new Error('找不到 Stagehand 目标页面')
         stagehand.context.setActivePage(page)
         const title = await raceAbort(page.title(), signal, abortStagehand)
         const pageInfo = toBrowserUsePage(page.url(), title)
@@ -1576,7 +1576,7 @@ export class BrowserEmbedService implements BrowserUseService {
             tabId,
             page: toBrowserUsePage(page.url(), await page.title()),
             result: {
-              message: `Scrolled ${percentage}% ${direction} (${scrollDistance}px)`,
+              message: `已滚动 ${percentage}%，方向为 ${direction}（${scrollDistance}px）`,
               scrolledPixels: scrollDistance
             }
           }
@@ -1611,7 +1611,7 @@ export class BrowserEmbedService implements BrowserUseService {
         }
 
         if (input.action !== 'act') {
-          throw new Error(`unsupported browser run action: ${String(input.action)}`)
+          throw new Error(`不支持的浏览器操作：${String(input.action)}`)
         }
 
         const visualizer = new BrowserActionVisualizer()

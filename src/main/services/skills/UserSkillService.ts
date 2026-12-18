@@ -315,11 +315,11 @@ export class UserSkillService {
 
   public configureForPartner(partnerId: string, skills: SkillStatus[]): void {
     if (skills.length === 0 || skills.length > 1000)
-      throw new Error('Provide between 1 and 1000 Skill changes')
+      throw new Error('每次需要提供 1 至 1000 项技能变更')
     const changedNames = new Set<string>()
     for (const skill of skills) {
       this.assertName(skill.name)
-      if (changedNames.has(skill.name)) throw new Error(`Duplicate Skill name: ${skill.name}`)
+      if (changedNames.has(skill.name)) throw new Error(`技能名称重复：${skill.name}`)
       changedNames.add(skill.name)
     }
     this.store.transaction(() => {
@@ -329,12 +329,12 @@ export class UserSkillService {
       for (const { name, enabled } of skills) {
         if (enabled) names.add(name)
         else {
-          if (!names.has(name) && !available.has(name)) throw new Error(`Skill not found: ${name}`)
+          if (!names.has(name) && !available.has(name)) throw new Error(`找不到技能：${name}`)
           names.delete(name)
         }
       }
       const selection = [...names]
-      if (selection.length > 1000) throw new Error('Invalid partner skill selection')
+      if (selection.length > 1000) throw new Error('最多选择 1000 个技能')
       // Validate the final selection once; disabling broken assets must remain possible.
       if (skills.some((skill) => skill.enabled)) this.validateSelectionBudget(selection)
       this.store.setEnabled(partnerId, selection)
@@ -451,7 +451,7 @@ export class UserSkillService {
     partnerId: string,
     name: string
   ): { skill: UserSkill; body: string; resourceBase: string } {
-    if (!this.store.listEnabled(partnerId).includes(name)) throw new Error('Skill is not enabled')
+    if (!this.store.listEnabled(partnerId).includes(name)) throw new Error('技能未启用')
     const document = this.getDocument(name)
     return {
       skill: { name, description: document.description },
@@ -494,7 +494,7 @@ export class UserSkillService {
       0
     )
     if (bytes > MAX_USER_SKILL_BODY_BYTES)
-      throw new Error(`Skill instructions exceed 64 KiB (${bytes} bytes)`)
+      throw new Error(`技能说明超过 64 KiB（${bytes} 字节）`)
   }
 
   private checkBoundBudgets(name: string, body: string, finalName = name): void {

@@ -120,8 +120,8 @@ describe('ai unit human tool executor error', () => {
       failure: { message: 'ETIMEDOUT: request timed out' },
       expected: 'ETIMEDOUT: request timed out'
     },
-    { label: 'empty Error', failure: new Error(''), expected: 'Tool terminal_run failed.' },
-    { label: 'unknown object', failure: { other: true }, expected: 'Tool terminal_run failed.' }
+    { label: 'empty Error', failure: new Error(''), expected: '工具 terminal_run 调用失败。' },
+    { label: 'unknown object', failure: { other: true }, expected: '工具 terminal_run 调用失败。' }
   ])(
     'preserves execution failure details or falls back only when empty: $label',
     async ({ failure, expected }) => {
@@ -165,7 +165,7 @@ describe('ai unit human tool executor error', () => {
       toolCallId: 'empty',
       args: {}
     })
-    expect(result).toMatchObject({ ok: false, data: { error: 'Tool terminal_run failed.' } })
+    expect(result).toMatchObject({ ok: false, data: { error: '工具 terminal_run 调用失败。' } })
   })
 
   it('propagates cancellation rather than turning it into a tool failure', async () => {

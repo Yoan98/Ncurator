@@ -70,7 +70,7 @@ const REQUIRED_COMPACTION_HEADINGS = [
 
 const expectedLastWeekDocAnchor = '上周周报'
 const inventedLastWeekDocName = '上周工作周报.docx'
-const COMPACTION_CHECKPOINT_MARKER = 'compacted into the following summary'
+const COMPACTION_CHECKPOINT_MARKER = '此前的对话历史已压缩为以下摘要'
 
 const extractSection = (summary: string, heading: string): string => {
   const start = summary.indexOf(heading)
@@ -348,7 +348,7 @@ describe('ai human live backend', () => {
             summaries.every(
               (summary) =>
                 REQUIRED_COMPACTION_HEADINGS.every((heading) => summary.includes(heading)) ||
-                summary.includes('**Turn Context (split turn):**')
+                summary.includes('**本轮上下文（本轮已拆分）**')
             )
           const run2PostCompactBrain = firstBrainAfterCompaction(result.run2LlmIo)
           const run2LatestBrain = lastBrainRecord(result.run2LlmIo)
@@ -405,7 +405,7 @@ describe('ai human live backend', () => {
             {
               name: 'human-live-context-compaction-run2-completes-weekly-report',
               message:
-                'Run 2 应至少压缩一次；落库 checkpoint 为六栏或含 Turn Context，含「上周周报」、不编造「上周工作周报.docx」；压完后 brain 为 system + Compact User + 原文 tail，并成功交付周报。',
+                'Run 2 应至少压缩一次；落库 checkpoint 为六栏或含「本轮上下文」，含「上周周报」、不编造「上周工作周报.docx」；压完后 brain 为 system + Compact User + 原文 tail，并成功交付周报。',
               data: {
                 compactionCuts: [
                   ...run2Compaction.startedEvents,
@@ -440,7 +440,7 @@ describe('ai human live backend', () => {
           const run3HistorySatisfied =
             run3Compaction.summaries.length > 0 &&
             (REQUIRED_COMPACTION_HEADINGS.every((heading) => latestRun3Summary.includes(heading)) ||
-              latestRun3Summary.includes('**Turn Context (split turn):**')) &&
+              latestRun3Summary.includes('**本轮上下文（本轮已拆分）**')) &&
             !latestRun3Summary.includes('记忆时间线：') &&
             (latestRun3Summary.includes(expectedLastWeekDocAnchor) ||
               /\.docx|周报/.test(latestRun3Summary))
@@ -462,7 +462,7 @@ describe('ai human live backend', () => {
             {
               name: 'human-live-context-compaction-run3-continues-from-compaction-user',
               message:
-                'Run 3 首次 brain 应为 system + Compact User + 原文过程 + 新任务 user，不能 System 后直接 AI；并再压至少一次。落库摘要只要六栏（半轮可含 Turn Context），目标/进度/下一步/约束与偏好应围绕对照、改标题或法务。',
+                'Run 3 首次 brain 应为 system + Compact User + 原文过程 + 新任务 user，不能 System 后直接 AI；并再压至少一次。落库摘要只要六栏（半轮可含「本轮上下文」），目标/进度/下一步/约束与偏好应围绕对照、改标题或法务。',
               data: {
                 compactionCuts: [
                   ...run3Compaction.startedEvents,

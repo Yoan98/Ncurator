@@ -243,7 +243,7 @@ export const resolveInternalNodeId = (identity: DocxIdentityIndex, publicId: str
   const internalId =
     identity.internalIdByPublicId.get(publicId) || identity.internalNodeIdByPublicId.get(publicId)
   if (!internalId)
-    throw new Error(`stale or unknown docx nodeId: ${publicId}; read the document again`)
+    throw new Error(`DOCX nodeId 已失效或未知：${publicId}。请重新读取文档`)
   return internalId
 }
 
@@ -253,7 +253,7 @@ export const resolveInternalVisualNodeId = (
 ): string => {
   const internalId = identity.internalNodeIdByPublicId.get(publicId)
   if (!internalId?.startsWith('visual:'))
-    throw new Error(`stale or unknown docx visual nodeId: ${publicId}; read the node again`)
+    throw new Error(`DOCX visual nodeId 已失效或未知：${publicId}。请重新读取节点`)
   return internalId
 }
 
@@ -267,7 +267,7 @@ const resolvePublicNodeId = (
 
 const requirePublicNodeId = (identity: DocxIdentityIndex, internalId: string): string => {
   const publicId = resolvePublicNodeId(identity, internalId)
-  if (!publicId) throw new Error(`docx identity missing for internal node: ${internalId}`)
+  if (!publicId) throw new Error(`DOCX 内部节点缺少标识：${internalId}`)
   return publicId
 }
 
@@ -305,7 +305,7 @@ const toPublicReadNode = (identity: DocxIdentityIndex, node: DocxReadNode): Docx
       : undefined
   if (node.type === 'visual') {
     const publicNodeId = identity.publicNodeIdByInternalId.get(node.nodeId)
-    if (!publicNodeId) throw new Error(`docx identity missing for visual node: ${node.nodeId}`)
+    if (!publicNodeId) throw new Error(`DOCX visual 节点缺少标识：${node.nodeId}`)
     return { ...node, nodeId: publicNodeId, children: mappedChildren as typeof node.children }
   }
   if (node.type === 'table_cell') {
@@ -316,7 +316,7 @@ const toPublicReadNode = (identity: DocxIdentityIndex, node: DocxReadNode): Docx
   }
   if ('nodeId' in node && node.nodeId) {
     const publicNodeId = identity.publicNodeIdByInternalId.get(node.nodeId)
-    if (!publicNodeId) throw new Error(`docx identity missing for node: ${node.nodeId}`)
+    if (!publicNodeId) throw new Error(`DOCX 节点缺少标识：${node.nodeId}`)
     return { ...node, nodeId: publicNodeId, children: mappedChildren } as DocxReadNode
   }
   if (mappedChildren) return { ...node, children: mappedChildren } as DocxReadNode
@@ -499,7 +499,7 @@ const currentLogicalRoots = (index: NodeIndex, identity: DocxIdentityIndex): Log
   index.rootNodeIds.map((internalId) => {
     const node = index.nodesById.get(internalId)
     if (!node || !isRootNode(node) || node.kind === 'table_cell') {
-      throw new Error(`invalid docx body identity node: ${internalId}`)
+      throw new Error(`DOCX 正文标识节点无效：${internalId}`)
     }
     const cellNodeIds =
       node.kind === 'table'
@@ -640,7 +640,7 @@ const applyLogicalOp = (
       return
     }
     if (op.node.type !== 'paragraph') {
-      throw new Error('a body paragraph can only be replaced by another node node')
+      throw new Error('正文段落只能替换为其他正文节点')
     }
     return
   }
@@ -692,7 +692,7 @@ const applyLogicalOp = (
     op.type === 'split_cell'
   ) {
     const context = tableMutationContext({ body, op, previousIndex, previousIdentity })
-    if (!context) throw new Error(`cannot update DOCX table identity for ${op.type}`)
+    if (!context) throw new Error(`无法更新 ${op.type} 的 DOCX 表格标识`)
     const { rows, table } = context
     if (op.type === 'insert_row') {
       const internalRowId = op.rowNodeId
@@ -710,7 +710,7 @@ const applyLogicalOp = (
       const internalRowId = previousIdentity.internalNodeIdByPublicId.get(op.rowNodeId)
       const rowNode = internalRowId ? editableNodeAt(previousIndex, internalRowId)?.node : undefined
       const rowIndex = rowNode ? childElements(table, 'tr').indexOf(rowNode) : -1
-      if (rowIndex < 0) throw new Error('cannot update DOCX identity for deleted row')
+      if (rowIndex < 0) throw new Error('无法为已删除的行更新 DOCX 标识')
       rows.splice(rowIndex, 1)
     } else if (op.type === 'insert_column') {
       rows.forEach((row) => row.splice(op.columnIndex - 1, 0, createNodeId()))
@@ -733,7 +733,7 @@ const applyLogicalOp = (
       const rowIndex = rowNode ? childElements(table, 'tr').indexOf(rowNode) : -1
       const columnIndex = rowNode && cellNode ? childElements(rowNode, 'tc').indexOf(cellNode) : -1
       if (rowIndex < 0 || columnIndex < 0)
-        throw new Error('cannot update DOCX identity for split cell')
+        throw new Error('无法为拆分的单元格更新 DOCX 标识')
       rows[rowIndex]!.splice(
         columnIndex + 1,
         0,
@@ -870,7 +870,7 @@ export const createNextIdentityIndex = (input: {
   }
   if (logicalRoots.length !== input.nextIndex.rootNodeIds.length) {
     throw new Error(
-      `docx identity body mismatch: expected ${String(logicalRoots.length)}, got ${String(input.nextIndex.rootNodeIds.length)}`
+      `DOCX 正文标识不匹配，预期为 ${String(logicalRoots.length)}，实际为 ${String(input.nextIndex.rootNodeIds.length)}`
     )
   }
 
@@ -883,11 +883,11 @@ export const createNextIdentityIndex = (input: {
 
   input.nextIndex.rootNodeIds.forEach((internalId, index) => {
     const logical = logicalRoots[index]
-    if (!logical) throw new Error(`docx logical identity missing at index ${String(index)}`)
+    if (!logical) throw new Error(`索引 ${String(index)} 处缺少 DOCX 逻辑标识`)
     bindIdentity(identity, internalId, logical.nodeId)
     const node = input.nextIndex.nodesById.get(internalId)
     if (!node || node.kind !== logical.kind || node.story.storyId !== logical.storyId) {
-      throw new Error(`docx identity node mismatch at index ${String(index)}`)
+      throw new Error(`索引 ${String(index)} 处的 DOCX 节点标识不匹配`)
     }
     if (node?.kind !== 'table') return
     const cells = [...input.nextIndex.nodesById.values()]
@@ -896,7 +896,7 @@ export const createNextIdentityIndex = (input: {
       .sort((left, right) => left.row - right.row || left.col - right.col)
     if (cells.length !== logical.cellNodeIds.length) {
       throw new Error(
-        `docx table identity mismatch for ${logical.nodeId}: expected ${String(logical.cellNodeIds.length)}, got ${String(cells.length)}`
+        `${logical.nodeId} 的 DOCX 表格标识不匹配，预期为 ${String(logical.cellNodeIds.length)}，实际为 ${String(cells.length)}`
       )
     }
     cells.forEach((cell, cellIndex) =>

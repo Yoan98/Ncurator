@@ -88,7 +88,7 @@ describe('renderMessagesForCompaction', () => {
   it('renders a checkpoint as a conversation user instead of a separate tag', () => {
     const rendered = renderMessagesForCompaction([
       createCompactedBrainUserMessage(
-        'The conversation history before this point was compacted into the following summary:\n\n<summary>\n## 目标\n写周报\n</summary>'
+        '此前的对话历史已压缩为以下摘要：\n\n<summary>\n## 目标\n写周报\n</summary>'
       ),
       new AIMessage({ content: '继续写' }),
       new HumanMessage('改标题'),
@@ -97,7 +97,7 @@ describe('renderMessagesForCompaction', () => {
     expect(rendered).toBe(
       [
         '[user]',
-        'The conversation history before this point was compacted into the following summary:',
+        '此前的对话历史已压缩为以下摘要：',
         '',
         '<summary>',
         '## 目标',
@@ -173,7 +173,7 @@ describe('renderMessagesForCompaction', () => {
       new ToolMessage({ content: longBody, tool_call_id: '1' })
     ])
     expect(rendered).toContain('[tool] ' + 'x'.repeat(2000))
-    expect(rendered).toContain('... [500 characters omitted]')
+    expect(rendered).toContain('... [已省略 500 个字符]')
     expect(rendered).not.toContain('x'.repeat(2001))
   })
 

@@ -70,7 +70,7 @@ const truncateCompactionToolBody = (content: string): string => {
   const characters = Array.from(content)
   if (characters.length <= COMPACTION_TOOL_RESULT_MAX_CHARS) return content
   const omitted = characters.length - COMPACTION_TOOL_RESULT_MAX_CHARS
-  return `${characters.slice(0, COMPACTION_TOOL_RESULT_MAX_CHARS).join('')}\n\n... [${omitted} characters omitted]`
+  return `${characters.slice(0, COMPACTION_TOOL_RESULT_MAX_CHARS).join('')}\n\n... [已省略 ${omitted} 个字符]`
 }
 
 const renderAiMessageLines = (message: AIMessage): string[] => {

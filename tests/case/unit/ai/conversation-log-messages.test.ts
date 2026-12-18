@@ -216,11 +216,11 @@ describe('ai unit tool feedback text', () => {
       toolCallId: 'call-1',
       toolName: 'update_plan',
       ok: true,
-      content: 'Plan updated successfully.'
+      content: '计划已更新。'
     })
     const message = messagesFromLogEntries([transcript])[0]
 
-    expect(String(message?.content)).toBe('Plan updated successfully.')
+    expect(String(message?.content)).toBe('计划已更新。')
     expect(transcript).toEqual({
       kind: 'tool',
       toolCallId: 'call-1',
@@ -239,13 +239,13 @@ describe('ai unit tool feedback text', () => {
     })
     const message = messagesFromLogEntries([transcript])[0]
 
-    expect(String(message?.content)).toBe('Error: status 仅允许 todo/done')
+    expect(String(message?.content)).toBe('status 仅允许 todo/done')
     expect(transcript.content).toBe(String(message?.content))
     expect(transcript.error).toBe('status 仅允许 todo/done')
   })
 
   it.each(['', '   ', undefined])(
-    'uses an English fallback only for an empty diagnostic: %s',
+    'uses a Chinese fallback only for an empty diagnostic: %s',
     (errorMessage) => {
       const entry = buildToolFeedback({
         toolCallId: 'fallback',
@@ -253,8 +253,8 @@ describe('ai unit tool feedback text', () => {
         ok: false,
         errorMessage
       })
-      expect(entry.content).toBe('Error: Tool file_read failed.')
-      expect(entry.error).toBe('Tool file_read failed.')
+      expect(entry.content).toBe('工具 file_read 调用失败。')
+      expect(entry.error).toBe('工具 file_read 调用失败。')
     }
   )
 
@@ -265,7 +265,7 @@ describe('ai unit tool feedback text', () => {
       ok: false,
       content: 'Error: Approval denied. 用户要求停止。'
     })
-    expect(entry.error).toBe('Approval denied. 用户要求停止。')
+    expect(entry.error).toBe('Error: Approval denied. 用户要求停止。')
     expect(entry.content).toBe('Error: Approval denied. 用户要求停止。')
   })
 
@@ -288,33 +288,39 @@ describe('ai unit tool feedback text', () => {
     expect(readToolErrorMessage({ error: ' ', message: 'Actual diagnostic' })).toBe(
       'Actual diagnostic'
     )
-    expect(resolveToolErrorMessage('test', { other: true })).toBe('Tool test failed.')
-    expect(resolveToolErrorMessage('', new Error(''))).toBe('Tool call failed.')
+    expect(resolveToolErrorMessage('test', { other: true })).toBe('工具 test 调用失败。')
+    expect(resolveToolErrorMessage('', new Error(''))).toBe('工具调用失败。')
   })
 
-  it.each(['文件不存在：/文档/周报.docx', 'EACCES: /文档/周报.docx', '失败原因\nDetails: timeout'])(
+  it.each(['文件不存在：/文档/周报.docx', 'EACCES: /文档/周报.docx', '失败原因\nDetails: timeout', '  Error: EIO\n  at read()  \n'])(
     'keeps execution diagnostics unchanged: %s',
     (error) => {
       expect(
         renderGenericModelError({ toolName: 'file_read', args: {}, data: { error } })
-      ).toBe(`Error: ${error}`)
+      ).toBe(error)
+      const entry = buildToolFeedback({
+        toolName: 'file_read', toolCallId: 'raw', ok: false, errorMessage: error
+      })
+      expect(entry.error).toBe(error)
+      expect(messagesFromLogEntries([entry])[0]?.content).toBe(error)
     }
   )
 
   it('uses the same fallback for generic and specialized renderers', () => {
     for (const render of [renderGenericModelError, renderScheduledTaskModelError])
       expect(render({ toolName: 'test', args: {}, data: { error: ' ' } })).toBe(
-        'Error: Tool test failed.'
+        '工具 test 调用失败。'
       )
   })
 
   it('preserves browser error and context even when a separate message is present', () => {
+    const diagnostic = 'Error: 原始失败\r\n' + 'x'.repeat(1700)
     const rendered = renderBrowserUseModelError({
       toolName: 'browser_use',
       args: {},
-      data: { action: 'act', error: '原始失败', message: 'Action failed', tabId: 'tab-1' }
+      data: { action: 'act', error: diagnostic, message: 'Action failed', tabId: 'tab-1' }
     })
-    expect(rendered).toContain('原始失败')
+    expect(rendered).toContain(diagnostic)
     expect(rendered).toContain('Action failed')
     expect(rendered).toContain('tab-1')
   })
@@ -325,7 +331,7 @@ describe('ai unit tool feedback text', () => {
       args: {},
       data: { error: 'The knowledge base index is being updated.' }
     })
-    expect(rendered).toContain('Error: The knowledge base index is being updated.')
-    expect(rendered).toContain('Do not call KB tools again')
+    expect(rendered).toContain('The knowledge base index is being updated.')
+    expect(rendered).toContain('请勿再次调用知识库工具')
   })
 })

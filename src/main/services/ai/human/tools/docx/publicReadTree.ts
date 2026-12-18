@@ -20,14 +20,14 @@ const compact = <T extends object>(value: T): T =>
 
 const projectVisualNode = (node: DocxReadContentNode): DocxPublicReadVisualContentNode => {
   if (node.type !== 'paragraph' && node.type !== 'table') {
-    throw new Error(`visual children cannot contain ${node.type}`)
+    throw new Error(`visual 的子节点不能包含 ${node.type}`)
   }
   return projectNestedNode(node) as DocxPublicReadVisualContentNode
 }
 
 const projectRunChild = (node: DocxReadRunChildNode): DocxPublicReadRunChildNode => {
   if (node.type === 'text' || node.type === 'tab' || node.type === 'break') return node
-  if (!node.imagePath) throw new Error(`visual node ${node.nodeId} has no materialized imagePath`)
+  if (!node.imagePath) throw new Error(`visual 节点 ${node.nodeId} 尚未生成 imagePath`)
   return compact({
     type: 'visual' as const,
     nodeId: node.nodeId,
@@ -169,7 +169,7 @@ export const projectDocxReadNode = (node: DocxDetailedNode): DocxPublicReadRootN
     })
   }
   if (node.type !== 'table_cell') {
-    throw new Error('unsupported DOCX root node')
+    throw new Error('不支持的 DOCX 根节点')
   }
   return compact({
     type: 'table_cell' as const,

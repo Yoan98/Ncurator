@@ -59,7 +59,7 @@ export const formatTerminalUnusableError = (input: {
 }
 
 export const TERMINAL_UNUSABLE_OUTPUT_PLACEHOLDER =
-  '[terminal output omitted: unreadable character ratio exceeded]'
+  '[终端输出已省略：不可读字符占比超限]'
 
 export const inspectTerminalOutputQuality = (
   stdout: string,

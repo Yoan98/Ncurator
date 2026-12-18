@@ -48,7 +48,7 @@ describe('ai human mock-llm text-file search', () => {
                 }
               },
               ({ user }) => {
-                modelSearchedLog = user.includes('Total matches: 1') && user.includes('line=5000')
+                modelSearchedLog = user.includes('匹配总数：1') && user.includes('line=5000')
                 return {
                   thought: { next: '按命中行号精确读取。' },
                   toolCalls: [

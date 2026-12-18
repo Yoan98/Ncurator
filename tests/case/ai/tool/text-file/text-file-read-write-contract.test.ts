@@ -198,14 +198,14 @@ describe('ai tool text-file backend', () => {
       },
       assert: async (result, runtime) => {
         runtime.assertThat(
-          result.duplicateError.includes('matches 2 locations') &&
-            result.duplicateError.includes('Include more surrounding text') &&
+          result.duplicateError.includes('匹配了 2 处') &&
+            result.duplicateError.includes('请补充更多上下文') &&
             result.unchangedAfterFailedEdit &&
             result.replaceResult ===
               `已在 ${path.join(runtime.workspaceRoot, 'keywords.txt')} 中替换 2 处内容。` &&
             result.hasBom &&
             result.preservedCrlf &&
-            result.noMatchError.includes('oldText was not found') &&
+            result.noMatchError.includes('找不到指定的 oldText') &&
             result.noMatchError.includes('file_read') &&
             result.unchangedAfterNoMatch &&
             result.rewriteResult ===

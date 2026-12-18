@@ -73,7 +73,7 @@ describe('ai unit PPT text layout', () => {
     )
     expect(overflows.length).toBeGreaterThan(0)
     await expect(assertPptTableFits(presentation, slide, table)).rejects.toThrow(
-      /Text overflows table cell \d+/
+      /表格单元格 \d+/
     )
   })
 })

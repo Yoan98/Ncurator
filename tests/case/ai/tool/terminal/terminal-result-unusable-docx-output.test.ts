@@ -53,7 +53,7 @@ describe('ai tool terminal backend', () => {
         runtime.assertThat(
           typeof result.garbledRead.error === 'string' &&
             result.garbledRead.error.includes('终端输出含过多不可读字符') &&
-            result.garbledRead.output.includes('omitted') &&
+            result.garbledRead.output.includes('已省略') &&
             !result.garbledRead.output.includes('safe-prefix-'),
           {
             name: 'terminal-high-replacement-output-is-omitted',
