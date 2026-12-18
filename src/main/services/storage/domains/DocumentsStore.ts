@@ -1,4 +1,5 @@
-import * as lancedb from '@lancedb/lancedb'
+import { WorkspaceEntryFilter } from '../../workspace/workspaceEntryBlacklist'
+import type * as lancedb from '@lancedb/lancedb'
 import type {
   ChunkInput,
   ChunkListResponse,
@@ -217,7 +218,35 @@ export class DocumentsStore {
     })
   }
 
+  // Filter before ranking and pagination, even when a workspace has not been rescanned.
+  private async excludedFiles(
+    where: string,
+    params: Record<string, string | number | null>
+  ): Promise<Set<string>> {
+    const files = this.sqlite
+      .prepare<typeof params, { id: string; file_path: string; workspace_id: string }>(
+        `SELECT id, file_path, workspace_id FROM document
+       WHERE source_type = 'file' AND file_path IS NOT NULL AND (${where})`
+      )
+      .all(params)
+    const excluded = new Set<string>()
+    if (!files.length) return excluded
+    const filters = new Map(
+      this.sqlite
+        .prepare<[], { id: string; root_path: string }>(
+          'SELECT id, root_path FROM workspace_source'
+        )
+        .all()
+        .map((row) => [row.id, new WorkspaceEntryFilter(row.root_path)])
+    )
+    for (const file of files) {
+      if (await filters.get(file.workspace_id)?.isFileIgnored(file.file_path)) excluded.add(file.id)
+    }
+    return excluded
+  }
+
   private async buildChunkWhere(input: {
+    countStored?: boolean
     workspaceId?: string
     sourceType?: string
     documentIds?: string[]
@@ -241,6 +270,10 @@ export class DocumentsStore {
       if (input.sourceType) params.source_type = input.sourceType
       if (input.embeddingIdentity) params.identity = input.embeddingIdentity
       if (input.dimension) params.dimension = input.dimension
+      const excluded =
+        input.countStored || input.sourceType === 'web'
+          ? undefined
+          : await this.excludedFiles(where, params)
       const documents = this.sqlite
         .prepare<Record<string, string | number | null>, EmbeddingDocument>(
           `SELECT id, active_generation_id, embedding_identity, embedding_dim FROM document WHERE ${where}`
@@ -248,6 +281,7 @@ export class DocumentsStore {
         .all(params)
         .filter(
           (document) =>
+            !excluded?.has(document.id) &&
             document.embedding_dim > 0 &&
             this.vector.getChunkTableName(document.embedding_identity, document.embedding_dim) ===
               input.tableName
@@ -596,37 +630,50 @@ export class DocumentsStore {
     }
   }
 
-  public async purgeStaleChunks(): Promise<void> {
-    return this.serializeGenerationMaintenance(async () => {
-      const documents = this.sqlite
-        .prepare('SELECT id, active_generation_id FROM document')
-        .all() as Array<{ id?: unknown; active_generation_id?: unknown }>
+  public async deleteWorkspaceChunks(workspaceId: string): Promise<void> {
+    const scope = `workspace_id = '${this.vector.escapeSqlString(workspaceId)}'`
+    await this.serializeGenerationMaintenance(async () => {
       for (const name of await this.vector.listChunkTableNames()) {
         const table = await this.vector.openTable(name)
-        if (documents.length === 0) {
-          if ((await table.countRows()) > 0) {
-            await table.delete('id IS NOT NULL')
+        if (await table.countRows(scope)) await table.delete(scope)
+      }
+    })
+  }
+
+  // Only manual index updates recover interrupted writes. Project two metadata columns,
+  // then batch exact stale pairs. A clean index must not produce a Lance version.
+  public async purgeStaleChunks(workspaceId?: string, signal?: AbortSignal): Promise<void> {
+    return this.serializeGenerationMaintenance(async () => {
+      if (signal?.aborted) return
+      const params = workspaceId ? [workspaceId] : []
+      const rows = this.sqlite
+        .prepare<
+          string[],
+          { id: string; active_generation_id: string | null }
+        >('SELECT id, active_generation_id FROM document' + (workspaceId ? ' WHERE workspace_id = ?' : ''))
+        .all(...params)
+      const active = new Map(rows.map((row) => [row.id, row.active_generation_id]))
+      const quote = (value: string): string => `'${this.vector.escapeSqlString(value)}'`
+      for (const name of await this.vector.listChunkTableNames()) {
+        const table = await this.vector.openTable(name)
+        const query = table.query().select(['document_id', 'generation_id'])
+        const scope = workspaceId ? `workspace_id = ${quote(workspaceId)}` : undefined
+        if (scope) query.where(scope)
+        const stale = new Set<string>()
+        for await (const batch of query) {
+          if (signal?.aborted) return
+          for (const row of batch) {
+            const id = String(row.document_id)
+            const generation = String(row.generation_id)
+            if (generation && active.get(id) === generation) continue
+            stale.add(`(document_id = ${quote(id)} AND generation_id = ${quote(generation)})`)
           }
-          continue
         }
-
-        const documentIds = documents
-          .map((row) => toOptionalString(row.id))
-          .filter((id): id is string => Boolean(id))
-        const orphanDocumentClause = this.vector.buildNotInClause('document_id', documentIds)
-        if (orphanDocumentClause) await table.delete(orphanDocumentClause)
-
-        for (const row of documents) {
-          const documentId = toOptionalString(row.id)
-          if (!documentId) continue
-          const activeGenerationId = toOptionalString(row.active_generation_id)
-          if (!activeGenerationId) {
-            await table.delete(`document_id = '${this.vector.escapeSqlString(documentId)}'`)
-            continue
-          }
-          await table.delete(
-            `document_id = '${this.vector.escapeSqlString(documentId)}' AND generation_id != '${this.vector.escapeSqlString(activeGenerationId)}'`
-          )
+        const predicates = [...stale]
+        for (let offset = 0; offset < predicates.length; offset += 64) {
+          if (signal?.aborted) return
+          const batch = predicates.slice(offset, offset + 64).join(' OR ')
+          await table.delete(scope ? `${scope} AND (${batch})` : batch)
         }
       }
     })
@@ -789,7 +836,10 @@ export class DocumentsStore {
     if ((await table.countRows(where)) === 0) return []
     const query = table.query()
     if (where) query.where(where)
-    this.reranker ??= await lancedb.rerankers.RRFReranker.create()
+    if (!this.reranker) {
+      const { rerankers } = await import('@lancedb/lancedb')
+      this.reranker = await rerankers.RRFReranker.create()
+    }
     const rows = await query
       .fullTextSearch(queryText)
       .nearestTo(queryVector)
@@ -841,11 +891,17 @@ export class DocumentsStore {
     documentIds?: string[]
   }): Promise<DocumentListResponse> {
     const { sourceNameQuery, page, pageSize, workspaceId, documentIds } = params
-    const { where, params: sqlParams } = this.buildDocumentWhere({
+    const { where: scope, params: sqlParams } = this.buildDocumentWhere({
       workspaceId,
       sourceNameQuery,
       documentIds
     })
+    const excluded = await this.excludedFiles(scope, sqlParams)
+    let where = scope
+    if (excluded.size) {
+      sqlParams.excluded = JSON.stringify([...excluded])
+      where += ' AND id NOT IN (SELECT value FROM json_each(@excluded))'
+    }
     const totalRow = this.sqlite
       .prepare(`SELECT COUNT(*) AS count FROM document WHERE ${where}`)
       .get(sqlParams) as { count?: unknown }
@@ -971,7 +1027,11 @@ export class DocumentsStore {
     if (ids.length === 0) return 0
     let total = 0
     for (const name of await this.vector.listChunkTableNames()) {
-      const where = await this.buildChunkWhere({ documentIds: ids, tableName: name })
+      const where = await this.buildChunkWhere({
+        documentIds: ids,
+        tableName: name,
+        countStored: true
+      })
       total += await (await this.vector.openTable(name)).countRows(where)
     }
     return total

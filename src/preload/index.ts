@@ -6,6 +6,7 @@ import type {
   AiLlmIoRecord,
   AiRunEvent,
   AppStartupStatus,
+  StartupProgress,
   AppUpdateSnapshot,
   BrowserTabState,
   JsonValue,
@@ -140,6 +141,13 @@ const api: DesktopApi = {
   },
   appStartupGetStatus: () =>
     ipcRenderer.invoke(APP_STARTUP_GET_STATUS_CHANNEL) as Promise<AppStartupStatus>,
+  onStartupProgress: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: StartupProgress): void =>
+      callback(progress)
+    ipcRenderer.on('startup-progress', listener)
+    return () => ipcRenderer.removeListener('startup-progress', listener)
+  },
+  startupAction: (action, detail) => ipcRenderer.invoke('startup-action', action, detail),
   appQuit: () => ipcRenderer.invoke(APP_QUIT_CHANNEL),
   ingestWeb: (payload): Promise<{ success: boolean; count?: number; error?: string }> =>
     ipcRenderer.invoke('ingest-web', payload),

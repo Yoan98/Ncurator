@@ -1,17 +1,10 @@
-import * as lancedb from '@lancedb/lancedb'
+import type * as lancedb from '@lancedb/lancedb'
+import type * as arrow from 'apache-arrow'
 import fs from 'fs'
-import * as arrow from 'apache-arrow'
 import { createHash } from 'node:crypto'
 import { getLanceDbPath } from '../../../utils/paths'
 import type { TableConfig } from '../../../types/store'
 import type { AppErrorLogService } from '../../logging/AppErrorLogService'
-
-enum LanceDbCoreStatus {
-  UNINITIALIZED = 'uninitialized',
-  INITIALIZING = 'initializing',
-  READY = 'ready',
-  ERROR = 'error'
-}
 
 export const LANCE_TABLES = {
   CHUNK: 'vector_chunk'
@@ -25,7 +18,7 @@ const DYNAMIC_CHUNK_TABLE_PATTERN = /^vector_chunk_[a-f0-9]{64}_([1-9]\d*)$/
 export class LanceDbCore {
   private db: lancedb.Connection | null = null
   private readonly dbPath: string
-  private status: LanceDbCoreStatus = LanceDbCoreStatus.UNINITIALIZED
+  private initialization?: Promise<void>
   private tableNamesCache: Set<string> | null = null
   private tableCache = new Map<string, lancedb.Table>()
   private tableWriteQueues = new Map<string, Promise<unknown>>()
@@ -33,7 +26,8 @@ export class LanceDbCore {
 
   public constructor(
     dbPath?: string,
-    private readonly errorLogService?: AppErrorLogService
+    private readonly errorLogService?: AppErrorLogService,
+    private readonly beforeConnect?: (path: string) => Promise<void>
   ) {
     this.dbPath = dbPath || getLanceDbPath()
   }
@@ -42,27 +36,27 @@ export class LanceDbCore {
     return this.dbPath
   }
 
-  public async initialize(): Promise<void> {
-    if (this.status === LanceDbCoreStatus.READY) return
-    if (this.status === LanceDbCoreStatus.INITIALIZING) return
-
-    this.status = LanceDbCoreStatus.INITIALIZING
-    try {
-      if (!fs.existsSync(this.dbPath)) {
-        fs.mkdirSync(this.dbPath, { recursive: true })
-      }
-
-      this.db = await lancedb.connect(this.dbPath)
-      await this.ensureTables()
-      this.status = LanceDbCoreStatus.READY
-    } catch (error) {
-      this.status = LanceDbCoreStatus.ERROR
+  public initialize(): Promise<void> {
+    this.initialization ??= this.connect().catch((error) => {
+      this.initialization = undefined
+      this.tableNamesCache = null
+      this.db = null
       this.logError(error instanceof Error ? error : String(error), 'initialize')
       throw error
-    }
+    })
+    return this.initialization
+  }
+
+  private async connect(): Promise<void> {
+    await this.beforeConnect?.(this.dbPath)
+    fs.mkdirSync(this.dbPath, { recursive: true })
+    const { connect } = await import('@lancedb/lancedb')
+    this.db = await connect(this.dbPath)
+    await this.ensureTables()
   }
 
   public async close(): Promise<void> {
+    await this.initialization?.catch(() => undefined)
     for (const table of this.tableCache.values()) {
       const maybeTable = table as { close?: () => void }
       if (typeof maybeTable.close === 'function') maybeTable.close()
@@ -72,17 +66,17 @@ export class LanceDbCore {
     this.tableWriteQueues.clear()
     this.chunkTableInitializations.clear()
     this.db = null
-    this.status = LanceDbCoreStatus.UNINITIALIZED
+    this.initialization = undefined
   }
 
   public async tableExists(name: string): Promise<boolean> {
-    this.assertReady()
+    await this.initialize()
     const names = await this.getTableNames()
     return names.has(name)
   }
 
   public async openTable(name: string): Promise<lancedb.Table> {
-    this.assertReady()
+    await this.initialize()
     const tableName = String(name)
     const cached = this.tableCache.get(tableName)
     if (cached) return cached
@@ -113,7 +107,7 @@ export class LanceDbCore {
   }
 
   public async listChunkTableNames(): Promise<string[]> {
-    this.assertReady()
+    await this.initialize()
     const names = await this.getTableNames()
     return [...names]
       .filter((name) => name === LANCE_TABLES.CHUNK || DYNAMIC_CHUNK_TABLE_PATTERN.test(name))
@@ -131,12 +125,12 @@ export class LanceDbCore {
     dimension = DEFAULT_EMBEDDING_DIMENSION,
     create = false
   ): Promise<lancedb.Table | null> {
-    this.assertReady()
+    await this.initialize()
     const name = this.getChunkTableName(embeddingIdentity, dimension)
     if (!create) return (await this.tableExists(name)) ? this.openTable(name) : null
     let initialization = this.chunkTableInitializations.get(name)
     if (!initialization) {
-      initialization = this.ensureTable(this.getChunkTableConfig(name, dimension))
+      initialization = this.ensureChunkTable(name, dimension)
       this.chunkTableInitializations.set(name, initialization)
     }
     try {
@@ -194,12 +188,6 @@ export class LanceDbCore {
     return `${column} IN (${list.map((v) => `'${this.escapeSqlString(v)}'`).join(',')})`
   }
 
-  public buildNotInClause(column: string, values?: string[]): string | undefined {
-    const list = (values || []).map((v) => String(v || '').trim()).filter(Boolean)
-    if (list.length === 0) return undefined
-    return `${column} NOT IN (${list.map((v) => `'${this.escapeSqlString(v)}'`).join(',')})`
-  }
-
   public combineWhere(parts: Array<string | undefined>): string | undefined {
     const clauses = parts.map((p) => (p || '').trim()).filter(Boolean)
     if (clauses.length === 0) return undefined
@@ -220,12 +208,6 @@ export class LanceDbCore {
     const targets = (fields || []).filter(Boolean)
     if (targets.length === 0) return undefined
     return targets.map((f) => `${f} LIKE '%${kw}%'`).join(' OR ')
-  }
-
-  private assertReady(): void {
-    if (this.status !== LanceDbCoreStatus.READY || !this.db) {
-      throw new Error(`LanceDbCore not ready: ${this.status}`)
-    }
   }
 
   private async getTableNames(): Promise<Set<string>> {
@@ -320,12 +302,10 @@ export class LanceDbCore {
 
   private async ensureTables(): Promise<void> {
     if (!this.db) throw new Error('Database connection not established')
-    await this.ensureTable(
-      this.getChunkTableConfig(LANCE_TABLES.CHUNK, DEFAULT_EMBEDDING_DIMENSION)
-    )
+    await this.ensureChunkTable(LANCE_TABLES.CHUNK, DEFAULT_EMBEDDING_DIMENSION)
     for (const name of await this.getTableNames()) {
       const match = DYNAMIC_CHUNK_TABLE_PATTERN.exec(name)
-      if (match) await this.ensureTable(this.getChunkTableConfig(name, Number(match[1])))
+      if (match) await this.ensureChunkTable(name, Number(match[1]))
     }
   }
 
@@ -418,8 +398,12 @@ export class LanceDbCore {
     }
   }
 
-  private getChunkTableConfig(name: string, dimension: number): TableConfig {
-    return {
+  private async ensureChunkTable(name: string, dimension: number): Promise<void> {
+    const [arrow, { Index }] = await Promise.all([
+      import('apache-arrow'),
+      import('@lancedb/lancedb')
+    ])
+    return this.ensureTable({
       name,
       schema: new arrow.Schema([
         new arrow.Field(
@@ -440,14 +424,14 @@ export class LanceDbCore {
       ftsIndexConfig: {
         column: 'text',
         options: {
-          config: lancedb.Index.fts({
+          config: Index.fts({
             baseTokenizer: 'ngram',
             ngramMinLength: 2,
             ngramMaxLength: 3
           })
         }
       }
-    }
+    })
   }
 
   private logError(error: Error | string, operation: string, table?: string): void {

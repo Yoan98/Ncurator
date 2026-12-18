@@ -1093,7 +1093,7 @@ pnpm test:update:e2e
 | `WB-COMPOSER-014-AC3` | 部分覆盖：重试行见 `llm-retry-process-row`；输出截断、半截回答与网络中断上下文的完整 UI 断言待补。 |
 | `WB-COMPOSER-015-AC6` | 已覆盖：`desktop-account.test.ts` 验证已计费超时/空完成走统一 5 次重试、纯文本请求出现 tool call 不重试、`stop` + 完整 tool call 交给上层、未完成 tool call 交给 brain；`llm-error-classification.test.ts` 验证 `billing` 不参与重试判定，`settlement_pending` / `settlement_in_progress` / `client_disconnected` 不可重放。 |
 | `WB-CORE-008-AC5` | 部分覆盖：跨屏后的指针跟踪恢复依赖主进程可信鼠标事件与渲染层光标翻转，无法单测；双屏拖拽、拖回主屏、启动恢复到副屏三种路径需真实 macOS 人工验收。 |
-| `WB-CORE-009-AC1/AC2/AC3` | 待补：启动加载画面（首帧米白底 + 居中 logo、会话加载后淡出、最迟 8s 移除、不拦截点击与滚动）依赖真实冷启动时序与窗口首帧，现有 E2E 都在应用启动完成后接管页面，无法断言首帧内容；需要窗口级截图取证，列入人工验收。 |
+| `WB-CORE-009-AC1/AC2/AC3` | 人工验收冷启动明暗首帧、四阶段进度和减少动态效果。用大索引库、离线环境及不可用向量库检查工作台与设置。验证 10 秒和 30 秒仍等待、延迟就绪后自动进入、失败原因随阶段改变、打开脱敏日志、重启及主窗口加载失败的原生提示。 |
 | `WB-CORE-010-AC1/AC2/AC3/AC4` | 桌面验收使用独立数据目录，保留真实单实例锁。Windows 在普通启动、网页抓取中和抓取后分别关窗，确认进程退出、原目录可重开。验证最小化后重复启动、退出时连续重开只出现一个主窗口，已下载更新由安装程序重开。macOS 关窗后从 Dock 打开并操作浏览器。检查首帧超时、数据库故障、渲染进程退出时的提示和日志。数据库版本过高沿用 `database-version-update-required`。Unit 分别核对 `scheduled-task-service.test.ts` 停止调度、`managed-serial-requests.test.ts` 取消连接、`chat-run-service-contract.test.ts` 中断恢复、`app-update-service-contract.test.ts` 合并安装请求、`browser-embed-service.test.ts` 重新挂载浏览器视图和 `app-error-log-service.test.ts` 日志裁剪。 |
 | `WB-SESSION-016-AC1/AC2/AC3/AC4` | 部分覆盖：`conversation-outline` unit 覆盖按问句归组、跨午夜与追加消息归属、当天过滤、最终回答优先及普通回复回退、整轮长度分档、40 条抽样保留首尾。`conversation-projection` unit 覆盖历史消息在无最终回答时从日志取最后一段可见进展。`human-interaction-question-card` 验证真实窗口中的问句、过程文字与交付正文预览。导轨几何位置、跨天整组替换、窄窗口隐藏与滚动高亮保留人工验收。 |
 | `WB-COMPOSER-003-AC11` | 部分覆盖：单元测试未覆盖 DOM 滚动视口，按钮显示阈值、迟滞隐藏、点击缓动与中断、reduced-motion/e2e 瞬移需真实窗口人工验收；按钮文案与 selector 已固定，可直接补 UI 断言。 |

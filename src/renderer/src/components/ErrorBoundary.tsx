@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import { failBootSplash } from '../utils/bootSplash'
 import React from 'react'
 
 type ErrorBoundaryProps = {
@@ -22,6 +23,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    failBootSplash(t(($) => $.startup.launchError), error)
     console.error('[APP-ERROR] React render failed', error, info.componentStack)
   }
 

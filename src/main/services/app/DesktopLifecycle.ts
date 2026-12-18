@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { productName } from '../../../shared/appPreferences'
 import { AppShutdownCoordinator } from '../AppShutdownCoordinator'
 import { AppErrorLogService } from '../logging/AppErrorLogService'
@@ -102,7 +102,18 @@ export class DesktopLifecycle {
     this.errors.write({ module: 'main-process', error, context: { event } })
   }
 
-  markReady(): void {
+  restart(): void {
+    if (this.signal.aborted) return
+    this.reopen = true
+    app.quit()
+  }
+
+  async openStartupLog(): Promise<boolean> {
+    return shell.openPath(this.log.filePath).then((error) => !error, () => false)
+  }
+
+  markReady(workbench = true): void {
+    this.workbench = workbench
     this.ready = true
     this.log.write('services ready')
   }
@@ -216,18 +227,30 @@ export class DesktopLifecycle {
   fail(stage: 'database' | 'startup' | 'renderer', error: Error): void {
     if (this.fatal || this.signal.aborted) return
     this.fatal = true
-    this.log.write(`failure stage=${stage}`)
+    const detail = this.log.failure(stage, error)
     this.errors.write({ module: stage, error, context: { event: 'fatal' } })
-    const message = {
-      database: mainText('databaseFailure'),
-      startup: mainText('startupFailure'),
-      renderer: mainText('rendererFailure')
-    }[stage]
-    try {
-      dialog.showErrorBox(productName(getAppRuntime().locale), message)
-    } finally {
+    const message = mainText(stage === 'renderer' ? 'rendererFailure' : stage === 'database' ? 'databaseFailure' : 'startupFailure')
+    const title = productName(getAppRuntime().locale)
+    if (!app.isReady()) {
+      dialog.showErrorBox(title, message + ' ' + detail)
       app.quit()
+      return
     }
+    const action = dialog.showMessageBoxSync({
+      type: 'error',
+      title,
+      message,
+      detail,
+      buttons: [mainText('openStartupLog'), mainText('restartApp'), mainText('appQuit')],
+      cancelId: 2
+    })
+    if (action === 1) this.restart()
+    else if (action === 0) {
+      void this.openStartupLog().then((opened) => {
+        if (!opened) dialog.showErrorBox(title, mainText('logUnavailable'))
+        app.quit()
+      })
+    } else app.quit()
   }
 
   prepareShutdown(): Promise<void> {

@@ -1138,6 +1138,27 @@ describe('sqlite document metadata with vector chunks', () => {
     expect(await table!.countRows()).toBe(260)
   })
 
+  it('leaves clean indexes unchanged and only reclaims stale chunks for the selected workspace', async () => {
+    await seed()
+    const table = await vector.openTable('vector_chunk')
+    const before = await table.version()
+    await documents.purgeStaleChunks('workspace-1')
+    expect(await table.version()).toBe(before)
+    const source = await readActiveChunks('document-1')
+    await documents.addChunks({
+      chunks: ['workspace-1', 'workspace-2'].map(workspace_id => ({
+        ...source[0], id: workspace_id, workspace_id, generation_id: 'interrupted'
+      })),
+      vectors: [localVector, localVector]
+    })
+    await documents.purgeStaleChunks('workspace-1')
+    expect(await table.countRows()).toBe(3)
+    expect(await table.countRows("workspace_id = 'workspace-2'")).toBe(1)
+    await documents.deleteWorkspaceChunks('workspace-2')
+    expect(await table.countRows()).toBe(2)
+    expect(await readActiveChunks('document-1')).toEqual(source)
+  })
+
   it('shows only active generations before purging stale and orphan chunks', async () => {
     await seed()
     for (const [documentId, generationId, id] of [
@@ -1299,6 +1320,10 @@ describe('sqlite document metadata with vector chunks', () => {
       generation_id: 'generation-prepare'
     }))
     const table = (await vector.openChunkTable(LOCAL_EMBEDDING_MODEL_ID, 768))!
+    await documents.addChunks({
+      chunks: [{ ...source[0], id: 'unfinished', generation_id: 'interrupted' }],
+      vectors: [localVector]
+    })
     const tablePrototype = Object.getPrototypeOf(table) as typeof table
     const deleteRows = tablePrototype.delete
     let entered!: () => void
@@ -1323,7 +1348,7 @@ describe('sqlite document metadata with vector chunks', () => {
     })
     const purge = documents.purgeStaleChunks()
     const write = vi.fn(async () => {
-      expect(deletions).toBe(2)
+      expect(deletions).toBe(1)
       for (const chunk of chunks) {
         await documents.addChunks({ chunks: [chunk], vectors: [localVector] })
       }
@@ -1365,7 +1390,7 @@ describe('storage service initialization', () => {
     if (tempDir) await fs.rm(tempDir, { recursive: true, force: true })
   })
 
-  it('initializes sqlite and the vector chunk table together', async () => {
+  it('opens SQLite without touching LanceDB until concurrent first use', async () => {
     const service = new StorageService({
       sqlitePath: path.join(tempDir, 'app.sqlite'),
       vectorPath: path.join(tempDir, 'lancedb')
@@ -1375,7 +1400,11 @@ describe('storage service initialization', () => {
       await service.initialize()
 
       expect(service.sqlite.getConnection().open).toBe(true)
-      expect(await service.vector.tableExists('vector_chunk')).toBe(true)
+      await expect(fs.access(service.vector.getDbPath())).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await Promise.all([
+        service.vector.tableExists('vector_chunk'),
+        service.vector.tableExists('vector_chunk')
+      ])).toEqual([true, true])
     } finally {
       await service.close()
     }
@@ -1394,8 +1423,9 @@ describe('storage service initialization', () => {
 
     try {
       await service.initialize()
-      await expect(fs.access(leftoverPath)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(await fs.readFile(leftoverPath, 'utf8')).toBe('old-chunks')
       expect(await service.vector.tableExists('vector_chunk')).toBe(true)
+      await expect(fs.access(leftoverPath)).rejects.toMatchObject({ code: 'ENOENT' })
     } finally {
       await service.close()
     }

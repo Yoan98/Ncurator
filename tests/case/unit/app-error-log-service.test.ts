@@ -29,6 +29,21 @@ describe('AppErrorLogService', () => {
     expect(() => new AppStartupLog(file, '1.2.3')).not.toThrow()
   })
 
+  it('records the failing stage and error code without paths, credentials, or extra lines', async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-startup-log-'))
+    const log = new AppStartupLog(tempDir, '1.0')
+    const error = Object.assign(
+      new Error('open C:\\Users\\Person Name\\secret.db token=abc123\nnext line'),
+      { code: 'SQLITE_CANTOPEN' }
+    )
+    expect(log.failure('database', error)).toContain('SQLITE_CANTOPEN')
+    log.failure('services', new Error('Bearer some-key https://example.com/login'))
+    const content = await fs.readFile(log.filePath, 'utf8')
+    expect(content).toContain('stage=database SQLITE_CANTOPEN')
+    expect(content).toContain('stage=services')
+    expect(content).not.toMatch(/Person|abc123|next line|some-key|example.com/)
+  })
+
   it('redacts sensitive values and keeps only recent log content when oversized', async () => {
     tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-error-log-'))
     const service = new AppErrorLogService({
@@ -37,7 +52,9 @@ describe('AppErrorLogService', () => {
       platform: 'win32',
       arch: 'x64'
     })
-    const error = new Error('embedding failed at C:\\Users\\Jane\\Documents\\secret.pdf API_KEY=super-secret')
+    const error = new Error(
+      'embedding failed at C:\\Users\\Jane\\Documents\\secret.pdf API_KEY=super-secret'
+    )
     error.stack = 'Error: C:\\Users\\Jane\\Documents\\secret.pdf'
     service.write({
       module: 'workspace-index',

@@ -21,7 +21,6 @@ import { ScheduledTaskStore } from './domains/ScheduledTaskStore'
 import { AiSubagentStore } from './domains/AiSubagentStore'
 import { ChatMessageLogStore } from './domains/ChatMessageLogStore'
 import type { AppErrorLogService } from '../logging/AppErrorLogService'
-import { pruneBlacklistedWorkspaceFiles } from '../workspace/workspaceEntryBlacklist'
 
 export class StorageService {
   private static instance: StorageService
@@ -63,7 +62,11 @@ export class StorageService {
     this.partnerSkills = new PartnerSkillStore(this.sqlite)
     this.partnerMemory = new PartnerMemoryStore(this.sqlite)
     this.embeddingSettings = new EmbeddingSettingsStore(this.sqlite)
-    this.vector = new LanceDbCore(input.vectorPath || input.dbPath, input.errorLogService)
+    this.vector = new LanceDbCore(
+      input.vectorPath || input.dbPath,
+      input.errorLogService,
+      (lanceDbPath) => this.sqlite.runPendingAfterCommitHooks({ lanceDbPath })
+    )
     this.documents = new DocumentsStore(this.sqlite, this.vector)
     this.webSource = new WebSourceStore(this.sqlite)
     this.partner = new PartnerStore(this.sqlite)
@@ -92,14 +95,7 @@ export class StorageService {
   public async initialize(): Promise<void> {
     this.sqlite.initialize()
     this.subagent.interruptActive()
-    await this.sqlite.runPendingAfterCommitHooks({ lanceDbPath: this.vector.getDbPath() })
-    await this.vector.initialize()
     await this.failInterruptedWorkspaceIndexJobs()
-    await pruneBlacklistedWorkspaceFiles({
-      workspaceStore: this.workspace,
-      documentsStore: this.documents
-    })
-    await this.documents.purgeStaleChunks()
   }
 
   public async failInterruptedWorkspaceIndexJobs(message = '程序关闭导致索引中断'): Promise<void> {

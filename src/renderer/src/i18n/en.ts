@@ -1,4 +1,21 @@
 export const en = {
+  startup: {
+    database: 'Initializing local data',
+    settings: 'Reading settings',
+    services: 'Starting app services',
+    workbench: 'Loading the workbench',
+    slow: 'Startup is taking longer than usual. Please wait.',
+    timeout: 'You can keep waiting or restart the app.',
+    failed: 'Startup failed',
+    help: 'If the issue persists, send the startup log to your administrator.',
+    openLog: 'Open log',
+    restart: 'Restart',
+    logError: 'Could not open startup.log. Check access to the log folder.',
+    launchError: 'Could not load the app',
+    partnersError: 'Could not load partners',
+    stateError: 'Could not restore the workbench',
+    sessionError: 'Could not open the last conversation'
+  },
   account: {
     currentVersion: 'Current version',
     updateDownloading: 'Downloading',
@@ -508,7 +525,9 @@ export const en = {
     webpageIndexingFetchesTheMainContentAndAddsIt:
       'Indexing makes webpage searches faster and more accurate. Check for updates detects changes. Update index fetches and indexes the latest content.',
     indexable: 'Indexable',
-    includesFailures: 'Includes failures',
+    pendingIndex: 'Pending indexing',
+    failedToRetry: 'Failed, awaiting retry',
+    indexCurrent: 'Index is up to date',
     whyIndexingIsUnavailable: 'Why indexing is unavailable',
     webpageList: 'Webpage list',
     loadingWebpages: 'Loading webpages',

@@ -33,7 +33,6 @@ import {
   SETTINGS_REAL_WORKSPACE_LONG_E2E_TIMEOUT_MS,
   createModelConfigThroughSettingsUi,
   createPresetModelConfigThroughSettingsUi,
-  getWorkspaceIndexCounts,
   getSettingsLocator,
   getSettingsPrefixLocator,
   navigateToSettingsSection
@@ -1100,25 +1099,6 @@ export const addWorkbenchDirectoryAttachment = async (
   }
 }
 
-export const waitForSettingsCountToBecome = async (
-  page: Page,
-  testId: string,
-  expectedCount: number,
-  timeoutMs = WORKBENCH_LONG_E2E_TIMEOUT_MS
-): Promise<void> => {
-  await page.waitForFunction(
-    (input: { testId: string; expectedCount: number }) => {
-      const text = document.querySelector(`[data-testid="${input.testId}"]`)?.textContent || ''
-      return Number(text.trim() || 0) === input.expectedCount
-    },
-    {
-      testId,
-      expectedCount
-    },
-    { timeout: timeoutMs }
-  )
-}
-
 const waitForSettingsCountAbove = async (
   page: Page,
   testId: string,
@@ -1192,23 +1172,17 @@ export const prepareSelectedWorkspaceFilesThroughSettingsUi = async (
   await waitForWorkspaceFileJobCycle(page, workspaceId, 'scan')
   await waitForSettingsCountAbove(
     page,
-    importSelectors.workspaceActionableIndexCount,
+    importSelectors.workspacePendingIndexCount,
     0,
     WORKBENCH_LONG_E2E_TIMEOUT_MS
   )
   await waitForButtonEnabled(prepareButton)
   await prepareButton.click()
   await waitForWorkspaceFileJobCycle(page, workspaceId, 'prepare')
-  await waitForSettingsCountToBecome(
-    page,
-    importSelectors.workspaceActionableIndexCount,
-    0,
-    WORKBENCH_LONG_E2E_TIMEOUT_MS
-  )
-  const counts = await getWorkspaceIndexCounts(page)
-  if (counts.actionableCount !== 0 || counts.failedHint) {
-    throw new Error(`workspace file indexing did not finish cleanly: ${JSON.stringify(counts)}`)
-  }
+  await getSettingsLocator(page, importSelectors.workspaceIndexCurrent).waitFor({
+    state: 'visible',
+    timeout: WORKBENCH_LONG_E2E_TIMEOUT_MS
+  })
 }
 
 export const addWebSourceThroughSettingsUi = async (page: Page, url: string): Promise<void> => {
@@ -1231,17 +1205,10 @@ export const prepareSelectedWorkspaceWebSourcesThroughSettingsUi = async (
   const section = getSettingsLocator(page, importSelectors.webSourceSection)
   const prepareButton = section.getByRole('button', { name: '更新索引' })
   await prepareButton.waitFor({ state: 'visible' })
-  const actionableText =
-    (await getSettingsLocator(page, importSelectors.webSourceActionableIndexCount).textContent()) ||
-    '0'
-  if (Number(actionableText.trim() || 0) === 0) return
+  const current = getSettingsLocator(page, importSelectors.webSourceIndexCurrent)
+  if (await current.isVisible()) return
   await prepareButton.click()
-  await waitForSettingsCountToBecome(
-    page,
-    importSelectors.webSourceActionableIndexCount,
-    0,
-    WORKBENCH_LONG_E2E_TIMEOUT_MS
-  )
+  await current.waitFor({ state: 'visible', timeout: WORKBENCH_LONG_E2E_TIMEOUT_MS })
 }
 
 export const prepareWorkbenchWorkspaceThroughUi = async (

@@ -1,6 +1,7 @@
 import React from 'react'
 import { HashRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
+import { dismissBootSplash } from './utils/bootSplash'
 import { App as AntdApp, Layout, ConfigProvider, theme, type ThemeConfig } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import enUS from 'antd/locale/en_US'
@@ -144,6 +145,9 @@ const SystemNotificationNavigationBridge: React.FC = () => {
   const location = useLocation()
 
   useEffect(() => {
+    if (location.pathname.startsWith('/settings') || location.pathname === '/model-download') {
+      dismissBootSplash()
+    }
     return window.api.onSystemNotificationOpenPartner((partnerId) => {
       if (location.pathname === '/') return
       window.sessionStorage.setItem(PENDING_NOTIFICATION_PARTNER_KEY, partnerId)
@@ -154,24 +158,9 @@ const SystemNotificationNavigationBridge: React.FC = () => {
   return null
 }
 
-function App(): React.JSX.Element {
-  const [startupStatus, setStartupStatus] = useState<AppStartupStatus | null>(null)
+type Started = Exclude<AppStartupStatus, { mode: 'failed' }>
 
-  useEffect(() => {
-    let mounted = true
-    window.api
-      .appStartupGetStatus()
-      .then((status) => {
-        if (mounted) setStartupStatus(status)
-      })
-      .catch((error) => console.error('Failed to read app startup status', error))
-    return () => {
-      mounted = false
-    }
-  }, [])
-
-  if (!startupStatus) return <div className="h-full bg-[var(--notion-canvas)]" />
-
+function App({ startupStatus }: { startupStatus: Started }): React.JSX.Element {
   return (
     <AppearanceProvider initialTheme={startupStatus.theme}>
       <AppProviders startupStatus={startupStatus} />
@@ -179,7 +168,10 @@ function App(): React.JSX.Element {
   )
 }
 
-const AppProviders: React.FC<{ startupStatus: AppStartupStatus }> = ({ startupStatus }) => {
+const AppProviders: React.FC<{ startupStatus: Started }> = ({ startupStatus }) => {
+  useEffect(() => {
+    if (startupStatus.mode === 'update_required') dismissBootSplash()
+  }, [startupStatus])
   const { resolved } = useAppearance()
   const antdTheme = useMemo(() => buildAntdTheme(resolved), [resolved])
 

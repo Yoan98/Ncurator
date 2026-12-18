@@ -703,44 +703,21 @@ export const waitForFileIndexJobIdle = async (
   }
 }
 
-export const getWorkspaceIndexCounts = async (
-  page: Page
-): Promise<{ actionableCount: number; failedHint: string }> => {
-  const failedHintLocator = getSettingsLocator(page, importSelectors.workspaceActionableFailedHint)
+const readIndexCounts = async (page: Page, pendingId: string, failedId: string) => {
+  const pending = getSettingsLocator(page, pendingId)
+  const failed = getSettingsLocator(page, failedId)
+  await pending.waitFor({ state: 'visible' })
   return {
-    actionableCount: Number(
-      (await getSettingsLocator(
-        page,
-        importSelectors.workspaceActionableIndexCount
-      ).textContent()) || 0
-    ),
-    failedHint: (await failedHintLocator.count())
-      ? (await failedHintLocator.textContent()) || ''
-      : ''
+    pending: Number((await pending.innerText()).trim() || 'NaN'),
+    failed: (await failed.isVisible()) ? Number((await failed.innerText()).trim() || 'NaN') : null
   }
 }
 
-export const getWebSourceIndexCounts = async (
-  page: Page
-): Promise<{ actionableCount: number; failedHint: string }> => {
-  return await page.evaluate(
-    (selectors) => {
-      const actionableCountText = document
-        .querySelector(`[data-testid="${selectors.actionableCount}"]`)
-        ?.textContent?.trim()
-      const failedHint =
-        document.querySelector(`[data-testid="${selectors.failedHint}"]`)?.textContent?.trim() || ''
-      return {
-        actionableCount: Number(actionableCountText || 0),
-        failedHint
-      }
-    },
-    {
-      actionableCount: importSelectors.webSourceActionableIndexCount,
-      failedHint: importSelectors.webSourceActionableFailedHint
-    }
-  )
-}
+export const getWorkspaceIndexCounts = (page: Page) =>
+  readIndexCounts(page, importSelectors.workspacePendingIndexCount, importSelectors.workspaceFailedIndexCount)
+
+export const getWebSourceIndexCounts = (page: Page) =>
+  readIndexCounts(page, importSelectors.webSourcePendingIndexCount, importSelectors.webSourceFailedIndexCount)
 
 export const waitForWebIndexJobIdle = async (
   page: Page,

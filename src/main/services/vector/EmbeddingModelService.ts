@@ -51,7 +51,16 @@ export function remoteEmbeddingIdentity(
 
 /** Model selection invalidates mismatched indexes; only ordinary user-started jobs rebuild them. */
 export class EmbeddingModelService {
-  private settings: EmbeddingModelSettings
+  private loadedSettings?: EmbeddingModelSettings
+
+  private get settings(): EmbeddingModelSettings {
+    return (this.loadedSettings ??= this.readSettings())
+  }
+
+  private set settings(settings: EmbeddingModelSettings) {
+    this.loadedSettings = settings
+  }
+
   private mutations: Promise<void> = Promise.resolve()
 
   public constructor(
@@ -62,19 +71,28 @@ export class EmbeddingModelService {
       embeddingService: EmbeddingService
       createLocalExecutor: (modelName: string) => EmbeddingExecutor | Promise<EmbeddingExecutor>
     }
-  ) {
-    const settings = deps.settingsStore.get()
-    this.settings = {
+  ) {}
+
+  public async initialize(): Promise<void> {
+    const { embeddingService } = this.deps
+    embeddingService.setConfigurationError('向量模型配置正在加载，请稍后重试。')
+    try {
+      await this.applyActiveModel()
+    } catch (error) {
+      embeddingService.setConfigurationError('无法读取向量模型配置，请检查向量模型设置。')
+      throw error
+    }
+  }
+
+  private readSettings(): EmbeddingModelSettings {
+    const settings = this.deps.settingsStore.get()
+    return {
       activeModelId: settings.activeModelId,
       remoteModels: settings.remoteModels.map((model) => ({
         ...model,
         maxInputTokens: model.maxInputTokens ?? defaultEmbeddingInputTokens(model.modelName)
       }))
     }
-  }
-
-  public async initialize(): Promise<void> {
-    await this.applyActiveModel()
   }
 
   private serialize<T>(operation: () => Promise<T>): Promise<T> {

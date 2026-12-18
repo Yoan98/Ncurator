@@ -75,7 +75,7 @@ import { useNavigate } from 'react-router-dom'
 import { normalizeUserFacingError } from '../utils/userFacingError'
 import { shouldAnimateScroll } from '../utils/renderPreferences'
 import { nextScrollToLatestVisible } from '../utils/scrollToLatest'
-import { dismissBootSplash } from '../utils/bootSplash'
+import { dismissBootSplash, failBootSplash } from '../utils/bootSplash'
 import { HiOutlineCog6Tooth } from 'react-icons/hi2'
 import { createAssistantTurn } from '../components/workbench/assistantTurn'
 import AssistantTurnCard from '../components/workbench/AssistantTurnCard'
@@ -2298,12 +2298,13 @@ const ChatPage: React.FC = () => {
     [emitErrorMessage]
   )
 
-  const loadPartners = useCallback(async (): Promise<PartnerListItem[]> => {
+  const loadPartners = useCallback(async (initial = false): Promise<PartnerListItem[]> => {
     try {
       const list = await window.api.partnerList()
       setPartners(list)
       return list
     } catch (error) {
+      if (initial) throw error
       console.error('Failed to load partners', error)
       return []
     } finally {
@@ -2372,7 +2373,7 @@ const ChatPage: React.FC = () => {
     scrollToBottom(true)
   }
 
-  const loadPartnerOpen = async (partnerId: string, requestId: number): Promise<void> => {
+  const loadPartnerOpen = async (partnerId: string, requestId: number, initial = false): Promise<void> => {
     try {
       const opened = await window.api.partnerOpen({ partnerId, limit: 30 })
       if (partnerSwitchRequestRef.current !== requestId) return
@@ -2416,6 +2417,7 @@ const ChatPage: React.FC = () => {
       })
     } catch (error) {
       if (partnerSwitchRequestRef.current === requestId) setSwitchingPartnerId(null)
+      if (initial) throw error
       console.error('Failed to open session', error)
     }
   }
@@ -3015,7 +3017,7 @@ const ChatPage: React.FC = () => {
     restoreContentPanelWithoutAnimationRef.current = false
     resetApplyWorkspaceState()
 
-    await loadPartnerOpen(session.id, requestId)
+    await loadPartnerOpen(session.id, requestId, options?.restoring)
     void refreshContextUsage(session.id)
   }
   const openExistingPartnerRef = useRef(openExistingPartner)
@@ -3074,7 +3076,15 @@ const ChatPage: React.FC = () => {
     void loadModelConfigs()
     void (async () => {
       try {
-        const [list, saved] = await Promise.all([loadPartners(), window.api.workbenchUiStateGet()])
+        const [list, saved] = await Promise.all([
+          loadPartners(true).catch((error) => {
+            throw new Error(t(($) => $.startup.partnersError), { cause: error })
+          }),
+          window.api.workbenchUiStateGet().catch((error) => {
+            throw new Error(t(($) => $.startup.stateError), { cause: error })
+          })
+        ])
+        if (!saved.success) throw new Error(t(($) => $.startup.stateError), { cause: saved.error || '' })
         if (cancelled) return
         const pendingId = window.sessionStorage.getItem('ncurator.pending-notification-partner')
         if (pendingId) window.sessionStorage.removeItem('ncurator.pending-notification-partner')
@@ -3086,6 +3096,15 @@ const ChatPage: React.FC = () => {
         }
         const partner = list.find((item) => item.id === saved.state.activeViewKey)
         if (partner) await openExistingPartner(partner, { saveCurrentDraft: false, restoring: true })
+      } catch (error) {
+        if (cancelled) return
+        const problem = error instanceof Error ? error : new Error(String(error))
+        if (problem.cause !== undefined) {
+          failBootSplash(problem.message, problem.cause instanceof Error ? problem.cause : new Error(String(problem.cause)))
+        } else {
+          failBootSplash(t(($) => $.startup.sessionError), problem)
+        }
+        console.error('Workbench restore failed', problem)
       } finally {
         if (!cancelled) {
           setRestoringPartner(false)

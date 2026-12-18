@@ -43,7 +43,7 @@ const waitForActionableIndexCount = async (page: Page, minimum: number): Promise
       const element = document.querySelector(`[data-testid="${input.testId}"]`)
       return Number(element?.textContent || '0') >= input.minimum
     },
-    { testId: importSelectors.workspaceActionableIndexCount, minimum },
+    { testId: importSelectors.workspacePendingIndexCount, minimum },
     { timeout: UI_WAIT_MS }
   )
 }
@@ -100,7 +100,7 @@ const dumpPrepareDiagnostics = async (page: Page): Promise<string> => {
       }
     },
     {
-      actionable: importSelectors.workspaceActionableIndexCount,
+      actionable: importSelectors.workspacePendingIndexCount,
       prepare: importSelectors.workspaceQuickPrepareButton,
       slow: importSelectors.workspaceIndexSpeedSlow,
       fast: importSelectors.workspaceIndexSpeedFast,

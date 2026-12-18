@@ -20,7 +20,9 @@
         justify-content: center;
         /* 跟随主进程写入的 data-theme；未写入时回落到系统偏好，避免冷启动闪白。 */
         background: #fbfbfa;
-        pointer-events: none;
+        -webkit-app-region: drag;
+        font: 14px/1.55 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+        color: var(--notion-text, #37352f);
         opacity: 1;
         transition: opacity 220ms ease;
       }
@@ -40,8 +42,11 @@
       }
       #nc-boot-splash.nc-boot-leaving {
         opacity: 0;
+        pointer-events: none;
+        -webkit-app-region: no-drag;
       }
       .nc-boot-mark {
+        transform: translateY(-30px);
         position: relative;
         display: flex;
         align-items: center;
@@ -62,9 +67,84 @@
         z-index: 1;
         width: 100%;
         height: 100%;
-        border: 1.5px solid rgba(12, 14, 11, 0.34);
+        border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
         border-radius: 50%;
         animation: nc-boot-halo 1.8s ease-out infinite;
+      }
+      .nc-boot-content {
+        position: absolute;
+        top: calc(50% + 50px);
+        width: min(460px, 92vw);
+        text-align: center;
+        -webkit-app-region: no-drag;
+      }
+      #nc-boot-splash [hidden] { display: none !important; }
+      #boot-loading { width: min(248px, 100%); margin: auto; }
+      #boot-track { height: 4px; background: var(--notion-line-strong); border-radius: 4px; }
+      #boot-progress {
+        height: 100%;
+        width: 25%;
+        border-radius: inherit;
+        background: var(--notion-accent);
+        transition: width 240ms ease-out;
+      }
+      #boot-status { display: flex; justify-content: space-between; margin-top: 12px; }
+      #boot-count { font-variant-numeric: tabular-nums; color: var(--notion-text-soft); font-size: 13px; }
+      #boot-hint, #boot-log-error {
+        color: var(--notion-text-soft);
+        font-size: 13px;
+        margin-top: 20px;
+        text-wrap: balance;
+      }
+      #boot-actions { display: flex; justify-content: center; gap: 10px; margin-top: 16px; }
+      #boot-actions button {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        justify-content: center;
+        font: inherit;
+        font-size: 13px;
+        height: 32px;
+        padding: 0 14px;
+        border-radius: 6px;
+        border: 1px solid var(--notion-line-strong);
+        background: var(--notion-page);
+        color: inherit;
+        cursor: pointer;
+      }
+      #boot-actions button:hover { background: var(--notion-surface-hover); }
+      #boot-actions #boot-restart {
+        background: var(--notion-accent);
+        color: var(--notion-accent-contrast);
+        min-width: 88px;
+        border: 0;
+        font-weight: 500;
+      }
+      #boot-actions #boot-restart:hover { opacity: .88; }
+      #boot-actions:has(#boot-restart[hidden]) { margin-top: 7px; }
+      #boot-actions:has(#boot-restart[hidden]) #boot-log:not(:hover) {
+        background: transparent;
+        border-color: transparent;
+        color: var(--notion-text-soft);
+      }
+      #boot-title {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 7px;
+        font-weight: 600;
+        font-size: 18px;
+      }
+      #boot-title svg, #boot-log-error { color: var(--notion-red); }
+      #boot-cause { margin-top: 13px; overflow-wrap: anywhere; user-select: text; }
+      .nc-boot-failed .nc-boot-mark svg { animation: none; }
+      .nc-boot-failed .nc-boot-halo { display: none; }
+      .nc-boot-failed .nc-boot-content { top: calc(50% + 32px); }
+      .nc-boot-failed #boot-hint { margin-top: 3px; }
+      .nc-boot-failed #boot-actions { margin-top: 22px; }
+      @media (max-height: 540px) {
+        .nc-boot-mark { transform: translateY(-90px); }
+        #nc-boot-splash .nc-boot-content { top: calc(50% - 10px); }
       }
       @keyframes nc-boot-breathe {
         0%, 100% { transform: scale(1); }
@@ -76,6 +156,7 @@
         100% { transform: scale(1.62); opacity: 0; }
       }
       @media (prefers-reduced-motion: reduce) {
+        #boot-progress { transition: none; }
         .nc-boot-mark svg { animation: none; }
         .nc-boot-halo { animation: none; opacity: 0.35; }
       }
@@ -83,7 +164,7 @@
   </head>
 
   <body>
-    <div id="nc-boot-splash" role="status" aria-label="正在启动">
+    <div id="nc-boot-splash" role="status">
       <div class="nc-boot-mark">
         <span class="nc-boot-halo"></span>
         <svg viewBox="0 0 1024 1024" aria-hidden="true">
@@ -103,8 +184,38 @@
   <circle cx="790" cy="230" r="16" fill="#727865"/>
         </svg>
       </div>
+      <div class="nc-boot-content">
+        <div id="boot-loading">
+          <div id="boot-track" role="progressbar" aria-labelledby="boot-step" aria-valuemin="0" aria-valuemax="4" aria-valuenow="1">
+            <div id="boot-progress"></div>
+          </div>
+          <div id="boot-status"><span id="boot-step"></span><span id="boot-count"></span></div>
+        </div>
+        <div id="boot-failure" hidden role="alert">
+          <div id="boot-title">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="8.1" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M10 5.8v4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              <circle cx="10" cy="14" r="1" fill="currentColor"/>
+            </svg>
+            <span id="boot-error"></span>
+          </div>
+          <div id="boot-cause"></div>
+        </div>
+        <div id="boot-hint" hidden></div>
+        <div id="boot-actions" hidden>
+          <button id="boot-log" type="button">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+              <path d="M11.5 2H5a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 5 18h10a1.5 1.5 0 0 0 1.5-1.5V7zM11.5 2v5h5M7 10.5h6M7 13.5h4"/>
+            </svg>
+            <span id="boot-log-label"></span>
+          </button>
+          <button id="boot-restart" type="button" hidden></button>
+        </div>
+        <div id="boot-log-error" hidden></div>
+      </div>
     </div>
-    <div id="root"></div>
+    <div id="root" inert></div>
     <script id="vditorIconScript" src="/vditor/dist/js/icons/ant.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

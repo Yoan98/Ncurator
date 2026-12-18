@@ -84,6 +84,8 @@ import type {
   AppUpdateActionResponse,
   AppUpdateSnapshot,
   AppStartupStatus,
+  StartupAction,
+  StartupProgress,
   EmbeddingRuntimeSnapshot,
   ChatMessage,
   AttachmentPickRequest,
@@ -446,6 +448,8 @@ export type DesktopApi = {
   onAppUpdateStatus: (cb: (snapshot: AppUpdateSnapshot) => void) => () => void
   onAppThemeChanged: (cb: (theme: AppResolvedTheme) => void) => () => void
   appStartupGetStatus: () => Promise<AppStartupStatus>
+  onStartupProgress: (callback: (progress: StartupProgress) => void) => () => void
+  startupAction: (action: StartupAction, detail?: string) => Promise<boolean | string>
   appQuit: () => Promise<void>
   getFileReview: (request: { changeRecordId: string }) => Promise<GetFileReviewResponse>
   openFileReviewLocation: (

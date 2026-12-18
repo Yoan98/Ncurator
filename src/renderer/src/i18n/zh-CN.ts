@@ -1,4 +1,21 @@
 export const zh = {
+  startup: {
+    database: '正在初始化本地数据',
+    settings: '正在读取应用设置',
+    services: '正在启动应用服务',
+    workbench: '正在加载工作台',
+    slow: '启动时间较长，请稍候。',
+    timeout: '启动时间较长，可以继续等待或重新启动馆长。',
+    failed: '启动失败',
+    help: '如果问题仍然存在，请将启动日志发给管理员。',
+    openLog: '打开日志',
+    restart: '重新启动',
+    logError: '无法打开 startup.log，请检查日志目录的访问权限。',
+    launchError: '无法加载应用界面',
+    partnersError: '无法读取伙伴列表',
+    stateError: '无法恢复工作台状态',
+    sessionError: '无法打开上次的会话'
+  },
   account: {
     currentVersion: '当前版本',
     updateDownloading: '下载中',
@@ -484,7 +501,9 @@ export const zh = {
     webpageIndexingFetchesTheMainContentAndAddsIt:
       '建立索引后，搜索网页内容更快、更准确。「检查更新」只检查网页变化，「更新索引」会获取最新正文并更新索引。',
     indexable: '可索引',
-    includesFailures: '含失败',
+    pendingIndex: '待索引',
+    failedToRetry: '失败待重试',
+    indexCurrent: '索引已是最新',
     whyIndexingIsUnavailable: '为什么不能更新索引',
     webpageList: '网页列表',
     loadingWebpages: '正在加载网页',

@@ -104,7 +104,7 @@ it(
         await page.waitForFunction(
           (testId) =>
             document.querySelector(`[data-testid="${testId}"]`)?.textContent?.trim() === '2',
-          importSelectors.workspaceActionableIndexCount
+          importSelectors.workspacePendingIndexCount
         )
         const counts = await getWorkspaceIndexCounts(page)
         const { tree: indexed } = await waitForFileIndexJobIdle(page, workspaceId)
@@ -121,7 +121,8 @@ it(
             events.at(-1)?.status === 'succeeded' &&
             indexed.file_count === 2 &&
             indexed.needs_index_count === 2 &&
-            counts.actionableCount === 2,
+            counts.pending === 2 &&
+            counts.failed === null,
           {
             name: 'workspace-scan-refreshes-fixed-files',
             message: '检查更新应完成两阶段，刷新实际目录，并且只统计两份可索引文件。',

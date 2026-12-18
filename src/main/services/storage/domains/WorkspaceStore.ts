@@ -129,9 +129,15 @@ export class WorkspaceStore {
 
   public async replaceWorkspaceFileIndexRecords(
     workspaceId: string,
-    records: WorkspaceFileIndexRecord[]
+    records: WorkspaceFileIndexRecord[],
+    removedDocumentIds: string[] = []
   ): Promise<void> {
     this.sqlite.transaction(() => {
+      // The check only updates SQLite. Orphaned vectors are reclaimed by the next index update.
+      const remove = this.sqlite.prepare(
+        "DELETE FROM document WHERE id = ? AND workspace_id = ? AND source_type = 'file'"
+      )
+      for (const id of removedDocumentIds) remove.run(id, workspaceId)
       this.sqlite.prepare('DELETE FROM workspace_file_index WHERE workspace_id = ?').run(workspaceId)
       const stmt = this.sqlite.prepare(
         `

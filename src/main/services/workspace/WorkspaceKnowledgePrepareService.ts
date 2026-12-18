@@ -435,13 +435,13 @@ export class WorkspaceKnowledgePrepareService {
 
         this.throwIfAborted(input.signal)
         if (indexedDocument.chunks.length > 0) {
+          wroteChunks = true
           await this.addChunksFromVectorSnapshot({
             chunks: indexedDocument.chunks,
             vectors: indexedDocument.vectorSnapshot.vectors,
             generationId: newGenerationId,
             embeddingIdentity: identity
           })
-          wroteChunks = true
         }
         this.throwIfAborted(input.signal)
         if (identity !== this.deps.embeddingService.getIndexIdentity()) {

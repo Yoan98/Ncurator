@@ -2,8 +2,8 @@ import './assets/main.css'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { initializeI18n } from './i18n'
-import { dismissBootSplash } from './utils/bootSplash'
+import { initializeI18n, t } from './i18n'
+import { startBootSplash, failBootSplash } from './utils/bootSplash'
 import ErrorBoundary from './components/ErrorBoundary'
 
 const reportGlobalError = (event: ErrorEvent): void => {
@@ -83,25 +83,30 @@ const installPointerResyncHandler = (): void => {
 }
 
 const start = async (): Promise<void> => {
+  startBootSplash()
   installPointerResyncHandler()
   const startup = await window.api.appStartupGetStatus()
   // Paint the resolved appearance before the first React frame so the splash never flips colour.
   document.documentElement.dataset.theme = startup.theme
   await initializeI18n(startup)
+  if (startup.mode === 'failed') {
+    failBootSplash(startup.reason)
+    return
+  }
   if (startup.locale === 'zh-CN') await import('monaco-editor/nls/lang/zh-cn.js')
   const { default: App } = await import('./App')
-  // 兜底：会话迟迟不就绪时也不让启动画面长期遮挡界面。
-  window.setTimeout(dismissBootSplash, 8000)
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ErrorBoundary>
-        <App />
+        <App startupStatus={startup} />
       </ErrorBoundary>
     </StrictMode>
   )
 }
 void start().catch((error) => {
   console.error('Application startup failed', error)
-  const root = document.getElementById('root')
-  if (root) root.textContent = 'Unable to start the application. Please restart.'
+  failBootSplash(
+    t(($) => $.startup.launchError),
+    error instanceof Error ? error : new Error(String(error))
+  )
 })

@@ -67,12 +67,12 @@ describe('settings workspace e2e', () => {
           await runtime.assertThat(
             result.summary.needs_index_count === 0 &&
               result.summary.failed_file_count === 1 &&
-              result.counts.actionableCount === 1 &&
-              /含失败\s*1\s*个/u.test(result.counts.failedHint),
+              result.counts.pending === 0 &&
+              result.counts.failed === 1,
             {
-              name: 'workspace-summary-shows-actionable-count-with-failed-hint',
+              name: 'workspace-summary-separates-pending-and-failed',
               message:
-                '文件 tab 应用可索引数包含失败数量，并用辅助文案展示失败数量，对齐 SET-WORKSPACE-005-AC2。',
+                '文件 tab 应分别显示待索引 0 个、失败待重试 1 个，对齐 SET-WORKSPACE-005-AC2。',
               data: result
             }
           )

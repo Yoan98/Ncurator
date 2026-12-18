@@ -91,7 +91,9 @@ describe('settings workspace e2e', () => {
             )
           }, workspaceIds)
 
-          await getSettingsLocator(page, importSelectors.workspaceQuickPrepareButton).click()
+          const prepare = getSettingsLocator(page, importSelectors.workspaceQuickPrepareButton)
+          const idleLabel = (await prepare.innerText()).trim()
+          await prepare.click()
 
           const deadline = Date.now() + SETTINGS_REAL_WORKSPACE_LONG_E2E_TIMEOUT_MS
           let snapshot = { events: [] as SequentialPrepareEvent[], overlapped: false }
@@ -126,6 +128,18 @@ describe('settings workspace e2e', () => {
             host.__NCURATOR_SEQUENTIAL_PREPARE_UNSUB__?.()
           })
 
+          await page.waitForFunction(
+            ({ count, button, label }) => {
+              const current = document.querySelector(`[data-testid="${count}"]`)
+              const action = document.querySelector(`[data-testid="${button}"]`)
+              return Boolean(current) && action instanceof HTMLButtonElement && action.innerText.trim() === label
+            },
+            {
+              count: importSelectors.workspaceIndexCurrent,
+              button: importSelectors.workspaceQuickPrepareButton,
+              label: idleLabel
+            }
+          )
           const firstEvents = snapshot.events.filter(
             (event) => event.workspaceId === firstWorkspaceId
           )
@@ -133,6 +147,7 @@ describe('settings workspace e2e', () => {
             (event) => event.workspaceId === secondWorkspaceId
           )
           return {
+            canUpdateWhenClean: await prepare.isEnabled(),
             workspaceCount: workspaceIds.length,
             firstStartedAt: firstEvents[0]?.startedAt || 0,
             firstFinishedAt:
@@ -145,6 +160,11 @@ describe('settings workspace e2e', () => {
           }
         },
         assert: async (result, runtime) => {
+          await runtime.assertThat(result.canUpdateWhenClean, {
+            name: 'prepare-enabled-when-clean',
+            message: '可索引数为 0 时仍可检查目录变化、清理过期索引，对齐 SET-WORKSPACE-004-AC10。',
+            data: result
+          })
           await runtime.assertThat(
             result.workspaceCount === 2 &&
               result.firstFinishedAt > 0 &&

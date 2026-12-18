@@ -30,6 +30,13 @@ export class WorkspaceEntryFilter {
 
   public constructor(private readonly rootPath: string) {}
 
+  public async isFileIgnored(filePath: string): Promise<boolean> {
+    const relative = path.relative(this.rootPath, filePath)
+    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
+      return false
+    return this.isIgnored(relative, 'file')
+  }
+
   public async isIgnored(relativePath: string, kind: 'file' | 'directory'): Promise<boolean> {
     if (isHiddenWorkspacePath(relativePath)) return true
     const rootName = path.basename(this.rootPath)
@@ -66,14 +73,18 @@ export class WorkspaceEntryFilter {
 }
 
 export const pruneBlacklistedWorkspaceFiles = async (input: {
+  workspaceId: string
+  signal?: AbortSignal
   workspaceStore: WorkspaceStore
   documentsStore: DocumentsStore
 }): Promise<void> => {
-  for (const workspace of await input.workspaceStore.listWorkspaces()) {
+  const workspace = await input.workspaceStore.getWorkspaceById(input.workspaceId)
+  if (workspace) {
     const filter = new WorkspaceEntryFilter(workspace.root_path)
     const records = await input.workspaceStore.listWorkspaceFileIndexRecords(workspace.id)
     const ignored: typeof records = []
     for (const record of records) {
+      input.signal?.throwIfAborted()
       if (await filter.isIgnored(record.relative_path, 'file')) ignored.push(record)
     }
     const documentIds = new Set(
@@ -82,18 +93,13 @@ export const pruneBlacklistedWorkspaceFiles = async (input: {
     // Include documents left behind by an interrupted file-index cleanup.
     const documents = await input.documentsStore.listDocumentsBySourceType('file', workspace.id)
     for (const document of documents) {
+      input.signal?.throwIfAborted()
       if (!document.file_path) continue
-      const relativePath = path.relative(workspace.root_path, document.file_path)
-      if (
-        relativePath === '..' ||
-        relativePath.startsWith(`..${path.sep}`) ||
-        path.isAbsolute(relativePath)
-      )
-        continue
-      if (await filter.isIgnored(relativePath.split(path.sep).join('/'), 'file')) {
+      if (await filter.isFileIgnored(document.file_path)) {
         documentIds.add(document.id)
       }
     }
+    input.signal?.throwIfAborted()
     if (documentIds.size > 0) {
       const result = await input.documentsStore.deleteDocumentsByIds([...documentIds])
       if (!result.success) throw new Error(result.error || result.msg || '清理工作空间索引失败')

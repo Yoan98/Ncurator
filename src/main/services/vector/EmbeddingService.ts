@@ -24,6 +24,11 @@ export class EmbeddingService {
   private kind: 'local' | 'remote' = 'local'
   private maxInputTokens: number | undefined
   private configurationVersion = 0
+  private configurationError?: string
+
+  public setConfigurationError(message: string): void {
+    this.configurationError = message
+  }
   private status: EmbeddingServiceStatus = 'uninitialized'
   private initializationPromise: Promise<void> | null = null
 
@@ -49,6 +54,7 @@ export class EmbeddingService {
     if (!input.modelName.trim() || !input.identity.trim()) {
       throw new Error('Embedding modelName and identity are required')
     }
+    this.configurationError = undefined
     const previousExecutor = this.executor
     const previousInitialization = this.initializationPromise
     this.configurationVersion += 1
@@ -99,6 +105,7 @@ export class EmbeddingService {
    * for local models.
    */
   public getIndexIdentity(): string {
+    if (this.configurationError) throw new Error(this.configurationError)
     return this.identity
   }
 
@@ -136,6 +143,7 @@ export class EmbeddingService {
   }
 
   public async initialize(): Promise<void> {
+    if (this.configurationError) throw new Error(this.configurationError)
     const version = this.configurationVersion
     if (this.status === 'ready') return
     if (!this.initializationPromise) {

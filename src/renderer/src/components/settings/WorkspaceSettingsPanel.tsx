@@ -25,6 +25,7 @@ import { importSelectors, settingsSelectors } from '../../testing/selectors'
 import { normalizeUserFacingError } from '../../utils/userFacingError'
 import WebSourcesSettingsPanel from './WebSourcesSettingsPanel'
 import WorkspaceIndexJobProgress from './WorkspaceIndexJobProgress'
+import { KnowledgeIndexStatus } from './KnowledgeIndexStatus'
 import { KnowledgeIndexSpeedControl } from './KnowledgeIndexSpeedControl'
 import IndexPrepareCancelModal from './IndexPrepareCancelModal'
 import { getTreeEntryStatusMeta } from './utils/workspace'
@@ -407,10 +408,6 @@ const WorkspaceSettingsPanel: React.FC = () => {
     )
   }, [workspaceTreeSummaries, workspaces])
 
-  const actionableIndexCount = Math.max(
-    summedSummary.needs_index_count + summedSummary.failed_file_count,
-    embeddingIndex?.staleFileCount ?? 0
-  )
   const runningFileJob = useMemo(
     () => Object.values(workspaceIndexJobs).find((job) => job?.status === 'running'),
     [workspaceIndexJobs]
@@ -713,7 +710,7 @@ const WorkspaceSettingsPanel: React.FC = () => {
     ? true
     : filePrepareRunning
       ? false
-      : hasVectorModel !== true || actionableIndexCount === 0
+      : hasVectorModel !== true || !hasWorkspaceList
   const workspacePrepareLabel = filePrepareCancelling
     ? t(($) => $.settings.stopping)
     : filePrepareRunning
@@ -808,40 +805,18 @@ const WorkspaceSettingsPanel: React.FC = () => {
                         </section>
 
                         <section className="nc-settings-side-section">
-                          <div className="nc-workspace-heading">
-                            {t(($) => $.settings.indexStatus)}
-                            <Tooltip
-                              title={t(
-                                ($) => $.settings.indexedFilesImproveSearchSpeedAndCanReduceToken
-                              )}
-                            >
-                              <HiOutlineQuestionMarkCircle className="h-4 w-4 cursor-help text-[var(--notion-text-faint)] transition-colors hover:text-[var(--notion-text)]" />
-                            </Tooltip>
-                          </div>
-                          <div className="mt-3 text-[12px] text-[var(--notion-text-soft)]">
-                            <div className="flex items-center justify-between">
-                              <div className="inline-flex items-center gap-1.5">
-                                <HiArrowPath className="h-4 w-4 text-[var(--notion-text-soft)]" />
-                                <span>{t(($) => $.settings.indexable)}</span>
-                              </div>
-                              <div
-                                className="mt-1 text-[16px] font-semibold text-[var(--notion-text)]"
-                                data-testid={importSelectors.workspaceActionableIndexCount}
-                              >
-                                {actionableIndexCount}
-                              </div>
-                              {summedSummary.failed_file_count > 0 ? (
-                                <div
-                                  className="mt-1 text-[11px] text-[var(--notion-red)]"
-                                  data-testid={importSelectors.workspaceActionableFailedHint}
-                                >
-                                  {t(($) => $.settings.includesFailures)}
-                                  {summedSummary.failed_file_count}
-                                  {t(($) => $.common.items2)}
-                                </div>
-                              ) : null}
-                            </div>
-                          </div>
+                          <KnowledgeIndexStatus
+                            source="file"
+                            pending={summedSummary.needs_index_count}
+                            failed={summedSummary.failed_file_count}
+                            stale={embeddingIndex?.staleFileCount ?? 0}
+                            complete={
+                              !restoringTree &&
+                              !displayFileIndexJob &&
+                              summedSummary.file_count > 0 &&
+                              summedSummary.file_count === summedSummary.indexed_file_count
+                            }
+                          />
                           <KnowledgeIndexSpeedControl prepareRunning={filePrepareRunning} />
                           {vectorModelError || vectorModelStatus ? (
                             <div

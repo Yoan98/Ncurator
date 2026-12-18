@@ -51,6 +51,7 @@ describe('settings workspace web e2e', () => {
           let prepareButtonName = ''
           let crawlStepVisible = false
           let progressText = ''
+          let retryRowHidden = false
           let scanProgressVisible = false
           let scanButtonsDisabled = false
           let scanSummary: { needs_index_count: number } | null = null
@@ -110,6 +111,13 @@ describe('settings workspace web e2e', () => {
                 return await window.api.webSourceList({})
               })
               scanSummary = scanResult.summary
+              await page
+                .getByTestId(importSelectors.webSourcePendingIndexCount)
+                .filter({ hasText: /^2$/u })
+                .waitFor({ state: 'visible' })
+              retryRowHidden = !(await page
+                .getByTestId(importSelectors.webSourceFailedIndexCount)
+                .isVisible())
               scanStatuses = scanResult.items.map((item) => item.index_status)
             }
           })
@@ -165,6 +173,7 @@ describe('settings workspace web e2e', () => {
             scanProgressVisible,
             scanButtonsDisabled,
             scanSummary,
+            retryRowHidden,
             scanStatuses,
             uiSummary,
             summary: webList.summary,
@@ -176,6 +185,7 @@ describe('settings workspace web e2e', () => {
             result.scanProgressVisible &&
               !result.scanButtonsDisabled &&
               result.scanSummary?.needs_index_count === 2 &&
+              result.retryRowHidden &&
               result.scanStatuses.every((status) => status === 'needs_index'),
             {
               name: 'web-scan-refreshes-summary-before-prepare',
@@ -201,13 +211,13 @@ describe('settings workspace web e2e', () => {
           )
 
           await runtime.assertThat(
-            result.uiSummary.actionableCount === 1 &&
-              /^含失败\s*1\s*个$/u.test(result.uiSummary.failedHint) &&
+            result.uiSummary.pending === 0 &&
+              result.uiSummary.failed === 1 &&
               !result.progressText.includes('已处理'),
             {
               name: 'prepare-summary-and-progress-copy-match-file-view',
               message:
-                '网页 tab 的可索引数应包含失败网页，并且进度块只保留左侧运行文案，不再单独展示“已处理”区域。',
+                '网页 tab 应分别显示待索引 0 个、失败待重试 1 个，并且进度块只保留左侧运行文案，不再单独展示“已处理”区域。',
               data: result
             }
           )

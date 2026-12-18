@@ -1,6 +1,6 @@
 import { t } from '../../i18n'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Empty, Input, Modal, Popover, Tooltip, message } from 'antd'
+import { Button, Empty, Input, Modal, Popover, message } from 'antd'
 import type {
   WorkspaceIndexJobRecord,
   WebSourceListResponse,
@@ -18,6 +18,7 @@ import { importSelectors } from '../../testing/selectors'
 import { normalizeUserFacingError } from '../../utils/userFacingError'
 import StatusTag from './StatusTag'
 import WorkspaceIndexJobProgress from './WorkspaceIndexJobProgress'
+import { KnowledgeIndexStatus } from './KnowledgeIndexStatus'
 import { KnowledgeIndexSpeedControl } from './KnowledgeIndexSpeedControl'
 import IndexPrepareCancelModal from './IndexPrepareCancelModal'
 import { formatDateTime, getWebStatusBadge } from './utils/workspace'
@@ -75,10 +76,6 @@ const WebSourcesSettingsPanel: React.FC<WebSourcesSettingsPanelProps> = ({
     needs_index_count: 0,
     failed_count: 0
   })
-  const actionableWebIndexCount = Math.max(
-    webSummary.needs_index_count + webSummary.failed_count,
-    staleIndexCount
-  )
 
   useEffect(() => {
     if (!focusIndex) return
@@ -310,7 +307,7 @@ const WebSourcesSettingsPanel: React.FC<WebSourcesSettingsPanelProps> = ({
     ? true
     : webPrepareRunning
       ? false
-      : hasVectorModel !== true || actionableWebIndexCount === 0
+      : hasVectorModel !== true || !hasWebList
   const webPrepareLabel = webPrepareCancelling
     ? t(($) => $.settings.stopping)
     : webPrepareRunning
@@ -357,38 +354,18 @@ const WebSourcesSettingsPanel: React.FC<WebSourcesSettingsPanelProps> = ({
         </section>
 
         <section className="nc-settings-side-section">
-          <div className="nc-workspace-heading">
-            {t(($) => $.settings.indexStatus)}
-            <Tooltip title={t(($) => $.settings.webpageIndexingFetchesTheMainContentAndAddsIt)}>
-              <HiOutlineQuestionMarkCircle className="h-4 w-4 cursor-help text-[var(--notion-text-faint)] transition-colors hover:text-[var(--notion-text)]" />
-            </Tooltip>
-          </div>
-
-          <div className="mt-3 text-[12px] text-[var(--notion-text-soft)]">
-            <div className="flex items-center justify-between">
-              <div className="inline-flex items-center gap-1.5">
-                <HiArrowPath className="h-4 w-4 text-[var(--notion-text-soft)]" />
-                <span>{t(($) => $.settings.indexable)}</span>
-              </div>
-              <div
-                className="mt-1 text-[16px] font-semibold text-[var(--notion-text)]"
-                data-testid={importSelectors.webSourceActionableIndexCount}
-              >
-                {actionableWebIndexCount}
-              </div>
-              {webSummary.failed_count > 0 ? (
-                <div
-                  className="mt-1 text-[11px] text-[var(--notion-red)]"
-                  data-testid={importSelectors.webSourceActionableFailedHint}
-                >
-                  {t(($) => $.settings.includesFailures)}
-                  {webSummary.failed_count}
-                  {t(($) => $.common.items2)}
-                </div>
-              ) : null}
-            </div>
-          </div>
-
+          <KnowledgeIndexStatus
+            source="web"
+            pending={webSummary.needs_index_count}
+            failed={webSummary.failed_count}
+            stale={staleIndexCount}
+            complete={
+              !webLoading &&
+              !displayWebIndexJob &&
+              webSources.length > 0 &&
+              webSources.every((item) => item.index_status === 'indexed')
+            }
+          />
           <KnowledgeIndexSpeedControl prepareRunning={webPrepareRunning} />
           {vectorModelStatus ? (
             <div

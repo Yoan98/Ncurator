@@ -70,9 +70,14 @@ export interface AppUpdateActionResponse {
   error?: string
 }
 
+export type StartupStage = 'database' | 'settings' | 'services' | 'workbench'
+export type StartupProgress = AppRuntimeSnapshot & { stage: StartupStage }
+export type StartupAction = 'log' | 'restart' | 'ready' | 'failed' | 'slow' | 'timeout'
+
 export type AppStartupStatus = AppRuntimeSnapshot &
   (
     | { mode: 'normal' }
+    | { mode: 'failed'; reason: string }
     | {
         mode: 'update_required'
         databaseVersion: number

@@ -165,10 +165,16 @@ describe('unit workspace backend', () => {
         const oldChunkCount = await documents.countChunksByDocumentIds(ignoredDocumentIds)
         await runtime.storageService.close()
         await runtime.storageService.initialize()
-        await pruneBlacklistedWorkspaceFiles({
+        const retained = await documents.countChunksByDocumentIds(ignoredDocumentIds)
+        const hiddenHits = await documents.ftsSearch('blacklistlegacycontent')
+        const hiddenList = await documents.listDocuments({ page: 1, pageSize: 20, documentIds: ignoredDocumentIds })
+        const cleanup = {
+          workspaceId: scanResult.workspace.id,
           workspaceStore: runtime.storageService.workspace,
           documentsStore: documents
-        })
+        }
+        await pruneBlacklistedWorkspaceFiles(cleanup)
+        await pruneBlacklistedWorkspaceFiles(cleanup)
         const oldDocumentsAfterCleanup = await documents.listDocumentsBySourceType(
           'file',
           scanResult.workspace.id
@@ -274,6 +280,9 @@ describe('unit workspace backend', () => {
         return {
           ignoredFilePaths,
           keptFilePaths,
+          retained,
+          hiddenHits,
+          hiddenList,
           oldChunkCount,
           oldDocumentsAfterCleanup,
           oldChunkCountAfterCleanup,
@@ -437,14 +446,17 @@ describe('unit workspace backend', () => {
         )
         runtime.assertThat(
           result.oldChunkCount === result.ignoredFilePaths.length + 1 &&
+            result.retained === result.oldChunkCount &&
+            result.hiddenHits.length === 0 &&
+            result.hiddenList.total === 0 &&
             result.oldDocumentsAfterCleanup.length === 0 &&
             result.oldChunkCountAfterCleanup === 0 &&
             result.oldSearchResults.length === 0 &&
             result.sourceAfterCleanup === 'workspace blacklist contract\n',
           {
-            name: 'workspace-blacklist-cleans-persisted-indexes-on-startup',
+            name: 'workspace-blacklist-excludes-before-manual-cleanup',
             message:
-              '启动清理移除旧文件索引、文档及向量块，重复清理保持一致，对齐 SET-WORKSPACE-008-AC9。',
+              '启动保留旧数据但检索排除黑名单，手动更新清理旧文件索引、文档及向量块，重复清理保持一致，对齐 SET-WORKSPACE-008-AC9。',
             data: result
           }
         )

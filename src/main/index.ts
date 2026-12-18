@@ -36,7 +36,8 @@ import { CdpEndpointService } from './services/browser/CdpEndpointService'
 import { configureDrawingHost } from './services/media/engine/ElectronDrawingHost'
 import { createWebCrawlerService } from './services/webCrawler/createWebCrawlerService'
 import { ElectronWebCrawlerBrowserHost } from './services/webCrawler/ElectronWebCrawlerBrowserHost'
-import { APP_ID, APP_QUIT_CHANNEL, APP_STARTUP_GET_STATUS_CHANNEL } from '../shared/constants'
+import { APP_ID } from '../shared/constants'
+import { registerStartup } from './ipc/startup'
 import type { AiLlmIoRecord, AppStartupStatus } from '../shared/types'
 import { getModelsPath, syncUserDataPathFromElectron } from './utils/paths'
 import { EmbeddingModelService } from './services/vector/EmbeddingModelService'
@@ -45,7 +46,7 @@ import { DesktopLifecycle } from './services/app/DesktopLifecycle'
 import { AppStartupLog } from './services/logging/AppStartupLog'
 import { SystemNotificationService } from './services/SystemNotificationService'
 import { TelemetryService } from './services/telemetry/TelemetryService'
-import { DatabaseVersionTooNewError, SqliteCore } from './services/storage/sqlite/SqliteCore'
+import { DatabaseVersionTooNewError } from './services/storage/sqlite/SqliteCore'
 import { WpsSyncService } from './services/wps/WpsSyncService'
 import { setOfficeFileWriteListener } from './services/wps/officeFileWriteNotify'
 
@@ -222,10 +223,19 @@ function createWindow(lifecycle: DesktopLifecycle, workbench: boolean): BrowserW
     return { action: 'deny' }
   })
 
+  mainWindow.webContents.once('preload-error', (_event, _path, error) => {
+    lifecycle.fail('renderer', error)
+  })
   const load = developmentRendererUrl
     ? mainWindow.loadURL(developmentRendererUrl)
     : mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
-  void load.catch((error: Error) => {
+  void load.then(async () => {
+    if (mainWindow.isDestroyed()) return
+    const started = await mainWindow.webContents.executeJavaScript(
+      'Boolean(window.api && document.documentElement.dataset.ncBoot)'
+    )
+    if (!started) throw new Error('Application entry script did not start')
+  }).catch((error: Error) => {
     if (!mainWindow.isDestroyed()) lifecycle.fail('renderer', error)
   })
 
@@ -277,6 +287,7 @@ if (!singleInstanceLock) {
   const lifecycle = new DesktopLifecycle(startupLog)
   const { shutdown: shutdownCoordinator, errors: errorLogService, updates: appUpdateService } = lifecycle
   lifecycle.listen()
+  const startup = registerStartup(lifecycle)
   lifecycle.log.write('single instance acquired')
   seedAppThemePreference(readStoredAppTheme())
   let appStartupStatus: AppStartupStatus = { mode: 'normal', ...getAppRuntime() }
@@ -340,12 +351,6 @@ if (!singleInstanceLock) {
     const markStartup = (label: string): void => {
       console.log('[STARTUP]', `${Date.now() - startupStartedAt}ms`, label)
     }
-    // 渲染层会 await 这个 promise：业务 IPC 未注册前不跑启动加载，但窗口和启动画面可以先生出来。
-    let resolveServicesReady = (): void => undefined
-    const servicesReady = new Promise<void>((resolve) => {
-      resolveServicesReady = resolve
-    })
-
     initializeAppRuntime(app.getPreferredSystemLanguages())
     // The preference was seeded from disk before this point; resolve it once the OS is readable.
     applyAppearance()
@@ -389,28 +394,24 @@ if (!singleInstanceLock) {
       })
     })
     appUpdateService.initialize()
-    ipcMain.handle(APP_STARTUP_GET_STATUS_CHANNEL, async () => {
-      // 兜底：初始化途中抛错时不让渲染层永远等下去，超时后照常放行（业务 IPC 缺失会各自报错）。
-      await Promise.race([
-        servicesReady,
-        new Promise<void>((resolve) => {
-          setTimeout(resolve, 15000)
-        })
-      ])
-      return { ...appStartupStatus, ...getAppRuntime() }
+    const disposePreview = registerPreviewHandlers(() => lifecycle.window)
+    shutdownCoordinator.register({ name: 'file-previews', dispose: disposePreview })
+    const mainWindow = createMainWindow()
+    markStartup('window created')
+    mainWindow.once('ready-to-show', () => markStartup('window ready-to-show'))
+    // Let the independent HTML splash render before synchronous SQLite migrations.
+    await new Promise<void>((resolve) => {
+      mainWindow.webContents.once('dom-ready', () => resolve())
+      mainWindow.once('closed', () => resolve())
     })
-    ipcMain.handle(APP_QUIT_CHANNEL, () => app.quit())
-    const startupSqlite = new SqliteCore()
+    if (lifecycle.signal.aborted) return
+    const storageService = StorageService.getInstance({ errorLogService })
     try {
       lifecycle.log.write('database opening')
-      startupSqlite.initialize()
-      startupSqlite.close()
+      await storageService.initialize()
       lifecycle.log.write('database ready')
     } catch (error) {
-      if (!(error instanceof DatabaseVersionTooNewError)) {
-        lifecycle.fail('database', error instanceof Error ? error : new Error(String(error)))
-        return
-      }
+      if (!(error instanceof DatabaseVersionTooNewError)) throw error
       lifecycle.log.write('database update required')
       appStartupStatus = {
         mode: 'update_required',
@@ -425,41 +426,11 @@ if (!singleInstanceLock) {
         context: { event: 'database-version-too-new' }
       })
       registerOpenExternalHandler()
-      resolveServicesReady()
-      createMainWindow()
-      lifecycle.markReady()
-      markStartup('window created (update required)')
+      startup.ready(appStartupStatus)
       appUpdateService.checkForUpdatesOnLaunch()
       return
     }
 
-    // Register the media loader before the first renderer frame is created.
-    const disposePreview = registerPreviewHandlers(() => lifecycle.window)
-    shutdownCoordinator.register({ name: 'file-previews', dispose: disposePreview })
-    const mainWindow = createMainWindow()
-    markStartup('window created')
-    mainWindow.once('ready-to-show', () => markStartup('window ready-to-show'))
-
-    const ingestionService = IngestionService.getInstance()
-    const embeddingRuntimeClient = new EmbeddingRuntimeClient({
-      entryPath: fileURLToPath(new URL('./embeddingRuntimeProcess.js', import.meta.url)),
-      modelsPath: getModelsPath(),
-      modelName: DEFAULT_EMBEDDING_MODEL_NAME,
-      errorLogService
-    })
-    const embeddingService = new EmbeddingService({
-      executor: embeddingRuntimeClient,
-      modelName: DEFAULT_EMBEDDING_MODEL_NAME
-    })
-    const storageService = StorageService.getInstance({ errorLogService })
-    const modelService = ModelService.getInstance()
-    const vectorModelDownloadService = VectorModelDownloadService.getInstance({
-      modelService,
-      embeddingService
-    })
-
-    console.log('Starting background initialization of services...')
-    await storageService.initialize()
     if (lifecycle.signal.aborted) return
     shutdownCoordinator.register({
       name: 'workspace-index-jobs',
@@ -467,6 +438,7 @@ if (!singleInstanceLock) {
     })
     markStartup('storage initialized')
     lifecycle.log.write('storage initialized')
+    startup.advance('settings')
     const appSettings = await storageService.appSettings.get()
     if (lifecycle.signal.aborted) return
     const taskDisplay = new TaskDisplaySleepBlocker(powerSaveBlocker)
@@ -479,7 +451,23 @@ if (!singleInstanceLock) {
     applyAppearance()
     appStartupStatus = { mode: 'normal', ...getAppRuntime() }
     initializeAppMenu()
-    embeddingRuntimeClient.setThreadBudget(resolveOrtThreadBudget(appSettings.knowledgeIndexSpeed))
+    startup.advance('services')
+    const ingestionService = IngestionService.getInstance()
+    const embeddingService = new EmbeddingService({
+      executor: new EmbeddingRuntimeClient({
+        entryPath: fileURLToPath(new URL('./embeddingRuntimeProcess.js', import.meta.url)),
+        modelsPath: getModelsPath(),
+        modelName: DEFAULT_EMBEDDING_MODEL_NAME,
+        threadBudget: resolveOrtThreadBudget(appSettings.knowledgeIndexSpeed),
+        errorLogService
+      }),
+      modelName: DEFAULT_EMBEDDING_MODEL_NAME
+    })
+    const modelService = ModelService.getInstance()
+    const vectorModelDownloadService = VectorModelDownloadService.getInstance({
+      modelService,
+      embeddingService
+    })
     const embeddingModelService = new EmbeddingModelService({
       indexJobStore: storageService.workspaceIndexJob,
       settingsStore: storageService.embeddingSettings,
@@ -500,10 +488,9 @@ if (!singleInstanceLock) {
       name: 'embedding-service',
       dispose: () => embeddingModelService.close()
     })
-    await embeddingModelService.initialize()
-    if (lifecycle.signal.aborted) return
-    markStartup('embedding model service initialized')
-    lifecycle.log.write('embedding model service initialized')
+    void embeddingModelService.initialize().catch((error: Error) => {
+      errorLogService.write({ module: 'embedding-configuration', error })
+    })
 
     ipcMain.handle('window-cursor-nudge', (event) => {
       const target = BrowserWindow.fromWebContents(event.sender)
@@ -597,8 +584,7 @@ if (!singleInstanceLock) {
             }
           : undefined
     })
-    resolveServicesReady()
-    lifecycle.markReady()
+    startup.ready(appStartupStatus)
     markStartup('ipc handlers ready')
 
     const wpsSyncService = new WpsSyncService({
@@ -636,6 +622,6 @@ if (!singleInstanceLock) {
       .catch((err) => console.error('Failed to initialize VectorModelDownloadService:', err))
   }).catch((error) => {
     console.error('[STARTUP] initialization failed', error)
-    lifecycle.fail('startup', error instanceof Error ? error : new Error(String(error)))
+    startup.fail(error instanceof Error ? error : new Error(String(error)))
   })
 }

@@ -81,6 +81,7 @@ import type {
   AiRunHumanInteractionResponse
 } from '../../shared/types'
 import { listReferenceItemsPage } from '../services/sourceScope/referenceList'
+import { pruneBlacklistedWorkspaceFiles } from '../services/workspace/workspaceEntryBlacklist'
 import { WorkspaceSourceService } from '../services/workspace/WorkspaceSourceService'
 import { WorkspaceFileService } from '../services/workspace/WorkspaceFileService'
 import { WorkspaceKnowledgePrepareService } from '../services/workspace/WorkspaceKnowledgePrepareService'
@@ -351,6 +352,11 @@ export function registerHandlers(services: {
   const webSourceStore = storageService.webSource
   const workspaceStore = storageService.workspace
   const workspaceIndexJobStore = storageService.workspaceIndexJob
+  const removeWorkspace = async (id: string): Promise<void> => {
+    if (!(await workspaceStore.getWorkspaceById(id))) throw new Error('workspace not found')
+    await documentsStore.deleteWorkspaceChunks(id)
+    await workspaceStore.deleteWorkspace(id)
+  }
   const withEmbeddingState = <T extends { document_id?: string }>(records: T[]): T[] => {
     const stale = documentsStore.getStaleEmbeddingDocumentIds(embeddingService.getIndexIdentity())
     return records.map((record) => ({
@@ -674,7 +680,7 @@ export function registerHandlers(services: {
   const hydrateWorkspaceListItem = async (
     workspace: WorkspaceSource
   ): Promise<WorkspaceListItem> => {
-    const fileSummary = await getWorkspaceFileSummary(workspace.id)
+    const fileSummary = await workspaceStore.getWorkspaceFileSummary(workspace.id)
     let rootKind: WorkspaceListItem['root_kind'] = 'directory'
     try {
       const inspected = await workspaceService.normalizeWorkspaceRoot(workspace.root_path)
@@ -796,11 +802,7 @@ export function registerHandlers(services: {
         )
       }
 
-      if (removedDocumentIds.length > 0) {
-        const result = await documentsStore.deleteDocumentsByIds(removedDocumentIds)
-        if (!result.success) throw new Error(result.error || result.msg || '清理工作空间索引失败')
-      }
-      await workspaceStore.replaceWorkspaceFileIndexRecords(workspaceId, nextRecords)
+      await workspaceStore.replaceWorkspaceFileIndexRecords(workspaceId, nextRecords, removedDocumentIds)
       job = await updateAndEmitWorkspaceIndexJob(job, {
         status: 'succeeded',
         phase: 'complete',
@@ -931,6 +933,10 @@ export function registerHandlers(services: {
       if (!currentWorkspace) throw new Error('workspace not found')
       if (!currentWorkspace.root_path) throw new Error('请先设置工作目录')
 
+      const signal = prepareController.getSignal('file')
+      await pruneBlacklistedWorkspaceFiles({ workspaceId, workspaceStore, documentsStore, signal })
+      await documentsStore.purgeStaleChunks(workspaceId, signal)
+      signal.throwIfAborted()
       const prepareStartedAt = Date.now()
       const { targets, recordMap, added, updated, removed } = await collectFilePrepareTargets({
         workspaceId,
@@ -1090,7 +1096,6 @@ export function registerHandlers(services: {
           updated_at: Date.now(),
           finished_at: Date.now()
         })
-        await documentsStore.purgeStaleChunks()
         return
       }
 
@@ -1104,7 +1109,6 @@ export function registerHandlers(services: {
         updated_at: Date.now(),
         finished_at: Date.now()
       })
-      await documentsStore.purgeStaleChunks()
     } catch (error) {
       if (isIndexPrepareCancelledError(error) || prepareController.isCancelled('file')) {
         const unfinishedCount = await prepareController.revertUnfinishedFiles()
@@ -1121,7 +1125,6 @@ export function registerHandlers(services: {
           updated_at: Date.now(),
           finished_at: Date.now()
         })
-        await documentsStore.purgeStaleChunks()
         return
       }
       const message = getErrorMessage(error)
@@ -1137,7 +1140,6 @@ export function registerHandlers(services: {
         updated_at: Date.now(),
         finished_at: Date.now()
       })
-      await documentsStore.purgeStaleChunks()
     } finally {
       activeWorkspaceIndexJobs.delete(getWorkspaceIndexJobKey(workspaceId, 'file'))
     }
@@ -1150,9 +1152,7 @@ export function registerHandlers(services: {
         .filter((source) => source.document_id)
         .map((source) => [source.document_id || '', source] as const)
     )
-    const webDocuments = (
-      await documentsStore.listDocuments({ page: 1, pageSize: 2000 })
-    ).items.filter((document) => document.source_type === 'web')
+    const webDocuments = await documentsStore.listDocumentsBySourceType('web')
 
     for (const document of webDocuments) {
       if (existingByDocumentId.has(document.id)) continue
@@ -1592,6 +1592,9 @@ export function registerHandlers(services: {
         })
         return
       }
+      const signal = prepareController.getSignal('web')
+      await documentsStore.purgeStaleChunks(workspaceId, signal)
+      signal.throwIfAborted()
       await ensureWebSourcesHydrated()
       const sources = await listWebSources()
       const targets = sources.filter(
@@ -1676,7 +1679,6 @@ export function registerHandlers(services: {
           updated_at: Date.now(),
           finished_at: Date.now()
         })
-        await documentsStore.purgeStaleChunks()
         return
       }
 
@@ -1741,7 +1743,6 @@ export function registerHandlers(services: {
           updated_at: Date.now(),
           finished_at: Date.now()
         })
-        await documentsStore.purgeStaleChunks()
         return
       }
 
@@ -1756,7 +1757,6 @@ export function registerHandlers(services: {
         updated_at: Date.now(),
         finished_at: Date.now()
       })
-      await documentsStore.purgeStaleChunks()
     } catch (error) {
       if (isIndexPrepareCancelledError(error) || prepareController.isCancelled('web')) {
         const unfinishedCount = await prepareController.revertUnfinishedWebSources()
@@ -1773,7 +1773,6 @@ export function registerHandlers(services: {
           updated_at: Date.now(),
           finished_at: Date.now()
         })
-        await documentsStore.purgeStaleChunks()
         return
       }
       const message = getErrorMessage(error)
@@ -1784,7 +1783,6 @@ export function registerHandlers(services: {
         updated_at: Date.now(),
         finished_at: Date.now()
       })
-      await documentsStore.purgeStaleChunks()
     } finally {
       activeWorkspaceIndexJobs.delete(getWorkspaceIndexJobKey(workspaceId, 'web'))
     }
@@ -2205,7 +2203,7 @@ export function registerHandlers(services: {
                 : left === right
             })
           ) {
-            await workspaceStore.deleteWorkspace(workspace.id)
+            await removeWorkspace(workspace.id)
           }
         }
         const workspaceId = uuidv4()
@@ -2247,9 +2245,10 @@ export function registerHandlers(services: {
     'workspace-delete',
     async (event, workspaceId: string): Promise<DeleteWorkspaceSourceResponse> => {
       try {
-        await workspaceStore.deleteWorkspace(String(workspaceId || '').trim())
+        const id = String(workspaceId || '').trim()
+        await removeWorkspace(id)
         emitSourceListRefresh(event.sender)
-        return { success: true, deletedWorkspaceId: String(workspaceId || '').trim() }
+        return { success: true, deletedWorkspaceId: id }
       } catch (error) {
         console.error('? [WORKSPACE-DELETE] ERROR:', error)
         return { success: false, error: getErrorMessage(error) }
@@ -2290,7 +2289,7 @@ export function registerHandlers(services: {
               (contained) => path.resolve(contained) === path.resolve(workspace.root_path)
             )
           ) {
-            await workspaceStore.deleteWorkspace(workspace.id)
+            await removeWorkspace(workspace.id)
           }
         }
 
@@ -3405,7 +3404,7 @@ export function registerHandlers(services: {
       })
     } catch (e: unknown) {
       console.error('[CHAT-SESSION-LIST] Error:', e)
-      return []
+      throw e
     }
   })
 
@@ -3582,7 +3581,7 @@ export function registerHandlers(services: {
         return { ...opened, ...(uiState ? { uiState } : {}) }
       } catch (e: unknown) {
         console.error('[CHAT-SESSION-OPEN] Error:', e)
-        return { messages: [], hasMoreBefore: false, activeRuns: [], messageDayStarts: [] }
+        throw e
       }
     }
   )
@@ -3854,19 +3853,6 @@ export function registerHandlers(services: {
       return { success: false, error: getErrorMessage(error) }
     }
   })
-
-  ipcMain.handle(
-    'app-error-log-renderer',
-    (_event, payload: { message?: string; stack?: string }) => {
-      const error = new Error(String(payload?.message || 'Renderer error'))
-      if (typeof payload?.stack === 'string' && payload.stack) error.stack = payload.stack
-      errorLogService?.write({
-        module: 'renderer',
-        error
-      })
-      return { success: true }
-    }
-  )
 
   // === Scheduled Task Handlers ===
 
