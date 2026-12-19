@@ -3,7 +3,7 @@ import FileIcon from './FileIcon'
 import { t } from '../i18n'
 import { basenamePath, resolveMarkdownImageLocalPath } from '../../../shared/markdownImagePath'
 import { readImageDisplayName } from '../../../shared/workbench/readImageThumbUtils'
-import { loadLocalImageUrl } from '../utils/localImageObjectUrl'
+import { acquireLocalImageUrl, type LocalImageReference } from '../utils/localImageObjectUrl'
 
 /** Structurally matches the workbench lightbox payload without importing it. */
 export type MarkdownPreviewImage = {
@@ -80,18 +80,25 @@ const MarkdownImage: React.FC<MarkdownImageProps> = ({
     }
 
     let cancelled = false
+    let held: LocalImageReference | null = null
     setResolvedUrl(null)
     setFailed(false)
-    void loadLocalImageUrl(localPath).then((url) => {
-      if (cancelled) return
-      if (!url) {
+    void acquireLocalImageUrl(localPath).then((reference) => {
+      if (cancelled) {
+        reference?.release()
+        return
+      }
+      if (!reference) {
         setFailed(true)
         return
       }
-      setResolvedUrl(url)
+      held = reference
+      setResolvedUrl(reference.url)
     })
     return () => {
       cancelled = true
+      held?.release()
+      held = null
     }
   }, [localPath, remoteUrl, unavailable])
 

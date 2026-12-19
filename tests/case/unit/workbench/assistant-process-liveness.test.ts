@@ -116,6 +116,95 @@ describe('latest activity', () => {
     expect(summarize(2)).toBe('已尝试处理文件')
   })
 
+  it('shows the latest tool icon while the group is live and the group icon once finished', () => {
+    let groups: Parameters<typeof buildAssistantTimeline>[0]['groups'] = []
+    let offset = 0
+    const started = (toolName: string, input: object, group: string) =>
+      (groups = reduceAssistantProcessGroups(groups, {
+        type: 'assistant_process_item_started',
+        runId: 'run',
+        groupId: group,
+        itemId: group + ':' + offset++,
+        createdAt: offset,
+        display: { kind: 'tool', toolName, input }
+      }))
+    const headerOf = (active: boolean, group: string) => {
+      const [entry] = buildAssistantTimeline({
+        groups: groups.filter((item) => item.id === group),
+        messageId: 'msg',
+        thoughts: []
+      })
+      if (entry.kind !== 'activity') throw Error('expected activity')
+      return activityHeader(entry, undefined, [], active)
+    }
+
+    for (const [index, [toolName, input]] of [
+      ['file_read', { path: 'a.txt' }],
+      ['file_search', { pattern: 'x' }],
+      ['file_edit', { path: 'a.txt' }]
+    ].entries()) {
+      started(toolName, input, 'file')
+      expect(headerOf(true, 'file')).toMatchObject({ animate: true, shimmer: true })
+      expect(headerOf(true, 'file').glyph).toBe(['file', 'lens', 'pen'][index])
+    }
+    expect(headerOf(false, 'file')).toMatchObject({ glyph: 'file', animate: false, shimmer: false })
+
+    for (const [index, [toolName, input]] of [
+      ['browser_use', { action: 'navigate', url: 'https://example.com/' }],
+      ['browser_use', { action: 'act', actionId: 'click-1' }],
+      ['browser_use', { action: 'screenshot', tabId: 'tab' }]
+    ].entries()) {
+      started(toolName, input, 'browser')
+      expect(headerOf(true, 'browser')).toMatchObject({
+        glyph: ['navigate', 'click', 'camera'][index],
+        animate: true
+      })
+      expect(headerOf(true, 'browser').text).toMatch(/^正在/u)
+    }
+    expect(headerOf(false, 'browser')).toMatchObject({ glyph: 'browser', animate: false })
+
+    started('web_search', { query: 'q' }, 'web')
+    expect(headerOf(true, 'web').glyph).toBe('web')
+    started('web_search', { type: 'fetch', url: 'https://example.com/' }, 'web')
+    expect(headerOf(true, 'web').glyph).toBe('fetch')
+    expect(headerOf(false, 'web').glyph).toBe('web')
+
+    started('terminal_run', { command: 'pnpm build' }, 'terminal')
+    expect(headerOf(true, 'terminal').glyph).toBe('terminal')
+    started('terminal_read', { terminalId: 'term' }, 'terminal')
+    expect(headerOf(true, 'terminal').glyph).toBe('readout')
+    expect(headerOf(false, 'terminal').glyph).toBe('terminal')
+
+    started('docx_read_nodes', { fileName: 'a.docx' }, 'docx-read')
+    expect(headerOf(true, 'docx-read')).toMatchObject({ glyph: 'word', animate: true })
+    expect(headerOf(false, 'docx-read')).toMatchObject({ glyph: 'word', animate: false })
+    started('docx_content_edit', { fileName: 'a.docx' }, 'docx-write')
+    expect(headerOf(true, 'docx-write')).toMatchObject({ glyph: 'wordEdit', animate: true })
+    expect(headerOf(false, 'docx-write')).toMatchObject({ glyph: 'wordEdit', animate: false })
+    started('excel_edit', { fileName: 'a.xlsx' }, 'excel-write')
+    expect(headerOf(true, 'excel-write')).toMatchObject({ glyph: 'sheetEdit', animate: true })
+
+    groups = started('file_read', { path: 'a.txt' }, 'review')
+    const entry = () => {
+      const [found] = buildAssistantTimeline({
+        groups: groups.slice(-1),
+        messageId: 'msg',
+        thoughts: []
+      })
+      if (found.kind !== 'activity') throw Error('expected activity')
+      return found
+    }
+    const waiting = entry()
+    waiting.waitingApproval = true
+    expect(activityHeader(waiting, undefined, [], true).glyph).toBe('approval')
+    waiting.waitingApproval = false
+    expect(activityHeader(waiting, undefined, [], true).glyph).toBe('file')
+    const reviewing = entry()
+    reviewing.rows[0].item.terminalReviewState = 'reviewing'
+    expect(activityHeader(reviewing, undefined, [], true).glyph).toBe('inspect')
+    expect(activityHeader(reviewing, undefined, [], false).glyph).toBe('file')
+  })
+
   it('keeps the same compaction row and updates its status copy', () => {
     const common = { runId: 'r', groupId: 'r:compaction', display: { kind: 'compaction' as const } }
     const groups = reduceAssistantProcessGroups([], {

@@ -338,23 +338,6 @@ details[open] > .nc-activity-heading .nc-activity-chevron {
   }
 }
 
-.nc-activity-shots {
-  display: flex;
-  overflow: hidden;
-  gap: 3px;
-  align-items: center;
-}
-.nc-activity-shots > * {
-  flex: none;
-  width: 32px;
-  height: 20px;
-  object-fit: cover;
-  border-radius: 4px;
-  background: var(--notion-surface);
-}
-.nc-activity[open] .nc-activity-shots {
-  display: none;
-}
 .nc-activity-extra {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

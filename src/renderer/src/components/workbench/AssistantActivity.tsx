@@ -365,9 +365,6 @@ export default function AssistantActivity({
               >
                 {header.text}
               </span>
-              {header.paths.length > 0 && !outgoing && (
-                <ReadImageThumbs compact paths={header.paths.slice(0, 3)} />
-              )}
               {expandable && <HiChevronRight aria-hidden className="nc-activity-chevron" />}
             </span>
           )}

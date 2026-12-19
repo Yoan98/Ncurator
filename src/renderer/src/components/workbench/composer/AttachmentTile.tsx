@@ -5,12 +5,13 @@ import type { ChatAttachment } from '../../../../../shared/types'
 import FileIcon from '../../FileIcon'
 import { getFileIconKind } from '../../../../../shared/fileIconKind'
 import AttachmentCover from './AttachmentCover'
-import { loadLocalImageUrl } from '../../../utils/localImageObjectUrl'
+import { acquireLocalImageUrl } from '../../../utils/localImageObjectUrl'
+import type { ImageLightboxImage } from '../ImageLightbox'
 import ReferenceName from './ReferenceName'
 
 type Props = {
   attachment: ChatAttachment
-  onOpen: (src?: string) => void
+  onOpen: (image?: ImageLightboxImage) => void
   onRemove: () => void
 }
 
@@ -28,8 +29,13 @@ export default function AttachmentTile({ attachment, onOpen, onRemove }: Props) 
         aria-label={name}
         onClick={() => {
           if (kind !== 'image') return onOpen()
-          void loadLocalImageUrl(path).then((src) => {
-            if (src) onOpen(src)
+          void acquireLocalImageUrl(path).then((reference) => {
+            if (!reference) return
+            onOpen({
+              name,
+              src: reference.url,
+              release: reference.release
+            })
           })
         }}
         className="flex size-full flex-col overflow-hidden rounded-[11px] border border-[var(--notion-line)] bg-[var(--notion-page)] text-[var(--notion-text-soft)] transition-colors hover:border-[var(--notion-line-strong)] focus-visible:outline-2 focus-visible:outline-[var(--notion-accent-blue)]"

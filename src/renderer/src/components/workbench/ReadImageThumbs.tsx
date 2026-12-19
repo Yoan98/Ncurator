@@ -6,32 +6,39 @@ import {
   isReadImageRemotePath,
   readImageDisplayName
 } from '../../../../shared/workbench/readImageThumbUtils'
-import { loadLocalImageUrl } from '../../utils/localImageObjectUrl'
+import { acquireLocalImageUrl, type LocalImageReference } from '../../utils/localImageObjectUrl'
 
 type ReadImageThumbsProps = {
-  compact?: boolean
   paths: string[]
   onPreviewImage?: (image: ImageLightboxImage) => void
 }
 
-const ReadImageThumbs: React.FC<ReadImageThumbsProps> = ({ paths, onPreviewImage, compact }) => {
+const ReadImageThumbs: React.FC<ReadImageThumbsProps> = ({ paths, onPreviewImage }) => {
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({})
   const pathsKey = paths.join('\0')
 
   useEffect(() => {
     let cancelled = false
     const localPaths = pathsKey.length > 0 ? pathsKey.split('\0') : []
+    const references: LocalImageReference[] = []
 
     void Promise.all(
-      localPaths
+      [...new Set(localPaths)]
         .filter((pathValue) => !isReadImageRemotePath(pathValue))
-        .map(async (pathValue) => ({ pathValue, url: await loadLocalImageUrl(pathValue) }))
+        .map(async (pathValue) => ({
+          pathValue,
+          reference: await acquireLocalImageUrl(pathValue)
+        }))
     ).then((entries) => {
+      for (const entry of entries) {
+        if (entry.reference && !cancelled) references.push(entry.reference)
+        else entry.reference?.release()
+      }
       if (cancelled) return
-      setPreviewUrls((previous) => {
-        const next = { ...previous }
+      setPreviewUrls(() => {
+        const next: Record<string, string> = {}
         for (const entry of entries) {
-          if (entry.url) next[entry.pathValue] = entry.url
+          if (entry.reference) next[entry.pathValue] = entry.reference.url
         }
         return next
       })
@@ -39,19 +46,11 @@ const ReadImageThumbs: React.FC<ReadImageThumbsProps> = ({ paths, onPreviewImage
 
     return () => {
       cancelled = true
+      for (const reference of references) reference.release()
     }
   }, [pathsKey])
 
   if (paths.length === 0) return null
-  if (compact)
-    return (
-      <span className="nc-activity-shots" aria-hidden>
-        {paths.map((path, i) => {
-          const src = isReadImageRemotePath(path) ? path : previewUrls[path]
-          return src ? <img key={i} src={src} alt="" /> : <HiPhoto key={i} />
-        })}
-      </span>
-    )
 
   return (
     <div className="mt-1 flex max-w-full flex-nowrap gap-2 overflow-x-auto overflow-y-hidden pb-0.5">
@@ -72,7 +71,7 @@ const ReadImageThumbs: React.FC<ReadImageThumbsProps> = ({ paths, onPreviewImage
           >
             <span className="flex h-full w-full items-center justify-center bg-[var(--notion-surface)] text-[var(--notion-text-soft)]">
               {src ? (
-                <img src={src} alt={name} className="h-full w-full object-cover" />
+                <img src={src} alt={name} className="h-full w-full object-contain" />
               ) : (
                 <HiPhoto className="h-5 w-5" />
               )}

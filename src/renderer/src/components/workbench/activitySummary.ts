@@ -4,7 +4,7 @@ import type { BackgroundTask } from '../../../../shared/workbench/backgroundTask
 import { getRuntimeToolsetDisplayName } from '../../../../shared/runtimeCapabilities'
 import { localizeSystemText } from '../../i18n/systemText'
 import { t } from '../../i18n'
-import { toolAction, groupIcon } from './activityGroup'
+import { toolAction, groupIcon, detailIcon } from './activityGroup'
 import type { ActivityEntry } from './assistantTimeline'
 import type { AssistantProcessGroupItem } from './types'
 import { resolveQuestionInteraction } from './utils'
@@ -226,13 +226,14 @@ export function activityHeader(
   )
   const reviewing = items.filter((i) => i.terminalReviewState === 'reviewing').length
   const consent = entry.consent
+  // Running uses the latest tool's own icon; the group icon marks the finished summary.
   const icon = groupIcon(entry.category)
+  const liveIcon = latest ? detailIcon(entry.category, latest) : icon
   const header = (text: string, glyph: ActivityGlyph, animate: boolean, shimmer = false) => ({
     text,
     glyph,
     animate,
     shimmer,
-    paths,
     reviewing
   })
   if (entry.waitingApproval) {
@@ -278,7 +279,7 @@ export function activityHeader(
       reviews.some((r) => r.toolCallId === latest.id && r.computerUse && r.action !== 'approve')
     )
   ) {
-    return header(currentAction(latest, tasks), icon, true, true)
+    return header(currentAction(latest, tasks), liveIcon, true, true)
   }
   return header(summary(entry, items, paths.length, reviews, terminalTasks), icon, background)
 }

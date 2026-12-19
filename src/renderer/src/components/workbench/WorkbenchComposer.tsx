@@ -838,9 +838,12 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
                 key={attachment.id}
                 attachment={attachment}
                 onRemove={() => removeAttachment(attachment.id)}
-                onOpen={(src) => {
+                onOpen={(image) => {
                   if (attachment.kind === 'image') {
-                    if (src) onPreviewImage?.({ name: attachment.name, src })
+                    if (image) {
+                      if (onPreviewImage) onPreviewImage(image)
+                      else image.release?.()
+                    }
                     return
                   }
                   if (attachment.kind === 'directory') {

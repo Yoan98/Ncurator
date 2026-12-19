@@ -171,7 +171,15 @@ describe('OpenWithService', () => {
     )
     expect(helper).toContain('SHAssocEnumHandlers')
     expect(helper).toContain('IAssocHandler')
-    expect(helper).toContain('enum AssocFilter : uint { Recommended = 1 }')
+    expect(helper).toContain('enum AssocFilter : uint { All = 0, Recommended = 1 }')
+    expect(helper).toContain(
+      'foreach (var filter in new[] { AssocFilter.Recommended, AssocFilter.All })'
+    )
+    expect(helper).toContain('catch { id = null; }')
+    expect(helper).toContain(
+      'if (String.IsNullOrWhiteSpace(id) || String.IsNullOrWhiteSpace(executable)) continue;'
+    )
+    expect(helper).toContain('ProcessStartInfo { FileName = filePath, UseShellExecute = true }')
     expect(helper).toContain('[Console]::OutputEncoding = $utf8')
     expect(helper).toContain('interface IShellItem')
     expect(helper).toContain('shellItem.BindToHandler')
@@ -193,6 +201,37 @@ describe('OpenWithService', () => {
       expect(result.defaultApplicationId).toBeTruthy()
     }
   )
+
+  it('falls back to the system default when enumeration or the default handler fails', async () => {
+    const filePath = await createFile()
+    const openSystemDefault = vi.fn().mockResolvedValue('')
+    const failingList = new OpenWithService({
+      runNativeList: vi.fn().mockResolvedValue({ error: 'COM E_FAIL' }),
+      runNativeOpen: vi.fn(),
+      openSystemDefault
+    })
+    expect(await failingList.open(filePath)).toEqual({ success: true })
+    expect(openSystemDefault).toHaveBeenCalledWith(filePath)
+
+    const runNativeOpen = vi.fn().mockResolvedValue({ success: false, error: 'COM E_FAIL' })
+    const failingOpen = new OpenWithService({
+      runNativeList: vi.fn().mockResolvedValue({
+        applications: [{ id: 'broken', name: 'Broken', isDefault: true }]
+      }),
+      runNativeOpen,
+      openSystemDefault
+    })
+    expect(await failingOpen.open(filePath)).toEqual({ success: true })
+    expect(runNativeOpen).toHaveBeenCalledOnce()
+    expect(openSystemDefault).toHaveBeenCalledTimes(2)
+
+    // A named application is an explicit choice and must never silently fall back.
+    expect(await failingOpen.open(filePath, 'broken')).toEqual({
+      success: false,
+      error: 'COM E_FAIL'
+    })
+    expect(openSystemDefault).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('application preferences', () => {

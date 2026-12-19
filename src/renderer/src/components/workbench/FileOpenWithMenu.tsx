@@ -19,6 +19,8 @@ type Props = {
   error: string | null
   onLoad: () => void
   onOpen: (application: OpenWithApplication) => void
+  /** Opens the file through the operating system without a named application. */
+  onOpenSystemDefault: () => void
   onSetPreferred: (id: string | null) => Promise<boolean>
   onReveal: () => void
 }
@@ -31,6 +33,7 @@ export default function FileOpenWithMenu({
   error,
   onLoad,
   onOpen,
+  onOpenSystemDefault,
   onSetPreferred,
   onReveal
 }: Props): ReactElement {
@@ -82,7 +85,9 @@ export default function FileOpenWithMenu({
               disabled: true,
               label: loading
                 ? t(($) => $.workbench.loadingAvailableApps)
-                : error || t(($) => $.workbench.noAvailableApps)
+                : error
+                  ? t(($) => $.workbench.couldNotLoadAvailableApplications)
+                  : t(($) => $.workbench.noAvailableApps)
             }
           ]
     }
@@ -110,6 +115,15 @@ export default function FileOpenWithMenu({
       ]
     : [
         ...applicationGroup,
+        ...(applications.length || loading || settings
+          ? []
+          : [
+              {
+                key: 'open-system-default',
+                icon: <HiArrowTopRightOnSquare className="h-4 w-4" />,
+                label: t(($) => $.workbench.openWithSystemDefaultAction)
+              }
+            ]),
         { type: 'divider' },
         {
           key: 'settings',
@@ -136,6 +150,7 @@ export default function FileOpenWithMenu({
     else {
       setOpen(false)
       if (key === 'reveal') onReveal()
+      else if (key === 'open-system-default') onOpenSystemDefault()
       else {
         const application = applications.find((item) => item.id === key)
         if (application) onOpen(application)

@@ -2,10 +2,13 @@ import { t } from '../../i18n'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { HiArrowDownTray, HiMinus, HiPlus, HiXMark } from 'react-icons/hi2'
 import { workbenchSelectors } from '../../testing/selectors'
+import { retainLocalImageUrl } from '../../utils/localImageObjectUrl'
 
 export type ImageLightboxImage = {
   name: string
   src: string
+  /** Releases the opener's reference to a cached local blob URL once closed or replaced. */
+  release?: () => void
 }
 
 type ImageLightboxProps = {
@@ -42,6 +45,19 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({ image, onClose }) => {
     if (!image) return
     setScale(1)
     setOffset({ x: 0, y: 0 })
+  }, [image])
+
+  // Keep the displayed blob alive even when the thumbnail source unmounts (for
+  // example the activity collapses) or the cache grows past its capacity. The
+  // image object identity changes on every open, so closing or switching images
+  // releases the previous holder exactly once.
+  useEffect(() => {
+    if (!image) return
+    const releaseRetained = retainLocalImageUrl(image.src)
+    return () => {
+      releaseRetained()
+      image.release?.()
+    }
   }, [image])
 
   useEffect(() => {

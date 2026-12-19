@@ -125,7 +125,7 @@ import ScheduledTaskCountChip from '../components/scheduledTasks/ScheduledTaskCo
 import MessageActionCapsule from '../components/workbench/MessageActionCapsule'
 import ImageLightbox from '../components/workbench/ImageLightbox'
 import AttachmentCover from '../components/workbench/composer/AttachmentCover'
-import { loadLocalImageUrl } from '../utils/localImageObjectUrl'
+import { acquireLocalImageUrl } from '../utils/localImageObjectUrl'
 import ReferenceName from '../components/workbench/composer/ReferenceName'
 import AttachmentFileIcon from '../components/workbench/composer/AttachmentFileIcon'
 import { isAttachmentDocumentPreviewable } from '../components/workbench/composer/attachmentPresentation'
@@ -4960,8 +4960,13 @@ const ChatPage: React.FC = () => {
                         data-testid={`${workbenchSelectors.userMessageAttachmentPrefix}-${attachment.id}`}
                         onClick={() => {
                           if (attachment.kind === 'image') {
-                            void loadLocalImageUrl(attachment.path).then((src) => {
-                              if (src) setPreviewImage({ name: attachment.name, src })
+                            void acquireLocalImageUrl(attachment.path).then((reference) => {
+                              if (!reference) return
+                              setPreviewImage({
+                                name: attachment.name,
+                                src: reference.url,
+                                release: reference.release
+                              })
                             })
                             return
                           }

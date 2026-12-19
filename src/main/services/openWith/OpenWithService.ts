@@ -37,6 +37,8 @@ export type OpenWithServiceOptions = {
     filePath: string,
     application: NativeOpenWithApplication
   ) => Promise<NativeOpenWithResponse>
+  /** Opens the file with whatever Windows associates by default; returns an error message or ''. */
+  openSystemDefault?: (filePath: string) => Promise<string>
   getIconDataUrl?: (applicationPath: string, iconPath?: string) => Promise<string | undefined>
   preferences?: {
     get: (extension: string) => string | undefined
@@ -183,12 +185,9 @@ export class OpenWithService {
       if (!stat.isFile()) return { success: false, error: 'path is not a file' }
       if (!id) {
         const listed = await this.list(resolvedPath)
-        if (!listed.success) return { success: false, error: listed.error }
+        if (!listed.success) return this.openSystemDefault(resolvedPath)
         id = listed.defaultApplicationId || ''
-        if (!id) {
-          const error = await shell.openPath(resolvedPath)
-          return { success: !error, error: error || undefined }
-        }
+        if (!id) return this.openSystemDefault(resolvedPath)
       }
       const cached = this.handlerCache.get(resolvedPath)
       const applications =
@@ -197,12 +196,32 @@ export class OpenWithService {
           : (await (this.options.runNativeList?.(resolvedPath) ?? this.runNativeList(resolvedPath)))
               .applications || []
       const application = applications.find((item) => item.id === id)
-      if (!application)
-        return { success: false, error: 'application is not available for this file' }
+      if (!application) {
+        if (String(applicationId || '').trim()) {
+          return { success: false, error: 'application is not available for this file' }
+        }
+        return this.openSystemDefault(resolvedPath)
+      }
       const result = await (this.options.runNativeOpen?.(resolvedPath, application) ??
         this.runNativeOpen(resolvedPath, application))
-      if (result.success) onOpened?.(application)
+      if (result.success) {
+        onOpened?.(application)
+        return result
+      }
+      // Primary open keeps working through the shell when a chosen handler fails.
+      if (!String(applicationId || '').trim()) return this.openSystemDefault(resolvedPath)
       return result
+    } catch (error) {
+      if (!String(applicationId || '').trim()) return this.openSystemDefault(resolvedPath)
+      return { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  }
+
+  private async openSystemDefault(resolvedPath: string): Promise<OpenFileWithApplicationResponse> {
+    try {
+      const error = await (this.options.openSystemDefault?.(resolvedPath) ??
+        shell.openPath(resolvedPath))
+      return { success: !error, error: error || undefined }
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) }
     }

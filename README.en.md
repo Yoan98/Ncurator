@@ -31,28 +31,18 @@
 
 ## Capabilities
 
-### Office work and content creation
-
-- 📄 **Office documents** — Read, create, and edit DOCX, PPTX, XLSX, and plain text files. Read PDFs.
-- 🎬 **Video editing** — Combine clips, images, and audio, add subtitles, preview sections, and request changes before exporting the video.
-- ✍️ **Change review** — Compare versions and revert supported file edits.
-- 🔗 **WPS integration** — Click a change to jump to it in WPS. Documents refresh automatically after AI edits or reverts.
-
-Enable the WPS add-in for integration. Word and Excel changes open in the app by default. You can choose WPS for these changes in General settings. For PowerPoint changes, set WPS as the default app. Save any edits in WPS before a refresh. See the [setup guide](https://www.ncurator.com/en/manual#right-panel-wps).
-
-### Task automation
-
-- 🤝 **Subagents** — A partner can delegate work to several subagents in parallel. Track progress, review actions, or stop individual subtasks.
-- 🖱️ **Desktop control** — Let AI view windows, click, scroll, and type in approved apps. This is off by default. Your model may receive window screenshots when needed.
-- 💻 **Local terminal** — Run commands and scripts to process data or automate repetitive tasks.
-- ⏰ **Scheduled tasks** — Run tasks on a schedule using a partner’s materials and model settings.
-
-### Knowledge management
-
-- 🧠 **Local knowledge base** — Index local files and web pages, search in Chinese and English, and cite sources.
-- 🔍 **Web search** — Search and read web pages or use the built-in browser.
-- 🗂️ **Long-term memory** — Each partner remembers preferences and project context you approve. Review or edit them at any time.
-- 🧩 **Skills** — Download official Skills or create, import, and edit your own. Enable them per partner, load them as needed, and update them in chat.
+- 📄 **Office documents** — Read, edit, and create Word, PowerPoint, Excel, and text files. PDFs can be read too.
+- 🎬 **Video creation and editing** — Edit videos in natural language, with a dedicated UI for interacting with them.
+- ✍️ **Change review** — See the diff after changes are made (Word, PowerPoint, and Excel are supported too). If you’re not happy with any, undo it.
+- 🔗 **WPS integration** — Click the corresponding changed text in an Office file to open it in WPS and scroll to the change.
+- 🤝 **Subagents** — Assign tasks to multiple subagents to get them done.
+- 🖱️ **Desktop control** — As the name suggests, it can operate your computer — this is the Computer Use feature.
+- 💻 **Local terminal** — The basics: run scripts and commands in a terminal.
+- ⏰ **Scheduled tasks** — Runs the task automatically at the time you set.
+- 🧠 **Local knowledge base** — Build a knowledge base (vector index) from local files and configured web addresses (by crawling the web pages). This makes searching large volumes of data faster and more accurate, and reduces token use to some extent.
+- 🔍 **Web search** — Another basic: search the web like a person would, and operate the built-in browser.
+- 🗂️ **Long-term memory** — AI automatically updates the long-term memory it needs from your conversations; you can also edit it by hand.
+- 🧩 **Skills** — Works with the standard Skill format used by the community. Freely add the Skills you like, or have AI generate or find the ones you want. Officially maintained Skills are available too.
 
 See the [website](https://www.ncurator.com/en) for demos and real task examples.
 

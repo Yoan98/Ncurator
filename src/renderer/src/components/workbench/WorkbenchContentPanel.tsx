@@ -314,20 +314,18 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
       const response = await window.api.listOpenWithApplications({ filePath })
       if (!response.success) {
         setOpenWithApplications([])
-        setOpenWithError(response.error || t(($) => $.workbench.couldNotLoadAvailableApplications))
+        // Keep the raw shell error out of the menu; the user only needs to know
+        // the list is unavailable and can still open through the system default.
+        setOpenWithError(t(($) => $.workbench.couldNotLoadAvailableApplications))
         return
       }
       setOpenWithApplications(response.applications)
       setPreferredApplicationId(response.preferredApplicationId)
       if (response.preferenceReset)
         message.info(t(($) => $.workbench.thePreviousDefaultAppIsUnavailableUsingTheSystem))
-    } catch (error) {
+    } catch {
       setOpenWithApplications([])
-      setOpenWithError(
-        error instanceof Error
-          ? error.message
-          : t(($) => $.workbench.couldNotLoadAvailableApplications)
-      )
+      setOpenWithError(t(($) => $.workbench.couldNotLoadAvailableApplications))
     } finally {
       setOpenWithLoading(false)
     }
@@ -372,8 +370,8 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
           : t(($) => $.workbench.restoredTheSystemDefault)
       )
       return true
-    } catch (reason) {
-      message.error(String(reason))
+    } catch {
+      message.error(t(($) => $.workbench.couldNotSetDefaultApplication))
       return false
     }
   }
@@ -392,16 +390,13 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
         applicationId: application?.id
       })
       if (!response.success) {
-        setOpenWithError(response.error || t(($) => $.workbench.couldNotOpenTheApplication))
-        message.error(response.error || t(($) => $.workbench.couldNotOpenTheApplication))
+        // Surface a readable failure; raw PowerShell/COM text stays out of the UI.
+        message.error(t(($) => $.workbench.couldNotOpenTheApplication))
         return
       }
       showExternalApplicationHint()
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : t(($) => $.workbench.couldNotOpenTheApplication)
-      setOpenWithError(errorMessage)
-      message.error(errorMessage)
+    } catch {
+      message.error(t(($) => $.workbench.couldNotOpenTheApplication))
     }
   }
 
@@ -511,6 +506,9 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
             }}
             onOpen={(application) => {
               void openWithApplication(application)
+            }}
+            onOpenSystemDefault={() => {
+              void openWithApplication()
             }}
             onSetPreferred={setPreferred}
             onReveal={() => {
