@@ -2,8 +2,8 @@ import path from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { stat, chmod, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
-import * as pty from 'node-pty'
-import type { IPty } from 'node-pty'
+import { spawnTerminal, type TerminalProcess } from './platform/terminalProcess'
+import type { TerminalResourceLog } from '../../../../logging/TerminalResourceLog'
 import type { AiRuntimePlatform } from '../../../types'
 import { buildTerminalEnvironment, terminalSearchPath } from './environment/TerminalEnvironment'
 import { getTerminalPlatformAdapter, type TerminalPlatformAdapter } from './platform'
@@ -95,7 +95,8 @@ type ManagedTerminalSession = {
   commandCleanup?: Promise<void>
   adapter: TerminalPlatformAdapter
   protocol: TerminalProtocol
-  process: IPty
+  process?: TerminalProcess
+  release?: Promise<void>
   status: TerminalSessionStatus
   currentTerminalPath: string
   currentCommand: ActiveCommand | null
@@ -220,8 +221,6 @@ const decodeCwd = (encoded: string): string | null => {
   }
 }
 
-const isSessionClosed = (session: ManagedTerminalSession): boolean => session.status === 'closed'
-
 const MIN_WATCH_MS = 50
 
 const resolveWatchMs = (maxWaitSeconds: number | undefined, fallbackMs: number): number => {
@@ -230,6 +229,7 @@ const resolveWatchMs = (maxWaitSeconds: number | undefined, fallbackMs: number):
 }
 
 export class TerminalSessionManager {
+  resourceLog?: TerminalResourceLog
   private readonly sessions = new Map<string, ManagedTerminalSession>()
   private readonly completedCommands = new Map<string, CompletedCommand>()
   // 已通过并发检查但还没挂上 currentCommand 的会话数，按 runId 记账；防止并行 run 调用同时穿透上限。
@@ -321,6 +321,7 @@ export class TerminalSessionManager {
       const commandId = randomUUID()
       const commandFilePath = path.join(session.runtimeDirectory, `${commandId}.command`)
       await writeFile(commandFilePath, input.command, { encoding: 'utf8', mode: 0o600 })
+      if (!session.process || session.release) throw new Error('terminal_closed')
       const commandState: ActiveCommand = {
         commandId,
         command: input.command,
@@ -383,7 +384,7 @@ export class TerminalSessionManager {
       return result
     } catch (error) {
       releaseRunSlot()
-      if (session && !session.currentCommand && session.status !== 'closed') {
+      if (session && !session.currentCommand) {
         await this.closeSession(session).catch(() => undefined)
       }
       throw error
@@ -446,7 +447,7 @@ export class TerminalSessionManager {
     const command = session.currentCommand
     let stopped = false
     let forced = false
-    if (session.status === 'running' && command) {
+    if (session.status === 'running' && command && session.process) {
       stopped = true
       session.status = 'stopping'
       session.process.write('\u0003')
@@ -463,16 +464,7 @@ export class TerminalSessionManager {
       })
       if (!command.returnReason) {
         forced = true
-        await this.forceTerminateSession(session)
-        await raceWithTimeout({
-          promise: command.completion,
-          timeoutMs: this.stopGraceMs,
-          onTimeout: () => undefined
-        })
-        if (!isSessionClosed(session)) {
-          session.status = 'closed'
-          this.sessions.delete(session.terminalId)
-        }
+        await this.closeSession(session)
       }
     }
 
@@ -523,6 +515,7 @@ export class TerminalSessionManager {
     )
     this.completedCommands.clear()
     this.pendingRunSlots.clear()
+    this.resourceLog?.dispose()
   }
 
   private async createSession(input: {
@@ -561,24 +554,18 @@ export class TerminalSessionManager {
     const ready = createDeferred()
     const exited = createDeferred()
     const runtimeDirectory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-terminal-runtime-'))
-    await chmod(runtimeDirectory, 0o700)
     const adapter = getTerminalPlatformAdapter(input.platform)
     const protocol = new TerminalProtocol(randomUUID())
-    let terminalProcess: IPty
+    let terminalProcess: TerminalProcess
     try {
-      terminalProcess = pty.spawn(adapter.shell.executable, adapter.shell.args, {
-        name: 'xterm-256color',
-        cols: 1000,
-        rows: 30,
-        cwd: rootPath,
-        encoding: 'utf8',
-        env: buildTerminalEnvironment({
+      await chmod(runtimeDirectory, 0o700)
+      terminalProcess = spawnTerminal(adapter, rootPath, buildTerminalEnvironment({
           platform: input.platform,
           managerEnvironment: { PATH: await terminalSearchPath(), ...this.environment },
           sessionEnvironment: input.environment
-        })
-      })
+      }))
     } catch (error) {
+      this.resourceLog?.failure('spawn')
       await rm(runtimeDirectory, { recursive: true, force: true })
       throw error
     }
@@ -607,8 +594,11 @@ export class TerminalSessionManager {
       createdAt
     }
     this.sessions.set(session.terminalId, session)
+    this.resourceLog?.opened()
     terminalProcess.onData((data) => this.consumeProtocolData(session, data))
     terminalProcess.onExit(({ exitCode, signal }) => {
+      this.resourceLog?.closed()
+      if (!session.release && session.currentCommand) this.resourceLog?.failure('unexpected-exit')
       this.finalizeSessionExit(session, signal ? 128 + signal : exitCode)
     })
     try {
@@ -620,7 +610,9 @@ export class TerminalSessionManager {
           throw new Error('terminal_start_timeout')
         }
       })
+      if (!session.process) throw new Error('terminal_closed')
     } catch (error) {
+      this.resourceLog?.failure('bootstrap')
       await this.closeSession(session)
       throw error
     }
@@ -710,7 +702,21 @@ export class TerminalSessionManager {
   }
 
   private async closeSession(session: ManagedTerminalSession): Promise<void> {
-    if (!session.currentCommand && session.status === 'idle') {
+    await this.releaseProcess(session)
+    session.status = 'closed'
+    this.sessions.delete(session.terminalId)
+  }
+
+  // Output remains readable until the last page is consumed or the session is evicted.
+  private releaseProcess(session: ManagedTerminalSession): Promise<void> {
+    session.release ??= Promise.resolve().then(() => this.cleanup(session)).catch(() => {
+      this.resourceLog?.failure('cleanup')
+    })
+    return session.release
+  }
+
+  private async cleanup(session: ManagedTerminalSession): Promise<void> {
+    if (session.process && !session.currentCommand && session.status === 'idle') {
       try {
         session.process.write(session.adapter.buildExitCommand())
         await raceWithTimeout({
@@ -723,38 +729,31 @@ export class TerminalSessionManager {
       }
     }
 
-    if (!isSessionClosed(session)) {
-      await this.forceTerminateSession(session)
+    if (session.process) {
+      this.resourceLog?.failure('force')
+      await session.adapter.forceTerminate(session.process)
       await raceWithTimeout({
         promise: session.exited,
         timeoutMs: this.stopGraceMs,
         onTimeout: () => undefined
       })
+      if (session.process) {
+        this.resourceLog?.failure('timeout')
+        this.finalizeSessionExit(session, session.currentCommand ? 130 : 1)
+      }
     }
-
-    session.status = 'closed'
-    this.sessions.delete(session.terminalId)
     await session.commandCleanup
     await rm(session.runtimeDirectory, { recursive: true, force: true, maxRetries: 3 })
   }
 
-  private async forceTerminateSession(session: ManagedTerminalSession): Promise<void> {
-    await session.adapter.forceTerminate(session.process)
-    await raceWithTimeout({
-      promise: session.exited,
-      timeoutMs: this.stopGraceMs,
-      onTimeout: () => undefined
-    })
-    if (!isSessionClosed(session)) {
-      this.finalizeSessionExit(session, session.currentCommand ? 130 : 1)
-    }
-  }
-
   private finalizeSessionExit(session: ManagedTerminalSession, exitCode: number): void {
-    if (isSessionClosed(session)) return
+    if (!session.process) return
+    session.process = undefined
     const wasStopping = session.status === 'stopping'
-    session.status = 'closed'
-    session.lastExitCode = exitCode
+    if (session.lastExitCode === null || session.currentCommand) {
+      session.status = 'closed'
+      session.lastExitCode = exitCode
+    }
     if (session.currentCommand) {
       this.removeCommandFile(session, session.currentCommand.commandFilePath)
       session.currentCommand.exitCode = exitCode
@@ -772,6 +771,7 @@ export class TerminalSessionManager {
     }
     session.markReady()
     session.markExited()
+    void this.releaseProcess(session)
   }
 
   private requireSession(input: {
@@ -836,6 +836,7 @@ export class TerminalSessionManager {
     session.status = 'idle'
     session.currentCommand = null
     command.complete()
+    void this.releaseProcess(session)
   }
 
   private updateCurrentPath(session: ManagedTerminalSession, encodedCwd: string): void {

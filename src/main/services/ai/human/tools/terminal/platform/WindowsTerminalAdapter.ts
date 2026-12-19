@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import type { IPty } from 'node-pty'
+import type { TerminalProcess } from './terminalProcess'
 import { resolveLeadingCommandCwd } from '../resolveLeadingCommandCwd'
 import type { TerminalProtocol } from '../protocol/TerminalProtocol'
 import type { ResolveCommandCwdInput, TerminalPlatformAdapter } from './TerminalPlatformAdapter'
@@ -86,13 +86,17 @@ export class WindowsTerminalAdapter implements TerminalPlatformAdapter {
     return resolveLeadingCommandCwd(input)
   }
 
-  public async forceTerminate(process: IPty): Promise<void> {
+  public async forceTerminate(process: TerminalProcess): Promise<void> {
+    if (process.pid <= 0) return
     await new Promise<void>((resolve) => {
       execFile(
         'taskkill.exe',
         ['/PID', String(process.pid), '/T', '/F'],
-        { windowsHide: true },
-        () => resolve()
+        { windowsHide: true, timeout: 3000 },
+        (error) => {
+          if (error && process.pid > 0) process.kill()
+          resolve()
+        }
       )
     })
   }

@@ -40,6 +40,12 @@ export const isContentSafetyError = (error: unknown): boolean => {
   )
 }
 
+export const createCancelledError = (): Error & { code: string } => {
+  const error = new Error('已取消') as Error & { code: string }
+  error.code = 'CANCELLED'
+  return error
+}
+
 export const isCancelledError = (error: unknown): boolean => {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
   const name =

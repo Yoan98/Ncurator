@@ -46,6 +46,8 @@ describe('settings error log e2e', () => {
               result.buttonText?.trim() === '打开' &&
               result.panelText?.includes('日志目录') &&
               result.panelText.includes('app.log') &&
+              result.panelText.includes('startup.log') &&
+              result.panelText.includes('terminal.log') &&
               result.calls.length === 1,
             {
               name: 'error-log-directory-entry',

@@ -38,6 +38,7 @@ assertNoImports('Attachment cover', readBundleGraph(path.join(mainOutDir, 'cover
   'onnxruntime-node'
 ])
 assertNoImports('Video CLI', readBundleGraph(path.join(mainOutDir, 'videoCli.js')), ['electron'])
+assertNoImports('Windows PTY host', readBundleGraph(path.join(mainOutDir, 'windowsPtyHost.js')), ['electron'])
 const drawingGraph = readBundleGraph(path.join(mainOutDir, 'drawingCli.js'))
 assertNoImports('Drawing CLI', drawingGraph, ['electron'])
 for (const asset of ['drawing-sdk.mjs', 'scene-sans.otf', 'media-font-OFL.txt']) {

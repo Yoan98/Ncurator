@@ -69,7 +69,7 @@
 
 结构化输出回归验证纯文本请求、代码块解析、JSON 修复和 Schema 校验的单一路径；相关证据在 `tests/case/unit/ai/structured-output-single-path.test.ts`。
 
-LLM 错误分类与退避按 [Human Harness](../ai-harness/human-harness.md#84-失败告警与重试) 验证结构化信号、不可重试边界及重试事件，Unit 证据分别由 `llm-error-classification.test.ts` 与 `structured-chat-activity.test.ts` 提供。馆长流式完成语义（有正文/tool-call 放行、空完成 `invalid_output`、已计费统一重试、`settlement_*` 不重放、纯文本请求出现 tool call 不重试）由 `desktop-account.test.ts` 的 managed 用例补证。系统休眠/唤醒对活跃模型调用的中断、计时器晚到判定与 `process_interrupted` 文案由 `system-suspend-interruption.test.ts` 覆盖。馆长瞬时传输失败用同一 requestId 和连接退避重试、202 已受理未结束时同 ID 查回、已 settled 后新 requestId 新调用，由 `desktop-account.test.ts` 的 managed 用例补证。
+LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-harness/human-harness.md#84-失败告警与重试) 验证，Unit 证据分别由 `llm-error-classification.test.ts` 与 `structured-chat-activity.test.ts` 提供。馆长流式完成语义（有正文/tool-call 放行、空完成 `invalid_output`、已计费统一重试、已受理 `settlement_*` 不重放、纯文本请求出现 tool call 不重试）由 `desktop-account.test.ts` 的 managed 用例补证。系统休眠/唤醒对活跃模型调用的中断、计时器晚到判定与 `process_interrupted` 文案由 `system-suspend-interruption.test.ts` 覆盖。馆长瞬时传输失败用同一 requestId 和统一固定等待重试、202 已受理未结束时同 ID 查回、已 settled 后新 requestId 新调用，由 `desktop-account.test.ts` 的 managed 用例补证。未受理的 429 `model_concurrency_limited` 与 409 `settlement_in_progress` 使用同一等待与 requestId，耗尽时最多 6 次请求；浏览器 Stagehand 直连馆长路径也由 `desktop-account.test.ts` 覆盖同一固定等待、传入原 requestId、已结算换号和取消。
 
 ## 4. 回归测试清单
 
@@ -450,7 +450,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：真实 PTY 终端在隔离工作目录执行命令，验证长命令让出控制权、增量读取、退出状态、后台分离执行与 fd 合并重定向。
 - Why：后台服务和长任务不能依赖单次 shell 超时；分离执行（`&` / `Start-Process`）由模型自行管理生命周期，框架只关闭 PTY 会话本身；`2>&1` 等 fd 合并重定向只是输出流合并，不能误判为危险重定向。
 - How：通过终端工具族入口执行只读命令确认默认主目录。通过 tool harness 在隔离目录分别验证绝对目录、拒绝相对路径、无效目录、恢复默认目录、单命令内 `cd + pwd`、写文件后的长命令、持续输出与非零退出；携带返回的 `readEndPosition` 调用 `terminal_read`，覆盖立即读取和设定等待上限。以 `sleep … & wait`（Windows `Start-Process … -Wait`）验证分离执行，以 `echo redirect-ok 2>&1` 验证输出流合并；指定 `maxWaitSeconds` 观察到点后命令仍运行。
-- Oracle：工作目录仅影响本次调用，相对路径校验失败，无效目录在执行前失败。长命令返回 `running`，增量读取包含真实输出并最终 `succeeded`；成功与失败返回相应的实际退出码，非零退出为 `failed`。写文件只落磁盘，不产生修改记录；分离执行和重定向成功，包含对应输出标记。`maxWaitSeconds` 到点返回时命令仍在运行，对齐 `WB-TERMINAL-001-AC8`。滚动历史淘汰后按请求游标反馈 `skippedChars`、分页字符上限、`hasMoreOutput` / 游标连续读取和 Windows `Set-Location -LiteralPath` 由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
+- Oracle：工作目录仅影响本次调用，相对路径校验失败，无效目录在执行前失败。长命令返回 `running`，增量读取包含真实输出并最终 `succeeded`；成功与失败返回相应的实际退出码，非零退出为 `failed`。写文件只落磁盘，不产生修改记录；分离执行和重定向成功，包含对应输出标记。`maxWaitSeconds` 到点返回时命令仍在运行，对齐 `WB-TERMINAL-001-AC8`。滚动历史淘汰后按请求游标反馈 `skippedChars`、分页字符上限、`hasMoreOutput` / 游标连续读取、Windows `Set-Location -LiteralPath`、末页读取前释放终端且保留非零退出码、Shell 自行退出和并发关闭只回收一次（`WB-TERMINAL-001-AC3`）由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
 
 ##### `terminal-stop-and-session-limit`
 

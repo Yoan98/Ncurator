@@ -1,4 +1,4 @@
-import type { IPty } from 'node-pty'
+import type { TerminalProcess } from './terminalProcess'
 import type { AiRuntimePlatform } from '../../../../types'
 import type { TerminalProtocol } from '../protocol/TerminalProtocol'
 
@@ -21,5 +21,5 @@ export interface TerminalPlatformAdapter {
   buildStopProbe(commandId: string): string
   buildExitCommand(): string
   resolveCommandCwd(input: ResolveCommandCwdInput): Promise<string | undefined>
-  forceTerminate(process: IPty): Promise<void>
+  forceTerminate(process: TerminalProcess): Promise<void>
 }

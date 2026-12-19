@@ -44,6 +44,7 @@ import { EmbeddingModelService } from './services/vector/EmbeddingModelService'
 import { terminalSessionManager } from './services/ai/human/tools/terminal/TerminalSessionManager'
 import { DesktopLifecycle } from './services/app/DesktopLifecycle'
 import { AppStartupLog } from './services/logging/AppStartupLog'
+import { TerminalResourceLog } from './services/logging/TerminalResourceLog'
 import { SystemNotificationService } from './services/SystemNotificationService'
 import { TelemetryService } from './services/telemetry/TelemetryService'
 import { DatabaseVersionTooNewError } from './services/storage/sqlite/SqliteCore'
@@ -498,12 +499,12 @@ if (!singleInstanceLock) {
     })
     const systemNotificationService = new SystemNotificationService({
       settingsStore: storageService.appSettings,
+      partnerStore: storageService.partner,
       getMainWindow: () => {
         if (lifecycle.signal.aborted) return null
         if (!lifecycle.window) showDesktopWindow()
         return lifecycle.window ?? null
-      },
-      notificationIcon: icon
+      }
     })
     const cdpEndpointService = new CdpEndpointService()
     shutdownCoordinator.register({ name: 'cdp-endpoint', dispose: () => cdpEndpointService.dispose() })
@@ -545,6 +546,7 @@ if (!singleInstanceLock) {
     })
 
     shutdownCoordinator.register({ name: 'telemetry', dispose: () => telemetryService.dispose() })
+    terminalSessionManager.resourceLog = new TerminalResourceLog(app.getPath('userData'), app.getVersion())
     shutdownCoordinator.register({
       name: 'terminal-session-manager',
       dispose: () => terminalSessionManager.dispose()

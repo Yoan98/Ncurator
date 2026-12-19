@@ -9,13 +9,15 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createDomesticDesktopAccount, currentDomesticDesktopAccount, DesktopAccount, DesktopAccountError, readImagePriceRange, readManagedModels } from '../../../../src/main/services/officialApi/desktopAccount'
 import { listenForDesktopCallback, type DesktopCallbackListener } from '../../../../src/main/services/officialApi/desktopLoopback'
 import { resolveManagedRuntimeConfig } from '../../../../src/main/services/officialApi/managedModel'
+import { AI_LLM_CALL_RETRY_INTERVAL_MS } from '../../../../src/main/services/ai/constants'
 import { createAiLlmExecutor } from '../../../../src/main/services/ai/llmExecutor'
 import { findLlmProviderError } from '../../../../src/main/services/ai/errors'
 import { lookupCatalogModelContextTokens } from '../../../../src/main/services/ai/modelContextWindow'
 import { managedModelConfigId, parseManagedModels } from '../../../../src/shared/managedModels'
 import { desktopProtocolLink, registerDesktopAccount } from '../../../../src/main/ipc/desktopAccount'
 import { ConfirmDialogWindowService } from '../../../../src/main/services/ConfirmDialogWindowService'
-import type { ConfirmDialogResponse } from '../../../../src/shared/types'
+import type { AiRunEvent, ConfirmDialogResponse } from '../../../../src/shared/types'
+import { StagehandLangChainClient } from '../../../../src/main/services/llm/stagehandLangChainClient'
 
 const electron = vi.hoisted(() => ({
   shell: { openExternal: vi.fn() }, ipcMain: { handle: vi.fn() }
@@ -251,38 +253,128 @@ function managedSse(requestId: string, scenario: ManagedSseScenario) {
   return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
 }
 
-it.each(['same login', 'different account', 'same account after logging in again'])('keeps managed admission retry in the original session with %s', async (scenario) => {
-  const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
-    ? Response.json({ error: 'model_concurrency_limited' }, { status: 429 }) : managedSse(requestId, 'text'))
+const RETRY_WAIT_MS = 5_000
+/** Advances only the retry timers while a managed request fixture runs. */
+const withRetryClock = async <T>(run: () => Promise<T>): Promise<T> => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
-    await fixture.login()
-    let startRetry!: () => void
-    const retry = new Promise<void>(resolve => { startRetry = resolve })
-    const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: event => {
-      if (event.type === 'llm_request_state' && !event.requesting) startRetry()
-    } }, getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {}, checkCancelled: () => {} })
-    const pending = executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入', streamingMode: 'force_stream' })
-    const observed = pending.then(output => ({ output }), error => ({ error }))
-    await Promise.race([retry, observed])
-    expect(fixture.submitted).toHaveLength(1)
-    if (scenario !== 'same login') {
-      await fixture.account.logout()
-      await fixture.login(scenario === 'different account' ? randomUUID() : userNo)
-      expect(await observed).toHaveProperty('error')
-      expect(fixture.submitted).toHaveLength(1)
-    } else {
-      expect(await observed).toEqual({ output: '测试内容' })
-      expect(fixture.submitted).toHaveLength(2)
-      expect(fixture.submitted[1]).toEqual(fixture.submitted[0])
+    let outcome: { value: T } | { error: unknown } | undefined
+    const pending = run().then(
+      (value) => { outcome = { value } },
+      (error) => { outcome = { error } }
+    )
+    void pending
+    await vi.advanceTimersByTimeAsync(0)
+    for (let step = 0; step <= 10 && !outcome; step++) {
+      await vi.advanceTimersByTimeAsync(RETRY_WAIT_MS)
+      for (let flush = 0; flush < 8; flush++) await Promise.resolve()
     }
-    expect(fixture.submitted[0].access).toBe('Bearer access.part.1')
-    expect(fixture.lookedUp).toEqual([])
-  } finally { fixture.cleanup() }
-}, 10_000)
+    if (!outcome) throw new Error('Managed request did not settle within the retry budget')
+    if ('error' in outcome) throw outcome.error
+    return outcome.value
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
+it.each([
+  { code: 'model_concurrency_limited', status: 429, message: '馆长模型正在处理较多请求，请稍后再试。' },
+  { code: 'settlement_in_progress', status: 409, message: '上一条请求仍在处理，请稍后再试。' }
+].flatMap(admission => ['same login', 'different account', 'same account after logging in again'].map(session => ({ ...admission, session }))))(
+  'keeps managed $code admission retry with $session in the original session',
+  async ({ code, status, message, session }) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
+        ? Response.json({ error: code }, { status }) : managedSse(requestId, 'text'))
+      try {
+        await fixture.login()
+        let waitStarted!: () => void
+        const waiting = new Promise<void>(resolve => { waitStarted = resolve })
+        const events: AiRunEvent[] = []
+        const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: event => {
+          events.push(event)
+          if (event.type === 'assistant_process_group_started' && event.display.kind === 'retry') waitStarted()
+        } }, getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {}, checkCancelled: () => {} })
+        const observed = executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入', streamingMode: 'force_stream' })
+          .then(output => ({ output }), error => ({ error }))
+        await Promise.race([waiting, observed])
+        expect(fixture.submitted).toHaveLength(1)
+        expect(AI_LLM_CALL_RETRY_INTERVAL_MS).toBe(RETRY_WAIT_MS)
+        expect(events).toContainEqual(expect.objectContaining({
+          type: 'assistant_process_group_started',
+          display: expect.objectContaining({ kind: 'retry', attempt: 1, maxAttempts: 5, message })
+        }))
+        await vi.advanceTimersByTimeAsync(RETRY_WAIT_MS - 1)
+        expect(fixture.submitted).toHaveLength(1)
+        if (session !== 'same login') {
+          await fixture.account.logout()
+          await fixture.login(session === 'different account' ? randomUUID() : userNo)
+        }
+        await vi.advanceTimersByTimeAsync(1)
+        if (session !== 'same login') {
+          expect(await observed).toHaveProperty('error')
+          expect(fixture.submitted).toHaveLength(1)
+        } else {
+          expect(await observed).toEqual({ output: '测试内容' })
+          expect(fixture.submitted).toHaveLength(2)
+          expect(fixture.submitted[1]).toEqual(fixture.submitted[0])
+        }
+        expect(fixture.submitted[0].access).toBe('Bearer access.part.1')
+        expect(fixture.lookedUp).toEqual([])
+        expect(vi.getTimerCount()).toBe(0)
+      } finally { fixture.cleanup() }
+    } finally { vi.useRealTimers() }
+  },
+  10_000
+)
+
+it('stops after five fixed waits when every managed attempt is rejected with 409 settlement_in_progress', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const fixture = managedDesktopFixture((_requestId, attempt) => Response.json({ error: 'settlement_in_progress' }, { status: 409 }))
+    try {
+      await fixture.login()
+      const events: AiRunEvent[] = []
+      const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: event => events.push(event) },
+        getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {}, checkCancelled: () => {} })
+      let observed: { error?: unknown; output?: string } | undefined
+      const pending = executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
+        streamingMode: 'force_stream' }).then(output => { observed = { output } }, error => { observed = { error } })
+      void pending
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fixture.submitted).toHaveLength(1)
+      for (let retry = 1; retry <= 5; retry++) {
+        await vi.advanceTimersByTimeAsync(RETRY_WAIT_MS - 1)
+        expect(fixture.submitted).toHaveLength(retry)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(fixture.submitted).toHaveLength(retry + 1)
+      }
+      expect(observed).toBeDefined()
+      expect(fixture.submitted).toHaveLength(6)
+      expect(new Set(fixture.submitted.map(entry => entry.requestId)).size).toBe(1)
+      expect(fixture.lookedUp).toEqual([])
+      expect(observed?.output).toBeUndefined()
+      expect(findLlmProviderError(observed?.error)).toMatchObject({
+        providerCode: 'settlement_in_progress', retryable: true, message: '上一条请求仍在处理，请稍后再试。'
+      })
+      expect(events.filter(event => event.type === 'assistant_process_group_started' && event.display.kind === 'retry')
+        .map(event => event.type === 'assistant_process_group_started' ? event.display : undefined))
+        .toEqual([1, 2, 3, 4, 5].map(attempt => expect.objectContaining({
+          kind: 'retry', attempt, maxAttempts: 5, message: '上一条请求仍在处理，请稍后再试。'
+        })))
+      expect(events.some(event => event.type === 'assistant_process_group_failed')).toBe(true)
+      await vi.advanceTimersByTimeAsync(RETRY_WAIT_MS * 5)
+      expect(fixture.submitted).toHaveLength(6)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally { fixture.cleanup() }
+  } finally { vi.useRealTimers() }
+})
 
 it.each(['tools', 'stop-with-tools', 'pending', 'incomplete', 'disconnected'] as const)(
   'passes managed tool responses to the client and rejects only unusable terminal states (%s)',
   async (scenario) => {
+    return withRetryClock(async () => {
     const fixture = managedDesktopFixture(requestId => managedSse(requestId, scenario))
     try {
       await fixture.login()
@@ -319,10 +411,11 @@ it.each(['tools', 'stop-with-tools', 'pending', 'incomplete', 'disconnected'] as
       expect(fixture.submitted).toHaveLength(1)
       expect(fixture.lookedUp).toEqual(scenario === 'pending' || scenario === 'disconnected' ? [fixture.submitted[0].requestId] : [])
     } finally { fixture.cleanup() }
-  }
+    })}
 )
 
 it('retries an empty managed timeout once with a fresh request id', async () => {
+  return withRetryClock(async () => {
   const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
     ? managedSse(requestId, 'timeout-empty') : managedSse(requestId, 'text'))
   try {
@@ -335,9 +428,10 @@ it('retries an empty managed timeout once with a fresh request id', async () => 
     expect(fixture.submitted).toHaveLength(2)
     expect(fixture.submitted[1].requestId).not.toBe(fixture.submitted[0].requestId)
   } finally { fixture.cleanup() }
-})
+  })})
 
 it('uses the unified client attempts for empty timeouts, including charged attempts', async () => {
+  return withRetryClock(async () => {
   const retrying = managedDesktopFixture((requestId, attempt) => attempt <= 5
     ? managedSse(requestId, 'timeout-empty') : managedSse(requestId, 'text'))
   try {
@@ -363,9 +457,10 @@ it('uses the unified client attempts for empty timeouts, including charged attem
     expect(charged.submitted).toHaveLength(6)
     expect(new Set(charged.submitted.map(entry => entry.requestId)).size).toBe(6)
   } finally { charged.cleanup() }
-})
+  })})
 
 it('retries a completed but empty charged response through the unified client attempts', async () => {
+  return withRetryClock(async () => {
   const fixture = managedDesktopFixture((requestId, attempt) => attempt <= 5
     ? managedSse(requestId, 'empty') : managedSse(requestId, 'text'))
   try {
@@ -378,9 +473,10 @@ it('retries a completed but empty charged response through the unified client at
     expect(fixture.submitted).toHaveLength(6)
     expect(new Set(fixture.submitted.map(entry => entry.requestId)).size).toBe(6)
   } finally { fixture.cleanup() }
-})
+  })})
 
 it('reports an exhausted empty completion as invalid_output with mechanism facts', async () => {
+  return withRetryClock(async () => {
   const fixture = managedDesktopFixture(requestId => managedSse(requestId, 'empty'))
   try {
     await fixture.login()
@@ -399,9 +495,10 @@ it('reports an exhausted empty completion as invalid_output with mechanism facts
     expect(error.message).toContain('正文：无')
     expect(fixture.submitted).toHaveLength(6)
   } finally { fixture.cleanup() }
-})
+  })})
 
 it('rejects tool calls from a text-only request without retrying', async () => {
+  return withRetryClock(async () => {
   const fixture = managedDesktopFixture(requestId => managedSse(requestId, 'tools'))
   try {
     await fixture.login()
@@ -418,11 +515,12 @@ it('rejects tool calls from a text-only request without retrying', async () => {
     expect(error.message).not.toMatch(/计费|费用/)
     expect(fixture.submitted).toHaveLength(1)
   } finally { fixture.cleanup() }
-})
+  })})
 
 it.each([['timeout', 'upstream_timeout'], ['interrupted', 'upstream_interrupted']] as const)(
   'maps a managed %s terminal to the unified provider failure',
   async (scenario, code) => {
+    return withRetryClock(async () => {
     const fixture = managedDesktopFixture(requestId => managedSse(requestId, scenario))
     try {
       await fixture.login()
@@ -437,10 +535,11 @@ it.each([['timeout', 'upstream_timeout'], ['interrupted', 'upstream_interrupted'
       expect(fixture.submitted).toHaveLength(6)
       expect(fixture.lookedUp).toEqual([])
     } finally { fixture.cleanup() }
-  }
+    })}
 )
 
 it('retries a partial timeout and resets the visible attempt before the retry', async () => {
+  return withRetryClock(async () => {
   const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
     ? managedSse(requestId, 'timeout') : managedSse(requestId, 'tools'))
   try {
@@ -459,7 +558,7 @@ it('retries a partial timeout and resets the visible attempt before the retry', 
     expect(fixture.submitted[1].requestId).not.toBe(fixture.submitted[0].requestId)
     expect(fixture.lookedUp).toEqual([])
   } finally { fixture.cleanup() }
-})
+  })})
 
 it.runIf(Boolean(process.env.NCURATOR_TEST_MANAGED_DIRECT))('uses the real API from the managed desktop execution layer', async () => {
   const direct = JSON.parse(process.env.NCURATOR_TEST_MANAGED_DIRECT!) as ManagedDirectFixture
@@ -524,6 +623,7 @@ it.runIf(Boolean(process.env.NCURATOR_TEST_MANAGED_DIRECT))('uses the real API f
 }, 25_000)
 
 it.each(['expired', 'lookup', 'unknown-429', 'stream-recovered'] as const)('handles %s through an idempotent lookup or a fresh call after settlement', async scenario => {
+  return withRetryClock(async () => {
   const fixture = managedDesktopFixture((requestId, attempt) => {
     if (scenario === 'expired' && attempt === 1) return Response.json({ error: 'access_token_expired' }, { status: 401 })
     if (scenario === 'lookup' && attempt === 1) return Response.json({ status: 'lookup', requestId }, { status: 202 })
@@ -556,9 +656,10 @@ it.each(['expired', 'lookup', 'unknown-429', 'stream-recovered'] as const)('hand
       scenario === 'lookup' || scenario === 'stream-recovered' ? [fixture.submitted[0].requestId] : []
     )
   } finally { fixture.cleanup() }
-}, 20_000)
+  })}, 20_000)
 
 it('retries an in-flight 202 lookup with the same request id', async () => {
+  return withRetryClock(async () => {
   const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
     ? Response.json({ status: 'lookup', requestId }, { status: 202 })
     : managedSse(requestId, 'text'))
@@ -573,9 +674,10 @@ it('retries an in-flight 202 lookup with the same request id', async () => {
     expect(fixture.submitted[1].requestId).toBe(fixture.submitted[0].requestId)
     expect(fixture.lookedUp).toEqual([fixture.submitted[0].requestId])
   } finally { fixture.cleanup() }
-}, 20_000)
+  })}, 20_000)
 
 it('retries a transient 503 with the same request id', async () => {
+  return withRetryClock(async () => {
   const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
     ? Response.json({ error: 'unavailable' }, { status: 503 })
     : managedSse(requestId, 'text'))
@@ -589,9 +691,10 @@ it('retries a transient 503 with the same request id', async () => {
     expect(fixture.submitted).toHaveLength(2)
     expect(fixture.submitted[1].requestId).toBe(fixture.submitted[0].requestId)
   } finally { fixture.cleanup() }
-}, 20_000)
+  })}, 20_000)
 
 it('retries a transient managed transport failure with the same request id', async () => {
+  return withRetryClock(async () => {
   const fixture = managedDesktopFixture((requestId, attempt) => {
     if (attempt <= 2) throw new Error('backend unavailable')
     return managedSse(requestId, 'text')
@@ -607,9 +710,10 @@ it('retries a transient managed transport failure with the same request id', asy
     expect(new Set(fixture.submitted.map(entry => entry.requestId)).size).toBe(1)
     expect(fixture.lookedUp).toEqual([])
   } finally { fixture.cleanup() }
-}, 30_000)
+  })}, 30_000)
 
 it('uses a distinct request ID for consecutive calls and the follow-up after a tool result', async () => {
+  return withRetryClock(async () => {
   const fixture = managedDesktopFixture((requestId, attempt) => managedSse(requestId, attempt === 3 ? 'tools' : 'text'))
   try {
     await fixture.login()
@@ -634,6 +738,101 @@ it('uses a distinct request ID for consecutive calls and the follow-up after a t
     expect(new Set(ids).size).toBe(4)
     expect(fixture.lookedUp).toEqual([])
   } finally { fixture.cleanup() }
+  })})
+
+function managedJson(requestId: string, content: string): Response {
+  return Response.json({
+    id: 'chat-synthetic', object: 'chat.completion', created: 42, model: '9',
+    choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+    ncurator: { requestId, result: 'completed', billing: { status: 'settled', feeDecision: 'charge', wallet: sampleWallet } }
+  })
+}
+
+it('retries a settled browser Stagehand failure as a new call and keeps later calls on fresh request ids', async () => {
+  return withRetryClock(async () => {
+    const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
+      ? Response.json({
+          ncurator: { requestId, result: 'unconfirmed', error: 'upstream_timeout', retryable: true,
+            billing: { status: 'settled', feeDecision: 'charge', wallet: sampleWallet } }
+        })
+      : managedJson(requestId, attempt === 2 ? 'browser-located' : 'browser-follow-up'))
+    try {
+      await fixture.login()
+      const client = new StagehandLangChainClient(resolveManagedRuntimeConfig('managed:9', '测试模型'))
+      const call = async () => await client.createChatCompletion<{ choices: Array<{ message: { content: string } }> }>({
+        options: { messages: [{ role: 'user', content: '定位页面输入框' }] }, logger: () => undefined
+      })
+      expect((await call()).choices[0].message.content).toBe('browser-located')
+      expect((await call()).choices[0].message.content).toBe('browser-follow-up')
+      expect(fixture.submitted).toHaveLength(3)
+      const ids = fixture.submitted.map(entry => entry.requestId)
+      expect(new Set(ids).size).toBe(3)
+      expect(fixture.lookedUp).toEqual([])
+    } finally { fixture.cleanup() }
+  })
+})
+
+it('keeps a browser Stagehand admission retry on the same request id with the fixed five-second wait', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
+      ? Response.json({ error: 'settlement_in_progress' }, { status: 409 })
+      : managedJson(requestId, 'browser-after-wait'))
+    try {
+      await fixture.login()
+      const client = new StagehandLangChainClient(resolveManagedRuntimeConfig('managed:9', '测试模型'))
+      const pending = client.createChatCompletion<{ choices: Array<{ message: { content: string } }> }>({
+        options: { messages: [{ role: 'user', content: '定位页面输入框' }] }, logger: () => undefined
+      })
+      const observed = pending.then(value => ({ value }), error => ({ error }))
+      await vi.advanceTimersByTimeAsync(0)
+      for (let flush = 0; flush < 20 && fixture.submitted.length === 0; flush++) await Promise.resolve()
+      expect(fixture.submitted).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(RETRY_WAIT_MS - 1)
+      expect(fixture.submitted).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(1)
+      const outcome = await observed
+      if ('error' in outcome) throw outcome.error
+      expect(outcome.value.choices[0].message.content).toBe('browser-after-wait')
+      expect(fixture.submitted).toHaveLength(2)
+      expect(fixture.submitted[1].requestId).toBe(fixture.submitted[0].requestId)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally { fixture.cleanup() }
+  } finally { vi.useRealTimers() }
+})
+it('gives up a browser Stagehand admission failure after five fixed waits and cancels its retry timer', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const fixture = managedDesktopFixture(() => Response.json({ error: 'model_concurrency_limited' }, { status: 429 }))
+    try {
+      await fixture.login()
+      const client = new StagehandLangChainClient(resolveManagedRuntimeConfig('managed:9', '测试模型'))
+      const request = () => client.createChatCompletion({ options: { messages: [{ role: 'user', content: '定位页面输入框' }] }, logger: () => undefined })
+      const exhausted = request().then(() => null, error => error)
+      await vi.advanceTimersByTimeAsync(0)
+      for (let retry = 0; retry < 5; retry++) {
+        await vi.advanceTimersByTimeAsync(RETRY_WAIT_MS - 1)
+        expect(fixture.submitted).toHaveLength(retry + 1)
+        await vi.advanceTimersByTimeAsync(1)
+      }
+      expect(fixture.submitted).toHaveLength(6)
+      expect(new Set(fixture.submitted.map(entry => entry.requestId)).size).toBe(1)
+      expect(findLlmProviderError(await exhausted)).toMatchObject({ providerCode: 'model_concurrency_limited', retryable: true })
+      expect(fixture.lookedUp).toEqual([])
+      const controller = new AbortController()
+      client.setAbortSignal(controller.signal)
+      const cancelled = request().then(() => null, error => error)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fixture.submitted).toHaveLength(7)
+      controller.abort()
+      expect(findLlmProviderError(await cancelled)).toBeUndefined()
+      expect((await cancelled)?.message).toBe('已取消')
+      expect(vi.getTimerCount()).toBe(0)
+      await vi.advanceTimersByTimeAsync(RETRY_WAIT_MS * 5)
+      expect(fixture.submitted).toHaveLength(7)
+    } finally { fixture.cleanup() }
+  } finally { vi.useRealTimers() }
 })
 
 function fixture(listenForCallback?: DesktopCallbackListener) {

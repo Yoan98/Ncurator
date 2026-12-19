@@ -9,6 +9,9 @@ import type {
 import type { BaseMessageLike, MessageContent } from '@langchain/core/messages'
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import type { LlmRuntimeConfig } from '../../../shared/types'
+import { AI_LLM_CALL_MAX_RETRY_ATTEMPTS } from '../ai/constants'
+import { classifyLlmRetry, classifyManagedLlmRetry, runLlmAttempts } from '../ai/llmRetry'
+import { forManagedInvocation, isManagedModelConfigId } from '../officialApi/managedModel'
 import { createChatModel } from './chatModel'
 
 type StagehandResponseModel = NonNullable<CreateChatCompletionOptions['options']['response_model']>
@@ -127,15 +130,12 @@ const createOpenAIShape = (input: {
 
 export class StagehandLangChainClient extends LLMClient {
   public type = 'openai' as const
-  private readonly model: BaseChatModel
+  private readonly config: LlmRuntimeConfig
   private abortSignal?: AbortSignal
 
   public constructor(config: LlmRuntimeConfig) {
     super(config.model_name)
-    this.model = createChatModel(config, {
-      temperature: 0,
-      streaming: false
-    }) as BaseChatModel
+    this.config = config
   }
 
   public setAbortSignal(signal?: AbortSignal): void {
@@ -148,11 +148,20 @@ export class StagehandLangChainClient extends LLMClient {
     const responseModel = input.options.response_model
     const messages = toLangChainMessages(input.options.messages)
     if (responseModel) messages.push(createSchemaInstruction(responseModel))
-
-    const response = await this.model.invoke(
-      messages,
-      this.abortSignal ? { signal: this.abortSignal } : undefined
-    )
+    // Browser Stagehand calls bypass the run LLM executor. Give each logical
+    // call its own managed invocation and reuse the same bounded retry loop.
+    const config = forManagedInvocation(this.config)
+    const model = createChatModel(config, {
+      temperature: 0,
+      streaming: false
+    }) as BaseChatModel
+    const response = await runLlmAttempts({
+      maxRetries: AI_LLM_CALL_MAX_RETRY_ATTEMPTS,
+      signal: this.abortSignal,
+      classifyRetry: isManagedModelConfigId(config.id) ? classifyManagedLlmRetry : classifyLlmRetry,
+      execute: () =>
+        model.invoke(messages, this.abortSignal ? { signal: this.abortSignal } : undefined)
+    })
     const content = extractTextContent(response.content)
     const usage = extractUsage(response)
 

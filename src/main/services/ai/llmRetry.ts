@@ -1,13 +1,15 @@
+import { AI_LLM_CALL_RETRY_INTERVAL_MS } from './constants'
+import type { ProviderFailureCode } from './providerFailure'
 import { isLlmOutputError, isSystemSuspendInterruption, LlmProviderError } from './errors'
 import { normalizeStructuredOutputError } from './structuredOutput'
-import { isCancelledError } from './utils/runFailure'
+import { createCancelledError, isCancelledError } from './utils/runFailure'
 
 export type LlmErrorClassification = 'fatal' | 'retryable' | 'unknown'
 
+/** Classifiers only decide whether a failed attempt may retry; the retry loop owns the wait interval. */
 export type LlmRetryDecision = {
   retryable: boolean
   message: string
-  delayMs?: number
 }
 
 const FATAL_STATUS_CODES = new Set([401, 402, 403])
@@ -57,20 +59,6 @@ const isTransportErrorNode = (error: unknown): boolean => {
 export const isLlmTransportError = (error: unknown): boolean =>
   isTransportErrorNode(error) || isTransportErrorNode(readCause(error))
 
-const isRateLimitOrCapacityError = (info: { status?: number; code?: string }): boolean => {
-  if (info.status === 429) return true
-  const normalizedCode = normalizeSignal(info.code)
-  return normalizedCode === 'rate_limit_exceeded' || normalizedCode === 'resource_exhausted'
-}
-
-const resolveCapacityBackoffDelay = (attempt: number): number =>
-  Math.min(15_000, 2_000 * 2 ** Math.max(0, attempt - 1))
-
-// A short backend rollout can take tens of seconds; a fixed delay keeps the
-// retry policy simple. The same requestId is idempotent, so waiting longer
-// between attempts is safe and does not create extra model calls.
-const TRANSPORT_RETRY_DELAY_MS = 5_000
-
 export const classifyLlmErrorKind = (error: unknown): LlmErrorClassification => {
   const info = normalizeStructuredOutputError(error)
   const normalizedCode = normalizeSignal(info.code)
@@ -95,7 +83,7 @@ export const classifyLlmErrorKind = (error: unknown): LlmErrorClassification => 
   return 'unknown'
 }
 
-export const classifyLlmRetry = (error: unknown, attempt = 1): LlmRetryDecision => {
+export const classifyLlmRetry = (error: unknown): LlmRetryDecision => {
   const info = normalizeStructuredOutputError(error)
   const message = info.message || 'unknown'
 
@@ -118,18 +106,23 @@ export const classifyLlmRetry = (error: unknown, attempt = 1): LlmRetryDecision 
     return { retryable: false, message }
   }
 
-  return {
-    retryable: true,
-    message,
-    ...(isRateLimitOrCapacityError(info) ? { delayMs: resolveCapacityBackoffDelay(attempt) } : {})
-  }
+  return { retryable: true, message }
 }
 
 // The managed transport uses this error only for a verified gateway rejection before admission.
-export class ManagedModelConcurrencyRejection extends LlmProviderError {
-  constructor(message: string) {
-    super({ message, httpStatus: 429, providerCode: 'model_concurrency_limited', retryable: true })
-    this.name = 'ManagedModelConcurrencyRejection'
+// Neither request was accepted, so the same requestId can be retried without duplicating work or charges.
+export class ManagedAdmissionRejection extends LlmProviderError {
+  constructor(
+    providerCode: Extract<ProviderFailureCode, 'model_concurrency_limited' | 'settlement_in_progress'>,
+    message: string
+  ) {
+    super({
+      message,
+      httpStatus: providerCode === 'model_concurrency_limited' ? 429 : 409,
+      providerCode,
+      retryable: true
+    })
+    this.name = 'ManagedAdmissionRejection'
   }
 }
 
@@ -142,33 +135,84 @@ export const NON_REPLAYABLE_MANAGED_CODES = new Set([
   'client_disconnected'
 ])
 
-export const classifyManagedLlmRetry = (error: unknown, attempt = 1): LlmRetryDecision => {
+export const classifyManagedLlmRetry = (error: unknown): LlmRetryDecision => {
   if (isSystemSuspendInterruption(error)) {
     return { retryable: false, message: error.message }
   }
   let cause = error
   for (let depth = 0; cause && depth < 5; depth++, cause = readCause(cause)) {
-    if (cause instanceof ManagedModelConcurrencyRejection) {
-      return { retryable: true, message: cause.message, delayMs: resolveCapacityBackoffDelay(attempt) }
+    if (cause instanceof ManagedAdmissionRejection) {
+      return { retryable: true, message: cause.message }
     }
     if (cause instanceof LlmProviderError) {
       if (cause.providerCode && NON_REPLAYABLE_MANAGED_CODES.has(cause.providerCode)) {
         return { retryable: false, message: cause.message }
       }
       if (cause.retryable) {
-        const transport = cause.diagnostics?.transport === true
-        return {
-          retryable: true,
-          message: cause.message,
-          ...(cause.providerCode === 'upstream_rate_limited'
-            ? { delayMs: resolveCapacityBackoffDelay(attempt) }
-            : transport
-              ? { delayMs: TRANSPORT_RETRY_DELAY_MS }
-              : {})
-        }
+        return { retryable: true, message: cause.message }
       }
       return { retryable: false, message: cause.message }
     }
   }
   return { retryable: false, message: normalizeStructuredOutputError(error).message }
+}
+
+/**
+ * Single wait policy for every automatic LLM retry. The attempt loop and UI own
+ * retry counts and presentation; classifiers only decide retryability.
+ */
+export const waitForLlmRetry = async (signal?: AbortSignal): Promise<void> => {
+  if (signal?.aborted) throw createCancelledError()
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      reject(createCancelledError())
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, AI_LLM_CALL_RETRY_INTERVAL_MS)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+export const runLlmAttempts = async <T>(input: {
+  /** Max automatic retries after the first failure. */
+  maxRetries: number
+  signal?: AbortSignal
+  classifyRetry?: (error: unknown) => LlmRetryDecision
+  execute: (retryCount: number) => Promise<T>
+  onRetry?: (failure: LlmAttemptFailure) => void
+  /** Final attempt after retries are disabled or exhausted, before the failure is thrown. */
+  onFinalFailure?: (failure: LlmAttemptFailure) => void
+  /** Maps the thrown failure after onFinalFailure (for example to a provider failure). */
+  finalizeFailure?: (failure: LlmAttemptFailure) => unknown
+}): Promise<T> => {
+  const maxRetries = Math.max(0, Math.floor(input.maxRetries || 0))
+  let retryCount = 0
+  for (;;) {
+    try {
+      return await input.execute(retryCount)
+    } catch (error) {
+      const retry = input.classifyRetry?.(error) || {
+        retryable: false,
+        message: error instanceof Error && error.message.trim() ? error.message.trim() : String(error || 'unknown')
+      }
+      if (!retry.retryable || retryCount >= maxRetries) {
+        const failure = { error, retryCount, maxRetries, decision: retry }
+        input.onFinalFailure?.(failure)
+        throw input.finalizeFailure ? input.finalizeFailure(failure) : error
+      }
+      retryCount += 1
+      input.onRetry?.({ error, retryCount, maxRetries, decision: retry })
+      await waitForLlmRetry(input.signal)
+    }
+  }
+}
+
+export type LlmAttemptFailure = {
+  error: unknown
+  retryCount: number
+  maxRetries: number
+  decision: LlmRetryDecision
 }

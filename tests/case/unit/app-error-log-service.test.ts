@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TerminalResourceLog } from '../../../src/main/services/logging/TerminalResourceLog'
 import { AppStartupLog } from '../../../src/main/services/logging/AppStartupLog'
 import {
   APP_ERROR_LOG_MAX_BYTES,
@@ -12,7 +13,49 @@ describe('AppErrorLogService', () => {
   let tempDir = ''
 
   afterEach(async () => {
+    vi.useRealTimers()
     if (tempDir) await fs.rm(tempDir, { recursive: true, force: true })
+  })
+
+  it('bounds terminal counters by complete lines and tolerates unwritable logs', async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-terminal-log-'))
+    const log = new TerminalResourceLog(tempDir, '1.2.3')
+    const file = path.join(tempDir, 'logs', 'terminal.log')
+    log.opened()
+    log.opened()
+    log.closed()
+    expect(await fs.readFile(file, 'utf8')).toContain('event=active created=1 exited=0 active=1')
+    await fs.appendFile(file, 'older sample\n'.repeat(24000))
+    log.failure('timeout')
+    log.closed()
+    log.dispose()
+    const content = await fs.readFile(file, 'utf8')
+    expect(content.length).toBeLessThan(129 * 1024)
+    expect(content.startsWith('older sample\n')).toBe(true)
+    expect(content).toContain('event=timeout created=2 exited=1 active=1')
+    expect(content).toContain('event=shutdown created=2 exited=2 active=0 rssMiB=')
+    expect(content).not.toContain(tempDir)
+    expect(() => new TerminalResourceLog(file, '1.2.3').failure('spawn')).not.toThrow()
+  })
+
+  it('stops periodic terminal sampling once all hosts have exited', async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-terminal-log-'))
+    vi.useFakeTimers()
+    const log = new TerminalResourceLog(tempDir, '1.2.3')
+    log.opened()
+    log.closed()
+    vi.advanceTimersByTime(30_000)
+    vi.useRealTimers()
+    const file = path.join(tempDir, 'logs', 'terminal.log')
+    await vi.waitFor(async () => {
+      const content = await fs.readFile(file, 'utf8')
+      expect(content).toContain('event=sample created=1 exited=1 active=0')
+      if (process.platform === 'win32') expect(content).toMatch(/handles=\d+ threads=\d+/)
+    }, { timeout: 8000 })
+    log.opened()
+    log.closed()
+    log.dispose()
+    expect((await fs.readFile(file, 'utf8')).match(/event=active/g)).toHaveLength(2)
   })
 
   it('keeps the newest complete startup records and tolerates a blocked log directory', async () => {

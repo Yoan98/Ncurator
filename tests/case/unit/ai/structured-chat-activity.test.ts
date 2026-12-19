@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   runLlmCallWithActivity,
   runStructuredChatWithActivity
@@ -6,8 +6,12 @@ import {
 import {
   classifyLlmRetry,
   classifyManagedLlmRetry,
-  ManagedModelConcurrencyRejection
+  ManagedAdmissionRejection
 } from '../../../../src/main/services/ai/llmRetry'
+import {
+  AI_LLM_CALL_MAX_RETRY_ATTEMPTS,
+  AI_LLM_CALL_RETRY_INTERVAL_MS
+} from '../../../../src/main/services/ai/constants'
 import { LlmProviderError } from '../../../../src/main/services/ai/errors'
 import type { AiLlmIoRecord, AiRunEvent } from '../../../../src/shared/types'
 
@@ -20,12 +24,22 @@ const managedTelemetry = {
   streamingMode: 'force_stream'
 } as const
 
+const RETRY_INTERVAL_MS = 5_000
+const useRetryClock = (): void => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+}
+
 describe('ai unit structured chat activity', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('resets streamed draft before a retry so stale chunks are not duplicated', async () => {
+    useRetryClock()
     let attempt = 0
     let visible = ''
     const requests: boolean[] = []
-    const result = await runLlmCallWithActivity({
+    const pending = runLlmCallWithActivity({
       ctx: {
         runId: 'retry-run',
         sendEvent: (event) => {
@@ -44,7 +58,7 @@ describe('ai unit structured chat activity', () => {
         streamingMode: 'force_stream'
       },
       maxAttempts: 2,
-      classifyRetry: () => ({ retryable: true, message: 'retry', delayMs: 0 }),
+      classifyRetry: () => ({ retryable: true, message: 'retry' }),
       onTextDelta: (text) => {
         visible += text
       },
@@ -61,6 +75,8 @@ describe('ai unit structured chat activity', () => {
         return { output: 'fresh', rawText: 'fresh', streamed: true }
       }
     })
+    await vi.advanceTimersByTimeAsync(RETRY_INTERVAL_MS)
+    const result = await pending
 
     expect(result.output).toBe('fresh')
     expect(visible).toBe('fresh')
@@ -68,9 +84,10 @@ describe('ai unit structured chat activity', () => {
   })
 
   it('hides the retry row as soon as the retried call produces output', async () => {
+    useRetryClock()
     const events: string[] = []
     let attempt = 0
-    await runLlmCallWithActivity({
+    const pending = runLlmCallWithActivity({
       ctx: {
         runId: 'retry-early-run',
         sendEvent: (event) => {
@@ -90,7 +107,7 @@ describe('ai unit structured chat activity', () => {
         streamingMode: 'force_stream'
       },
       maxAttempts: 2,
-      classifyRetry: () => ({ retryable: true, message: 'retry', delayMs: 0 }),
+      classifyRetry: () => ({ retryable: true, message: 'retry' }),
       execute: async (observer) => {
         attempt += 1
         if (attempt === 1) throw new Error('network')
@@ -99,16 +116,18 @@ describe('ai unit structured chat activity', () => {
         return { output: 'fresh', rawText: 'fresh', streamed: true }
       }
     })
+    await vi.advanceTimersByTimeAsync(RETRY_INTERVAL_MS)
+    await pending
 
     // 首个片段到达后就撤行，不等整次调用结束，否则正文在流、顶部还挂着“正在重试”。
     expect(events).toEqual(['retry-started', 'retry-completed', 'call-resolved'])
   })
 
   it('keeps a failed retry row when the retried call dies after producing output', async () => {
+    useRetryClock()
     const events: string[] = []
     let attempt = 0
-    await expect(
-      runLlmCallWithActivity({
+    const pending = runLlmCallWithActivity({
         ctx: {
           runId: 'retry-midstream-failure-run',
           sendEvent: (event) => {
@@ -129,7 +148,7 @@ describe('ai unit structured chat activity', () => {
           streamingMode: 'force_stream'
         },
         maxAttempts: 1,
-        classifyRetry: () => ({ retryable: true, message: 'retry', delayMs: 0 }),
+        classifyRetry: () => ({ retryable: true, message: 'retry' }),
         execute: async (observer) => {
           attempt += 1
           if (attempt === 1) throw new Error('network')
@@ -137,7 +156,9 @@ describe('ai unit structured chat activity', () => {
           throw new Error('stream broke')
         }
       })
-    ).rejects.toBeTruthy()
+    const outcome = expect(pending).rejects.toBeTruthy()
+    await vi.advanceTimersByTimeAsync(RETRY_INTERVAL_MS)
+    await outcome
 
     expect(events).toEqual(['retry-started', 'retry-completed', 'retry-started', 'retry-failed'])
   })
@@ -165,7 +186,7 @@ describe('ai unit structured chat activity', () => {
           streamingMode: 'force_stream'
         },
         maxAttempts: 3,
-        classifyRetry: () => ({ retryable: true, message: 'retry', delayMs: 20_000 }),
+        classifyRetry: () => ({ retryable: true, message: 'retry' }),
         execute: async () => {
           attempt += 1
           if (attempt === 1) {
@@ -180,49 +201,62 @@ describe('ai unit structured chat activity', () => {
     expect(Date.now() - startedAt).toBeLessThan(3_000)
   })
 
-  it('uses exponential backoff for provider capacity exhaustion', () => {
+  it('does not attach a provider-specific wait to capacity classification', () => {
     const error = Object.assign(
       new Error('ResourceExhausted: Worker local total request limit reached (69/48)'),
       { status: 503, code: 'resource_exhausted' }
     )
 
-    expect([1, 2, 3, 4, 5].map((attempt) => classifyLlmRetry(error, attempt))).toEqual(
-      [2_000, 4_000, 8_000, 15_000, 15_000].map((delayMs) => ({
-        retryable: true,
-        message: error.message,
-        delayMs
-      }))
-    )
+    expect(classifyLlmRetry(error)).toEqual({ retryable: true, message: error.message })
+    expect(AI_LLM_CALL_RETRY_INTERVAL_MS).toBe(RETRY_INTERVAL_MS)
   })
 
-  it('backs off after a verified managed admission rejection and keeps the original call ID', async () => {
-    vi.useFakeTimers()
-    try {
-      const callIds: string[] = []
-      const rejection = new ManagedModelConcurrencyRejection('capacity before admission')
-      const result = runLlmCallWithActivity({
-        ctx: { runId: 'managed-retry-run', sendEvent: () => undefined },
-        runId: 'managed-retry-run',
-        system: 'system',
-        user: 'user',
-        telemetry: managedTelemetry,
-        maxAttempts: 2,
-        classifyRetry: classifyManagedLlmRetry,
-        execute: async (_observer, callId) => {
-          callIds.push(callId)
-          if (callIds.length === 1) throw rejection
-          return { output: 'success' }
-        }
-      })
-      await vi.advanceTimersByTimeAsync(1999)
-      expect(callIds).toHaveLength(1)
-      await vi.advanceTimersByTimeAsync(1)
-      await expect(result).resolves.toMatchObject({ output: 'success' })
-      expect(callIds).toEqual([callIds[0], callIds[0]])
-    } finally {
-      vi.useRealTimers()
+  it.each([
+    ['model_concurrency_limited', '模型请求排队中'],
+    ['settlement_in_progress', '请求处理中']
+  ] as const)(
+    'waits five seconds after a verified %s admission rejection and keeps the original call ID',
+    async (code, message) => {
+      useRetryClock()
+      try {
+        const callIds: string[] = []
+        const started: AiRunEvent[] = []
+        const rejection = new ManagedAdmissionRejection(code, message)
+        const pending = runLlmCallWithActivity({
+          ctx: {
+            runId: 'managed-retry-run',
+            sendEvent: (event) => {
+              if (event.type === 'assistant_process_group_started') started.push(event)
+            }
+          },
+          runId: 'managed-retry-run',
+          system: 'system',
+          user: 'user',
+          telemetry: managedTelemetry,
+          maxAttempts: AI_LLM_CALL_MAX_RETRY_ATTEMPTS,
+          classifyRetry: classifyManagedLlmRetry,
+          execute: async (_observer, callId) => {
+            callIds.push(callId)
+            if (callIds.length === 1) throw rejection
+            return { output: 'success' }
+          }
+        })
+        await vi.advanceTimersByTimeAsync(0)
+        expect(callIds).toHaveLength(1)
+        expect(started).toHaveLength(1)
+        expect(started[0]).toMatchObject({
+          display: { kind: 'retry', attempt: 1, maxAttempts: 5, message }
+        })
+        await vi.advanceTimersByTimeAsync(RETRY_INTERVAL_MS - 1)
+        expect(callIds).toHaveLength(1)
+        await vi.advanceTimersByTimeAsync(1)
+        await expect(pending).resolves.toMatchObject({ output: 'success' })
+        expect(callIds).toEqual([callIds[0], callIds[0]])
+      } finally {
+        vi.useRealTimers()
+      }
     }
-  })
+  )
 
   it.each([
     new DOMException('response timed out', 'TimeoutError'),
@@ -496,10 +530,11 @@ describe('ai unit structured chat activity', () => {
   })
 
   it('emits retry process events with the provider error message', async () => {
+    useRetryClock()
     const events: AiRunEvent[] = []
     let callCount = 0
 
-    const result = await runLlmCallWithActivity({
+    const pending = runLlmCallWithActivity({
       ctx: {
         runId: 'run-4',
         sendEvent: (event) => events.push(event)
@@ -515,15 +550,15 @@ describe('ai unit structured chat activity', () => {
         baseUrl: 'https://scripted.local/v1',
         streamingMode: 'force_non_stream'
       },
-      maxAttempts: 3,
-      classifyRetry: (error) => ({
-        retryable: error instanceof Error && error.message.includes('429'),
-        message: 'Rate limit exceeded'
-      }),
+      maxAttempts: AI_LLM_CALL_MAX_RETRY_ATTEMPTS,
+      classifyRetry: classifyLlmRetry,
       execute: async () => {
         callCount += 1
         if (callCount === 1) {
-          throw new Error('429 Rate limit exceeded')
+          throw {
+            status: 429,
+            response: { status: 429, data: { error: { code: 'rate_limit_exceeded', message: 'Rate limit exceeded' } } }
+          }
         }
         return {
           output: 'ok',
@@ -531,6 +566,8 @@ describe('ai unit structured chat activity', () => {
         }
       }
     })
+    await vi.advanceTimersByTimeAsync(RETRY_INTERVAL_MS)
+    const result = await pending
 
     expect(result.output).toBe('ok')
     expect(callCount).toBe(2)
@@ -541,7 +578,7 @@ describe('ai unit structured chat activity', () => {
         display: {
           kind: 'retry',
           attempt: 1,
-          maxAttempts: 3,
+          maxAttempts: 5,
           message: 'Rate limit exceeded'
         }
       })
@@ -552,49 +589,72 @@ describe('ai unit structured chat activity', () => {
         display: {
           kind: 'retry',
           attempt: 1,
-          maxAttempts: 3,
+          maxAttempts: 5,
           message: 'Rate limit exceeded'
         }
       })
     )
   })
 
-  it('passes the current attempt to retry classification and uses its delay', async () => {
-    const events: AiRunEvent[] = []
-    const classifyAttempts: number[] = []
-    let callCount = 0
-    const startedAt = Date.now()
+  it('uses one fixed five-second wait and at most five automatic retries for every retryable cause', async () => {
+    useRetryClock()
+    try {
+      const events: AiRunEvent[] = []
+      const calls: number[] = []
+      const errors: unknown[] = [
+        new ManagedAdmissionRejection('settlement_in_progress', '请求处理中'),
+        new LlmProviderError({ message: '连接中断', providerCode: 'incomplete', retryable: true, diagnostics: { transport: true } }),
+        new ManagedAdmissionRejection('model_concurrency_limited', '模型请求排队中'),
+        { status: 429, response: { status: 429, data: { error: { code: 'rate_limit_exceeded', message: 'Rate limit exceeded' } } } },
+        new LlmProviderError({ message: '模型返回内容不完整', providerCode: 'invalid_output', retryable: true })
+      ]
+      const pending = runLlmCallWithActivity({
+        ctx: { runId: 'run-fixed-retry', sendEvent: (event) => events.push(event) },
+        runId: 'run-fixed-retry',
+        system: 'system prompt',
+        user: 'user prompt',
+        telemetry: {
+          actionType: 'llm_text_output',
+          caller: 'human.mouth',
+          schemaName: 'human_mouth_markdown',
+          modelName: 'scripted-llm',
+          baseUrl: 'https://scripted.local/v1',
+          streamingMode: 'force_non_stream'
+        },
+        maxAttempts: AI_LLM_CALL_MAX_RETRY_ATTEMPTS,
+        classifyRetry: (error) =>
+          error instanceof ManagedAdmissionRejection || error instanceof LlmProviderError
+            ? classifyManagedLlmRetry(error)
+            : classifyLlmRetry(error),
+        execute: async () => {
+          calls.push(calls.length + 1)
+          const error = errors[calls.length - 1]
+          if (error) throw error
+          return { output: 'ok', rawText: 'ok' }
+        }
+      })
 
-    await runLlmCallWithActivity({
-      ctx: {
-        runId: 'run-retry-delay',
-        sendEvent: (event) => events.push(event)
-      },
-      runId: 'run-retry-delay',
-      system: 'system prompt',
-      user: 'user prompt',
-      telemetry: {
-        actionType: 'llm_text_output',
-        caller: 'human.mouth',
-        schemaName: 'human_mouth_markdown',
-        modelName: 'scripted-llm',
-        baseUrl: 'https://scripted.local/v1',
-        streamingMode: 'force_non_stream'
-      },
-      maxAttempts: 2,
-      classifyRetry: (_error, attempt) => {
-        classifyAttempts.push(attempt)
-        return { retryable: true, message: 'capacity exhausted', delayMs: 20 }
-      },
-      execute: async () => {
-        callCount += 1
-        if (callCount === 1) throw new Error('ResourceExhausted')
-        return { output: 'ok', rawText: 'ok' }
+      await vi.advanceTimersByTimeAsync(0)
+      expect(calls).toEqual([1])
+      for (let attempt = 1; attempt <= AI_LLM_CALL_MAX_RETRY_ATTEMPTS; attempt++) {
+        await vi.advanceTimersByTimeAsync(RETRY_INTERVAL_MS - 1)
+        expect(calls).toHaveLength(attempt)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(calls).toHaveLength(attempt + 1)
       }
-    })
-
-    expect(classifyAttempts).toEqual([1])
-    expect(callCount).toBe(2)
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(15)
+      await expect(pending).resolves.toMatchObject({ output: 'ok' })
+      expect(calls).toEqual([1, 2, 3, 4, 5, 6])
+      const retries = events.filter(
+        (event) => event.type === 'assistant_process_group_started' && event.display.kind === 'retry'
+      )
+      expect(retries.map((event) => event.display)).toEqual(
+        [1, 2, 3, 4, 5].map((attempt) =>
+          expect.objectContaining({ kind: 'retry', attempt, maxAttempts: 5 })
+        )
+      )
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

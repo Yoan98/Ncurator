@@ -61,7 +61,15 @@ const zh = {
   runCancelled: 'AI 运行已取消',
   runCancelledBody: '点击返回对话',
   runNeedsAnswer: 'AI 需要你的回答',
-  runNeedsAnswerBody: '点击查看待回答的问题'
+  runNeedsAnswerBody: '点击查看待回答的问题',
+  partnerRunCompleted: '{{partnerName}}已完成任务',
+  partnerRunCompletedBody: '点击查看结果',
+  partnerRunFailed: '{{partnerName}}任务失败',
+  partnerRunFailedBody: '点击查看失败详情',
+  partnerRunCancelled: '{{partnerName}}已取消任务',
+  partnerRunCancelledBody: '点击返回对话',
+  partnerRunNeedsAnswer: '{{partnerName}}需要你的回答',
+  partnerRunNeedsAnswerBody: '点击查看待回答的问题'
 } as const
 const en: Record<keyof typeof zh, string> = {
   appAbout: 'About',
@@ -124,7 +132,15 @@ const en: Record<keyof typeof zh, string> = {
   runCancelled: 'AI task cancelled',
   runCancelledBody: 'Click to return to the conversation',
   runNeedsAnswer: 'AI needs your answer',
-  runNeedsAnswerBody: 'Click to view the pending question'
+  runNeedsAnswerBody: 'Click to view the pending question',
+  partnerRunCompleted: '{{partnerName}} completed a task',
+  partnerRunCompletedBody: 'Click to view the results',
+  partnerRunFailed: "{{partnerName}}'s task failed",
+  partnerRunFailedBody: 'Click to view details',
+  partnerRunCancelled: '{{partnerName}} cancelled a task',
+  partnerRunCancelledBody: 'Click to return to the conversation',
+  partnerRunNeedsAnswer: '{{partnerName}} needs your answer',
+  partnerRunNeedsAnswerBody: 'Click to view the pending question'
 }
 const i18n = createInstance()
 void i18n.init({
@@ -135,5 +151,5 @@ void i18n.init({
   resources: { 'zh-CN': { main: zh }, en: { main: en } },
   interpolation: { escapeValue: false }
 })
-export const mainText = (key: keyof typeof zh): string =>
-  i18n.t(key, { lng: getAppRuntime().locale })
+export const mainText = (key: keyof typeof zh, replacements?: Record<string, string>): string =>
+  i18n.t(key, { lng: getAppRuntime().locale, ...replacements })

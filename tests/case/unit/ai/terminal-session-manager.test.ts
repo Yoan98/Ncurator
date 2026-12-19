@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TerminalResourceLog } from '../../../../src/main/services/logging/TerminalResourceLog'
 import {
   TerminalSessionManager,
   type TerminalCommandResult
@@ -624,6 +625,56 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
 })
 
 describe.skipIf(process.platform !== 'win32')('terminal session manager on Windows', () => {
+  it('releases the host before reading remaining pages and preserves the command exit code', async () => {
+    const root = await createRoot()
+    const manager = new TerminalSessionManager({ yieldMs: 50, readMaxChars: 32 })
+    managers.push(manager)
+    const log = new TerminalResourceLog(root, '1.2.3')
+    manager.resourceLog = log
+    const closed = vi.spyOn(log, 'closed')
+    const result = await manager.run({
+      chatSessionId: 'chat-pages',
+      workspaceId: 'workspace-pages',
+      workspaceRootPath: root,
+      platform: 'windows',
+      runId: 'run-pages',
+      command: "Start-Sleep -Milliseconds 250; Write-Output ('private-text' * 20); cmd.exe /d /c exit 7"
+    })
+    expect(result.returnReason).toBe('command_still_running')
+    await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce(), { timeout: 15000 })
+    const finished = await finishCommand(manager, result, 'chat-pages', 'workspace-pages')
+    expect(finished.exitCode).toBe(7)
+    expect(finished.output).toContain('private-text'.repeat(20))
+    await manager.dispose()
+    expect(closed).toHaveBeenCalledOnce()
+    const content = await fs.readFile(path.join(root, 'logs', 'terminal.log'), 'utf8')
+    expect(content).toContain('created=1 exited=1 active=0')
+    expect(content).not.toMatch(/private-text|chat-pages|run-pages|cmd\.exe|Start-Sleep/)
+    expect(content).not.toContain(root)
+  })
+
+  it('handles direct shell exit and concurrent shutdown exactly once', async () => {
+    const root = await createRoot()
+    const manager = createManager()
+    const log = new TerminalResourceLog(root, '1.2.3')
+    manager.resourceLog = log
+    const closed = vi.spyOn(log, 'closed')
+    const scope = {
+      chatSessionId: 'chat-shutdown',
+      workspaceId: 'workspace-shutdown',
+      workspaceRootPath: root,
+      platform: 'windows' as const,
+      runId: 'run-shutdown'
+    }
+    const exited = await manager.run({ ...scope, command: 'exit 23' })
+    expect((await finishCommand(manager, exited, scope.chatSessionId, scope.workspaceId)).exitCode).toBe(23)
+    const running = await manager.run({ ...scope, command: 'Start-Sleep -Seconds 60' })
+    expect(running.returnReason).toBe('command_still_running')
+    await Promise.all([manager.closeByChatSession(scope.chatSessionId), manager.dispose()])
+    expect(closed).toHaveBeenCalledTimes(2)
+    expect(manager.list(scope)).toHaveLength(0)
+  })
+
   it('keeps PowerShell and native command output in UTF-8', async () => {
     const manager = createManager({ PYTHONIOENCODING: 'cp1252', PYTHONUTF8: '0' }, 2000)
     const root = await createRoot()

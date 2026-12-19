@@ -253,8 +253,8 @@ describe('ai unit llm executor text path', () => {
         user: 'List files.'
       })
 
-      await vi.advanceTimersByTimeAsync(2_000)
-      await vi.advanceTimersByTimeAsync(4_000)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await vi.advanceTimersByTimeAsync(5_000)
       const result = await resultPromise
 
       const retryStarted = events.filter(
@@ -315,8 +315,8 @@ describe('ai unit llm executor text path', () => {
         retryOutputErrors: true
       })
 
-      await vi.advanceTimersByTimeAsync(500)
-      await vi.advanceTimersByTimeAsync(750)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await vi.advanceTimersByTimeAsync(5_000)
       const result = await resultPromise
       expect(result.output).toEqual({ ok: true })
       expect(callCount).toBe(3)

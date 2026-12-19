@@ -1,8 +1,6 @@
-import fs from 'node:fs'
 import path from 'node:path'
 import { release } from 'node:os'
-
-const MAX_BYTES = 256 * 1024
+import { appendDiagnosticLine } from './appendDiagnosticLine'
 
 // Only the first diagnostic line belongs in the shareable startup log.
 function sanitizeStartupMessage(message: string): string {
@@ -42,22 +40,6 @@ export class AppStartupLog {
   write(event: string): void {
     const elapsed = Math.round(performance.now() - this.startedAt)
     const line = `${new Date().toISOString()} pid=${process.pid} +${elapsed}ms ${event}\n`
-    try {
-      fs.mkdirSync(path.dirname(this.filePath), { recursive: true })
-      fs.appendFileSync(this.filePath, line)
-      const size = fs.statSync(this.filePath).size
-      if (size <= MAX_BYTES) return
-      const fd = fs.openSync(this.filePath, 'r')
-      try {
-        const buffer = Buffer.alloc(MAX_BYTES / 2)
-        const n = fs.readSync(fd, buffer, 0, buffer.length, size - buffer.length)
-        const tail = buffer.subarray(0, n)
-        fs.writeFileSync(this.filePath, tail.subarray(tail.indexOf(10) + 1))
-      } finally {
-        fs.closeSync(fd)
-      }
-    } catch {
-      // A locked or unwritable log directory must not prevent startup or shutdown.
-    }
+    appendDiagnosticLine(this.filePath, line)
   }
 }

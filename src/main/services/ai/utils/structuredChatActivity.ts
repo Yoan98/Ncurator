@@ -18,7 +18,12 @@ import {
 } from '../events/processEvents'
 import { classifyThrownErrorToAiRunFailure, isCancelledError } from './runFailure'
 import { LlmProviderError, findLlmProviderError, isLlmOutputError, isSystemSuspendInterruption } from '../errors'
-import { classifyLlmRetry, isLlmTransportError } from '../llmRetry'
+import {
+  classifyLlmRetry,
+  isLlmTransportError,
+  runLlmAttempts,
+  type LlmRetryDecision
+} from '../llmRetry'
 import { normalizeStructuredOutputError } from '../structuredOutput'
 
 export type LlmCallStreamObserver = {
@@ -52,35 +57,6 @@ export type LlmCallExecutionResult<T> = {
   responseMetadata?: JsonObject
   usageMetadata?: JsonObject
   finishReason?: string
-}
-
-type LlmCallRetryDecision = {
-  retryable: boolean
-  message: string
-  delayMs?: number
-}
-
-const createCancelledError = (): Error & { code: string } => {
-  const error = new Error('已取消') as Error & { code: string }
-  error.code = 'CANCELLED'
-  return error
-}
-
-const sleep = async (ms: number, signal?: AbortSignal): Promise<void> => {
-  const delay = Math.max(0, ms)
-  if (delay === 0) return
-  if (signal?.aborted) throw createCancelledError()
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort)
-      resolve()
-    }, delay)
-    const onAbort = (): void => {
-      clearTimeout(timer)
-      reject(createCancelledError())
-    }
-    signal?.addEventListener('abort', onAbort, { once: true })
-  })
 }
 
 const isConnectionFailure = (error: unknown): boolean => {
@@ -162,7 +138,7 @@ export const runLlmCallWithActivity = async <T>(input: {
   execute: (observer: LlmCallStreamObserver, callId: string) => Promise<LlmCallExecutionResult<T>>
   /** Max automatic retries after the first failure (UI shows 正在重试 n/{maxAttempts}). */
   maxAttempts?: number
-  classifyRetry?: (error: unknown, attempt: number) => LlmCallRetryDecision
+  classifyRetry?: (error: unknown) => LlmRetryDecision
 }): Promise<LlmCallExecutionResult<T>> => {
   const startedAt = Date.now()
   const baseUrlHost = resolveBaseUrlHost(input.telemetry.baseUrl)
@@ -259,11 +235,11 @@ export const runLlmCallWithActivity = async <T>(input: {
   observer.onStart?.()
 
   try {
-    const maxRetries = Math.max(0, Math.floor(input.maxAttempts || 0))
-    let retryCount = 0
-    let result: LlmCallExecutionResult<T> | undefined
-    for (;;) {
-      try {
+    const result = await runLlmAttempts<LlmCallExecutionResult<T>>({
+      maxRetries: Math.max(0, Math.floor(input.maxAttempts || 0)),
+      signal: input.ctx.abortSignal,
+      classifyRetry: input.classifyRetry,
+      execute: async () => {
         input.ctx.sendEvent({
           type: 'llm_request_state',
           runId: input.runId,
@@ -272,7 +248,7 @@ export const runLlmCallWithActivity = async <T>(input: {
           createdAt: Date.now()
         })
         try {
-          result = await input.execute(observer, callId)
+          return await input.execute(observer, callId)
         } finally {
           input.ctx.sendEvent({
             type: 'llm_request_state',
@@ -282,40 +258,8 @@ export const runLlmCallWithActivity = async <T>(input: {
             createdAt: Date.now()
           })
         }
-        // 无流式片段的调用在这里收口；已经出过内容的早已撤掉。
-        clearRetryRow()
-        break
-      } catch (error) {
-        const nextRetry = retryCount + 1
-        const retry =
-          input.classifyRetry?.(error, nextRetry) ||
-          ({ retryable: false, message: reasonFromError(error) } satisfies LlmCallRetryDecision)
-        if (!retry.retryable || retryCount >= maxRetries) {
-          if (retryCount > 0) {
-            // 重试行可能已在该次调用出内容时被撤掉；收口成失败行时要重新挂回去。
-            if (!retryRowVisible) {
-              retryRowVisible = true
-              emitLlmRetryProcessStarted({
-                sendEvent: input.ctx.sendEvent,
-                runId: input.runId,
-                callId,
-                attempt: retryCount,
-                maxAttempts: maxRetries,
-                message: retry.message,
-                connection: isConnectionFailure(error)
-              })
-            }
-            retryRowVisible = false
-            emitLlmRetryProcessFailed({
-              sendEvent: input.ctx.sendEvent,
-              runId: input.runId,
-              callId,
-              error: retry.message
-            })
-          }
-          throw toProviderFailure(error, retry.retryable)
-        }
-        retryCount = nextRetry
+      },
+      onRetry: ({ retryCount, maxRetries, error, decision }) => {
         latestRawText = ''
         chunkCount = 0
         firstTokenAt = undefined
@@ -327,14 +271,37 @@ export const runLlmCallWithActivity = async <T>(input: {
           callId,
           attempt: retryCount,
           maxAttempts: maxRetries,
-          message: retry.message,
+          message: decision.message,
           connection: isConnectionFailure(error)
         })
-        const delayMs = retry.delayMs ?? Math.min(1_500, 250 * retryCount)
-        await sleep(Math.max(0, delayMs), input.ctx.abortSignal)
-      }
-    }
-    if (!result) throw new Error('llm_call_missing_result')
+      },
+      onFinalFailure: ({ retryCount, maxRetries, error, decision }) => {
+        if (retryCount === 0) return
+        // 重试行可能已在该次调用出内容时被撤掉；收口成失败行时要重新挂回去。
+        if (!retryRowVisible) {
+          retryRowVisible = true
+          emitLlmRetryProcessStarted({
+            sendEvent: input.ctx.sendEvent,
+            runId: input.runId,
+            callId,
+            attempt: retryCount,
+            maxAttempts: maxRetries,
+            message: decision.message,
+            connection: isConnectionFailure(error)
+          })
+        }
+        retryRowVisible = false
+        emitLlmRetryProcessFailed({
+          sendEvent: input.ctx.sendEvent,
+          runId: input.runId,
+          callId,
+          error: decision.message
+        })
+      },
+      finalizeFailure: ({ error, decision }) => toProviderFailure(error, decision.retryable)
+    })
+    // 无流式片段的调用在这里收口；已经出过内容的早已撤掉。
+    clearRetryRow()
     const durationMs = Date.now() - startedAt
     const rawText = result.rawText ?? (latestRawText || undefined)
     observer.onComplete?.({ rawText })

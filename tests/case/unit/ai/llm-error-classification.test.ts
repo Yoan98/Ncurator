@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LlmOutputError, LlmProviderError } from '../../../../src/main/services/ai/errors'
 import {
+  ManagedAdmissionRejection,
   classifyLlmErrorKind,
   classifyLlmRetry,
   classifyManagedLlmRetry
@@ -48,16 +49,32 @@ describe('ai unit llm error classification', () => {
     }))).toMatchObject({ retryable: false })
   })
 
-  it('uses a slower backoff for transient managed transport failures', () => {
+  it('decides retryability without choosing a wait, leaving the fixed interval to the retry loop', () => {
     const transport = new LlmProviderError({
       message: '与馆长服务的连接意外中断，回答未完整接收。',
       providerCode: 'incomplete',
       retryable: true,
       diagnostics: { transport: true }
     })
-    expect(classifyManagedLlmRetry(transport, 1)).toMatchObject({ retryable: true, delayMs: 5_000 })
-    expect(classifyManagedLlmRetry(transport, 2)).toMatchObject({ retryable: true, delayMs: 5_000 })
-    expect(classifyManagedLlmRetry(transport, 5)).toMatchObject({ retryable: true, delayMs: 5_000 })
+    for (const error of [
+      { status: 429, response: { status: 429, data: { error: { code: 'rate_limit_exceeded', message: 'Rate limit exceeded' } } } },
+      { status: 503, code: 'resource_exhausted' }
+    ]) {
+      expect(Object.keys(classifyLlmRetry(error)).sort()).toEqual(['message', 'retryable'])
+      expect(classifyLlmRetry(error).retryable).toBe(true)
+      // The generic classifier never replays a managed call; only the adapter opts in.
+      expect(classifyManagedLlmRetry(error).retryable).toBe(false)
+    }
+    for (const rejection of [
+      new ManagedAdmissionRejection('model_concurrency_limited', '模型请求排队中'),
+      new ManagedAdmissionRejection('settlement_in_progress', '请求处理中')
+    ]) {
+      expect(classifyManagedLlmRetry(rejection)).toEqual({ retryable: true, message: rejection.message })
+      expect(Object.keys(classifyManagedLlmRetry(rejection)).sort()).toEqual(['message', 'retryable'])
+    }
+    expect(classifyManagedLlmRetry(transport)).toMatchObject({ retryable: true })
+    expect(Object.keys(classifyManagedLlmRetry(transport)).sort()).toEqual(['message', 'retryable'])
+    expect(Object.keys(classifyLlmRetry(transport)).sort()).toEqual(['message', 'retryable'])
   })
 
   it('classifies insufficient balance errors as fatal', () => {
@@ -142,7 +159,7 @@ describe('ai unit llm error classification', () => {
     }
     const error = new APIConnectionError()
     expect(classifyLlmErrorKind(error)).toBe('retryable')
-    expect(classifyLlmRetry(error).delayMs).toBeUndefined()
+    expect(classifyLlmRetry(error)).toEqual({ retryable: true, message: error.message })
   })
 
   it('classifies wrapped SDK connection errors via cause as retryable', () => {
@@ -161,7 +178,7 @@ describe('ai unit llm error classification', () => {
     const error = new Error('Request timed out.')
     error.name = 'TimeoutError'
     expect(classifyLlmErrorKind(error)).toBe('retryable')
-    expect(classifyLlmRetry(error).delayMs).toBeUndefined()
+    expect(classifyLlmRetry(error)).toEqual({ retryable: true, message: error.message })
   })
 
   it('classifies unwrapped SDK connection timeout via constructor name as retryable', () => {
@@ -244,7 +261,7 @@ describe('ai unit llm error classification', () => {
     ).toBe(true)
   })
 
-  it('uses capacity backoff for 429 rate limits', () => {
+  it('classifies 429 rate limits and capacity provider codes as retryable regardless of attempt', () => {
     const error = {
       status: 429,
       response: {
@@ -252,9 +269,7 @@ describe('ai unit llm error classification', () => {
         data: { error: { code: 'rate_limit_exceeded', message: 'Rate limit exceeded' } }
       }
     }
-    expect([1, 2, 3, 4, 5].map((attempt) => classifyLlmRetry(error, attempt).delayMs)).toEqual([
-      2_000, 4_000, 8_000, 15_000, 15_000
-    ])
+    expect(classifyLlmRetry(error)).toEqual({ retryable: true, message: 'Rate limit exceeded' })
   })
 
   it('never retries an unverified or admitted managed call through the model retry loop', () => {
@@ -277,15 +292,39 @@ describe('ai unit llm error classification', () => {
     expect(classifyLlmRetry(errors[7]).retryable).toBe(true)
   })
 
-  it('uses capacity backoff for resource_exhausted code', () => {
+  it('classifies resource_exhausted as retryable without choosing a wait', () => {
     const error = Object.assign(new Error('ResourceExhausted'), {
       status: 503,
       code: 'resource_exhausted'
     })
-    expect([1, 2, 3, 4, 5].map((attempt) => classifyLlmRetry(error, attempt).delayMs)).toEqual([
-      2_000, 4_000, 8_000, 15_000, 15_000
-    ])
+    expect(classifyLlmRetry(error)).toEqual({ retryable: true, message: 'ResourceExhausted' })
   })
+
+  it.each(['model_concurrency_limited', 'settlement_in_progress'] as const)(
+    'retries a verified pre-admission %s rejection with its own message',
+    (code) => {
+      const message = code === 'model_concurrency_limited' ? '模型请求排队中' : '请求处理中'
+      const rejection = new ManagedAdmissionRejection(code, message)
+      expect(rejection).toMatchObject({
+        name: 'ManagedAdmissionRejection',
+        providerCode: code,
+        httpStatus: code === 'model_concurrency_limited' ? 429 : 409,
+        retryable: true,
+        message
+      })
+      expect(classifyManagedLlmRetry(rejection)).toEqual({ retryable: true, message })
+
+      // Only the adapter creates this type after it has read the gateway's explicit rejection.
+      // The generic classifier still follows HTTP status (429 retries, 409 does not).
+      expect(classifyLlmRetry(rejection).retryable).toBe(code === 'model_concurrency_limited')
+      // A post-admission settlement state must never become retryable just by changing the error class.
+      if (code === 'settlement_in_progress') {
+        expect(classifyManagedLlmRetry(new LlmProviderError({
+          message, httpStatus: rejection.httpStatus, providerCode: code, retryable: true
+        }))).toEqual({ retryable: false, message })
+      }
+    }
+  )
 
   it('reclassifies LlmProviderError instead of trusting its retryable stamp', () => {
     const stampedRetryable = new LlmProviderError({

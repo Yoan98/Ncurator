@@ -2,6 +2,7 @@ import { mainText } from './app/i18n'
 import { BrowserWindow, Notification } from 'electron'
 import type { AiRunRecord, AiRunStatus } from '../../shared/types'
 import type { AppSettingsStore } from './storage/domains/AppSettingsStore'
+import type { PartnerStore } from './storage/domains/PartnerStore'
 
 export type RunTerminalStatus = Extract<AiRunStatus, 'completed' | 'failed' | 'cancelled'>
 
@@ -12,18 +13,30 @@ type NotificationLike = {
 
 type SystemNotificationServiceDeps = {
   settingsStore: AppSettingsStore
+  partnerStore: Pick<PartnerStore, 'getPartner'>
   getMainWindow: () => BrowserWindow | null
   createMainWindow?: () => BrowserWindow
   createNotification?: (options: Electron.NotificationConstructorOptions) => NotificationLike
   isSupported?: () => boolean
-  notificationIcon?: string
 }
 
 const STATUS_KEYS = {
-  waiting_human: ['runNeedsAnswer', 'runNeedsAnswerBody'],
-  completed: ['runCompleted', 'runCompletedBody'],
-  failed: ['runFailed', 'runFailedBody'],
-  cancelled: ['runCancelled', 'runCancelledBody']
+  waiting_human: {
+    partner: ['partnerRunNeedsAnswer', 'partnerRunNeedsAnswerBody'],
+    generic: ['runNeedsAnswer', 'runNeedsAnswerBody']
+  },
+  completed: {
+    partner: ['partnerRunCompleted', 'partnerRunCompletedBody'],
+    generic: ['runCompleted', 'runCompletedBody']
+  },
+  failed: {
+    partner: ['partnerRunFailed', 'partnerRunFailedBody'],
+    generic: ['runFailed', 'runFailedBody']
+  },
+  cancelled: {
+    partner: ['partnerRunCancelled', 'partnerRunCancelledBody'],
+    generic: ['runCancelled', 'runCancelledBody']
+  }
 } as const
 
 export class SystemNotificationService {
@@ -58,15 +71,20 @@ export class SystemNotificationService {
     if (!settings.systemNotificationsEnabled) return
     if (!(this.deps.isSupported || Notification.isSupported)()) return
 
-    const [titleKey, bodyKey] = STATUS_KEYS[status]
-    const copy = { title: mainText(titleKey), body: mainText(bodyKey) }
+    let partnerName: string | undefined
+    try {
+      partnerName = (await this.deps.partnerStore.getPartner(run.partnerId))?.name.trim() || undefined
+    } catch {
+      partnerName = undefined
+    }
+    const keys = STATUS_KEYS[status]
+    const [titleKey, bodyKey] = partnerName ? keys.partner : keys.generic
+    const copy = {
+      title: mainText(titleKey, partnerName ? { partnerName } : undefined),
+      body: mainText(bodyKey)
+    }
     const notification = (this.deps.createNotification || ((options) => new Notification(options)))(
-      {
-        title: copy.title,
-        body: copy.body,
-        ...(this.deps.notificationIcon ? { icon: this.deps.notificationIcon } : {}),
-        silent: false
-      }
+      { title: copy.title, body: copy.body, silent: false }
     )
 
     notification.on('click', () => {

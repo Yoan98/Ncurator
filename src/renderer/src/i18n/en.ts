@@ -391,7 +391,7 @@ export const en = {
       'Send system notifications when tasks succeed, fail, are canceled, or need your answer.',
     errorLog: 'Error log',
     runtimeAndIndexingErrorsAreLoggedLocallyShareApp:
-      'Open the log folder to find app.log for troubleshooting.',
+      'Open the log folder to review app.log, startup.log and terminal.log. You can share relevant logs when reporting a problem.',
     openErrorLogDirectory: 'Open error log directory',
     open: 'Open',
     cleanUpPartnerCache: 'Clean up partner cache',

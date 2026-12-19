@@ -1,12 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { setTimeout as delay } from 'node:timers/promises'
 import { isManagedModelConfigId, managedModelEntryId } from '../../../shared/managedModels'
 import type { LlmRuntimeConfig } from '../../../shared/types'
 import { getAppRuntime, serviceApiUrl } from '../app/AppRuntime'
-import { AI_LLM_CALL_MAX_RETRY_ATTEMPTS } from '../ai/constants'
 import { LlmProviderError, type LlmBillingStatus, type LlmProviderDiagnostics } from '../ai/errors'
 import { isProviderFailureCode, providerFailure, providerFailureMessage } from '../ai/providerFailure'
-import { classifyManagedLlmRetry, ManagedModelConcurrencyRejection, NON_REPLAYABLE_MANAGED_CODES } from '../ai/llmRetry'
+import { ManagedAdmissionRejection, NON_REPLAYABLE_MANAGED_CODES } from '../ai/llmRetry'
 import { buildDesktopAppGatewayHeaders } from './appClient'
 import { currentDomesticDesktopAccount } from './desktopAccount'
 
@@ -92,10 +90,7 @@ const failure = (
 }
 
 type Scope = ReturnType<ReturnType<typeof currentDomesticDesktopAccount>['managedCallScope']>
-type Dependencies = {
-  fetch: typeof fetch
-  wait: (ms: number, signal: AbortSignal) => Promise<unknown>
-}
+type Dependencies = { fetch: typeof fetch }
 
 function frameParts(raw: string) {
   const lines = raw.split(/\r?\n/)
@@ -282,7 +277,7 @@ function managedStream(response: Response, requestId: string, scope: Scope, allo
 }
 
 export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependencies = {
-  fetch: globalThis.fetch, wait: (ms, signal) => delay(ms, undefined, { signal })
+  fetch: globalThis.fetch
 }): typeof fetch {
   const id = managedModelEntryId(config.id)
   if (!id || getAppRuntime().distribution !== 'domestic') throw failure('model_not_found')
@@ -305,7 +300,7 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
     const recover = () => recovered ??= scope.recover(requestId, AbortSignal.timeout(5_000))
     let access = await scope.accessToken()
     let refreshed = false
-    for (let attempt = 0; ; ) {
+    for (;;) {
       request.signal.throwIfAborted()
       scope.assertCurrent()
       const headers = new Headers(buildDesktopAppGatewayHeaders({ method: 'POST', url, body }))
@@ -361,15 +356,16 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
           access = await scope.accessToken(access)
           continue
         }
-        if (response.status === 429 && code === 'model_concurrency_limited') {
-          const rejection = new ManagedModelConcurrencyRejection(providerFailureMessage('model_concurrency_limited'))
-          if (invocation) throw rejection
-          if (attempt < AI_LLM_CALL_MAX_RETRY_ATTEMPTS) {
-            const retry = classifyManagedLlmRetry(rejection, ++attempt)
-            await deps.wait(retry.delayMs ?? 0, request.signal)
-            access = await scope.accessToken()
-            continue
-          }
+        // Only explicit admission rejections are safe to retry with the same requestId:
+        // concurrency is full (429) or an account-level settlement is still committing (409).
+        const admissionCode =
+          response.status === 429 && code === 'model_concurrency_limited'
+            ? 'model_concurrency_limited'
+            : response.status === 409 && code === 'settlement_in_progress'
+              ? 'settlement_in_progress'
+              : undefined
+        if (admissionCode) {
+          throw new ManagedAdmissionRejection(admissionCode, providerFailureMessage(admissionCode))
         }
         if (response.status >= 500) void recover().catch(() => undefined)
         // An unknown 429 is not the admission-safe concurrency rejection; do not
@@ -408,9 +404,10 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
       if (ncurator.result !== 'completed' || !record(firstChoice) || !record(firstChoice.message)) {
         const code = typeof ncurator.error === 'string' && isProviderFailureCode(ncurator.error)
           ? ncurator.error : 'incomplete'
-        throw failure(code, {
+        const error = failure(code, {
           billing,
-          retryable: NON_REPLAYABLE_MANAGED_CODES.has(code) ? false : undefined,
+          retryable: NON_REPLAYABLE_MANAGED_CODES.has(code) ? false
+            : typeof ncurator.retryable === 'boolean' ? ncurator.retryable : undefined,
           diagnostics: {
             requestId,
             finishReason: '无',
@@ -423,6 +420,9 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
             billing
           }
         })
+        // A retry of a settled failure is a new model call, never a replay.
+        if (error.retryable && invocation) invocation.retryRequestId = randomUUID()
+        throw error
       }
       const finishReason = typeof firstChoice.finish_reason === 'string' ? firstChoice.finish_reason : '无'
       const toolCalls = firstChoice.message.tool_calls
@@ -448,11 +448,13 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
       }
       const usable = allowToolCalls ? hasText || toolCallCount > 0 : hasText && toolCallCount === 0
       if (!usable) {
-        throw failure('invalid_output', {
+        const error = failure('invalid_output', {
           billing,
           retryable: allowToolCalls || toolCallCount === 0,
           diagnostics
         })
+        if (error.retryable && invocation) invocation.retryRequestId = randomUUID()
+        throw error
       }
       return Response.json(completion, { headers: { 'cache-control': 'no-store' } })
     }
