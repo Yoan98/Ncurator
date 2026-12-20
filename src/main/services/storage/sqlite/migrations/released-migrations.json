@@ -1,5 +1,5 @@
 {
-  "publishedThrough": 30,
+  "publishedThrough": 31,
   "migrations": [
     {
       "version": 1,
@@ -180,6 +180,12 @@
       "name": "allow_ai_computer_use",
       "file": "030_allow_ai_computer_use.ts",
       "sha256": "29aaa301a2df295b21e26db2a60b4a9e7601b1b23e090acb07f1b96cf563fb7d"
+    },
+    {
+      "version": 31,
+      "name": "memory_scopes",
+      "file": "031_memory_scopes.ts",
+      "sha256": "0b43ceac5dc5a3b9a2ca17eb6f173c38675388a8fa1f7f8fe68d5875ddddb08b"
     }
   ]
 }
