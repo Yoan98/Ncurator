@@ -83,7 +83,7 @@ const buildTerminalMarkers = (
     .filter(([, value]) => value !== undefined && value !== '')
     .map(([key, value]) => formatTerminalMarker(key, value as string | number | boolean))
 
-const renderTerminalResult: ModelResultRenderer = ({ data, toolName }) => {
+const renderTerminalResult: ModelResultRenderer = ({ data }) => {
   const obj = isObject(data) ? data : {}
   const status = readString(obj.status) || 'succeeded'
   const readable = status === 'running' || obj.hasMoreOutput === true
@@ -92,7 +92,7 @@ const renderTerminalResult: ModelResultRenderer = ({ data, toolName }) => {
     markers: buildTerminalMarkers([
       ['status', status],
       ['exitCode', status !== 'running' ? readNumber(obj.exitCode) : undefined],
-      ['terminalId', readable && toolName === 'terminal_run' ? readString(obj.terminalId) : undefined],
+      ['terminalId', readable ? readString(obj.terminalId) : undefined],
       ['readEndPosition', readable ? readNumber(obj.readEndPosition) : undefined],
       ['hasMoreOutput', obj.hasMoreOutput === true ? true : undefined],
       ['skippedChars', readNumber(obj.skippedChars) || undefined]
@@ -101,7 +101,6 @@ const renderTerminalResult: ModelResultRenderer = ({ data, toolName }) => {
 }
 
 export const renderTerminalRunModelResult = renderTerminalResult
-export const renderTerminalReadModelResult = renderTerminalResult
 
 export const renderTerminalRunModelError: ModelResultRenderer = ({ toolName, data }) => {
   const obj = isObject(data) ? data : {}
@@ -112,7 +111,7 @@ export const renderTerminalRunModelError: ModelResultRenderer = ({ toolName, dat
   if (sessions.length === 0) {
     return [
       '错误：terminal_session_limit_reached',
-      '当前批次仍在启动终端会话。请等待启动完成后重试，或使用返回的 terminalId 调用 terminal_stop。'
+      '当前批次仍在启动终端会话。请等待启动完成后重试，或使用返回的 terminalId 调用 terminal_write_stdin（action="close"）。'
     ].join('\n')
   }
   const lines = [
@@ -121,18 +120,13 @@ export const renderTerminalRunModelError: ModelResultRenderer = ({ toolName, dat
     ...sessions.map((session) => {
       const terminalId = readString(session.terminalId) || ''
       const status = readString(session.status) || 'running'
-      const command = readString(session.command) || '（空闲）'
+      const command = readString(session.command) || '（已退出）'
       const runningSeconds = readNumber(session.runningSeconds) ?? 0
       return `- terminalId=${terminalId}; status=${status}; command=${command}; running=${String(runningSeconds)}s`
     }),
-    '请使用上述任一 terminalId 调用 terminal_stop，释放一个会话名额后重试。'
+    '请确认哪些终端已不再需要，使用 terminal_write_stdin（action="close"）关闭后重试。避免关闭仍在使用的终端。'
   ]
   return lines.join('\n')
-}
-
-export const renderTerminalStopModelResult: ModelResultRenderer = ({ data }) => {
-  const obj = isObject(data) ? data : {}
-  return `已停止终端会话 ${readString(obj.terminalId) || ''}。`
 }
 
 export const renderTextFileReadModelResult: ModelResultRenderer = ({ args, data }) => {
@@ -164,22 +158,6 @@ export const renderTextFileEditModelResult: ModelResultRenderer = ({ args }) => 
     path,
     verb: action === 'create' ? 'created' : 'updated'
   })
-}
-
-export const renderTextFileSearchModelResult: ModelResultRenderer = ({ data }) => {
-  const obj = isObject(data) ? data : {}
-  const matches = Array.isArray(obj.matches) ? obj.matches.filter(isObject) : []
-  return joinGroupedSections([
-    renderGroupedHeader('文本搜索完成。'),
-    `匹配总数：${readNumber(obj.totalMatchCount) ?? 0}`,
-    '返回的匹配项：',
-    ...(matches.length
-      ? matches.flatMap((item, index) => [
-          `  ${index + 1}. line=${readNumber(item.line) ?? ''}; match=${JSON.stringify(readString(item.matchText) || '')}; truncated=${String(item.truncated === true)}`,
-          indentBlock(readString(item.textContext) || '', 2)
-        ])
-      : ['  无'])
-  ])
 }
 
 export const renderGenerateImageModelResult: ModelResultRenderer = ({ args, data }) => {

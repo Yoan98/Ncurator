@@ -1,3 +1,4 @@
+import { currentAiLog } from '../../../logging/AiPerformanceLog'
 import type {
   ChatMessageLogStore,
   MessageLogScope
@@ -10,7 +11,11 @@ export const createSqliteTranscript = (
   runId: string
 ): AiTranscript => ({
   append: async (entries, options) => {
-    await store.appendBatch({ ...scope, runId: options?.runId || runId, entries })
+    const records = await store.appendBatch({ ...scope, runId: options?.runId || runId, entries })
+    for (const { entry, seq } of records) {
+      if (entry.kind === 'terminal_sessions')
+        currentAiLog()?.terminalState(seq, entry.content.match(/[a-f0-9-]{36}/g)?.length ?? 0)
+    }
   },
   load: () => store.listForModel(scope.partnerId, scope.subagentId)
 })

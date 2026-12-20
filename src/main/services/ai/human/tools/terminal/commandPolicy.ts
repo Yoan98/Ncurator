@@ -11,24 +11,6 @@ export { isPathInsideRoot } from '../utils/pathBoundary'
 
 const EXCEL_FILE_PATTERN = /\.(?:xlsx|xlsm|xltx|xltm)(?:['"\s;|&]|$)/i
 
-const TERMINATION_COMMAND_WORDS = new Set([
-  'kill',
-  'pkill',
-  'killall',
-  'taskkill',
-  'stop-process',
-  'stop-job',
-  'stop-service'
-])
-
-// 终止类命令：在并发终端达到上限时允许放行，供模型腾出已占用的终端位置。
-// 只在命令的第一个 token 匹配时生效，避免 `echo pkill` 之类的误判。
-export const isTerminalTerminationCommand = (command: string): boolean => {
-  const tokens = parseTerminalCommandTokens(command)
-  const first = tokens[0]?.toLowerCase()
-  return first !== undefined && TERMINATION_COMMAND_WORDS.has(first)
-}
-
 // 直接读写文件的命令（cp/mv/rm/...），参数或目标含 xlsx 时视为变更。
 const EXCEL_FILE_COMMAND_WORDS =
   /(?:^|\s)(?:cp|mv|rm|touch|tee|sed|rsync|convert|set-content|add-content|out-file|copy-item|move-item|remove-item)(?:\s|$)/i

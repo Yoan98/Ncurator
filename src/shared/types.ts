@@ -1951,6 +1951,7 @@ type AiRunEventPayload =
       reviewId: string
       commands: Array<{
         commandId: string
+        toolName?: string
         input: IpcJsonObject
       }>
       createdAt: number
@@ -1961,7 +1962,7 @@ type AiRunEventPayload =
       reviewId: string
       decisions: Array<{
         commandId: string
-        decision: 'auto_approve' | 'needs_human_review'
+        decision: 'auto_approve' | 'needs_human_review' | 'reject'
       }>
       completedAt: number
     }
@@ -2038,7 +2039,6 @@ type AiRunEventPayload =
       runId: string
       taskId: string
       terminalId: string
-      commandId: string
       currentTerminalPath: string
       readEndPosition: number
       createdAt: number
@@ -2424,7 +2424,7 @@ export type ChatMessageLogAnnotationEntry =
         reviewId: string
         decisions: Array<{
           commandId: string
-          decision: 'auto_approve' | 'needs_human_review'
+          decision: 'auto_approve' | 'needs_human_review' | 'reject'
           reason: string
         }>
       }
@@ -2440,6 +2440,7 @@ export type ChatMessageLogAnnotationEntry =
     }
 
 export type ChatMessageLogEntry =
+  | { kind: 'terminal_sessions'; content: string }
   | {
       kind: 'user'
       messageId?: string

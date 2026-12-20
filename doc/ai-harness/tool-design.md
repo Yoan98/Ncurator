@@ -117,13 +117,15 @@ boolean 并重新校验。修复成功后按正常工具调用执行，不产生
 
 | 族                    | 典型工具                                        | 格式要点                                              |
 | --------------------- | ----------------------------------------------- | ----------------------------------------------------- |
-| **A** 纯 prose        | 各类 edit / mutation；`terminal_stop`           | 单行确认，如文件已更新 / 会话已停止                   |
+| **A** 纯 prose        | 各类 edit / mutation           | 单行确认，如文件已更新                   |
 | **B** XML envelope    | `file_read`、`pdf_read_pages`、`read_image`     | `<file path="…">` + 行号或正文                        |
-| **C** 终端流 + marker | `terminal_run`、`terminal_read`                 | 输出正文 + `[status: …]` 等方括号标记                 |
+| **C** 终端流 + marker | `terminal_run`、`terminal_write_stdin`                 | 输出正文 + `[status: …]` 等方括号标记                 |
 | **D** 分组纯文本      | search / list / outline；`web_search`（search） | 标题 + 分组列表；SERP 用 rank / title / url / snippet |
 | **E** Markdown/Web    | `web_search`（fetch）、`browser_use`（extract） | 不可信内容前缀 + Markdown 正文                        |
 
-终端命令只要求非空的 `command`。可选的 `description` 仅用于展示，省略时使用命令本身。单次 `workdir` 只接受绝对路径，审批和进程启动使用同一目录。运行与读取的等待规则见 [WB-TERMINAL-001](../prd/workbench.md#wb-terminal-001-终端执行)。
+终端命令只要求非空的 `command`。`tty` 默认关闭，使用普通管道收集标准输出和错误输出，两条流都读完后按进程退出码完成。`tty: true` 分配虚拟终端（PTY），适用于需要终端环境或后续输入的程序。普通命令结束时进程退出。直接启动的交互式 Windows PowerShell 不加载 PSReadLine 历史建议，避免向模型回显用户以往的输入。主动启动交互 Shell（例如 `powershell -NoProfile` 或 `zsh -i`）可以跨轮使用同一进程的目录、环境和前台程序。两种模式共用会话、权限审核、并发额度、分页和中断机制。失败后不会自动切换模式重执行。可选的 `description` 仅用于展示，省略时使用命令本身。单次 `workdir` 只接受绝对路径，审批和进程启动使用同一目录。运行与读取的等待规则见 [WB-TERMINAL-001](../prd/workbench.md#wb-terminal-001-终端执行)。
+
+`terminal_write_stdin` 使用已有 `terminalId`。只有 PTY 接受非空 `chars`，保留空白、换行和控制字符。省略或传空字符串可轮询两种终端。`action` 与非空输入互斥，`interrupt` 向 PTY 发送 Ctrl+C，普通管道结束进程树，`close` 在两种模式下都关闭进程树。中断后 Shell 可能继续运行。进程自然退出且末页已读时释放会话，未读结果最多保留 10 分钟，容量紧张时先回收最久未使用的已退出会话。显式关闭会释放会话。主伙伴与子任务共享容量，按各自身份读写。
 
 模型回执保留输出和 `status`，已退出时附 `exitCode`。只有运行中或有剩余输出时才发送 `readEndPosition` 和启动调用的 `terminalId`，只有当前页没有读完已有输出时才附 `hasMoreOutput: true`。退出状态与是否还有未读输出独立。每次最多读取 16,000 个游标单位，滚动历史保留 100 万个单位。请求起点早于最早可读位置时，`skippedChars` 报告本次缺失量，沿用游标的 UTF-16 计数。省略游标时从会话起点计算。
 
@@ -148,9 +150,9 @@ boolean 并重新校验。修复成功后按正常工具调用执行，不产生
 
 ```text
 hand 收到 call batch
-  → terminal_run 副作用规则判断（未命中则默认通过）
-  → 命中项由本次主模型做一次结构化 AI 审核（传入本次任务、用户默认工作区目录、平台、终端默认启动目录和 commandId + workdir + command）
-  → AI 未自动通过的项进入人工批量审批（整批执行前）
+  → terminal_run 按副作用规则筛查，terminal_write_stdin 的非空输入进入同一预检
+  → 主模型结构化审核，明确拒绝则整批返回未执行原因
+  → 不确定、审核失败或连续第二次拒绝时转人工，整批获准后才执行
   → 将相邻的可并行调用分批执行，独占工具逐个执行
   → buildModelToolResultDelivery
   → append ToolMessage + log tool
@@ -159,13 +161,17 @@ hand 收到 call batch
   → 队列清空后进入 context_budget
 ```
 
-- 在 hand 内仅 `terminal_run`、不同会话的 `terminal_read`、`file_read`、`file_search`、`kb_list_documents`、`kb_search`、`read_image` 声明并行能力。每批最多 5 项。同一终端的重复读取另起一批。未声明的工具独占执行，前后两批不能跨越它。共享文档会话的 PDF 和 Office 工具保持独占。
+- 在 hand 内仅 `terminal_run`、不同会话的 `terminal_write_stdin`、`file_read`、`kb_list_documents`、`kb_search`、`read_image` 声明并行能力。每批最多 5 项。同一终端的重复操作另起一批。会话内读取与输入从预检到发送按顺序执行，中断与关闭可以打断等待。未声明的工具独占执行，前后两批不能跨越它。共享文档会话的 PDF 和 Office 工具保持独占。
 - 命令审核与调度分开，终端不按命令是否只读区分并行能力。每条命令使用独立 Shell，工作目录与磁盘资源可能共享。模型应将有依赖或冲突的操作分开，后台命令让出控制权不代表执行结束。先预占容量再并发创建终端，输出取完即可返回，资源异步回收，退出应用时等待回收完成。
 - 普通工具失败保留同批其他结果。取消或执行器异常时，等待已发起的同批操作结束，不启动后续批次。过程事件按实际发生时间发送，工具结果、附件和后续模型上下文按调用顺序组装。
 - 工具失败：`renderError` 或通用错误 → `ok: false` ToolMessage。
 - 图片 ref 写入 log `tool.images[]`，不进 ToolMessage 正文。
 
 ---
+
+审核模式使用本轮主模型。根据消息日志的有效窗口优先保留用户输入、问题回复与实际人工决定，另取可见助手回复和近期工具调用与结果，再按原顺序排列。消息和工具预算分别约 6,000 和 4,000 token，单条上限约 3,000 和 500，非授权记录合计最多 40 条。缺失和截断显式标记。压缩摘要只作背景，排除思考、系统提示、后台回执、终端状态和图片。当前任务与待审动作单独提供。命令说明只供展示。审核输出不合法时修复一次。单次调用超时 30 秒或发生网络异常时直接转人工。AI 明确拒绝时将原因作为失败的工具结果交给主模型。
+
+启动审核包含平台、工作区列表、启动目录、模式、风险原因和原命令。输入审核另含启动命令、启动目录、近期输入输出和本次原文的 JSON 表示，当前目录视为未知。发送前复核会话归属、权限、工作区、调用 ID、输入内容和会话版本，审批期间发生变化即放弃发送。完全访问免 AI 与人工审核，仍校验参数、归属、权限变化及 Excel 写入限制。
 
 ### 7.1 子任务与审批
 

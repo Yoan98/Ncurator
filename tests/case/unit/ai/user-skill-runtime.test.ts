@@ -500,7 +500,7 @@ describe('user instruction skill runtime', () => {
     }
     const loaded = await loadToolsets([...EXTERNAL_RUNTIME_TOOLSET_IDS])
     expect(loaded.execution.lastToolsetLoadingOutcome).toMatchObject({
-      activeToolCount: 33,
+      activeToolCount: 31,
       evictedToolsetIds: [],
       skippedUnknownToolsetNames: ['scheduled-tasks', 'skill-management']
     })
@@ -508,7 +508,8 @@ describe('user instruction skill runtime', () => {
     expect(cache.toolsetTools['skill-management']).toBeUndefined()
     expect(cache.toolsetTools['scheduled-tasks']).toBeUndefined()
     const names = stepTools.at(-1)!
-    expect(names).toHaveLength(33)
+    expect(names).toHaveLength(31)
+    expect(names).toEqual(expect.arrayContaining(['terminal_run', 'terminal_write_stdin']))
     for (const name of ['list_agent', 'ask_user_question', 'delegate_to_subagent', 'memory'])
       expect(names).not.toContain(name)
     const duplicate = await loadToolsets(['docx-read', 'skill-management'], loaded)
@@ -530,7 +531,7 @@ describe('user instruction skill runtime', () => {
       }
     ])
     expect((await run(1)).status).toBe('completed')
-    expect(calls[0].tools).toHaveLength(33)
+    expect(calls[0].tools).toHaveLength(31)
     expect(calls[0].tools).toContain('docx_read_outline')
     expect(calls[0].tools).not.toContain('skill_config')
     expect(calls[0].tools).not.toContain('scheduled_task_list')

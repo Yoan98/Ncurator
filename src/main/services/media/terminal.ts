@@ -69,14 +69,16 @@ const execute = async (ctx: AiRunContext, cli: string, argv: string[], signal: A
   }
 }
 
-// Each terminal command owns its capability until the PTY reports completion,
-// including commands that outlive terminal_run's initial wait.
-export async function openMediaCommands(ctx: AiRunContext) {
+// Keep the endpoint stable for the life of the process. Each request captures
+// the authorized run at admission, even if the shell changes hands later.
+export async function openMediaCommands(initial: AiRunContext) {
+  let current=initial
   const searchPath = await terminalSearchPath()
   const videoCli = path.join(app.getAppPath(), 'out', 'main', 'videoCli.js')
   const cli = path.join(app.getAppPath(), 'out', 'main', 'drawingCli.js')
   const route = '/' + randomUUID()
   const server = createServer(async (req, res) => {
+    const ctx = current
     const video = req.url === route + '/video'
     if (req.method !== 'POST' || (!video && req.url !== route) || req.headers.origin) {
       res.writeHead(404).end()
@@ -151,6 +153,9 @@ export async function openMediaCommands(ctx: AiRunContext) {
     await writeLauncher(bin, 'video', videoCli, endpoint + '/video')
     const paths = [bin, searchPath, path.dirname(ffmpeg), path.dirname(ffprobe)]
     return {
+      bind: (ctx: AiRunContext) => {
+        current = ctx
+      },
       environment: { PATH: paths.filter(Boolean).join(path.delimiter) },
       videoCli,
       videoEndpoint: endpoint + '/video',

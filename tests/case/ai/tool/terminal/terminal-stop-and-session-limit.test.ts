@@ -18,7 +18,7 @@ type TerminalRunToolResult = {
 
 type TerminalStopToolResult = {
   terminalId: string
-  status: 'stopped'
+  status: 'cancelled'
 }
 
 const isWindows = process.platform === 'win32'
@@ -32,7 +32,7 @@ describe('ai tool terminal backend', () => {
       suite: 'tool',
       groups: ['terminal'],
       description:
-        '验证单轮并发上限错误能定位到具体会话、terminal_stop 可以释放额度，以及非交互默认环境生效。',
+        '验证单轮并发上限错误能定位到具体会话、terminal_write_stdin 可以释放额度，以及非交互默认环境生效。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
@@ -48,8 +48,9 @@ describe('ai tool terminal backend', () => {
         const blocked = await harness.invoke<TerminalRunToolResult>('terminal_run', {
           command: 'echo blocked'
         })
-        const stopped = await harness.invoke<TerminalStopToolResult>('terminal_stop', {
-          terminalId: running.terminalId
+        const stopped = await harness.invoke<TerminalStopToolResult>('terminal_write_stdin', {
+          terminalId: running.terminalId,
+          action: 'close'
         })
         const afterStop = await harness.invoke<TerminalRunToolResult>('terminal_run', {
           command: 'echo after-stop'
@@ -110,12 +111,12 @@ describe('ai tool terminal backend', () => {
 
         runtime.assertThat(
           result.stopped.terminalId === result.running.terminalId &&
-            result.stopped.status === 'stopped' &&
+            result.stopped.status === 'cancelled' &&
             result.afterStop.status === 'succeeded' &&
             result.afterStop.output.includes('after-stop'),
           {
             name: 'terminal-stop-frees-the-slot',
-            message: 'terminal_stop 应中断并关闭指定会话，随后同轮可以继续执行新命令。',
+            message: 'terminal_write_stdin 应中断并关闭指定会话，随后同轮可以继续执行新命令。',
             data: {
               stopped: result.stopped,
               afterStop: { status: result.afterStop.status, output: result.afterStop.output }

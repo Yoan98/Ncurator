@@ -13,16 +13,18 @@ describe('ai human mock-llm text-file search', () => {
       domain: 'ai',
       suite: 'human',
       groups: ['mock-llm'],
-      description:
-        '验证通过 file_search 的行号定位大文本，再用 file_read 的 startLine 精确读取。',
+      description: '验证终端搜索大文本后按命中行号读取下一行。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
         const sourcePath = path.join(runtime.workspaceRoot, 'large.txt')
-        const longLine = '第 {index} 行内容用于验证工具结果整串截断与落盘。'
-        const lines = Array.from({ length: 8_000 }, (_, index) =>
-          longLine.replace('{index}', String(index + 1))
-        )
+        const lines = Array.from({ length: 8_000 }, (_, index) => '第 ' + (index + 1) + ' 行')
+        lines[4999] = 'target-section'
+        lines[5000] = '目标段落正文'
+        const command =
+          process.platform === 'win32'
+            ? 'Select-String -LiteralPath large.txt -Pattern target-section -SimpleMatch -Encoding UTF8'
+            : 'grep -nF target-section large.txt'
         await fs.writeFile(sourcePath, lines.join('\n'), 'utf8')
         let modelSearchedLog = false
         let modelReadLocatedSegment = false
@@ -41,14 +43,15 @@ describe('ai human mock-llm text-file search', () => {
                   thought: { next: '直接搜索目标行。' },
                   toolCalls: [
                     {
-                      name: 'file_search',
-                      args: { sourcePath, query: '第 5000 行' }
+                      name: 'terminal_run',
+                      args: { command, workdir: runtime.workspaceRoot }
                     }
                   ]
                 }
               },
               ({ user }) => {
-                modelSearchedLog = user.includes('匹配总数：1') && user.includes('line=5000')
+                const line = Number(/(\d+):target-section/.exec(user)?.[1])
+                modelSearchedLog = line === 5000
                 return {
                   thought: { next: '按命中行号精确读取。' },
                   toolCalls: [
@@ -56,7 +59,7 @@ describe('ai human mock-llm text-file search', () => {
                       name: 'file_read',
                       args: {
                         sourcePath,
-                        startLine: 5000,
+                        startLine: line + 1,
                         lineCount: 1
                       }
                     }
@@ -64,11 +67,11 @@ describe('ai human mock-llm text-file search', () => {
                 }
               },
               ({ user }) => {
-                modelReadLocatedSegment = user.includes('第 5000 行')
+                modelReadLocatedSegment = user.includes('目标段落正文')
                 return {
                   output: buildCompleteTaskDecision({
                     summary: '已定位并读取目标内容。',
-                    deliveryMarkdown: '已通过搜索定位并读取第 5000 行内容。'
+                    deliveryMarkdown: '已读取目标段落正文。'
                   })
                 }
               }
@@ -77,7 +80,7 @@ describe('ai human mock-llm text-file search', () => {
         })
         const output = await runner.run({
           taskId: runtime.taskId,
-          userInput: '请读取 large.txt 的完整内容。'
+          userInput: '请读取 large.txt 中 target-section 标记的下一行。'
         })
         return {
           output,
@@ -92,7 +95,7 @@ describe('ai human mock-llm text-file search', () => {
             result.modelReadLocatedSegment,
           {
             name: 'human-text-file-search-locate-read-chain',
-            message: '应通过 file_search 定位行号，再用 startLine 精确读取成功。',
+            message: '应通过终端定位行号，再用 startLine 精确读取下一行。',
             data: {
               modelSearchedLog: result.modelSearchedLog,
               modelReadLocatedSegment: result.modelReadLocatedSegment

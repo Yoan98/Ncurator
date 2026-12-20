@@ -26,7 +26,7 @@
     "test:knowledge:backend": "node scripts/test/workflow.mjs --domain knowledge --type backend",
     "test:unit": "node scripts/test/workflow.mjs --domain unit --type backend",
     "test:unit:ai": "node scripts/test/workflow.mjs --domain unit --suite ai --type backend",
-    "test:terminal": "node scripts/build/native/node-pty.mjs ensure node && vitest run --config vitest.backend.config.mts tests/case/unit/ai/terminal-session-manager.test.ts tests/case/unit/ai/terminal-protocol.test.ts tests/case/unit/ai/terminal-platform-adapter.test.ts tests/case/unit/ai/terminal-command-policy.test.ts",
+    "test:terminal": "node scripts/build/native/node-pty.mjs ensure node && vitest run --config vitest.backend.config.mts tests/case/unit/ai/terminal-session-manager.test.ts tests/case/unit/ai/terminal-tool-contract.test.ts tests/case/unit/ai/terminal-interaction.test.ts tests/case/unit/ai/terminal-platform-adapter.test.ts tests/case/unit/ai/terminal-command-policy.test.ts",
     "test:e2e:source": "node scripts/test/workflow.mjs --type e2e --target source",
     "test:e2e:package": "node scripts/test/workflow.mjs --type e2e --target package",
     "test:settings:e2e": "node scripts/test/workflow.mjs --domain settings --type e2e --target source",

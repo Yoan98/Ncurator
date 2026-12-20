@@ -1,14 +1,9 @@
 import type { HumanToolSpec } from '../types'
 import {
   renderTextFileEditModelResult,
-  renderTextFileReadModelResult,
-  renderTextFileSearchModelResult
+  renderTextFileReadModelResult
 } from '../../shared/modelToolResultRenderers'
-import {
-  TEXT_FILE_EDIT_SCHEMA,
-  TEXT_FILE_READ_SCHEMA,
-  TEXT_FILE_SEARCH_SCHEMA
-} from './toolSchemas'
+import { TEXT_FILE_EDIT_SCHEMA, TEXT_FILE_READ_SCHEMA } from './toolSchemas'
 
 export const TEXT_FILE_READ_TOOL_SPEC: HumanToolSpec<
   import('zod/v4').infer<typeof TEXT_FILE_READ_SCHEMA>,
@@ -30,23 +25,6 @@ export const TEXT_FILE_READ_TOOL_SPEC: HumanToolSpec<
   }
 }
 
-export const TEXT_FILE_SEARCH_TOOL_SPEC: HumanToolSpec<
-  import('zod/v4').infer<typeof TEXT_FILE_SEARCH_SCHEMA>,
-  'file_search',
-  'text-file'
-> = {
-  name: 'file_search',
-  familyId: 'text-file',
-  toolsetIds: ['text-file'],
-  inputSchema: TEXT_FILE_SEARCH_SCHEMA,
-  promptSpec: {
-    name: 'file_search',
-    description: '在代码、配置、Markdown、TXT 等 UTF-8 文本文件中按文字或正则搜索。'
-  },
-  supportsParallel: true,
-  modelResult: { renderSuccess: renderTextFileSearchModelResult }
-}
-
 export const TEXT_FILE_EDIT_TOOL_SPEC: HumanToolSpec<
   import('zod/v4').infer<typeof TEXT_FILE_EDIT_SCHEMA>,
   'file_edit',
@@ -64,25 +42,8 @@ export const TEXT_FILE_EDIT_TOOL_SPEC: HumanToolSpec<
   modelResult: { renderSuccess: renderTextFileEditModelResult }
 }
 
-export const TEXT_FILE_TOOL_SPECS = [
-  TEXT_FILE_READ_TOOL_SPEC,
-  TEXT_FILE_SEARCH_TOOL_SPEC,
-  TEXT_FILE_EDIT_TOOL_SPEC
-] as const
+export const TEXT_FILE_TOOL_SPECS = [TEXT_FILE_READ_TOOL_SPEC, TEXT_FILE_EDIT_TOOL_SPEC] as const
 
-export type {
-  FileEditInput,
-  FileEditOutput,
-  FileReadInput,
-  FileReadOutput,
-  FileSearchInput,
-  FileSearchOutput
-} from './toolSchemas'
+export type { FileEditInput, FileEditOutput, FileReadInput, FileReadOutput } from './toolSchemas'
 
-export {
-  TEXT_FILE_READ_MAX_LINE_CHARS,
-  TEXT_FILE_READ_MAX_LINES,
-  TEXT_FILE_SEARCH_CONTEXT_CHARS,
-  TEXT_FILE_SEARCH_MATCH_TEXT_MAX_CHARS,
-  TEXT_FILE_SEARCH_MAX_MATCHES
-} from './toolSchemas'
+export { TEXT_FILE_READ_MAX_LINE_CHARS, TEXT_FILE_READ_MAX_LINES } from './toolSchemas'

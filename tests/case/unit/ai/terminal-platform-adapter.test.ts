@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildTerminalEnvironment } from '../../../../src/main/services/ai/human/tools/terminal/environment/TerminalEnvironment'
 import { getTerminalPlatformAdapter } from '../../../../src/main/services/ai/human/tools/terminal/platform'
-import { TerminalProtocol } from '../../../../src/main/services/ai/human/tools/terminal/protocol/TerminalProtocol'
 
 describe('terminal platform adapters', () => {
   it('does not leak an outer media runtime to ordinary programs', () => {
@@ -78,20 +77,15 @@ describe('terminal platform adapters', () => {
     })
   })
 
-  it('keeps protocol literals encoded in shell input and initializes Windows UTF-8', () => {
-    const protocol = new TerminalProtocol('sessiontoken')
-    const macBootstrap = getTerminalPlatformAdapter('macos').buildBootstrapCommand(protocol)
-    const windowsBootstrap = getTerminalPlatformAdapter('windows').buildBootstrapCommand(protocol)
-
-    expect(macBootstrap).not.toContain(protocol.readyMarker)
-    expect(Buffer.byteLength(macBootstrap, 'utf8')).toBeLessThan(1024)
-    expect(windowsBootstrap).not.toContain(protocol.readyMarker)
-    expect(Buffer.byteLength(windowsBootstrap, 'utf8')).toBeLessThan(8192)
-    expect(windowsBootstrap).toContain('[Console]::InputEncoding')
-    expect(windowsBootstrap).toContain('[Console]::OutputEncoding')
-    expect(windowsBootstrap).toContain('$OutputEncoding')
-    expect(windowsBootstrap).toContain('chcp.com 65001')
-    expect(windowsBootstrap).toContain('-LiteralPath')
-    expect(windowsBootstrap).toContain('Microsoft.PowerShell.Management\\Set-Location')
+  it('runs interactive shells directly without noninteractive flags or a bootstrap protocol', () => {
+    const mac = getTerminalPlatformAdapter('macos')
+    const win = getTerminalPlatformAdapter('windows')
+    expect(mac.commandArgs('file', true, 'zsh -i')).toEqual(['-i'])
+    expect(win.commandArgs('file', false, 'Get-Location')).toContain('-NonInteractive')
+    const args = win.commandArgs('file', true, 'powershell -NoProfile')
+    expect(args).not.toContain('-NonInteractive')
+    expect(args.join(' ')).toContain('[Console]::InputEncoding')
+    expect(args.join(' ')).toContain('[Console]::OutputEncoding')
+    expect(args.join(' ')).not.toContain('Out-Default')
   })
 })

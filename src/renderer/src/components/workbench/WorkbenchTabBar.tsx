@@ -8,7 +8,7 @@ import type { WorkbenchResourceTab } from './types'
 import { workbenchSelectors } from '../../testing/selectors'
 import SidebarPanelIcon from '../SidebarPanelIcon'
 import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
-import { BackgroundTaskIcon } from './BackgroundTaskPanel'
+import { BackgroundTaskIcon, TerminalInputIcon } from './BackgroundTaskPanel'
 import { useWorkbenchContextMenu } from './useWorkbenchContextMenu'
 
 type WorkbenchTabBarProps = {
@@ -132,6 +132,7 @@ const WorkbenchTabBar = ({
           <div className="flex h-full min-w-full items-center gap-[4px]">
             {tabs.map((tab) => {
               const active = tab.id === activeTabId
+              const targetState = tab.state
               const targeted = tab.id === menu.target
               const tabNode = (
                 <div
@@ -170,6 +171,10 @@ const WorkbenchTabBar = ({
                   >
                     {getTabIcon(tab, backgroundTasks)}
                     <span className="min-w-0 flex-1 truncate">{tab.title}</span>
+                    {targetState.kind === 'background_task' &&
+                      backgroundTasks?.find((t) => t.id === targetState.taskId)?.tty && (
+                        <TerminalInputIcon />
+                      )}
                   </button>
                   <button
                     type="button"

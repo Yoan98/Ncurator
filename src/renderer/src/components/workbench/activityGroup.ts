@@ -64,6 +64,10 @@ export function toolAction(item: AssistantProcessGroupItem) {
   const action = input?.action
   const type = input?.type
   switch (name) {
+    case 'terminal_write_stdin':
+      if (action === 'close') return 'terminal_close'
+      if (action === 'interrupt') return 'terminal_interrupt'
+      return input?.hasInput || input?.chars ? 'terminal_input' : name
     case 'web_search':
       return type === 'fetch' ? 'fetch' : name
     case 'browser_use':
@@ -101,10 +105,8 @@ export function toolAction(item: AssistantProcessGroupItem) {
   }
 }
 const detailIcons: Partial<Record<ReturnType<typeof toolAction>, ActivityGlyph>> = {
-  terminal_read: 'readout',
-  terminal_stop: 'stop',
+  terminal_write_stdin: 'readout',
   file_edit: 'pen',
-  file_search: 'lens',
   kb_search: 'lens',
   fetch: 'fetch',
   navigate: 'navigate',

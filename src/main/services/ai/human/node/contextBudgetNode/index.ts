@@ -1,3 +1,4 @@
+import { appendTerminalSessions } from '../../memory/terminalSessions'
 import { refreshSystemContext } from '../../systemContext'
 import { ensureWorkspaceInstructionsMessage } from '../../workspaceInstructionContext'
 import { randomUUID } from 'node:crypto'
@@ -71,7 +72,6 @@ export const createContextBudgetNode = (input: { ctx: AiRunContext; cache: Human
     )
     const messages = input.cache.messages || []
     const retainTokens = resolveCompactionTailTokens(contextWindowTokens)
-    const currentMessageTokenEstimate = estimateMessagesForContext(messages)
     const currentUser = messages.find(isCurrentBrainUserMessage)
     if (currentUser && estimateMessagesForContext([currentUser]) > contextWindowTokens) {
       throw new LlmInputTooLongError()
@@ -116,6 +116,8 @@ export const createContextBudgetNode = (input: { ctx: AiRunContext; cache: Human
       }
     }
 
+    await appendTerminalSessions(input.ctx, input.cache)
+    const currentMessageTokenEstimate = estimateMessagesForContext(messages)
     const records = await input.ctx.loadMessageLog()
     const hasCompressibleHistory = hasCompressibleCompactionHistory(records, retainTokens)
     const contextBudgetSnapshot = buildBudgetSnapshot({

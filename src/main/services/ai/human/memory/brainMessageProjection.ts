@@ -44,9 +44,7 @@ export const projectBrainMessagesFromLog = (input: {
           record.entry.kind === 'user' && record.entry.messageId === input.ctx.userMessageId
       )
     : undefined
-  const projectedRecords = ordered.filter(
-    (record) => record.seq > floor.historyFloorSeq && (!appendCurrentUser || record !== currentUser)
-  )
+  const projectedRecords = ordered.filter((record) => record.seq > floor.historyFloorSeq)
 
   for (const record of projectedRecords) {
     if (record.entry.kind === 'user' && !record.entry.content.trim()) {
@@ -60,10 +58,12 @@ export const projectBrainMessagesFromLog = (input: {
       createCompactedBrainUserMessage(wrapCompactionCheckpointContent(checkpointSummary))
     )
   }
-  messages.push(...messagesFromLogEntries(projectedRecords.map((record) => record.entry)))
-
-  if (appendCurrentUser) {
-    messages.push(
+  const currentIndex = appendCurrentUser && currentUser ? projectedRecords.indexOf(currentUser) : -1
+  const before = currentIndex < 0 ? projectedRecords : projectedRecords.slice(0, currentIndex)
+  messages.push(...messagesFromLogEntries(before.map((record) => record.entry)))
+  let user: BaseMessage | undefined
+  if (appendCurrentUser && (!currentUser || currentIndex >= 0)) {
+    user =
       currentUser?.entry.kind === 'user'
         ? createCurrentBrainUserMessage(
             videoFeedbackUserMessage(
@@ -72,12 +72,16 @@ export const projectBrainMessagesFromLog = (input: {
             ).content
           )
         : buildCurrentUserMessage(input)
-    )
+    messages.push(user)
+    if (currentIndex >= 0)
+      messages.push(
+        ...messagesFromLogEntries(projectedRecords.slice(currentIndex + 1).map((x) => x.entry))
+      )
   }
 
   const repaired = repairInterruptedToolCalls(messages, ordered)
   return {
     messages: repaired,
-    currentUserMessageIndex: repaired.length > 0 ? repaired.length - 1 : 0
+    currentUserMessageIndex: user ? repaired.indexOf(user) : Math.max(0, repaired.length - 1)
   }
 }

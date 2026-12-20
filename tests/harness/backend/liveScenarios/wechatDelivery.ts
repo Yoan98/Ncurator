@@ -202,7 +202,7 @@ export async function runWechatDelivery(runtime: BackendTestRuntime) {
     const otherReads = runner.events.some((event) => {
       if (event.type !== 'tool_call_started') return false
       // Large accessibility trees are returned as text in this run's tool result directory.
-      if (event.toolName === 'file_read' || event.toolName === 'file_search') {
+      if (event.toolName === 'file_read') {
         const source = 'sourcePath' in event.input ? event.input.sourcePath : undefined
         return (
           typeof source !== 'string' ||

@@ -96,6 +96,7 @@ export type HumanRuntimeCache = {
     pendingImages: ChatMessageImageRef[]
   }
   currentUserMessageIndex?: number
+  previousTerminalRejection?: boolean
   currentUserLogAppended?: boolean
   workspaceInstructions?: {
     checked: true

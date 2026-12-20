@@ -681,7 +681,7 @@ export const reduceAssistantProcessGroups = (
     return event.commands.reduce((groups, command) => {
       const display: AssistantProcessDisplay = {
         kind: 'tool',
-        toolName: 'terminal_run',
+        toolName: command.toolName ?? 'terminal_run',
         input: command.input
       }
       return upsertProcessItem(groups, {
@@ -703,7 +703,12 @@ export const reduceAssistantProcessGroups = (
         event.decisions.map(({ commandId, decision }) => [
           commandId,
           {
-            state: decision === 'auto_approve' ? 'ready_to_execute' : 'waiting_approval',
+            state:
+              decision === 'auto_approve'
+                ? 'ready_to_execute'
+                : decision === 'reject'
+                  ? 'not_executed'
+                  : 'waiting_approval',
             decision
           }
         ])

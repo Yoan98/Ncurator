@@ -30,8 +30,10 @@ describe('assistant process icons and latest action', () => {
       '查看导航菜单'
     )
     expect(detail('browser_use', { action: 'screenshot', tabId: 'tab_03' })).toBe('截取页面')
-    expect(detail('terminal_read', { terminalId: 'term_8d31b' })).toBe('读取终端输出')
-    expect(detail('terminal_stop', { terminalId: 'term_8d31b' })).toBe('终止终端命令')
+    expect(detail('terminal_write_stdin', { terminalId: 'term_8d31b' })).toBe('读取终端输出')
+    expect(detail('terminal_write_stdin', { action: 'close', terminalId: 'term_8d31b' })).toBe(
+      '关闭终端'
+    )
     expect(detail('docx_read_annotations', { fileName: '方案.docx' })).toBe(
       '查看批注和修订 方案.docx'
     )
@@ -110,8 +112,7 @@ describe('assistant process icons and latest action', () => {
         'update_plan',
         'scheduled_task_action',
         'scheduled_task_list',
-        'skill_config',
-        'file_search'
+        'skill_config'
       ].map((name) => resolveItemIconKind({ toolName: name as ToolName }))
     ).toEqual([
       'computer',
@@ -122,8 +123,7 @@ describe('assistant process icons and latest action', () => {
       'plan',
       'schedule',
       'schedule',
-      'config',
-      'search'
+      'config'
     ])
   })
 

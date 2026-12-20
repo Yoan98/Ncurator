@@ -1,8 +1,7 @@
 export type TerminalToolStatus = 'running' | 'succeeded' | 'failed' | 'cancelled'
 
-export type TerminalRunOutput = TerminalReadOutput & { terminalId: string }
-
-export type TerminalReadOutput = {
+export type TerminalRunOutput = {
+  terminalId: string
   status: TerminalToolStatus
   exitCode: number | null
   output: string
@@ -11,14 +10,9 @@ export type TerminalReadOutput = {
   skippedChars?: number
 }
 
-export type TerminalStopOutput = {
-  terminalId: string
-  status: 'stopped'
-}
-
 export type TerminalSessionEntry = {
   terminalId: string
-  status: 'idle' | 'running' | 'stopping'
+  status: 'exited' | 'running' | 'stopping'
   command: string
   runningSeconds: number
 }

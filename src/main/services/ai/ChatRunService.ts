@@ -292,6 +292,9 @@ export class ChatRunService {
   }
 
   public async terminateBackgroundTask(request: BackgroundTaskRequest): Promise<boolean> {
+    if (request.action === 'interrupt')
+      return this.backgroundTasks.interrupt(request.partnerId, request.taskId)
+    if (request.action !== undefined && request.action !== 'close') return false
     const task = await this.backgroundTasks.terminate(request.partnerId, request.taskId)
     if (!task || task.status !== 'cancelled') return false
     await this.queueBackgroundInput({

@@ -5,6 +5,7 @@ import type { AiRuntimePlatform } from '../../../../types'
 
 export type TerminalEnvironmentInput = {
   platform: AiRuntimePlatform
+  tty?: boolean
   managerEnvironment?: Record<string, string>
   sessionEnvironment?: Record<string, string>
 }
@@ -89,7 +90,7 @@ export const buildTerminalEnvironment = (
   }
   const environment: Record<string, string> = {
     ...environmentLayer(inheritedEnvironment()),
-    ...NON_INTERACTIVE_ENVIRONMENT,
+    ...(input.tty ? {} : NON_INTERACTIVE_ENVIRONMENT),
     ...environmentLayer(input.managerEnvironment),
     ...environmentLayer(input.sessionEnvironment),
     TERM: 'xterm-256color'
@@ -101,9 +102,7 @@ export const buildTerminalEnvironment = (
       LANG: 'en_US.UTF-8',
       LC_ALL: 'en_US.UTF-8',
       LC_CTYPE: 'en_US.UTF-8',
-      PS1: '',
-      PROMPT: '',
-      RPROMPT: ''
+      ...(input.tty ? {} : { PS1: '', PROMPT: '', RPROMPT: '' })
     }
   }
 

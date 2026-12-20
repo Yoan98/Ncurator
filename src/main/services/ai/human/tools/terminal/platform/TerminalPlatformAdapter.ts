@@ -1,11 +1,9 @@
-import type { TerminalProcess } from './terminalProcess'
+import type { KillableProcess } from './commandProcess'
 import type { AiRuntimePlatform } from '../../../../types'
-import type { TerminalProtocol } from '../protocol/TerminalProtocol'
 
 export type TerminalShellConfig = {
   executable: string
   args: string[]
-  lineEnding: '\n' | '\r'
 }
 
 export type ResolveCommandCwdInput = {
@@ -16,10 +14,7 @@ export type ResolveCommandCwdInput = {
 export interface TerminalPlatformAdapter {
   readonly platform: AiRuntimePlatform
   readonly shell: TerminalShellConfig
-  buildBootstrapCommand(protocol: TerminalProtocol): string
-  buildCommandEnvelope(commandId: string, commandFilePath: string): string
-  buildStopProbe(commandId: string): string
-  buildExitCommand(): string
+  commandArgs(commandFilePath: string, tty: boolean, command: string): string[]
   resolveCommandCwd(input: ResolveCommandCwdInput): Promise<string | undefined>
-  forceTerminate(process: TerminalProcess): Promise<void>
+  forceTerminate(process: KillableProcess): Promise<void>
 }

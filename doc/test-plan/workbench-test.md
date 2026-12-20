@@ -274,7 +274,7 @@ pnpm test:update:e2e
 - Why：验证真实发送链路中的前缀缓存。纯闲聊测不到 tool 历史投影与 tools 前缀稳态；backend 直调 `AiRunService` 也绕过 Composer `@` 选中与生产发送组装。若消息重建或工具表漂移导致缓存丢失，会拖高成本并放大续接不稳定。
 - How：发布时通过 `--target package` 在隔离安装的国内候选包执行；源码执行仅用于开发排查。创建空临时 workspace，仅写入 `cache-retain-note.txt`，经 Settings 添加文件地址并建伙伴、选 live 模型。每轮用 `@` 选中该文件再发送（不得 `sendWorkbenchMessage` 清空 token）。Run1 要求读笔记说出项目代号（硬断言文本读工具）；Run2 问发布窗口；Run3 问负责人。
 - How：e2e observer 只采集生产 `recordLlmIo` 并写入 `llm-io.jsonl`。两段跨 run 缓存用公用 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`（当前 0.85）；硬断言相邻段 `toolsHash` 相等；按实际 runId 选择完成日志中的请求，禁止按数组长度切分；断言 data 附带双方 runId/callId、历史前缀是否一致和 `requestWireDiff` 供排障。
-- Oracle：三轮均 `completed`，对齐 `WB-SESSION-005`；Run1 有 `file_read` / `file_search` 证据，且发送带 `@` 选中，对齐 `WB-CORE-002`；Run2 首次 brain 相对 Run1 末次、以及 Run3 首次 brain 相对 Run2 末次，均满足 `cachedInputTokens / 上一末次 inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`，且两段 `toolsHash` 分别一致。没有 live key 必须失败，不能跳过。
+- Oracle：三轮均 `completed`，对齐 `WB-SESSION-005`；Run1 有 `file_read` 证据，且发送带 `@` 选中，对齐 `WB-CORE-002`；Run2 首次 brain 相对 Run1 末次、以及 Run3 首次 brain 相对 Run2 末次，均满足 `cachedInputTokens / 上一末次 inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`，且两段 `toolsHash` 分别一致。没有 live key 必须失败，不能跳过。
 
 #### `user-message-actions`
 
@@ -577,13 +577,21 @@ pnpm test:update:e2e
 - How：使用实际桌面和隔离计费 API，通过受控流精确停在已受理、未完成的状态。桌面提交零余额请求，经隔离测试服务入账并核对钱包后发送并停止调用，再发送一轮，由网络边界丢弃已结算的完成确认。主进程按原请求查回，核对 UI、请求编号和钱包。并发配额由接口回归覆盖，重试交互见 `llm-retry-process-row`。
 - Oracle：零余额拒绝不执行模型或产生费用。停止后桌面结束运行，服务端未取得可信终态时免收。完成确认丢失后正文和运行仍可正常结案，桌面只对该请求查回，不重发、换号或重复收费，补证 `WB-COMPOSER-015-AC5`。瞬时后端不可用/连接中断用同一 requestId 和固定 5 秒等待重试；未受理的 429 `model_concurrency_limited` 与 409 `settlement_in_progress` 使用同一等待和 requestId；202 已受理且未结束时同 ID 查回，不重复执行；已 settled 后才用新 requestId 新调用。已计费不阻断客户端自动重试、只有空响应/无可用内容才重试、完整或不完整 tool call 不整次重试，由 unit `desktop-account.test.ts` 与 `llm-error-classification.test.ts` 覆盖，补证 `WB-COMPOSER-015-AC6`。
 
+#### `terminal-multiple-sessions`
+
+- 测试类型：`e2e`
+- What：同一伙伴启动交互式 Shell 和普通管道，在下一轮复用 Shell。
+- Why：多终端的选择、编号和中断作用范围需通过真实交互验证。
+- How：真实模型启动两个长任务，在合并入口通过键盘图标打开 Shell，下一轮只在该会话计算。点击中断和确认关闭，随后从单入口打开并关闭另一个终端。
+- Oracle：入口显示两个终端，编号与页签相同。第二轮无新启动且真实输出与答案一致。关闭一项后另一项仍可查看，管道无中断按钮。全部关闭后入口消失，对齐 `WB-TERMINAL-001-AC4` 和 `WB-BACKGROUND-001-AC2/AC3`。
+
 #### `terminal-background-service-flow`
 
 - 测试类型：`e2e`
 - What：真实 AI 使用终端启动本地 HTTP 服务、让出控制权、通过内置浏览器验证页面。
 - Why：终端后台服务、浏览器联动和进程清理的完整用户路径，静态事件或 fake tool result 无法覆盖。
-- How：先通过当前平台可用的 Python 命令解析实际解释器路径；在真实临时目录创建带唯一标记的 HTML，经设置页添加为文件地址并创建伙伴；通过可见 Electron Workbench 发送包含解释器路径和明确服务目录的请求，真实审批 terminal 命令，使用真实 PTY 启动 Python HTTP server，真实 browser_use 打开页面。终止任务后等待终端中断和进程退出，再核对最终状态。
-- Oracle：事件包含 terminal_command_yielded、terminal_run 和 browser_use；最终答复包含页面唯一标记；完成后通过页头打开黑底只读输出，核对真实请求、内部命令包装过滤和减少动态效果下的光标后终止服务，终端入口消失，原页签保持选中，主对话默认收起回传，展开原过程可见一条用常规终端图标和命令摘要的回传行，标题显示终止数量，普通命令仍使用常规终端图标，长命令单行省略，无状态尾缀，正文不含内部 ID，悬浮或键盘聚焦仅提示「你已手动终止此终端」。首个终端页签显示「终端 1」，终止后编号不变。关闭页签后分别从回传行和展开过程中的命令用键盘重开同一终端并核对输出，对齐 `WB-BACKGROUND-001-AC2/AC3/AC4`。不存在 fake AI/tool/browser 信号。
+- How：先通过当前平台可用的 Python 命令解析实际解释器路径；在真实临时目录创建带唯一标记的 HTML，经设置页添加为文件地址并创建伙伴；通过可见 Electron Workbench 发送包含解释器路径和明确服务目录的请求，真实审批 terminal 命令，通过真实终端启动 Python HTTP server，真实 browser_use 打开页面。终止任务后等待终端中断和进程退出，再核对最终状态。
+- Oracle：事件包含 terminal_command_yielded、terminal_run 和 browser_use；最终答复包含页面唯一标记；完成后通过页头打开黑底只读输出，核对真实请求、内部命令包装过滤和减少动态效果下的光标后确认关闭终端并终止服务，终端入口消失，原页签保持选中，主对话默认收起回传，展开原过程可见一条用常规终端图标和命令摘要的回传行，标题显示终止数量，普通命令仍使用常规终端图标，长命令单行省略，无状态尾缀，正文不含内部 ID，悬浮或键盘聚焦仅提示「你已手动终止此终端」。终端入口与右侧页签使用同一启动编号，终止后编号不变。关闭页签后分别从回传行和展开过程中的命令用键盘重开同一终端并核对输出，对齐 `WB-BACKGROUND-001-AC2/AC3/AC4`。不存在 fake AI/tool/browser 信号。
 - Oracle：人工验收 `WB-BACKGROUND-001-AC1` 和 `WB-BACKGROUND-001-AC2`。派发子 agent，核对动效、减少动态效果、静态页签、键盘终止、终止后保留内容，以及文件预览。
 
 #### `background-delegation-and-drawing`

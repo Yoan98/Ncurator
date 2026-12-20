@@ -67,10 +67,8 @@ const sentence = (...segments: AssistantExecutionTextSegment[]): AssistantExecut
 
 const TOOL_UI_KINDS = {
   terminal_run: 'terminal',
-  terminal_read: 'terminal',
-  terminal_stop: 'terminal',
+  terminal_write_stdin: 'terminal',
   file_read: 'file-read',
-  file_search: 'file-read',
   file_edit: 'file-edit',
   kb_search: 'kb',
   kb_list_documents: 'kb',
@@ -308,7 +306,6 @@ const toolIcons: Partial<Record<RuntimeToolName, AssistantExecutionIconKind>> = 
   cua_run_code: 'computer',
   cua_get_api_reference: 'computer',
   generate_image: 'generate',
-  file_search: 'search',
   docx_search: 'search',
   pdf_search: 'search',
   update_plan: 'plan',

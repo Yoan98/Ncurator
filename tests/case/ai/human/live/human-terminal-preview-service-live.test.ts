@@ -94,7 +94,7 @@ describe('ai human live terminal backend', () => {
               (event.result.data as { status?: string } | undefined)?.status === 'running'
           )
           const hasSuccessfulRead = results.some(
-            (event) => event.toolName === 'terminal_read' && event.result?.ok === true
+            (event) => event.toolName === 'terminal_write_stdin' && event.result?.ok === true
           )
           const toolSawMarker = results.some((event) =>
             JSON.stringify(event.result || {}).includes(PAGE_MARKER)

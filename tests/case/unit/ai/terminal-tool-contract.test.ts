@@ -4,22 +4,18 @@ import { formatZodErrorForTool } from '../../../../src/main/services/ai/human/sh
 import { describe, expect, it } from 'vitest'
 import { toJSONSchema } from 'zod/v4'
 import {
-  renderTerminalReadModelResult,
   renderTerminalRunModelError,
   renderTerminalRunModelResult,
-  renderTerminalStopModelResult
 } from '../../../../src/main/services/ai/human/shared/modelToolResultRenderers'
 import { TOOLSET_DEFINITIONS } from '../../../../src/main/services/ai/human/toolsets'
 import {
   getTerminalRunSchema,
-  TERMINAL_READ_SCHEMA,
-  TERMINAL_RUN_SCHEMA,
-  TERMINAL_STOP_SCHEMA
+  TERMINAL_WRITE_STDIN_SCHEMA,
+  TERMINAL_RUN_SCHEMA
 } from '../../../../src/main/services/ai/human/tools/terminal/toolSchemas'
 import { TERMINAL_MAX_WATCH_SECONDS } from '../../../../src/main/services/ai/human/tools/terminal/terminalConstants'
 import { TERMINAL_TOOL_SPECS } from '../../../../src/main/services/ai/human/tools/terminal/toolSpecs'
 import {
-  mapTerminalReadStatus,
   mapTerminalRunStatus
 } from '../../../../src/main/services/ai/human/tools/terminal/terminalToolStatus'
 
@@ -27,14 +23,9 @@ describe('ai unit terminal tool contract', () => {
   it('binds all tools to the terminal toolset', () => {
     expect(TERMINAL_TOOL_SPECS.map((spec) => spec.name)).toEqual([
       'terminal_run',
-      'terminal_read',
-      'terminal_stop'
+      'terminal_write_stdin'
     ])
-    expect(TOOLSET_DEFINITIONS.terminal.toolNames).toEqual([
-      'terminal_run',
-      'terminal_read',
-      'terminal_stop'
-    ])
+    expect(TOOLSET_DEFINITIONS.terminal.toolNames).toEqual(['terminal_run', 'terminal_write_stdin'])
     TERMINAL_TOOL_SPECS.forEach((spec) => {
       expect(spec.toolsetIds).toEqual(['terminal'])
       expect(spec.familyId).toBe('terminal')
@@ -43,8 +34,13 @@ describe('ai unit terminal tool contract', () => {
   })
 
   it('requires only a nonblank command and validates optional execution fields', () => {
-    const parse = (args: Record<string, string | number>) => TERMINAL_RUN_SCHEMA.safeParse(args)
+    const parse = (args: Record<string, string | number | boolean>) =>
+      TERMINAL_RUN_SCHEMA.safeParse(args)
     expect(parse({ command: 'pwd' }).success).toBe(true)
+    for (const tty of [true, false]) {
+      expect(parse({ command: 'pwd', tty }).data).toEqual({ command: 'pwd', tty })
+    }
+    expect(parse({ command: 'pwd', tty: 'false' }).success).toBe(false)
     expect(parse({ command: 'pwd', explanation: 'ignored' }).data).toEqual({ command: 'pwd' })
     expect(parse({ command: 'pwd', description: '查看目录', workdir: os.homedir() }).success).toBe(
       true
@@ -74,11 +70,11 @@ describe('ai unit terminal tool contract', () => {
     }
   })
 
-  it('accepts only 0 to 600 whole seconds for terminal_read', () => {
+  it('accepts only 0 to 600 whole seconds for terminal_write_stdin', () => {
     for (const maxWaitSeconds of [0, 1, 600, -1, 0.1, 601]) {
-      expect(TERMINAL_READ_SCHEMA.safeParse({ terminalId: 't', maxWaitSeconds }).success).toBe(
-        [0, 1, 600].includes(maxWaitSeconds)
-      )
+      expect(
+        TERMINAL_WRITE_STDIN_SCHEMA.safeParse({ terminalId: 't', maxWaitSeconds }).success
+      ).toBe([0, 1, 600].includes(maxWaitSeconds))
     }
   })
 
@@ -133,45 +129,43 @@ describe('ai unit terminal tool contract', () => {
       properties: { maxWaitSeconds: { description?: string } }
     }
     const description = schema.properties.maxWaitSeconds.description || ''
-    // 描述只说明「本次调用盯多久、到点不中断命令」，具体续接方式见 terminal_read。
+    // 描述只说明「本次调用盯多久、到点不中断命令」，具体续接方式见 terminal_write_stdin。
     expect(description).toContain('最长盯着命令结束')
     expect(description).toContain('命令继续执行')
     expect(description).not.toContain('中断')
   })
 
-  it('requires terminalId for terminal_read and accepts optional readEndPosition', () => {
-    expect(TERMINAL_READ_SCHEMA.safeParse({ terminalId: 'term-1' }).success).toBe(true)
+  it('requires terminalId for terminal_write_stdin and accepts optional readEndPosition', () => {
+    expect(TERMINAL_WRITE_STDIN_SCHEMA.safeParse({ terminalId: 'term-1' }).success).toBe(true)
     expect(
-      TERMINAL_READ_SCHEMA.safeParse({
+      TERMINAL_WRITE_STDIN_SCHEMA.safeParse({
         terminalId: 'term-1',
         readEndPosition: 0
       }).success
     ).toBe(true)
-    expect(TERMINAL_READ_SCHEMA.safeParse({ readEndPosition: 0 }).success).toBe(false)
+    expect(TERMINAL_WRITE_STDIN_SCHEMA.safeParse({ readEndPosition: 0 }).success).toBe(false)
     expect(
-      TERMINAL_READ_SCHEMA.safeParse({
+      TERMINAL_WRITE_STDIN_SCHEMA.safeParse({
         terminalId: 'term-1',
         readEndPosition: -1
       }).success
     ).toBe(false)
   })
 
-  it('requires terminalId for terminal_stop', () => {
-    expect(TERMINAL_STOP_SCHEMA.safeParse({ terminalId: 'term-1' }).success).toBe(true)
-    expect(TERMINAL_STOP_SCHEMA.safeParse({}).success).toBe(false)
-    expect(TERMINAL_STOP_SCHEMA.safeParse({ terminalId: '   ' }).success).toBe(false)
+  it('preserves raw stdin and makes actions mutually exclusive with writes', () => {
+    const parse = (args: Record<string, string>) =>
+      TERMINAL_WRITE_STDIN_SCHEMA.safeParse({ terminalId: 'term', ...args })
+    expect(parse({ chars: '  y\r' }).data?.chars).toBe('  y\r')
+    expect(parse({ action: 'interrupt' }).success).toBe(true)
+    expect(parse({ action: 'close', chars: '\r' }).success).toBe(false)
+    expect(parse({ action: 'stop' }).success).toBe(false)
   })
-
   it('maps terminal run and read statuses to four-state contract', () => {
     expect(mapTerminalRunStatus('command_still_running', null)).toBe('running')
     expect(mapTerminalRunStatus('command_stopped', 130)).toBe('cancelled')
     expect(mapTerminalRunStatus('command_completed', 0)).toBe('succeeded')
     expect(mapTerminalRunStatus('command_completed', 1)).toBe('failed')
 
-    expect(mapTerminalReadStatus('running', null)).toBe('running')
-    expect(mapTerminalReadStatus('idle', 130)).toBe('cancelled')
-    expect(mapTerminalReadStatus('idle', 0)).toBe('succeeded')
-    expect(mapTerminalReadStatus('idle', 2)).toBe('failed')
   })
 })
 
@@ -219,9 +213,9 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('[hasMoreOutput: true]')
   })
 
-  it('preserves terminal_read data', () => {
-    const rendered = renderTerminalReadModelResult({
-      toolName: 'terminal_read',
+  it('preserves terminal_write_stdin data', () => {
+    const rendered = renderTerminalRunModelResult({
+      toolName: 'terminal_write_stdin',
       args: { terminalId: 'term-001' },
       data: {
         status: 'running',
@@ -236,7 +230,7 @@ describe('tool result data fidelity', () => {
   })
 
   it('renders history loss even on the final page', () => {
-    for (const toolName of ['terminal_run', 'terminal_read']) {
+    for (const toolName of ['terminal_run', 'terminal_write_stdin']) {
       const rendered = renderTerminalRunModelResult({
         toolName,
         args: {},
@@ -247,16 +241,6 @@ describe('tool result data fidelity', () => {
     }
   })
 
-  it('renders terminal_stop confirmation', () => {
-    const rendered = renderTerminalStopModelResult({
-      toolName: 'terminal_stop',
-      args: { terminalId: 'term-001' },
-      data: { terminalId: 'term-001', status: 'stopped' }
-    })
-
-    expect(rendered).toContain('term-001')
-    expect(rendered).toContain('已停止终端会话')
-  })
 
   it('renders session limit errors with actionable terminal ids', () => {
     const rendered = renderTerminalRunModelError({
@@ -271,7 +255,7 @@ describe('tool result data fidelity', () => {
             command: 'git log',
             runningSeconds: 12
           },
-          { terminalId: 'term-002', status: 'idle', command: '', runningSeconds: 0 }
+          { terminalId: 'term-002', status: 'running', command: 'zsh -i', runningSeconds: 1 }
         ]
       }
     })
@@ -280,7 +264,9 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('terminalId=term-001')
     expect(rendered).toContain('git log')
     expect(rendered).toContain('terminalId=term-002')
-    expect(rendered).toContain('terminal_stop')
+    expect(rendered).toContain('请确认哪些终端已不再需要')
+    expect(rendered).toContain('terminal_write_stdin（action="close"）')
+    expect(rendered).toContain('避免关闭仍在使用的终端')
   })
 
   it('renders a retry hint when the limit error has no session ids yet', () => {

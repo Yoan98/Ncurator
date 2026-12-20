@@ -64,6 +64,7 @@ const displayKeys = new Set([
   ...queryLabelKeys,
   'paths',
   'terminalId',
+  'hasInput',
   'command',
   'type',
   'action',
@@ -76,8 +77,10 @@ const displayKeys = new Set([
   'loadingSuccessfulNames'
 ])
 
-export const pickToolDisplayInput = (input: IpcJsonObject): IpcJsonObject =>
-  Object.fromEntries(Object.entries(input).filter(([key]) => displayKeys.has(key)))
+export const pickToolDisplayInput = (input: IpcJsonObject): IpcJsonObject => ({
+  ...Object.fromEntries(Object.entries(input).filter(([key]) => displayKeys.has(key))),
+  ...(input['chars'] ? { hasInput: true } : {})
+})
 
 export const readToolFileLabel = (input?: IpcJsonObject): string =>
   (input && readFirstStringValue(input, fileLabelKeys)) || '目标文件'
@@ -208,12 +211,19 @@ const loadingCopy = (name: string, input?: IpcJsonObject): ToolItemCopy => {
 const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
   terminal_run: (input) =>
     toolCopy('执行命令', sentence(text('执行命令 '), param(readCommandLabel(input)))),
-  terminal_read: () => toolCopy('读取终端输出', sentence(text('读取终端输出'))),
-  terminal_stop: () => toolCopy('终止终端命令', sentence(text('终止终端命令'))),
+  terminal_write_stdin: (input) => {
+    const label =
+      input?.['action'] === 'close'
+        ? '关闭终端'
+        : input?.['action'] === 'interrupt'
+          ? '中断程序'
+          : input?.['chars'] || input?.['hasInput']
+            ? '发送终端输入'
+            : '读取终端输出'
+    return toolCopy(label, sentence(text(label)))
+  },
   file_read: (input) =>
     toolCopy('读取文件', sentence(text('读取文件 '), param(readToolFileLabel(input)))),
-  file_search: (input) =>
-    toolCopy('搜索文件', sentence(text('搜索文件 '), param(readToolQueryLabel(input)))),
   file_edit: (input) =>
     toolCopy('编辑文件', sentence(text('编辑文件 '), param(readToolFileLabel(input)))),
   kb_search: (input) =>

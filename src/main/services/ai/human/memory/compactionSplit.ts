@@ -22,7 +22,9 @@ const visibleConversationRecords = (records: ChatMessageLogRecord[]): ChatMessag
   const ordered = orderMessageLogBySeq(records)
   const floor = resolveHistoryFloor(ordered)
   return ordered.filter(
-    (record) => record.seq > floor.historyFloorSeq && isConversationLogRecord(record)
+    (record) =>
+      record.seq > floor.historyFloorSeq &&
+      (isConversationLogRecord(record) || record.entry.kind === 'terminal_sessions')
   )
 }
 

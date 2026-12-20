@@ -54,11 +54,13 @@ describe('AppErrorLogService', () => {
           log.tool('private-tool-name', 'failed', 12, 1, 2)
           log.controlStarted('private-id', 'load_toolset')
           log.controlFinished('private-id', 'load_toolset', true)
-          const timer = log.terminal('private-id')
+          const timer = log.terminal('private-id', 'pipe')
           timer.prepared()
           timer.spawned()
-          timer.ready()
-          timer.executing()
+          timer.output(27)
+          log.interaction('write', 14, 21, 30)
+          log.terminalState(9, 2)
+          log.approval('ai', 81, { attempts: 1, historyTokens: 666, omitted: 2 })
           timer.completed()
           log.tool('terminal_run', 'failed', 5, 1, 2, 'private-id')
           timer.released(1)
@@ -103,7 +105,27 @@ describe('AppErrorLogService', () => {
       firstDeltaMs: 100
     })
     expect(rows.find((row) => row.name === 'terminal_run')).toMatchObject({ terminal: 1 })
-    expect(rows.find((row) => row.event === 'terminal')).toMatchObject({ terminal: 1, exitCode: 1 })
+    expect(rows.find((row) => row.event === 'terminal_interaction')).toMatchObject({
+      operation: 'write',
+      durationMs: 14,
+      inputChars: 21,
+      outputChars: 30
+    })
+    expect(rows.find((row) => row.event === 'terminal_sessions')).toMatchObject({ seq: 9, count: 2 })
+    expect(rows.find((row) => row.event === 'terminal_approval')).toMatchObject({
+      stage: 'ai',
+      attempts: 1,
+      historyTokens: 666,
+      omitted: 2
+    })
+    expect(rows.find((row) => row.event === 'terminal')).toMatchObject({
+      outputChars: 27,
+      terminal: 1,
+      mode: 'pipe',
+      durationMs: expect.any(Number),
+      firstOutputMs: expect.any(Number),
+      exitCode: 1
+    })
     expect(currentAiLog()).toBeUndefined()
     AiPerformanceLog.configure(file)
     await expect(run('test')).resolves.toMatchObject({ status: 'completed' })

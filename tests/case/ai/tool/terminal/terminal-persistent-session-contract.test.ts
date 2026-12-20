@@ -70,6 +70,18 @@ describe('ai tool terminal backend', () => {
           command: isWindows ? 'Get-Location' : 'pwd',
           workdir: path.join(runtime.workspaceRoot, 'nested')
         })
+        const detectTty = isWindows
+          ? "if ([Console]::IsOutputRedirected) { 'plain-pipe' } else { 'real-tty' }"
+          : 'if [ -t 1 ]; then echo real-tty; else echo plain-pipe; fi'
+        const pipe = await harness.invoke<TerminalRunResult>('terminal_run', {
+          command: detectTty,
+          maxWaitSeconds: 8
+        })
+        const pty = await harness.invoke<TerminalRunResult>('terminal_run', {
+          command: detectTty,
+          tty: true,
+          maxWaitSeconds: 8
+        })
         const missing = await harness.invoke<{ error: string }>('terminal_run', {
           command: 'echo should-not-run',
           workdir: path.join(runtime.workspaceRoot, 'missing')
@@ -90,13 +102,13 @@ describe('ai tool terminal backend', () => {
             ? 'Set-Content -LiteralPath terminal-running.txt -Value running; for ($i=0; $i -lt 5; $i++) { Write-Output "terminal-tick"; Start-Sleep -Milliseconds 500 }'
             : 'printf "running\\n" > terminal-running.txt; for i in 1 2 3 4 5; do echo terminal-tick; sleep 0.5; done'
         })
-        const read = await harness.invoke<TerminalReadResult>('terminal_read', {
+        const read = await harness.invoke<TerminalReadResult>('terminal_write_stdin', {
           terminalId: running.terminalId,
           readEndPosition: running.readEndPosition
         })
         const completedRead =
           read.status === 'running'
-            ? await harness.invoke<TerminalReadResult>('terminal_read', {
+            ? await harness.invoke<TerminalReadResult>('terminal_write_stdin', {
                 terminalId: running.terminalId,
                 maxWaitSeconds: 10,
                 readEndPosition: read.readEndPosition
@@ -139,6 +151,8 @@ describe('ai tool terminal backend', () => {
         const fileChangeRecords = await harness.ctx.listFileChangeRecords({ runId: runtime.runId })
         return {
           home,
+          pipe,
+          pty,
           relativeRejected,
           inDirectory,
           missing,
@@ -158,6 +172,17 @@ describe('ai tool terminal backend', () => {
         }
       },
       assert: async (result, runtime) => {
+        runtime.assertThat(
+          result.pipe.exitCode === 0 &&
+            result.pipe.output.trim() === 'plain-pipe' &&
+            result.pty.exitCode === 0 &&
+            result.pty.output.trim() === 'real-tty',
+          {
+            name: 'terminal-selects-transport',
+            message: '默认走普通管道，显式 tty 才分配虚拟终端。',
+            data: { pipe: result.pipe, pty: result.pty }
+          }
+        )
         runtime.assertThat(
           result.home.output.trim() === os.homedir() &&
             result.relativeRejected &&

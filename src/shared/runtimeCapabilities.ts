@@ -23,10 +23,8 @@ type RuntimeToolCatalogEntry = {
 
 export const RUNTIME_TOOL_CATALOG = {
   terminal_run: { familyId: 'terminal', toolsetId: 'terminal' },
-  terminal_read: { familyId: 'terminal', toolsetId: 'terminal' },
-  terminal_stop: { familyId: 'terminal', toolsetId: 'terminal' },
+  terminal_write_stdin: { familyId: 'terminal', toolsetId: 'terminal' },
   file_read: { familyId: 'text-file', toolsetId: 'text-file' },
-  file_search: { familyId: 'text-file', toolsetId: 'text-file' },
   file_edit: { familyId: 'text-file', toolsetId: 'text-file' },
   kb_search: { familyId: 'kb', toolsetId: 'kb-retrieval' },
   kb_list_documents: { familyId: 'kb', toolsetId: 'kb-retrieval' },
@@ -82,7 +80,6 @@ export const RUNTIME_TOOLSET_IDS = [
  */
 const LEGACY_RUNTIME_TOOL_NAME_ALIASES = {
   text_file_read: 'file_read',
-  text_file_search: 'file_search',
   text_file_edit: 'file_edit'
 } as const satisfies Record<string, RuntimeToolName>
 

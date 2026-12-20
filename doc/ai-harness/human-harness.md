@@ -136,14 +136,17 @@ append-only 伙伴消息转录；模型上下文、UI、resume 均由此投影�
 
 **写入入口**：`ChatRunService` 直接调用 `ChatMessageLogStore.appendBatch`；graph 节点通过 `AiRunContext.appendMessageLog` 调用该入口。同 batch 内 `seq` 连续分配。
 
-#### 四种 `kind`
+#### 消息种类
 
 | `kind`       | 存什么                                        | 谁写                                                                                                              |
 | ------------ | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `user`       | 发给模型的 build 全文 + `context`             | **`ChatRunService`**（主运行启动前）或 **`context_budget`**（尚无当前 user 的内部运行）                           |
 | `assistant`  | 文本 + `toolCalls[]`（交付另含 `linkAccess`） | **brain**（过程决策 / 截断 / 内容安全 fallback）或 **`finalizeDelivery`**（正常交付）；**同一轮交付正文不叠写**   |
 | `tool`       | 工具反馈正文 + 可选 `images[]`                | **`brain`**（执行前拒绝）或 **`hand` / `plan` / `toolset_loading` / `skill_loading`**（执行结果；不写 assistant） |
+| `terminal_sessions` | 运行中和未读完的已退出终端 ID，或清空标记 | `context_budget` 在调用主模型前按需追加 |
 | `annotation` | 过程与状态事件                                | 见下表                                                                                                            |
+
+当前用户消息、同批工具结果和图片引用全部到齐后，按会话编号排列终端 ID，和保留窗口中最近的 `terminal_sessions` 比较。状态变化时按 `seq` 先写消息日志，再向当前缓存追加相同的 HumanMessage 并计入预算。没有会话时只在需要清除既有状态时追加一次 `none`。运行时和历史回放均保留原位置，不修改旧前缀。重启后按真实进程核对，压缩后按保留窗口重新判断。状态不携带命令、输出、目录或时间，不作为用户授权、聊天气泡、记忆或压缩轮次边界。
 
 #### `annotation` 事件
 
@@ -163,7 +166,7 @@ append-only 伙伴消息转录；模型上下文、UI、resume 均由此投影�
 | `approval_cancelled` | `{ batchId, taskId, source?, reason }` | 停止或执行者取消记录，不伪造拒绝决定 |
 | `approval_batch_resolved` | `{ batchId, notExecutedToolCallIds?, items: [{ toolCallId, toolName, command, workdir, description?, action, message? }] }` | 人工审批的同意、拒绝或指导结果按 `toolCallId` 投影到原工具项下的内嵌审核结果区域 |
 | `terminal_review_started` | `{ reviewId, commandIds }` | 持久化 AI 终端审核开始；用 assistant toolCalls 中的同一 `toolCallId` 在 Activity 显示审核中 |
-| `terminal_review_resolved` | `{ reviewId, decisions: [{ commandId, decision, reason }] }` | `terminal_run` 副作用命中后的 AI 审核结论；按 `commandId` 投影到同一工具项下的内嵌审核结果区域；reason 记录逐项判断依据但不投影到 UI，命令编号对应 hand 批次中的 toolCallId |
+| `terminal_review_resolved` | `{ reviewId, decisions: [{ commandId, decision, reason }] }` | 启动命令与后续输入的 AI 审核结论；按 `commandId` 投影到同一工具项下的内嵌审核结果区域；reason 记录逐项判断依据但不投影到 UI，命令编号对应 hand 批次中的 toolCallId |
 
 #### `entry_json` 示例
 
@@ -509,7 +512,7 @@ UI **不读** `ai_run.partial_answer` 作历史；对话与过程均从 log 投�
 | --- | --- |
 | `thinking_started` … `thinking_completed` 之间的 `assistant` | Thought 文本流（`processThoughts`） |
 | `compaction_checkpoint` | compaction 组（单独成行） |
-| `terminal_review_started` / `terminal_review_resolved` | 在审核结果出现前建立或更新同一 `terminal_run` Activity 项；以 `toolCallId` 与 assistant toolCalls、后续工具结果关联。AI 审核结果显示在该项下的内嵌区域；未结束的审核状态和结论刷新后仍可投影；reason 不投影到 UI |
+| `terminal_review_started` / `terminal_review_resolved` | 在审核结果出现前建立或更新同一 `terminal_run` 或 `terminal_write_stdin` Activity 项；以 `toolCallId` 与 assistant toolCalls、后续工具结果关联。AI 审核结果显示在该项下的内嵌区域；未结束的审核状态和结论刷新后仍可投影；reason 不投影到 UI |
 | `approval_batch_resolved` | 按 `toolCallId` 将人工同意、拒绝或指导结果投影到同一工具项下的内嵌审核结果区域；不新增过程项 |
 | `tool`（含 `update_plan` / `load_toolset` / `load_skill`） | tool 组；展示 toolName + 入参 snapshot；两次 Thought 之间在 UI 合并为 Activity 面板 |
 | `plan_updated` | 计划条（非过程组；run snapshot 扫描 annotation） |

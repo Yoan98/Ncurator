@@ -10,7 +10,7 @@
 
 - 负责生产工具 runtime 的完整输入输出、读写链、错误边界、原子性、修改记录与回退契约；只验证真实生产工具调用，不允许 fake。
 - `tool / docx` 按[公开工具矩阵](#docx-net-review-matrix)验证跨工具 Working 会话和从首次原始字节基线到最终确认版本的净差异。
-- `tool / text-file` 覆盖普通文本按行分页读取、四种写入 action、修改记录、结构化 diff 与回退前置数据，以及按行号定位的文本搜索；unit 侧见 `tests/case/unit/ai/text-file-tool-contract.test.ts`。
+- `tool / text-file` 覆盖普通文本按行分页读取、四种写入 action、修改记录、结构化 diff 与回退前置数据；unit 侧见 `tests/case/unit/ai/text-file-tool-contract.test.ts`。
 - `tool / drawing` 覆盖场景协议、确定性定位、图片与透明动画编码、单任务宿主、原子输出、来源保留及取消。
 - `tool / pdf` 使用真实 `深度学习.pdf`，覆盖元数据、页级正文、literal/regex 搜索、页面 PNG、工作地址外绝对路径读取、损坏文件和结果大小限制。
 - `tool / web-browsing` 包含 `web-crawl-contract`，用于守住 `web_search` 和 `browser_use` 工具契约。`browser_use` 网址协议、系统错误页、加载超时与 `navigate` 成败字段由 Workbench `browser-navigate-error-page` 与 unit `navigate-plan` 覆盖。
@@ -234,14 +234,6 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - How：真实读取 3,000 行中英文文件、2,500 行短文件、超长单行和越界 `lineCount`，使用返回的 `nextStartLine` 连续读取。
 - Oracle：窗口停在完整行边界；短行最多返回 2,000 行；超长行追加中文裁剪标记且不破坏 Unicode；续读位置连续；超过最大 `lineCount` 被 schema 拒绝。模型结果包含路径、行号和范围，只有字符预算导致提前分页时说明限制。检查包含转义路径、长行换行和页尾提示的完整投递文本。
 
-##### `text-file-search-contract`
-
-- 测试类型：`backend`
-- What：`file_search` 的 literal/regex 检索返回准确行号、单行超长文本的上下文裁剪与 truncated 标记、命中数上限和无效正则错误。
-- Why：模型可先用搜索定位目标行，再用 `file_read(startLine)` 获取最小必要范围。
-- How：真实调用 `file_search` 搜索多行文件（literal/regex）、含 emoji 文件（验证码点对齐）、单行超长 toolresult 日志、超过 10 个命中的文件，并构造无效正则。
-- Oracle：行号为 1-based；命中行未超长时 `textContext` 返回整行且 `truncated=false`；单行超长文本裁剪上下文并标记 `truncated`；5 万个命中只保留前 10 条详情，`totalMatchCount` 仍为全量、`returnedMatchCount` 为 10；无效正则保留正则引擎的原始诊断。
-
 #### pdf 类别
 
 ##### `pdf-image-only-page-contract`
@@ -447,18 +439,18 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 ##### `terminal-execution-contract`
 
 - 测试类型：`backend`
-- What：真实 PTY 终端在隔离工作目录执行命令，验证长命令让出控制权、增量读取、退出状态、后台分离执行与 fd 合并重定向。
-- Why：后台服务和长任务不能依赖单次 shell 超时；分离执行（`&` / `Start-Process`）由模型自行管理生命周期，框架只关闭 PTY 会话本身；`2>&1` 等 fd 合并重定向只是输出流合并，不能误判为危险重定向。
-- How：通过终端工具族入口执行只读命令确认默认主目录。通过 tool harness 在隔离目录分别验证绝对目录、拒绝相对路径、无效目录、恢复默认目录、单命令内 `cd + pwd`、写文件后的长命令、持续输出与非零退出；携带返回的 `readEndPosition` 调用 `terminal_read`，覆盖立即读取和设定等待上限。以 `sleep … & wait`（Windows `Start-Process … -Wait`）验证分离执行，以 `echo redirect-ok 2>&1` 验证输出流合并；指定 `maxWaitSeconds` 观察到点后命令仍运行。
-- Oracle：工作目录仅影响本次调用，相对路径校验失败，无效目录在执行前失败。长命令返回 `running`，增量读取包含真实输出并最终 `succeeded`；成功与失败返回相应的实际退出码，非零退出为 `failed`。写文件只落磁盘，不产生修改记录；分离执行和重定向成功，包含对应输出标记。`maxWaitSeconds` 到点返回时命令仍在运行，对齐 `WB-TERMINAL-001-AC8`。滚动历史淘汰后按请求游标反馈 `skippedChars`、分页字符上限、`hasMoreOutput` / 游标连续读取、Windows `Set-Location -LiteralPath`、并行启动时伙伴容量预占、PowerShell 管道提前停止与真实错误区分、末页读取前释放终端且保留非零退出码、Shell 自行退出和并发关闭只回收一次（`WB-TERMINAL-001-AC3`）由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
+- What：在隔离工作目录验证普通管道与 PTY 的选择、长命令让出控制权、增量读取、退出状态、后台分离执行与 fd 合并重定向。
+- Why：后台服务和长任务不能依赖单次 shell 超时；分离执行（`&` / `Start-Process`）由模型自行管理生命周期，中断时清理受管进程树；`2>&1` 等 fd 合并重定向只是输出流合并，不能误判为危险重定向。
+- How：通过终端工具族入口执行只读命令确认默认主目录。用 PowerShell 的 `[Console]::IsOutputRedirected` 或 zsh 的 `-t 1` 对照默认模式和 `tty: true`。通过 tool harness 在隔离目录分别验证绝对目录、拒绝相对路径、无效目录、恢复默认目录、单命令内 `cd + pwd`、写文件后的长命令、持续输出与非零退出；携带返回的 `readEndPosition` 调用 `terminal_write_stdin`，覆盖立即读取和设定等待上限。以 `sleep … & wait`（Windows `Start-Process … -Wait`）验证分离执行，以 `echo redirect-ok 2>&1` 验证输出流合并；指定 `maxWaitSeconds` 观察到点后命令仍运行。
+- Oracle：默认输出为管道，显式请求 PTY 时程序检测到真实终端。工作目录仅影响本次调用，相对路径校验失败，无效目录在执行前失败。长命令返回 `running`，增量读取包含真实输出并最终 `succeeded`；成功与失败返回相应的实际退出码，非零退出为 `failed`。写文件只落磁盘，不产生修改记录；分离执行和重定向成功，包含对应输出标记。`maxWaitSeconds` 到点返回时命令仍在运行，对齐 `WB-TERMINAL-001-AC8`。滚动历史淘汰后按请求游标反馈 `skippedChars`、分页字符上限、`hasMoreOutput` / 游标连续读取、Windows `Set-Location -LiteralPath`、并行启动时伙伴容量预占、PowerShell 管道提前停止与真实错误区分、末页读取前释放终端且保留非零退出码、Shell 自行退出和并发关闭只回收一次（`WB-TERMINAL-001-AC3`）由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
 
 ##### `terminal-stop-and-session-limit`
 
 - 测试类型：`backend`
-- What：单轮并发达到上限时，`terminal_run` 返回可回收的会话清单；`terminal_stop` 能中断并关闭指定会话，随后同轮可继续执行；终端默认非交互环境。
+- What：单轮并发达到上限时，`terminal_run` 返回可回收的会话清单；`terminal_write_stdin` 的 `close` 能中断并关闭指定会话，随后同轮可继续执行；终端默认非交互环境。
 - Why：卡死的分页器或交互命令不能把 chat 的终端额度永久占满；模型需要可执行的回收入口，且 `git diff` / `git log` 等不应停在分页器等待按键。
-- How：通过 tool harness 限定 `maxConcurrentSessions: 1`、`maxSessionsPerChat: 4`，先启动长命令让其 `running`，再执行第二条命令触发上限，随后调用 `terminal_stop` 关闭长命令并重试；读取 `GIT_PAGER` 与 `CI`，并在临时 git 仓库执行多屏 `git log`。
-- Oracle：上限错误携带运行中会话的 `terminalId`；`terminal_stop` 返回 `stopped` 且后续命令成功；`GIT_PAGER=cat`、`CI=1`；多屏 `git log` 直接结束而不是停在分页器。跨轮不阻塞、优先回收空闲会话及活跃会话保留由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
+- How：通过 tool harness 限定 `maxConcurrentSessions: 1`、`maxSessionsPerChat: 4`，先启动长命令让其 `running`，再执行第二条命令触发上限，随后调用 `terminal_write_stdin` 的 `close` 关闭长命令并重试；读取 `GIT_PAGER` 与 `CI`，并在临时 git 仓库执行多屏 `git log`。
+- Oracle：上限错误携带运行中会话的 `terminalId`；`terminal_write_stdin` 的 `close` 返回 `cancelled` 且后续命令成功；`GIT_PAGER=cat`、`CI=1`；多屏 `git log` 直接结束而不是停在分页器。跨轮不阻塞、优先回收空闲会话及活跃会话保留由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
 
 #### web-browsing 类别
 
@@ -592,6 +584,14 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - How：脚本化 `human.terminal_review` 先返回无效 JSON，再修复为含 `decision` 和 `reason` 的合法 `auto_approve`；真实执行文件创建，工具参数带独立可读说明，检查初次和修复审核输入、工具日志及审核记录。
 - Oracle：run 完成且文件存在；修复调用共两次；审核输入含任务、命令及 ID、解析后的启动目录和执行环境，均不包含命令说明，原工具日志仍保留说明；消息日志先记录 `terminal_review_started`，后记录 `terminal_review_resolved` 中的 `auto_approve` 及非空 reason，二者以相同 `toolCallId` 关联；没有人工审批事件；真实终端步骤启动一次。不固定提示词原文。
 
+##### `hand-terminal-stdin-review`
+
+- 测试类型：`backend / mock-llm`
+- What：下一轮向同一交互 Shell 发送的每次输入独立审核。
+- Why：已获准启动 Shell 的权限不能代替后续操作的授权。
+- How：真实启动交互 Shell，脚本模型连续两次请求越界写入，人工拒绝第二次，然后批准有前导空格和回车的计算输入。
+- Oracle：第一次失败向模型返回具体原因，第二次进入人工审批，两次均未写盘。第三次按原文发送并读到真实计算结果。消息日志只追加运行中和已清空两次状态，审核历史不含终端状态消息。
+
 ##### `hand-terminal-ai-review-failure`
 
 - 测试类型：`backend / mock-llm`
@@ -605,8 +605,8 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend / mock-llm`
 - What：AI 审核连续遗漏待审核命令的判定时，耗尽重试后转人工审批。
 - Why：不完整判定不能遗漏命令或默认放行；重试边界和零副作用需要稳定回归。
-- How：连续四次让 `human.terminal_review` 返回空判定，真实 hand 决策请求创建目录。
-- Oracle：审核恰好调用四次（首次加三次重试），期间只有一条对应的审核过程状态；开始与结果日志以同一 `toolCallId` 关联；产生一条 `approval_batch_required`；审核结论记录非空兜底 reason；人工拒绝前目录不存在且没有 `terminal_step_started`。
+- How：连续两次让 `human.terminal_review` 返回空判定，真实 hand 决策请求创建目录。
+- Oracle：审核恰好调用两次（首次加一次修复），期间只有一条对应的审核过程状态；开始与结果日志以同一 `toolCallId` 关联；产生一条 `approval_batch_required`；审核结论记录非空兜底 reason；人工拒绝前目录不存在且没有 `terminal_step_started`。
 
 ##### `hand-terminal-ai-review-bypass`
 
@@ -710,10 +710,10 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 ##### `human-text-file-search-locate-read`
 
 - 测试类型：`backend / mock-llm`
-- What：通过 `file_search` 定位大文本目标行，再用 `file_read(startLine/lineCount)` 精确读取目标片段。
-- Why：搜索行号 + 按行窗口是现行大文本定位闭环，不依赖字符偏移和单行序列化结果。
-- How：脚本化 LLM 决策：搜索“第 5000 行” → 从中文结果取得行号 → 从 `startLine=5000` 读取 1 行 → 交付。
-- Oracle：任务完成；真实出现 search 和基于命中行号的 read；模型结果包含目标行内容。
+- What：通过 `terminal_run` 定位大文本中的标记，再用 `file_read` 读取下一行。
+- Why：验证没有安装 `rg` 时也能用系统命令定位并读取目标片段。
+- How：脚本化模型在指定工作目录用 Windows 的 `Select-String` 或 macOS 的 `grep -nF` 查找标记，从输出提取行号，再读取下一行。
+- Oracle：终端返回第 5000 行的命中，模型从第 5001 行读到目标正文并完成任务。
 
 ##### `human-ppt-read-search-edit`
 
@@ -1205,9 +1205,9 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 
 - 测试类型：`backend / live`
 - What：live 模型能在项目子目录启动临时 HTTP 预览服务，真实访问页面、确认服务收到请求并彻底停止服务。
-- Why：工具契约正确不代表模型能完成「起服务 → 确认 → 用完关掉」；放行后台分离后，模型可走前台长跑 + 读终端，也可走 `nohup`/后台 + 等待再确认，不强制 `terminal_read`。
+- Why：工具契约正确不代表模型能完成「起服务 → 确认 → 用完关掉」；放行后台分离后，模型可走前台长跑 + 读终端，也可走 `nohup`/后台 + 等待再确认，不强制 `terminal_write_stdin`。
 - How：在临时 workspace 的 `preview-site` 中创建带唯一标记的页面，为用户提供一个随机空闲端口；用户只描述启动预览、真实访问确认标记、确认服务收到请求、用完关闭的诉求，不指定工具或命令。由真实模型自主决策。
-- Oracle：任务 `completed`；页面标记出现在最终交付或真实工具结果中；服务在模型完成后不可达（由模型关闭，框架不在会话结束时强杀拆出去的后台进程）。路径满足其一即可：① 出现 `command_still_running`/`terminal_command_yielded` 且随后有成功的 `terminal_read` 或 wait-like 终端命令；② 出现 wait-like 终端命令（`sleep` / `Start-Sleep` / `time.sleep` / `ping -c|-n` / `timeout` 等跨平台等待语义）。
+- Oracle：任务 `completed`；页面标记出现在最终交付或真实工具结果中；服务在模型完成后不可达（由模型关闭，框架不在会话结束时强杀拆出去的后台进程）。路径满足其一即可：① 出现 `command_still_running`/`terminal_command_yielded` 且随后有成功的 `terminal_write_stdin` 或 wait-like 终端命令；② 出现 wait-like 终端命令（`sleep` / `Start-Sleep` / `time.sleep` / `ping -c|-n` / `timeout` 等跨平台等待语义）。
 
 #### `human-user-skill-live`
 

@@ -11,6 +11,7 @@ import {
 type ActiveTask = {
   snapshot: BackgroundTask
   abort: () => Promise<void> | void
+  interrupt?: () => Promise<void>
   complete: () => void
   settled: Promise<void>
   output?: Promise<void>
@@ -48,12 +49,16 @@ export class BackgroundTasks {
     return stream && snapshot.status === 'running' ? { ...snapshot, stream } : snapshot
   }
 
-  register(snapshot: BackgroundTask, abort: ActiveTask['abort']): void {
+  register(
+    snapshot: BackgroundTask,
+    abort: ActiveTask['abort'],
+    interrupt?: ActiveTask['interrupt']
+  ): void {
     let complete = () => {}
     const settled = new Promise<void>((resolve) => {
       complete = resolve
     })
-    this.active.set(snapshot.id, { snapshot, abort, complete, settled })
+    this.active.set(snapshot.id, { snapshot, abort, interrupt, complete, settled })
     this.onUpdate(snapshot)
   }
 
@@ -174,6 +179,20 @@ export class BackgroundTasks {
     } finally {
       task.complete()
     }
+  }
+
+  async interrupt(partnerId: string, id: string): Promise<boolean> {
+    const task = this.active.get(id)
+    if (
+      !task?.interrupt ||
+      task.snapshot.partnerId !== partnerId ||
+      task.snapshot.status !== 'running' ||
+      task.snapshot.kind !== 'terminal' ||
+      !task.snapshot.tty
+    )
+      return false
+    await task.interrupt()
+    return true
   }
 
   async terminate(partnerId: string, id: string): Promise<BackgroundTask | undefined> {

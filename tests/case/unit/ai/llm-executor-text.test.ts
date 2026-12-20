@@ -29,6 +29,38 @@ describe('ai unit llm executor text path', () => {
     createChatModelMock.mockReset()
   })
 
+  it('aborts a stalled terminal review in 30 seconds without main-model retries', async () => {
+    vi.useFakeTimers()
+    try {
+      const chatStructured = vi.fn<NonNullable<AiLlmDriver['chatStructured']>>(
+        () => new Promise(() => {})
+      )
+      const executor = createAiLlmExecutor({
+        eventCtx: { runId: 'review', sendEvent: () => undefined, recordLlmIo: () => undefined },
+        getConfig: async () => baseConfig,
+        saveConfig: async () => undefined,
+        checkCancelled: () => undefined,
+        driver: { chatStructured },
+        defaultStreamingMode: 'force_non_stream'
+      })
+      const pending = executor.chatStructured({
+        caller: 'human.terminal_review',
+        schemaName: 'terminal_review',
+        schema: z.object({}),
+        system: 'system',
+        user: 'user',
+        retryOutputErrors: false
+      })
+      const result = expect(pending).rejects.toThrow()
+      await vi.advanceTimersByTimeAsync(30_001)
+      await result
+      expect(chatStructured).toHaveBeenCalledOnce()
+      expect(chatStructured.mock.calls[0][0].signal?.aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('invokes the model once and returns the text output', async () => {
     const events: AiRunEvent[] = []
     const llmIoRecords: AiLlmIoRecord[] = []

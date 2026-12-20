@@ -7,23 +7,13 @@ import { TEXT_FILE_TOOL_SPECS } from '../../../../src/main/services/ai/human/too
 import {
   TEXT_FILE_EDIT_SCHEMA,
   TEXT_FILE_READ_MAX_LINES,
-  TEXT_FILE_READ_SCHEMA,
-  TEXT_FILE_SEARCH_MAX_MATCHES,
-  TEXT_FILE_SEARCH_SCHEMA
+  TEXT_FILE_READ_SCHEMA
 } from '../../../../src/main/services/ai/human/tools/textFile/toolSchemas'
 
 describe('ai unit text-file tool contract', () => {
-  it('binds three tools to the text-file toolset', () => {
-    expect(TEXT_FILE_TOOL_SPECS.map((spec) => spec.name)).toEqual([
-      'file_read',
-      'file_search',
-      'file_edit'
-    ])
-    expect(TOOLSET_DEFINITIONS['text-file'].toolNames).toEqual([
-      'file_read',
-      'file_search',
-      'file_edit'
-    ])
+  it('binds only read and edit tools to the text-file toolset', () => {
+    expect(TEXT_FILE_TOOL_SPECS.map((spec) => spec.name)).toEqual(['file_read', 'file_edit'])
+    expect(TOOLSET_DEFINITIONS['text-file'].toolNames).toEqual(['file_read', 'file_edit'])
     TEXT_FILE_TOOL_SPECS.forEach((spec) => {
       expect(spec.toolsetIds).toEqual(['text-file'])
       expect(spec.familyId).toBe('text-file')
@@ -33,7 +23,8 @@ describe('ai unit text-file tool contract', () => {
 
   it('resolves legacy text_file names for historical display', () => {
     expect(resolveRuntimeToolName('text_file_read')).toBe('file_read')
-    expect(resolveRuntimeToolName('text_file_search')).toBe('file_search')
+    expect(resolveRuntimeToolName('file_search')).toBeUndefined()
+    expect(resolveRuntimeToolName('text_file_search')).toBeUndefined()
     expect(resolveRuntimeToolName('text_file_edit')).toBe('file_edit')
     expect(resolveRuntimeToolName('file_read')).toBe('file_read')
     expect(resolveRuntimeToolName('unknown_tool')).toBeUndefined()
@@ -56,7 +47,6 @@ describe('ai unit text-file tool contract', () => {
           content: 'x'
         }).success
       ).toBe(false)
-      expect(TEXT_FILE_SEARCH_SCHEMA.safeParse({ sourcePath, query: 'x' }).success).toBe(false)
     })
     expect(TEXT_FILE_READ_SCHEMA.safeParse({ sourcePath: 'notes.md' }).success).toBe(true)
   })
@@ -76,23 +66,6 @@ describe('ai unit text-file tool contract', () => {
         lineCount: TEXT_FILE_READ_MAX_LINES + 1
       }).success
     ).toBe(false)
-  })
-
-  it('accepts search literal and regex modes', () => {
-    expect(
-      TEXT_FILE_SEARCH_SCHEMA.safeParse({
-        sourcePath: 'notes.md',
-        query: 'hello'
-      }).success
-    ).toBe(true)
-    expect(
-      TEXT_FILE_SEARCH_SCHEMA.safeParse({
-        sourcePath: 'notes.md',
-        query: 'h\\w+',
-        mode: 'regex'
-      }).success
-    ).toBe(true)
-    expect(TEXT_FILE_SEARCH_MAX_MATCHES).toBe(10)
   })
 
   it('accepts four edit actions', () => {

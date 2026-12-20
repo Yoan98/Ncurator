@@ -19,7 +19,12 @@ export function reviewsForCall(
   callId: string,
   toolName?: string
 ): AssistantApprovalReview[] {
-  if (toolName !== 'terminal_run' && toolName !== 'cua_run_code') return []
+  if (
+    toolName !== 'terminal_run' &&
+    toolName !== 'terminal_write_stdin' &&
+    toolName !== 'cua_run_code'
+  )
+    return []
   return reviews.filter((review) => review.toolCallId === callId && review.toolName === toolName)
 }
 

@@ -26,14 +26,14 @@ export const RUNTIME_TOOLSET_CATALOG = {
     countsTowardToolBudget: false,
     title: 'terminal',
     description:
-      '在用户工作区执行命令、运行脚本、构建和测试，并可查找文件位置、中断终端会话；返回终端状态、增量输出、退出状态和文件产物。'
+      '在本机终端执行命令、搜索文件、运行脚本、构建和测试，支持后台任务、交互式程序、续读输出和中断终端。'
   },
   'text-file': {
     familyId: 'text-file',
     source: 'builtin',
     countsTowardToolBudget: false,
     title: 'text-file',
-    description: '读取、搜索和修改代码、配置、Markdown、TXT 等 UTF-8 文本文件。'
+    description: '读取和修改代码、配置、Markdown、TXT 等 UTF-8 文本文件。'
   },
   'kb-retrieval': {
     familyId: 'kb',

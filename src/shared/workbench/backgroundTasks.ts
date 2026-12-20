@@ -47,6 +47,9 @@ export type BackgroundTask = {
   toolCallId?: string
   kind: BackgroundTaskKind
   name: string
+  terminalNumber?: number
+  tty?: boolean
+  description?: string
   avatarSeed?: string
   status: BackgroundTaskStatus
   createdAt: number
@@ -59,8 +62,12 @@ export type BackgroundTask = {
   outputUnavailable?: boolean
 }
 
-export type BackgroundTaskRequest = { partnerId: string; taskId: string }
-export type BackgroundOutputRequest = BackgroundTaskRequest & { offset: number }
+export type BackgroundTaskRequest = {
+  partnerId: string
+  taskId: string
+  action?: 'interrupt' | 'close'
+}
+export type BackgroundOutputRequest = Omit<BackgroundTaskRequest, 'action'> & { offset: number }
 export type BackgroundOutputPage = { output: string; nextOffset: number; hasMore: boolean }
 
 export type RunInputSource = {

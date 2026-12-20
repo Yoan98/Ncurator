@@ -38,7 +38,7 @@ const createToolMessage = (entry: Extract<ChatMessageLogEntry, { kind: 'tool' }>
 /**
  * 把 conversation log 转成 brain 请求里的 LangChain 消息。
  * 同 run append 和新 run 投影必须走这里，避免各自 `new AIMessage` / `new ToolMessage`。
- * annotation 不进请求；合成 System / Compact User / 当前 build User 不走这条。
+ * terminal_sessions 按原文回放，annotation 不进请求；合成 System / Compact User / 当前 build User 不走这条。
  */
 type ProjectionState = NonNullable<HumanRuntimeCache['conversationProjection']>
 
@@ -59,6 +59,15 @@ const appendProjectedEntries = (
   }
 
   for (const entry of entries) {
+    if (entry.kind === 'terminal_sessions') {
+      messages.push(
+        new HumanMessage({
+          content: entry.content,
+          additional_kwargs: { ncurator_terminal_sessions: true }
+        })
+      )
+      continue
+    }
     if (entry.kind === 'user') {
       flushImages()
       state.pendingToolCallIds.clear()

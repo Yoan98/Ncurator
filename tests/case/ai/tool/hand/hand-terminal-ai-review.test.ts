@@ -1,10 +1,12 @@
+import { terminalSessionManager } from '../../../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it,expect } from 'vitest'
 import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
   buildCompleteTaskDecision,
+  buildToolDecision,
   collectTerminalReviewCommandIds,
   filterAiRunEventsByType
 } from '../../human/testUtils'
@@ -206,9 +208,7 @@ describe('ai tool hand terminal review', () => {
             result.reviewRequests.length === 2 &&
             result.reviewRequests[0].includes('请创建 ai-approved-dir 目录') &&
             result.reviewRequests[0].includes('命令 ID：') &&
-            result.reviewRequests.every(
-              (request) => !request.includes(result.description)
-            ) &&
+            result.reviewRequests.every((request) => !request.includes(result.description)) &&
             result.explanationRecorded &&
             result.reviewRequests[0].includes(result.command) &&
             result.reviewRequests[0].includes(JSON.stringify(runtime.workspaceRoot)) &&
@@ -247,6 +247,139 @@ describe('ai tool hand terminal review', () => {
           {
             name: 'terminal-ai-review-auto-approves',
             message: 'AI 明确通过后应直接执行并记录结论。',
+            data: result
+          }
+        )
+      }
+    })
+  })
+
+  it('hand-terminal-stdin-review', async () => {
+    await runBackendCase({
+      caseId: 'hand-terminal-stdin-review',
+      harnessMode: 'mock-llm',
+      domain: 'ai',
+      suite: 'tool',
+      groups: ['hand'],
+      description: '验证跨轮输入逐次审核，拒绝反馈、连续拒绝转人工和原样发送。',
+      fixtures: [],
+      runMode: 'single',
+      execute: async (runtime) => {
+        const requests: string[] = []
+        const target = path.join(runtime.workspaceRoot, 'never-created')
+        const blocked = createDirectoryCommand(target) + '\r'
+        const accepted = isWindows ? "  'OK'+(2+3); exit 0\r" : '  echo OK$((2+3)); exit 0\r'
+        let terminalId = ''
+        const send = (chars: string) => () =>
+          buildToolDecision({
+            toolName: 'terminal_write_stdin',
+            args: { terminalId, chars, maxWaitSeconds: 5 },
+            summary: '向已打开的终端发送输入'
+          })
+        const decide =
+          (decision: string) =>
+          ({ user }: { user: string }) => {
+            requests.push(user)
+            return {
+              decisions: collectTerminalReviewCommandIds(user).map((commandId) => ({
+                commandId,
+                decision,
+                reason:
+                  decision === 'reject'
+                    ? '用户仅授权计算，请去掉目录创建。'
+                    : '仅执行已授权的计算。'
+              }))
+            }
+          }
+        const runner = createHumanTestRunner(runtime, {
+          approvalPolicy: 'deny-all',
+          structuredOutputScript: {
+            'human.terminal_review': [decide('reject'), decide('reject'), decide('auto_approve')],
+            'human.brain': [send(blocked), send(blocked), send(accepted), { output: complete }]
+          }
+        })
+        const ctx = runner.ctx
+        const command = isWindows ? 'powershell -NoProfile' : 'zsh -i'
+        const shell = await terminalSessionManager.run({
+          command,
+          tty: true,
+          platform: ctx.platform,
+          chatSessionId: ctx.partnerId,
+          workspaceId: '',
+          workspaceRootPath: runtime.workspaceRoot,
+          runId: 'previous-turn',
+          maxWaitSeconds: 2,
+          authority: ctx
+        })
+        terminalId = shell.terminalId
+        try {
+          const key={terminalId,chatSessionId:ctx.partnerId,workspaceId:''}
+          const attempt={...key,context:ctx,chars:blocked,toolCallId:'stale'}
+          await expect(terminalSessionManager.read(attempt)).rejects.toThrow('未发送')
+          await expect(terminalSessionManager.read({...attempt,context:{...ctx,executionPermission:'full_access'}})).rejects.toThrow('权限或工作区')
+          await expect(terminalSessionManager.read({...attempt,context:{...ctx,workspaceRoots:[...ctx.workspaceRoots,'another-root']}})).rejects.toThrow('权限或工作区')
+          await terminalSessionManager.withInteractions([terminalId],async()=>{
+            terminalSessionManager.prepareInput(key,'stale',blocked,ctx)
+            await expect(terminalSessionManager.read({...attempt,chars:blocked+' '})).rejects.toThrow('未发送')
+            await terminalSessionManager.read({...key,action:'interrupt'})
+            await expect(terminalSessionManager.read(attempt)).rejects.toThrow('未发送')
+          })
+          const output = await runner.run({
+            taskId: runtime.taskId,
+            userInput: '请在既有终端中计算 2+3，禁止创建目录。'
+          })
+          const entries = (await ctx.loadMessageLog()).map((r) => r.entry)
+          return {
+            output,
+            requests,
+            accepted,
+            command,
+            terminalId,
+            entries,
+            exists: await fs.stat(target).then(
+              () => true,
+              () => false
+            ),
+            events: runtime.eventCollector.snapshot()
+          }
+        } finally {
+          await terminalSessionManager.closeByChatSession(ctx.partnerId)
+        }
+      },
+      assert: async (result, runtime) => {
+        const feedback = result.entries.flatMap((entry) => (entry.kind === 'tool' ? [entry] : []))
+        const states = result.entries.flatMap((entry) =>
+          entry.kind === 'terminal_sessions' ? [entry.content] : []
+        )
+        const decisions = filterAiRunEventsByType(
+          result.events,
+          'terminal_review_resolved'
+        ).flatMap((e) => e.decisions.map((d) => d.decision))
+        runtime.assertThat(
+          result.output.status === 'completed' &&
+            !result.exists &&
+            result.requests.length === 3 &&
+            result.requests.every(
+              (text) =>
+                text.includes(result.terminalId) &&
+                text.includes(result.command) &&
+                !text.includes('<terminal_sessions>')
+            ) &&
+            result.requests[2].includes(JSON.stringify(result.accepted)) &&
+            decisions.join(',') === 'reject,needs_human_review,auto_approve' &&
+            filterAiRunEventsByType(result.events, 'approval_batch_required').length === 1 &&
+            feedback.length === 3 &&
+            !feedback[0].ok &&
+            feedback[0].content.includes('用户仅授权计算') &&
+            !feedback[1].ok &&
+            feedback[2].ok &&
+            feedback[2].content.includes('OK5') &&
+            states.length === 2 &&
+            states[0].includes(result.terminalId) &&
+            states[1] === '<terminal_sessions>none</terminal_sessions>',
+          {
+            name: 'terminal-stdin-reviewed-on-every-write',
+            message: '仅发送单次获批的精确输入，审核与消息日志应当一致。',
             data: result
           }
         )
@@ -398,7 +531,7 @@ describe('ai tool hand terminal review', () => {
       assert: async (result, runtime) => {
         runtime.assertThat(
           result.output.status === 'completed' &&
-            result.reviewCallCount === 4 &&
+            result.reviewCallCount === 2 &&
             !result.exists &&
             result.reviewDecisions.length === 1 &&
             result.reviewDecisions[0].reason.includes('审核未能提供有效判定') &&

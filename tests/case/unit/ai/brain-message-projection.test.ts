@@ -140,6 +140,43 @@ describe('brain message projection', () => {
     expect(String(projection.messages.at(-1)?.content)).toContain('week report written')
   })
 
+  it('replays terminal changes at their exact positions around the current user and checkpoint', () => {
+    const marker = (id: string): ChatMessageLogEntry => ({
+      kind: 'terminal_sessions',
+      content: '<terminal_sessions>' + id + '</terminal_sessions>'
+    })
+    const log = records([
+      { runId: 'r1', entry: user('before compaction') },
+      { runId: 'r1', entry: marker('expired') },
+      { runId: 'r1', entry: checkpoint(2) },
+      { runId: 'r1', entry: marker('running: a') },
+      {
+        runId: 'run-new',
+        entry: {
+          kind: 'user',
+          messageId: 'current',
+          input: 'continue',
+          content: 'continue',
+          context: { attachments: [], selectedReferences: [] }
+        }
+      },
+      { runId: 'run-new', entry: marker('none') }
+    ])
+    const projected = projectBrainMessagesFromLog({
+      records: log,
+      ctx: { ...ctx, userMessageId: 'current' },
+      state: createInitialHumanState({ taskId: 'continue', userInput: 'continue' })
+    })
+    expect(projected.currentUserMessageIndex).toBe(2)
+    expect(projected.messages.slice(1).map((m) => m.content)).toEqual([
+      '<terminal_sessions>running: a</terminal_sessions>',
+      'continue',
+      '<terminal_sessions>none</terminal_sessions>'
+    ])
+    expect(isCurrentBrainUserMessage(projected.messages[2])).toBe(true)
+    expect(isCurrentBrainUserMessage(projected.messages[3])).toBe(false)
+  })
+
   it('rejects an empty historical user content', () => {
     expect(() =>
       projectBrainMessagesFromLog({

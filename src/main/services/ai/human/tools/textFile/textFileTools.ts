@@ -38,7 +38,6 @@ import {
   resolveSafeTextFilePath,
   withTextFileMutationQueue
 } from './textFileUtils'
-import { buildTextFileSearchTool } from './textFileSearch'
 
 type TextFileToolFailure = Error & {
   resultData?: JsonObject
@@ -409,5 +408,5 @@ export const buildTextFileCapabilityTools = (
     }
   )
 
-  return { tools: [fileRead, buildTextFileSearchTool(buildInput), fileEdit] }
+  return { tools: [fileRead, fileEdit] }
 }

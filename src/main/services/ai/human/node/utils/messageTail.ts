@@ -44,6 +44,7 @@ const isImageReferenceHuman = (message: BaseMessage): boolean =>
 
 const isBoundaryUser = (message: BaseMessage): boolean =>
   message.getType() === 'human' &&
+  !message.additional_kwargs.ncurator_terminal_sessions &&
   !isImageReferenceHuman(message) &&
   !isCompactedBrainUserMessage(message)
 
@@ -117,6 +118,7 @@ export const renderMessagesForCompaction = (messages: BaseMessage[]): string => 
     currentTurn = []
   }
   for (const message of messages) {
+    if (message.additional_kwargs.ncurator_terminal_sessions) continue
     const role = message.getType()
     if (isBoundaryUser(message)) {
       flushTurn()

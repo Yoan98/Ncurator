@@ -486,18 +486,23 @@ export type AiEventDispatchContext = Pick<
   'runId' | 'sendEvent' | 'recordLlmIo' | 'abortSignal'
 >
 
+export type TerminalRuntime = {
+  environment: Record<string, string>
+  bind?: (ctx: AiRunContext) => void
+  close: () => void
+}
+
 export type TerminalToolContext = Pick<
   AiRunContext,
-  | 'runId'
-  | 'platform'
-  | 'checkCancelled'
-  | 'sendEvent'
-  | 'humanRuntimeOverrides'
+  'runId' | 'platform' | 'checkCancelled' | 'sendEvent' | 'humanRuntimeOverrides'
 > & {
   hasPendingUserMessages?: () => boolean
   ownerPartnerId?: string
-  openCommandRuntime?: () => Promise<{ environment: Record<string, string>; close: () => void } | undefined>
-  observeTerminal?: (toolCallId: string) => import('./human/tools/terminal/TerminalSessionManager').TerminalCommandObserver
+  runContext?: AiRunContext
+  openCommandRuntime?: () => Promise<TerminalRuntime | undefined>
+  observeTerminal?: (
+    toolCallId: string
+  ) => import('./human/tools/terminal/TerminalSessionManager').TerminalCommandObserver
 }
 
 export type KnowledgeRetrievalContext = Pick<

@@ -3,33 +3,18 @@ import type { HumanToolSpec } from '../types'
 import type { AiRuntimePlatform } from '../../../types'
 import { getAiRuntimePlatform } from '../../../utils/platform'
 import {
-  renderTerminalReadModelResult,
   renderTerminalRunModelError,
-  renderTerminalRunModelResult,
-  renderTerminalStopModelResult
+  renderTerminalRunModelResult
 } from '../../shared/modelToolResultRenderers'
 import {
   getTerminalRunSchema,
-  TERMINAL_READ_SCHEMA,
-  TERMINAL_RUN_SCHEMA,
-  TERMINAL_STOP_SCHEMA
+  TERMINAL_WRITE_STDIN_SCHEMA,
+  TERMINAL_RUN_SCHEMA
 } from './toolSchemas'
 
 type TerminalRunToolSpec = HumanToolSpec<
   z.infer<typeof TERMINAL_RUN_SCHEMA>,
   'terminal_run',
-  'terminal'
->
-
-type TerminalReadToolSpec = HumanToolSpec<
-  z.infer<typeof TERMINAL_READ_SCHEMA>,
-  'terminal_read',
-  'terminal'
->
-
-type TerminalStopToolSpec = HumanToolSpec<
-  z.infer<typeof TERMINAL_STOP_SCHEMA>,
-  'terminal_stop',
   'terminal'
 >
 
@@ -42,7 +27,8 @@ export const createTerminalRunToolSpec = (
   inputSchema: getTerminalRunSchema(platform),
   promptSpec: {
     name: 'terminal_run',
-    description: '在用户本机终端执行命令。默认工作目录为用户主目录。'
+    description:
+      '在用户本机启动命令。默认使用普通管道，工作目录默认为用户主目录。需要终端环境或交互输入时设置 tty=true。需要持续复用 Shell 时，可主动启动交互式 Shell。'
   },
   supportsParallel: true,
   modelResult: {
@@ -51,34 +37,22 @@ export const createTerminalRunToolSpec = (
   }
 })
 
-export const TERMINAL_READ_TOOL_SPEC: TerminalReadToolSpec = {
-  name: 'terminal_read',
+export const TERMINAL_WRITE_STDIN_TOOL_SPEC: HumanToolSpec<
+  z.infer<typeof TERMINAL_WRITE_STDIN_SCHEMA>,
+  'terminal_write_stdin',
+  'terminal'
+> = {
+  name: 'terminal_write_stdin',
   familyId: 'terminal',
   toolsetIds: ['terminal'],
-  inputSchema: TERMINAL_READ_SCHEMA,
+  inputSchema: TERMINAL_WRITE_STDIN_SCHEMA,
   promptSpec: {
-    name: 'terminal_read',
-    description: '读取终端会话的增量输出与状态。'
+    name: 'terminal_write_stdin',
+    description:
+      '操作已有终端会话并返回近期输出。省略 chars 或传入空字符串可续读输出。向 PTY 发送字符可继续交互或执行命令。通过 action 中断程序或关闭终端。'
   },
   supportsParallel: true,
-  modelResult: { renderSuccess: renderTerminalReadModelResult }
+  modelResult: { renderSuccess: renderTerminalRunModelResult }
 }
-
-export const TERMINAL_STOP_TOOL_SPEC: TerminalStopToolSpec = {
-  name: 'terminal_stop',
-  familyId: 'terminal',
-  toolsetIds: ['terminal'],
-  inputSchema: TERMINAL_STOP_SCHEMA,
-  promptSpec: {
-    name: 'terminal_stop',
-    description: '中断并关闭一个终端会话，不新建会话。'
-  },
-  modelResult: { renderSuccess: renderTerminalStopModelResult }
-}
-
 export const TERMINAL_RUN_TOOL_SPEC = createTerminalRunToolSpec()
-export const TERMINAL_TOOL_SPECS = [
-  TERMINAL_RUN_TOOL_SPEC,
-  TERMINAL_READ_TOOL_SPEC,
-  TERMINAL_STOP_TOOL_SPEC
-] as const
+export const TERMINAL_TOOL_SPECS = [TERMINAL_RUN_TOOL_SPEC, TERMINAL_WRITE_STDIN_TOOL_SPEC] as const

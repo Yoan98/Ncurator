@@ -379,7 +379,8 @@ export const zh = {
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
       '任务成功、失败、取消或等待回答时发送系统通知。',
     errorLog: '错误日志',
-    runtimeAndIndexingErrorsAreLoggedLocallyShareApp: '打开日志目录查看 app.log、startup.log、terminal.log 和 ai.log。反馈问题时可检查并分享相关日志。',
+    runtimeAndIndexingErrorsAreLoggedLocallyShareApp:
+      '打开日志目录查看 app.log、startup.log、terminal.log 和 ai.log。反馈问题时可检查并分享相关日志。',
     openErrorLogDirectory: '打开错误日志目录',
     open: '打开',
     cleanUpPartnerCache: '清理伙伴的缓存数据',
@@ -597,13 +598,20 @@ export const zh = {
       done_one: '已执行 {{count}} 条终端命令',
       error: '命令执行失败'
     },
-    terminal_read: {
+    terminal_write_stdin: {
       running: '正在读取终端输出',
       done: '已读取终端输出',
       error: '读取终端输出失败'
     },
-    terminal_stop: {
-      running: '正在终止终端命令',
+    aiRejected: '审核未通过',
+    terminal_input: {
+      running: '正在发送终端输入',
+      done: '已发送终端输入',
+      error: '发送终端输入失败'
+    },
+    terminal_interrupt: { running: '正在中断程序', done: '已发送中断信号', error: '中断程序失败' },
+    terminal_close: {
+      running: '正在关闭终端',
       done: '已终止 {{count}} 条终端命令',
       done_one: '已终止 {{count}} 条终端命令',
       error: '终止命令失败'
@@ -614,7 +622,6 @@ export const zh = {
       done_one: '已读取 {{count}} 个文件',
       error: '读取文件失败'
     },
-    file_search: { running: '正在搜索文件', done: '已搜索文件', error: '搜索文件失败' },
     file_edit: {
       running: '正在编辑',
       done: '已编辑 {{count}} 个文件',
@@ -1025,6 +1032,14 @@ export const zh = {
       viewDetails: '查看任务详情',
       detailsUnavailable: '任务详情暂不可用',
       terminal: '终端',
+      activeTerminals: '运行中的终端',
+      count: '{{count}} 个',
+      interruptLabel: '中断',
+      canInput: '程序可接收 AI 输入',
+      interrupt: '中断程序 (Ctrl+C)',
+      close: '关闭终端',
+      confirmClose: '关闭终端 {{number}}？',
+      closeWarning: '此终端中正在运行的程序及其子进程将被终止。',
       terminalTab: '终端 {{number}}',
       manuallyTerminated: '你已手动终止此终端',
       subagent: '子 agent',
@@ -1827,6 +1842,9 @@ export const zh = {
     runCommand: '执行命令',
     runCommand2: '执行命令 ',
     readTerminalOutput: '读取终端输出',
+    sendTerminalInput: '发送终端输入',
+    interruptProgram: '中断程序',
+    closeTerminal: '关闭终端',
     stopTerminalCommand: '终止终端命令',
     inspectAnnotations: '查看批注和修订',
     inspectAnnotationsWithFile: '查看批注和修订 ',

@@ -1,25 +1,19 @@
 import { z } from 'zod/v4'
-import type { TextFileEditOutput, TextFileReadOutput, TextFileSearchOutput } from './outputTypes'
+import type { TextFileEditOutput, TextFileReadOutput } from './outputTypes'
 
 const STRUCTURED_FILE_EXTENSION_PATTERN = /\.(?:doc|docx|ppt|pptx|pdf|xls|xlsx|odt|ods|odp)$/iu
 
 export const TEXT_FILE_READ_MAX_LINES = 2_000
 export const TEXT_FILE_READ_MAX_LINE_CHARS = 2_000
 
-export const TEXT_FILE_SEARCH_MAX_MATCHES = 10
-export const TEXT_FILE_SEARCH_CONTEXT_CHARS = 320
-export const TEXT_FILE_SEARCH_MATCH_TEXT_MAX_CHARS = 160
-
 const textFilePathSchema = z
   .string()
   .min(1)
   .refine((value) => !STRUCTURED_FILE_EXTENSION_PATTERN.test(value), {
-    message:
-      '文件工具仅支持 UTF-8 文本，不支持 DOCX、PDF、PPTX、XLSX 等结构化文档'
+    message: '文件工具仅支持 UTF-8 文本，不支持 DOCX、PDF、PPTX、XLSX 等结构化文档'
   })
   .meta({
-    'x-constraint':
-      '文件工具仅支持 UTF-8 文本，不支持 DOCX、PDF、PPTX、XLSX 等结构化文档'
+    'x-constraint': '文件工具仅支持 UTF-8 文本，不支持 DOCX、PDF、PPTX、XLSX 等结构化文档'
   })
   .describe('UTF-8 文本文件绝对路径；不支持 docx、pdf、pptx、xlsx')
 
@@ -71,22 +65,10 @@ export const TEXT_FILE_EDIT_SCHEMA = z.discriminatedUnion('action', [
   })
 ])
 
-export const TEXT_FILE_SEARCH_SCHEMA = z
-  .object({
-    sourcePath: textFileSourcePathField,
-    query: z.string().min(1).describe('要检索的文字或正则表达式'),
-    mode: z.enum(['literal', 'regex']).optional().describe('literal 或 regex，缺省 literal')
-  })
-  .strict()
-
 export type FileReadInput = z.infer<typeof TEXT_FILE_READ_SCHEMA>
 export type FileEditInput = z.infer<typeof TEXT_FILE_EDIT_SCHEMA>
-export type FileSearchInput = z.infer<typeof TEXT_FILE_SEARCH_SCHEMA>
 
 export type FileReadOutput = TextFileReadOutput
 export type FileEditOutput = TextFileEditOutput
-export type FileSearchOutput = TextFileSearchOutput
 
-export type { TextFileEditOutput, TextFileReadOutput, TextFileSearchOutput } from './outputTypes'
-
-export { TEXT_FILE_SEARCH_OUTPUT } from './outputTypes'
+export type { TextFileEditOutput, TextFileReadOutput } from './outputTypes'

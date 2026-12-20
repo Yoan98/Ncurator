@@ -575,7 +575,8 @@ export const en = {
     fileIndexBenefit: 'Indexing makes document searches faster and more accurate',
     fileIndexCheck: 'Find new or changed files that need indexing',
     fileIndexUpdate: 'Index new and changed files',
-    fileIndexResourceNote: 'Indexing may slow down your computer. Try it when your computer is idle',
+    fileIndexResourceNote:
+      'Indexing may slow down your computer. Try it when your computer is idle',
     directoryTree: 'Directory tree',
     refreshDirectoryTree: 'Refresh directory tree',
     noFileLocationsYet: 'No file locations yet',
@@ -623,13 +624,24 @@ export const en = {
       done_one: 'Ran {{count}} terminal command',
       error: 'Command failed'
     },
-    terminal_read: {
+    terminal_write_stdin: {
       running: 'Reading terminal output',
       done: 'Read terminal output',
       error: 'Could not read output'
     },
-    terminal_stop: {
-      running: 'Stopping a command',
+    aiRejected: 'Declined',
+    terminal_input: {
+      running: 'Sending input',
+      done: 'Sent terminal input',
+      error: 'Failed to send input'
+    },
+    terminal_interrupt: {
+      running: 'Interrupting program',
+      done: 'Sent interrupt',
+      error: 'Interrupt failed'
+    },
+    terminal_close: {
+      running: 'Closing terminal',
       done: 'Stopped {{count}} terminal commands',
       done_one: 'Stopped {{count}} terminal command',
       error: 'Could not stop command'
@@ -639,11 +651,6 @@ export const en = {
       done: 'Read {{count}} files',
       done_one: 'Read {{count}} file',
       error: 'Could not read file'
-    },
-    file_search: {
-      running: 'Searching files',
-      done: 'Searched files',
-      error: 'Could not search files'
     },
     file_edit: {
       running: 'Editing',
@@ -1099,6 +1106,14 @@ export const en = {
       viewDetails: 'View task details',
       detailsUnavailable: 'Task details unavailable',
       terminal: 'Terminal',
+      activeTerminals: 'Running terminals',
+      count: '{{count}}',
+      interruptLabel: 'Interrupt',
+      canInput: 'The program can receive input from AI',
+      interrupt: 'Interrupt program (Ctrl+C)',
+      close: 'Close terminal',
+      confirmClose: 'Close terminal {{number}}?',
+      closeWarning: 'Running programs and child processes in this terminal will be stopped.',
       terminalTab: 'Terminal {{number}}',
       manuallyTerminated: 'You manually terminated this terminal.',
       subagent: 'Subagent',
@@ -1941,6 +1956,9 @@ export const en = {
     runCommand: 'Run command',
     runCommand2: 'Run command ',
     readTerminalOutput: 'Read terminal output',
+    sendTerminalInput: 'Send terminal input',
+    interruptProgram: 'Interrupt program',
+    closeTerminal: 'Close terminal',
     stopTerminalCommand: 'Stop command',
     inspectAnnotations: 'View comments and revisions',
     inspectAnnotationsWithFile: 'View comments and revisions in ',

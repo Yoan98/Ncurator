@@ -121,6 +121,7 @@ describe('workbench terminal e2e', () => {
           const selectedTab = runtime.page.locator('[aria-current="page"]').filter({ hasText: /^终端 1$/ })
           await expect.poll(() => selectedTab.count()).toBe(1)
           await runtime.page.getByTestId('workbench-background-task-terminate').press('Enter')
+          await runtime.page.getByTestId('terminal-confirm-close').click()
           const taskStatus = runtime.page.getByTestId('workbench-background-task-status')
           await expect.poll(() => taskStatus.textContent(), { timeout: 10_000 }).toBe('已终止')
           await expect.poll(() => terminalEntry.count()).toBe(0)

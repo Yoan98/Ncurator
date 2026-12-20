@@ -34,7 +34,8 @@ const getActivityItemText = (
   item: AssistantProcessGroupItem,
   command?: string
 ): AssistantRichTextSegment[] => {
-  if (command) return [...getProcessText(item), { text: ' ' }, { text: command, param: true }]
+  if (command && !item.terminalReviewState)
+    return [...getProcessText(item), { text: ' ' }, { text: command, param: true }]
   const action = toolAction(item)
   if (
     action === 'scheduled_task_action' ||
@@ -49,14 +50,14 @@ const getActivityItemText = (
   }
   if (action === 'memory' || action === 'memory_edit' || action === 'list_agent')
     return [{ text: t(($) => $.activity[action].detail) }]
-  if (item.toolName !== 'terminal_run' || !item.terminalReviewState) return getProcessText(item)
+  if (!item.terminalReviewState) return getProcessText(item)
   const prefix = {
     reviewing: t(($) => $.workbench.reviewingCommand),
     ready_to_execute: t(($) => $.workbench.approvedPreparingCommand),
     waiting_approval: t(($) => $.workbench.waitingForApprovalOfCommand),
     not_executed: t(($) => $.workbench.commandDidNotRun)
   }[item.terminalReviewState]
-  const commandSegments = item.runningText.slice(1)
+  const commandSegments = command ? [{ text: command, param: true }] : item.runningText.slice(1)
   return [
     { text: prefix },
     ...(commandSegments.length > 0
@@ -188,7 +189,9 @@ function ToolDetails({
               <dd>
                 {item.terminalReviewDecision === 'auto_approve'
                   ? t(($) => $.activity.passed)
-                  : t(($) => $.activity.confirm)}
+                  : item.terminalReviewDecision === 'reject'
+                    ? t(($) => $.activity.aiRejected)
+                    : t(($) => $.activity.confirm)}
               </dd>
             </dl>
           )}
@@ -299,6 +302,16 @@ function ToolLine({
   const content = (
     <>
       <ActivityIcon iconKind={detailIcon(category, item)} />
+      {task?.terminalNumber != null && (
+        <span
+          className="shrink-0 text-[11px] tabular-nums text-[var(--notion-text-soft)]"
+          aria-label={t(($) => $.workbench.backgroundTasks.terminalTab, {
+            number: task.terminalNumber
+          })}
+        >
+          {task.terminalNumber}
+        </span>
+      )}
       <span className="nc-activity-label truncate">{text}</span>
     </>
   )

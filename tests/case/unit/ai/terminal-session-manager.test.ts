@@ -52,33 +52,19 @@ const finishCommand = async (
   chatSessionId: string,
   workspaceId: string
 ) => {
-  const exitCode =
-    result.exitCode ??
-    (
-      await manager.waitForCommand({
-        terminalId: result.terminalId,
-        commandId: result.commandId,
-        chatSessionId,
-        workspaceId
-      })
-    ).exitCode
-  let output = result.output
-  if (result.exitCode === null || result.hasMoreOutput) {
-    let cursor = result.readEndPosition,
-      hasMore = true
-    while (hasMore) {
-      const next = await manager.read({
-        terminalId: result.terminalId,
-        chatSessionId,
-        workspaceId,
-        readEndPosition: cursor
-      })
-      output += next.output
-      cursor = next.readEndPosition
-      hasMore = next.hasMoreOutput
-    }
+  let current = result
+  let output = current.output
+  while (current.exitCode === null || current.hasMoreOutput) {
+    current = await manager.read({
+      terminalId: result.terminalId,
+      chatSessionId,
+      workspaceId,
+      readEndPosition: current.readEndPosition,
+      maxWaitSeconds: 10
+    })
+    output += current.output
   }
-  return { exitCode, output }
+  return { exitCode: current.exitCode, output }
 }
 
 afterEach(async () => {
@@ -86,6 +72,87 @@ afterEach(async () => {
   await Promise.all(
     tempRoots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true }))
   )
+})
+
+describe('terminal transports', () => {
+  const platform = process.platform === 'win32' ? 'windows' : 'macos'
+  const scope = {
+    chatSessionId: 'transport',
+    workspaceId: 'workspace',
+    runId: 'run',
+    platform
+  } as const
+
+  it.each([false, true])(
+    'reads multiline output and executes a failing command only once (tty=%s)',
+    async (tty) => {
+      const manager = createManager(undefined, 50, 12)
+      const root = await createRoot()
+      const command =
+        platform === 'windows'
+          ? [
+              'Add-Content -LiteralPath count.txt -Value x -Encoding Ascii',
+              'Write-Output \'中文😀 "quoted"\'',
+              "[Console]::Error.WriteLine('stderr-tail')",
+              'cmd /d /c exit 7'
+            ].join('\n')
+          : "echo x >> count.txt\nprintf '%s\\n' '中文😀 \"quoted\"'\necho stderr-tail >&2\n(exit 7)"
+      const statuses: string[] = []
+      const result = await manager.run({
+        ...scope,
+        workspaceRootPath: root,
+        tty,
+        command,
+        observe: () => ({ append: () => {}, finish: (status) => statuses.push(status) })
+      })
+      const done = await finishCommand(manager, result, scope.chatSessionId, scope.workspaceId)
+      expect(done.exitCode).toBe(7)
+      expect(done.output).toContain('中文😀 "quoted"')
+      expect(done.output).toContain('stderr-tail')
+      expect(statuses).toEqual(['failed'])
+      expect((await fs.readFile(path.join(root, 'count.txt'), 'utf8')).trim()).toBe('x')
+      expect(manager.list(scope)).toHaveLength(0)
+    },
+    20000
+  )
+
+  it('terminates a running pipe and its child on user stop', async () => {
+    const manager = createManager(undefined, 50)
+    const root = await createRoot()
+    const command =
+      platform === 'windows'
+        ? "$child = Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 30' -PassThru -NoNewWindow; [IO.File]::WriteAllText((Join-Path $pwd 'pid'), [string]$child.Id); $child.WaitForExit()"
+        : 'sleep 30 & echo $! > pid; wait'
+    const statuses: string[] = []
+    const result = await manager.run({
+      ...scope,
+      workspaceRootPath: root,
+      command,
+      observe: () => ({ append: () => {}, finish: (status) => statuses.push(status) })
+    })
+    expect(result.returnReason).toBe('command_still_running')
+    const pid = await vi.waitFor(
+      async () => {
+        const value = Number(await fs.readFile(path.join(root, 'pid'), 'utf8'))
+        expect(value).toBeGreaterThan(0)
+        process.kill(value, 0)
+        return value
+      },
+      { timeout: 8000 }
+    )
+    const stopped = await manager.read({
+      ...scope,
+      terminalId: result.terminalId,
+      action: 'close'
+    })
+    expect(stopped).toMatchObject({
+      returnReason: 'command_stopped',
+      terminalStatus: 'exited',
+      exitCode: 130
+    })
+    expect(statuses).toEqual(['cancelled'])
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 4000 })
+  }, 20000)
 })
 
 describe.skipIf(process.platform === 'win32')('terminal session manager', () => {
@@ -118,7 +185,7 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     const finished = manager.read({ ...read, maxWaitSeconds: 600 })
     await fs.writeFile(path.join(root, 'ready'), '')
     expect(await finished).toMatchObject({
-      terminalStatus: 'idle',
+      terminalStatus: 'exited',
       exitCode: 1,
       output: expect.stringContaining('finished')
     })
@@ -134,12 +201,13 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
       workspaceRootPath: root,
       platform: 'macos',
       runId: 'run-exit',
+      tty: true,
       command: 'while [ ! -f ready ]; do sleep 0.05; done; exit 0',
       observe: () => ({ append: () => undefined, finish: (status) => statuses.push(status) })
     })
     const read = { ...scope, terminalId: running.terminalId, maxWaitSeconds: 5 }
     await fs.writeFile(path.join(root, 'ready'), '')
-    expect(await manager.read(read)).toMatchObject({ terminalStatus: 'closed', exitCode: 0 })
+    expect(await manager.read(read)).toMatchObject({ terminalStatus: 'exited', exitCode: 0 })
     expect(statuses).toEqual(['completed'])
     await expect(manager.read(read)).rejects.toThrow('terminal_not_found')
   })
@@ -162,13 +230,13 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     expect(running.returnReason).toBe('command_still_running')
     expect(running.currentTerminalPath).toBe(nested)
 
-    const stopped = await manager.stop({
+    const stopped = await manager.read({
       terminalId: running.terminalId,
       chatSessionId: 'chat-cwd-mac',
       workspaceId: 'workspace-cwd-mac',
-      closeTerminal: true
+      action: 'close'
     })
-    expect(stopped.terminalStatus).toBe('closed')
+    expect(stopped.returnReason).toBe('command_stopped')
   })
 
   it('watches a command for maxWaitSeconds then yields without stopping it', async () => {
@@ -198,13 +266,13 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     expect(stillRunning.terminalStatus).toBe('running')
     expect(stillRunning.output).not.toContain('WAIT_FINISHED')
 
-    const stopped = await manager.stop({
+    const stopped = await manager.read({
       terminalId: running.terminalId,
       chatSessionId: 'chat-max-wait',
       workspaceId: 'workspace-max-wait',
-      closeTerminal: true
+      action: 'close'
     })
-    expect(stopped.terminalStatus).toBe('closed')
+    expect(stopped.returnReason).toBe('command_stopped')
   })
 
   it('can watch longer than the session default until the command finishes', async () => {
@@ -319,15 +387,6 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
       runId: 'run-output',
       command: `sed -n '1,4000p' "${sourcePath}"`
     })
-    if (result.exitCode === null) {
-      await manager.waitForCommand({
-        terminalId: result.terminalId,
-        commandId: result.commandId,
-        chatSessionId: 'chat-output',
-        workspaceId: 'workspace-output'
-      })
-    }
-
     let combined = result.output
     let cursor = result.readEndPosition
     let hasMore = result.hasMoreOutput || result.exitCode === null
@@ -336,11 +395,12 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
         terminalId: result.terminalId,
         chatSessionId: 'chat-output',
         workspaceId: 'workspace-output',
-        readEndPosition: cursor
+        readEndPosition: cursor,
+        maxWaitSeconds: 10
       })
       combined += next.output
       cursor = next.readEndPosition
-      hasMore = next.hasMoreOutput
+      hasMore = next.hasMoreOutput || next.exitCode === null
     }
 
     expect(combined.replace(/^\n/u, '').trimEnd()).toBe(expected)
@@ -463,7 +523,7 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     expect(pythonCompleted.exitCode).toBe(127)
   })
 
-  it('rejects a new session beyond the per-run concurrent limit but allows termination commands', async () => {
+  it('rejects a new session beyond the per-run concurrent limit but allows closing an existing session', async () => {
     const manager = new TerminalSessionManager({
       yieldMs: 100,
       stopGraceMs: 1000,
@@ -502,16 +562,13 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
       })
     ).rejects.toThrow('terminal_session_limit_reached')
 
-    const kill = await manager.run({
+    await manager.read({
       chatSessionId: 'chat-limit',
       workspaceId: 'workspace-limit',
-      workspaceRootPath: root,
-      platform: 'macos',
-      runId: 'run-limit',
-      command: "pkill -f 'sleep 30'"
+      terminalId: first.terminalId,
+      action: 'close'
     })
-    const completedKill = await finishCommand(manager, kill, 'chat-limit', 'workspace-limit')
-    expect(completedKill.exitCode).toBe(0)
+    expect(manager.list({ chatSessionId: 'chat-limit' })).toHaveLength(1)
   })
 
   it('allows a new run while a previous run still holds running sessions', async () => {
@@ -543,11 +600,11 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     expect(next.returnReason).toBe('command_still_running')
 
     for (const terminalId of [previous.terminalId, next.terminalId]) {
-      await manager.stop({
+      await manager.read({
         terminalId,
         chatSessionId: 'chat-run-scope',
         workspaceId: 'workspace-run-scope',
-        closeTerminal: true
+        action: 'close'
       })
     }
   })
@@ -590,8 +647,9 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
       command: 'echo reclaimed'
     }
     await expect(manager.run(newCommand)).rejects.toThrow('terminal_session_limit_reached')
-    expect(manager.list({ chatSessionId: 'chat-reclaim', ownerPartnerId: 'chat-reclaim' })
-      .map(session => session.terminalId)).toEqual([oldest.terminalId, newer.terminalId])
+    expect(
+      manager.list({ chatSessionId: 'chat-reclaim' }).map((session) => session.terminalId)
+    ).toEqual([oldest.terminalId])
     expect((await manager.read({
       terminalId: oldest.terminalId,
       chatSessionId: 'chat-reclaim',
@@ -605,21 +663,20 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     })
     expect(surviving.terminalStatus).toBe('running')
 
-    await manager.stop({
+    await manager.read({
       terminalId: oldest.terminalId,
       chatSessionId: 'chat-reclaim',
       workspaceId: 'workspace-reclaim',
-      closeTerminal: true
+      action: 'close'
     })
     const fresh = await manager.run(newCommand)
     const finishedFresh = await finishCommand(manager, fresh, 'chat-reclaim', 'workspace-reclaim')
     expect(finishedFresh.exitCode).toBe(0)
-    await manager.stop({
+    await manager.read({
       terminalId: newer.terminalId,
-      chatSessionId: 'chat-reclaim',
-      ownerPartnerId: 'chat-reclaim',
+      chatSessionId: 'child-chat-reclaim',
       workspaceId: 'workspace-reclaim',
-      closeTerminal: true
+      action: 'close'
     })
   })
 })
@@ -803,13 +860,13 @@ describe.skipIf(process.platform !== 'win32')('terminal session manager on Windo
       ).currentTerminalPath
     ).toBe(nested)
 
-    const stopped = await manager.stop({
+    const stopped = await manager.read({
       terminalId: running.terminalId,
       chatSessionId: 'chat-cwd',
       workspaceId: 'workspace-cwd',
-      closeTerminal: true
+      action: 'close'
     })
-    expect(stopped.terminalStatus).toBe('closed')
+    expect(stopped.returnReason).toBe('command_stopped')
   })
 
   it('repeatedly force closes long-running commands without crashing', async () => {
@@ -827,13 +884,13 @@ describe.skipIf(process.platform !== 'win32')('terminal session manager on Windo
       })
       expect(running.returnReason).toBe('command_still_running')
 
-      const stopped = await manager.stop({
+      const stopped = await manager.read({
         terminalId: running.terminalId,
         chatSessionId: `chat-close-${String(index)}`,
         workspaceId: 'workspace-close',
-        closeTerminal: true
+        action: 'close'
       })
-      expect(stopped.terminalStatus).toBe('closed')
+      expect(stopped.returnReason).toBe('command_stopped')
     }
   })
 
@@ -879,11 +936,11 @@ describe.skipIf(process.platform !== 'win32')('terminal session manager on Windo
     expect(hasMoreValues.at(-1)).toBe(false)
     expect(parts.join('')).toContain('a'.repeat(100))
 
-    await manager.stop({
+    await manager.read({
       terminalId: running.terminalId,
       chatSessionId: 'chat-chunk',
       workspaceId: 'workspace-chunk',
-      closeTerminal: true
+      action: 'close'
     })
   })
 

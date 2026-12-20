@@ -86,7 +86,7 @@ export type AssistantProcessGroupItem = {
   status: AssistantProcessStatus
   error?: string
   terminalReviewState?: 'reviewing' | 'ready_to_execute' | 'waiting_approval' | 'not_executed'
-  terminalReviewDecision?: 'auto_approve' | 'needs_human_review'
+  terminalReviewDecision?: 'auto_approve' | 'needs_human_review' | 'reject'
   runningText: AssistantRichTextSegment[]
   completedText: AssistantRichTextSegment[]
   failedText: AssistantRichTextSegment[]

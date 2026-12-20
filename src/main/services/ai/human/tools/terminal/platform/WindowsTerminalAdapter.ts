@@ -1,94 +1,75 @@
 import { execFile } from 'node:child_process'
-import type { TerminalProcess } from './terminalProcess'
+import type { KillableProcess } from './commandProcess'
 import { resolveLeadingCommandCwd } from '../resolveLeadingCommandCwd'
-import type { TerminalProtocol } from '../protocol/TerminalProtocol'
 import type { ResolveCommandCwdInput, TerminalPlatformAdapter } from './TerminalPlatformAdapter'
 
-const encodeProtocolLiteral = (value: string): string =>
-  Buffer.from(value, 'utf8').toString('base64')
+const encodePathLiteral = (value: string): string => Buffer.from(value, 'utf8').toString('base64')
 
-const decodeProtocolLiteral = (value: string): string =>
-  `[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encodeProtocolLiteral(value)}'))`
+const decodePathLiteral = (value: string): string =>
+  `[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encodePathLiteral(value)}'))`
+
+const utf8Setup = [
+  '$__ncurator_utf8 = [System.Text.UTF8Encoding]::new($false)',
+  '[Console]::InputEncoding = $__ncurator_utf8',
+  '[Console]::OutputEncoding = $__ncurator_utf8',
+  '$OutputEncoding = $__ncurator_utf8'
+]
+
+// Both transports evaluate the same UTF-8 source, including quotes and multi-line commands.
+const executeCommandFile = (commandFilePath: string) => [
+  `$__ncurator_command_file = ${decodePathLiteral(commandFilePath)}`,
+  '$__ncurator_command = [IO.File]::ReadAllText($__ncurator_command_file, [Text.Encoding]::UTF8)',
+  '$global:LASTEXITCODE = $null',
+  '$__ncurator_errors = @()',
+  'Invoke-Expression $__ncurator_command -ErrorVariable +__ncurator_errors',
+  // Select-Object -First stops the upstream pipeline after collecting enough rows.
+  '$__ncurator_succeeded = $?',
+  "foreach ($__ncurator_error in $__ncurator_errors) { if ($__ncurator_error.GetType().FullName -ne 'System.Management.Automation.StopUpstreamCommandsException') { $__ncurator_succeeded = $false; break } }",
+  '$__ncurator_exit = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($__ncurator_succeeded) { 0 } else { 1 }'
+]
 
 export class WindowsTerminalAdapter implements TerminalPlatformAdapter {
   public readonly platform = 'windows' as const
   public readonly shell = {
     executable: 'powershell.exe',
-    args: ['-NoLogo', '-NoProfile', '-NonInteractive'],
-    lineEnding: '\r' as const
+    args: ['-NoLogo', '-NoProfile']
   }
 
-  public buildBootstrapCommand(protocol: TerminalProtocol): string {
-    return (
-      [
-        '$__ncurator_utf8 = [System.Text.UTF8Encoding]::new($false)',
-        '[Console]::InputEncoding = $__ncurator_utf8',
-        '[Console]::OutputEncoding = $__ncurator_utf8',
-        '$OutputEncoding = $__ncurator_utf8',
-        'chcp.com 65001 > $null',
-        `$global:__ncurator_cwd_prefix = ${decodeProtocolLiteral(protocol.cwdPrefix)}`,
-        `$global:__ncurator_start_prefix = ${decodeProtocolLiteral(protocol.startPrefix)}`,
-        `$global:__ncurator_done_prefix = ${decodeProtocolLiteral(protocol.donePrefix)}`,
-        `function global:Set-Location {` +
-          `[CmdletBinding()] param(` +
-          `[Parameter(Position=0, ValueFromPipeline=$true, ValueFromPipelineByPropertyName=$true)]` +
-          `[string]$Path,` +
-          `[Alias('PSPath')][string]$LiteralPath,` +
-          `[switch]$PassThru` +
-          `)` +
-          `process {` +
-          `if ($PSBoundParameters.ContainsKey('LiteralPath')) {` +
-          `Microsoft.PowerShell.Management\\Set-Location -LiteralPath $LiteralPath` +
-          `} elseif ($PSBoundParameters.ContainsKey('Path') -or $Path) {` +
-          `Microsoft.PowerShell.Management\\Set-Location -Path $Path` +
-          `} else {` +
-          `Microsoft.PowerShell.Management\\Set-Location @PSBoundParameters` +
-          `}` +
-          `if ($PassThru) { Get-Location }` +
-          `$__cwd = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Location).Path));` +
-          `Write-Output ($global:__ncurator_cwd_prefix + $__cwd + '__')` +
-          `}` +
-          `}`,
-        `Write-Output (${decodeProtocolLiteral(protocol.readyMarker)})`
-      ].join('; ') + this.shell.lineEnding
-    )
-  }
-
-  public buildCommandEnvelope(commandId: string, commandFilePath: string): string {
-    return [
-      `Write-Output ($global:__ncurator_start_prefix + '${commandId}__')`,
-      `$__ncurator_command_file = ${decodeProtocolLiteral(commandFilePath)}`,
-      '$__ncurator_command = [IO.File]::ReadAllText($__ncurator_command_file, [Text.Encoding]::UTF8)',
-      '$global:LASTEXITCODE = $null',
-      '$__ncurator_errors = @()',
-      'Invoke-Expression $__ncurator_command -ErrorVariable +__ncurator_errors',
-      // Select-Object -First stops the upstream pipeline after collecting enough rows.
-      '$__ncurator_succeeded = $?',
-      "foreach ($__ncurator_error in $__ncurator_errors) { if ($__ncurator_error.GetType().FullName -ne 'System.Management.Automation.StopUpstreamCommandsException') { $__ncurator_succeeded = $false; break } }",
-      '$__ncurator_exit = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($__ncurator_succeeded) { 0 } else { 1 }',
-      '$__ncurator_cwd = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Location).Path))',
-      `$__ncurator_marker = $global:__ncurator_done_prefix + '${commandId}:' + $__ncurator_exit + ':' + $__ncurator_cwd + '__'`,
-      'Write-Output $__ncurator_marker'
+  public commandArgs(commandFilePath: string, tty: boolean, command: string): string[] {
+    // An explicit interactive PowerShell owns the PTY directly. Never pipe a native
+    // program through Out-Default in PTY mode: it would see redirected stdout.
+    if (tty && /^powershell(?:\.exe)?(?:\s+-(?:NoProfile|NoLogo))*$/i.test(command)) {
+      // A model-driven shell must not echo predictions from the user's PSReadLine
+      // history or persist its own keystrokes into that history.
+      const setup = [...utf8Setup, 'Remove-Module PSReadLine -ErrorAction SilentlyContinue']
+      return [
+        '-NoLogo',
+        ...command
+          .split(/\s+/)
+          .slice(1)
+          .filter((arg) => arg.toLowerCase() !== '-nologo'),
+        '-NoExit',
+        '-Command',
+        setup.join('; ')
+      ]
+    }
+    const script = [
+      ...utf8Setup,
+      // Drain formatted objects (e.g. Get-Location tables) before the explicit exit.
+      tty
+        ? executeCommandFile(commandFilePath).join('; ')
+        : '. { ' + executeCommandFile(commandFilePath).join('; ') + ' } | Out-Default',
+      "[IO.File]::WriteAllText(($__ncurator_command_file + '.cwd'), (Get-Location).Path, $__ncurator_utf8)",
+      'exit $__ncurator_exit'
     ].join('; ')
-  }
-
-  public buildStopProbe(commandId: string): string {
-    return [
-      '$__ncurator_cwd = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Location).Path))',
-      `$__ncurator_marker = $global:__ncurator_done_prefix + '${commandId}:130:' + $__ncurator_cwd + '__'`,
-      'Write-Output $__ncurator_marker'
-    ].join('; ')
-  }
-
-  public buildExitCommand(): string {
-    return `exit${this.shell.lineEnding}`
+    return [...this.shell.args, ...(tty ? [] : ['-NonInteractive']), '-Command', script]
   }
 
   public async resolveCommandCwd(input: ResolveCommandCwdInput): Promise<string | undefined> {
     return resolveLeadingCommandCwd(input)
   }
 
-  public async forceTerminate(process: TerminalProcess): Promise<void> {
+  public async forceTerminate(process: KillableProcess): Promise<void> {
     if (process.pid <= 0) return
     await new Promise<void>((resolve) => {
       execFile(

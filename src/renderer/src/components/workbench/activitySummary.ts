@@ -12,7 +12,7 @@ import type { ActivityGlyph } from './ActivityIcon'
 
 type Item = AssistantProcessGroupItem
 export function terminalCommand(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) {
-  if (item.toolName !== 'terminal_read' && item.toolName !== 'terminal_stop') return
+  if (item.toolName !== 'terminal_write_stdin') return
   const id = item.input && 'terminalId' in item.input ? item.input.terminalId : undefined
   const task = typeof id === 'string' ? tasks?.get(id) : undefined
   if (task?.kind !== 'terminal') return
@@ -75,8 +75,7 @@ function currentAction(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) 
     }
     if (item.toolName === 'scheduled_task_action' && input && 'name' in input)
       return typeof input.name === 'string' ? input.name : ''
-    if (action === 'terminal_read' || action === 'terminal_stop')
-      return terminalCommand(item, tasks)
+    if (item.toolName === 'terminal_write_stdin') return terminalCommand(item, tasks)
     if (
       (action === 'navigate' || action === 'fetch') &&
       input &&
@@ -101,7 +100,7 @@ function summary(
   const category = entry.category
   const n = entry.rows.length
   const last = items.at(-1)
-  if (category === 'terminalStopped') return t(($) => $.activity.terminal_stop.done, { count: n })
+  if (category === 'terminalStopped') return t(($) => $.activity.terminal_close.done, { count: n })
   if (category === 'failed' || category === 'finished' || category === 'stopped')
     return t(($) => $.activity[category], { count: n })
   if (category === 'delegate_to_subagent') {
@@ -131,7 +130,12 @@ function summary(
       )
       if (commands.length && !issued.length) return t(($) => $.activity.notRun)
       if (issued.length) return done('terminal_run', issued.length)
-      break
+      if (items.every((item) => item.terminalReviewState === 'not_executed'))
+        return t(($) => $.activity.notRun)
+      const interactions = actions.filter((a) => a !== 'terminal_write_stdin')
+      return interactions.length
+        ? done(interactions.at(-1)!, interactions.filter((a) => a === interactions.at(-1)).length)
+        : done('terminal_write_stdin')
     }
     case 'ask_user_question': {
       const interaction = resolveQuestionInteraction(last)

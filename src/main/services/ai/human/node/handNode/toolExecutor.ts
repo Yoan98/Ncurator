@@ -185,7 +185,7 @@ export const executeToolCall = async (input: {
     })
   }
 
-  if (/^(docx_|ppt_|excel_|file_(read|search|edit)|video_)/.test(input.toolName)) {
+  if (/^(docx_|ppt_|excel_|file_(read|edit)|video_)/.test(input.toolName)) {
     try {
       for (const key of ['sourcePath', 'outputPath']) {
         const sourcePath = input.args[key]
@@ -215,16 +215,16 @@ export const executeToolCall = async (input: {
     loadedToolsetIds: input.loadedToolsetIds,
     cache: input.cache
   })
-  if (!tool)
-    return failBeforeInvoke(`工具 ${input.toolName} 未加载或当前不可用。`)
+  if (!tool) return failBeforeInvoke(`工具 ${input.toolName} 未加载或当前不可用。`)
 
   if (['read_image', 'cua_run_code', 'cua_get_api_reference'].includes(input.toolName)) {
     return await withToolLifecycle({
       emitter: toolEvents,
       toolName: input.toolName,
-      args: input.toolName === 'cua_run_code'
-        ? { description: (input.args as JsonObject).description }
-        : input.args as JsonObject,
+      args:
+        input.toolName === 'cua_run_code'
+          ? { description: (input.args as JsonObject).description }
+          : (input.args as JsonObject),
       execute: async (session) => {
         try {
           const result = normalizeToolCallResult(

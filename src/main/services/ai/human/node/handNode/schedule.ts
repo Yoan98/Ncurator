@@ -16,7 +16,7 @@ export function* handBatches(calls: HandCall[]): Generator<HandCall[]> {
   for (const call of calls) {
     const parallel = getToolSpec(call.toolName)?.supportsParallel === true
     const terminal =
-      call.toolName === 'terminal_read' ? readStringArg(call.args, 'terminalId') : undefined
+      call.toolName === 'terminal_write_stdin' ? readStringArg(call.args, 'terminalId') : undefined
     if (
       batch.length &&
       (!parallel ||

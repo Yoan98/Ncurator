@@ -1,3 +1,5 @@
+import { currentAiLog } from '../../../../logging/AiPerformanceLog'
+import { buildReviewHistory } from './reviewHistory'
 import { z } from 'zod/v4'
 import type { ChatMessageLogEntry } from '../../../../../../shared/types'
 import { isLlmOutputError } from '../../../errors'
@@ -13,7 +15,7 @@ export type TerminalReviewCandidate = TerminalReviewPromptCommand
 
 export type TerminalReviewDecision = {
   commandId: string
-  decision: 'auto_approve' | 'needs_human_review'
+  decision: 'auto_approve' | 'needs_human_review' | 'reject'
   reason: string
 }
 
@@ -33,7 +35,7 @@ export const buildTerminalReviewStartedAnnotation = (input: {
   }
 })
 
-const MAX_OUTPUT_RETRIES = 3
+const MAX_OUTPUT_RETRIES = 1
 
 const reviewSchema = z
   .object({
@@ -41,7 +43,7 @@ const reviewSchema = z
       z
         .object({
           commandId: z.string().min(1),
-          decision: z.enum(['auto_approve', 'needs_human_review']),
+          decision: z.enum(['auto_approve', 'needs_human_review', 'reject']),
           reason: z.string().trim().min(1)
         })
         .strict()
@@ -84,19 +86,47 @@ export const reviewTerminalCommands = async (input: {
   taskId: string
   userInput: string
   commands: TerminalReviewCandidate[]
+  pendingIds?: Set<string>
 }): Promise<TerminalReviewResult> => {
   if (input.commands.length === 0) return { decisions: [] }
 
+  const start = Date.now()
+  let attempts = 0
+  const { history, stats, currentSource } = buildReviewHistory(
+    await input.ctx.loadMessageLog(),
+    input.pendingIds ?? new Set(input.commands.map((c) => c.commandId)),
+    input.ctx.userMessageId
+  )
+  const done = (result: TerminalReviewResult) => {
+    const count = (decision: TerminalReviewDecision['decision']) =>
+      result.decisions.filter((d) => d.decision === decision).length
+    currentAiLog()?.approval('ai', Date.now() - start, {
+      ...stats,
+      attempts,
+      approved: count('auto_approve'),
+      rejected: count('reject'),
+      manual: count('needs_human_review')
+    })
+    return result
+  }
   for (let retryIndex = 0; retryIndex <= MAX_OUTPUT_RETRIES; retryIndex += 1) {
     const prompt = buildTerminalReviewPrompt({
       userRequest: input.userInput,
+      taskSource: input.ctx.isSubagent
+        ? '子任务'
+        : currentSource === 'question_reply'
+          ? undefined
+          : currentSource,
+      history,
+      historyIncomplete: !!(stats.omitted || stats.shortened),
       platform: input.ctx.platform,
       workspaceRoots: input.ctx.workspaceRoots,
       terminalStartDirectory: getTerminalStartDirectory(),
-      commands: input.commands.map(({ commandId, command, workdir }) => ({ commandId, command, workdir })),
+      commands: input.commands,
       retryHint: retryIndex > 0
     })
     try {
+      attempts++
       const response = await input.ctx.chatStructured({
         caller: 'human.terminal_review',
         taskId: input.taskId,
@@ -109,17 +139,17 @@ export const reviewTerminalCommands = async (input: {
         retryOutputErrors: false
       })
       const decisions = matchDecisions(input.commands, response.output.decisions)
-      if (decisions) return { decisions }
+      if (decisions) return done({ decisions })
     } catch (error) {
       if (isCancelledError(error)) throw error
       input.ctx.checkCancelled()
       if (!isLlmOutputError(error)) {
-        return humanFallback(input.commands)
+        return done(humanFallback(input.commands))
       }
     }
   }
 
-  return humanFallback(input.commands)
+  return done(humanFallback(input.commands))
 }
 
 export const buildTerminalReviewAnnotation = (input: {

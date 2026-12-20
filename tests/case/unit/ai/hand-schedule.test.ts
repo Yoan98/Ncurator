@@ -20,12 +20,11 @@ describe('hand tool scheduling', () => {
         .sort()
     ).toEqual([
       'file_read',
-      'file_search',
       'kb_list_documents',
       'kb_search',
       'read_image',
-      'terminal_read',
-      'terminal_run'
+      'terminal_run',
+      'terminal_write_stdin'
     ])
     const names = [
       'file_read',
@@ -35,7 +34,7 @@ describe('hand tool scheduling', () => {
       'kb_search',
       'read_image',
       'unknown',
-      'terminal_stop'
+      'terminal_write_stdin'
     ]
     expect([...handBatches(names.map((name) => call(name)))].map((group) => group.length)).toEqual([
       2, 1, 1, 2, 1, 1
@@ -43,7 +42,7 @@ describe('hand tool scheduling', () => {
   })
 
   it('serializes reads from one terminal and bounds a burst of launches', () => {
-    const reads = ['a', 'b', 'a'].map((id) => call('terminal_read', id))
+    const reads = ['a', 'b', 'a'].map((id) => call('terminal_write_stdin', id))
     expect([...handBatches(reads)].map((group) => group.length)).toEqual([2, 1])
     const launches = Array.from({ length: 11 }, () => call('terminal_run'))
     expect([...handBatches(launches)].map((group) => group.length)).toEqual([5, 5, 1])
@@ -77,7 +76,7 @@ describe('hand tool scheduling', () => {
     let cancelled = false
     await expect(
       runHandBatches(
-        [call('file_read'), call('file_search'), call('file_edit')],
+        [call('file_read'), call('kb_search'), call('file_edit')],
         async ({ toolName }) => {
           if (toolName === 'file_read') {
             cancelled = true

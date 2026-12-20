@@ -814,6 +814,8 @@ export const createAiLlmExecutor = (input: {
       usage?: AiLlmUsage
     }> => {
       input.checkCancelled()
+      // Review can fall back to a human. Avoid the main model's long network retry ladder.
+      const reviewingTerminal = request.caller === 'human.terminal_review'
       const streamingMode = request.streamingMode || defaultStreamingMode
       const cfg = forManagedInvocation(await input.getConfig())
       const result = await runLlmCallWithActivity<T>({
@@ -833,11 +835,11 @@ export const createAiLlmExecutor = (input: {
           attempt: 1,
           contextBudgetSnapshot: request.contextBudgetSnapshot
         },
-        maxAttempts: AI_LLM_CALL_MAX_RETRY_ATTEMPTS,
+        maxAttempts: reviewingTerminal ? 0 : AI_LLM_CALL_MAX_RETRY_ATTEMPTS,
         classifyRetry: isManagedModelConfigId(cfg.id) ? classifyManagedLlmRetry : classifyLlmRetry,
         execute: async (observer) =>
           await withAbortTimeout({
-            timeoutMs: AI_LLM_CALL_TIMEOUT_MS,
+            timeoutMs: reviewingTerminal ? 30_000 : AI_LLM_CALL_TIMEOUT_MS,
             externalSignal: input.abortSignal,
             execute: async (signal) => {
               const invocation = await invokeStructuredChatCore({

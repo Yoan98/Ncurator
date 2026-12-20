@@ -282,29 +282,22 @@ const INPUT_EXAMPLES_OVERRIDE: Record<string, Array<{ label: string; input: Json
   ],
   terminal_run: [
     {
+      label:'显式启动交互 Shell',
+      input:{command:'powershell -NoProfile',tty:true,maxWaitSeconds:1},
+      ok:true,
+      data:{terminalId:'term-pty',status:'running',exitCode:null,output:'PS C:\\work> ',readEndPosition:12,hasMoreOutput:false}
+    },
+    {
       label: 'default',
       input: { command: 'python -c "print(1+1)"', description: '计算 1+1' }
-    }
+    },
+    { label: 'pty', input: { command: 'node -p "process.stdout.isTTY"', tty: true } }
   ],
   file_read: [
     { label: 'from_start', input: { sourcePath: '/workspace/readme.md' } },
     {
       label: 'paginated',
       input: { sourcePath: '/workspace/readme.md', startLine: 10, lineCount: 100 }
-    }
-  ],
-  text_file_search: [
-    {
-      label: 'literal',
-      input: { sourcePath: '/workspace/src/app.ts', query: 'TODO', mode: 'literal' }
-    },
-    {
-      label: 'regex',
-      input: {
-        sourcePath: '/workspace/src/app.ts',
-        query: 'function\\s+\\w+',
-        mode: 'regex'
-      }
     }
   ],
   text_file_edit: [
@@ -367,7 +360,8 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     { path: 'skippedChars?', description: '本次请求因历史淘汰缺失的字符数' },
     { path: 'output', description: '增量输出文本' }
   ],
-  terminal_read: [
+  terminal_write_stdin: [
+    {path:'terminalId?',description:'仍在运行或有剩余输出时返回'},
     { path: 'status', description: '同上' },
     { path: 'exitCode', description: '已结束命令的退出码，运行中为 null' },
     { path: 'readEndPosition', description: '读取结束位置' },
@@ -381,13 +375,6 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     { path: 'totalLines', description: '总行数' },
     { path: 'nextStartLine?', description: '续读行号' },
     { path: 'outputLimit?', description: '因字符预算提前分页时的上限' }
-  ],
-  text_file_search: [
-    { path: 'totalMatchCount', description: '总命中数' },
-    { path: 'matches[].line', description: '行号' },
-    { path: 'matches[].matchText', description: '命中文本' },
-    { path: 'matches[].truncated', description: '上下文是否截断' },
-    { path: 'matches[].textContext', description: '上下文' }
   ],
   text_file_edit: [{ path: '—', description: '固定文案，不读 data' }],
   kb_search: [
@@ -564,6 +551,12 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
   ],
   terminal_run: [
     {
+      label:'显式启动交互 Shell',
+      input:{command:'powershell -NoProfile',tty:true,maxWaitSeconds:1},
+      ok:true,
+      data:{terminalId:'term-pty',status:'running',exitCode:null,output:'PS C:\\work> ',readEndPosition:12,hasMoreOutput:false}
+    },
+    {
       label: '命令执行中（长命令让出控制权）',
       input: {
         command: 'pnpm install',
@@ -674,13 +667,31 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       }
     }
   ],
-  terminal_read: [
+  terminal_write_stdin: [
+    {
+      label:'向 PTY 发送输入',
+      input:{terminalId:'term-pty',chars:'2+3\r',readEndPosition:12},
+      ok:true,
+      data:{terminalId:'term-pty',status:'running',exitCode:null,output:'',readEndPosition:12,hasMoreOutput:false}
+    },
+    {
+      label:'中断前台程序，Shell 仍在运行',
+      input:{terminalId:'term-pty',action:'interrupt',readEndPosition:12},
+      ok:true,
+      data:{terminalId:'term-pty',status:'running',exitCode:null,output:'^C\n',readEndPosition:15,hasMoreOutput:false}
+    },
+    {
+      label:'关闭终端',
+      input:{terminalId:'term-pty',action:'close',readEndPosition:15},
+      ok:true,
+      data:{terminalId:'term-pty',status:'cancelled',exitCode:130,output:'',readEndPosition:15,hasMoreOutput:false}
+    },
     {
       label: '增量读取（命令仍在运行）',
       input: { terminalId: 'term-a1b2c3', readEndPosition: 312 },
       ok: true,
       data: {
-        status: 'running',
+        terminalId:'term-a1b2c3',status: 'running',
         exitCode: null,
         output: [
           'Progress: resolved 128, reused 96, downloaded 24, added 96',
@@ -756,7 +767,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
         content: [
           '## Terminal',
           '',
-          'Persistent sessions support incremental reads via terminal_read.',
+          'Persistent sessions support incremental reads via terminal_write_stdin.',
           '',
           'Status uses running | succeeded | failed | cancelled.',
           ''
@@ -767,43 +778,6 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       }
     },
     { label: '读取失败', ok: false, data: { error: 'ENOENT: no such file or directory' } }
-  ],
-  text_file_search: [
-    {
-      label: '有命中',
-      input: {
-        sourcePath: '/workspace/src/main/services/ai/human/shared/modelToolResultRenderers.ts',
-        query: 'renderTerminalStream',
-        mode: 'literal'
-      },
-      ok: true,
-      data: {
-        totalMatchCount: 3,
-        returnedMatchCount: 2,
-        matches: [
-          {
-            line: 18,
-            matchText: 'renderTerminalStream',
-            textContext:
-              "import {\n  formatTerminalMarker,\n  renderTerminalStream\n} from './renderFamilies/terminal'",
-            truncated: false
-          },
-          {
-            line: 52,
-            matchText: 'renderTerminalStream',
-            textContext:
-              "  return renderTerminalStream({\n    output: readString(obj.output) || '',\n    markers: buildTerminalMarkers([",
-            truncated: true
-          }
-        ]
-      }
-    },
-    { label: '无命中', ok: true, data: { totalMatchCount: 0, returnedMatchCount: 0, matches: [] } },
-    {
-      label: '搜索失败',
-      ok: false,
-      data: { error: 'Invalid regular expression: /(/g: Unterminated group' }
-    }
   ],
   text_file_edit: [
     {

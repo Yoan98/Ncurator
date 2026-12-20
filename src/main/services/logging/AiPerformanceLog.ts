@@ -120,7 +120,9 @@ export class AiPerformanceLog {
           ? 'brain'
           : caller === 'human.context_compaction'
             ? 'compaction'
-            : 'auxiliary',
+            : caller === 'human.terminal_review'
+              ? 'terminal_review'
+              : 'auxiliary',
       model: modelLabel(input.model),
       durationMs,
       firstDeltaMs,
@@ -175,18 +177,36 @@ export class AiPerformanceLog {
     this.write('compaction', { before, after, durationMs })
   }
 
+  interaction(
+    operation: 'poll' | 'write' | 'interrupt' | 'close',
+    durationMs: number,
+    inputChars: number,
+    outputChars: number
+  ) {
+    this.write('terminal_interaction', { operation, durationMs, inputChars, outputChars })
+  }
+  terminalState(seq: number, count: number) {
+    this.write('terminal_sessions', { seq, count })
+  }
+  approval(
+    stage: 'policy' | 'ai' | 'human',
+    durationMs: number,
+    counts: Record<string, number | boolean>
+  ) {
+    this.write('terminal_approval', { stage, durationMs, ...counts })
+  }
   private terminalCount = 0
   private readonly terminals = new Map<string, number>()
 
-  terminal(callId: string) {
+  terminal(callId: string, mode: 'pipe' | 'pty') {
     const terminal = ++this.terminalCount
     this.terminals.set(callId, terminal)
     const round = this.round
     const started = Date.now()
     let prepared = started
-    let spawned = started
-    let ready = started
-    let executing: number | undefined
+    let spawned: number | undefined
+    let outputChars = 0
+    let firstOutput: number | undefined
     let completed: number | undefined
     return {
       prepared: () => {
@@ -195,26 +215,27 @@ export class AiPerformanceLog {
       spawned: () => {
         spawned = Date.now()
       },
-      ready: () => {
-        ready = Date.now()
-      },
-      executing: () => {
-        executing = Date.now()
+      output: (chars = 0) => {
+        outputChars += chars
+        firstOutput ??= Date.now()
       },
       completed: () => {
         completed = Date.now()
       },
       released: (exitCode: number | null) => {
-        if (executing === undefined || completed === undefined) return
+        if (spawned === undefined || completed === undefined) return
         this.write('terminal', {
           round,
           terminal,
+          mode,
+          operation: 'run',
+          outputChars,
+          durationMs: completed - started,
+          firstOutputMs: firstOutput === undefined ? undefined : firstOutput - started,
           exitCode: exitCode ?? undefined,
           prepareMs: prepared - started,
           spawnMs: spawned - prepared,
-          bootstrapMs: ready - spawned,
-          setupMs: executing - ready,
-          executeMs: completed - executing,
+          executeMs: completed - spawned,
           cleanupMs: Date.now() - completed
         })
       }

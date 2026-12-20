@@ -45,8 +45,8 @@ describe('latest activity', () => {
     ['browser_use', { action: 'screenshot', tabId: 'tab_03' }, '正在截取网页'],
     ['browser_use', { action: 'scroll', tabId: 'tab_03' }, '正在滚动网页'],
     ['memory', { action: 'edit' }, '正在更新记忆'],
-    ['terminal_read', { terminalId: 'term_8d31b' }, '正在读取终端输出'],
-    ['terminal_stop', { terminalId: 'term_8d31b' }, '正在终止终端命令'],
+    ['terminal_write_stdin', { terminalId: 'term_8d31b' }, '正在读取终端输出'],
+    ['terminal_write_stdin', { action: 'close', terminalId: 'term_8d31b' }, '正在关闭终端'],
     ['file_read', { path: '/tmp/report.txt' }, '正在读取 report.txt'],
     ['file_edit', { path: 'C:\\docs\\plan.txt', content: 'private body' }, '正在编辑 plan.txt'],
     ['web_search', { query: 'Electron IPC' }, '正在搜索 Electron IPC'],
@@ -140,12 +140,11 @@ describe('latest activity', () => {
 
     for (const [index, [toolName, input]] of [
       ['file_read', { path: 'a.txt' }],
-      ['file_search', { pattern: 'x' }],
       ['file_edit', { path: 'a.txt' }]
     ].entries()) {
       started(toolName, input, 'file')
       expect(headerOf(true, 'file')).toMatchObject({ animate: true, shimmer: true })
-      expect(headerOf(true, 'file').glyph).toBe(['file', 'lens', 'pen'][index])
+      expect(headerOf(true, 'file').glyph).toBe(['file', 'pen'][index])
     }
     expect(headerOf(false, 'file')).toMatchObject({ glyph: 'file', animate: false, shimmer: false })
 
@@ -171,7 +170,7 @@ describe('latest activity', () => {
 
     started('terminal_run', { command: 'pnpm build' }, 'terminal')
     expect(headerOf(true, 'terminal').glyph).toBe('terminal')
-    started('terminal_read', { terminalId: 'term' }, 'terminal')
+    started('terminal_write_stdin', { terminalId: 'term' }, 'terminal')
     expect(headerOf(true, 'terminal').glyph).toBe('readout')
     expect(headerOf(false, 'terminal').glyph).toBe('terminal')
 

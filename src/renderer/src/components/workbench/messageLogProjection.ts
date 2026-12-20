@@ -33,7 +33,7 @@ export const projectProcessGroups = (input: {
 } => {
   const groupById = new Map<string, AssistantProcessGroup>()
   const orderedGroupIds = new Set<string>()
-  const calls = new Map<string, { args: IpcJsonObject; at: number }>()
+  const calls = new Map<string, { name: string; args: IpcJsonObject; at: number }>()
   const pendingQuestionToolCallIds: string[] = []
   let fallbackOrder = 0
 
@@ -112,7 +112,7 @@ export const projectProcessGroups = (input: {
           const createdAt = calls.get(commandId)?.at ?? resolveCreatedAt(record)
           const display: AssistantProcessDisplay = {
             kind: 'tool',
-            toolName: 'terminal_run',
+            toolName: calls.get(commandId)?.name ?? 'terminal_run',
             input: calls.get(commandId)?.args || {}
           }
           const item = createDisplayProcessItem({
@@ -147,7 +147,9 @@ export const projectProcessGroups = (input: {
                     terminalReviewState:
                       decision.decision === 'auto_approve'
                         ? 'ready_to_execute'
-                        : 'waiting_approval',
+                        : decision.decision === 'reject'
+                          ? 'not_executed'
+                          : 'waiting_approval',
                     terminalReviewDecision: decision.decision
                   }
             )
@@ -208,7 +210,7 @@ export const projectProcessGroups = (input: {
       for (const call of entry.toolCalls) {
         // Calls in one reply share a timestamp and can finish out of order.
         orderedGroupIds.add(`${input.runId}:tool:${call.id}`)
-        calls.set(call.id, { args: call.args, at: resolveCreatedAt(record) })
+        calls.set(call.id, { name: call.name, args: call.args, at: resolveCreatedAt(record) })
       }
       continue
     }

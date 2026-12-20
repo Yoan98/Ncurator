@@ -1,6 +1,7 @@
 import { Dropdown, Tooltip, App } from 'antd'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { TerminalTaskIcon } from './TerminalTaskIcon'
+import { LuChevronDown, LuKeyboard } from 'react-icons/lu'
 import { HiStop } from 'react-icons/hi2'
 import { t } from '../../i18n'
 import AssistantTurnCard from './AssistantTurnCard'
@@ -39,64 +40,201 @@ export const BackgroundTaskIcon = ({
 
 const labelForKind = (kind: BackgroundTaskKind) => t(($) => $.workbench.backgroundTasks[kind])
 
-export const BackgroundTaskButtons = ({
-  tasks,
-  onOpen
-}: {
-  tasks: BackgroundTask[]
-  onOpen: (task: BackgroundTask) => void
-}) => (
-  <div className="workbench-no-drag flex shrink-0 items-center gap-0.5">
-    {(['terminal', 'subagent'] as const).map((kind) => {
-      const active = tasks
-        .filter((task) => task.kind === kind && isBackgroundTaskActive(task.status))
-        .sort((left, right) => right.createdAt - left.createdAt)
-      if (active.length === 0) return null
-      const representative = active.find((task) => task.status === 'running') || active[0]!
-      const label = t(($) => $.workbench.backgroundTasks.open, {
-        value1: labelForKind(kind),
-        count: active.length
-      })
-      const button = (onClick?: () => void) => (
-        <button
-          type="button"
-          aria-label={label}
-          data-testid={`workbench-background-${kind}`}
-          className="inline-flex size-8 items-center justify-center rounded-md text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface-hover)]"
-          onClick={onClick}
-        >
-          <BackgroundTaskIcon task={representative} animated size={kind === 'terminal' ? 18 : 23} />
-        </button>
-      )
-      return (
-        <Tooltip key={kind} title={label} placement="bottom">
-          {active.length === 1 ? (
-            button(() => onOpen(representative))
+export const TerminalInputIcon = () => (
+  <Tooltip title={t(($) => $.workbench.backgroundTasks.canInput)}>
+    <span
+      className="inline-flex shrink-0 text-[var(--notion-text-soft)]"
+      role="img"
+      aria-label={t(($) => $.workbench.backgroundTasks.canInput)}
+    >
+      <LuKeyboard size={15} aria-hidden />
+    </span>
+  </Tooltip>
+)
+
+function elapsed(task: BackgroundTask, now: number) {
+  const duration = Math.max(
+    0,
+    Math.floor(((task.finishedAt || now) - (task.startedAt || task.createdAt)) / 1000)
+  )
+  return [Math.floor(duration / 60), duration % 60].map((n) => String(n).padStart(2, '0')).join(':')
+}
+
+const TerminalMenuRow = ({ task }: { task: BackgroundTask }) => {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const command = task.messages[0]?.text || task.name
+  return (
+    <div
+      className="flex h-12 min-w-0 items-center gap-3 text-[13px]"
+      data-terminal-number={task.terminalNumber}
+    >
+      <span className="grid size-[26px] shrink-0 place-items-center rounded-md border border-[var(--notion-line)] bg-[var(--notion-surface-hover)] tabular-nums">
+        {task.terminalNumber}
+      </span>
+      <div className="min-w-0 flex-1">
+        {task.description && <div className="truncate">{task.description}</div>}
+        <div className="flex min-w-0 items-center gap-1.5">
+          <code
+            className={
+              task.description
+                ? 'truncate text-xs text-[var(--notion-text-soft)]'
+                : 'truncate text-xs'
+            }
+            title={command}
+          >
+            {command}
+          </code>
+          {task.tty && <TerminalInputIcon />}
+        </div>
+      </div>
+      <span className="flex items-center gap-1.5 text-xs tabular-nums text-[var(--notion-text-soft)]">
+        <span className="nc-task-signal text-[var(--notion-accent-blue)]" aria-hidden />
+        {elapsed(task, now)}
+      </span>
+    </div>
+  )
+}
+
+const TerminalButtons = ({ tasks, onOpen }: TaskButtonsProps) => {
+  const [now, refresh] = useState(Date.now)
+  const running = tasks.filter(
+    (task) => task.kind === 'terminal' && isBackgroundTaskActive(task.status)
+  )
+  const active = running
+    .filter((task) => now - task.createdAt >= 1000)
+    .sort((a, b) => (a.terminalNumber ?? 0) - (b.terminalNumber ?? 0))
+  const next = Math.min(
+    ...running.filter((task) => now - task.createdAt < 1000).map((task) => task.createdAt + 1000)
+  )
+  useEffect(() => {
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(() => refresh(Date.now()), Math.max(0, next - Date.now()) + 1)
+    return () => window.clearTimeout(timer)
+  }, [next])
+  if (!active.length) return null
+  const first = active[0]!
+  const multiple = active.length > 1
+  const label = t(($) => $.workbench.backgroundTasks.open, {
+    value1: labelForKind('terminal'),
+    count: active.length
+  })
+  const button = (
+    <button
+      type="button"
+      aria-label={label}
+      data-testid="workbench-background-terminal"
+      className="inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-1.5 text-[13px] tabular-nums hover:bg-[var(--notion-surface-hover)]"
+      onClick={multiple ? undefined : () => onOpen(first)}
+    >
+      <BackgroundTaskIcon task={first} animated size={18} />
+      {multiple && (
+        <>
+          {active.length}
+          <LuChevronDown size={12} aria-hidden />
+        </>
+      )}
+    </button>
+  )
+  if (!multiple)
+    return (
+      <Tooltip title={first.description || first.messages[0]?.text || label} placement="bottom">
+        {button}
+      </Tooltip>
+    )
+  return (
+    <Dropdown
+      trigger={['click']}
+      placement="bottomLeft"
+      menu={{
+        style: {
+          width: 'min(368px, calc(100vw - 24px))',
+          maxHeight: 'min(540px, 80vh)',
+          overflowY: 'auto'
+        },
+        items: [
+          {
+            type: 'group',
+            label: (
+              <div className="flex items-center justify-between border-b border-[var(--notion-line)] pb-2">
+                <strong className="text-[13px] text-[var(--notion-text)]">
+                  {t(($) => $.workbench.backgroundTasks.activeTerminals)}
+                </strong>
+                <span className="text-xs">
+                  {t(($) => $.workbench.backgroundTasks.count, { count: active.length })}
+                </span>
+              </div>
+            ),
+            children: active.map((task) => ({
+              key: task.id,
+              label: <TerminalMenuRow task={task} />
+            }))
+          }
+        ],
+        onClick: ({ key }) => {
+          const task = active.find((item) => item.id === key)
+          if (task) onOpen(task)
+        }
+      }}
+    >
+      {button}
+    </Dropdown>
+  )
+}
+
+type TaskButtonsProps = { tasks: BackgroundTask[]; onOpen: (task: BackgroundTask) => void }
+export const BackgroundTaskButtons = ({ tasks, onOpen }: TaskButtonsProps) => {
+  const children = tasks
+    .filter((task) => task.kind === 'subagent' && isBackgroundTaskActive(task.status))
+    .sort((a, b) => b.createdAt - a.createdAt)
+  const first = children.find((task) => task.status === 'running') || children[0]
+  const label = t(($) => $.workbench.backgroundTasks.open, {
+    value1: labelForKind('subagent'),
+    count: children.length
+  })
+  const button = first && (
+    <button
+      type="button"
+      aria-label={label}
+      data-testid="workbench-background-subagent"
+      className="inline-flex size-8 items-center justify-center rounded-md text-[var(--notion-text-soft)] hover:bg-[var(--notion-surface-hover)]"
+      onClick={children.length === 1 ? () => onOpen(first) : undefined}
+    >
+      <BackgroundTaskIcon task={first} animated size={23} />
+    </button>
+  )
+  return (
+    <div className="workbench-no-drag flex shrink-0 items-center gap-0.5">
+      <TerminalButtons tasks={tasks} onOpen={onOpen} />
+      {button && (
+        <Tooltip title={label} placement="bottom">
+          {children.length === 1 ? (
+            button
           ) : (
             <Dropdown
               trigger={['click']}
               menu={{
-                items: active.map((task) => ({
-                  key: task.id,
-                  label: task.kind === 'terminal' ? task.messages[0]?.text || task.name : task.name
-                })),
+                items: children.map((task) => ({ key: task.id, label: task.name })),
                 onClick: ({ key }) => {
-                  const task = active.find((item) => item.id === key)
+                  const task = children.find((item) => item.id === key)
                   if (task) onOpen(task)
                 }
               }}
             >
-              {button()}
+              {button}
             </Dropdown>
           )}
         </Tooltip>
-      )
-    })}
-  </div>
-)
+      )}
+    </div>
+  )
+}
 
 const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const [now, setNow] = useState(Date.now)
   const active = isBackgroundTaskActive(task.status)
   useEffect(() => {
@@ -105,42 +243,77 @@ const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [active, task.id])
-  const duration = Math.max(
-    0,
-    Math.floor(((task.finishedAt || now) - (task.startedAt || task.createdAt)) / 1000)
-  )
-  const title = t(($) => $.workbench.backgroundTasks.terminate, {
-    value1: task.kind === 'terminal' ? labelForKind(task.kind) : task.name
-  })
+  const terminal = task.kind === 'terminal'
+  const title = terminal
+    ? t(($) => $.workbench.backgroundTasks.close)
+    : t(($) => $.workbench.backgroundTasks.terminate, { value1: task.name })
+  const perform = async (action: 'interrupt' | 'close') => {
+    try {
+      const ok = await window.api.backgroundTaskTerminate({
+        partnerId: task.partnerId,
+        taskId: task.id,
+        action
+      })
+      if (!ok) message.warning(t(($) => $.workbench.backgroundTasks.detailsUnavailable))
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : String(error))
+    }
+  }
+  const close = () => {
+    if (!terminal) {
+      void perform('close')
+      return
+    }
+    modal.confirm({
+      title: t(($) => $.workbench.backgroundTasks.confirmClose, {
+        number: task.terminalNumber ?? ''
+      }),
+      content: t(($) => $.workbench.backgroundTasks.closeWarning),
+      okText: title,
+      okButtonProps: { danger: true, 'data-testid': 'terminal-confirm-close' },
+      onOk: () => perform('close')
+    })
+  }
   return (
     <div className="nc-task-controls" data-status={task.status}>
       <span className="nc-task-signal" aria-hidden />
       <span data-testid="workbench-background-task-status">
         {t(($) => $.workbench.backgroundTasks[task.status])}
       </span>
-      <span>
-        {Math.floor(duration / 60)}:{String(duration % 60).padStart(2, '0')}
-      </span>
-      {active ? (
-        <Tooltip title={title}>
-          <button
-            type="button"
-            aria-label={title}
-            disabled={task.status === 'terminating'}
-            data-testid="workbench-background-task-terminate"
-            className="nc-task-terminate"
-            onClick={() =>
-              void window.api
-                .backgroundTaskTerminate({ partnerId: task.partnerId, taskId: task.id })
-                .catch((error) =>
-                  message.error(error instanceof Error ? error.message : String(error))
-                )
-            }
-          >
-            <HiStop className="size-3.5" aria-hidden />
-          </button>
-        </Tooltip>
-      ) : null}
+      <span>{elapsed(task, now)}</span>
+      {active && (
+        <div className="ml-auto flex shrink-0 gap-1.5">
+          {terminal && task.tty && (
+            <Tooltip title={t(($) => $.workbench.backgroundTasks.interrupt)}>
+              <button
+                type="button"
+                className="rounded-md border border-[var(--notion-line)] px-2 py-1 text-[var(--notion-text)] hover:bg-[var(--notion-surface)]"
+                disabled={task.status !== 'running'}
+                onClick={() => void perform('interrupt')}
+                data-testid="workbench-background-task-interrupt"
+              >
+                {t(($) => $.workbench.backgroundTasks.interruptLabel)}
+              </button>
+            </Tooltip>
+          )}
+          <Tooltip title={title}>
+            <button
+              type="button"
+              aria-label={title}
+              disabled={task.status === 'terminating'}
+              data-testid="workbench-background-task-terminate"
+              onClick={close}
+              className={
+                terminal
+                  ? 'rounded-md border border-[var(--notion-line)] px-2 py-1 text-[var(--notion-red)] hover:bg-[var(--notion-red-bg)]'
+                  : 'nc-task-terminate'
+              }
+            >
+              {terminal ? title : <HiStop className="size-3.5" aria-hidden />}
+            </button>
+          </Tooltip>
+        </div>
+      )}
     </div>
   )
 }
@@ -332,7 +505,7 @@ const TaskConversation = ({
 export const BackgroundTaskPanel = (props: BackgroundPreviewProps) => (
   <div className="nc-task-panel" data-kind={props.task.kind}>
     {props.task.kind === 'terminal' ? (
-      <TerminalOutput task={props.task} />
+      <TerminalOutput key={props.task.id} task={props.task} />
     ) : (
       <TaskConversation {...props} />
     )}

@@ -10,13 +10,3 @@ export const mapTerminalRunStatus = (
   if (exitCode === 0) return 'succeeded'
   return 'failed'
 }
-
-export const mapTerminalReadStatus = (
-  terminalStatus: string,
-  exitCode: number | null
-): TerminalToolStatus => {
-  if (terminalStatus === 'running' || terminalStatus === 'stopping') return 'running'
-  if (exitCode === 130) return 'cancelled'
-  if (exitCode === null || exitCode === 0) return 'succeeded'
-  return 'failed'
-}

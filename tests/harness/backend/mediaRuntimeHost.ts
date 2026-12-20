@@ -476,8 +476,9 @@ const main = async (): Promise<void> => {
         ).length,
         imageReads: tools.filter((e) => e.toolName === 'read_image').length,
         renders: commands.filter((c) => c.includes('ncurator-drawing render')).length,
-        polls: tools.filter((e) => e.toolName === 'terminal_read' || e.toolName === 'list_agent')
-          .length
+        polls: tools.filter(
+          (e) => e.toolName === 'terminal_write_stdin' || e.toolName === 'list_agent'
+        ).length
       }
       diagnostics.push(JSON.stringify(metrics))
       const messages = await runtime.storageService.chatMessageLog.list(partnerId)

@@ -1,19 +1,22 @@
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import * as pty from 'node-pty'
+import { readFile } from 'node:fs/promises'
+import type { CommandLaunch, CommandProcess } from './commandProcess'
 import type { TerminalPlatformAdapter } from './TerminalPlatformAdapter'
 
-export type TerminalProcess = Pick<pty.IPty, 'pid' | 'kill' | 'write'> & {
+type TerminalProcess = Pick<pty.IPty, 'pid' | 'kill' | 'write'> & {
   onData(listener: (data: string) => void): void
   onExit(listener: (event: { exitCode: number; signal?: number }) => void): void
 }
 
-export function spawnTerminal(
+function spawnTerminal(
   adapter: TerminalPlatformAdapter,
+  args: string[],
   cwd: string,
   env: Record<string, string>
 ): TerminalProcess {
-  const { executable: file, args } = adapter.shell
+  const { executable: file } = adapter.shell
   const options = { name: 'xterm-256color', cols: 1000, rows: 30, cwd, env }
   if (adapter.platform !== 'windows') return pty.spawn(file, args, options)
 
@@ -53,6 +56,32 @@ export function spawnTerminal(
     onExit(listener) {
       // close follows the final stdout bytes, including on unexpected shell exit.
       child.once('close', (code) => listener({ exitCode: code ?? 1 }))
+    }
+  }
+}
+
+export function spawnPty(input: CommandLaunch): CommandProcess {
+  const { adapter, commandFile, command, timing } = input
+  const args = adapter.commandArgs(commandFile, true, command)
+  const host = spawnTerminal(adapter, args, input.cwd, input.env)
+  timing?.spawned()
+  let exited = false
+  host.onData(input.output)
+  host.onExit(async ({ exitCode, signal }) => {
+    exited = true
+    const cwd = await readFile(commandFile + '.cwd', 'utf8').catch(() => '')
+    if (cwd) input.directory(cwd)
+    input.exited(signal ? 128 + signal : exitCode)
+  })
+  const write = (chars: string) => {
+    if (exited) throw new Error('terminal_closed')
+    host.write(chars)
+  }
+  return {
+    write,
+    interrupt: async () => write('\u0003'),
+    forceTerminate: async () => {
+      if (!exited) await adapter.forceTerminate(host)
     }
   }
 }
