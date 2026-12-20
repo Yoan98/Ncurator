@@ -891,7 +891,7 @@ export type PartnerUiPanelState =
   | { kind: 'apply_workspace'; title: string; applyId: string | null }
   | { kind: 'browser'; title: string; browserTabId: string }
   | { kind: 'new_tab'; title: string }
-  | { kind: 'background_task'; title: string; taskId: string; terminalNumber?: number }
+  | { kind: 'background_task'; title: string; taskId: string }
 
 export type PartnerUiResourceTab = {
   id: string

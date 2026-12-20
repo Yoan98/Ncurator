@@ -1,8 +1,7 @@
 import os from 'node:os'
-import { BackgroundTasks } from '../../../../src/main/services/ai/run/BackgroundTasks'
 import { windowsTtyInput } from '../../../../src/main/services/ai/human/tools/terminal/platform/WindowsTerminalAdapter'
 import { setTimeout as delay } from 'node:timers/promises'
-import { it, expect, afterEach, describe, vi } from 'vitest'
+import { it, expect, afterEach, describe } from 'vitest'
 import { TerminalSessionManager } from '../../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
 import { TERMINAL_WRITE_STDIN_SCHEMA } from '../../../../src/main/services/ai/human/tools/terminal/toolSchemas'
 import { appendTerminalSessions } from '../../../../src/main/services/ai/human/memory/terminalSessions'
@@ -38,40 +37,6 @@ it('converts only real Windows Enter and Backspace keys, including a split CRLF'
   expect(windowsTtyInput('\nnext\n', true)).toBe('next\r')
   expect(windowsTtyInput('\n', true)).toBe('')
   expect(windowsTtyInput('test\\n', false)).toBe('test\\n')
-})
-
-it('numbers only visible terminals, independently for each partner', async () => {
-  vi.useFakeTimers()
-  try {
-    const tasks = new BackgroundTasks()
-    const startTask = (id: string, partnerId = 'a') =>
-      tasks.register(
-        {
-          id,
-          partnerId,
-          runId: id,
-          ownerRunId: id,
-          name: 'terminal',
-          kind: 'terminal',
-          status: 'running',
-          createdAt: Date.now(),
-          messages: []
-        },
-        () => {}
-      )
-    startTask('short')
-    vi.advanceTimersByTime(999)
-    expect((await tasks.finish('short', 'completed'))?.terminalNumber).toBeUndefined()
-    startTask('first')
-    startTask('second')
-    startTask('other', 'b')
-    vi.advanceTimersByTime(1000)
-    expect((await tasks.finish('first', 'completed'))?.terminalNumber).toBe(1)
-    expect(tasks.get('second')?.terminalNumber).toBe(2)
-    expect(tasks.get('other')?.terminalNumber).toBe(1)
-  } finally {
-    vi.useRealTimers()
-  }
 })
 
 it('preserves raw input and rejects ambiguous actions', () => {
@@ -131,6 +96,29 @@ it('persists only changed snapshots after complete tool batches and replays the 
 })
 
 describe.runIf(win || process.platform === 'darwin')('real terminal interactions', () => {
+  it.runIf(win)(
+    'keeps long lines on page one after PTY progress redraws',
+    async () => {
+      const line = '结果-' + 'abc1234567'.repeat(24) + '-完成'
+      const result = await create().run({
+        ...start,
+        command: [
+          'foreach ($i in 1..6) {',
+          "  Write-Progress -Activity '测试' -PercentComplete ($i * 15)",
+          '  Start-Sleep -Milliseconds 120',
+          '}',
+          "Write-Progress -Activity '测试' -Completed",
+          `Write-Output '${line}'`
+        ].join('\n'),
+        maxWaitSeconds: 10
+      })
+      expect(result.exitCode).toBe(0)
+      expect(result.hasMoreOutput).toBe(false)
+      expect(result.output).toContain(line)
+    },
+    15000
+  )
+
   it('reuses the explicitly started shell across 100 writes, preserves state and exits normally', async () => {
     const manager = create()
     const first = await manager.run(start)

@@ -16,7 +16,6 @@ type ActiveTask = {
   settled: Promise<void>
   output?: Promise<void>
   stream?: BackgroundTask['stream']
-  terminalTimer?: ReturnType<typeof setTimeout>
   streamTimer?: ReturnType<typeof setTimeout>
 }
 
@@ -26,7 +25,6 @@ const outputPath = (task: BackgroundTask) =>
   path.join(outputDirectory(task.partnerId), `${task.id}.log`)
 
 export class BackgroundTasks {
-  private readonly terminalNumbers = new Map<string, number>()
   private readonly active = new Map<string, ActiveTask>()
   constructor(
     private readonly onUpdate: (task: BackgroundTask) => void = () => {},
@@ -60,20 +58,7 @@ export class BackgroundTasks {
     const settled = new Promise<void>((resolve) => {
       complete = resolve
     })
-    const task: ActiveTask = { snapshot, abort, interrupt, complete, settled }
-    this.active.set(snapshot.id, task)
-    // Only commands that reach the background strip consume a visible number.
-    if (snapshot.kind === 'terminal') {
-      task.terminalTimer = setTimeout(
-        () => {
-          if (this.active.get(snapshot.id) !== task) return
-          const number = (this.terminalNumbers.get(snapshot.partnerId) ?? 0) + 1
-          this.terminalNumbers.set(snapshot.partnerId, number)
-          this.update(snapshot.id, { terminalNumber: number })
-        },
-        Math.max(0, snapshot.createdAt + 1000 - Date.now())
-      )
-    }
+    this.active.set(snapshot.id, { snapshot, abort, interrupt, complete, settled })
     this.onUpdate(snapshot)
   }
 
@@ -82,13 +67,7 @@ export class BackgroundTasks {
     patch: Partial<
       Pick<
         BackgroundTask,
-        | 'status'
-        | 'startedAt'
-        | 'messages'
-        | 'processEvents'
-        | 'artifacts'
-        | 'outputUnavailable'
-        | 'terminalNumber'
+        'status' | 'startedAt' | 'messages' | 'processEvents' | 'artifacts' | 'outputUnavailable'
       >
     >
   ): void {
@@ -184,7 +163,6 @@ export class BackgroundTasks {
   ): Promise<BackgroundTask | undefined> {
     const task = this.active.get(id)
     if (!task) return
-    clearTimeout(task.terminalTimer)
     try {
       await task.output
       if (!this.active.delete(id)) return
@@ -252,7 +230,6 @@ export class BackgroundTasks {
   }
 
   clearOutput(partnerId: string): Promise<void> {
-    this.terminalNumbers.delete(partnerId)
     return rm(outputDirectory(partnerId), { recursive: true, force: true })
   }
 }

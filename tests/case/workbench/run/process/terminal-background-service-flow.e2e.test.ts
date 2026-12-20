@@ -118,7 +118,14 @@ describe('workbench terminal e2e', () => {
             name: 'background-terminal-running',
             message: '运行中的只读终端与固定底栏。'
           })
-          const selectedTab = runtime.page.locator('[aria-current="page"]').filter({ hasText: /^终端 1$/ })
+          const service = events.find(event =>
+            event.type === 'background_task_updated' && event.task.kind === 'terminal' &&
+            event.task.messages[0]?.text.includes('http.server')
+          )
+          if (service?.type !== 'background_task_updated') throw new Error('缺少后台服务终端')
+          const tabTitle = service.task.description?.trim() || '终端 1'
+          const selectedTab = runtime.page.locator('[aria-current="page"]').filter({ hasText: tabTitle })
+          await expect.poll(() => selectedTab.textContent()).toBe(tabTitle)
           await expect.poll(() => selectedTab.count()).toBe(1)
           await runtime.page.getByTestId('workbench-background-task-terminate').press('Enter')
           await runtime.page.getByTestId('terminal-confirm-close').click()
@@ -134,7 +141,7 @@ describe('workbench terminal e2e', () => {
           await expect.poll(() => selectedTab.count()).toBe(1)
           await expect.poll(() => output.textContent()).toContain('GET /terminal-service.html')
           expect(await notice.count()).toBe(0)
-          await runtime.page.getByRole('button', { name: '关闭 终端 1', exact: true }).click()
+          await runtime.page.getByRole('button', { name: '关闭 ' + tabTitle, exact: true }).click()
           await expect.poll(() => selectedTab.count()).toBe(0)
           const receipt = runtime.page.getByTestId(workbenchSelectors.taskReceipt)
           const toggle = runtime.page
@@ -177,7 +184,7 @@ describe('workbench terminal e2e', () => {
           await toggle.click()
           expect(await receipt.count()).toBe(0)
           expect(await selectedTab.count()).toBe(1)
-          await runtime.page.getByRole('button', { name: '关闭 终端 1', exact: true }).click()
+          await runtime.page.getByRole('button', { name: '关闭 ' + tabTitle, exact: true }).click()
           await toggle.click()
           expect(await receipt.count()).toBe(1)
           const commandLink = runtime.page.locator(`[data-terminal-task-id="${terminal.terminalId}"]`).filter({ hasText: '执行命令' }).first()

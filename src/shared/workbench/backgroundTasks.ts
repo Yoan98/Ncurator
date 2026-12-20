@@ -47,7 +47,6 @@ export type BackgroundTask = {
   toolCallId?: string
   kind: BackgroundTaskKind
   name: string
-  terminalNumber?: number
   tty?: boolean
   description?: string
   avatarSeed?: string

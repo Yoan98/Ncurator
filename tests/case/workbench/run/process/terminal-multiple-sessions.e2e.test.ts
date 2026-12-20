@@ -23,7 +23,7 @@ describe('workbench live terminal interactions', () => {
         domain: 'workbench',
         suite: 'run',
         groups: ['process'],
-        description: '混合两种终端并跨轮使用实际 Shell，验证合并入口、编号和独立控制。',
+        description: '混合两种终端并跨轮使用实际 Shell，验证合并入口、页签名称和独立控制。',
         fixtures: [],
         knowledge: 'cached',
         serviceMode: 'real',
@@ -57,26 +57,36 @@ describe('workbench live terminal interactions', () => {
           const button = page.getByTestId('workbench-background-terminal')
           await expect.poll(() => button.textContent()).toContain('2')
           await button.click()
-          const rows = page.locator('[data-terminal-number]:visible')
+          const rows = page.getByTestId('workbench-terminal-menu-row')
           await expect.poll(() => rows.count()).toBe(2)
-          expect(
-            await rows.evaluateAll((elements) =>
-              elements.map((el) => el.getAttribute('data-terminal-number'))
-            )
-          ).toEqual(['1', '2'])
+          const launches = (await collectWorkbenchAiRunEvents(runtime)).flatMap((event) =>
+            event.type === 'background_task_updated' && event.task.kind === 'terminal'
+              ? [event.task]
+              : []
+          )
+          const shellTask = launches.find((task) => task.tty)
+          const pipeTask = launches.find((task) => !task.tty)
+          if (!shellTask || !pipeTask) throw new Error('缺少已启动的终端任务')
+          const shellTitle = shellTask.description?.trim() || '终端 1'
+          const pipeTitle =
+            pipeTask.description?.trim() || (shellTask.description?.trim() ? '终端 1' : '终端 2')
           const interactive = rows.filter({
             has: page.getByRole('img', { name: '程序可接收 AI 输入' })
           })
           await expect.poll(() => interactive.count()).toBe(1)
-          const number = await interactive.getAttribute('data-terminal-number')
           expect(await interactive.textContent()).toContain(shell)
           expect(await rows.allTextContents()).toEqual(
             expect.arrayContaining([expect.stringContaining('等待验证')])
           )
+          await runtime.captureScreenshot({
+            name: 'terminal-menu',
+            message: '合并入口显示命令用途和实际命令。'
+          })
           await interactive.click()
           const output = page.getByTestId('workbench-background-terminal-output')
           await expect.poll(() => output.textContent()).toContain(shell)
-          const tab = page.locator('[aria-current="page"]').filter({ hasText: '终端 ' + number })
+          const tab = page.locator('[aria-current="page"]').filter({ hasText: shellTitle })
+          await expect.poll(() => tab.textContent()).toBe(shellTitle)
           await expect.poll(() => tab.count()).toBe(1)
           await sendWorkbenchMessage(
             page,
@@ -112,7 +122,7 @@ describe('workbench live terminal interactions', () => {
             .last()
           await revealActivityRow(link)
           expect(await link.textContent()).toMatch(/^发送终端输入/)
-          await page.getByRole('button', { name: '关闭 终端 ' + number, exact: true }).click()
+          await page.getByRole('button', { name: '关闭 ' + shellTitle, exact: true }).click()
           await link.press('Enter')
           await expect.poll(() => tab.count()).toBe(1)
           await expect.poll(() => output.textContent()).toContain('54008')
@@ -124,8 +134,12 @@ describe('workbench live terminal interactions', () => {
           await stop.click()
           const confirm = page.getByTestId('terminal-confirm-close')
           expect(await confirm.locator('..').textContent()).toContain(
-            '结束终端 ' + number + '及其子进程？'
+            '结束' + shellTitle + '及其子进程？'
           )
+          await runtime.captureScreenshot({
+            name: 'terminal-tab-confirm',
+            message: '关闭确认与页签同名，左侧保留命令。'
+          })
           await confirm.press('Escape')
           await expect.poll(() => confirm.count()).toBe(0)
           const close = async () => {
@@ -141,6 +155,13 @@ describe('workbench live terminal interactions', () => {
           await expect.poll(() => button.textContent()).toBe('')
           await button.click()
           await expect.poll(() => output.textContent()).toContain(wait)
+          await expect
+            .poll(() => page.locator('[aria-current="page"]').textContent())
+            .toBe(pipeTitle)
+          await runtime.captureScreenshot({
+            name: 'terminal-tabs',
+            message: '关闭进程保留原页签，第二个终端打开独立页签。'
+          })
           expect(await interrupt.count()).toBe(0)
           await close()
           await expect.poll(() => button.count()).toBe(0)

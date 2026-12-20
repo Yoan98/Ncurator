@@ -45,6 +45,7 @@ import { openWithExtension } from '../../../../shared/fileReview'
 import { flushReferencedTextFiles } from '../fileRenders/pendingTextSaves'
 import WorkbenchNewTab from './WorkbenchNewTab'
 import WorkbenchTabBar from './WorkbenchTabBar'
+import { resolveBackgroundTabs } from './backgroundTaskTabs'
 import { BackgroundTaskPanel, type BackgroundPreviewProps } from './BackgroundTaskPanel'
 import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
 import WorkspaceFileExplorer, { type WorkspaceFileExplorerMode } from './WorkspaceFileExplorer'
@@ -1064,10 +1065,8 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
   const handleExplorerFileChanged = (filePath: string): void => {
     if (filePath === activePathRef.current) setPreviewRevision((current) => current + 1)
   }
-  const backgroundTask =
-    state.kind === 'background_task'
-      ? backgroundTasks?.find((task) => task.id === state.taskId)
-      : undefined
+  const backgroundTabs = useMemo(() => resolveBackgroundTabs(tabs, backgroundTasks), [tabs, backgroundTasks])
+  const backgroundTab = state.kind === 'background_task' ? backgroundTabs.get(state.taskId) : undefined
 
   return (
     <aside
@@ -1078,7 +1077,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
         key={ownerId}
         tabs={tabs}
         activeTabId={activeTabId}
-        backgroundTasks={backgroundTasks}
+        backgroundTabs={backgroundTabs}
         onActivateTab={(id) => afterSave(() => onActivateTab(id))}
         onCloseTabs={(closing) => {
           const paths = closing.flatMap((tab) => (tab.filePath ? [tab.filePath] : []))
@@ -1100,10 +1099,11 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
                 onFile={onSelectFile}
               />
             ) : null}
-            {backgroundTask ? (
+            {backgroundTab ? (
               <BackgroundTaskPanel
-                key={backgroundTask.id}
-                task={backgroundTask}
+                key={backgroundTab.task.id}
+                task={backgroundTab.task}
+                title={backgroundTab.title}
                 onOpenFile={onOpenWorkspaceFile}
                 onOpenReference={onOpenReference}
                 onPreviewImage={onPreviewImage}

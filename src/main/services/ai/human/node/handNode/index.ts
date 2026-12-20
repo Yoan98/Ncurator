@@ -486,10 +486,7 @@ async function runReviewedCalls(
           workdir,
           command: evidence
             ? [
-                (
-                  '终端 ' +
-                  (input.ctx.backgroundTasks.get(evidence.terminalId)?.terminalNumber ?? '')
-                ).trim(),
+                input.ctx.backgroundTasks.get(evidence.terminalId)?.description?.trim() || '终端',
                 '启动命令 ' + evidence.launchCommand,
                 '启动目录 ' + evidence.launchDirectory,
                 '最近输入 ' + JSON.stringify(evidence.recentInput),

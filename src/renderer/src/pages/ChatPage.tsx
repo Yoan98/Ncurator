@@ -2064,15 +2064,12 @@ const ChatPage: React.FC = () => {
   )
 
   const openBackgroundTask = useCallback((task: BackgroundTask) => {
-    const terminalNumber = task.terminalNumber
-    const title = terminalNumber
-      ? t($ => $.workbench.backgroundTasks.terminalTab, { number: terminalNumber })
-      : task.name
+    const title = task.kind === 'terminal' ? task.description?.trim() || task.name : task.name
     openResourceTab({
       id: `background:${task.id}`,
       kind: 'background_task',
       title,
-      state: { kind: 'background_task', title, taskId: task.id, terminalNumber }
+      state: { kind: 'background_task', title, taskId: task.id }
     })
   }, [openResourceTab])
 

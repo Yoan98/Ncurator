@@ -73,11 +73,8 @@ const TerminalMenuRow = ({ task }: { task: BackgroundTask }) => {
   return (
     <div
       className="flex h-12 min-w-0 items-center gap-3 text-[13px]"
-      data-terminal-number={task.terminalNumber}
+      data-testid="workbench-terminal-menu-row"
     >
-      <span className="grid size-[26px] shrink-0 place-items-center rounded-md border border-[var(--notion-line)] bg-[var(--notion-surface-hover)] tabular-nums">
-        {task.terminalNumber}
-      </span>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
           {description ? (
@@ -104,14 +101,25 @@ const TerminalMenuRow = ({ task }: { task: BackgroundTask }) => {
 }
 
 const TerminalButtons = ({ tasks, onOpen }: TaskButtonsProps) => {
-  const active = tasks
-    .filter(
-      (task) =>
-        task.kind === 'terminal' &&
-        task.terminalNumber != null &&
-        isBackgroundTaskActive(task.status)
+  const [now, setNow] = useState(Date.now)
+  const active: BackgroundTask[] = []
+  let next = Infinity
+  for (const task of tasks) {
+    if (task.kind !== 'terminal' || !isBackgroundTaskActive(task.status)) continue
+    const visibleAt = task.createdAt + 1000
+    if (visibleAt <= now) active.push(task)
+    else next = Math.min(next, visibleAt)
+  }
+  // Wake once at the next visibility threshold, without persisting UI state.
+  useEffect(() => {
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(
+      () => setNow(Math.max(next, Date.now())),
+      Math.max(0, next - Date.now())
     )
-    .sort((a, b) => (a.terminalNumber ?? 0) - (b.terminalNumber ?? 0))
+    return () => window.clearTimeout(timer)
+  }, [next])
+  active.sort((a, b) => a.createdAt - b.createdAt)
   if (!active.length) return null
   const first = active[0]!
   const multiple = active.length > 1
@@ -138,7 +146,10 @@ const TerminalButtons = ({ tasks, onOpen }: TaskButtonsProps) => {
   )
   if (!multiple)
     return (
-      <Tooltip title={first.description || first.messages[0]?.text || label} placement="bottom">
+      <Tooltip
+        title={first.description?.trim() || first.messages[0]?.text || label}
+        placement="bottom"
+      >
         {button}
       </Tooltip>
     )
@@ -230,7 +241,7 @@ export const BackgroundTaskButtons = ({ tasks, onOpen }: TaskButtonsProps) => {
   )
 }
 
-const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
+const BackgroundTaskControls = ({ task, tabTitle }: { task: BackgroundTask; tabTitle: string }) => {
   const { message } = App.useApp()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -274,10 +285,7 @@ const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
       setConfirming(false)
       requestAnimationFrame(() => closeButton.current?.focus())
     }
-    const label = task.terminalNumber
-      ? t(($) => $.workbench.backgroundTasks.terminalTab, { number: task.terminalNumber })
-      : labelForKind('terminal')
-    const question = t(($) => $.workbench.backgroundTasks.confirmClose, { value1: label })
+    const question = t(($) => $.workbench.backgroundTasks.confirmClose, { value1: tabTitle })
     return (
       <div
         className="nc-task-controls"
@@ -461,6 +469,7 @@ const TaskArtifact = ({ file, onOpen }: { file: AiArtifactRef; onOpen: () => voi
 }
 
 export type BackgroundPreviewProps = {
+  title: string
   onOpenReference: (reference: OpenableMarkdownReference) => void
   onPreviewImage: (image: ImageLightboxImage) => void
   onOpenFile: (filePath: string, fileName: string) => void
@@ -547,6 +556,6 @@ export const BackgroundTaskPanel = (props: BackgroundPreviewProps) => (
     ) : (
       <TaskConversation {...props} />
     )}
-    <BackgroundTaskControls key={props.task.id} task={props.task} />
+    <BackgroundTaskControls key={props.task.id} task={props.task} tabTitle={props.title} />
   </div>
 )

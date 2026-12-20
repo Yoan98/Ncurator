@@ -17,7 +17,7 @@ function spawnTerminal(
   env: Record<string, string>
 ): TerminalProcess {
   const { executable: file } = adapter.shell
-  const options = { name: 'xterm-256color', cols: 1000, rows: 30, cwd, env }
+  const options = { name: 'xterm-256color', cols: 160, rows: 30, cwd, env }
   if (adapter.platform !== 'windows') return pty.spawn(file, args, options)
 
   // The build emits a sibling entry. Backend tests run directly from TypeScript.

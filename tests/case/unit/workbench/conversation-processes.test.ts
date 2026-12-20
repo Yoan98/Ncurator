@@ -5,6 +5,7 @@ import {
   groupConversationChanges,
   indexTerminalTasks,
   projectConversationProcesses,
+  resolveBackgroundTabs,
   type AssistantTurnViewModel
 } from '../../../harness/core/partnerLiveTurns'
 
@@ -203,6 +204,54 @@ describe('conversation process projection', () => {
     )
     expect(pending.anchored.size).toBe(0)
     expect(pending.receiptGroup(report)).toBe(pending.byMessage.get('first'))
+  })
+
+  it('numbers only open unnamed terminals in tab order, even after closing and reopening', () => {
+    const terminal = (id: string, description?: string) => ({
+      id,
+      description,
+      partnerId: 'partner',
+      runId: 'run',
+      ownerRunId: 'run',
+      kind: 'terminal' as const,
+      name: '终端',
+      status: 'running' as const,
+      createdAt: 1,
+      messages: []
+    })
+    const tab = (id: string) => ({
+      id,
+      title: id,
+      kind: 'background_task' as const,
+      state: { kind: 'background_task' as const, taskId: id, title: id }
+    })
+    const tasks = [
+      terminal('hidden'),
+      terminal('a'),
+      terminal('b', '  '),
+      terminal('service', ' 启动服务 '),
+      terminal('other', '启动服务'),
+      { ...terminal('agent'), kind: 'subagent' as const }
+    ]
+    const file = {
+      id: 'file',
+      title: 'file',
+      kind: 'file' as const,
+      state: { kind: 'file_launcher' as const, title: 'file' }
+    }
+    const tabs = [tab('service'), tab('b'), file, tab('agent'), tab('other'), tab('a')]
+    const opened = resolveBackgroundTabs(tabs, tasks)
+    expect([...opened.values()].map((item) => item.title)).toEqual([
+      '启动服务',
+      '终端 1',
+      'agent',
+      '启动服务',
+      '终端 2'
+    ])
+    expect(opened.get('other')?.task.id).toBe('other')
+    const remaining = tabs.filter((item) => item.id !== 'b')
+    expect(resolveBackgroundTabs(remaining, tasks).get('a')?.title).toBe('终端 1')
+    expect(resolveBackgroundTabs([...remaining, tab('b')], tasks).get('b')?.title).toBe('终端 2')
   })
 
   it('links only the originating run and call, even for identical commands', () => {

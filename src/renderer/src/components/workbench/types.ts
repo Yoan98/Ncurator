@@ -199,7 +199,7 @@ export type WorkbenchContentPanelState =
       browserTabId: string
     }
   | { kind: 'new_tab'; title: string }
-  | { kind: 'background_task'; title: string; taskId: string; terminalNumber?: number }
+  | { kind: 'background_task'; title: string; taskId: string }
 
 export type WorkbenchResourceTab = {
   id: string

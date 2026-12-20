@@ -7,6 +7,7 @@ import FileIcon from '../FileIcon'
 import type { WorkbenchResourceTab } from './types'
 import { workbenchSelectors } from '../../testing/selectors'
 import SidebarPanelIcon from '../SidebarPanelIcon'
+import type { BackgroundTab } from './backgroundTaskTabs'
 import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
 import { BackgroundTaskIcon, TerminalInputIcon } from './BackgroundTaskPanel'
 import { useWorkbenchContextMenu } from './useWorkbenchContextMenu'
@@ -14,7 +15,7 @@ import { useWorkbenchContextMenu } from './useWorkbenchContextMenu'
 type WorkbenchTabBarProps = {
   tabs: WorkbenchResourceTab[]
   activeTabId: string | null
-  backgroundTasks?: BackgroundTask[]
+  backgroundTabs: ReadonlyMap<string, BackgroundTab>
   onActivateTab: (tabId: string) => void
   onCloseTabs: (tabs: WorkbenchResourceTab[]) => void
   onAddTab: () => void
@@ -24,12 +25,10 @@ type WorkbenchTabBarProps = {
 const tabIconSize = 'size-[16px] shrink-0'
 const tabOutlineIcon = `${tabIconSize} stroke-[1.7]`
 
-const getTabIcon = (tab: WorkbenchResourceTab, backgroundTasks: BackgroundTask[]) => {
+const getTabIcon = (tab: WorkbenchResourceTab, task?: BackgroundTask) => {
   if (tab.kind === 'new_tab') return <LuPlus className={tabOutlineIcon} aria-hidden />
   if (tab.state.kind === 'background_task') {
-    const id = tab.state.taskId
-    const task = backgroundTasks.find((item) => item.id === id)
-    if (task?.kind === 'terminal' || tab.state.terminalNumber != null) {
+    if (task?.kind === 'terminal') {
       return <LuSquareTerminal className={`${tabOutlineIcon} nc-tab-terminal-icon`} aria-hidden />
     }
     return task ? <BackgroundTaskIcon task={task} size={16} /> : null
@@ -43,7 +42,7 @@ const getTabIcon = (tab: WorkbenchResourceTab, backgroundTasks: BackgroundTask[]
 const WorkbenchTabBar = ({
   tabs,
   activeTabId,
-  backgroundTasks = [],
+  backgroundTabs,
   onActivateTab,
   onCloseTabs,
   onAddTab,
@@ -132,14 +131,12 @@ const WorkbenchTabBar = ({
           <div className="flex h-full min-w-full items-center gap-[4px]">
             {tabs.map((tab) => {
               const active = tab.id === activeTabId
-              const targetState = tab.state
-              const task =
-                targetState.kind === 'background_task'
-                  ? backgroundTasks.find((item) => item.id === targetState.taskId)
+              const background =
+                tab.state.kind === 'background_task'
+                  ? backgroundTabs.get(tab.state.taskId)
                   : undefined
-              const tabTitle = task?.terminalNumber
-                ? t(($) => $.workbench.backgroundTasks.terminalTab, { number: task.terminalNumber })
-                : tab.title
+              const task = background?.task
+              const tabTitle = background?.title ?? tab.title
               const targeted = tab.id === menu.target
               const tabNode = (
                 <div
@@ -176,7 +173,7 @@ const WorkbenchTabBar = ({
                     aria-current={active ? 'page' : undefined}
                     aria-haspopup="menu"
                   >
-                    {getTabIcon(tab, backgroundTasks)}
+                    {getTabIcon(tab, task)}
                     <span className="min-w-0 flex-1 truncate">{tabTitle}</span>
                     {task?.tty && task.status === 'running' && <TerminalInputIcon />}
                   </button>
