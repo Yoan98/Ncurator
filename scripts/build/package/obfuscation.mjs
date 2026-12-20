@@ -20,7 +20,7 @@ export const PROTECTED_MAIN_PLAINTEXT_MARKERS = [
   },
   {
     id: 'delivery-contract',
-    value: '停止调用工具，直接输出最终交付的 markdown 正文'
+    value: '停止调用工具，直接交付结果，使用 markdown 正文'
   }
 ]
 

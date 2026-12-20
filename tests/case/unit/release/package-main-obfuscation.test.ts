@@ -23,8 +23,7 @@ const fixtureSource = `
 const path = require('node:path')
 const buildPrompt = (input) => [
   '<system>',
-  '自主推进任务直至完成，信息足够时立即行动，避免过度探索',
-  '停止调用工具，直接输出最终交付的 markdown 正文',
+  ...${JSON.stringify(PROTECTED_MAIN_PLAINTEXT_MARKERS.map((marker) => marker.value))},
   JSON.stringify({ input, schema: { type: 'object', required: ['answer'] } }, null, 2),
   '</system>',
   path.sep
@@ -48,6 +47,13 @@ const executeFixture = (source: string): string => {
 }
 
 describe('package-main-obfuscation main-process release protection', () => {
+  it('tracks the protected markers in the current brain prompt', async () => {
+    const source = await readFile('src/main/services/ai/human/prompts/brain.ts', 'utf8')
+    for (const marker of PROTECTED_MAIN_PLAINTEXT_MARKERS) {
+      expect(source, marker.id).toContain(marker.value)
+    }
+  })
+
   it('preserves the exact runtime prompt while hiding protected plaintext', () => {
     const originalPrompt = executeFixture(fixtureSource)
     const obfuscated = obfuscateMainJavaScript(fixtureSource, 'out/main/index.js')

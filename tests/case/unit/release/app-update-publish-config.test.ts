@@ -139,6 +139,8 @@ describe('app update publish config', () => {
     expect(abortRelease).toContain('NCURATOR_ALLOW_ABORT_TAG')
     expect(abortRelease).toContain('abort-unpublished-tag')
     expect(abortRelease).toContain('findLiveChannelsForTag')
+    expect(abortRelease).toContain('refs/tags/${family}-v*')
+    expect(abortRelease).toContain("'fetch', '--no-tags'")
     expect(abortRelease).toContain(`:refs/tags/`)
   })
 

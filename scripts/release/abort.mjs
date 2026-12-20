@@ -54,7 +54,8 @@ const { stdout: worktreeStatus } = await execFileAsync('git', ['status', '--porc
 })
 if (worktreeStatus.trim()) throw new Error('release abort requires a clean worktree')
 
-await execFileAsync('git', ['fetch', '--tags', 'origin', 'main'], { cwd: ROOT })
+const tags = `refs/tags/${family}-v*`
+await execFileAsync('git', ['fetch', '--no-tags', 'origin', 'main', `${tags}:${tags}`], { cwd: ROOT })
 
 const liveChannels = await findLiveChannelsForTag(releaseTag)
 if (liveChannels.length > 0) {
