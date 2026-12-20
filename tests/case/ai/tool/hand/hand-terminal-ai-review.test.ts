@@ -1,7 +1,7 @@
 import { terminalSessionManager } from '../../../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { describe, it,expect } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
@@ -313,16 +313,51 @@ describe('ai tool hand terminal review', () => {
         })
         terminalId = shell.terminalId
         try {
-          const key={terminalId,chatSessionId:ctx.partnerId,workspaceId:''}
-          const attempt={...key,context:ctx,chars:blocked,toolCallId:'stale'}
+          const key = { terminalId, chatSessionId: ctx.partnerId, workspaceId: '' }
+          const waitForPrompt = async (page: typeof shell) => {
+            if (!isWindows) return
+            let output = page.output
+            const prompt = /PS [^\r\n]+>\s*$/u
+            for (let i = 0; i < 8 && !prompt.test(output); i++) {
+              page = await terminalSessionManager.read({
+                ...key,
+                readEndPosition: page.readEndPosition,
+                maxWaitSeconds: 1
+              })
+              output += page.output
+            }
+            expect(output).toMatch(prompt)
+            return page.readEndPosition
+          }
+          const cursor = await waitForPrompt(shell)
+          const attempt = { ...key, context: ctx, chars: blocked, toolCallId: 'stale' }
           await expect(terminalSessionManager.read(attempt)).rejects.toThrow('未发送')
-          await expect(terminalSessionManager.read({...attempt,context:{...ctx,executionPermission:'full_access'}})).rejects.toThrow('权限或工作区')
-          await expect(terminalSessionManager.read({...attempt,context:{...ctx,workspaceRoots:[...ctx.workspaceRoots,'another-root']}})).rejects.toThrow('权限或工作区')
-          await terminalSessionManager.withInteractions([terminalId],async()=>{
-            terminalSessionManager.prepareInput(key,'stale',blocked,ctx)
-            await expect(terminalSessionManager.read({...attempt,chars:blocked+' '})).rejects.toThrow('未发送')
-            await terminalSessionManager.read({...key,action:'interrupt'})
+          await expect(
+            terminalSessionManager.read({
+              ...attempt,
+              context: { ...ctx, executionPermission: 'full_access' }
+            })
+          ).rejects.toThrow('权限或工作区')
+          await expect(
+            terminalSessionManager.read({
+              ...attempt,
+              context: { ...ctx, workspaceRoots: [...ctx.workspaceRoots, 'another-root'] }
+            })
+          ).rejects.toThrow('权限或工作区')
+          await terminalSessionManager.withInteractions([terminalId], async () => {
+            terminalSessionManager.prepareInput(key, 'stale', blocked, ctx)
+            await expect(
+              terminalSessionManager.read({ ...attempt, chars: blocked + ' ' })
+            ).rejects.toThrow('未发送')
+            // Wait for a fresh prompt so Ctrl+C cannot consume the next approved input.
+            const interrupted = await terminalSessionManager.read({
+              ...key,
+              action: 'interrupt',
+              readEndPosition: cursor,
+              maxWaitSeconds: 1
+            })
             await expect(terminalSessionManager.read(attempt)).rejects.toThrow('未发送')
+            await waitForPrompt(interrupted)
           })
           const output = await runner.run({
             taskId: runtime.taskId,
