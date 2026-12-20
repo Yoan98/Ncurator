@@ -1414,6 +1414,8 @@ export const en = {
     thisMessageCannotBeEdited: 'This message cannot be edited',
     couldNotEdit: 'Could not edit',
     copyMessage: 'Copy message',
+    copyCode: 'Copy code',
+    plainTextCode: 'Plain text',
     editMessage: 'Edit message',
     expandMessage: 'Show full message',
     collapseMessage: 'Show less',

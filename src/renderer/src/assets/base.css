@@ -2902,31 +2902,167 @@ mark.reference-mention-match {
 
 .markdown-body pre,
 .markdown-body .markdown-code-block {
-  margin: 0.75rem 0;
-  overflow: auto;
-  border: 1px solid var(--ink-line) !important;
-  border-radius: var(--ui-radius-inset) !important;
-  background: var(--ink-paper-soft) !important;
-  color: var(--ink-2) !important;
   box-shadow: none !important;
 }
 
-/* Block code: react-markdown v10 no longer passes `inline`, so every code node
-   also carries .markdown-inline-code. Strip that chrome again inside <pre>. */
-.markdown-body pre > code,
-.markdown-body pre > code.markdown-inline-code {
-  display: block;
-  margin: 0;
-  padding: 12px 14px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+/* 非围栏的裸 pre（如插件注入）只保留基础滚动，不套用外壳的背景与圆角。 */
+.markdown-body pre:not(.markdown-code-block) {
+  margin: 0.75rem 0;
+  overflow: auto;
+}
+
+/* 围栏代码块：外壳是唯一的底色 / 描边 / 圆角持有者，头部行承载语言与复制，
+   下方 pre 是只读滚动区。有语言、无语言、闭合、未闭合共用这一个 shell。 */
+.markdown-body .markdown-code-shell {
+  margin: 0.75rem 0;
+  overflow: hidden;
+  border: 1px solid var(--ink-line);
+  border-radius: var(--ui-radius-inset);
+  background: var(--ink-paper-soft);
   color: var(--ink-2);
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-  font-size: 13px;
-  line-height: 1.65;
-  tab-size: 2;
+  box-shadow: none;
+}
+
+.markdown-body .markdown-code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  /* 含底部 1px 分隔线共 34px：上 3px + 按钮 28px + 下 2px + 线 1px，视觉上下等距。 */
+  height: 34px;
+  padding: 3px 6px 2px 14px;
+  border-bottom: 1px solid var(--ink-line);
+  background: var(--ink-paper-soft);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.markdown-body .markdown-code-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.markdown-body .markdown-code-lang-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+}
+
+.markdown-body .markdown-code-lang-icon > svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.markdown-body .markdown-code-lang-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markdown-body .markdown-code-copy {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background-color var(--ui-transition),
+    color var(--ui-transition);
+}
+
+.markdown-body .markdown-code-copy > svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.markdown-body .markdown-code-copy:hover {
+  background: var(--ink-wash-strong);
+  color: var(--ink);
+}
+
+.markdown-body .markdown-code-copy:focus-visible {
+  background: var(--ink-wash-strong);
+  color: var(--ink);
+  outline: 2px solid var(--notion-accent-blue);
+  outline-offset: -2px;
+}
+
+.markdown-body .markdown-code-copy[data-copied='true'] {
+  color: var(--ink);
+}
+
+/* 代码区：高亮器只给 token 着色，几何、字体与内边距全部由这里决定。 */
+.markdown-body .markdown-code-shell > pre.markdown-code-block {
+  display: block;
+  margin: 0 !important;
+  padding: 12px 14px 13px !important;
+  overflow: auto !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+  box-shadow: none !important;
+  font-family: inherit !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
   white-space: pre;
+  direction: ltr;
+  text-align: left;
+  word-spacing: normal;
+  word-break: normal;
+  letter-spacing: normal;
+  hyphens: none;
+  -webkit-hyphens: none;
+  tab-size: 2;
+}
+
+.markdown-body .markdown-code-shell > pre.markdown-code-block > code {
+  display: block;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace !important;
+  font-size: 13px !important;
+  line-height: 1.65 !important;
+  white-space: pre !important;
+  text-shadow: none !important;
+  direction: ltr;
+  text-align: left;
+  letter-spacing: normal;
+  word-spacing: normal;
+  tab-size: 2;
+}
+
+.markdown-body .markdown-code-shell > pre.markdown-code-block > code span {
+  font-family: inherit !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
 }
 
 .markdown-body blockquote {

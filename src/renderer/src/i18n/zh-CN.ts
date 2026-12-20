@@ -1323,6 +1323,8 @@ export const zh = {
     thisMessageCannotBeEdited: '无法编辑这条消息',
     couldNotEdit: '编辑失败',
     copyMessage: '复制消息',
+    copyCode: '复制代码',
+    plainTextCode: '纯文本',
     editMessage: '编辑消息',
     expandMessage: '展开全文',
     collapseMessage: '收起',

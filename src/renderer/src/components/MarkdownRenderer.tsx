@@ -1,13 +1,28 @@
 import { t } from '../i18n'
-import React, { useMemo } from 'react'
-import ReactMarkdown, { type Components } from 'react-markdown'
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
+import { App, Tooltip } from 'antd'
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter'
+import supportedLanguages from 'react-syntax-highlighter/dist/esm/languages/prism/supported-languages'
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism'
+import {
+  HiOutlineCheck,
+  HiOutlineCodeBracket,
+  HiOutlineDocumentText,
+  HiOutlineSquare2Stack
+} from 'react-icons/hi2'
 import type { MarkdownLinkAccessEntry } from '../../../shared/types'
 import { splitStableMarkdown } from '../../../shared/streamingMarkdown'
+import {
+  fenceStateOf,
+  pickHighlightLanguage,
+  resolveCodeLanguage,
+  type FenceState
+} from '../../../shared/markdownCodeBlock'
+import { workbenchSelectors } from '../testing/selectors'
 import {
   findMarkdownLinkAccess,
   normalizeRefMarkdownLinks,
@@ -42,7 +57,202 @@ interface MarkdownRendererProps {
   onOpenImage?: (image: MarkdownPreviewImage) => void
 }
 
-const LANGUAGE_CLASS_RE = /language-([\w-]+)/
+/** 高亮器当前实际注册的语言 id（refractor 的官方表）。 */
+const SUPPORTED_LANGUAGE_IDS: ReadonlySet<string> = new Set(supportedLanguages as string[])
+
+/**
+ * 代码块内容所在的原始 Markdown。remark 的代码节点 value 永远以换行收尾，
+ * 区分不了围栏是否已闭合；只有 position 切片保留原始围栏行。稳定块与流式
+ * 尾段各传自己的文本，所以由 MarkdownSegment 用 Context 下发，而不是闭包。
+ */
+const MarkdownSourceContext = React.createContext('')
+
+type MarkdownHastElement = NonNullable<ExtraProps['node']>
+
+/**
+ * 清掉高亮主题写在 pre 上的内联几何与底色：外壳负责描边/圆角/底色，
+ * base.css 的 `pre.markdown-code-block` 规则负责内边距、滚动与排版。
+ */
+const CODE_PRE_INLINE_STYLE = {
+  margin: 0,
+  padding: 0,
+  border: 0,
+  borderRadius: 0,
+  background: 'transparent',
+  color: 'inherit',
+  fontFamily: 'inherit',
+  fontSize: 'inherit',
+  lineHeight: 'inherit',
+  direction: 'inherit',
+  textAlign: 'inherit',
+  whiteSpace: 'pre',
+  wordSpacing: 'normal',
+  wordBreak: 'normal',
+  tabSize: 2,
+  textShadow: 'none',
+  overflow: 'auto'
+}
+
+/**
+ * 清掉高亮主题写在 code 上的内联底色/边框/圆角/text-shadow；字号、行高、
+ * 字体与内边距由 base.css 统一。token 颜色仍由主题的 span 内联样式给出。
+ */
+const CODE_TAG_INLINE_STYLE = {
+  background: 'transparent',
+  color: 'inherit',
+  border: 0,
+  borderRadius: 0,
+  textShadow: 'none',
+  whiteSpace: 'pre'
+}
+
+/** 复制成功后图标保持对勾的时长。 */
+const CODE_COPY_FEEDBACK_MS = 2000
+
+const isCodeElement = (child: MarkdownHastElement['children'][number]): child is Extract<MarkdownHastElement['children'][number], { type: 'element' }> =>
+  child.type === 'element' && child.tagName === 'code'
+
+type CodeBlockContent = {
+  /** 代码原文，已去掉 remark 固定追加的末尾换行。 */
+  text: string
+  /** 围栏语言标记（原样）；无标记、缩进代码块为 null。 */
+  rawTag: string | null
+  /** 围栏闭合状态；非围栏代码块（缩进）为 none。 */
+  fence: FenceState
+}
+
+const readCodeBlockContent = (
+  node: MarkdownHastElement | undefined,
+  source: string
+): CodeBlockContent | null => {
+  if (!node) return null
+  const codeElement = node.children.find(isCodeElement)
+  if (!codeElement) return null
+
+  const classNames = Array.isArray(codeElement.properties.className)
+    ? codeElement.properties.className.map((name) => String(name))
+    : typeof codeElement.properties.className === 'string'
+      ? [codeElement.properties.className]
+      : []
+  const languageClass = classNames.find((name) => name.startsWith('language-'))
+  const rawTag = languageClass ? languageClass.slice('language-'.length) : null
+
+  const raw = codeElement.children
+    .map((child) => (child.type === 'text' ? child.value : ''))
+    .join('')
+  const text = raw.replace(/\n$/, '')
+
+  const start = node.position?.start.offset
+  const end = node.position?.end.offset
+  const slice =
+    typeof start === 'number' && typeof end === 'number' ? source.slice(start, end) : ''
+  return { text, rawTag, fence: fenceStateOf(slice) }
+}
+
+type MarkdownCodeBlockProps = {
+  node?: MarkdownHastElement
+  /** 流式尾段：不做语法高亮；未闭合或缩进块也不显示复制键。 */
+  deferHeavy: boolean
+  codeTheme: 'light' | 'dark'
+}
+
+/**
+ * Markdown 代码块的唯一外壳：头部行（图标 + 语言名 + 复制键）与下方代码区。
+ * 有语言、无语言、闭合、未闭合走同一结构，头部只写一次。
+ */
+const MarkdownCodeBlock: React.FC<MarkdownCodeBlockProps> = ({ node, deferHeavy, codeTheme }) => {
+  const source = useContext(MarkdownSourceContext)
+  const block = readCodeBlockContent(node, source)
+  if (!block) return null
+
+  const language = resolveCodeLanguage(block.rawTag)
+  const label =
+    language.kind === 'plain' ? t(($) => $.workbench.plainTextCode) : language.displayName
+  // 流式尾段不做语法着色（WB-COMPOSER-003-AC10）；围栏闭合后头部可复制，
+  // 收口后整段走稳定块解析，同一外壳里着色。未闭合围栏不做高亮也不给复制键。
+  const finished = block.fence === 'closed'
+  const highlightLanguage =
+    finished && !deferHeavy && language.kind === 'named'
+      ? pickHighlightLanguage(language.highlightCandidates, (id) => SUPPORTED_LANGUAGE_IDS.has(id))
+      : null
+  // 缩进代码块没有围栏可等：流式尾段先不给复制，收口后正常提供。
+  const showCopy = finished || (block.fence === 'none' && !deferHeavy)
+  const LangIcon = language.kind === 'plain' ? HiOutlineDocumentText : HiOutlineCodeBracket
+
+  return (
+    <div className="markdown-code-shell" data-testid={workbenchSelectors.codeBlock}>
+      <div className="markdown-code-header">
+        <span className="markdown-code-lang" data-testid={workbenchSelectors.codeBlockLanguage}>
+          <span className="markdown-code-lang-icon" aria-hidden="true">
+            <LangIcon />
+          </span>
+          <span className="markdown-code-lang-name">{label}</span>
+        </span>
+        {showCopy ? <CodeBlockCopyButton text={block.text} /> : null}
+      </div>
+      {highlightLanguage ? (
+        <SyntaxHighlighter
+          style={codeTheme === 'dark' ? oneDark : oneLight}
+          language={highlightLanguage}
+          PreTag="pre"
+          className="markdown-code-block"
+          customStyle={CODE_PRE_INLINE_STYLE}
+          codeTagProps={{ style: CODE_TAG_INLINE_STYLE }}
+        >
+          {block.text}
+        </SyntaxHighlighter>
+      ) : (
+        <pre className="markdown-code-block">
+          <code>{block.text}</code>
+        </pre>
+      )}
+    </div>
+  )
+}
+
+const CodeBlockCopyButton: React.FC<{ text: string }> = ({ text }) => {
+  const { message } = App.useApp()
+  const [copied, setCopied] = useState(false)
+  const timerRef = useRef<number | null>(null)
+
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+      timerRef.current = null
+    },
+    []
+  )
+
+  return (
+    <Tooltip title={copied ? t(($) => $.common.copied) : t(($) => $.workbench.copyCode)}>
+      <button
+        type="button"
+        className="markdown-code-copy"
+        aria-label={t(($) => $.workbench.copyCode)}
+        data-testid={workbenchSelectors.codeBlockCopy}
+        data-copied={copied ? 'true' : undefined}
+        onClick={() => {
+          void navigator.clipboard.writeText(text).then(
+            () => {
+              setCopied(true)
+              if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+              timerRef.current = window.setTimeout(() => {
+                timerRef.current = null
+                setCopied(false)
+              }, CODE_COPY_FEEDBACK_MS)
+              void message.success(t(($) => $.common.copied))
+            },
+            () => {
+              void message.error(t(($) => $.workbench.couldNotCopy))
+            }
+          )
+        }}
+      >
+        {copied ? <HiOutlineCheck aria-hidden="true" /> : <HiOutlineSquare2Stack aria-hidden="true" />}
+      </button>
+    </Tooltip>
+  )
+}
 
 type ComponentOptions = {
   linkAccess?: MarkdownLinkAccessEntry[]
@@ -66,24 +276,18 @@ const createMarkdownComponents = (options: ComponentOptions): Components => ({
     )
     return hasVideo ? <div>{children}</div> : <p>{children}</p>
   },
-  code(props) {
-    const language = LANGUAGE_CLASS_RE.exec(props.className || '')?.[1]
-    const text = String(props.children).replace(/\n$/, '')
-    if (!language || options.deferHeavy) {
-      // Block code keeps the <pre> shell from react-markdown; the stylesheet
-      // strips the inline-code chrome for `pre > code` (see base.css).
-      return <code className="markdown-inline-code">{text}</code>
-    }
+  pre({ node }) {
     return (
-      <SyntaxHighlighter
-        style={options.codeTheme === 'dark' ? oneDark : oneLight}
-        language={language}
-        PreTag="div"
-        className="markdown-code-block !my-0"
-      >
-        {text}
-      </SyntaxHighlighter>
+      <MarkdownCodeBlock
+        node={node}
+        deferHeavy={Boolean(options.deferHeavy)}
+        codeTheme={options.codeTheme === 'dark' ? 'dark' : 'light'}
+      />
     )
+  },
+  code(props) {
+    // 仅行内代码走这里；块级代码由上方 pre 外壳按原始 hast 子节点自行渲染。
+    return <code className="markdown-inline-code">{props.children}</code>
   },
   a({ href, children }) {
     const label = String(children)
@@ -190,14 +394,16 @@ const MarkdownSegment: React.FC<{ text: string; components: Components }> = ({
   text,
   components
 }) => (
-  <ReactMarkdown
-    remarkPlugins={[remarkGfmNoAutolink, [remarkMath, { singleDollarTextMath: false }] as const]}
-    rehypePlugins={[rehypeKatex]}
-    urlTransform={transformAssistantMarkdownUrl}
-    components={components}
-  >
-    {text}
-  </ReactMarkdown>
+  <MarkdownSourceContext.Provider value={text}>
+    <ReactMarkdown
+      remarkPlugins={[remarkGfmNoAutolink, [remarkMath, { singleDollarTextMath: false }] as const]}
+      rehypePlugins={[rehypeKatex]}
+      urlTransform={transformAssistantMarkdownUrl}
+      components={components}
+    >
+      {text}
+    </ReactMarkdown>
+  </MarkdownSourceContext.Provider>
 )
 
 /** Closed blocks are parsed once; re-renders only happen when they grow. */

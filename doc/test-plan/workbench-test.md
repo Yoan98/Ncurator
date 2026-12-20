@@ -539,6 +539,15 @@ pnpm test:update:e2e
 
 - Oracle：计时和数量文案中的数字与中文标签允许空白差异，仍检查秒数格式、计时递增、完成后固定用时以及准确的工具计数。
 
+#### `markdown-code-block-header`
+
+- 测试类型：`e2e / live`
+- What：最终回答中的围栏代码块以统一外壳渲染：头部行左侧为代码图标与语言名，右侧为复制按钮；未标注语言的围栏显示「纯文本」；点击复制只把该代码块原文写入系统剪贴板；头部行不随代码横向滚动；流式输出未闭合围栏时头部已显示语言名但没有复制键、不做语法高亮。
+- Why：围栏代码块是技术回答的主要交付形态。两层底色、复制键盖住代码或复制时混入语言名与围栏标记，都会让用户复制命令时拿到错误文本；未闭合就给出复制键会让人复制到半截命令，闭合后头部整块出现又会让 34px 头部发生纵向跳动。
+- How：通过 Settings UI 配置 live 模型、创建伙伴并选择模型；发送只要求输出三段围栏代码（较长的 `bash` 命令、未标注语言的纯文本围栏、较短的 `python` 函数）的请求，确保真实流式输出且总长足够让未闭合状态可见；run 进行中在页面内按帧记录最终回答里每个 `.markdown-code-shell` 的头部语言名、复制键有无与 `code` 内着色 token 数，完成后读取最终状态；读取各代码块外壳、头部行、`pre`、`code` 的计算背景、边框、圆角、高度与位置，点击 `bash` 块复制键后读取系统剪贴板与提示，核对对勾反馈约 2 秒后恢复；点击页脚复制消息核对整条 Markdown；切换到深色主题后再次读取外壳与内层计算背景；根据容器实际宽度核对长命令横向滚动时头部行与复制键位置不变。
+- Oracle：每个围栏只有一层外壳底色 `--ink-paper-soft`（浅色 `#FBFBFA`、深色 `#202020`），内层 `pre` 与 `code` 计算背景透明、无独立边框与圆角，行内代码仍是浅底细边框，对齐 `WB-COMPOSER-019-AC1`、`WB-COMPOSER-019-AC5`；`bash` 显示「Bash」、`python` 显示「Python」、未标注语言的围栏显示「纯文本」，头部行高 34px、图标与语言名成组在左、复制键 28×28 在右且 `aria-label` 为「复制代码」，对齐 `WB-COMPOSER-019-AC2`；点击 `bash` 块复制键后系统剪贴板等于该块代码原文（含语言名以外的全部字符、不含围栏标记），页面提示「已复制」、按钮 `data-copied` 置位并约 2 秒后恢复，对齐 `WB-COMPOSER-019-AC3`；当 `pre` 出现横向溢出并滚动后，头部行与复制键矩形位置不变、代码区顶边与头部底边相接，且头部使用 `--ink-paper-soft` 无渐变遮罩，对齐 `WB-COMPOSER-019-AC4`；流式期间按帧采到外壳头部已显示语言名（34px）但无复制键、`code` 无着色 token 的样本，完成前/后均见到 Bash、Python 与「纯文本」的头部，收口后 `bash` 与 `python` 块带不同于基色的 `oneLight` / `oneDark` token 颜色、纯文本块无 token，对齐 `WB-COMPOSER-019-AC4`、`WB-COMPOSER-003-AC10`；页脚复制消息得到的完整 Markdown 仍含围栏与语言名，与单块复制互不影响，对齐 `WB-COMPOSER-019-AC5`、`WB-SESSION-017-AC1`。
+- 覆盖边界：复制失败提示、键盘焦点轮廓、英文界面「Plain text」及其他语言别名和未收录自定义语言、只读 Markdown 预览与 Thought 中的代码块未由本 case 断言，见 §6。
+
 #### `queue-message-during-run`
 
 - 测试类型：`e2e / live`
@@ -1095,6 +1104,7 @@ pnpm test:update:e2e
 | `WB-CORE-008-AC5` | 部分覆盖：跨屏后的指针跟踪恢复依赖主进程可信鼠标事件与渲染层光标翻转，无法单测；双屏拖拽、拖回主屏、启动恢复到副屏三种路径需真实 macOS 人工验收。 |
 | `WB-CORE-009-AC1/AC2/AC3` | 人工验收冷启动明暗首帧、四阶段进度和减少动态效果。用大索引库、离线环境及不可用向量库检查工作台与设置。验证 10 秒和 30 秒仍等待、延迟就绪后自动进入、失败原因随阶段改变、打开脱敏日志、重启及主窗口加载失败的原生提示。 |
 | `WB-CORE-010-AC1/AC2/AC3/AC4` | 桌面验收使用独立数据目录，保留真实单实例锁。Windows 在普通启动、网页抓取中和抓取后分别关窗，确认进程退出、原目录可重开。验证最小化后重复启动、退出时连续重开只出现一个主窗口，已下载更新由安装程序重开。macOS 关窗后从 Dock 打开并操作浏览器。检查首帧超时、数据库故障、渲染进程退出时的提示和日志。数据库版本过高沿用 `database-version-update-required`。Unit 分别核对 `scheduled-task-service.test.ts` 停止调度、`managed-serial-requests.test.ts` 取消连接、`chat-run-service-contract.test.ts` 中断恢复、`app-update-service-contract.test.ts` 合并安装请求、`browser-embed-service.test.ts` 重新挂载浏览器视图和 `app-error-log-service.test.ts` 日志裁剪。 |
+| `WB-COMPOSER-019-AC3`（失败/键盘态）、`WB-COMPOSER-019-AC5`（英文文案、Thought 与只读预览） | 部分覆盖：`markdown-code-block-header` 已核对单块复制成功态、复制失败分支未触发、键盘焦点环未截图取证；`markdown-code-block` unit 覆盖语言别名、未收录语言原样显示、纯文本判定与围栏闭合；英文界面「Plain text」、复制失败提示、焦点环外观、Thought 与只读 Markdown 预览中的围栏代码块（共用 `MarkdownRenderer`）保留人工验收。 |
 | `WB-SESSION-016-AC1/AC2/AC3/AC4` | 部分覆盖：`conversation-outline` unit 覆盖按问句归组、跨午夜与追加消息归属、当天过滤、最终回答优先及普通回复回退、整轮长度分档、40 条抽样保留首尾。`conversation-projection` unit 覆盖历史消息在无最终回答时从日志取最后一段可见进展。`human-interaction-question-card` 验证真实窗口中的问句、过程文字与交付正文预览。导轨几何位置、跨天整组替换、窄窗口隐藏与滚动高亮保留人工验收。 |
 | `WB-COMPOSER-003-AC11` | 部分覆盖：单元测试未覆盖 DOM 滚动视口，按钮显示阈值、迟滞隐藏、点击缓动与中断、reduced-motion/e2e 瞬移需真实窗口人工验收；按钮文案与 selector 已固定，可直接补 UI 断言。 |
 | `WB-COMPOSER-003-AC10` | 部分覆盖：`streaming-markdown` 与 `streaming-typewriter` unit 覆盖块切分、闭合块/末块划分、打字机速度与追赶；按帧合并渲染只做了单测级验证，真实长回答的掉帧率、滚动跟随手感、动效开关与 reduced-motion 分支需人工验收。 |
