@@ -64,8 +64,8 @@ describe('ai human mock-llm backend', () => {
             'human.brain': [
               {
                 output: buildLoadToolsetsDecision({
-                  toolsetNames: ['excel-write'],
-                  summary: '补充 Excel 编辑技能。'
+                  toolsetNames: ['excel-write', 'scheduled-tasks'],
+                  summary: '补充 Excel 编辑和定时任务技能。'
                 })
               },
               {
@@ -192,15 +192,16 @@ describe('ai human mock-llm backend', () => {
       assert: async (result, runtime) => {
         runtime.assertThat(
           result.stateAfterRun1.join(',') === 'docx-read,pdf-read' &&
-            result.stateAfterRun3.join(',') === 'docx-read,pdf-read,excel-write,ppt-read,ppt-write' &&
+            result.stateAfterRun3.join(',') ===
+              'docx-read,pdf-read,excel-write,scheduled-tasks,ppt-read,ppt-write' &&
             !result.run3EvictionSummary &&
             Boolean(result.run4EvictionSummary?.includes('toolset=[docx-read]')) &&
             result.stateAfterEviction.join(',') ===
-              'pdf-read,excel-write,ppt-read,ppt-write,excel-read,skill-management,docx-write' &&
+              'pdf-read,excel-write,scheduled-tasks,ppt-read,ppt-write,excel-read,skill-management,docx-write' &&
             result.run5LoadedDocxRead &&
             result.run5ToolCount === HUMAN_MAX_ACTIVE_TOOLS &&
             result.stateAfterRelearn.join(',') ===
-              'excel-write,ppt-read,ppt-write,excel-read,skill-management,docx-write,docx-read',
+              'excel-write,scheduled-tasks,ppt-read,ppt-write,excel-read,skill-management,docx-write,docx-read',
           {
             name: 'partner-toolsets-persist-evict-and-relearn-under-tool-budget',
             message: `同一伙伴应跨 run 共享技能；学满 ${HUMAN_MAX_ACTIVE_TOOLS} 上限后 FIFO 淘汰最早 toolset，被淘汰 toolset 应可再学回来。`,

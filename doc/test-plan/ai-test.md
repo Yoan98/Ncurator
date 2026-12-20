@@ -872,7 +872,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend / mock-llm`
 - What：同一伙伴的多轮 human run 能复用已加载工具包记忆；超过 `HUMAN_MAX_ACTIVE_TOOLS=35` 时按 FIFO 淘汰，被淘汰 toolset 可重新加载回来。
 - Why：工具包记忆是 AI 架构跨轮次协作的核心；active tool 上限下的遗忘与重新加载必须由真实 toolset_loading 链路守住，不能只靠 unit 算法。
-- How：跨五轮逐步加载 DOCX、PDF、Excel、PPT 和 Skill 管理工具包；第四轮加载 `excel-read + skill-management + docx-write` 超过上限；第五轮重新加载被淘汰的 `docx-read`。
+- How：跨五轮逐步加载 DOCX、PDF、Excel、定时任务、PPT 和 Skill 管理工具包。第二轮同时加载 `excel-write` 和 `scheduled-tasks`，第四轮加载 `excel-read + skill-management + docx-write` 超过上限，第五轮重新加载被淘汰的 `docx-read`。
 - Oracle：工具包跨 run 保留；第三轮的 DOCX/PDF/Excel/PPT 工具包均保留。第四轮包含新请求的 `excel-read/skill-management/docx-write`，最早加载的 `docx-read` 按 FIFO 淘汰，`pdf-read` 仍保留；第五轮重新加载 `docx-read` 时淘汰 `pdf-read`，最终快照包含 `docx-read`，工具数恰好达到上限。
 
 ##### `plan-memory-maintenance`
