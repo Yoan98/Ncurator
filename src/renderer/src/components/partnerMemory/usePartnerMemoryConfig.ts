@@ -18,7 +18,7 @@ export function usePartnerMemoryConfig(open: boolean, partnerId: string | null) 
         .partnerMemoryGet(partnerId)
         .then((snapshot) => {
           if (!active) return
-          const enabled = snapshot.memories.every((memory) => memory.enabled)
+          const { enabled } = snapshot
           setEnabled(enabled)
           setInitial(enabled)
         })

@@ -5712,7 +5712,11 @@ const ChatPage: React.FC = () => {
                     />
                     {currentPartnerId && (
                       <div className="pointer-events-auto ml-auto flex items-center pr-1">
-                        <PartnerMemoryPopover key={currentPartnerId} partnerId={currentPartnerId} />
+                        <PartnerMemoryPopover
+                          key={currentPartnerId}
+                          partnerId={currentPartnerId}
+                          partnerName={currentPartner?.name || t(($) => $.common.partner)}
+                        />
                       </div>
                     )}
                     {contentPanelCollapsed && !contentPanelShellMounted ? (
@@ -5752,7 +5756,11 @@ const ChatPage: React.FC = () => {
                     </div>
 
                     {currentPartnerId && (
-                      <PartnerMemoryPopover key={currentPartnerId} partnerId={currentPartnerId} />
+                      <PartnerMemoryPopover
+                        key={currentPartnerId}
+                        partnerId={currentPartnerId}
+                        partnerName={currentPartner?.name || t(($) => $.common.partner)}
+                      />
                     )}
 
                     {clearContextVisible ? (

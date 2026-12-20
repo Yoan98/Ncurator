@@ -13,7 +13,6 @@ import {
   docxSearchSchema,
   docxTableEditSchema
 } from './toolSchemas'
-import { createStaticExecutionMetaResolver, readStringArg } from '../utils/toolSpecUtils'
 import {
   renderDocxContentEditModelResult,
   renderDocxMutationModelResult,
@@ -21,18 +20,6 @@ import {
   renderDocxReadNodesModelResult,
   renderDocxSearchModelResult
 } from '../../shared/modelToolResultRenderers'
-
-const readMeta = createStaticExecutionMetaResolver({
-  mutability: 'read_only',
-  getResourceKey: (args) => readStringArg(args, 'sourcePath'),
-  defaultResourceKey: 'docx'
-})
-
-const writeMeta = createStaticExecutionMetaResolver({
-  mutability: 'mutating',
-  getResourceKey: (args) => readStringArg(args, 'sourcePath'),
-  defaultResourceKey: 'docx'
-})
 
 type DocxToolSpec<
   TArgs extends JsonObject = JsonObject,
@@ -49,7 +36,6 @@ export const DOCX_READ_OUTLINE_TOOL_SPEC = {
     name: 'docx_read_outline',
     description: '读取 Word 文档大纲，包含分节和各部分内容概览。'
   },
-  resolveExecutionMeta: readMeta,
   modelResult: {
     renderSuccess: renderDocxOutlineModelResult
   },
@@ -65,7 +51,6 @@ export const DOCX_SEARCH_TOOL_SPEC = {
     name: 'docx_search',
     description: '在 Word 文档中按文字或正则表达式搜索。'
   },
-  resolveExecutionMeta: readMeta,
   modelResult: {
     renderSuccess: renderDocxSearchModelResult
   },
@@ -81,7 +66,6 @@ export const DOCX_READ_NODES_TOOL_SPEC = {
     name: 'docx_read_nodes',
     description: '读取 Word 文档的指定节点或节点范围，包含详细内容和有效格式。'
   },
-  resolveExecutionMeta: readMeta,
   modelResult: {
     renderSuccess: renderDocxReadNodesModelResult
   },
@@ -104,7 +88,6 @@ const defineMutationSpec = <
   toolsetIds: [input.toolsetId],
   inputSchema: input.schema,
   promptSpec: { name: input.name, description: input.description },
-  resolveExecutionMeta: writeMeta,
   modelResult: input.modelResult,
   activityActionType: input.name
 })

@@ -1,32 +1,31 @@
-export const PARTNER_MEMORY_CATEGORIES = ['cooperation_preferences', 'project_background'] as const
-export type PartnerMemoryCategory = (typeof PARTNER_MEMORY_CATEGORIES)[number]
+export const PARTNER_MEMORY_LIMITS = { partner: 6000, global: 2000 } as const
+export type MemoryScope = keyof typeof PARTNER_MEMORY_LIMITS
 
-export const PARTNER_MEMORY_LIMITS: Record<PartnerMemoryCategory, number> = {
-  cooperation_preferences: 2000,
-  project_background: 4000
+interface MemoryText {
+  confirmed: string
+  revision: number
 }
 
-export interface PartnerMemory {
-  category: PartnerMemoryCategory
-  enabled: boolean
-  confirmed: string
+export interface PartnerMemory extends MemoryText {
   draft: string | null
-  revision: number
 }
 
 export interface PartnerMemorySnapshot {
   partnerId: string
-  memories: PartnerMemory[]
+  enabled: boolean
+  partner: PartnerMemory
+  global: MemoryText
 }
 
-export interface PartnerMemoryUpdateRequest {
+export type PartnerMemoryUpdateRequest = {
   partnerId: string
-  category: PartnerMemoryCategory
   revision: number
-  action: 'write' | 'accept' | 'reject'
-  content?: string
-}
+} & (
+  | { scope: MemoryScope; action: 'write'; content: string }
+  | { scope: 'partner'; action: 'accept' | 'reject' }
+)
 
-export type PartnerMemoryUpdateResult =
-  | { status: 'saved'; snapshot: PartnerMemorySnapshot }
-  | { status: 'conflict'; snapshot: PartnerMemorySnapshot }
+export interface PartnerMemoryUpdateResult {
+  status: 'saved' | 'conflict'
+  snapshot: PartnerMemorySnapshot
+}

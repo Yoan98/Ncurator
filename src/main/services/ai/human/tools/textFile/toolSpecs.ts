@@ -1,6 +1,4 @@
-import type { JsonObject } from '../../../../../../shared/types'
 import type { HumanToolSpec } from '../types'
-import { createStaticExecutionMetaResolver, readStringArg } from '../utils/toolSpecUtils'
 import {
   renderTextFileEditModelResult,
   renderTextFileReadModelResult,
@@ -11,8 +9,6 @@ import {
   TEXT_FILE_READ_SCHEMA,
   TEXT_FILE_SEARCH_SCHEMA
 } from './toolSchemas'
-
-const fileResourceKey = (args: JsonObject): string | undefined => readStringArg(args, 'sourcePath')
 
 export const TEXT_FILE_READ_TOOL_SPEC: HumanToolSpec<
   import('zod/v4').infer<typeof TEXT_FILE_READ_SCHEMA>,
@@ -28,10 +24,7 @@ export const TEXT_FILE_READ_TOOL_SPEC: HumanToolSpec<
     description:
       '读取代码、配置、Markdown、TXT 等 UTF-8 文本文件时优先使用此工具，按行返回内容并支持续读。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'read_only',
-    getResourceKey: fileResourceKey
-  }),
+  supportsParallel: true,
   modelResult: {
     renderSuccess: renderTextFileReadModelResult
   }
@@ -50,10 +43,7 @@ export const TEXT_FILE_SEARCH_TOOL_SPEC: HumanToolSpec<
     name: 'file_search',
     description: '在代码、配置、Markdown、TXT 等 UTF-8 文本文件中按文字或正则搜索。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'read_only',
-    getResourceKey: fileResourceKey
-  }),
+  supportsParallel: true,
   modelResult: { renderSuccess: renderTextFileSearchModelResult }
 }
 
@@ -71,10 +61,6 @@ export const TEXT_FILE_EDIT_TOOL_SPEC: HumanToolSpec<
     description:
       '创建或修改代码、配置、Markdown、TXT 等 UTF-8 文本文件时优先使用此工具，支持新建、整体改写、精确替换和全文替换。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'mutating',
-    getResourceKey: fileResourceKey
-  }),
   modelResult: { renderSuccess: renderTextFileEditModelResult }
 }
 

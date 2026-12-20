@@ -16,7 +16,7 @@ export function buildMemoryTool({ ctx, runId, taskId }: ToolFamilyBuildInput) {
           ctx.checkCancelled()
           if (ctx.isSubagent) throw new Error('只有主 agent 可以修改记忆')
           if (!ctx.partnerMemory) throw new Error('记忆服务不可用')
-          ctx.partnerMemory.propose(ctx.partnerId, args.category, args)
+          ctx.partnerMemory.propose(ctx.partnerId, args)
           const data = {}
           session.succeed(undefined, { toolName: 'memory', ok: true, data })
           return data

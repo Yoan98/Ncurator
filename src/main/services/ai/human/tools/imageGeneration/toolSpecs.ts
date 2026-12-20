@@ -1,6 +1,5 @@
 import { renderGenerateImageModelResult } from '../../shared/modelToolResultRenderers'
 import type { HumanToolSpec } from '../types'
-import { createStaticExecutionMetaResolver, readStringArg } from '../utils/toolSpecUtils'
 import { generateImageSchema, type GenerateImageInput } from './toolSchemas'
 
 export const IMAGE_GENERATION_DISABLED = '生图工具已被用户关闭'
@@ -19,10 +18,6 @@ export const GENERATE_IMAGE_TOOL_SPEC: HumanToolSpec<
     description:
       '使用生图模型生成一张图片并保存到指定文件。可根据参考图修改指定内容、保留主体或构图。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'mutating',
-    getResourceKey: (args) => readStringArg(args, 'outputPath')
-  }),
   modelResult: { renderSuccess: renderGenerateImageModelResult }
 }
 

@@ -317,7 +317,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - What：通用设置展示错误日志说明，并可从文件夹图标打开日志目录。
 - Why：用户遇到索引或运行错误后，需要能自行找到并发送 `app.log`。
 - How：通过 Settings UI 打开通用页，确认说明和可访问名称，点击文件夹按钮并通过 IPC observer 收集调用。
-- Oracle：带文件夹图标的“打开”按钮可见，具有“打开错误日志目录”的可访问名称；说明包含日志目录、`app.log`、`startup.log` 和 `terminal.log`，点击后调用一次 `errorLogOpenDirectory`，对齐 `SET-GENERAL-003-AC3`。`app-error-log-service` backend unit 验证错误日志生成、隐私脱敏和 2MB 截断，以及终端诊断日志的计数、采样停止、整行截断和不可写容错，对齐 `SET-GENERAL-003-AC1`、`SET-GENERAL-003-AC2`。
+- Oracle：带文件夹图标的“打开”按钮可见，具有“打开错误日志目录”的可访问名称；说明包含日志目录、`app.log`、`startup.log`、`terminal.log` 和 `ai.log`，点击后调用一次 `errorLogOpenDirectory`，对齐 `SET-GENERAL-003-AC3`。`app-error-log-service` backend unit 验证错误日志生成、隐私脱敏和 2MB 截断，终端诊断日志的计数与采样停止，AI 日志的运行隔离、指标和隐私边界，以及诊断日志整行截断和不可写容错，对齐 `SET-GENERAL-003-AC1`、`SET-GENERAL-003-AC2`。
 
 #### `appearance-theme`
 

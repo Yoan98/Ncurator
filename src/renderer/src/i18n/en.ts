@@ -44,20 +44,26 @@ export const en = {
   partnerMemory: {
     title: 'Long-term memory',
     configHelp:
-      'Memories of your collaboration preferences and project context will gradually form as you chat. Each memory change will require your confirmation.',
-    preferences: 'Collaboration preferences',
-    background: 'Project background',
-    preferencesPlaceholder: 'e.g. Lead with conclusions and keep answers concise.',
-    backgroundPlaceholder: 'e.g. Project goals, key facts, and lasting agreements.',
-    preferencesHelp:
-      'Lasting preferences for communication, wording, delivery formats, and collaboration.',
-    backgroundHelp: 'Goals, important facts, and lasting agreements for ongoing projects.',
+      'When enabled, this partner reads global memory and builds its own memory as you work together. Changes suggested by the partner need your approval.',
+    partner: 'Partner memory',
+    global: 'Global memory',
+    partnerPlaceholder: 'What should this partner remember?',
+    globalPlaceholder: 'What should all partners remember?',
+    partnerHelp:
+      'Only {{name}} uses this memory. Edit it directly or review changes suggested by {{name}}.',
+    globalHelp: 'Only you can edit this. Every partner with memory enabled reads it.',
+    draftHelp: '{{name}} suggested changes. You can edit the draft before accepting it.',
+    saved: 'Saved automatically',
+    draftSaved: 'Draft saved. Awaiting your approval.',
+    globalDisabled:
+      'Memory is off for {{name}}. Changes still apply to other partners with memory enabled.',
     help: 'About this memory',
     accept: 'Accept',
     reject: 'Reject',
     saving: 'Saving…',
     retry: 'Retry',
-    disabled: 'Long-term memory is off. Its content is kept. Enable it in partner settings.',
+    disabled:
+      'Memory is off for {{name}}. Your changes are kept and will apply when you turn it back on.',
     loadError: 'Could not load memory. Please retry.',
     saveError: 'Could not save. Your edits are kept. Please retry.',
     reviewChanged: 'Memory has changed. Review it before accepting or rejecting.',
@@ -391,7 +397,7 @@ export const en = {
       'Send system notifications when tasks succeed, fail, are canceled, or need your answer.',
     errorLog: 'Error log',
     runtimeAndIndexingErrorsAreLoggedLocallyShareApp:
-      'Open the log folder to review app.log, startup.log and terminal.log. You can share relevant logs when reporting a problem.',
+      'Open the log folder to review app.log, startup.log, terminal.log and ai.log. You can share relevant logs when reporting a problem.',
     openErrorLogDirectory: 'Open error log directory',
     open: 'Open',
     cleanUpPartnerCache: 'Clean up partner cache',

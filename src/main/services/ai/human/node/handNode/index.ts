@@ -17,6 +17,8 @@ import { readStringArg } from '../../tools/utils/toolSpecUtils'
 import { resolveTerminalWorkdir } from '../../tools/terminal/workingDirectory'
 import { analyzeTerminalCommandPolicy } from '../../tools/terminal/commandPolicy'
 import type { HumanRuntimeCache, HumanState, ToolCallResult } from '../../types'
+import { runHandBatches, type HandCall } from './schedule'
+import { currentAiLog, type ToolLogStatus } from '../../../../logging/AiPerformanceLog'
 import { executeToolCall } from './toolExecutor'
 import { returnToBrainAfterTrace, returnToDispatch } from '../utils/stateTransitions'
 import { appendLogEntriesToCache } from '../../memory/conversationLogMessages'
@@ -29,14 +31,8 @@ import {
 
 const isTerminalRunCall = (toolName: string): boolean => toolName === 'terminal_run'
 
-type ParsedHandCall = {
-  toolCallId: string
-  toolName: string
-  args: JsonObject
-}
-
 const collectApprovalBatchItems = (input: {
-  calls: ParsedHandCall[]
+  calls: HandCall[]
   platform: AiRunContext['platform']
 }): Array<
   TerminalReviewCandidate & {
@@ -72,33 +68,53 @@ const collectApprovalBatchItems = (input: {
 }
 
 const executeHandCalls = async (input: {
-  calls: ParsedHandCall[]
+  calls: HandCall[]
   ctx: AiRunContext
   cache: HumanRuntimeCache
   taskId: string
   loadedToolsetIds: HumanState['toolsets']['loadedToolsetIds']
 }): Promise<ToolCallResult[]> => {
-  const results: ToolCallResult[] = []
-  for (const toolCall of input.calls) {
-    results.push(
-      await executeToolCall({
-        ctx: input.ctx,
-        cache: input.cache,
-        taskId: input.taskId,
-        loadedToolsetIds: input.loadedToolsetIds,
-        toolCallId: toolCall.toolCallId,
-        toolName: toolCall.toolName,
-        args: toolCall.args
-      })
-    )
-  }
-  return results
+  const log = currentAiLog()
+  return runHandBatches(
+    input.calls,
+    async (call, batch, size) => {
+      const started = Date.now()
+      let status: ToolLogStatus = 'interrupted'
+      try {
+        const result = await executeToolCall({
+          ctx: input.ctx,
+          cache: input.cache,
+          taskId: input.taskId,
+          loadedToolsetIds: input.loadedToolsetIds,
+          ...call
+        })
+        const data = result.data
+        const terminalStatus =
+          call.toolName.startsWith('terminal_') &&
+          data &&
+          typeof data === 'object' &&
+          !Array.isArray(data)
+            ? data.status
+            : undefined
+        status =
+          !result.ok || terminalStatus === 'failed'
+            ? 'failed'
+            : terminalStatus === 'running' || terminalStatus === 'cancelled'
+              ? terminalStatus
+              : 'completed'
+        return result
+      } finally {
+        log?.tool(call.toolName, status, Date.now() - started, batch, size, call.toolCallId)
+      }
+    },
+    () => input.ctx.checkCancelled()
+  )
 }
 
 const appendToolMessages = async (input: {
   cache: HumanRuntimeCache
   ctx: AiRunContext
-  calls: ParsedHandCall[]
+  calls: HandCall[]
   results: ToolCallResult[]
 }): Promise<
   Array<{
@@ -216,7 +232,7 @@ const buildApprovalBatchResolvedAnnotation = (input: {
 const appendBlockedApprovalToolMessages = (input: {
   cache: HumanRuntimeCache
   ctx: AiRunContext
-  calls: ParsedHandCall[]
+  calls: HandCall[]
   decisions: Array<{ itemId: string; action: 'approve' | 'reject' | 'guide'; message?: string }>
   approvalItems: Array<{ itemId: string; order: number; toolName: string; command: string }>
 }): ChatMessageLogEntry[] => {
@@ -274,7 +290,7 @@ export const createHandNode = (input: { ctx: AiRunContext; cache: HumanRuntimeCa
     }
 
     const rawCalls = pendingRound.nextAction.calls
-    const calls: ParsedHandCall[] = Array.isArray(rawCalls)
+    const calls: HandCall[] = Array.isArray(rawCalls)
       ? rawCalls.flatMap((call) => {
           if (!call || typeof call !== 'object' || Array.isArray(call)) return []
           const candidate = call as Record<string, unknown>

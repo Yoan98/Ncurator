@@ -19,8 +19,7 @@ export const COMPUTER_USE_TOOL_SPECS = [
     ...common,
     name: 'cua_get_api_reference',
     inputSchema: computerUseReferenceSchema,
-    promptSpec: { name: 'cua_get_api_reference', description: '查询当前平台的电脑操作 API 说明。' },
-    resolveExecutionMeta: () => ({ mutability: 'read_only' as const })
+    promptSpec: { name: 'cua_get_api_reference', description: '查询当前平台的电脑操作 API 说明。' }
   },
   {
     ...common,
@@ -29,7 +28,6 @@ export const COMPUTER_USE_TOOL_SPECS = [
     promptSpec: {
       name: 'cua_run_code',
       description: '通过 TypeScript 调用 cua API，查看和操作本机桌面应用。'
-    },
-    resolveExecutionMeta: () => ({ mutability: 'mutating' as const, resourceKey: 'desktop' })
+    }
   }
 ] as const satisfies readonly HumanToolSpec[]

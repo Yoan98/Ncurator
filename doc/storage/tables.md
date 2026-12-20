@@ -67,18 +67,27 @@ Workbench 伙伴。
 | `updated_at`     | INTEGER | 更新时间       |
 | `last_viewed_at` | INTEGER | 最近查看时间   |
 
+### `global_memory`
+
+每个本地数据库一份，独立于伙伴生命周期。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | INTEGER PK | 固定为 1 |
+| `confirmed` | TEXT | 用户填写的全局正文，默认空文本 |
+| `revision` | INTEGER | 全局正文修改时递增 |
+
 ### `partner_memory`
 
-每个伙伴固定两类记忆，以 `(partner_id, category)` 为主键，外键删除伙伴时级联删除。
+每个伙伴一行，删除伙伴时级联删除。
 
-| 字段         | 类型          | 说明                                                 |
-| ------------ | ------------- | ---------------------------------------------------- |
-| `partner_id` | TEXT FK       | 所属伙伴                                             |
-| `category`   | TEXT          | `cooperation_preferences` 或 `project_background`    |
-| `enabled`    | INTEGER       | 伙伴长期记忆总开关，默认 1，两行同步更新             |
-| `confirmed`  | TEXT          | 已确认正文，默认空文本                               |
-| `draft`      | TEXT nullable | AI 待确认稿；NULL 表示无变化，空串表示待确认清空     |
-| `revision`   | INTEGER       | 正文、草稿或启用状态变化时递增，保存和审核检查此版本 |
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `partner_id` | TEXT PK FK | 所属伙伴 |
+| `enabled` | INTEGER | 该伙伴的长期记忆总开关，默认 1 |
+| `confirmed` | TEXT | 已确认的伙伴记忆，默认空文本 |
+| `draft` | TEXT nullable | NULL 表示无待确认稿，空串表示待确认清空 |
+| `revision` | INTEGER | 正文、草稿或开关变化时递增 |
 
 ### `skill_identity`
 

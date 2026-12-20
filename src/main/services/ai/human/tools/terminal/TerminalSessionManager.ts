@@ -1,3 +1,4 @@
+import type { AiPerformanceLog } from '../../../../logging/AiPerformanceLog'
 import path from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
@@ -86,7 +87,20 @@ type ActiveCommand = {
   observer?: ReturnType<TerminalCommandObserver>
 }
 
+type TerminalTiming = ReturnType<AiPerformanceLog['terminal']>
+
+type SessionOptions = {
+  timing?: TerminalTiming
+  chatSessionId: string
+  ownerPartnerId?: string
+  workspaceId: string
+  workspaceRootPath: string
+  environment?: Record<string, string>
+  platform: AiRuntimePlatform
+}
+
 type ManagedTerminalSession = {
+  timing?: TerminalTiming
   terminalId: string
   chatSessionId: string
   ownerPartnerId?: string
@@ -234,6 +248,11 @@ export class TerminalSessionManager {
   private readonly completedCommands = new Map<string, CompletedCommand>()
   // 已通过并发检查但还没挂上 currentCommand 的会话数，按 runId 记账；防止并行 run 调用同时穿透上限。
   private readonly pendingRunSlots = new Map<string, number>()
+  private readonly starting = new Map<
+    string,
+    { chatSessionId: string; ownerPartnerId?: string; ready: Promise<ManagedTerminalSession> }
+  >()
+  private readonly closing = new Set<Promise<void>>()
   private creationQueue: Promise<void> = Promise.resolve()
   private readonly yieldMs: number
   private readonly stopGraceMs: number
@@ -265,7 +284,11 @@ export class TerminalSessionManager {
     this.environment = options.environment
   }
 
-  public list(input: { chatSessionId: string; workspaceId?: string; ownerPartnerId?: string }): TerminalSessionSnapshot[] {
+  public list(input: {
+    chatSessionId: string
+    workspaceId?: string
+    ownerPartnerId?: string
+  }): TerminalSessionSnapshot[] {
     return Array.from(this.sessions.values())
       .filter(
         (session) =>
@@ -279,38 +302,30 @@ export class TerminalSessionManager {
         terminalId: session.terminalId,
         status: session.status,
         currentTerminalPath: session.currentTerminalPath,
-        currentCommand: session.chatSessionId === input.chatSessionId || input.ownerPartnerId === input.chatSessionId
-          ? session.currentCommand?.command || null
-          : null,
+        currentCommand:
+          session.chatSessionId === input.chatSessionId ||
+          input.ownerPartnerId === input.chatSessionId
+            ? session.currentCommand?.command || null
+            : null,
         startedAt: session.currentCommand?.startedAt || null
       }))
   }
 
-  public async run(input: {
-    chatSessionId: string
-    ownerPartnerId?: string
-    workspaceId: string
-    workspaceRootPath: string
-    environment?: Record<string, string>
-    platform: AiRuntimePlatform
-    runId: string
-    command: string
-    observe?: TerminalCommandObserver
-  } & WatchOptions): Promise<TerminalCommandResult> {
+  public async run(
+    input: SessionOptions & {
+      runId: string
+      command: string
+      observe?: TerminalCommandObserver
+    } & WatchOptions
+  ): Promise<TerminalCommandResult> {
+    input.checkCancelled?.()
     const allowConcurrentOverLimit = isTerminalTerminationCommand(input.command)
     const releaseRunSlot = this.acquireRunSlot(input, allowConcurrentOverLimit)
     let session: ManagedTerminalSession | null = null
     try {
-      session = await this.createSession({
-        chatSessionId: input.chatSessionId,
-        ownerPartnerId: input.ownerPartnerId,
-        workspaceId: input.workspaceId,
-        workspaceRootPath: input.workspaceRootPath,
-        environment: input.environment,
-        platform: input.platform,
-        runId: input.runId
-      })
+      session = await this.createSession(input)
 
+      input.checkCancelled?.()
       const leadingCwd = await session.adapter.resolveCommandCwd({
         command: input.command,
         currentPath: session.currentTerminalPath
@@ -334,6 +349,7 @@ export class TerminalSessionManager {
         completion: deferred.promise,
         complete: deferred.resolve
       }
+      input.timing?.executing()
       session.currentCommand = commandState
       session.status = 'running'
       session.lastUsedAt = commandState.startedAt
@@ -341,10 +357,17 @@ export class TerminalSessionManager {
         input.checkCancelled?.()
         const terminalId = session.terminalId
         commandState.observer = input.observe?.({
-          terminalId, command: input.command, startedAt: commandState.startedAt,
+          terminalId,
+          command: input.command,
+          startedAt: commandState.startedAt,
           terminate: async () => {
             if (this.sessions.get(terminalId)?.currentCommand !== commandState) return
-            await this.stop({ terminalId, chatSessionId: input.chatSessionId, workspaceId: input.workspaceId, closeTerminal: true })
+            await this.stop({
+              terminalId,
+              chatSessionId: input.chatSessionId,
+              workspaceId: input.workspaceId,
+              closeTerminal: true
+            })
           }
         })
         session.process.write(
@@ -379,7 +402,7 @@ export class TerminalSessionManager {
         exitCode: completed ? commandState.exitCode : null
       }
       if (completed && !commandOutput.hasMoreOutput) {
-        await this.closeSession(session)
+        this.retireSession(session)
       }
       return result
     } catch (error) {
@@ -391,12 +414,14 @@ export class TerminalSessionManager {
     }
   }
 
-  public async read(input: {
-    terminalId: string
-    chatSessionId: string
-    workspaceId: string
-    readEndPosition?: number
-  } & WatchOptions): Promise<TerminalReadResult> {
+  public async read(
+    input: {
+      terminalId: string
+      chatSessionId: string
+      workspaceId: string
+      readEndPosition?: number
+    } & WatchOptions
+  ): Promise<TerminalReadResult> {
     const session = this.requireSession(input)
     session.lastUsedAt = Date.now()
     if (session.currentCommand && input.maxWaitSeconds) {
@@ -411,7 +436,7 @@ export class TerminalSessionManager {
       exitCode: session.status === 'running' ? null : session.lastExitCode
     }
     if (!session.currentCommand && !result.hasMoreOutput) {
-      await this.closeSession(session)
+      this.retireSession(session)
     }
     return output
   }
@@ -486,6 +511,12 @@ export class TerminalSessionManager {
   }
 
   public async closeByChatSession(chatSessionId: string): Promise<void> {
+    await this.creationQueue
+    await Promise.allSettled(
+      [...this.starting.values()]
+        .filter((entry) => entry.chatSessionId === chatSessionId)
+        .map((entry) => entry.ready)
+    )
     const sessions = Array.from(this.sessions.values()).filter(
       (session) => session.chatSessionId === chatSessionId
     )
@@ -510,42 +541,40 @@ export class TerminalSessionManager {
 
   public async dispose(): Promise<void> {
     await this.creationQueue
+    await Promise.allSettled([...this.starting.values()].map((entry) => entry.ready))
     await Promise.all(
       Array.from(this.sessions.values()).map(async (session) => await this.closeSession(session))
     )
+    await Promise.all(this.closing)
     this.completedCommands.clear()
     this.pendingRunSlots.clear()
     this.resourceLog?.dispose()
   }
 
-  private async createSession(input: {
-    chatSessionId: string
-    ownerPartnerId?: string
-    workspaceId: string
-    workspaceRootPath: string
-    environment?: Record<string, string>
-    platform: AiRuntimePlatform
-    runId: string
-  }): Promise<ManagedTerminalSession> {
-    // PTY 创建是异步的；串行化“回收 + 创建”避免并行调用同时穿透总量上限。
-    return await this.withCreationLock(async () => {
+  private async createSession(input: SessionOptions): Promise<ManagedTerminalSession> {
+    // Reserve capacity under the lock. Other shells can start while this one bootstraps.
+    const pending = await this.withCreationLock(async () => {
       await this.reclaimChatSessions({
         chatSessionId: input.chatSessionId,
         ownerPartnerId: input.ownerPartnerId,
         incoming: 1
       })
-      return await this.spawnSession(input)
+      const id = randomUUID()
+      const entry = {
+        chatSessionId: input.chatSessionId,
+        ownerPartnerId: input.ownerPartnerId,
+        ready: this.spawnSession(input, id).finally(() => this.starting.delete(id))
+      }
+      this.starting.set(id, entry)
+      return entry
     })
+    return pending.ready
   }
 
-  private async spawnSession(input: {
-    chatSessionId: string
-    ownerPartnerId?: string
-    workspaceId: string
-    workspaceRootPath: string
-    environment?: Record<string, string>
-    platform: AiRuntimePlatform
-  }): Promise<ManagedTerminalSession> {
+  private async spawnSession(
+    input: SessionOptions,
+    terminalId: string
+  ): Promise<ManagedTerminalSession> {
     const rootPath = path.resolve(input.workspaceRootPath)
     const directory = await stat(rootPath).catch(() => undefined)
     if (!directory?.isDirectory()) {
@@ -559,19 +588,25 @@ export class TerminalSessionManager {
     let terminalProcess: TerminalProcess
     try {
       await chmod(runtimeDirectory, 0o700)
-      terminalProcess = spawnTerminal(adapter, rootPath, buildTerminalEnvironment({
+      terminalProcess = spawnTerminal(
+        adapter,
+        rootPath,
+        buildTerminalEnvironment({
           platform: input.platform,
           managerEnvironment: { PATH: await terminalSearchPath(), ...this.environment },
           sessionEnvironment: input.environment
-      }))
+        })
+      )
     } catch (error) {
       this.resourceLog?.failure('spawn')
       await rm(runtimeDirectory, { recursive: true, force: true })
       throw error
     }
+    input.timing?.spawned()
     const createdAt = Date.now()
     const session: ManagedTerminalSession = {
-      terminalId: randomUUID(),
+      timing: input.timing,
+      terminalId,
       chatSessionId: input.chatSessionId,
       ownerPartnerId: input.ownerPartnerId,
       workspaceId: input.workspaceId,
@@ -611,6 +646,7 @@ export class TerminalSessionManager {
         }
       })
       if (!session.process) throw new Error('terminal_closed')
+      input.timing?.ready()
     } catch (error) {
       this.resourceLog?.failure('bootstrap')
       await this.closeSession(session)
@@ -638,13 +674,31 @@ export class TerminalSessionManager {
     ownerPartnerId?: string
     incoming: number
   }): Promise<void> {
-    const ownerSessions = () => input.ownerPartnerId
-      ? [...this.sessions.values()].filter(session => session.ownerPartnerId === input.ownerPartnerId)
-      : this.chatSessions(input.chatSessionId)
-    const needsReclaim = (): boolean => ownerSessions().length + input.incoming > this.maxSessionsPerChat
+    const ownerSessions = () =>
+      input.ownerPartnerId
+        ? [...this.sessions.values()].filter(
+            (session) => session.ownerPartnerId === input.ownerPartnerId
+          )
+        : this.chatSessions(input.chatSessionId)
+    const needsReclaim = (): boolean => {
+      let count = ownerSessions().length
+      for (const [id, entry] of this.starting) {
+        if (this.sessions.has(id)) continue
+        if (
+          input.ownerPartnerId
+            ? entry.ownerPartnerId === input.ownerPartnerId
+            : entry.chatSessionId === input.chatSessionId
+        )
+          count++
+      }
+      return count + input.incoming > this.maxSessionsPerChat
+    }
     if (!needsReclaim()) return
     const candidates = ownerSessions()
-      .filter(session => !session.currentCommand && (session.lastExitCode !== null || session.status === 'closed'))
+      .filter(
+        (session) =>
+          !session.currentCommand && (session.lastExitCode !== null || session.status === 'closed')
+      )
       .sort((left, right) => left.lastUsedAt - right.lastUsedAt)
     for (const session of candidates) {
       if (!needsReclaim()) return
@@ -701,6 +755,14 @@ export class TerminalSessionManager {
       .catch(() => undefined)
   }
 
+  // The complete output is already copied. Drain ConPTY off the tool's critical path.
+  private retireSession(session: ManagedTerminalSession): void {
+    this.sessions.delete(session.terminalId)
+    const release = this.releaseProcess(session)
+    this.closing.add(release)
+    void release.then(() => this.closing.delete(release))
+  }
+
   private async closeSession(session: ManagedTerminalSession): Promise<void> {
     await this.releaseProcess(session)
     session.status = 'closed'
@@ -709,9 +771,11 @@ export class TerminalSessionManager {
 
   // Output remains readable until the last page is consumed or the session is evicted.
   private releaseProcess(session: ManagedTerminalSession): Promise<void> {
-    session.release ??= Promise.resolve().then(() => this.cleanup(session)).catch(() => {
-      this.resourceLog?.failure('cleanup')
-    })
+    session.release ??= Promise.resolve()
+      .then(() => this.cleanup(session))
+      .catch(() => {
+        this.resourceLog?.failure('cleanup')
+      })
     return session.release
   }
 
@@ -744,6 +808,8 @@ export class TerminalSessionManager {
     }
     await session.commandCleanup
     await rm(session.runtimeDirectory, { recursive: true, force: true, maxRetries: 3 })
+    session.timing?.released(session.lastExitCode)
+    session.timing = undefined
   }
 
   private finalizeSessionExit(session: ManagedTerminalSession, exitCode: number): void {
@@ -755,6 +821,7 @@ export class TerminalSessionManager {
       session.lastExitCode = exitCode
     }
     if (session.currentCommand) {
+      session.timing?.completed()
       this.removeCommandFile(session, session.currentCommand.commandFilePath)
       session.currentCommand.exitCode = exitCode
       session.currentCommand.returnReason = wasStopping ? 'command_stopped' : 'terminal_closed'
@@ -782,9 +849,13 @@ export class TerminalSessionManager {
   }): ManagedTerminalSession {
     const session = this.sessions.get(input.terminalId)
     if (!session) throw new Error('terminal_not_found')
-    const ownsSession = input.ownerPartnerId === input.chatSessionId &&
+    const ownsSession =
+      input.ownerPartnerId === input.chatSessionId &&
       session.ownerPartnerId === input.ownerPartnerId
-    if (!ownsSession && (session.chatSessionId !== input.chatSessionId || session.workspaceId !== input.workspaceId)) {
+    if (
+      !ownsSession &&
+      (session.chatSessionId !== input.chatSessionId || session.workspaceId !== input.workspaceId)
+    ) {
       throw new Error('terminal_not_found')
     }
     return session
@@ -828,11 +899,18 @@ export class TerminalSessionManager {
     const exitCode = Number(event.exitCodeText)
     command.exitCode = Number.isFinite(exitCode) ? exitCode : 1
     command.returnReason = session.status === 'stopping' ? 'command_stopped' : 'command_completed'
+    session.timing?.completed()
     session.lastExitCode = command.exitCode
     session.lastUsedAt = Date.now()
     this.removeCommandFile(session, command.commandFilePath)
     this.recordCompletedCommand(command.commandId, command.exitCode, command.returnReason)
-    command.observer?.finish(command.returnReason === 'command_stopped' ? 'cancelled' : command.exitCode === 0 ? 'completed' : 'failed')
+    command.observer?.finish(
+      command.returnReason === 'command_stopped'
+        ? 'cancelled'
+        : command.exitCode === 0
+          ? 'completed'
+          : 'failed'
+    )
     session.status = 'idle'
     session.currentCommand = null
     command.complete()

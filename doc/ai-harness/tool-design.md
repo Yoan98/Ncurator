@@ -54,6 +54,7 @@ HumanToolSpec = {
   toolsetIds[],              // 归属工具包
   inputSchema,             // zod
   promptSpec,              // { name, description }
+  supportsParallel?,       // 仅执行器使用，默认独占
   modelResult: {
     renderSuccess,
     renderError?           // 缺省走通用错误渲染
@@ -150,7 +151,7 @@ hand 收到 call batch
   → terminal_run 副作用规则判断（未命中则默认通过）
   → 命中项由本次主模型做一次结构化 AI 审核（传入本次任务、用户默认工作区目录、平台、终端默认启动目录和 commandId + workdir + command）
   → AI 未自动通过的项进入人工批量审批（整批执行前）
-  → 执行 tool runtime
+  → 将相邻的可并行调用分批执行，独占工具逐个执行
   → buildModelToolResultDelivery
   → append ToolMessage + log tool
   → 同一 assistant 的全部 tool 结果齐全后：append 多模态 HumanMessage
@@ -158,6 +159,9 @@ hand 收到 call batch
   → 队列清空后进入 context_budget
 ```
 
+- 在 hand 内仅 `terminal_run`、不同会话的 `terminal_read`、`file_read`、`file_search`、`kb_list_documents`、`kb_search`、`read_image` 声明并行能力。每批最多 5 项。同一终端的重复读取另起一批。未声明的工具独占执行，前后两批不能跨越它。共享文档会话的 PDF 和 Office 工具保持独占。
+- 命令审核与调度分开，终端不按命令是否只读区分并行能力。每条命令使用独立 Shell，工作目录与磁盘资源可能共享。模型应将有依赖或冲突的操作分开，后台命令让出控制权不代表执行结束。先预占容量再并发创建终端，输出取完即可返回，资源异步回收，退出应用时等待回收完成。
+- 普通工具失败保留同批其他结果。取消或执行器异常时，等待已发起的同批操作结束，不启动后续批次。过程事件按实际发生时间发送，工具结果、附件和后续模型上下文按调用顺序组装。
 - 工具失败：`renderError` 或通用错误 → `ok: false` ToolMessage。
 - 图片 ref 写入 log `tool.images[]`，不进 ToolMessage 正文。
 

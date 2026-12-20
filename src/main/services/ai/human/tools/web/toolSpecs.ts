@@ -1,6 +1,5 @@
 import type { z } from 'zod/v4'
 import type { HumanToolSpec } from '../types'
-import { readStringArg } from '../utils/toolSpecUtils'
 import {
   renderBrowserUseModelError,
   renderBrowserUseModelResult,
@@ -21,13 +20,6 @@ export const WEB_SEARCH_TOOL_SPEC: HumanToolSpec<
     name: 'web_search',
     description: '搜索公开网页，或抓取单个 URL 的正文。'
   },
-  resolveExecutionMeta: (args) => ({
-    mutability: 'read_only',
-    resourceKey:
-      args.type === 'fetch'
-        ? readStringArg(args, 'url') || 'web-fetch'
-        : readStringArg(args, 'query') || 'web-search'
-  }),
   modelResult: { renderSuccess: renderWebSearchModelResult }
 }
 
@@ -45,16 +37,6 @@ export const BROWSER_USE_TOOL_SPEC: HumanToolSpec<
     description:
       '在内置浏览器中操作网页，支持页面导航、动作观察、动作执行、指令驱动执行、正文提取、页面滚动与截图。'
   },
-  resolveExecutionMeta: (args) => ({
-    mutability:
-      String(args.action || '') === 'act' || String(args.action || '') === 'act_instruction'
-        ? 'mutating'
-        : 'read_only',
-    resourceKey:
-      (typeof args.tabId === 'string' && args.tabId.trim()) ||
-      (typeof args.url === 'string' && args.url.trim()) ||
-      'embedded-browser'
-  }),
   modelResult: {
     renderSuccess: renderBrowserUseModelResult,
     renderError: renderBrowserUseModelError

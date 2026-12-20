@@ -1,3 +1,4 @@
+import { partnerMemoryMigration } from '../../../../src/main/services/storage/sqlite/migrations/025_partner_memory'
 import { userSkillsMigration } from '../../../../src/main/services/storage/sqlite/migrations/019_user_skills'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
@@ -82,7 +83,7 @@ const schemaSignature = (databasePath: string): unknown => {
 }
 
 const restorePreIdentitySchema = (db: SqliteCore): void => {
-  db.exec(`CREATE TABLE partner_skill_names(partner_id TEXT NOT NULL REFERENCES partner(id) ON DELETE CASCADE,skill_name TEXT NOT NULL,PRIMARY KEY(partner_id,skill_name));
+  db.exec(`DROP TABLE global_memory; CREATE TABLE partner_skill_names(partner_id TEXT NOT NULL REFERENCES partner(id) ON DELETE CASCADE,skill_name TEXT NOT NULL,PRIMARY KEY(partner_id,skill_name));
     INSERT INTO partner_skill_names SELECT b.partner_id,s.name FROM partner_user_skill b JOIN skill_identity s ON s.id=b.skill_id;
     DROP TABLE partner_user_skill;DROP TABLE skill_identity;
     ALTER TABLE partner_skill_names RENAME TO partner_user_skill;
@@ -137,7 +138,7 @@ describe('SQLite migration contract', () => {
     expect(migrationRows).toHaveLength(CURRENT_SCHEMA_VERSION)
     expect(migrationRows).toContainEqual({ version: 10, name: 'upgrade_from_v9' })
     expect(migrationRows).toContainEqual({ version: 20, name: 'skill_name_bindings' })
-    expect(migrationRows.at(-1)).toEqual({ version: 30, name: 'allow_ai_computer_use' })
+    expect(migrationRows.at(-1)).toEqual({ version: 31, name: 'memory_scopes' })
     expect(partnerTable).toEqual({ name: 'partner' })
     expect(sessionTable).toBeUndefined()
     expect(searchTurnTable).toBeUndefined()
@@ -301,7 +302,7 @@ describe('SQLite migration contract', () => {
     }
   })
 
-  it('upgrades v24 partners with both memory categories enabled and preserves partner data', async () => {
+  it('upgrades v24 partners with memory enabled and preserves partner data', async () => {
     const databasePath = await createDatabasePath()
     const previous = new SqliteCore(databasePath)
     previous.initialize()
@@ -315,23 +316,52 @@ describe('SQLite migration contract', () => {
       upgraded.initialize()
       expect(
         upgraded
-          .prepare(
-            'SELECT category, enabled, confirmed, draft, revision FROM partner_memory ORDER BY category'
-          )
+          .prepare('SELECT partner_id, enabled, confirmed, draft, revision FROM partner_memory')
           .all()
-      ).toEqual([
-        {
-          category: 'cooperation_preferences',
-          enabled: 1,
-          confirmed: '',
-          draft: null,
-          revision: 0
-        },
-        { category: 'project_background', enabled: 1, confirmed: '', draft: null, revision: 0 }
-      ])
+      ).toEqual([{ partner_id: 'existing', enabled: 1, confirmed: '', draft: null, revision: 0 }])
       expect(upgraded.prepare("SELECT name FROM partner WHERE id='existing'").get()).toEqual({
         name: 'Existing'
       })
+    } finally {
+      upgraded.close()
+    }
+  })
+
+  it('merges private v30 memories without publishing drafts or truncating old content', async () => {
+    const path = await createDatabasePath()
+    const db = new SqliteCore(path)
+    db.initialize()
+    db.exec(`DROP TABLE global_memory; DROP TABLE partner_memory;
+      DELETE FROM schema_migrations WHERE version=31;
+      INSERT INTO partner (id,name,avatar_shape,avatar_color,created_at,updated_at,last_viewed_at)
+      VALUES ('a','A','circle','blue',1,1,1),('b','B','circle','blue',1,1,1),('c','C','circle','blue',1,1,1);`)
+    db.exec(partnerMemoryMigration.sql!)
+    db.exec(`UPDATE partner_memory SET confirmed='偏好',draft='修改' WHERE partner_id='a' AND category='cooperation_preferences';
+      UPDATE partner_memory SET confirmed='背景',enabled=0 WHERE partner_id='a' AND category='project_background';
+      UPDATE partner_memory SET confirmed='旧正文',draft='' WHERE partner_id='b';`)
+    const full = '甲'.repeat(2000)
+    db.prepare(
+      "UPDATE partner_memory SET confirmed=? WHERE partner_id='c' AND category='cooperation_preferences'"
+    ).run(full)
+    db.prepare(
+      "UPDATE partner_memory SET confirmed=?, draft=? WHERE partner_id='c' AND category='project_background'"
+    ).run(full + full, '新背景')
+    db.close()
+    const upgraded = new SqliteCore(path)
+    try {
+      upgraded.initialize()
+      expect(upgraded.prepare('SELECT confirmed FROM global_memory').get()).toEqual({
+        confirmed: ''
+      })
+      expect(
+        upgraded
+          .prepare('SELECT enabled,confirmed,draft FROM partner_memory ORDER BY partner_id')
+          .all()
+      ).toEqual([
+        { enabled: 0, confirmed: '偏好\n背景', draft: '修改\n背景' },
+        { enabled: 1, confirmed: '旧正文\n旧正文', draft: '' },
+        { enabled: 1, confirmed: full + '\n' + full + full, draft: full + '\n新背景' }
+      ])
     } finally {
       upgraded.close()
     }

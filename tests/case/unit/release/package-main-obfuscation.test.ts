@@ -23,7 +23,7 @@ const fixtureSource = `
 const path = require('node:path')
 const buildPrompt = (input) => [
   '<system>',
-  '根据已有信息自主决策下一步工具的使用来推进任务',
+  '自主推进任务直至完成，信息足够时立即行动，避免过度探索',
   '停止调用工具，直接输出最终交付的 markdown 正文',
   JSON.stringify({ input, schema: { type: 'object', required: ['answer'] } }, null, 2),
   '</system>',

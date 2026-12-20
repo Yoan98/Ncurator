@@ -16,7 +16,7 @@ export const MAX_MAIN_OBFUSCATION_GROWTH_BYTES = 3 * 1024 * 1024
 export const PROTECTED_MAIN_PLAINTEXT_MARKERS = [
   {
     id: 'brain-system-prompt',
-    value: '根据已有信息自主决策下一步工具的使用来推进任务'
+    value: '自主推进任务直至完成，信息足够时立即行动，避免过度探索'
   },
   {
     id: 'delivery-contract',

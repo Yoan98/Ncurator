@@ -1,4 +1,3 @@
-import { PARTNER_MEMORY_CATEGORIES } from '../../../../../../shared/partnerMemory'
 import { z } from 'zod/v4'
 import { humanPlanItemSchema } from '../../schema'
 
@@ -97,21 +96,15 @@ export type {
   UpdatePlanOutput
 } from './outputTypes'
 
-const memoryCategorySchema = z
-  .enum(PARTNER_MEMORY_CATEGORIES)
-  .describe('cooperation_preferences：合作偏好；project_background：项目背景')
-
 export const MEMORY_SCHEMA = z.discriminatedUnion('action', [
   z
     .object({
-      category: memoryCategorySchema,
       action: z.literal('append').describe('换行追加'),
       content: z.string().min(1).describe('追加的内容')
     })
     .strict(),
   z
     .object({
-      category: memoryCategorySchema,
       action: z.literal('edit').describe('批量精确替换'),
       edits: z
         .array(

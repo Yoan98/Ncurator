@@ -49,6 +49,14 @@ const titledSection = (text: string, title: string): string => {
 }
 
 describe('ai unit brain prompt formatting', () => {
+  it('sets scope, dependency and completion rules for autonomous work', () => {
+    const prompt = buildBrainSystemPrompt({ ctx: createFakeCtx() })
+    expect(prompt).toContain('信息足够时立即行动')
+    expect(prompt).toContain('避免无实质进展的重复尝试')
+    expect(prompt).toContain('存在依赖或操作冲突时，等待前一步完成后再执行')
+    expect(prompt).toContain('确认用户诉求已满足后，停止调用工具')
+  })
+
   it('places the tagged toolset catalog below memory and the loaded skills below the catalog', () => {
     const ctx = createFakeCtx()
     const loaded = {
@@ -64,22 +72,9 @@ describe('ai unit brain prompt formatting', () => {
     ctx.partnerMemory = {
       get: (partnerId) => ({
         partnerId,
-        memories: [
-          {
-            category: 'cooperation_preferences',
-            enabled: true,
-            confirmed: '表达简洁。',
-            draft: null,
-            revision: 1
-          },
-          {
-            category: 'project_background',
-            enabled: true,
-            confirmed: '持续开发桌面端。',
-            draft: null,
-            revision: 1
-          }
-        ]
+        enabled: true,
+        global: { confirmed: '表达简洁。', revision: 1 },
+        partner: { confirmed: '持续开发桌面端。', draft: null, revision: 1 }
       }),
       propose: () => undefined
     }
@@ -126,14 +121,14 @@ describe('ai unit brain prompt formatting', () => {
       ctx.partnerMemory = memory
       ctx.checkCancelled = () => {}
       ctx.sendEvent = () => {}
-      memory.propose(ctx.partnerId, 'cooperation_preferences', {
-        action: 'append',
+      memory.update({
+        partnerId: ctx.partnerId,
+        scope: 'global',
+        action: 'write',
+        revision: 0,
         content: '只写简体中文'
       })
-      memory.propose(ctx.partnerId, 'project_background', {
-        action: 'append',
-        content: '正在开发桌面应用'
-      })
+      memory.propose(ctx.partnerId, { action: 'append', content: '正在开发桌面应用' })
       const cache = createHumanRuntimeCache()
       const tools = { ctx, cache, runId: ctx.runId, taskId: 'memory-task', loadedToolsetIds: [] }
       const toolNames = () => buildAvailableTools(tools).map((tool) => tool.name)
@@ -142,25 +137,41 @@ describe('ai unit brain prompt formatting', () => {
       cache.messages = [new SystemMessage(buildBrainSystemPrompt({ ctx }))]
       const state = createInitialHumanState({ taskId: 'memory-task', userInput: '继续' })
       await refreshSystemContext({ ctx, cache, state })
-      expect(String(cache.messages[0].content)).not.toContain('只写简体中文')
-      const preference = memory.get(ctx.partnerId).memories[0]
+      expect(String(cache.messages[0].content)).toContain('只写简体中文')
+      expect(String(cache.messages[0].content)).not.toContain('正在开发桌面应用')
+      const partner = memory.get(ctx.partnerId).partner
       memory.update({
         partnerId: ctx.partnerId,
-        category: preference.category,
-        revision: preference.revision,
+        scope: 'partner',
+        revision: partner.revision,
         action: 'accept'
       })
       await refreshSystemContext({ ctx, cache, state })
       const confirmedSystem = String(cache.messages[0].content)
       expect(confirmedSystem).toContain('<长期记忆>')
-      expect(confirmedSystem).toContain('<合作偏好>\n只写简体中文\n</合作偏好>')
-      expect(confirmedSystem).not.toContain('正在开发桌面应用')
+      expect(confirmedSystem).toContain('只写简体中文\n</关于用户>')
+      expect(confirmedSystem).toContain('正在开发桌面应用\n</长期记忆>')
+      expect(confirmedSystem).toContain('主动使用 memory')
+      const subagent = { ...ctx, isSubagent: true }
+      expect(buildBrainSystemPrompt({ ctx: subagent })).not.toContain('主动使用 memory')
+      memory.update({
+        partnerId: ctx.partnerId,
+        scope: 'global',
+        action: 'write',
+        revision: 1,
+        content: '用中文回答'
+      })
       await refreshSystemContext({ ctx, cache, state })
-      expect(String(cache.messages[0].content)).toBe(confirmedSystem)
+      const updatedSystem = String(cache.messages[0].content)
+      expect(updatedSystem).toContain('用中文回答')
+      expect(updatedSystem).not.toContain('只写简体中文')
+      expect(updatedSystem).toContain('正在开发桌面应用')
+      await refreshSystemContext({ ctx, cache, state })
+      expect(String(cache.messages[0].content)).toBe(updatedSystem)
       memory.setEnabled(ctx.partnerId, false)
       await refreshSystemContext({ ctx, cache, state })
-      expect(String(cache.messages[0].content)).not.toContain('<合作偏好>')
-      expect(String(cache.messages[0].content)).not.toContain('<项目背景>')
+      expect(String(cache.messages[0].content)).not.toContain('<关于用户>')
+      expect(String(cache.messages[0].content)).not.toContain('正在开发桌面应用')
       expect(String(cache.messages[0].content)).not.toContain('<长期记忆>')
       expect(toolNames()).toEqual(enabledNames)
       const snapshot = memory.get(ctx.partnerId)
@@ -168,7 +179,7 @@ describe('ai unit brain prompt formatting', () => {
         ...tools,
         toolName: 'memory',
         toolCallId: 'disabled-memory',
-        args: { category: 'project_background', action: 'append', content: '不应保存' }
+        args: { action: 'append', content: '不应保存' }
       }
       const result = await executeToolCall(call)
       expect(await buildModelToolResultDelivery({ ...call, result })).toEqual({
@@ -186,7 +197,7 @@ describe('ai unit brain prompt formatting', () => {
       memory.setEnabled(ctx.partnerId, true)
       await refreshSystemContext({ ctx, cache, state })
       expect(toolNames()).toEqual(enabledNames)
-      expect(String(cache.messages[0].content)).toContain('<合作偏好>\n只写简体中文\n</合作偏好>')
+      expect(String(cache.messages[0].content)).toContain('用中文回答\n</关于用户>')
     } finally {
       sqlite.close()
       await fs.rm(directory, { recursive: true, force: true })

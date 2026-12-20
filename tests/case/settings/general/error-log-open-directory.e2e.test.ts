@@ -48,6 +48,7 @@ describe('settings error log e2e', () => {
               result.panelText.includes('app.log') &&
               result.panelText.includes('startup.log') &&
               result.panelText.includes('terminal.log') &&
+              result.panelText.includes('ai.log') &&
               result.calls.length === 1,
             {
               name: 'error-log-directory-entry',

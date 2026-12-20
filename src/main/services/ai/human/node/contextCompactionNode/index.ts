@@ -1,3 +1,4 @@
+import { currentAiLog } from '../../../../logging/AiPerformanceLog'
 import { randomUUID } from 'node:crypto'
 import { SystemMessage, type BaseMessage } from '@langchain/core/messages'
 import type {
@@ -132,6 +133,7 @@ export const createContextCompactionNode = (input: {
       })
     }
 
+    const startedAt = Date.now()
     const budgetTokensBefore = state.execution.contextBudget?.budgetTokens || 0
     const floor = resolveHistoryFloor(currentRecords)
     const cut = buildCompactionCut(split, throughSeq, floor)
@@ -240,11 +242,13 @@ export const createContextCompactionNode = (input: {
     // The checkpoint is already persisted. Make its new budget visible before the
     // completion event, even when the next budget evaluation is interrupted.
     const previousBudget = state.execution.contextBudget
+    const budgetAfter = estimateMessagesForContext(input.cache.messages)
+    currentAiLog()?.compaction(budgetTokensBefore, budgetAfter, Date.now() - startedAt)
     if (input.ctx.recordContextBudget && previousBudget) {
       input.ctx.recordContextBudget({
         evaluationId: compactBlockId,
         basis: 'post_compaction',
-        budgetTokens: estimateMessagesForContext(input.cache.messages),
+        budgetTokens: budgetAfter,
         contextWindowTokens: previousBudget.contextWindowTokens,
         hasCompressibleHistory: hasCompressibleCompactionHistory(projectedRecords, retainTokens),
         usageAvailable: true

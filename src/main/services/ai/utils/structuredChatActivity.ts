@@ -1,3 +1,4 @@
+import { currentAiLog } from '../../logging/AiPerformanceLog'
 import { createHash, randomUUID } from 'node:crypto'
 import { normalizeOpenAIBaseUrl } from '../../../../shared/llmBaseUrl'
 import { emitActivity } from '../../../utils/aiCapabilityUtils'
@@ -17,7 +18,12 @@ import {
   emitLlmRetryProcessStarted
 } from '../events/processEvents'
 import { classifyThrownErrorToAiRunFailure, isCancelledError } from './runFailure'
-import { LlmProviderError, findLlmProviderError, isLlmOutputError, isSystemSuspendInterruption } from '../errors'
+import {
+  LlmProviderError,
+  findLlmProviderError,
+  isLlmOutputError,
+  isSystemSuspendInterruption
+} from '../errors'
 import {
   classifyLlmRetry,
   isLlmTransportError,
@@ -62,15 +68,20 @@ export type LlmCallExecutionResult<T> = {
 const isConnectionFailure = (error: unknown): boolean => {
   const providerError = findLlmProviderError(error)
   const code = providerError?.providerCode
-  return code === 'upstream_interrupted' || code === 'incomplete' ||
-    providerError?.diagnostics?.transport === true || isLlmTransportError(error)
+  return (
+    code === 'upstream_interrupted' ||
+    code === 'incomplete' ||
+    providerError?.diagnostics?.transport === true ||
+    isLlmTransportError(error)
+  )
 }
 
 const reasonFromError = (error: unknown): string =>
   error instanceof Error && error.message.trim() ? error.message.trim() : String(error || 'unknown')
 
 export const toProviderFailure = (error: unknown, retryable?: boolean): unknown => {
-  if (isLlmOutputError(error) || isCancelledError(error) || isSystemSuspendInterruption(error)) return error
+  if (isLlmOutputError(error) || isCancelledError(error) || isSystemSuspendInterruption(error))
+    return error
   const providerError = findLlmProviderError(error)
   if (providerError) return providerError
   const info = normalizeStructuredOutputError(error)
@@ -147,6 +158,26 @@ export const runLlmCallWithActivity = async <T>(input: {
   const dynamicContextHash = hashText(input.user)
   let chunkCount = 0
   let firstTokenAt: number | undefined
+  let retries = 0
+  let retryWaitMs = 0
+  let waitingSince: number | undefined
+  const finishWait = () => {
+    if (waitingSince !== undefined) retryWaitMs += Date.now() - waitingSince
+    waitingSince = undefined
+  }
+  const recordCall = (ok: boolean, durationMs: number, usage?: AiLlmUsage) => {
+    finishWait()
+    currentAiLog()?.llm({
+      caller: input.telemetry.caller,
+      model: input.telemetry.modelName,
+      durationMs,
+      firstDeltaMs: firstTokenAt === undefined ? undefined : firstTokenAt - startedAt,
+      retries,
+      retryWaitMs,
+      ok,
+      usage
+    })
+  }
   let latestRawText = ''
   /** 当前重试行是否还挂着：重试成功开始出内容就要立刻撤掉，不能等整次调用结束。 */
   let retryRowVisible = false
@@ -210,6 +241,7 @@ export const runLlmCallWithActivity = async <T>(input: {
     },
     onReset: () => input.onTextReset?.(),
     onToolCallDelta: () => {
+      firstTokenAt ??= Date.now()
       clearRetryRow()
       input.onToolCallDelta?.()
     },
@@ -240,6 +272,7 @@ export const runLlmCallWithActivity = async <T>(input: {
       signal: input.ctx.abortSignal,
       classifyRetry: input.classifyRetry,
       execute: async () => {
+        finishWait()
         input.ctx.sendEvent({
           type: 'llm_request_state',
           runId: input.runId,
@@ -260,6 +293,8 @@ export const runLlmCallWithActivity = async <T>(input: {
         }
       },
       onRetry: ({ retryCount, maxRetries, error, decision }) => {
+        retries = retryCount
+        waitingSince = Date.now()
         latestRawText = ''
         chunkCount = 0
         firstTokenAt = undefined
@@ -303,6 +338,7 @@ export const runLlmCallWithActivity = async <T>(input: {
     // 无流式片段的调用在这里收口；已经出过内容的早已撤掉。
     clearRetryRow()
     const durationMs = Date.now() - startedAt
+    recordCall(true, durationMs, result.usage)
     const rawText = result.rawText ?? (latestRawText || undefined)
     observer.onComplete?.({ rawText })
     const streamed = Boolean(result.streamed || chunkCount > 0)
@@ -363,6 +399,7 @@ export const runLlmCallWithActivity = async <T>(input: {
     return result
   } catch (error) {
     const durationMs = Date.now() - startedAt
+    recordCall(false, durationMs)
     const reason = reasonFromError(error)
     const reasonCode = classifyThrownErrorToAiRunFailure(error).failureCode
     const normalizedError = error instanceof Error ? error : new Error(reason)

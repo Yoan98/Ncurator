@@ -23,13 +23,6 @@ export type ToolFamilyDefinition = {
   buildTools: ToolFamilyBuilder
 }
 
-export type ToolExecutionMeta = {
-  mutability: 'read_only' | 'mutating'
-  resourceKey?: string
-}
-
-export type ToolExecutionMetaResolver = (args: JsonObject) => ToolExecutionMeta
-
 export type ModelResultRendererInput = {
   toolName: string
   args: JsonObject
@@ -71,6 +64,6 @@ export type HumanToolSpec<
   toolsetIds: TToolsetId[]
   inputSchema: z.ZodType<TInput>
   promptSpec: ToolPromptSpec
-  resolveExecutionMeta: ToolExecutionMetaResolver
+  supportsParallel?: boolean
   modelResult: ModelResultSpec
 }

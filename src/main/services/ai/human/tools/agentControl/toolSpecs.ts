@@ -1,6 +1,5 @@
 import { z } from 'zod/v4'
 import type { HumanToolSpec } from '../types'
-import { createStaticExecutionMetaResolver } from '../utils/toolSpecUtils'
 import {
   renderAskUserQuestionModelResult,
   renderDelegateToSubagentModelResult,
@@ -34,10 +33,6 @@ export const ASK_USER_QUESTION_TOOL_SPEC: HumanToolSpec<
     description:
       '碰到疑惑,不确定,需要用户协助等情况，必须向用户提出问题，获取用户的选择或意见，确认清楚。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'read_only',
-    defaultResourceKey: 'agent-control'
-  }),
   modelResult: { renderSuccess: renderAskUserQuestionModelResult }
 }
 
@@ -54,10 +49,6 @@ export const LOAD_TOOLSET_TOOL_SPEC: HumanToolSpec<
     name: 'load_toolset',
     description: '加载工具包，使其工具可用。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'read_only',
-    defaultResourceKey: 'agent-control'
-  }),
   modelResult: { renderSuccess: renderLoadToolsetModelResult }
 }
 
@@ -74,10 +65,6 @@ export const LOAD_SKILL_TOOL_SPEC: HumanToolSpec<
     name: 'load_skill',
     description: '加载skill说明和资源目录。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'read_only',
-    defaultResourceKey: 'agent-control'
-  }),
   modelResult: {
     renderSuccess: renderLoadSkillModelResult
   }
@@ -96,10 +83,6 @@ export const UPDATE_PLAN_TOOL_SPEC: HumanToolSpec<
     name: 'update_plan',
     description: '更新当前任务的执行计划。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'read_only',
-    defaultResourceKey: 'agent-control'
-  }),
   modelResult: { renderSuccess: renderPlanUpdateModelResult }
 }
 
@@ -116,10 +99,7 @@ export const READ_IMAGE_TOOL_SPEC: HumanToolSpec<
     name: 'read_image',
     description: '读取 1 至 10 张本地或远程图片，并按输入顺序加入主模型多模态上下文。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'read_only',
-    defaultResourceKey: 'image'
-  }),
+  supportsParallel: true,
   modelResult: { renderSuccess: renderReadImageModelResult }
 }
 
@@ -137,10 +117,6 @@ export const DELEGATE_TO_SUBAGENT_TOOL_SPEC: HumanToolSpec<
     description:
       '创建或继续执行子 agent 任务。遇到复杂或可拆分的诉求，可拆分给子 agent，并结合后续送达的结果和产物继续完成用户诉求。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'mutating',
-    defaultResourceKey: 'subagent'
-  }),
   modelResult: { renderSuccess: renderDelegateToSubagentModelResult }
 }
 
@@ -157,10 +133,6 @@ export const LIST_AGENT_TOOL_SPEC: HumanToolSpec<
     name: 'list_agent',
     description: '查询当前伙伴的子 agent ID、名称、原任务和状态。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'read_only',
-    defaultResourceKey: 'subagent'
-  }),
   modelResult: { renderSuccess: ({ data }) => JSON.stringify(data) }
 }
 
@@ -173,11 +145,7 @@ export const MEMORY_TOOL_SPEC: HumanToolSpec<
   familyId: 'agent-control',
   toolsetIds: ['agent-control'],
   inputSchema: MEMORY_SCHEMA,
-  promptSpec: { name: 'memory', description: '新增或修改当前伙伴的长期记忆，待用户确认后生效。' },
-  resolveExecutionMeta: (args) => ({
-    mutability: 'mutating',
-    resourceKey: `memory:${args.category}`
-  }),
+  promptSpec: { name: 'memory', description: '新增或修改你的长期记忆，待用户确认后生效。' },
   modelResult: {
     renderSuccess: () => '修改已提交，待用户确认。'
   }

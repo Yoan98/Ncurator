@@ -44,6 +44,7 @@ import { EmbeddingModelService } from './services/vector/EmbeddingModelService'
 import { terminalSessionManager } from './services/ai/human/tools/terminal/TerminalSessionManager'
 import { DesktopLifecycle } from './services/app/DesktopLifecycle'
 import { AppStartupLog } from './services/logging/AppStartupLog'
+import { AiPerformanceLog } from './services/logging/AiPerformanceLog'
 import { TerminalResourceLog } from './services/logging/TerminalResourceLog'
 import { SystemNotificationService } from './services/SystemNotificationService'
 import { TelemetryService } from './services/telemetry/TelemetryService'
@@ -546,6 +547,7 @@ if (!singleInstanceLock) {
     })
 
     shutdownCoordinator.register({ name: 'telemetry', dispose: () => telemetryService.dispose() })
+    AiPerformanceLog.configure(app.getPath('userData'))
     terminalSessionManager.resourceLog = new TerminalResourceLog(app.getPath('userData'), app.getVersion())
     shutdownCoordinator.register({
       name: 'terminal-session-manager',

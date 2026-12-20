@@ -1,3 +1,4 @@
+import { currentAiLog } from '../../../../logging/AiPerformanceLog'
 import { randomUUID } from 'node:crypto'
 import { tool } from '@langchain/core/tools'
 import type { AiToolCallResult, IpcJsonObject } from '../../../../../../shared/types'
@@ -281,13 +282,14 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
 
           const cwd = resolveTerminalWorkdir(args.workdir, input.defaultDirectory)
           state.stepIndex += 1
+          const stepIndex = state.stepIndex
           const stepId = randomUUID()
           emitTerminalStepStarted({
             ctx: input.ctx,
             runId: input.runId,
             taskId: input.taskId,
             stepId,
-            stepIndex: state.stepIndex,
+            stepIndex,
             command,
             cwd
           })
@@ -300,10 +302,13 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
           let result
           let runtime
           try {
+            const timing = currentAiLog()?.terminal(session.toolCallId)
             runtime = await input.ctx.openCommandRuntime?.()
+            timing?.prepared()
             const commandRuntime = runtime
             const observe = input.ctx.observeTerminal?.(session.toolCallId)
             result = await input.sessionManager.run({
+              timing,
               chatSessionId: input.partnerId,
               ownerPartnerId: input.ctx.ownerPartnerId,
               observe: commandRuntime
@@ -363,7 +368,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
             partnerId: input.partnerId,
             taskId: input.taskId,
             stepId,
-            stepIndex: state.stepIndex,
+            stepIndex,
             command,
             cwd,
             emitActivity: input.emitActivity,

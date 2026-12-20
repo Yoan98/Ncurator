@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   PARTNER_MEMORY_LIMITS,
   type PartnerMemory,
-  type PartnerMemoryCategory,
+  type MemoryScope,
   type PartnerMemorySnapshot
 } from '../../../../shared/partnerMemory'
 import { t } from '../../i18n'
@@ -10,7 +10,9 @@ import { mergeMemoryEdits } from './memoryEdits'
 
 const workingText = (memory: PartnerMemory): string => memory.draft ?? memory.confirmed
 export interface MemoryEditorState {
+  scope: MemoryScope
   memory: PartnerMemory
+  saved: boolean
   text: string
   saving: boolean
   dirty: boolean
@@ -19,40 +21,50 @@ export interface MemoryEditorState {
 
 export function usePartnerMemory(partnerId: string) {
   const [entries, setEntries] = useState<MemoryEditorState[]>([])
+  const [enabled, setEnabled] = useState(true)
   const [error, setError] = useState('')
   const controller = useRef<{
-    edit: (category: PartnerMemoryCategory, text: string, previous: string) => void
-    review: (
-      category: PartnerMemoryCategory,
-      action: 'accept' | 'reject',
-      revision: number
-    ) => Promise<void>
+    edit: (scope: MemoryScope, text: string, previous: string) => void
+    review: (action: 'accept' | 'reject', revision: number) => Promise<void>
     flush: () => void
     retry: () => void
   } | null>(null)
 
   useEffect(() => {
     let active = true
-    const states = new Map<PartnerMemoryCategory, MemoryEditorState>()
-    const timers = new Map<PartnerMemoryCategory, ReturnType<typeof setTimeout>>()
+    const states = new Map<MemoryScope, MemoryEditorState>()
+    const timers = new Map<MemoryScope, ReturnType<typeof setTimeout>>()
     const publish = (): void => {
-      if (active) setEntries([...states.values()].map((state) => ({ ...state })))
+      const partner = states.get('partner')
+      const global = states.get('global')
+      if (active && partner && global) setEntries([{ ...partner }, { ...global }])
     }
-    const schedule = (category: PartnerMemoryCategory): void => {
-      clearTimeout(timers.get(category))
+    const schedule = (scope: MemoryScope): void => {
+      clearTimeout(timers.get(scope))
       timers.set(
-        category,
+        scope,
         setTimeout(() => {
-          void save(category)
+          void save(scope)
         }, 300)
       )
     }
     const receive = (snapshot: PartnerMemorySnapshot): void => {
-      if (snapshot.partnerId !== partnerId) return
-      for (const memory of snapshot.memories) {
-        const state = states.get(memory.category)
+      const own = snapshot.partnerId === partnerId
+      if (
+        own &&
+        active &&
+        snapshot.partner.revision >= (states.get('partner')?.memory.revision ?? 0)
+      )
+        setEnabled(snapshot.enabled)
+      // A global write can originate in another partner's window.
+      for (const scope of ['partner', 'global'] as const) {
+        if (scope === 'partner' && !own) continue
+        const memory = scope === 'partner' ? snapshot.partner : { ...snapshot.global, draft: null }
+        const state = states.get(scope)
         if (!state) {
-          states.set(memory.category, {
+          states.set(scope, {
+            scope,
+            saved: false,
             memory,
             text: workingText(memory),
             saving: false,
@@ -62,11 +74,12 @@ export function usePartnerMemory(partnerId: string) {
         } else if (memory.revision > state.memory.revision) {
           state.text = mergeMemoryEdits(workingText(state.memory), state.text, workingText(memory))
           state.memory = memory
+          state.saved = false
           state.dirty = state.text !== workingText(memory)
-          if (state.dirty && !state.saving && active) schedule(memory.category)
+          if (state.dirty && !state.saving && active) schedule(scope)
         }
       }
-      if (active) setError('')
+      if (active && own) setError('')
       publish()
     }
     const load = (): void => {
@@ -77,12 +90,12 @@ export function usePartnerMemory(partnerId: string) {
           if (active) setError(t(($) => $.partnerMemory.loadError))
         })
     }
-    const save = async (category: PartnerMemoryCategory): Promise<void> => {
-      clearTimeout(timers.get(category))
-      const state = states.get(category)
+    const save = async (scope: MemoryScope): Promise<void> => {
+      clearTimeout(timers.get(scope))
+      const state = states.get(scope)
       if (!state || !state.dirty || state.saving) return
-      if ([...state.text].length > PARTNER_MEMORY_LIMITS[category]) {
-        state.error = t(($) => $.partnerMemory.tooLong, { limit: PARTNER_MEMORY_LIMITS[category] })
+      if ([...state.text].length > PARTNER_MEMORY_LIMITS[scope]) {
+        state.error = t(($) => $.partnerMemory.tooLong, { limit: PARTNER_MEMORY_LIMITS[scope] })
         publish()
         return
       }
@@ -92,36 +105,38 @@ export function usePartnerMemory(partnerId: string) {
       try {
         const result = await window.api.partnerMemoryUpdate({
           partnerId,
-          category,
+          scope,
           action: 'write',
           revision: state.memory.revision,
           content: state.text
         })
         receive(result.snapshot)
         state.dirty = state.text !== workingText(state.memory)
+        state.saved = result.status === 'saved' && !state.dirty
       } catch {
         state.error = t(($) => $.partnerMemory.saveError)
       } finally {
         state.saving = false
         publish()
         if (state.dirty && !state.error) {
-          if (active) schedule(category)
-          else void save(category)
+          if (active) schedule(scope)
+          else void save(scope)
         }
       }
     }
     controller.current = {
-      edit: (category, text, previous) => {
-        const state = states.get(category)
+      edit: (scope, text, previous) => {
+        const state = states.get(scope)
         if (!state) return
         state.text = mergeMemoryEdits(previous, text, state.text)
         state.dirty = state.text !== workingText(state.memory)
         state.error = ''
         publish()
-        schedule(category)
+        schedule(scope)
       },
-      review: async (category, action, revision) => {
-        const state = states.get(category)
+      review: async (action, revision) => {
+        const scope = 'partner'
+        const state = states.get(scope)
         if (!state || state.dirty || state.saving) return
         if (revision !== state.memory.revision) {
           state.error = t(($) => $.partnerMemory.reviewChanged)
@@ -134,7 +149,7 @@ export function usePartnerMemory(partnerId: string) {
         try {
           const result = await window.api.partnerMemoryUpdate({
             partnerId,
-            category,
+            scope,
             action,
             revision
           })
@@ -146,21 +161,21 @@ export function usePartnerMemory(partnerId: string) {
           state.saving = false
           publish()
           if (state.dirty && !state.error) {
-            if (active) schedule(category)
-            else void save(category)
+            if (active) schedule(scope)
+            else void save(scope)
           }
         }
       },
       flush: () => {
-        states.forEach((_state, category) => {
-          void save(category)
+        states.forEach((_state, scope) => {
+          void save(scope)
         })
       },
       retry: () => {
         load()
-        states.forEach((state, category) => {
+        states.forEach((state, scope) => {
           state.error = ''
-          void save(category)
+          void save(scope)
         })
       }
     }
@@ -170,19 +185,20 @@ export function usePartnerMemory(partnerId: string) {
       active = false
       unsubscribe()
       timers.forEach(clearTimeout)
-      states.forEach((_state, category) => {
-        void save(category)
+      states.forEach((_state, scope) => {
+        void save(scope)
       })
     }
   }, [partnerId])
 
   return {
     entries,
+    enabled,
     error,
-    edit: (category: PartnerMemoryCategory, text: string, previous: string) =>
-      controller.current?.edit(category, text, previous),
-    review: (category: PartnerMemoryCategory, action: 'accept' | 'reject', revision: number) =>
-      controller.current?.review(category, action, revision),
+    edit: (scope: MemoryScope, text: string, previous: string) =>
+      controller.current?.edit(scope, text, previous),
+    review: (action: 'accept' | 'reject', revision: number) =>
+      controller.current?.review(action, revision),
     flush: () => controller.current?.flush(),
     retry: () => controller.current?.retry()
   }

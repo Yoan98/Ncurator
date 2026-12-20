@@ -14,7 +14,7 @@ export class WindowsTerminalAdapter implements TerminalPlatformAdapter {
   public readonly platform = 'windows' as const
   public readonly shell = {
     executable: 'powershell.exe',
-    args: ['-NoLogo', '-NoProfile'],
+    args: ['-NoLogo', '-NoProfile', '-NonInteractive'],
     lineEnding: '\r' as const
   }
 
@@ -62,7 +62,9 @@ export class WindowsTerminalAdapter implements TerminalPlatformAdapter {
       '$global:LASTEXITCODE = $null',
       '$__ncurator_errors = @()',
       'Invoke-Expression $__ncurator_command -ErrorVariable +__ncurator_errors',
-      '$__ncurator_succeeded = $? -and $__ncurator_errors.Count -eq 0',
+      // Select-Object -First stops the upstream pipeline after collecting enough rows.
+      '$__ncurator_succeeded = $?',
+      "foreach ($__ncurator_error in $__ncurator_errors) { if ($__ncurator_error.GetType().FullName -ne 'System.Management.Automation.StopUpstreamCommandsException') { $__ncurator_succeeded = $false; break } }",
       '$__ncurator_exit = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($__ncurator_succeeded) { 0 } else { 1 }',
       '$__ncurator_cwd = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Location).Path))',
       `$__ncurator_marker = $global:__ncurator_done_prefix + '${commandId}:' + $__ncurator_exit + ':' + $__ncurator_cwd + '__'`,

@@ -27,11 +27,6 @@
   gap: 18px;
   min-width: 0;
 }
-.nc-memory-tab-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .nc-memory-tab {
   position: relative;
   padding: 12px 0;
@@ -43,9 +38,12 @@
   color: var(--notion-text);
   border-bottom-color: var(--notion-text);
 }
-.nc-memory-help {
-  color: var(--notion-text-faint);
-  font-size: 14px;
+.nc-memory-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--notion-text-soft);
+  overflow-wrap: anywhere;
 }
 .nc-memory-dot {
   position: absolute;
@@ -81,6 +79,17 @@
 .nc-memory-review button:hover {
   background: var(--notion-surface);
   color: var(--notion-text);
+}
+.nc-memory-review .nc-memory-accept {
+  background: var(--notion-accent);
+  color: var(--notion-accent-contrast);
+  padding: 0 11px;
+  border-radius: 5px;
+}
+.nc-memory-review .nc-memory-accept:hover {
+  background: var(--notion-accent);
+  color: var(--notion-accent-contrast);
+  opacity: 0.88;
 }
 .nc-memory-review button:disabled {
   opacity: 0.4;

@@ -1,5 +1,4 @@
 import type { HumanToolSpec } from '../types'
-import { createStaticExecutionMetaResolver } from '../utils/toolSpecUtils'
 import {
   renderScheduledTaskListModelResult,
   renderScheduledTaskModelError,
@@ -25,10 +24,6 @@ export const SCHEDULED_TASK_LIST_SPEC: HumanToolSpec<
     name: 'scheduled_task_list',
     description: '读取当前伙伴的定时任务。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'read_only',
-    defaultResourceKey: 'scheduled-tasks'
-  }),
   modelResult: {
     renderSuccess: renderScheduledTaskListModelResult,
     renderError: renderScheduledTaskModelError
@@ -48,10 +43,6 @@ export const SCHEDULED_TASK_ACTION_SPEC: HumanToolSpec<
     name: 'scheduled_task_action',
     description: '创建、修改或删除当前伙伴的定时任务。'
   },
-  resolveExecutionMeta: createStaticExecutionMetaResolver({
-    mutability: 'mutating',
-    defaultResourceKey: 'scheduled-tasks'
-  }),
   modelResult: {
     renderSuccess: renderScheduledTaskMutationModelResult,
     renderError: renderScheduledTaskModelError

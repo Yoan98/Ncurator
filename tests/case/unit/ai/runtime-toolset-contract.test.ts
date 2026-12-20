@@ -27,29 +27,28 @@ describe('ai unit runtime toolset contract', () => {
     expect(isToolAllowed({ isSubagent: true }, 'memory')).toBe(false)
     expect(
       MEMORY_SCHEMA.safeParse({
-        category: 'project_background',
         action: 'append',
         content: '项目目标'
       }).success
     ).toBe(true)
     expect(
       MEMORY_SCHEMA.safeParse({
-        category: 'cooperation_preferences',
         action: 'edit',
         edits: [{ oldText: '简短', newText: '' }]
       }).success
     ).toBe(true)
     for (const args of [
-      { category: 'other', action: 'append', content: '无效' },
-      { category: 'project_background', action: 'read' },
-      { category: 'project_background', action: 'rewrite', content: '无效' },
-      { category: 'project_background', action: 'edit', edits: [] }
+      { scope: 'global', action: 'append', content: '无效' },
+      { category: 'project_background', action: 'append', content: '无效' },
+      { action: 'read' },
+      { action: 'rewrite', content: '无效' },
+      { action: 'edit', edits: [] }
     ])
       expect(MEMORY_SCHEMA.safeParse(args).success).toBe(false)
     const result = await buildModelToolResultDelivery({
       ctx: { platform: 'macos' } as AiRunContext,
       toolCallId: 'memory-write',
-      args: { category: 'project_background', action: 'append', content: '项目目标' },
+      args: { action: 'append', content: '项目目标' },
       result: { toolName: 'memory', ok: true, data: {} }
     })
     expect(result).toEqual({ ok: true, content: '修改已提交，待用户确认。' })
@@ -72,9 +71,9 @@ describe('ai unit runtime toolset contract', () => {
     })
     const memory = tools.find((tool) => tool.name === 'memory')
     if (!memory) throw new Error('agent-control must build the memory tool')
-    const args = { category: 'project_background', action: 'append', content: '项目目标' }
+    const args = { action: 'append', content: '项目目标' }
     expect(await memory.invoke(args)).toEqual({})
-    expect(propose).toHaveBeenCalledWith(ctx.partnerId, 'project_background', args)
+    expect(propose).toHaveBeenCalledWith(ctx.partnerId, args)
   })
 
   it('keeps skill management minimal and restricted to the main partner', () => {
@@ -189,12 +188,8 @@ describe('ai unit runtime toolset contract', () => {
   })
 
   it('keeps scheduled task operations in one action schema', () => {
-    expect(SCHEDULED_TASK_LIST_SPEC.resolveExecutionMeta({})).toMatchObject({
-      mutability: 'read_only'
-    })
-    expect(SCHEDULED_TASK_ACTION_SPEC.resolveExecutionMeta({ action: 'create' })).toMatchObject({
-      mutability: 'mutating'
-    })
+    expect(SCHEDULED_TASK_LIST_SPEC.supportsParallel).toBeFalsy()
+    expect(SCHEDULED_TASK_ACTION_SPEC.supportsParallel).toBeFalsy()
 
     const create = SCHEDULED_TASK_ACTION_SPEC.inputSchema.safeParse({
       action: 'create',

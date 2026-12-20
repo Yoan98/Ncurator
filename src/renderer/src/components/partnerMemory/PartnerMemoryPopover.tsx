@@ -1,27 +1,52 @@
 import { lazy, Suspense, useState } from 'react'
 import { Popover, Spin, Tooltip } from 'antd'
-import { LuBrain, LuCheck, LuX, LuRotateCw } from 'react-icons/lu'
-import { HiOutlineQuestionMarkCircle } from 'react-icons/hi2'
-import { PARTNER_MEMORY_LIMITS, type PartnerMemoryCategory } from '../../../../shared/partnerMemory'
+import { LuBrain, LuCheck, LuRotateCw } from 'react-icons/lu'
+import { PARTNER_MEMORY_LIMITS, type MemoryScope } from '../../../../shared/partnerMemory'
 import { t } from '../../i18n'
 import { partnerMemorySelectors as selectors } from '../../testing/selectors'
-import { usePartnerMemory } from './usePartnerMemory'
+import { usePartnerMemory, type MemoryEditorState } from './usePartnerMemory'
 import './partnerMemory.css'
 
 const MemoryTextEditor = lazy(() => import('./MemoryTextEditor'))
 
-export default function PartnerMemoryPopover({ partnerId }: { partnerId: string }) {
+function memoryNote(entry: MemoryEditorState, enabled: boolean, name: string): string {
+  if (entry.scope === 'global') {
+    return enabled
+      ? t(($) => $.partnerMemory.globalHelp)
+      : t(($) => $.partnerMemory.globalDisabled, { name })
+  }
+  if (!enabled) return t(($) => $.partnerMemory.disabled, { name })
+  return entry.memory.draft !== null
+    ? t(($) => $.partnerMemory.draftHelp, { name })
+    : t(($) => $.partnerMemory.partnerHelp, { name })
+}
+
+function saveStatus(entry: MemoryEditorState): string {
+  if (entry.error) return entry.error
+  if (entry.saving || entry.dirty) return t(($) => $.partnerMemory.saving)
+  if (!entry.saved) return ''
+  return entry.memory.draft !== null
+    ? t(($) => $.partnerMemory.draftSaved)
+    : t(($) => $.partnerMemory.saved)
+}
+
+export default function PartnerMemoryPopover({
+  partnerId,
+  partnerName
+}: {
+  partnerId: string
+  partnerName: string
+}) {
   const memory = usePartnerMemory(partnerId)
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<PartnerMemoryCategory>('cooperation_preferences')
+  const [tab, setTab] = useState<MemoryScope>('partner')
   const pending = memory.entries.some((entry) => entry.memory.draft !== null)
   const openChanged = (next: boolean): void => {
-    if (next)
-      setTab(memory.entries.find((entry) => entry.memory.draft !== null)?.memory.category ?? tab)
+    if (next) setTab('partner')
     else memory.flush()
     setOpen(next)
   }
-  const activeEntry = memory.entries.find((entry) => entry.memory.category === tab)
+  const activeEntry = memory.entries.find((entry) => entry.scope === tab)
   const content = (
     <div
       className="nc-memory-panel"
@@ -35,45 +60,28 @@ export default function PartnerMemoryPopover({ partnerId }: { partnerId: string 
     >
       <div className="nc-memory-toolbar">
         <div className="nc-memory-tabs" role="tablist" aria-label={t(($) => $.partnerMemory.title)}>
-          {memory.entries.map(({ memory: item }) => (
-            <div key={item.category} className="nc-memory-tab-wrap">
-              <button
-                type="button"
-                role="tab"
-                id={`memory-tab-${item.category}`}
-                aria-controls={`memory-pane-${item.category}`}
-                aria-selected={tab === item.category}
-                className="nc-memory-tab"
-                onClick={() => setTab(item.category)}
-                data-testid={`${selectors.tabPrefix}-${item.category}`}
-              >
-                {item.category === 'cooperation_preferences'
-                  ? t(($) => $.partnerMemory.preferences)
-                  : t(($) => $.partnerMemory.background)}
-                {item.draft !== null && (
-                  <span
-                    className="nc-memory-dot tab"
-                    data-testid={`${selectors.tabDotPrefix}-${item.category}`}
-                  />
-                )}
-              </button>
-              <Tooltip
-                title={
-                  item.category === 'cooperation_preferences'
-                    ? t(($) => $.partnerMemory.preferencesHelp)
-                    : t(($) => $.partnerMemory.backgroundHelp)
-                }
-                trigger={['hover', 'focus']}
-              >
-                <button
-                  type="button"
-                  className="nc-memory-help"
-                  aria-label={t(($) => $.partnerMemory.help)}
-                >
-                  <HiOutlineQuestionMarkCircle />
-                </button>
-              </Tooltip>
-            </div>
+          {memory.entries.map(({ memory: item, scope }) => (
+            <button
+              key={scope}
+              type="button"
+              role="tab"
+              id={`memory-tab-${scope}`}
+              aria-controls={`memory-pane-${scope}`}
+              aria-selected={tab === scope}
+              className="nc-memory-tab"
+              onClick={() => setTab(scope)}
+              data-testid={`${selectors.tabPrefix}-${scope}`}
+            >
+              {scope === 'partner'
+                ? t(($) => $.partnerMemory.partner)
+                : t(($) => $.partnerMemory.global)}
+              {item.draft !== null && (
+                <span
+                  className="nc-memory-dot tab"
+                  data-testid={`${selectors.tabDotPrefix}-${scope}`}
+                />
+              )}
+            </button>
           ))}
         </div>
         {activeEntry && activeEntry.memory.draft !== null && (
@@ -81,28 +89,16 @@ export default function PartnerMemoryPopover({ partnerId }: { partnerId: string 
             <button
               type="button"
               disabled={activeEntry.dirty || activeEntry.saving}
-              onClick={() =>
-                void memory.review(
-                  activeEntry.memory.category,
-                  'reject',
-                  activeEntry.memory.revision
-                )
-              }
+              onClick={() => void memory.review('reject', activeEntry.memory.revision)}
               data-testid={selectors.reject}
             >
-              <LuX />
               {t(($) => $.partnerMemory.reject)}
             </button>
             <button
+              className="nc-memory-accept"
               type="button"
               disabled={activeEntry.dirty || activeEntry.saving}
-              onClick={() =>
-                void memory.review(
-                  activeEntry.memory.category,
-                  'accept',
-                  activeEntry.memory.revision
-                )
-              }
+              onClick={() => void memory.review('accept', activeEntry.memory.revision)}
               data-testid={selectors.accept}
             >
               <LuCheck />
@@ -125,23 +121,19 @@ export default function PartnerMemoryPopover({ partnerId }: { partnerId: string 
         </div>
       )}
       {memory.entries.map((entry) => {
-        const item = entry.memory
+        const { memory: item, scope } = entry
         const label =
-          item.category === 'cooperation_preferences'
-            ? t(($) => $.partnerMemory.preferences)
-            : t(($) => $.partnerMemory.background)
+          scope === 'partner' ? t(($) => $.partnerMemory.partner) : t(($) => $.partnerMemory.global)
         return (
           <div
-            key={item.category}
+            key={scope}
             role="tabpanel"
-            id={`memory-pane-${item.category}`}
-            aria-labelledby={`memory-tab-${item.category}`}
-            hidden={tab !== item.category}
-            data-testid={`${selectors.panePrefix}-${item.category}`}
+            id={`memory-pane-${scope}`}
+            aria-labelledby={`memory-tab-${scope}`}
+            hidden={tab !== scope}
+            data-testid={`${selectors.panePrefix}-${scope}`}
           >
-            {!item.enabled && (
-              <p className="nc-memory-status">{t(($) => $.partnerMemory.disabled)}</p>
-            )}
+            <p className="nc-memory-note">{memoryNote(entry, memory.enabled, partnerName)}</p>
             <Suspense
               fallback={
                 <div className="p-6">
@@ -153,21 +145,18 @@ export default function PartnerMemoryPopover({ partnerId }: { partnerId: string 
                 text={entry.text}
                 confirmed={item.confirmed}
                 pending={item.draft !== null}
-                active={open && tab === item.category}
+                active={open && tab === scope}
                 label={label}
                 placeholder={
-                  item.category === 'cooperation_preferences'
-                    ? t(($) => $.partnerMemory.preferencesPlaceholder)
-                    : t(($) => $.partnerMemory.backgroundPlaceholder)
+                  scope === 'partner'
+                    ? t(($) => $.partnerMemory.partnerPlaceholder)
+                    : t(($) => $.partnerMemory.globalPlaceholder)
                 }
-                onChange={(text, previous) => memory.edit(item.category, text, previous)}
+                onChange={(text, previous) => memory.edit(scope, text, previous)}
               />
             </Suspense>
             <div className={`nc-memory-status ${entry.error ? 'error' : ''}`}>
-              <span role="status">
-                {entry.error ||
-                  (entry.saving || entry.dirty ? t(($) => $.partnerMemory.saving) : '')}
-              </span>
+              <span role="status">{saveStatus(entry)}</span>
               {entry.error && (
                 <button
                   type="button"
@@ -178,7 +167,7 @@ export default function PartnerMemoryPopover({ partnerId }: { partnerId: string 
                 </button>
               )}
               <span className="ml-auto tabular-nums">
-                {[...entry.text].length} / {PARTNER_MEMORY_LIMITS[item.category]}
+                {[...entry.text].length} / {PARTNER_MEMORY_LIMITS[scope]}
               </span>
             </div>
           </div>

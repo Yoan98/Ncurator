@@ -92,7 +92,7 @@ describe('workbench conversation e2e', () => {
             .hover()
           await page
             .getByRole('tooltip')
-            .filter({ hasText: '合作偏好和项目背景' })
+            .filter({ hasText: '伙伴会读取全局记忆' })
             .waitFor({ state: 'visible' })
           await memoryToggle.click()
           await nameInput.fill(UPDATED_NAME)
@@ -124,9 +124,7 @@ describe('workbench conversation e2e', () => {
             message: '长期记忆文案旁一个问号，右侧一个总开关。'
           })
           await modal.locator('.nc-config-footer .ant-btn-primary').click()
-          await waitForPartnerMemory(page, created.id, (snapshot) =>
-            snapshot.memories.every((memory) => memory.enabled)
-          )
+          await waitForPartnerMemory(page, created.id, (snapshot) => snapshot.enabled)
 
           const updated = await page.evaluate(async (partnerId) => {
             const partners = await window.api.partnerList()
@@ -144,22 +142,20 @@ describe('workbench conversation e2e', () => {
 
           const trigger = page.getByTestId(memorySelectors.trigger)
           await trigger.click()
-          const preferencePane = page.getByTestId(
-            `${memorySelectors.panePrefix}-cooperation_preferences`
-          )
-          const preferenceInput = preferencePane.locator('.monaco-editor textarea').last()
-          const emptyPlaceholder = preferencePane.locator('.editor.modified .editorPlaceholder')
+          const partnerPane = page.getByTestId(`${memorySelectors.panePrefix}-partner`)
+          const partnerInput = partnerPane.locator('.monaco-editor textarea').last()
+          const emptyPlaceholder = partnerPane.locator('.editor.modified .editorPlaceholder')
           await emptyPlaceholder.waitFor({ state: 'visible' })
           const placeholderText = await emptyPlaceholder.innerText()
-          const emptyHeight = await preferencePane
+          const emptyHeight = await partnerPane
             .locator('.nc-memory-input')
             .evaluate((element) => element.getBoundingClientRect().height)
-          const emptyRailHidden = !(await preferencePane.locator('.nc-memory-rail').isVisible())
+          const emptyRailHidden = !(await partnerPane.locator('.nc-memory-rail').isVisible())
           await runtime.captureScreenshot({
             name: 'partner-memory-empty',
-            message: '紧凑的记忆空态、分类 placeholder，未溢出时隐藏滚动条。'
+            message: '紧凑的记忆空态、两个范围的占位提示，未溢出时隐藏滚动条。'
           })
-          await preferenceInput.focus()
+          await partnerInput.focus()
           const longMemory = Array.from(
             { length: 30 },
             (_, i) => `长期偏好${i + 1}：先给结论，再说明依据。`
@@ -168,7 +164,7 @@ describe('workbench conversation e2e', () => {
           await waitForPartnerMemory(
             page,
             created.id,
-            (snapshot) => snapshot.memories[0].confirmed === longMemory
+            (snapshot) => snapshot.partner.confirmed === longMemory
           )
           await page.waitForFunction((id) => {
             const input = document.querySelector<HTMLElement>(
@@ -179,12 +175,12 @@ describe('workbench conversation e2e', () => {
               input.getBoundingClientRect().height > 300 &&
               input.getBoundingClientRect().height <= 361
             )
-          }, `${memorySelectors.panePrefix}-cooperation_preferences`)
-          const cappedHeight = await preferencePane
+          }, `${memorySelectors.panePrefix}-partner`)
+          const cappedHeight = await partnerPane
             .locator('.nc-memory-input')
             .evaluate((element) => element.getBoundingClientRect().height)
-          const longRailVisible = await preferencePane.locator('.nc-memory-rail').isVisible()
-          const normalRailStyle = await preferencePane
+          const longRailVisible = await partnerPane.locator('.nc-memory-rail').isVisible()
+          const normalRailStyle = await partnerPane
             .locator('.nc-memory-rail')
             .evaluate((element) => {
               const thumb = element.querySelector<HTMLElement>('.nc-memory-viewport')!
@@ -201,7 +197,7 @@ describe('workbench conversation e2e', () => {
           await waitForPartnerMemory(
             page,
             created.id,
-            (snapshot) => snapshot.memories[0].confirmed === mediumMemory
+            (snapshot) => snapshot.partner.confirmed === mediumMemory
           )
           await page.waitForFunction((id) => {
             const input = document.querySelector<HTMLElement>(
@@ -212,8 +208,8 @@ describe('workbench conversation e2e', () => {
               input.getBoundingClientRect().height > 100 &&
               input.getBoundingClientRect().height < 200
             )
-          }, `${memorySelectors.panePrefix}-cooperation_preferences`)
-          const mediumHeight = await preferencePane
+          }, `${memorySelectors.panePrefix}-partner`)
+          const mediumHeight = await partnerPane
             .locator('.nc-memory-input')
             .evaluate((element) => element.getBoundingClientRect().height)
           await page.keyboard.press('ControlOrMeta+a')
@@ -222,61 +218,58 @@ describe('workbench conversation e2e', () => {
           await waitForPartnerMemory(
             page,
             created.id,
-            (snapshot) => snapshot.memories[0].confirmed === memoryText
+            (snapshot) => snapshot.partner.confirmed === memoryText
           )
           await page.keyboard.insertText('优先使用中文。')
           await waitForPartnerMemory(
             page,
             created.id,
-            (snapshot) => snapshot.memories[0].confirmed === memoryText + '优先使用中文。'
+            (snapshot) => snapshot.partner.confirmed === memoryText + '优先使用中文。'
           )
           await page.keyboard.press('ControlOrMeta+z')
           await waitForPartnerMemory(
             page,
             created.id,
-            (snapshot) => snapshot.memories[0].confirmed !== memoryText + '优先使用中文。'
+            (snapshot) => snapshot.partner.confirmed !== memoryText + '优先使用中文。'
           )
           await page.keyboard.press('ControlOrMeta+Shift+z')
           await waitForPartnerMemory(
             page,
             created.id,
-            (snapshot) => snapshot.memories[0].confirmed === memoryText + '优先使用中文。'
+            (snapshot) => snapshot.partner.confirmed === memoryText + '优先使用中文。'
           )
           await page.keyboard.press('ControlOrMeta+a')
           await page.keyboard.insertText(memoryText)
           await waitForPartnerMemory(
             page,
             created.id,
-            (snapshot) => snapshot.memories[0].confirmed === memoryText
+            (snapshot) => snapshot.partner.confirmed === memoryText
           )
-          await page.getByTestId(`${memorySelectors.tabPrefix}-project_background`).click()
-          const backgroundPane = page.getByTestId(
-            `${memorySelectors.panePrefix}-project_background`
-          )
-          const backgroundPlaceholder = await backgroundPane
+          await page.getByTestId(`${memorySelectors.tabPrefix}-global`).click()
+          const globalPane = page.getByTestId(`${memorySelectors.panePrefix}-global`)
+          await globalPane.getByText('仅你可编辑', { exact: false }).waitFor({ state: 'visible' })
+          const globalPlaceholder = await globalPane
             .locator('.editor.modified .editorPlaceholder')
             .innerText()
-          await backgroundPane.locator('.monaco-editor textarea').last().focus()
-          await page.keyboard.insertText('持续开发桌面端')
+          await globalPane.locator('.monaco-editor textarea').last().focus()
+          await page.keyboard.insertText('默认使用简体中文')
           await waitForPartnerMemory(
             page,
             created.id,
-            (snapshot) => snapshot.memories[1].confirmed === '持续开发桌面端'
+            (snapshot) => snapshot.global.confirmed === '默认使用简体中文'
           )
           await trigger.click()
           await trigger.click()
-          await page.getByTestId(`${memorySelectors.tabPrefix}-cooperation_preferences`).click()
+          await partnerPane.waitFor({ state: 'visible' })
           await page.waitForFunction(
             (paneId) =>
               document
                 .querySelector(`[data-testid="${paneId}"] .editor.modified .view-lines`)
                 ?.textContent?.includes('简明表达'),
-            `${memorySelectors.panePrefix}-cooperation_preferences`
+            `${memorySelectors.panePrefix}-partner`
           )
-          const reopenedText = await preferencePane
-            .locator('.editor.modified .view-lines')
-            .innerText()
-          const plainEditor = await preferencePane
+          const reopenedText = await partnerPane.locator('.editor.modified .view-lines').innerText()
+          const plainEditor = await partnerPane
             .locator('.nc-memory-editor')
             .evaluate((element) => ({
               striped: [...element.querySelectorAll('.diagonal-fill')].some(
@@ -287,7 +280,7 @@ describe('workbench conversation e2e', () => {
             (id) => window.api.partnerMemoryGet(id),
             created.id
           )
-          const bottomLine = await preferencePane
+          const bottomLine = await partnerPane
             .locator('.nc-memory-input')
             .evaluate((element) => {
               const style = getComputedStyle(element)
@@ -303,6 +296,17 @@ describe('workbench conversation e2e', () => {
             message: '记忆气泡、两个 tab 与底边线输入。'
           })
           await trigger.click()
+          const secondName = await createPartnerThroughWorkbenchUi(page, '第二位伙伴')
+          await trigger.click()
+          await partnerPane.locator('.nc-memory-note').filter({ hasText: secondName }).waitFor()
+          await emptyPlaceholder.waitFor({ state: 'visible' })
+          await page.getByTestId(`${memorySelectors.tabPrefix}-global`).click()
+          await globalPane.locator('.view-lines').filter({ hasText: '默认使用简体中文' }).waitFor()
+          await runtime.captureScreenshot({
+            name: 'global-memory-shared',
+            message: '新伙伴专属记忆为空，全局记忆沿用用户已保存的内容。'
+          })
+          await trigger.click()
           return {
             plainEditor,
             normalRailStyle,
@@ -312,7 +316,7 @@ describe('workbench conversation e2e', () => {
             longRailVisible,
             mediumHeight,
             placeholderText,
-            backgroundPlaceholder,
+            globalPlaceholder,
             memoryDefault,
             memoryConfigLayout,
             memoryDisabledSnapshot,
@@ -341,8 +345,8 @@ describe('workbench conversation e2e', () => {
               result.longRailVisible &&
               result.mediumHeight > result.emptyHeight &&
               result.mediumHeight < result.cappedHeight &&
-              result.placeholderText.includes('先给结论') &&
-              result.backgroundPlaceholder.includes('项目目标') &&
+              result.placeholderText.includes('这个伙伴') &&
+              result.globalPlaceholder.includes('所有伙伴') &&
               result.memoryDefault === 'true' &&
               result.memoryReopened === 'false' &&
               result.memoryConfigLayout.switches === 1 &&
@@ -352,10 +356,10 @@ describe('workbench conversation e2e', () => {
               Math.max(...result.memoryConfigLayout.centers) -
                 Math.min(...result.memoryConfigLayout.centers) <
                 1 &&
-              result.memoryDisabledSnapshot.memories.every((memory) => !memory.enabled) &&
-              result.memorySnapshot.memories[0].confirmed === '简明表达，先给结论。' &&
-              result.memorySnapshot.memories[1].confirmed === '持续开发桌面端' &&
-              result.memorySnapshot.memories.every((memory) => memory.enabled) &&
+              !result.memoryDisabledSnapshot.enabled &&
+              result.memorySnapshot.partner.confirmed === '简明表达，先给结论。' &&
+              result.memorySnapshot.global.confirmed === '默认使用简体中文' &&
+              result.memorySnapshot.enabled &&
               result.reopenedText.includes('简明表达') &&
               Math.abs(
                 result.bottomLine.bottom -

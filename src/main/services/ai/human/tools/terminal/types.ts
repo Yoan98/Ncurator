@@ -1,4 +1,3 @@
-import type { AiFileArtifactOperation } from '../../../../../../shared/types'
 import type { TerminalToolContext } from '../../../types'
 import type { WorkspaceCapabilityBuildInput } from '../types'
 import type { TerminalSessionManager } from './TerminalSessionManager'
@@ -7,11 +6,6 @@ import type { TerminalRiskReason } from './policy/types'
 export type TerminalCommandSegment = {
   text: string
   tokens: string[]
-}
-
-export type TerminalArtifactCandidate = {
-  rawPath: string
-  operation?: AiFileArtifactOperation
 }
 
 export type TerminalCapabilityToolsInput = Omit<
@@ -25,11 +19,6 @@ export type TerminalCapabilityToolsInput = Omit<
 
 export type TerminalCapabilityToolsRuntimeState = {
   stepIndex: number
-}
-
-export type TerminalCommandAnalysis = {
-  resourceKey: string
-  artifactCandidates: TerminalArtifactCandidate[]
 }
 
 export type TerminalExecutionPolicy = 'auto_allow' | 'approval_required'

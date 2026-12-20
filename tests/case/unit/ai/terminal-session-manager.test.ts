@@ -625,6 +625,38 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
 })
 
 describe.skipIf(process.platform !== 'win32')('terminal session manager on Windows', () => {
+  it('reserves partner capacity while shells bootstrap across runs', async () => {
+    const root = await createRoot()
+    const manager = new TerminalSessionManager({maxSessionsPerChat: 2, yieldMs: 50})
+    managers.push(manager)
+    const jobs = [1,2,3].map(id=>manager.run({
+      chatSessionId: 'child-'+id,ownerPartnerId:'owner',runId:'run-'+id,workspaceId:'scope',
+      platform:'windows',workspaceRootPath:root,command:'Start-Sleep -Seconds 10'
+    }))
+    const results = await Promise.allSettled(jobs)
+    expect(results.filter(x=>x.status==='fulfilled')).toHaveLength(2)
+    expect(results.find(x=>x.status==='rejected')).toMatchObject({
+      reason: new Error('terminal_session_limit_reached')
+    })
+  },30000)
+
+  it('keeps successful early pipeline exits distinct from real PowerShell errors', async () => {
+    const root = await createRoot()
+    await fs.writeFile(path.join(root, 'input.txt'), 'one\ntwo\nthree\n')
+    const manager = createManager(undefined, 5000)
+    const run = (command: string) => manager.run({
+      chatSessionId: 'pipeline', workspaceId: 'pipeline', workspaceRootPath: root,
+      runId: 'pipeline', platform: 'windows', command
+    })
+    const pipeline = 'Get-Content input.txt | Select-Object -Skip 1 -First 1'
+    const [ok, mixed, missing, native] = await Promise.all([
+      run(pipeline), run('Write-Error bad -ErrorAction SilentlyContinue; ' + pipeline),
+      run('Get-Content missing.txt -ErrorAction SilentlyContinue'), run('cmd.exe /d /c exit 7')
+    ])
+    expect(ok.output).toContain('two')
+    expect([ok.exitCode, mixed.exitCode, missing.exitCode, native.exitCode]).toEqual([0,1,1,7])
+  }, 30000)
+
   it('releases the host before reading remaining pages and preserves the command exit code', async () => {
     const root = await createRoot()
     const manager = new TerminalSessionManager({ yieldMs: 50, readMaxChars: 32 })

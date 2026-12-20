@@ -1,3 +1,4 @@
+import { AiPerformanceLog, currentAiLog } from '../../../src/main/services/logging/AiPerformanceLog'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -14,7 +15,98 @@ describe('AppErrorLogService', () => {
 
   afterEach(async () => {
     vi.useRealTimers()
+    AiPerformanceLog.configure()
     if (tempDir) await fs.rm(tempDir, { recursive: true, force: true })
+  })
+
+  it('keeps concurrent AI runs separate, records only metrics and trims whole lines', async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-log-'))
+    AiPerformanceLog.configure(tempDir)
+    const file = path.join(tempDir, 'logs', 'ai.log')
+    await fs.mkdir(path.dirname(file))
+    await fs.writeFile(file, 'old record\n'.repeat(500000))
+    const run = (runId: string) =>
+      AiPerformanceLog.run(
+        {
+          runId,
+          mainModel: { configId: 'private-config', modelName: 'DeepSeek Flash', effort: 'high' }
+        },
+        async () => {
+          await Promise.resolve()
+          const log = currentAiLog()!
+          log.llm({
+            caller: 'human.brain',
+            model: 'sk-private-key',
+            durationMs: 321,
+            firstDeltaMs: 100,
+            retries: 1,
+            retryWaitMs: 50,
+            ok: true,
+            usage: {
+              source: 'usage_metadata',
+              inputTokens: 80,
+              outputTokens: 15,
+              cachedInputTokens: 10,
+              rawUsage: { output_token_details: { reasoning: 8 }, text: 'private-message' }
+            }
+          })
+          log.compaction(100, 25, 42)
+          log.tool('private-tool-name', 'failed', 12, 1, 2)
+          log.controlStarted('private-id', 'load_toolset')
+          log.controlFinished('private-id', 'load_toolset', true)
+          const timer = log.terminal('private-id')
+          timer.prepared()
+          timer.spawned()
+          timer.ready()
+          timer.executing()
+          timer.completed()
+          log.tool('terminal_run', 'failed', 5, 1, 2, 'private-id')
+          timer.released(1)
+          return {
+            status: 'completed',
+            runId,
+            partnerId: 'private-partner',
+            input: 'private-input',
+            finalArtifacts: []
+          }
+        }
+      )
+    await Promise.all([
+      run('00000000-0000-4000-8000-000000000001'),
+      run('00000000-0000-4000-8000-000000000002')
+    ])
+    const content = await fs.readFile(file, 'utf8')
+    expect(content.length).toBeLessThan(3 * 1024 * 1024)
+    expect(content.startsWith('old record\n')).toBe(true)
+    expect(content).not.toContain('private')
+    const rows = content
+      .trim()
+      .split('\n')
+      .filter((x) => x.startsWith('{'))
+      .map((x) => JSON.parse(x))
+    const summaries = rows.filter((row) => row.event === 'run_end')
+    expect(new Set(summaries.map((row) => row.runId)).size).toBe(2)
+    for (const summary of summaries)
+      expect(summary).toMatchObject({
+        round: 1,
+        tools: 3,
+        failedTools: 2,
+        retries: 1,
+        retryWaitMs: 50,
+        llmMs: 321,
+        compactions: 1,
+        compactionMs: 42
+      })
+    expect(rows.find((row) => row.event === 'llm')).toMatchObject({
+      cachedInputTokens: 10,
+      reasoningTokens: 8,
+      firstDeltaMs: 100
+    })
+    expect(rows.find((row) => row.name === 'terminal_run')).toMatchObject({ terminal: 1 })
+    expect(rows.find((row) => row.event === 'terminal')).toMatchObject({ terminal: 1, exitCode: 1 })
+    expect(currentAiLog()).toBeUndefined()
+    AiPerformanceLog.configure(file)
+    await expect(run('test')).resolves.toMatchObject({ status: 'completed' })
   })
 
   it('bounds terminal counters by complete lines and tolerates unwritable logs', async () => {
@@ -47,11 +139,14 @@ describe('AppErrorLogService', () => {
     vi.advanceTimersByTime(30_000)
     vi.useRealTimers()
     const file = path.join(tempDir, 'logs', 'terminal.log')
-    await vi.waitFor(async () => {
-      const content = await fs.readFile(file, 'utf8')
-      expect(content).toContain('event=sample created=1 exited=1 active=0')
-      if (process.platform === 'win32') expect(content).toMatch(/handles=\d+ threads=\d+/)
-    }, { timeout: 8000 })
+    await vi.waitFor(
+      async () => {
+        const content = await fs.readFile(file, 'utf8')
+        expect(content).toContain('event=sample created=1 exited=1 active=0')
+        if (process.platform === 'win32') expect(content).toMatch(/handles=\d+ threads=\d+/)
+      },
+      { timeout: 8000 }
+    )
     log.opened()
     log.closed()
     log.dispose()

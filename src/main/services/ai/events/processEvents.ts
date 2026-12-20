@@ -1,3 +1,4 @@
+import { currentAiLog } from '../../logging/AiPerformanceLog'
 import type { AiRunEvent, AssistantProcessDisplay, IpcJsonObject } from '../../../../shared/types'
 
 type SendEvent = (event: AiRunEvent) => void
@@ -87,6 +88,7 @@ export const emitToolProcessStarted = (input: {
   terminalReviewState?: 'reviewing' | 'ready_to_execute' | 'waiting_approval' | 'not_executed'
   createdAt?: number
 }): void => {
+  currentAiLog()?.controlStarted(input.toolCallId, input.toolName)
   const display: AssistantProcessDisplay = {
     kind: 'tool',
     toolName: input.toolName,
@@ -121,6 +123,7 @@ export const emitToolProcessCompleted = (input: {
   displayInput?: IpcJsonObject
   completedAt?: number
 }): void => {
+  currentAiLog()?.controlFinished(input.toolCallId, input.toolName, input.ok)
   const groupId = getToolProcessGroupId(input.runId, input.toolCallId)
   const display: AssistantProcessDisplay | undefined = input.displayInput
     ? { kind: 'tool', toolName: input.toolName, input: input.displayInput }

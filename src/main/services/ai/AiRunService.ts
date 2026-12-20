@@ -1,3 +1,4 @@
+import { AiPerformanceLog } from '../logging/AiPerformanceLog'
 import { appendFileChangeArtifactsAndEmitEvents } from './utils/artifacts'
 import { SubagentBlockedError } from './run/toolPolicy'
 import { createSubagentDispatcher } from './run/subagents'
@@ -30,6 +31,10 @@ export class AiRunService {
   }
 
   public async run(payload: AiRunStartPayload, deps: AiRunDeps): Promise<AiRunState> {
+    return AiPerformanceLog.run(payload, () => this.execute(payload, deps))
+  }
+
+  private async execute(payload: AiRunStartPayload, deps: AiRunDeps): Promise<AiRunState> {
     const finalizeFiles = async (allowContinuation = false) => {
       if (payload.parentToolCallId) return []
       if (

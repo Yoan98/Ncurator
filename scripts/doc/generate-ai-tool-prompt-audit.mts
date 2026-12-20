@@ -1691,22 +1691,9 @@ const renderSkillPromptExample = (): string => {
     partnerMemory: {
       get: (partnerId: string) => ({
         partnerId,
-        memories: [
-          {
-            category: 'cooperation_preferences' as const,
-            enabled: true,
-            confirmed: '先给结论，使用简体中文。',
-            draft: null,
-            revision: 0
-          },
-          {
-            category: 'project_background' as const,
-            enabled: true,
-            confirmed: '每周整理项目进展和风险。',
-            draft: null,
-            revision: 0
-          }
-        ]
+        enabled: true,
+        global: { confirmed: '先给结论，使用简体中文。', revision: 0 },
+        partner: { confirmed: '每周整理项目进展和风险。', draft: null, revision: 0 }
       }),
       propose: () => undefined
     },

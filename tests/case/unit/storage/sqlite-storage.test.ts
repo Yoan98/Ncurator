@@ -106,49 +106,76 @@ describe('sqlite storage core and stores', () => {
     if (tempDir) await fs.rm(tempDir, { recursive: true, force: true })
   })
 
-  it('accumulates memory appends and edits against the latest draft, then accepts categories independently', () => {
+  it('accumulates memory appends and edits against the latest draft, then accepts the partner draft', () => {
     const store = new PartnerMemoryStore(sqlite)
-    const get = () => store.get('partner-1').memories[0]
-    expect(store.get('partner-1').memories).toHaveLength(2)
-    expect(
-      store
-        .get('partner-1')
-        .memories.every(
-          (memory) => memory.enabled && memory.confirmed === '' && memory.draft === null
-        )
-    ).toBe(true)
-    store.propose('partner-1', 'cooperation_preferences', { action: 'append', content: '语言自然' })
-    store.propose('partner-1', 'cooperation_preferences', { action: 'append', content: '结果简洁' })
-    store.propose('partner-1', 'cooperation_preferences', {
+    const get = () => store.get('partner-1').partner
+    expect(store.get('partner-1')).toMatchObject({
+      enabled: true,
+      partner: { confirmed: '', draft: null },
+      global: { confirmed: '' }
+    })
+    store.propose('partner-1', { action: 'append', content: '语言自然' })
+    store.propose('partner-1', { action: 'append', content: '结果简洁' })
+    store.propose('partner-1', {
       action: 'edit',
       edits: [{ oldText: '自然', newText: '直接' }]
     })
-    store.propose('partner-1', 'cooperation_preferences', {
+    store.propose('partner-1', {
       action: 'edit',
       edits: [{ oldText: '简洁', newText: '精炼' }]
     })
-    store.propose('partner-1', 'cooperation_preferences', {
+    store.propose('partner-1', {
       action: 'edit',
       edits: [{ oldText: '直接', newText: '清楚' }]
     })
-    store.propose('partner-1', 'project_background', { action: 'append', content: '发布桌面端' })
     expect(get()).toMatchObject({ confirmed: '', draft: '语言清楚\n结果精炼' })
     expect(
       store.update({
         partnerId: 'partner-1',
-        category: 'cooperation_preferences',
+        scope: 'partner',
         revision: get().revision,
         action: 'accept'
       }).status
     ).toBe('saved')
     expect(get()).toMatchObject({ confirmed: '语言清楚\n结果精炼', draft: null })
-    expect(store.get('partner-1').memories[1].draft).toBe('发布桌面端')
+    expect(store.get('partner-1').global.confirmed).toBe('')
     expect(new PartnerMemoryStore(sqlite).get('partner-1')).toEqual(store.get('partner-1'))
+  })
+
+  it('shares only user-written global memory with independent revisions across partners', async () => {
+    await partnerStore.savePartner(createPartner('partner-2'))
+    const store = new PartnerMemoryStore(sqlite)
+    const write = (partnerId: string, revision: number, content: string) =>
+      store.update({ partnerId, scope: 'global', action: 'write', revision, content })
+    store.propose('partner-1', { action: 'append', content: '专属信息' })
+    const partner = store.get('partner-1').partner
+    store.setEnabled('partner-2', false)
+    expect(write('partner-1', 0, '简洁\r\n中文').status).toBe('saved')
+    expect(store.get('partner-2')).toMatchObject({
+      enabled: false,
+      global: { confirmed: '简洁\n中文', revision: 1 },
+      partner: { confirmed: '', draft: null }
+    })
+    expect(write('partner-2', 0, '覆盖').status).toBe('conflict')
+    expect(() => write('partner-2', 1, '字'.repeat(2001))).toThrow(/2000/)
+    expect(write('partner-2', 1, '用户修改').status).toBe('saved')
+    expect(store.get('partner-1').partner).toEqual(partner)
+    expect(
+      store.update({
+        partnerId: 'partner-1',
+        scope: 'partner',
+        action: 'accept',
+        revision: partner.revision
+      }).status
+    ).toBe('saved')
+    expect(store.get('partner-2').partner.confirmed).toBe('')
+    await partnerStore.deletePartner('partner-1')
+    expect(store.get('partner-2').global).toEqual({ confirmed: '用户修改', revision: 2 })
   })
 
   it('applies a memory batch atomically and rejects missing, ambiguous and overlapping anchors', () => {
     const store = new PartnerMemoryStore(sqlite)
-    store.propose('partner-1', 'cooperation_preferences', {
+    store.propose('partner-1', {
       action: 'append',
       content: '自然表达，保持自然。答案简短。'
     })
@@ -165,17 +192,15 @@ describe('sqlite storage core and stores', () => {
       ],
       [{ oldText: '', newText: '无' }]
     ]) {
-      expect(() =>
-        store.propose('partner-1', 'cooperation_preferences', { action: 'edit', edits })
-      ).toThrow()
+      expect(() => store.propose('partner-1', { action: 'edit', edits })).toThrow()
       expect(store.get('partner-1')).toEqual(before)
     }
-    store.propose('partner-1', 'cooperation_preferences', {
+    store.propose('partner-1', {
       action: 'edit',
       edits: [{ oldText: '自然表达', newText: '直接表达' }]
     })
     expect(() =>
-      store.propose('partner-1', 'cooperation_preferences', {
+      store.propose('partner-1', {
         action: 'edit',
         edits: [{ oldText: '自然表达', newText: '随意表达' }]
       })
@@ -184,78 +209,73 @@ describe('sqlite storage core and stores', () => {
 
   it('protects user edits and unseen AI updates with revisions and retains data on disable and restart', async () => {
     const store = new PartnerMemoryStore(sqlite)
-    const current = () => store.get('partner-1').memories[0]
+    const current = () => store.get('partner-1').partner
     const update = (action: 'write' | 'accept' | 'reject', revision: number, content?: string) =>
       store.update({
         partnerId: 'partner-1',
-        category: 'cooperation_preferences',
-        action,
+        scope: 'partner',
         revision,
-        content
+        ...(action === 'write' ? { action, content: content! } : { action })
       })
     update('write', current().revision, '简洁')
-    store.propose('partner-1', 'cooperation_preferences', { action: 'append', content: '用中文' })
+    store.propose('partner-1', { action: 'append', content: '用中文' })
     const shown = current()
-    store.propose('partner-1', 'cooperation_preferences', { action: 'append', content: '先给结果' })
+    store.propose('partner-1', { action: 'append', content: '先给结果' })
     expect(update('accept', shown.revision).status).toBe('conflict')
     expect(update('write', shown.revision, '旧编辑').status).toBe('conflict')
     update('write', current().revision, '简洁\n用中文\n先给结论')
     update('reject', current().revision)
     expect(current()).toMatchObject({ confirmed: '简洁', draft: null })
     store.setEnabled('partner-1', false)
-    expect(store.get('partner-1').memories.every((memory) => !memory.enabled)).toBe(true)
+    expect(store.get('partner-1').enabled).toBe(false)
     expect(() =>
-      store.propose('partner-1', 'cooperation_preferences', {
+      store.propose('partner-1', {
         action: 'append',
         content: '不应保存'
       })
-    ).toThrow('未开启当前伙伴的长期记忆')
-    expect(() =>
-      store.propose('partner-1', 'project_background', { action: 'append', content: '不应保存' })
     ).toThrow('未开启当前伙伴的长期记忆')
     sqlite.close()
     sqlite = new SqliteCore(path.join(tempDir, 'app.sqlite'))
     sqlite.initialize()
     const reopened = new PartnerMemoryStore(sqlite)
-    expect(reopened.get('partner-1').memories[0]).toMatchObject({
+    expect(reopened.get('partner-1').partner).toMatchObject({
       confirmed: '简洁',
-      draft: null,
-      enabled: false
+      draft: null
     })
-    expect(reopened.get('partner-1').memories.every((memory) => !memory.enabled)).toBe(true)
+    expect(reopened.get('partner-1').enabled).toBe(false)
     reopened.setEnabled('partner-1', true)
-    expect(reopened.get('partner-1').memories.every((memory) => memory.enabled)).toBe(true)
-    expect(reopened.get('partner-1').memories[0].confirmed).toBe('简洁')
+    expect(reopened.get('partner-1').enabled).toBe(true)
+    expect(reopened.get('partner-1').partner.confirmed).toBe('简洁')
     await new PartnerStore(sqlite).deletePartner('partner-1')
     expect(sqlite.prepare('SELECT * FROM partner_memory').all()).toEqual([])
   })
 
   it('keeps an empty pending deletion distinct from no draft and never truncates over-limit content', () => {
     const store = new PartnerMemoryStore(sqlite)
-    const current = () => store.get('partner-1').memories[0]
+    const current = () => store.get('partner-1').partner
     store.update({
       partnerId: 'partner-1',
-      category: 'cooperation_preferences',
+      scope: 'partner',
       revision: current().revision,
       action: 'write',
       content: '简洁'
     })
-    store.propose('partner-1', 'cooperation_preferences', {
+    store.propose('partner-1', {
       action: 'edit',
       edits: [{ oldText: '简洁', newText: '' }]
     })
     expect(current()).toMatchObject({ confirmed: '简洁', draft: '' })
     const before = current()
     expect(() =>
-      store.propose('partner-1', 'cooperation_preferences', {
+      store.propose('partner-1', {
         action: 'append',
-        content: '字'.repeat(2001)
+        content: '字'.repeat(6001)
       })
-    ).toThrow(/2000/)
+    ).toThrow(/6000/)
     expect(current()).toEqual(before)
     store.update({
       partnerId: 'partner-1',
-      category: 'cooperation_preferences',
+      scope: 'partner',
       revision: current().revision,
       action: 'write',
       content: '简洁'
@@ -422,7 +442,8 @@ describe('sqlite storage core and stores', () => {
       { version: 27, name: 'image_generation_preference' },
       { version: 28, name: 'background_tasks' },
       { version: 29, name: 'keep_screen_on_during_tasks' },
-      { version: 30, name: 'allow_ai_computer_use' }
+      { version: 30, name: 'allow_ai_computer_use' },
+      { version: 31, name: 'memory_scopes' }
     ])
 
     const legacyTables = sqlite

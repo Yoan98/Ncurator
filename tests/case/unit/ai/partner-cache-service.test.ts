@@ -297,12 +297,12 @@ describe('partner-cache-service', () => {
     const memory = new PartnerMemoryStore(sqlite)
     memory.update({
       partnerId: 'a',
-      category: 'cooperation_preferences',
+      scope: 'partner',
       revision: 0,
       action: 'write',
       content: '先给结论'
     })
-    memory.propose('a', 'project_background', { action: 'append', content: '持续开发桌面端' })
+    memory.propose('a', { action: 'append', content: '持续开发桌面端' })
     const beforeMemory = memory.get('a')
     const source = path.join(root, 'formal.md')
     await fs.writeFile(source, 'A')

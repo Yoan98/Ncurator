@@ -3,7 +3,6 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
-  analyzeTerminalCommand,
   analyzeTerminalCommandPolicy,
   isPathInsideRoot,
   isTerminalExcelMutationCommand,
@@ -264,21 +263,10 @@ describe('ai unit terminal dangerous-command policy', () => {
     expect(isTerminalTerminationCommand('')).toBe(false)
   })
 
-  it('uses risk policy for terminal execution metadata', () => {
-    const terminalSpec = createTerminalRunToolSpec('windows')
-    const readMeta = terminalSpec.resolveExecutionMeta({
-      command: 'Get-ChildItem | Format-Table -AutoSize'
-    })
-    const writeMeta = terminalSpec.resolveExecutionMeta({
-      command: 'Get-ChildItem | Remove-Item'
-    })
-
-    expect(readMeta.mutability).toBe('read_only')
-    expect(writeMeta.mutability).toBe('mutating')
+  it('allows parallel terminal calls independently of the approval policy', () => {
+    expect(createTerminalRunToolSpec('windows').supportsParallel).toBe(true)
     expect(analyzeTerminalCommandPolicy('Get-ChildItem', 'windows').decision).toBe('auto_allow')
-    expect(
-      analyzeTerminalCommand({ command: 'echo hello', platform: 'macos' }).artifactCandidates
-    ).toEqual([])
+    expect(analyzeTerminalCommandPolicy('Remove-Item abc', 'windows').decision).toBe('approval_required')
   })
 
   it('resolveToolPath accepts only absolute paths without any cwd joining', () => {

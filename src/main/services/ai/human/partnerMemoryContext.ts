@@ -1,31 +1,29 @@
 import type { AiRunContext } from '../types'
 
-const labels = {
-  cooperation_preferences: '合作偏好',
-  project_background: '项目背景'
-} as const
-
 export function renderPartnerMemory(
   ctx: Pick<AiRunContext, 'partnerId' | 'partnerMemory'> & { isSubagent?: boolean }
 ): string {
   if (!ctx.partnerMemory) return ''
-  const memories = ctx.partnerMemory.get(ctx.partnerId).memories.filter((memory) => memory.enabled)
-  if (!memories.length) return ''
-  return [
-    '<长期记忆>',
-    ...memories.map((memory) =>
-      memory.category === 'cooperation_preferences'
-        ? '合作偏好：用户长期的沟通方式、表达偏好、交付格式和协作习惯。'
-        : '项目背景：持续项目的目标、重要事实和长期约定。'
-    ),
+  const { enabled, partner, global } = ctx.partnerMemory.get(ctx.partnerId)
+  if (!enabled) return ''
+  const sections = [
+    '<关于用户>',
+    '用户主动提供的长期信息与要求，在合作过程中应当遵循。',
+    global.confirmed,
+    '</关于用户>',
     '',
-    ctx.isSubagent
-      ? '用户本次明确要求优先于记忆中的默认偏好。'
-      : '发现值得长期保留或需要纠正的信息时，主动使用 memory 更新对应记忆；不记录临时要求和执行过程。用户本次明确要求优先于记忆中的默认偏好。',
-    '',
-    ...memories.map(
-      (memory) => `<${labels[memory.category]}>\n${memory.confirmed}\n</${labels[memory.category]}>`
-    ),
-    '</长期记忆>'
-  ].join('\n')
+    '<长期记忆>'
+  ]
+  if (!ctx.isSubagent) {
+    sections.push(
+      '在与用户的持续合作中，主动积累具有长期价值的记忆，让今后的合作更加默契、顺畅。',
+      '根据实际情况主动使用 memory 新增、修正和整理记忆，保持记忆准确、精炼、有效。无需等待用户明确要求记住。'
+    )
+  }
+  sections.push(
+    partner.confirmed,
+    '</长期记忆>',
+    '出现冲突时，优先遵循用户本次明确要求，其次是「关于用户」中的明确要求，最后是「长期记忆」。'
+  )
+  return sections.join('\n')
 }
