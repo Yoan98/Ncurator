@@ -14,7 +14,7 @@ import {
 } from './terminalExec'
 import { mapTerminalRunStatus } from './terminalToolStatus'
 import type { TerminalCapabilityToolsInput, TerminalCapabilityToolsRuntimeState } from './types'
-import type { TerminalCommandResult } from './TerminalSessionManager'
+import { TerminalSessionLimitError, type TerminalCommandResult } from './TerminalSessionManager'
 import type { TerminalRunOutput } from './outputTypes'
 import { createTerminalRunToolSpec, TERMINAL_WRITE_STDIN_TOOL_SPEC } from './toolSpecs'
 import { resolveTerminalWorkdir } from './workingDirectory'
@@ -131,15 +131,21 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
     if (isCancelledError(error)) throw error
     const message = error instanceof Error ? error.message : String(error)
     const data: import('../../../../../../shared/types').JsonObject =
-      message === 'terminal_session_limit_reached'
+      error instanceof TerminalSessionLimitError
         ? {
             error: message,
-            sessions: sessionManager.list(scope).map((s) => ({
-              terminalId: s.terminalId,
-              status: s.status,
-              command: s.currentCommand,
-              runningSeconds: Math.floor((Date.now() - s.startedAt) / 1000)
-            }))
+            scope: error.scope,
+            limit: error.limit,
+            sessions: sessionManager
+              .list({ ...scope, activeRunId: error.scope === 'run' ? runId : undefined })
+              .map((s) => ({
+                terminalId: s.terminalId,
+                status: s.status,
+                command: s.currentCommand,
+                ...(s.status === 'exited'
+                  ? {}
+                  : { runningSeconds: Math.floor((Date.now() - s.startedAt) / 1000) })
+              }))
           }
         : { error: message }
     session.fail(message, undefined, { toolName: session.toolName, ok: false, data })

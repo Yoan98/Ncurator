@@ -133,6 +133,13 @@ const WorkbenchTabBar = ({
             {tabs.map((tab) => {
               const active = tab.id === activeTabId
               const targetState = tab.state
+              const task =
+                targetState.kind === 'background_task'
+                  ? backgroundTasks.find((item) => item.id === targetState.taskId)
+                  : undefined
+              const tabTitle = task?.terminalNumber
+                ? t(($) => $.workbench.backgroundTasks.terminalTab, { number: task.terminalNumber })
+                : tab.title
               const targeted = tab.id === menu.target
               const tabNode = (
                 <div
@@ -170,15 +177,12 @@ const WorkbenchTabBar = ({
                     aria-haspopup="menu"
                   >
                     {getTabIcon(tab, backgroundTasks)}
-                    <span className="min-w-0 flex-1 truncate">{tab.title}</span>
-                    {targetState.kind === 'background_task' &&
-                      backgroundTasks?.find((t) => t.id === targetState.taskId)?.tty && (
-                        <TerminalInputIcon />
-                      )}
+                    <span className="min-w-0 flex-1 truncate">{tabTitle}</span>
+                    {task?.tty && task.status === 'running' && <TerminalInputIcon />}
                   </button>
                   <button
                     type="button"
-                    aria-label={t(($) => $.workbench.close2, { value1: tab.title })}
+                    aria-label={t(($) => $.workbench.close2, { value1: tabTitle })}
                     className={`flex size-[19px] shrink-0 items-center justify-center rounded-[5px] text-[var(--notion-text-soft)] hover:bg-[var(--notion-line)] ${
                       active
                         ? 'opacity-100'
@@ -196,7 +200,7 @@ const WorkbenchTabBar = ({
               return (
                 <Tooltip
                   key={tab.id}
-                  title={menu.target ? null : tab.filePath || tab.title}
+                  title={menu.target ? null : tab.filePath || tabTitle}
                   placement="bottom"
                   mouseEnterDelay={0.4}
                   align={{ offset: [0, 2] }}

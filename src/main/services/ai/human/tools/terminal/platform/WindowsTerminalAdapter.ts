@@ -28,6 +28,12 @@ const executeCommandFile = (commandFilePath: string) => [
   '$__ncurator_exit = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($__ncurator_succeeded) { 0 } else { 1 }'
 ]
 
+// ConPTY expects Enter as CR and Backspace as DEL. A CRLF can span writes.
+export function windowsTtyInput(chars: string, previousWasCr: boolean): string {
+  const input = previousWasCr && chars.startsWith('\n') ? chars.slice(1) : chars
+  return input.replace(/\r?\n/g, '\r').replaceAll('\b', '\x7f')
+}
+
 export class WindowsTerminalAdapter implements TerminalPlatformAdapter {
   public readonly platform = 'windows' as const
   public readonly shell = {
@@ -56,12 +62,18 @@ export class WindowsTerminalAdapter implements TerminalPlatformAdapter {
     const script = [
       ...utf8Setup,
       // Drain formatted objects (e.g. Get-Location tables) before the explicit exit.
-      tty
-        ? executeCommandFile(commandFilePath).join('; ')
-        : '. { ' + executeCommandFile(commandFilePath).join('; ') + ' } | Out-Default',
+      // Write-Error echoes its invocation. Keep the loader out of that line.
+      ...(tty
+        ? executeCommandFile(commandFilePath)
+        : [
+            'function Invoke-TerminalCommand {',
+            ...executeCommandFile(commandFilePath),
+            '}',
+            '. Invoke-TerminalCommand | Out-Default'
+          ]),
       "[IO.File]::WriteAllText(($__ncurator_command_file + '.cwd'), (Get-Location).Path, $__ncurator_utf8)",
       'exit $__ncurator_exit'
-    ].join('; ')
+    ].join('\n')
     return [...this.shell.args, ...(tty ? [] : ['-NonInteractive']), '-Command', script]
   }
 

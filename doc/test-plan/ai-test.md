@@ -442,7 +442,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：在隔离工作目录验证普通管道与 PTY 的选择、长命令让出控制权、增量读取、退出状态、后台分离执行与 fd 合并重定向。
 - Why：后台服务和长任务不能依赖单次 shell 超时；分离执行（`&` / `Start-Process`）由模型自行管理生命周期，中断时清理受管进程树；`2>&1` 等 fd 合并重定向只是输出流合并，不能误判为危险重定向。
 - How：通过终端工具族入口执行只读命令确认默认主目录。用 PowerShell 的 `[Console]::IsOutputRedirected` 或 zsh 的 `-t 1` 对照默认模式和 `tty: true`。通过 tool harness 在隔离目录分别验证绝对目录、拒绝相对路径、无效目录、恢复默认目录、单命令内 `cd + pwd`、写文件后的长命令、持续输出与非零退出；携带返回的 `readEndPosition` 调用 `terminal_write_stdin`，覆盖立即读取和设定等待上限。以 `sleep … & wait`（Windows `Start-Process … -Wait`）验证分离执行，以 `echo redirect-ok 2>&1` 验证输出流合并；指定 `maxWaitSeconds` 观察到点后命令仍运行。
-- Oracle：默认输出为管道，显式请求 PTY 时程序检测到真实终端。工作目录仅影响本次调用，相对路径校验失败，无效目录在执行前失败。长命令返回 `running`，增量读取包含真实输出并最终 `succeeded`；成功与失败返回相应的实际退出码，非零退出为 `failed`。写文件只落磁盘，不产生修改记录；分离执行和重定向成功，包含对应输出标记。`maxWaitSeconds` 到点返回时命令仍在运行，对齐 `WB-TERMINAL-001-AC8`。滚动历史淘汰后按请求游标反馈 `skippedChars`、分页字符上限、`hasMoreOutput` / 游标连续读取、Windows `Set-Location -LiteralPath`、并行启动时伙伴容量预占、PowerShell 管道提前停止与真实错误区分、末页读取前释放终端且保留非零退出码、Shell 自行退出和并发关闭只回收一次（`WB-TERMINAL-001-AC3`）由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
+- Oracle：默认输出为管道，显式请求 PTY 时程序检测到真实终端。工作目录仅影响本次调用，相对路径校验失败，无效目录在执行前失败。长命令返回 `running`，增量读取包含真实输出并最终 `succeeded`；成功与失败返回相应的实际退出码，非零退出为 `failed`。写文件只落磁盘，不产生修改记录；分离执行和重定向成功，包含对应输出标记。`maxWaitSeconds` 到点返回时命令仍在运行，对齐 `WB-TERMINAL-001-AC8`。滚动历史淘汰后按请求游标反馈 `skippedChars`、分页字符上限、`hasMoreOutput` / 游标连续读取、Windows `Set-Location -LiteralPath`、并行启动时伙伴容量预占、PowerShell 管道提前停止与真实错误区分、`Write-Error` 保留错误正文且不输出内部加载脚本、末页读取前释放终端且保留非零退出码、Shell 自行退出和并发关闭只回收一次（`WB-TERMINAL-001-AC3`）由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
 
 ##### `terminal-stop-and-session-limit`
 
@@ -450,7 +450,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：单轮并发达到上限时，`terminal_run` 返回可回收的会话清单；`terminal_write_stdin` 的 `close` 能中断并关闭指定会话，随后同轮可继续执行；终端默认非交互环境。
 - Why：卡死的分页器或交互命令不能把 chat 的终端额度永久占满；模型需要可执行的回收入口，且 `git diff` / `git log` 等不应停在分页器等待按键。
 - How：通过 tool harness 限定 `maxConcurrentSessions: 1`、`maxSessionsPerChat: 4`，先启动长命令让其 `running`，再执行第二条命令触发上限，随后调用 `terminal_write_stdin` 的 `close` 关闭长命令并重试；读取 `GIT_PAGER` 与 `CI`，并在临时 git 仓库执行多屏 `git log`。
-- Oracle：上限错误携带运行中会话的 `terminalId`；`terminal_write_stdin` 的 `close` 返回 `cancelled` 且后续命令成功；`GIT_PAGER=cat`、`CI=1`；多屏 `git log` 直接结束而不是停在分页器。跨轮不阻塞、优先回收空闲会话及活跃会话保留由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
+- Oracle：单次运行达到上限只列出该运行未退出的会话，伙伴容量列表中的已退出项不展示运行时长。`terminal_write_stdin` 的 `close` 返回 `cancelled` 且后续命令成功；`GIT_PAGER=cat`、`CI=1`；多屏 `git log` 直接结束而不是停在分页器。`tests/case/unit/ai/terminal-interaction.test.ts` 验证 Windows 换行、拆分 CRLF、退格、字面反斜线、真实 Shell 状态复用及短命令不占号。跨轮不阻塞、优先回收空闲会话及活跃会话保留由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
 
 #### web-browsing 类别
 

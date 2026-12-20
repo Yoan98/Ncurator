@@ -180,9 +180,9 @@ describe('workbench terminal e2e', () => {
           await runtime.page.getByRole('button', { name: '关闭 终端 1', exact: true }).click()
           await toggle.click()
           expect(await receipt.count()).toBe(1)
-          const commandLink = runtime.page.locator(`[data-terminal-task-id="${terminal.terminalId}"]`)
+          const commandLink = runtime.page.locator(`[data-terminal-task-id="${terminal.terminalId}"]`).filter({ hasText: '执行命令' }).first()
           await revealActivityRow(commandLink)
-          expect(await commandLink.textContent()).toContain('http.server')
+          expect(await commandLink.textContent()).toMatch(/^执行命令.*http\.server/)
           await commandLink.hover()
           expect(
             await commandLink

@@ -248,6 +248,8 @@ describe('tool result data fidelity', () => {
       args: {},
       data: {
         error: 'terminal_session_limit_reached',
+        scope: 'partner',
+        limit: 2,
         sessions: [
           {
             terminalId: 'term-001',
@@ -255,7 +257,7 @@ describe('tool result data fidelity', () => {
             command: 'git log',
             runningSeconds: 12
           },
-          { terminalId: 'term-002', status: 'running', command: 'zsh -i', runningSeconds: 1 }
+          { terminalId: 'term-002', status: 'exited', command: 'zsh -i' }
         ]
       }
     })
@@ -264,6 +266,9 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('terminalId=term-001')
     expect(rendered).toContain('git log')
     expect(rendered).toContain('terminalId=term-002')
+    expect(rendered).toContain('scope=partner, limit=2')
+    expect(rendered).toContain('running=12s')
+    expect(rendered).not.toMatch(/status=exited.*running=/)
     expect(rendered).toContain('请确认哪些终端已不再需要')
     expect(rendered).toContain('terminal_write_stdin（action="close"）')
     expect(rendered).toContain('避免关闭仍在使用的终端')

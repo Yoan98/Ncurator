@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { stat, chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import type { CommandProcess } from './platform/commandProcess'
 import { spawnPipe } from './platform/pipeProcess'
+import { windowsTtyInput } from './platform/WindowsTerminalAdapter'
 import { spawnPty } from './platform/ptyProcess'
 import type { TerminalResourceLog } from '../../../../logging/TerminalResourceLog'
 import type { AiRuntimePlatform, AiRunContext, TerminalRuntime } from '../../../types'
@@ -32,7 +33,6 @@ type TerminalTiming = ReturnType<AiPerformanceLog['terminal']>
 export type TerminalSessionStatus = 'running' | 'stopping' | 'exited'
 export type TerminalCommandObserver = (input: {
   terminalId: string
-  number: number
   tty: boolean
   command: string
   description?: string
@@ -77,7 +77,6 @@ export type TerminalCommandResult = TerminalOutputPage & {
 type Session = SessionKey & {
   runId: string
   ownerPartnerId: string
-  number: number
   tty: boolean
   command: string
   startedAt: number
@@ -93,6 +92,7 @@ type Session = SessionKey & {
   outputCursor: number
   recentInput: string
   version: number
+  previousWasCr?: boolean
   waiters: Set<() => void>
   completion: Promise<void>
   exitCode: number | null
@@ -119,7 +119,7 @@ export type TerminalEvidence = {
   recentOutput: string
   permission: Authority['executionPermission']
 }
-type InputSnapshot = { terminalId: string; chars: string; version: number }
+type InputSnapshot = { terminalId: string; chars: string; input: string; version: number }
 type Reservation = {
   ownerPartnerId: string
   chatSessionId: string
@@ -229,12 +229,20 @@ const resolveWatchMs = (maxWaitSeconds: number | undefined, fallbackMs: number):
   return Math.max(MIN_WATCH_MS, Math.trunc(maxWaitSeconds) * 1000)
 }
 
+export class TerminalSessionLimitError extends Error {
+  constructor(
+    readonly scope: 'run' | 'partner',
+    readonly limit: number
+  ) {
+    super('terminal_session_limit_reached')
+  }
+}
+
 export class TerminalSessionManager {
   resourceLog?: TerminalResourceLog
   private readonly sessions = new Map<string, Session>()
   private readonly starting = new Map<string, Reservation>()
   private readonly closing = new Set<Promise<void>>()
-  private readonly numbers = new Map<string, number>()
   private readonly queues = new Map<string, Promise<void>>()
   private readonly interactions = new AsyncLocalStorage<{
     keys: Set<string>
@@ -272,21 +280,27 @@ export class TerminalSessionManager {
     this.resultTtlMs = options.resultTtlMs ?? 600_000
   }
 
-  list(input: { chatSessionId: string; workspaceId?: string; ownerPartnerId?: string }) {
+  list(input: {
+    chatSessionId: string
+    workspaceId?: string
+    ownerPartnerId?: string
+    activeRunId?: string
+  }) {
     return [...this.sessions.values()]
       .filter(
         (s) =>
           s.chatSessionId === input.chatSessionId &&
+          (input.activeRunId === undefined ||
+            (s.runId === input.activeRunId && s.status !== 'exited')) &&
           (!input.workspaceId || input.workspaceId === s.workspaceId)
       )
-      .sort((a, b) => a.number - b.number)
+      .sort((a, b) => a.startedAt - b.startedAt)
       .map((s) => ({
         terminalId: s.terminalId,
         status: s.status,
         currentCommand: s.command,
         startedAt: s.startedAt,
-        tty: s.tty,
-        number: s.number
+        tty: s.tty
       }))
   }
 
@@ -327,23 +341,33 @@ export class TerminalSessionManager {
     )
       throw Error('终端的权限或工作区已变化，请重新启动命令。')
     if (chars.includes('\0')) throw Error('终端输入不允许包含 NUL。')
-    if (isTerminalExcelMutationCommand(s.recentInput.split(/[\r\n]/).at(-1) + chars))
+    const input = s.previousWasCr === undefined ? chars : windowsTtyInput(chars, s.previousWasCr)
+    if (isTerminalExcelMutationCommand(s.recentInput.split(/[\r\n]/).at(-1) + input))
       throw Error('禁止使用终端命令创建或修改 Excel 文件。请使用 excel_edit。')
+    return input
   }
 
-  prepareInput(key: SessionKey, callId: string, chars: string, ctx: Authority): TerminalEvidence {
+  prepareInput(
+    key: SessionKey,
+    callId: string,
+    chars: string,
+    ctx: Authority
+  ): { input: string; evidence: TerminalEvidence } {
     const s = this.requireSession(key)
-    this.validateWrite(s, chars, ctx)
+    const input = this.validateWrite(s, chars, ctx)
     const lock = this.interactions.getStore()
     if (!lock?.keys.has(s.terminalId)) throw Error('terminal_not_reserved')
-    lock.writes.set(callId, { terminalId: s.terminalId, chars, version: s.version })
+    lock.writes.set(callId, { terminalId: s.terminalId, chars, input, version: s.version })
     return {
-      terminalId: s.terminalId,
-      launchCommand: s.command,
-      launchDirectory: s.launchDirectory,
-      recentInput: s.recentInput,
-      recentOutput: s.output.slice(-2000),
-      permission: ctx.executionPermission
+      input,
+      evidence: {
+        terminalId: s.terminalId,
+        launchCommand: s.command,
+        launchDirectory: s.launchDirectory,
+        recentInput: s.recentInput,
+        recentOutput: s.output.slice(-2000),
+        permission: ctx.executionPermission
+      }
     }
   }
 
@@ -358,7 +382,7 @@ export class TerminalSessionManager {
         starting.filter((s) => s.runId === input.runId).length >=
       this.maxConcurrentSessions
     )
-      throw Error('terminal_session_limit_reached')
+      throw new TerminalSessionLimitError('run', this.maxConcurrentSessions)
     if (
       owned.length + starting.filter((s) => s.ownerPartnerId === owner).length >=
       this.maxSessionsPerChat
@@ -366,13 +390,11 @@ export class TerminalSessionManager {
       const oldest = owned
         .filter((s) => s.status === 'exited' && !this.queues.has(s.terminalId))
         .sort((a, b) => a.lastUsedAt - b.lastUsedAt)[0]
-      if (!oldest) throw Error('terminal_session_limit_reached')
+      if (!oldest) throw new TerminalSessionLimitError('partner', this.maxSessionsPerChat)
       this.retire(oldest)
     }
     const terminalId = randomUUID()
-    const number = (this.numbers.get(owner) ?? 0) + 1
-    this.numbers.set(owner, number)
-    const ready = this.spawnSession(input, terminalId, number, owner).finally(() =>
+    const ready = this.spawnSession(input, terminalId, owner).finally(() =>
       this.starting.delete(terminalId)
     )
     this.starting.set(terminalId, {
@@ -406,22 +428,24 @@ export class TerminalSessionManager {
     } else if (input.action === 'interrupt') {
       await this.interrupt(s)
     } else if (chars) {
-      this.validateWrite(s, chars, input.context)
+      const data = this.validateWrite(s, chars, input.context)
       if (s.authority?.executionPermission === 'review') {
         const grant = lock?.writes.get(input.toolCallId ?? '')
         if (
           !grant ||
           grant.terminalId !== s.terminalId ||
           grant.chars !== chars ||
+          grant.input !== data ||
           grant.version !== s.version
         )
           throw Error('终端输入或输出已变化，本次未发送。请重新读取并审核。')
         lock?.writes.delete(input.toolCallId!)
       }
       if (input.context) s.runtime?.bind?.(input.context)
-      s.process!.write!(chars)
+      if (data) s.process!.write!(data)
+      if (s.previousWasCr !== undefined) s.previousWasCr = chars.endsWith('\r')
       s.version++
-      s.recentInput = (s.recentInput + chars).slice(-2000)
+      s.recentInput = (s.recentInput + data).slice(-2000)
     }
     if (s.process && input.maxWaitSeconds) await watchCommand(s, input.maxWaitSeconds * 1000, input)
     return this.collect(s, input.readEndPosition)
@@ -450,8 +474,10 @@ export class TerminalSessionManager {
     if (s.status !== 'running') return
     s.version++
     for (const wake of s.waiters) wake()
-    if (s.tty) await s.process?.interrupt()
-    else await this.closeSession(s)
+    if (s.tty) {
+      if (s.previousWasCr !== undefined) s.previousWasCr = false
+      await s.process?.interrupt()
+    } else await this.closeSession(s)
   }
 
   private async closeMatching(
@@ -462,7 +488,6 @@ export class TerminalSessionManager {
   }
   async closeByChatSession(id: string) {
     await this.closeMatching((s) => s.chatSessionId === id || s.ownerPartnerId === id)
-    this.numbers.delete(id)
   }
   async stopByRun(id: string) {
     await this.closeMatching((s) => s.runId === id)
@@ -470,7 +495,6 @@ export class TerminalSessionManager {
   async dispose() {
     await this.closeMatching(() => true)
     await Promise.all(this.closing)
-    this.numbers.clear()
     this.resourceLog?.dispose()
   }
   private retire(s: Session) {
@@ -510,7 +534,6 @@ export class TerminalSessionManager {
   private async spawnSession(
     input: SessionOptions,
     terminalId: string,
-    number: number,
     owner: string
   ): Promise<Session> {
     const rootPath = path.resolve(input.workspaceRootPath)
@@ -535,7 +558,7 @@ export class TerminalSessionManager {
       workspaceId: input.workspaceId,
       ownerPartnerId: owner,
       runId: input.runId,
-      number,
+      previousWasCr: input.platform === 'windows' && input.tty ? false : undefined,
       command: input.command,
       tty: !!input.tty,
       startedAt: Date.now(),
@@ -573,7 +596,6 @@ export class TerminalSessionManager {
       input.checkCancelled?.()
       s.observer = input.observe?.({
         terminalId,
-        number,
         tty: s.tty,
         description: input.description,
         command: s.command,

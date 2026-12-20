@@ -54,9 +54,7 @@ export const TERMINAL_WRITE_STDIN_SCHEMA = z
     chars: z
       .string()
       .optional()
-      .describe(
-        '原样发送给终端的字符。需要提交输入时包含相应的回车或换行符。空字符串表示只读取输出。'
-      ),
+      .describe('发送给终端的字符。需要提交输入时包含换行符。空字符串表示只读取输出。'),
     action: z
       .enum(['interrupt', 'close'])
       .optional()

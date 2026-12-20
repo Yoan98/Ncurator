@@ -4,19 +4,8 @@ import {
   isUserAuthoredMessage,
   type BackgroundTask
 } from '../../../../shared/workbench/backgroundTasks'
-import type { AssistantProcessThought, AssistantTurnViewModel, WorkbenchResourceTab } from './types'
+import type { AssistantProcessThought, AssistantTurnViewModel } from './types'
 import { getAssistantAnswerMarkdown } from './utils'
-
-/** Allocate within the partner's open tabs, independent of task status and update order. */
-export function terminalTabNumber(tabs: readonly WorkbenchResourceTab[], taskId: string): number {
-  let highest = 0
-  for (const { state } of tabs) {
-    if (state.kind !== 'background_task' || !state.terminalNumber) continue
-    if (state.taskId === taskId) return state.terminalNumber
-    highest = Math.max(highest, state.terminalNumber)
-  }
-  return highest + 1
-}
 
 export function indexTerminalTasks(tasks: BackgroundTask[]) {
   const runs = new Map<string, Map<string, BackgroundTask>>()

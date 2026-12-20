@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { HiChevronRight } from 'react-icons/hi2'
 import { detailIcon, toolAction, type ActivityGroup } from './activityGroup'
-import { activityHeader, terminalCommand } from './activitySummary'
+import { activityHeader, inputTerminalTask, terminalCommand } from './activitySummary'
 import type { ComputerUseConsent } from '../../../../shared/types'
 import {
   reviewsForCall,
@@ -275,11 +275,12 @@ function ToolLine({
   category: ActivityGroup
   denied: boolean
 }) {
+  const launch = item.toolName === 'terminal_run' ? task : undefined
   const failed =
     !denied &&
     item.terminalReviewState !== 'not_executed' &&
-    task?.status !== 'cancelled' &&
-    (item.status === 'failed' || item.status === 'partial_failed' || task?.status === 'failed')
+    launch?.status !== 'cancelled' &&
+    (item.status === 'failed' || item.status === 'partial_failed' || launch?.status === 'failed')
   const parts = getActivityItemText(item, command)
   const normal = parts
     .map((part) => (part.param ? part.text : localizeSystemText(part.text)))
@@ -302,20 +303,10 @@ function ToolLine({
   const content = (
     <>
       <ActivityIcon iconKind={detailIcon(category, item)} />
-      {task?.terminalNumber != null && (
-        <span
-          className="shrink-0 text-[11px] tabular-nums text-[var(--notion-text-soft)]"
-          aria-label={t(($) => $.workbench.backgroundTasks.terminalTab, {
-            number: task.terminalNumber
-          })}
-        >
-          {task.terminalNumber}
-        </span>
-      )}
       <span className="nc-activity-label truncate">{text}</span>
     </>
   )
-  return task && onOpenTask ? (
+  return task && !task.outputUnavailable && onOpenTask ? (
     <button
       type="button"
       data-terminal-task-id={task.id}
@@ -412,7 +403,9 @@ export default function AssistantActivity({
                     command={terminalCommand(row.item, tasksById)}
                     denied={denied}
                     task={
-                      row.item.toolName === 'terminal_run' ? terminalTasks?.get(row.id) : undefined
+                      row.item.toolName === 'terminal_run'
+                        ? terminalTasks?.get(row.id)
+                        : inputTerminalTask(row.item, tasksById)
                     }
                     onOpenTask={onOpenTask}
                   />

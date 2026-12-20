@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
+  revealActivityRow,
+  workbenchSelectors,
   assertNoWorkbenchFakeSignals,
   collectWorkbenchAiRunEvents,
   recordWorkbenchAiEvidence,
@@ -57,6 +59,11 @@ describe('workbench live terminal interactions', () => {
           await button.click()
           const rows = page.locator('[data-terminal-number]:visible')
           await expect.poll(() => rows.count()).toBe(2)
+          expect(
+            await rows.evaluateAll((elements) =>
+              elements.map((el) => el.getAttribute('data-terminal-number'))
+            )
+          ).toEqual(['1', '2'])
           const interactive = rows.filter({
             has: page.getByRole('img', { name: '程序可接收 AI 输入' })
           })
@@ -95,9 +102,32 @@ describe('workbench live terminal interactions', () => {
             },
             0.85
           )
+          const toggle = page
+            .locator(`[data-testid^="${workbenchSelectors.assistantProcessTogglePrefix}-"]`)
+            .last()
+          if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+          const link = page
+            .locator('button[data-terminal-task-id]')
+            .filter({ hasText: '发送终端输入' })
+            .last()
+          await revealActivityRow(link)
+          expect(await link.textContent()).toMatch(/^发送终端输入/)
+          await page.getByRole('button', { name: '关闭 终端 ' + number, exact: true }).click()
+          await link.press('Enter')
+          await expect.poll(() => tab.count()).toBe(1)
+          await expect.poll(() => output.textContent()).toContain('54008')
           const interrupt = page.getByTestId('workbench-background-task-interrupt')
           await interrupt.click()
           await expect.poll(() => tab.count()).toBe(1)
+          const stop = page.getByTestId('workbench-background-task-terminate')
+          expect(await stop.textContent()).toBe('')
+          await stop.click()
+          const confirm = page.getByTestId('terminal-confirm-close')
+          expect(await confirm.locator('..').textContent()).toContain(
+            '结束终端 ' + number + '及其子进程？'
+          )
+          await confirm.press('Escape')
+          await expect.poll(() => confirm.count()).toBe(0)
           const close = async () => {
             await page.getByTestId('workbench-background-task-terminate').click()
             await page.getByTestId('terminal-confirm-close').click()

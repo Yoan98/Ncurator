@@ -693,7 +693,7 @@ describe.skipIf(process.platform !== 'win32')('terminal session manager on Windo
     const results = await Promise.allSettled(jobs)
     expect(results.filter(x=>x.status==='fulfilled')).toHaveLength(2)
     expect(results.find(x=>x.status==='rejected')).toMatchObject({
-      reason: new Error('terminal_session_limit_reached')
+      reason: { message: 'terminal_session_limit_reached', scope: 'partner', limit: 2 }
     })
   },30000)
 
@@ -710,6 +710,10 @@ describe.skipIf(process.platform !== 'win32')('terminal session manager on Windo
       run(pipeline), run('Write-Error bad -ErrorAction SilentlyContinue; ' + pipeline),
       run('Get-Content missing.txt -ErrorAction SilentlyContinue'), run('cmd.exe /d /c exit 7')
     ])
+    const error = await run("Write-Error '错误示例'")
+    expect(error.exitCode).toBe(1)
+    expect(error.output).toContain('错误示例')
+    expect(error.output).not.toMatch(/__ncurator_|FromBase64String|ReadAllText|Invoke-Expression/)
     expect(ok.output).toContain('two')
     expect([ok.exitCode, mixed.exitCode, missing.exitCode, native.exitCode]).toEqual([0,1,1,7])
   }, 30000)

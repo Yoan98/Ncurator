@@ -268,7 +268,7 @@ describe('ai tool hand terminal review', () => {
         const requests: string[] = []
         const target = path.join(runtime.workspaceRoot, 'never-created')
         const blocked = createDirectoryCommand(target) + '\r'
-        const accepted = isWindows ? "  'OK'+(2+3); exit 0\r" : '  echo OK$((2+3)); exit 0\r'
+        const accepted = isWindows ? "  'OK'+(2+3); exit 0\n" : '  echo OK$((2+3)); exit 0\r'
         let terminalId = ''
         const send = (chars: string) => () =>
           buildToolDecision({
@@ -400,7 +400,9 @@ describe('ai tool hand terminal review', () => {
                 text.includes(result.command) &&
                 !text.includes('<terminal_sessions>')
             ) &&
-            result.requests[2].includes(JSON.stringify(result.accepted)) &&
+            result.requests[2].includes(
+              JSON.stringify(isWindows ? result.accepted.replace('\n', '\r') : result.accepted)
+            ) &&
             decisions.join(',') === 'reject,needs_human_review,auto_approve' &&
             filterAiRunEventsByType(result.events, 'approval_batch_required').length === 1 &&
             feedback.length === 3 &&

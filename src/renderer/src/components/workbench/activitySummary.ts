@@ -11,13 +11,16 @@ import { resolveQuestionInteraction } from './utils'
 import type { ActivityGlyph } from './ActivityIcon'
 
 type Item = AssistantProcessGroupItem
-export function terminalCommand(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) {
+export function inputTerminalTask(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) {
   if (item.toolName !== 'terminal_write_stdin') return
   const id = item.input && 'terminalId' in item.input ? item.input.terminalId : undefined
   const task = typeof id === 'string' ? tasks?.get(id) : undefined
-  if (task?.kind !== 'terminal') return
-  return task.messages
-    .find((m) => m.kind === 'request')
+  return task?.kind === 'terminal' ? task : undefined
+}
+
+export function terminalCommand(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) {
+  return inputTerminalTask(item, tasks)
+    ?.messages.find((m) => m.kind === 'request')
     ?.text.trim()
     .replace(/\s+/gu, ' ')
 }

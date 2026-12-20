@@ -4,7 +4,6 @@ import {
   conversationProcessState,
   groupConversationChanges,
   indexTerminalTasks,
-  terminalTabNumber,
   projectConversationProcesses,
   type AssistantTurnViewModel
 } from '../../../harness/core/partnerLiveTurns'
@@ -204,24 +203,6 @@ describe('conversation process projection', () => {
     )
     expect(pending.anchored.size).toBe(0)
     expect(pending.receiptGroup(report)).toBe(pending.byMessage.get('first'))
-  })
-
-  it('numbers terminal tabs in opening order and keeps remaining numbers stable', () => {
-    const tab = (taskId: string, terminalNumber?: number) => ({
-      id: 'background:' + taskId,
-      kind: 'background_task' as const,
-      title: taskId,
-      state: { kind: 'background_task' as const, taskId, title: taskId, terminalNumber }
-    })
-    const other = tab('subagent')
-    const first = tab('alpha', terminalTabNumber([other], 'alpha'))
-    const second = tab('beta', terminalTabNumber([other, first], 'beta'))
-    expect(first.state.terminalNumber).toBe(1)
-    expect(second.state.terminalNumber).toBe(2)
-    expect(terminalTabNumber([first, second], 'alpha')).toBe(1)
-    expect(terminalTabNumber([other, second], 'beta')).toBe(2)
-    expect(terminalTabNumber([other, second], 'gamma')).toBe(3)
-    expect(terminalTabNumber([other], 'gamma')).toBe(1)
   })
 
   it('links only the originating run and call, even for identical commands', () => {

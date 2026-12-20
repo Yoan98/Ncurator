@@ -55,7 +55,7 @@ const collectApprovalBatchItems = (input: {
       const terminalId = readStringArg(call.args, 'terminalId') ?? ''
       const ctx = input.ctx
       try {
-        const evidence = terminalSessionManager.prepareInput(
+        const { evidence, input: approvedInput } = terminalSessionManager.prepareInput(
           {
             terminalId,
             chatSessionId: ctx.isSubagent ? ctx.runId : ctx.partnerId,
@@ -71,7 +71,7 @@ const collectApprovalBatchItems = (input: {
             itemId: call.toolCallId,
             order: index,
             toolName: call.toolName,
-            command: JSON.stringify(call.args.chars),
+            command: JSON.stringify(approvedInput),
             description: '向终端发送输入',
             evidence,
             tty: true,
@@ -486,7 +486,10 @@ async function runReviewedCalls(
           workdir,
           command: evidence
             ? [
-                '终端 ' + evidence.terminalId,
+                (
+                  '终端 ' +
+                  (input.ctx.backgroundTasks.get(evidence.terminalId)?.terminalNumber ?? '')
+                ).trim(),
                 '启动命令 ' + evidence.launchCommand,
                 '启动目录 ' + evidence.launchDirectory,
                 '最近输入 ' + JSON.stringify(evidence.recentInput),

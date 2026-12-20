@@ -13,6 +13,9 @@ type TerminalRunToolResult = {
   status: 'running' | 'succeeded' | 'failed' | 'cancelled'
   output: string
   error?: string
+  scope?: string
+  limit?: number
+  hasMoreOutput?: boolean
   sessions?: Array<{ terminalId: string; status: string; command: string }>
 }
 
@@ -42,6 +45,11 @@ describe('ai tool terminal backend', () => {
           { yieldMs: 2_000, maxConcurrentSessions: 1, maxSessionsPerChat: 4 }
         )
 
+        // Leave a completed command with a second page. It cannot occupy a running slot.
+        const pendingOutput = await harness.invoke<TerminalRunToolResult>('terminal_run', {
+          command: isWindows ? "Write-Output ('x' * 17000)" : "printf '%017000d' 1",
+          maxWaitSeconds: 15
+        })
         const running = await harness.invoke<TerminalRunToolResult>('terminal_run', {
           command: isWindows ? 'Start-Sleep -Seconds 8' : 'sleep 8'
         })
@@ -87,7 +95,7 @@ describe('ai tool terminal backend', () => {
         })
 
         await harness.release()
-        return { running, blocked, stopped, afterStop, environment, pagedLog }
+        return { pendingOutput, running, blocked, stopped, afterStop, environment, pagedLog }
       },
       assert: async (result, runtime) => {
         const blockedSessions = Array.isArray(result.blocked.sessions)
@@ -95,9 +103,14 @@ describe('ai tool terminal backend', () => {
           : []
 
         runtime.assertThat(
-          result.running.status === 'running' &&
+          result.pendingOutput.status === 'succeeded' &&
+            result.pendingOutput.hasMoreOutput === true &&
+            result.running.status === 'running' &&
             result.blocked.error === 'terminal_session_limit_reached' &&
-            blockedSessions.some((session) => session.terminalId === result.running.terminalId),
+            result.blocked.scope === 'run' &&
+            result.blocked.limit === 1 &&
+            blockedSessions.length === 1 &&
+            blockedSessions[0]?.terminalId === result.running.terminalId,
           {
             name: 'session-limit-error-lists-running-terminals',
             message: '达到单轮并发上限时，错误载荷应列出可回收的终端会话 ID。',

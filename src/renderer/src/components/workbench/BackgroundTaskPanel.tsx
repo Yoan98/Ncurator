@@ -67,6 +67,9 @@ const TerminalMenuRow = ({ task }: { task: BackgroundTask }) => {
     return () => window.clearInterval(timer)
   }, [])
   const command = task.messages[0]?.text || task.name
+  const description =
+    task.description?.trim() === command.trim() ? undefined : task.description?.trim()
+  const keyboard = task.tty && task.status === 'running' && <TerminalInputIcon />
   return (
     <div
       className="flex h-12 min-w-0 items-center gap-3 text-[13px]"
@@ -76,20 +79,21 @@ const TerminalMenuRow = ({ task }: { task: BackgroundTask }) => {
         {task.terminalNumber}
       </span>
       <div className="min-w-0 flex-1">
-        {task.description && <div className="truncate">{task.description}</div>}
         <div className="flex min-w-0 items-center gap-1.5">
-          <code
-            className={
-              task.description
-                ? 'truncate text-xs text-[var(--notion-text-soft)]'
-                : 'truncate text-xs'
-            }
-            title={command}
-          >
+          {description ? (
+            <span className="truncate">{description}</span>
+          ) : (
+            <code className="truncate text-xs" title={command}>
+              {command}
+            </code>
+          )}
+          {keyboard}
+        </div>
+        {description && (
+          <code className="block truncate text-xs text-[var(--notion-text-soft)]" title={command}>
             {command}
           </code>
-          {task.tty && <TerminalInputIcon />}
-        </div>
+        )}
       </div>
       <span className="flex items-center gap-1.5 text-xs tabular-nums text-[var(--notion-text-soft)]">
         <span className="nc-task-signal text-[var(--notion-accent-blue)]" aria-hidden />
@@ -100,21 +104,14 @@ const TerminalMenuRow = ({ task }: { task: BackgroundTask }) => {
 }
 
 const TerminalButtons = ({ tasks, onOpen }: TaskButtonsProps) => {
-  const [now, refresh] = useState(Date.now)
-  const running = tasks.filter(
-    (task) => task.kind === 'terminal' && isBackgroundTaskActive(task.status)
-  )
-  const active = running
-    .filter((task) => now - task.createdAt >= 1000)
+  const active = tasks
+    .filter(
+      (task) =>
+        task.kind === 'terminal' &&
+        task.terminalNumber != null &&
+        isBackgroundTaskActive(task.status)
+    )
     .sort((a, b) => (a.terminalNumber ?? 0) - (b.terminalNumber ?? 0))
-  const next = Math.min(
-    ...running.filter((task) => now - task.createdAt < 1000).map((task) => task.createdAt + 1000)
-  )
-  useEffect(() => {
-    if (!Number.isFinite(next)) return
-    const timer = window.setTimeout(() => refresh(Date.now()), Math.max(0, next - Date.now()) + 1)
-    return () => window.clearTimeout(timer)
-  }, [next])
   if (!active.length) return null
   const first = active[0]!
   const multiple = active.length > 1
@@ -234,7 +231,14 @@ export const BackgroundTaskButtons = ({ tasks, onOpen }: TaskButtonsProps) => {
 }
 
 const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
-  const { message, modal } = App.useApp()
+  const { message } = App.useApp()
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const cancelButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (confirming) cancelButton.current?.focus()
+  }, [confirming])
   const [now, setNow] = useState(Date.now)
   const active = isBackgroundTaskActive(task.status)
   useEffect(() => {
@@ -248,6 +252,8 @@ const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
     ? t(($) => $.workbench.backgroundTasks.close)
     : t(($) => $.workbench.backgroundTasks.terminate, { value1: task.name })
   const perform = async (action: 'interrupt' | 'close') => {
+    if (busy) return
+    setBusy(true)
     try {
       const ok = await window.api.backgroundTaskTerminate({
         partnerId: task.partnerId,
@@ -257,22 +263,57 @@ const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
       if (!ok) message.warning(t(($) => $.workbench.backgroundTasks.detailsUnavailable))
     } catch (error) {
       message.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+      setConfirming(false)
     }
   }
-  const close = () => {
-    if (!terminal) {
-      void perform('close')
-      return
+  if (terminal && confirming && task.status === 'running') {
+    const cancel = () => {
+      if (busy) return
+      setConfirming(false)
+      requestAnimationFrame(() => closeButton.current?.focus())
     }
-    modal.confirm({
-      title: t(($) => $.workbench.backgroundTasks.confirmClose, {
-        number: task.terminalNumber ?? ''
-      }),
-      content: t(($) => $.workbench.backgroundTasks.closeWarning),
-      okText: title,
-      okButtonProps: { danger: true, 'data-testid': 'terminal-confirm-close' },
-      onOk: () => perform('close')
-    })
+    const label = task.terminalNumber
+      ? t(($) => $.workbench.backgroundTasks.terminalTab, { number: task.terminalNumber })
+      : labelForKind('terminal')
+    const question = t(($) => $.workbench.backgroundTasks.confirmClose, { value1: label })
+    return (
+      <div
+        className="nc-task-controls"
+        data-status={task.status}
+        role="group"
+        aria-label={question}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation()
+            cancel()
+          }
+        }}
+      >
+        <span className="min-w-0 truncate" title={question}>
+          {question}
+        </span>
+        <button
+          type="button"
+          ref={cancelButton}
+          disabled={busy}
+          className="ml-auto h-7 shrink-0 rounded-md px-2 hover:bg-[var(--notion-surface)]"
+          onClick={cancel}
+        >
+          {t(($) => $.common.cancel)}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          data-testid="terminal-confirm-close"
+          className="h-7 shrink-0 rounded-md px-2 text-[var(--notion-red)] hover:bg-[var(--notion-red-bg)]"
+          onClick={() => void perform('close')}
+        >
+          {t(($) => $.workbench.backgroundTasks.confirmCloseLabel)}
+        </button>
+      </div>
+    )
   }
   return (
     <div className="nc-task-controls" data-status={task.status}>
@@ -287,8 +328,8 @@ const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
             <Tooltip title={t(($) => $.workbench.backgroundTasks.interrupt)}>
               <button
                 type="button"
-                className="rounded-md border border-[var(--notion-line)] px-2 py-1 text-[var(--notion-text)] hover:bg-[var(--notion-surface)]"
-                disabled={task.status !== 'running'}
+                className="h-7 rounded-md px-2 hover:bg-[var(--notion-surface)] hover:text-[var(--notion-text)]"
+                disabled={busy || task.status !== 'running'}
                 onClick={() => void perform('interrupt')}
                 data-testid="workbench-background-task-interrupt"
               >
@@ -300,16 +341,13 @@ const BackgroundTaskControls = ({ task }: { task: BackgroundTask }) => {
             <button
               type="button"
               aria-label={title}
-              disabled={task.status === 'terminating'}
+              ref={closeButton}
+              disabled={busy || task.status === 'terminating'}
               data-testid="workbench-background-task-terminate"
-              onClick={close}
-              className={
-                terminal
-                  ? 'rounded-md border border-[var(--notion-line)] px-2 py-1 text-[var(--notion-red)] hover:bg-[var(--notion-red-bg)]'
-                  : 'nc-task-terminate'
-              }
+              onClick={() => (terminal ? setConfirming(true) : void perform('close'))}
+              className="nc-task-terminate"
             >
-              {terminal ? title : <HiStop className="size-3.5" aria-hidden />}
+              <HiStop className="size-3.5" aria-hidden />
             </button>
           </Tooltip>
         </div>
@@ -509,6 +547,6 @@ export const BackgroundTaskPanel = (props: BackgroundPreviewProps) => (
     ) : (
       <TaskConversation {...props} />
     )}
-    <BackgroundTaskControls task={props.task} />
+    <BackgroundTaskControls key={props.task.id} task={props.task} />
   </div>
 )

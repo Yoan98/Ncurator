@@ -108,21 +108,27 @@ export const renderTerminalRunModelError: ModelResultRenderer = ({ toolName, dat
     return resolveToolErrorMessage(toolName, data)
   }
   const sessions = Array.isArray(obj.sessions) ? obj.sessions.filter(isObject) : []
+  const scope = readString(obj.scope)
+  const limit = readNumber(obj.limit)
+  const header =
+    '错误：terminal_session_limit_reached' +
+    (scope && limit ? ` (scope=${scope}, limit=${limit})` : '')
   if (sessions.length === 0) {
     return [
-      '错误：terminal_session_limit_reached',
+      header,
       '当前批次仍在启动终端会话。请等待启动完成后重试，或使用返回的 terminalId 调用 terminal_write_stdin（action="close"）。'
     ].join('\n')
   }
   const lines = [
-    '错误：terminal_session_limit_reached',
+    header,
     '当前对话的终端会话：',
     ...sessions.map((session) => {
       const terminalId = readString(session.terminalId) || ''
       const status = readString(session.status) || 'running'
       const command = readString(session.command) || '（已退出）'
-      const runningSeconds = readNumber(session.runningSeconds) ?? 0
-      return `- terminalId=${terminalId}; status=${status}; command=${command}; running=${String(runningSeconds)}s`
+      const seconds = readNumber(session.runningSeconds)
+      const duration = status === 'exited' || seconds == null ? '' : `; running=${seconds}s`
+      return `- terminalId=${terminalId}; status=${status}; command=${command}${duration}`
     }),
     '请确认哪些终端已不再需要，使用 terminal_write_stdin（action="close"）关闭后重试。避免关闭仍在使用的终端。'
   ]

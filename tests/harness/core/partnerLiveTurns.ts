@@ -4,6 +4,5 @@ export {
   conversationProcessState,
   groupConversationChanges,
   indexTerminalTasks,
-  terminalTabNumber,
   projectConversationProcesses
 } from '../../../src/renderer/src/components/workbench/conversationProcesses'

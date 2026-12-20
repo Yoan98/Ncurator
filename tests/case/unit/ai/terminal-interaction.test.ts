@@ -1,6 +1,8 @@
 import os from 'node:os'
+import { BackgroundTasks } from '../../../../src/main/services/ai/run/BackgroundTasks'
+import { windowsTtyInput } from '../../../../src/main/services/ai/human/tools/terminal/platform/WindowsTerminalAdapter'
 import { setTimeout as delay } from 'node:timers/promises'
-import { it, expect, afterEach, describe } from 'vitest'
+import { it, expect, afterEach, describe, vi } from 'vitest'
 import { TerminalSessionManager } from '../../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
 import { TERMINAL_WRITE_STDIN_SCHEMA } from '../../../../src/main/services/ai/human/tools/terminal/toolSchemas'
 import { appendTerminalSessions } from '../../../../src/main/services/ai/human/memory/terminalSessions'
@@ -29,6 +31,47 @@ function create(options: ConstructorParameters<typeof TerminalSessionManager>[0]
 }
 afterEach(async () => {
   await Promise.all(managers.splice(0).map((m) => m.dispose()))
+})
+
+it('converts only real Windows Enter and Backspace keys, including a split CRLF', () => {
+  expect(windowsTtyInput(' A\n中\r\nB\rC\n\n\b\x03 ', false)).toBe(' A\r中\rB\rC\r\r\x7f\x03 ')
+  expect(windowsTtyInput('\nnext\n', true)).toBe('next\r')
+  expect(windowsTtyInput('\n', true)).toBe('')
+  expect(windowsTtyInput('test\\n', false)).toBe('test\\n')
+})
+
+it('numbers only visible terminals, independently for each partner', async () => {
+  vi.useFakeTimers()
+  try {
+    const tasks = new BackgroundTasks()
+    const startTask = (id: string, partnerId = 'a') =>
+      tasks.register(
+        {
+          id,
+          partnerId,
+          runId: id,
+          ownerRunId: id,
+          name: 'terminal',
+          kind: 'terminal',
+          status: 'running',
+          createdAt: Date.now(),
+          messages: []
+        },
+        () => {}
+      )
+    startTask('short')
+    vi.advanceTimersByTime(999)
+    expect((await tasks.finish('short', 'completed'))?.terminalNumber).toBeUndefined()
+    startTask('first')
+    startTask('second')
+    startTask('other', 'b')
+    vi.advanceTimersByTime(1000)
+    expect((await tasks.finish('first', 'completed'))?.terminalNumber).toBe(1)
+    expect(tasks.get('second')?.terminalNumber).toBe(2)
+    expect(tasks.get('other')?.terminalNumber).toBe(1)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('preserves raw input and rejects ambiguous actions', () => {
@@ -109,11 +152,11 @@ describe.runIf(win || process.platform === 'darwin')('real terminal interactions
     }
     await send(
       win
-        ? "$env:NC_SAMPLE='中文'; $n=0; Set-Location ..; $saved=$PWD; 'rea'+'dy'\r"
+        ? "$env:NC_SAMPLE='中文'; $n=0; Set-Location ..; $saved=$PWD; 'rea'+'dy'\n"
         : "export NC_SAMPLE='中文'; n=0; cd ..; saved=$PWD; echo rea''dy\r",
       'ready'
     )
-    if (win) await send("if (!(Get-Module PSReadLine)){ 'history-'+'off' }\r", 'history-off')
+    if (win) await send("if (!(Get-Module PSReadLine)){ 'history-'+'off' }\r\n", 'history-off')
     await manager.stopByRun('other')
     for (let n = 1; n <= 100; n++) {
       await send(
