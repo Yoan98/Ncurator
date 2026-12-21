@@ -70,7 +70,6 @@
     "i18n:check": "node scripts/build/validate-i18n.mjs"
   },
   "dependencies": {
-    "@ant-design/icons": "^6.1.0",
     "@browserbasehq/stagehand": "^3.5.0",
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",

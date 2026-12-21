@@ -1,5 +1,5 @@
 export const DAY_MS = 24 * 60 * 60 * 1000
-export const TIMELINE_RECENT_DAY_COUNT = 7
+const TIMELINE_RECENT_DAY_COUNT = 7
 
 export const startOfLocalDay = (timestamp: number): number => {
   const date = new Date(timestamp)
@@ -14,26 +14,26 @@ export const startOfLocalMonth = (timestamp: number): number => {
   return date.getTime()
 }
 
-export const startOfLocalYear = (timestamp: number): number => {
+const startOfLocalYear = (timestamp: number): number => {
   const date = new Date(timestamp)
   date.setMonth(0, 1)
   date.setHours(0, 0, 0, 0)
   return date.getTime()
 }
 
-export const endOfLocalMonth = (monthStart: number): number => {
+const endOfLocalMonth = (monthStart: number): number => {
   const date = new Date(monthStart)
   date.setMonth(date.getMonth() + 1)
   return date.getTime()
 }
 
-export const endOfLocalYear = (yearStart: number): number => {
+const endOfLocalYear = (yearStart: number): number => {
   const date = new Date(yearStart)
   date.setFullYear(date.getFullYear() + 1)
   return date.getTime()
 }
 
-export type TimelineNodeLevel = 'day' | 'month' | 'year'
+type TimelineNodeLevel = 'day' | 'month' | 'year'
 
 export type TimelineNode = {
   id: string
@@ -48,7 +48,7 @@ export type TimelineNode = {
 export const collectMessageDayStarts = (timestamps: readonly number[]): number[] =>
   [...new Set(timestamps.map(startOfLocalDay))].sort((left, right) => left - right)
 
-export const formatTimelineDayLabel = (dayStart: number, todayStart: number): string => {
+const formatTimelineDayLabel = (dayStart: number, todayStart: number): string => {
   const offset = Math.round((todayStart - dayStart) / DAY_MS)
   if (offset === 0) return '今天'
   if (offset === 1) return '昨天'
@@ -56,14 +56,14 @@ export const formatTimelineDayLabel = (dayStart: number, todayStart: number): st
   return new Date(dayStart).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
 }
 
-export const formatTimelineMonthLabel = (monthStart: number, currentYear: number): string => {
+const formatTimelineMonthLabel = (monthStart: number, currentYear: number): string => {
   const date = new Date(monthStart)
   const month = date.getMonth() + 1
   if (date.getFullYear() === currentYear) return `${month}月`
   return `${String(date.getFullYear()).slice(2)}/${month}`
 }
 
-export const formatTimelineYearLabel = (yearStart: number): string =>
+const formatTimelineYearLabel = (yearStart: number): string =>
   String(new Date(yearStart).getFullYear())
 
 const dayNode = (dayStart: number, todayStart: number): TimelineNode => ({
@@ -185,7 +185,7 @@ export const TIMELINE_FULL_WIDTH_PX = 56
 /** 与 CSS `--nc-timeline-composer-max` / Composer `max-w-[760px]` 对齐。 */
 export const TIMELINE_COMPOSER_MAX_PX = 760
 /** 与 CSS `--nc-timeline-track` 对齐。 */
-export const TIMELINE_TRACK_PX = 16
+const TIMELINE_TRACK_PX = 16
 
 /**
  * 完整态时间轴 left，与 CSS

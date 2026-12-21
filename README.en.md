@@ -31,9 +31,9 @@
 
 ## Capabilities
 
-- 📄 **Office documents** — Read, edit, and create Word, PowerPoint, Excel, and text files. PDFs can be read too.
+- 📄 **Office documents** — Read, create, and edit Word, PowerPoint, Excel, PDF, and text files.
 - 🎬 **Video creation and editing** — Edit videos in natural language, with a dedicated UI for interacting with them.
-- ✍️ **Change review** — See the diff after changes are made (Word, PowerPoint, and Excel are supported too). If you’re not happy with any, undo it.
+- ✍️ **Change review** — Review and revert AI changes to Word, PowerPoint, Excel, PDF, and text files.
 - 🔗 **WPS integration** — Click the corresponding changed text in an Office file to open it in WPS and scroll to the change.
 - 🤝 **Subagents** — Assign tasks to multiple subagents to get them done.
 - 🖱️ **Desktop control** — As the name suggests, it can operate your computer — this is the Computer Use feature.
@@ -72,7 +72,6 @@ See the [website](https://www.ncurator.com/en) for demos and real task examples.
 
 - **Integrations** — Connect WeCom, email, and other services through official Skills.
 - **Mobile client** — Connect your phone and computer.
-- **Browser data import** — Import browser data, starting with bookmarks and history.
 
 ## Get involved
 

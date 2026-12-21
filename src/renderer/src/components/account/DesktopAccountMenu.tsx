@@ -11,7 +11,7 @@ import {
   HiOutlineQuestionMarkCircle,
   HiOutlineWallet
 } from 'react-icons/hi2'
-import { useDesktopAccount } from '../../contexts/DesktopAccountProvider'
+import { useDesktopAccount } from '../../contexts/DesktopAccountContext'
 import { getContactUrl, t } from '../../i18n'
 import { exactWalletAmount, walletAmount } from './walletAmount'
 import { useAppUpdate } from '../../contexts/AppUpdateContext'

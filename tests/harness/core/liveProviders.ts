@@ -46,7 +46,7 @@ const readEnv = (name: string): string => {
 export const liveKeyEnvName = (providerId: LivePresetProviderId): string =>
   `AI_LIVE_KEY_${providerId.toUpperCase()}`
 
-export const isLivePresetProviderId = (value: string): value is LivePresetProviderId =>
+const isLivePresetProviderId = (value: string): value is LivePresetProviderId =>
   LIVE_PRESET_PROVIDER_IDS.includes(value as LivePresetProviderId)
 
 const resolveProviderId = (raw: string): LiveLlmTarget['providerId'] => {

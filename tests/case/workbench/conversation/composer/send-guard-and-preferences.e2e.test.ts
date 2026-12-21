@@ -76,7 +76,6 @@ describe('workbench conversation e2e', () => {
           ).isVisible())
 
           await prepareWorkbenchWorkspaceThroughUi(page, {
-            workspaceName: 'Workbench Guard Workspace',
             rootPath: workspace.rootPath,
             prepareFiles: false
           })

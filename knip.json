@@ -13,6 +13,7 @@
     "tests/**/*.{ts,tsx}",
     "!tests/fixtures/**"
   ],
-  "ignoreDependencies": ["tailwindcss", "prebuild-install", "node-abi", "7zip-bin"],
+  "paths": { "monaco-local/*": ["./node_modules/monaco-editor/esm/vs/*"] },
+  "ignoreDependencies": ["tailwindcss", "7zip-bin"],
   "ignoreBinaries": ["taskkill.exe", "reg"]
 }

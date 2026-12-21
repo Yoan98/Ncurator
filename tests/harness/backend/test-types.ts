@@ -5,9 +5,9 @@ import type {
   AiApprovalBatchResult,
   AiRunContext,
   AiRunDeps,
-  BrowserUseService
+  BrowserUseService,
+  HumanTaskRunner
 } from '../../../src/main/services/ai/types'
-import type { HumanTaskRunner } from '../../../src/main/services/ai/types'
 import type { PartnerStore } from '../../../src/main/services/storage/domains/PartnerStore'
 import type { DocumentsStore } from '../../../src/main/services/storage/domains/DocumentsStore'
 import type { LlmConfigStore } from '../../../src/main/services/storage/domains/LlmConfigStore'
@@ -28,9 +28,7 @@ import type {
   JsonValue,
   LlmRuntimeConfig,
   SelectedReference,
-  WorkbenchSelectedModel
-} from '../../../src/shared/types'
-import type {
+  WorkbenchSelectedModel,
   AiRunEventStage,
   AskUserQuestionInput,
   AskUserQuestionResult
@@ -38,11 +36,11 @@ import type {
 import type { EventCollector } from '../core/eventCollector'
 import type { TestDomain, TestType, TestLogEvent } from '../core/run-log-contract'
 
-export type { TestDomain, TestType, TestLogEvent, TestRunMeta } from '../core/run-log-contract'
+export type { TestLogEvent } from '../core/run-log-contract'
 
-export type ApprovalPolicy = 'auto-approve' | 'deny-medium-high' | 'deny-all'
+type ApprovalPolicy = 'auto-approve' | 'deny-medium-high' | 'deny-all'
 
-export type ApprovalResolver = (request: AiApprovalBatchRequest) => AiApprovalBatchResult
+type ApprovalResolver = (request: AiApprovalBatchRequest) => AiApprovalBatchResult
 
 export type QuestionResolver = (request: {
   taskId: string
@@ -93,7 +91,6 @@ export type ScriptedLlmStep =
   | ((input: ScriptedLlmCall) => JsonObject | string | Promise<JsonObject | string>)
 
 export type LlmScript = Partial<Record<string, readonly ScriptedLlmStep[]>>
-export type StructuredOutputScript = LlmScript
 
 export type LiveLlmConfig = Pick<
   LlmRuntimeConfig,
@@ -102,9 +99,9 @@ export type LiveLlmConfig = Pick<
   id: string
 }
 
-export type TestRunMode = 'single' | 'repeatable'
+type TestRunMode = 'single' | 'repeatable'
 
-export type SeedKbChunkInput = {
+type SeedKbChunkInput = {
   id: string
   text: string
   page?: number
@@ -121,7 +118,7 @@ export type SeedKbDocumentInput = {
   chunks: readonly SeedKbChunkInput[]
 }
 
-export type WorkspaceKbSeedMode = 'all-supported' | 'include-only' | 'exclude-some'
+type WorkspaceKbSeedMode = 'all-supported' | 'include-only' | 'exclude-some'
 
 export type WorkspaceKbSeedInput = {
   mode: WorkspaceKbSeedMode
@@ -200,7 +197,7 @@ export type CreateAiRunContextInput = {
     terminalEnvironment?: Record<string, string>
   }
   llmScript?: LlmScript
-  structuredOutputScript?: StructuredOutputScript
+  structuredOutputScript?: LlmScript
   chatToolsWrapper?: AiRunDeps['chatToolsWrapper']
   browserUseService?: BrowserUseService
   webCrawlerService?: WebCrawlerService

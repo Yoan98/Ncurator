@@ -41,14 +41,19 @@ import {
 import { type FreeModelPublicEntry } from '../../../../shared/freeModels'
 import { isManagedModelConfigId, managedModelConfigId, type ManagedModel } from '../../../../shared/managedModels'
 import { resolveLlmProvider } from '../../../../shared/llmProvider'
-import { isPresetModelAvailableInRemoteList, normalizeSelectionEffort } from '../../../../shared/workbenchModelSelection'
+import {
+  isPresetModelAvailableInRemoteList,
+  normalizeSelectionEffort,
+  rememberModelEffort,
+  selectWithRememberedEffort
+} from '../../../../shared/workbenchModelSelection'
 import { resolveEffort } from '../../../../shared/llmEffort'
-import WorkbenchEffortCard from './WorkbenchEffortCard'
+import { WorkbenchEffortCard } from './WorkbenchEffortCard'
 import { resolveFloatingPlacement } from './floatingPlacement'
 import { WORKBENCH_TITLEBAR_HEIGHT } from './constants'
 import { getProviderLogo } from '../settings/constants'
 import { workbenchSelectors } from '../../testing/selectors'
-import { useDesktopAccount } from '../../contexts/DesktopAccountProvider'
+import { useDesktopAccount } from '../../contexts/DesktopAccountContext'
 
 const PRICE_TIER_LABEL_KEYS = { low: 'low', mid: 'medium', high: 'high' } as const
 const priceTierLabel = (tier: LlmPriceTier) => t(($) => $.workbench[PRICE_TIER_LABEL_KEYS[tier]])
@@ -266,13 +271,6 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
   const menuRef = useRef<HTMLDivElement | null>(null)
   const inspectorRef = useRef<HTMLDivElement | null>(null)
   const searchInputRef = useRef<HTMLInputElement | null>(null)
-  /**
-   * 各模型上次选定的档位，来自持久化的 value.effortMemory。
-   *
-   * 放在伙伴状态里而不是组件内存：切走再切回要恢复，重启后同样要恢复。
-   * 模型当前支持的档位仍以目录为准，目录里没有该档位时
-   * normalizeSelectionEffort 会回落到默认档。
-   */
   const effortMemory = value.effortMemory
   const manualModelInputRef = useRef<InputRef>(null)
   const refreshFeedbackTimerRef = useRef<number | null>(null)
@@ -631,19 +629,10 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
     manual = false,
     keepOpen = false
   ): void => {
-    /*
-     * 换模型时带回该模型上次选过的档位。
-     *
-     * 以前这里一律清空 effort，靠新模型的默认档回填。结果是「选好 max →
-     * 切到别的模型 → 再切回来」档位变回默认，用户以为没保存。
-     * 档位是「每个模型各自的偏好」，按模型身份记住即可。
-     */
-    const remembered = effortMemory?.[`${configId}::${modelName}`]
-    const selected: WorkbenchSelectedModel = { configId, modelName }
+    const selected = selectWithRememberedEffort({ configId, modelName }, effortMemory)
     if (manual || (isSameSelection(value.mainModel, selected) && value.mainModel?.manual)) {
       selected.manual = true
     }
-    if (remembered) selected.effort = remembered
     onChange({ mainModel: selected, effortMemory })
     if (keepOpen) return
     // 选完不立刻关面板：若新模型可调强度，应回到强度卡片让用户接着选档；
@@ -1067,7 +1056,6 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
       freeModels.length === 0 && !managedModels?.length
 
 
-    // 方案 A：有强度时弹层只出卡片，列表让位；点卡片里的模型名才回到列表。
     // 卡片不再自己画边框：菜单容器已有一层圆角描边，再套一层就是双层框。
     if (showEffortCard && effortOnly) {
       return (
@@ -1077,14 +1065,7 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
             modelLabel={selectedManaged?.label || selectedPreset?.modelLabel || value.mainModel!.modelName}
             disabled={disabled}
             onChange={(next) => {
-              /* 记住该模型选过的档位：切走再切回、重启之后都要能恢复，
-                 所以写进随伙伴保存的 selection，而不是组件内存。 */
-              const model = value.mainModel
-              if (!model) return
-              onChange({
-                mainModel: { ...model, effort: next },
-                effortMemory: { ...value.effortMemory, [`${model.configId}::${model.modelName}`]: next }
-              })
+              if (value.mainModel) onChange(rememberModelEffort(value.mainModel, next, effortMemory))
             }}
             onRefresh={() => void refreshCatalog({ showOutcome: true })}
             refreshStatus={catalogRefreshStatus}

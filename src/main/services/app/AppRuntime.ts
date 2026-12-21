@@ -86,12 +86,7 @@ let runtime: AppRuntimeSnapshot = {
   serviceRoute: distribution,
   theme: 'light'
 }
-/** Preference restored from disk before SQLite opens, so the first frame already knows it. */
-let initialTheme: AppTheme = 'system'
 export const getAppRuntime = (): Readonly<AppRuntimeSnapshot> => runtime
-export const setInitialAppTheme = (theme: AppTheme): void => {
-  initialTheme = theme
-}
 /** `followsDark` is Main's read of the OS preference; callers pass it so `system` resolves here. */
 export const initializeAppRuntime = (
   systemLanguages: readonly string[],
@@ -102,7 +97,7 @@ export const initializeAppRuntime = (
     distribution,
     locale: resolveAppLocale(settings?.language || 'system', systemLanguages),
     serviceRoute: distribution,
-    theme: resolveAppTheme(settings?.theme ?? initialTheme, followsDark),
+    theme: resolveAppTheme(settings?.theme ?? 'system', followsDark),
     ...(sourceService && { accountWebOrigin: sourceService.web })
   }
 }

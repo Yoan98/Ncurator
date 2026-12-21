@@ -1,3 +1,4 @@
+import { readTestCaseIds } from './case-ids.mjs'
 import { createWindowsLiveProxyPreflight } from '../release/shared/live-proxy-preflight.mjs'
 import { readE2ESeedFixtures } from './e2e-seed-metadata.mjs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -10,7 +11,6 @@ import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 import {
   SERIAL_PACKAGE_ACCOUNT_CASES,
-  readTestCaseIds,
   readE2ECaseResults,
   mergeE2ETestResults,
   passedPackageTest,
@@ -325,16 +325,9 @@ const buildDirectKnowledgeCacheEnv = async (env, testFile) => {
   }
 }
 
-const fileContainsCaseId = async (filePath, caseId) => {
-  if (toCaseId(filePath) === caseId) return true
-  const source = await readFile(filePath, 'utf8')
-  return source.includes(caseId)
-}
-
-const fileDeclaresCaseId = async (filePath, caseId) => {
-  const source = await readFile(filePath, 'utf8')
-  return source.includes(`caseId: '${caseId}'`) || source.includes(`caseId: "${caseId}"`)
-}
+const isUnitFile = (file) => file.startsWith(path.join(TEST_CASES_ROOT, 'unit') + path.sep)
+const caseIdsForFile = async (file) =>
+  isUnitFile(file) ? [toCaseId(file)] : readTestCaseIds(file, await readFile(file, 'utf8'))
 
 export const findTestFiles = async (input) => {
   const scopeDir = resolveScopeDir(input)
@@ -384,20 +377,11 @@ export const findTestFiles = async (input) => {
       return input.type === 'e2e' ? isE2EFile(filePath) : !isE2EFile(filePath)
     })
   if (input.caseIds.length === 0) return candidates.sort()
+  const requested = new Set(input.caseIds)
   const matches = await Promise.all(
-    candidates.map(async (filePath) => ({
-      filePath,
-      matches: (
-        await Promise.all(
-          input.caseIds.map(async (caseId) => await fileContainsCaseId(filePath, caseId))
-        )
-      ).some(Boolean)
-    }))
+    candidates.map(async (file) => (await caseIdsForFile(file)).some((id) => requested.has(id)))
   )
-  return matches
-    .filter((item) => item.matches)
-    .map((item) => item.filePath)
-    .sort()
+  return candidates.filter((_, index) => matches[index]).sort()
 }
 
 const appendNodeOption = (existing, option) => {
@@ -1062,20 +1046,12 @@ const cleanupStaleE2ETempRoot = async (e2eTempRoot) => {
 }
 
 export const includeReleaseGateSelection = async (input, selectedFiles) => {
-  if (input.type === 'e2e' && input.caseIds.length > 0) {
-    const declared = new Set(
-      (
-        await Promise.all(
-          selectedFiles.map(async (filePath) =>
-            readTestCaseIds(filePath, await readFile(filePath, 'utf8'))
-          )
-        )
-      ).flat()
-    )
+  if (input.caseIds.length > 0) {
+    const declared = new Set((await Promise.all(selectedFiles.map(caseIdsForFile))).flat())
     const missing = input.caseIds.filter((caseId) => !declared.has(caseId))
     if (missing.length) {
       throw new Error(
-        `no E2E cases match --case ${missing.join(', ')} within ${formatScope(input)}`
+        `no ${input.type === 'e2e' ? 'E2E' : 'backend'} cases match --case ${missing.join(', ')} within ${formatScope(input)}`
       )
     }
   }
@@ -1132,20 +1108,9 @@ const runTypeWorkflow = async (input) => {
   testFiles = withGates.testFiles
 
   const nativeTarget = input.type === 'e2e' ? 'electron' : 'node'
-  const shouldFilterByTestName =
-    input.caseIds.length > 0 &&
-    input.domain !== 'unit' &&
-    (input.caseIds.length > 1 ||
-      input.type === 'e2e' ||
-      testFiles.some((filePath) => toCaseId(filePath) !== input.caseIds[0]) ||
-      (
-        await Promise.all(
-          testFiles.map(async (filePath) => await fileDeclaresCaseId(filePath, input.caseIds[0]))
-        )
-      ).some(Boolean))
-  const testNamePattern = shouldFilterByTestName
-    ? input.caseIds.map((caseId) => caseId.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('|')
-    : ''
+  // Vitest matches the full suite and test title. Anchor the final case name.
+  const escapedIds = input.caseIds.map((id) => id.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+  const testNamePattern = escapedIds.length ? `(?:^|\\s)(?:${escapedIds.join('|')})$` : ''
   let runtimeEnv = input.e2eEnv || {}
   if (testFiles.some((file) => path.dirname(file) === OFFICE_HOLDOUT))
     runtimeEnv.NCURATOR_OFFICE_HOLDOUT_RUN = '1'
@@ -1272,18 +1237,26 @@ const runTypeWorkflow = async (input) => {
         )
         if (exitCode !== 0) return { exitCode, e2eResults: [] }
       }
+      // Unit selectors name files, whose individual test titles are independent.
+      const unitFiles = testNamePattern ? nonLiveFiles.filter(isUnitFile) : []
       const groups = [
         {
           configPath: 'vitest.backend.config.mts',
           testFiles: performanceFiles,
           env: runtimeEnv,
-          testNamePattern,
           workers: 1,
           deadlineAt: input.deadlineAt
         },
         {
           configPath: 'vitest.backend.config.mts',
-          testFiles: nonLiveFiles,
+          testFiles: unitFiles,
+          env: runtimeEnv,
+          workers: BACKEND_WORKERS,
+          deadlineAt: input.deadlineAt
+        },
+        {
+          configPath: 'vitest.backend.config.mts',
+          testFiles: testNamePattern ? nonLiveFiles.filter((file) => !isUnitFile(file)) : nonLiveFiles,
           env: runtimeEnv,
           testNamePattern,
           workers: BACKEND_WORKERS,

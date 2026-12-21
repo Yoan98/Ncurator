@@ -1,6 +1,46 @@
 // The original bytes and their provenance move together with the business documents.
 export const workspaceSources = [
   {
+    path: '演示文稿/中国移动2025年年度报告摘要.pdf',
+    url: 'https://static.cninfo.com.cn/finalpage/2026-03-27/1225036258.PDF',
+    sha256: '0f200df49d2fe2ba32713dcce62244e8d0f3feefe1384fab578292f56759afea'
+  },
+  {
+    path: '合同/珠海市轨道交通工程档案验收归档指南.pdf',
+    url: 'https://zjj.zhuhai.gov.cn/attachment/0/420/420111/3847604.pdf',
+    sha256: '30e642924f53789ee3c959f2d5bfb70f64d929836855d923836f1ad66c91eb47'
+  },
+  {
+    path: '部门决算/2024/2024年收入支出决算总表.xlsx',
+    url: 'https://czj.ordos.gov.cn/xxgk/fdzdgk/ysgk/202509/P020260819653457623086.xlsx',
+    sha256: '17f794c77d62ea8ac6a1bce98b88c123114da549ec9d72b77f8b104d7a6d3ac7'
+  },
+  {
+    path: '部门决算/2024/2024年收入决算表.xlsx',
+    url: 'https://czj.ordos.gov.cn/xxgk/fdzdgk/ysgk/202509/P020260819653458256802.xlsx',
+    sha256: '9c170c841ba2fe6b07132bc4bec5d017949550905255130db93dfcae09b2d2e4'
+  },
+  {
+    path: '部门决算/2024/2024年支出决算表.xlsx',
+    url: 'https://czj.ordos.gov.cn/xxgk/fdzdgk/ysgk/202509/P020260819653459026210.xlsx',
+    sha256: 'a61a454f628b4ba763e3b381c9f88ec823b1968fb8a01ea97d66da7ea611d48a'
+  },
+  {
+    path: '部门决算/2025/2025年收入支出决算总表.xlsx',
+    url: 'https://czj.ordos.gov.cn/xxgk/fdzdgk/ysgk/202609/P020260924534495295065.xlsx',
+    sha256: '260b8047272dd6bf6018227483a8ff335c20f799696ba8a9909b5979688d1138'
+  },
+  {
+    path: '部门决算/2025/2025年收入决算表.xlsx',
+    url: 'https://czj.ordos.gov.cn/xxgk/fdzdgk/ysgk/202609/P020260924534496695376.xlsx',
+    sha256: '8f342cf83c1b188c6664c046dab57a4995c1a8c28cd989a45b56554d92fb3ba2'
+  },
+  {
+    path: '部门决算/2025/2025年支出决算表.xlsx',
+    url: 'https://czj.ordos.gov.cn/xxgk/fdzdgk/ysgk/202609/P020260924534497736650.xlsx',
+    sha256: '024149fc37e8d37ee0f7add66410965c62e3c7ef434a845170fd6ce0d407cd3f'
+  },
+  {
     path: '采购/purchase.docx',
     url: 'https://www.hengqin.gov.cn/attachment/0/441/441024/3934926.docx',
     sha256: '507f66250f391495cc98db7c28b529539ad1e0b464e9ec919d4681087b4e22d5'

@@ -47,7 +47,7 @@ export const createEmptyPartnerUiState = (): PartnerUiStateV1 => ({
   }
 })
 
-export const isPartnerUiStateV1 = (value: unknown): value is PartnerUiStateV1 => {
+const isPartnerUiStateV1 = (value: unknown): value is PartnerUiStateV1 => {
   if (!isRecord(value) || value.version !== 1) return false
   const composer = value.composer
   const panel = value.panel

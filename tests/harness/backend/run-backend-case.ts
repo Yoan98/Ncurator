@@ -11,7 +11,7 @@ import type { BackendSeedManifest, BackendTestRuntime, TestCaseDefinition } from
 import { createRealAiHarness } from './realAiHarness'
 import { loadLiveLlmConfigFromEnv } from './llmConfig'
 import { collectBackendSeedArtifacts } from './seedManifest'
-import { createStreamingRunLogWriter, createRunId, resolveRunArtifactsDir } from './write-run-log'
+import { createStreamingRunLogWriter, createRunId, resolveRunArtifactsDir } from '../core/write-run-log'
 import { EventCollector } from '../core/eventCollector'
 import type { AiFileChangeRecord } from '../../../src/shared/types'
 import {

@@ -16,7 +16,7 @@ export const osThreadDeltaMeetsBudget = (
  * Ready-state after counts may be the only signal when the embedding worker was
  * already warm on Windows (measurement starts after ORT threads are up).
  */
-export const osThreadAfterCountsFollowIndexSpeed = (
+const osThreadAfterCountsFollowIndexSpeed = (
   input: {
     slowAfter: number
     fastAfter: number

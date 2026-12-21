@@ -9,9 +9,9 @@ import type {
 import type { TestArtifact } from '../core/run-log-contract'
 import { resolveRunArtifactsDir } from '../core/write-run-log'
 
-export const BACKEND_SEED_MANIFEST_SCHEMA_VERSION = 1 as const
+const BACKEND_SEED_MANIFEST_SCHEMA_VERSION = 1 as const
 
-export type PersistedSeedWorkspaceFile = {
+type PersistedSeedWorkspaceFile = {
   relativePath: string
   summary?: string
   artifactPath?: string

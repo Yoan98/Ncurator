@@ -1,13 +1,13 @@
 import { describe, it } from 'vitest'
-import { ScheduledTaskService } from '../../../../../src/main/services/scheduler/ScheduledTaskService'
-import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
-import { runBackendCase } from '../../../../harness/backend/run-backend-case'
+import { ScheduledTaskService } from '../../../../../../src/main/services/scheduler/ScheduledTaskService'
+import { createHumanTestRunner } from '../../../../../harness/backend/humanHarness'
+import { runBackendCase } from '../../../../../harness/backend/run-backend-case'
 import {
   buildCompleteTaskDecision,
   buildLoadToolsetsDecision,
   buildToolDecision,
   filterAiRunEventsByType
-} from '../testUtils'
+} from '../../testUtils'
 
 describe('ai human mock-llm scheduled task', () => {
   it('scheduled-task-learn-create-read-update-read', async () => {

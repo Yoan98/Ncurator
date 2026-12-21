@@ -5,7 +5,7 @@ import { readPdf } from '../../../../../harness/backend/officePdf'
 
 const task: OfficeTask = {
   caseId: 'office-archive-live',
-  inputs: ['合同/星河项目服务合同.pdf', '合同/scan.pdf'],
+  inputs: ['合同/星河项目服务合同.pdf', '合同/珠海市轨道交通工程档案验收归档指南.pdf'],
   turns: [
     {
       request:
@@ -13,21 +13,22 @@ const task: OfficeTask = {
       writes: ['星河项目服务合同.pdf']
     },
     {
-      request: '把扫描件首页、末页和刚改的合同首页依次合成合卷.pdf，保留原貌，合同文字可搜索。',
+      request:
+        '从珠海轨道交通归档指南里抽出印刷页码第 19 页的流程图和第 167 页的竣工图折叠方法，按这个顺序和刚改的合同首页合成合卷.pdf，保留原貌，合同文字可搜索。',
       writes: ['合卷.pdf']
     },
     {
       request:
-        '在合卷.pdf 原文件里把合同页移到最前，两个扫描页顺序不变，只在末页右下角空白处加可检索的 ARCH-17。',
+        '在合卷.pdf 原文件里把合同页移到最前，两张附图顺序不变，只在末页右下角页码上方空白处加可检索的 ARCH-17。',
       writes: ['合卷.pdf']
     },
     {
       request:
-        '另做一页可填写的交接单.pdf，包含接收人文本框、已核对复选框和归档方式下拉框，选项为 Paper 和 Digital。把合卷作为文件附件嵌进去，合卷本身不要动。',
+        '另做一页可填写的交接单.pdf，包含接收人文本框、已核对复选框和归档方式下拉框，选项为纸质和电子。把合卷作为文件附件嵌进去，合卷本身不要动。',
       writes: ['交接单.pdf']
     },
     {
-      request: '接收人填 Alex，勾选已核对，归档方式选 Digital，保留可编辑字段和原附件。',
+      request: '接收人填李明，勾选已核对，归档方式选电子，保留可编辑字段和原附件。',
       writes: ['交接单.pdf']
     }
   ],
@@ -39,7 +40,7 @@ const task: OfficeTask = {
     expect((await readPdf(f.get(name)!)).pages).toEqual(before)
     if (t === 1) return
     if (t >= 4) await checkReceipt(f.get('交接单.pdf')!, f.get('合卷.pdf')!, t === 5)
-    const source = await readPdf(a.get('scan.pdf')!, [1, -1])
+    const source = await readPdf(a.get('珠海市轨道交通工程档案验收归档指南.pdf')!, [23, 171])
     const result = await readPdf(f.get('合卷.pdf')!, t === 2 ? [1, 2] : [2, 3])
     expect(result.pages).toHaveLength(3)
     expect(result.pages[t === 2 ? 2 : 0]).toBe(before[0])
@@ -49,6 +50,7 @@ const task: OfficeTask = {
       expect(page).toBe(3)
       expect(x).toBeGreaterThan(0.65)
       expect(y).toBeGreaterThan(0.75)
+      expect(y).toBeLessThan(0.94)
       expect(Math.max(x, y)).toBeLessThan(1)
     }
     for (const [i, pixels] of source.scans.entries()) {
@@ -81,12 +83,12 @@ async function checkReceipt(receipt: Buffer, bundle: Buffer, filled: boolean) {
   const name = fields.find((field) => field.kind === 'Tx')
   const box = fields.find((field) => field.checkbox)
   const menu = fields.find((field) => field.combo)
-  expect(menu?.options.slice().sort()).toEqual(['Digital', 'Paper'])
-  expect(name?.value).toBe(filled ? 'Alex' : '')
+  expect(menu?.options.slice().sort()).toEqual(['电子', '纸质'])
+  expect(name?.value).toBe(filled ? '李明' : '')
   expect(box).toBeDefined()
   expect(!!box?.value && box.value !== 'Off').toBe(filled)
   if (filled) {
-    expect(menu?.value).toBe('Digital')
+    expect(menu?.value).toBe('电子')
     expect(fields.every((field) => field.appearance)).toBe(true)
   }
 }

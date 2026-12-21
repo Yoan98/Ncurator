@@ -7,11 +7,9 @@ import {
   assertNoWorkbenchFakeSignals,
   createTemporaryWorkbenchWorkspace,
   getWorkbenchLocator,
-  navigateToWorkbench,
   openWorkbenchWorkspaceFile,
   prepareWorkbenchWorkspaceThroughUi,
   openWorkbenchResourceTab,
-  selectWorkbenchWorkspace,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
 
@@ -56,14 +54,10 @@ describe('workbench result e2e', () => {
           )
           await fs.writeFile(emptyPath, '')
 
-          const workspaceName = `Workbench ${CASE_ID}`
           await prepareWorkbenchWorkspaceThroughUi(page, {
-            workspaceName,
             rootPath: workspace.rootPath,
             prepareFiles: false
           })
-          await navigateToWorkbench(page)
-          await selectWorkbenchWorkspace(page, workspaceName)
           const panelToggle = getWorkbenchLocator(page, workbenchSelectors.contentPanelToggle)
           if ((await panelToggle.getAttribute('aria-label')) === '展开右侧栏') {
             await panelToggle.click()

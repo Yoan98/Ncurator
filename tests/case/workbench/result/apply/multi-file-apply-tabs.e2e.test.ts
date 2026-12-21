@@ -74,7 +74,6 @@ const setupMultiFileApplyWorkspace = async (
 
   await configureLiveModelThroughSettingsUi(page, env)
   await prepareWorkbenchWorkspaceThroughUi(page, {
-    workspaceName,
     rootPath: workspace.rootPath,
     prepareFiles: false
   })

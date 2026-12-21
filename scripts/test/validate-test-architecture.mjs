@@ -1,3 +1,4 @@
+import { readTestCaseIds, resolveString, stringConstants } from './case-ids.mjs'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -97,34 +98,12 @@ const walk = async (directory, allowMissing = false) => {
   return files
 }
 
-const stringConstants = (source) =>
-  new Map(
-    [...source.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*['"]([^'"]+)['"]/gu)].map((match) => [
-      match[1],
-      match[2]
-    ])
-  )
-
 const fixturePathConstants = (source) =>
   new Set(
     [...source.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=[^;]*tests\/fixtures[^;]*;/gu)].map(
       (match) => match[1]
     )
   )
-
-const resolveString = (raw, constants) => {
-  const value = raw.trim()
-  const quoted = value.match(/^['"]([^'"]+)['"]$/u)
-  return quoted?.[1] || constants.get(value) || null
-}
-
-const fileCaseIds = (filePath, source, constants) => {
-  const explicit = [...source.matchAll(/\bcaseId\s*:\s*([^,\n}]+)/gu)]
-    .map((match) => resolveString(match[1], constants))
-    .filter(Boolean)
-  if (explicit.length > 0) return [...new Set(explicit)]
-  return [path.basename(filePath).replace(/\.e2e\.test\.ts$|\.test\.ts$/u, '')]
-}
 
 const planCases = async (planName) => {
   const source = await readFile(path.join(PLAN_ROOT, planName), 'utf8')
@@ -155,7 +134,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     const expectedSuite = relativeParts.length > 1 ? relativeParts[0] : null
     const isE2E = filePath.endsWith('.e2e.test.ts')
     const constants = stringConstants(source)
-    const caseIds = fileCaseIds(filePath, source, constants)
+    const caseIds = readTestCaseIds(filePath, source, constants)
     actualCaseIds.push(...caseIds)
 
     if (rule.type === 'e2e' && !isE2E) failures.push(`${relativePath}: ${domain} 只允许 E2E 测试`)

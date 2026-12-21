@@ -6,8 +6,8 @@ export async function checkRetail(files: OfficeFiles, turn: number) {
   // Independently aggregated from the country and quantity columns of the pinned fixture.
   const totals =
     turn === 1
-      ? { France: 112104, Germany: 119263, Portugal: 16258 }
-      : { France: 110480, Germany: 117448, Portugal: 16180 }
+      ? { 法国: 112104, 德国: 119263, 葡萄牙: 16258 }
+      : { 法国: 110480, 德国: 117448, 葡萄牙: 16180 }
   const total = Object.values(totals).reduce((sum, n) => sum + n)
   const name = '销量.xlsx'
   const table = (await sheet(files, name)).worksheets[0]

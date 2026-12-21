@@ -18,7 +18,7 @@ export interface AppRuntimeSnapshot {
   accountWebOrigin?: string
 }
 
-export const isServiceRoute = (value: string | undefined | null): value is ServiceRoute =>
+const isServiceRoute = (value: string | undefined | null): value is ServiceRoute =>
   value === 'domestic' || value === 'international'
 export const isAppLanguage = (value: string | undefined | null): value is AppLanguage =>
   value === 'system' || value === 'zh-CN' || value === 'en'
@@ -55,10 +55,6 @@ export const OFFICIAL_ORIGINS: Record<ServiceRoute, string> = {
 export const OFFICIAL_API_ORIGINS: Record<ServiceRoute, string> = {
   domestic: 'https://api.guanzhangai.cn',
   international: OFFICIAL_ORIGINS.international
-}
-export const DOWNLOAD_ORIGINS: Record<AppDistribution, string> = {
-  domestic: 'https://download.guanzhangai.cn',
-  international: 'https://download.ncurator.com'
 }
 export const productName = (locale: AppLocale): string =>
   locale === 'zh-CN' ? PRODUCT_NAME_ZH : PRODUCT_NAME_EN

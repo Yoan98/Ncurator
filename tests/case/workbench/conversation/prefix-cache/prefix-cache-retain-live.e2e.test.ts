@@ -72,7 +72,6 @@ describe('workbench conversation e2e', () => {
           const workspaceName = clampWorkbenchPartnerName(`Workbench ${CASE_ID}`)
           await configureLiveModelThroughSettingsUi(page, env)
           await prepareWorkbenchWorkspaceThroughUi(page, {
-            workspaceName,
             rootPath: workspace.rootPath
           })
           await createPartnerThroughWorkbenchUi(page, workspaceName)

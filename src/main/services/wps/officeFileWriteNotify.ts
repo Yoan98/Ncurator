@@ -16,7 +16,7 @@ const UNLOCK_POLL_MS = 50
 export const officeWriteHostForPath = (filePath: string): OfficeWriteHost | undefined =>
   OFFICE_WRITE_HOSTS[path.extname(filePath).toLowerCase()]
 
-export const isOfficeWritePath = (filePath: string): boolean =>
+const isOfficeWritePath = (filePath: string): boolean =>
   officeWriteHostForPath(filePath) !== undefined
 
 export const normalizeOfficePath = (filePath: string): string =>

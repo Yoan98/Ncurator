@@ -22,6 +22,7 @@ export type OfficeTask = {
   inputs: string[]
   holdout?: boolean
   turns: { request: string; writes: string[] }[]
+  checkAnswer?: (turn: number, answer: string) => void
   check: (
     files: OfficeFiles,
     turn: number,
@@ -98,7 +99,7 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
             const { name } = target
             if (target.issue !== undefined) {
               fileIssues.push(target.issue)
-              if (!name.endsWith('.py')) reviewIssues.push(target.issue)
+              if (!name.endsWith('.mjs')) reviewIssues.push(target.issue)
               continue
             }
             const f = target.file
@@ -111,7 +112,7 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
             const record = records.find((item) => item.path === f || item.path === real)
             const sha256 = digest(data)
             const baseline = before.get(f) ?? null
-            const review = name.endsWith('.py')
+            const review = name.endsWith('.mjs')
               ? 'not-applicable'
               : officeReviewStatus(baseline, sha256, record)
             outputs.push({
@@ -181,6 +182,11 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
               const issues = writes.length ? fileIssues : answerIssues
               issues.push(String(error).slice(0, 600))
             }
+          }
+          try {
+            task.checkAnswer?.(i + 1, result.finalDeliveryMarkdown ?? '')
+          } catch (error) {
+            answerIssues.push(String(error).slice(0, 600))
           }
           previous = files
           const taskPass = result.status === 'completed'

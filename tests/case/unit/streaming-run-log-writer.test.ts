@@ -7,7 +7,7 @@ import type { AiLlmIoRecord, AiRunEvent } from '../../../src/shared/types'
 import { serializeChatToolsRequestWire } from '../../../src/main/services/ai/utils/llmRequestWire'
 import { EventCollector } from '../../harness/core/eventCollector'
 import { collectContinuationPrefixCacheReuse } from '../../harness/core/continuation-prefix-cache'
-import { createStreamingRunLogWriter, resolveRunLogDir } from '../../harness/backend/write-run-log'
+import { createStreamingRunLogWriter, resolveRunLogDir } from '../../harness/core/write-run-log'
 import type { TestLogEvent, TestRunMeta } from '../../harness/core/run-log-contract'
 
 const createdDirs: string[] = []

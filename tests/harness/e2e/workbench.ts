@@ -32,7 +32,8 @@ import {
   createModelConfigThroughSettingsUi,
   createPresetModelConfigThroughSettingsUi,
   getSettingsLocator,
-  getSettingsPrefixLocator,
+  addWorkspaceDirectoryThroughNativeDialog,
+  addWebSourceThroughSettingsUi,
   navigateToSettingsSection
 } from './settings'
 import { selectDirectoryInWindowsDialog } from './windowsNativeDialog'
@@ -47,12 +48,12 @@ import {
 import { copyE2EWorkspaceFixture, type TemporaryE2EWorkspace } from './workspaceFixture'
 
 export const WORKBENCH_E2E_TIMEOUT_MS = SETTINGS_E2E_TIMEOUT_MS
-export const WORKBENCH_LONG_E2E_TIMEOUT_MS = SETTINGS_REAL_WORKSPACE_LONG_E2E_TIMEOUT_MS
+const WORKBENCH_LONG_E2E_TIMEOUT_MS = SETTINGS_REAL_WORKSPACE_LONG_E2E_TIMEOUT_MS
 export const WORKBENCH_RESULT_E2E_TIMEOUT_MS = WORKBENCH_LONG_E2E_TIMEOUT_MS + 120_000
 export const WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS = 900_000
 export const WORKBENCH_MODEL_LIST_TIMEOUT_MS = 60_000
 /** Matches ChatPage create/edit partner Input maxLength. */
-export const WORKBENCH_PARTNER_NAME_MAX_LENGTH = 40
+const WORKBENCH_PARTNER_NAME_MAX_LENGTH = 40
 
 export const clampWorkbenchPartnerName = (name: string): string =>
   name.trim().slice(0, WORKBENCH_PARTNER_NAME_MAX_LENGTH)
@@ -91,14 +92,14 @@ export type WorkbenchAiCompletionEvidence = {
 
 export type WorkbenchRunBlockerPolicy = 'fail' | 'auto_approve'
 
-export type WorkbenchRunBlockedResult = {
+type WorkbenchRunBlockedResult = {
   kind: 'approval'
   event: Extract<AiRunEvent, { type: 'approval_batch_required' }>
   assistantTextSoFar: string
   cardText: string
 }
 
-export type WorkbenchAiRunOutcome =
+type WorkbenchAiRunOutcome =
   | {
       status: 'completed'
       evidence: WorkbenchAiCompletionEvidence
@@ -117,7 +118,6 @@ type WorkbenchDraftSubmitState = {
 
 export {
   chatSelectors,
-  importSelectors,
   scheduledTaskSelectors,
   settingsSelectors,
   workbenchSelectors
@@ -589,14 +589,6 @@ type NativeDirectoryDialogResult = {
   stderr: string
 }
 
-type NativeDirectoryDialogDiagnostics = {
-  strategy: NativeDirectoryDialogStrategy
-  selected: boolean
-  stdout: string
-  stderr: string
-  error?: string
-}
-
 const MACOS_ELECTRON_BUNDLE_ID = 'com.github.Electron'
 const MACOS_ELECTRON_PROCESS_NAME = 'Electron'
 
@@ -768,39 +760,6 @@ export const configureLiveModelThroughSettingsUi = async (
   })
 }
 
-export const createWorkspaceThroughSettingsUi = async (
-  page: Page,
-  rootPath: string
-): Promise<string> => {
-  await navigateToSettingsSection(page, 'workspace')
-  const resolvedRootPath = path.resolve(rootPath)
-  const response = await page.evaluate(
-    async (workspaceRootPath) => await window.api.workspaceCreate({ rootPath: workspaceRootPath }),
-    resolvedRootPath
-  )
-  if (!response.success || !response.workspace) {
-    throw new Error(response.error || 'failed to add workspace root')
-  }
-  const displayName = path.basename(resolvedRootPath)
-  await getSettingsPrefixLocator(page, importSelectors.workspaceCardPrefix)
-    .filter({ hasText: displayName })
-    .first()
-    .waitFor({ state: 'visible' })
-  return response.workspace.id
-}
-
-type WorkbenchE2EWindow = Window & {
-  __NCURATOR_E2E_ELECTRON_PROCESS_ID__?: number
-}
-
-const readElectronProcessId = async (page: Page): Promise<number | null> =>
-  page
-    .evaluate(() => {
-      const currentWindow = window as WorkbenchE2EWindow
-      return currentWindow.__NCURATOR_E2E_ELECTRON_PROCESS_ID__ || null
-    })
-    .catch(() => null)
-
 export const selectDirectoryInNativeDialog = async (
   directoryPath: string,
   electronProcessId: number | null,
@@ -859,100 +818,6 @@ export const selectDirectoryInNativeDialog = async (
     stdout: output.stdout,
     stderr: output.stderr
   }
-}
-
-export const bindWorkspaceRootThroughSettingsUi = async (
-  page: Page,
-  rootPath: string
-): Promise<void> => {
-  const rootPathButton = page.getByRole('button', { name: /设置工作目录|更换工作目录/u }).first()
-  await page.bringToFront()
-  await rootPathButton.waitFor({ state: 'visible' })
-  const diagnostics: NativeDirectoryDialogDiagnostics[] = []
-  const waitForSelectedRootPath = async (timeoutMs: number): Promise<boolean> =>
-    await page
-      .waitForFunction(
-        (input: { detailTestId: string; cardPrefix: string; rootPath: string }) => {
-          const normalize = (value: string): string => value.replace(/\s+/g, '')
-          const expected = normalize(input.rootPath)
-          const detail = document.querySelector(`[data-testid="${input.detailTestId}"]`)
-          const cards = Array.from(
-            document.querySelectorAll(`[data-testid^="${input.cardPrefix}-"]`)
-          )
-          return [detail, ...cards].some(
-            (node) => node instanceof HTMLElement && normalize(node.innerText).includes(expected)
-          )
-        },
-        {
-          detailTestId: importSelectors.workspaceDetail,
-          cardPrefix: importSelectors.workspaceCardPrefix,
-          rootPath
-        },
-        { timeout: timeoutMs }
-      )
-      .then(() => true)
-      .catch(async () => {
-        return await page
-          .evaluate(async (expectedRootPath) => {
-            const normalize = (value: string): string => value.replace(/\/+$/u, '')
-            const expected = normalize(String(expectedRootPath || '').trim())
-            const response = await window.api.workspaceList()
-            return response.items.some(
-              (workspace) => normalize(String(workspace.root_path || '').trim()) === expected
-            )
-          }, rootPath)
-          .catch(() => false)
-      })
-
-  if (process.platform !== 'win32' && process.platform !== 'darwin') {
-    throw new Error(`unsupported platform: ${process.platform}`)
-  }
-
-  const strategies: NativeDirectoryDialogStrategy[] =
-    process.platform === 'win32'
-      ? ['windows-keyboard']
-      : ['applescript-paste', 'applescript-type', 'swift']
-
-  const attempts = process.platform === 'win32' ? 1 : strategies.length
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    const strategy = strategies[Math.min(attempt, strategies.length - 1)]
-    if (attempt > 0 && (await waitForSelectedRootPath(1_000))) return
-    const electronProcessId = await readElectronProcessId(page)
-    await queueE2ENativeDialogSelection(page, { kind: 'directory', path: rootPath })
-    await rootPathButton.click()
-    try {
-      const output =
-        process.platform === 'win32'
-          ? { strategy, stdout: 'e2e-native-dialog-selection', stderr: '' }
-          : await (async () => {
-              await page.waitForTimeout(1_000)
-              return await selectDirectoryInNativeDialog(rootPath, electronProcessId, strategy)
-            })()
-      const selected = await waitForSelectedRootPath(12_000)
-      diagnostics.push({
-        strategy: output.strategy,
-        selected,
-        stdout: output.stdout.trim(),
-        stderr: output.stderr.trim()
-      })
-      if (selected) return
-    } catch (error) {
-      diagnostics.push({
-        strategy,
-        selected: false,
-        stdout: '',
-        stderr: '',
-        error: error instanceof Error ? error.message : String(error)
-      })
-    }
-  }
-
-  throw new Error(
-    [
-      `failed to select workspace root path through native dialog: ${rootPath}`,
-      `diagnostics=${JSON.stringify(diagnostics)}`
-    ].join('\n')
-  )
 }
 
 const selectWorkbenchPathThroughNativeDialog = async (
@@ -1166,7 +1031,7 @@ const runWorkspaceFileJob = async (
   }
 }
 
-export const prepareSelectedWorkspaceFilesThroughSettingsUi = async (
+const prepareSelectedWorkspaceFilesThroughSettingsUi = async (
   page: Page,
   workspaceId: string
 ): Promise<void> => {
@@ -1181,19 +1046,7 @@ export const prepareSelectedWorkspaceFilesThroughSettingsUi = async (
   })
 }
 
-export const addWebSourceThroughSettingsUi = async (page: Page, url: string): Promise<void> => {
-  await navigateToSettingsSection(page, 'workspace')
-  await page.getByRole('tab', { name: /网页/u }).click()
-  await getSettingsLocator(page, importSelectors.webSourceOpenModalButton).click()
-  await getSettingsLocator(page, importSelectors.webSourceUrlInput).fill(url)
-  await getSettingsLocator(page, importSelectors.webSourceConfirmButton).click()
-  await getSettingsLocator(page, importSelectors.webSourceModal).waitFor({ state: 'hidden' })
-  await getSettingsLocator(page, importSelectors.webSourceList).getByText(url).first().waitFor({
-    state: 'visible'
-  })
-}
-
-export const prepareSelectedWorkspaceWebSourcesThroughSettingsUi = async (
+const prepareSelectedWorkspaceWebSourcesThroughSettingsUi = async (
   page: Page
 ): Promise<void> => {
   await navigateToSettingsSection(page, 'workspace')
@@ -1210,13 +1063,12 @@ export const prepareSelectedWorkspaceWebSourcesThroughSettingsUi = async (
 export const prepareWorkbenchWorkspaceThroughUi = async (
   page: Page,
   input: {
-    workspaceName: string
     rootPath: string
     webSourceUrl?: string
     prepareFiles?: boolean
   }
 ): Promise<void> => {
-  const workspaceId = await createWorkspaceThroughSettingsUi(page, input.rootPath)
+  const workspaceId = await addWorkspaceDirectoryThroughNativeDialog(page, input.rootPath)
   if (input.prepareFiles !== false) {
     await prepareSelectedWorkspaceFilesThroughSettingsUi(page, workspaceId)
   }
@@ -1290,7 +1142,6 @@ export const setupWorkbenchWithTempWorkspace = async (
     await configureLiveModelThroughSettingsUi(page, env)
   }
   await prepareWorkbenchWorkspaceThroughUi(page, {
-    workspaceName,
     rootPath: workspace.rootPath,
     webSourceUrl: input.webSourceUrl,
     prepareFiles: getE2EResourceScope().knowledge !== 'none'
@@ -1325,7 +1176,6 @@ export const setupWorkbenchWorkspaceOnly = async (
     throw new Error('workspace/partner name is required')
   }
   await prepareWorkbenchWorkspaceThroughUi(page, {
-    workspaceName,
     rootPath: workspace.rootPath,
     webSourceUrl: input.webSourceUrl,
     prepareFiles: getE2EResourceScope().knowledge !== 'none'
@@ -1731,15 +1581,6 @@ export const selectWorkbenchModel = async (
   await modelOptions.nth(exactModelOptionIndex).click()
 }
 
-export const selectWorkbenchWorkspace = async (
-  _page: Page,
-  _workspaceName: string
-): Promise<void> => {
-  // Composer no longer binds a named workspace.
-  void _page
-  void _workspaceName
-}
-
 export const openScheduledTasksView = async (page: Page): Promise<void> => {
   await getWorkbenchLocator(page, workbenchSelectors.scheduledTasksButton).click()
   await getWorkbenchLocator(page, scheduledTaskSelectors.view).waitFor({ state: 'visible' })
@@ -1756,44 +1597,6 @@ export const waitForScheduledTaskDrawerClosed = async (page: Page): Promise<void
         ?.classList.contains('ant-drawer-content-wrapper-hidden')
     )
   })
-}
-
-export const selectVisibleWorkbenchOption = async (page: Page, name: string): Promise<void> => {
-  const dropdown = page.locator('.ant-select-dropdown').last()
-  await dropdown.waitFor({ state: 'attached' })
-  const optionLabels = await dropdown
-    .locator('[role="option"]')
-    .evaluateAll((elements) =>
-      elements.map((element) => element.getAttribute('aria-label') || element.textContent || '')
-    )
-  const selectedIndex = await dropdown
-    .locator('[role="option"]')
-    .evaluateAll((elements) =>
-      elements.findIndex((element) => element.getAttribute('aria-selected') === 'true')
-    )
-  const optionIndex = optionLabels.findIndex((label) => label.trim() === name)
-  if (optionIndex < 0) {
-    throw new Error(`visible Workbench option not found: ${name}`)
-  }
-  const optionCount = optionLabels.length
-  const steps =
-    selectedIndex >= 0 ? (optionIndex - selectedIndex + optionCount) % optionCount : optionIndex
-  if (selectedIndex < 0) {
-    await page.keyboard.press('Home')
-  }
-  for (let index = 0; index < steps; index += 1) {
-    await page.keyboard.press('ArrowDown')
-  }
-  await page.keyboard.press('Enter')
-}
-
-export const selectScheduledTaskWorkspace = async (
-  _page: Page,
-  _workspaceName: string
-): Promise<void> => {
-  // Scheduled tasks no longer bind a manually selected partner/workspace.
-  void _page
-  void _workspaceName
 }
 
 export const fillScheduledTaskTime = async (page: Page, hhmm: string): Promise<void> => {
@@ -1966,20 +1769,6 @@ export const sendWorkbenchMessageWithReferences = async (
   assert.deepEqual(await getWorkbenchReferenceTokenTexts(page), references, '输入正文后应保留全部引用')
   await submitWorkbenchCurrentDraft(page)
 }
-
-export const getWorkbenchLatestUserMessageReferenceTokenTexts = async (
-  page: Page
-): Promise<string[]> =>
-  await getWorkbenchLocator(page, workbenchSelectors.userMessageReferences)
-    .last()
-    .evaluate((element) => {
-      if (!(element instanceof HTMLElement)) {
-        throw new Error('workbench user message references is not an HTMLElement')
-      }
-      return Array.from(element.querySelectorAll('[data-role="reference-inline-token"]')).map(
-        (node) => String(node.textContent || '').trim()
-      )
-    })
 
 export const removeFirstWorkbenchReferenceToken = async (page: Page): Promise<void> => {
   const input = getWorkbenchLocator(page, workbenchSelectors.input)
@@ -2370,7 +2159,7 @@ export const decideWorkbenchApprovalBatch = async (
   return decision
 }
 
-export const waitForWorkbenchAiRunOutcome = async (
+const waitForWorkbenchAiRunOutcome = async (
   runtime: E2ETestRuntime,
   startedAtMs: number,
   modelName: string,
@@ -2619,7 +2408,7 @@ export const readDocxPlainText = async (filePath: string): Promise<string> => {
   return wordBlocks(bundle).join('\n')
 }
 
-export const readXlsxPlainText = async (filePath: string): Promise<string> => {
+const readXlsxPlainText = async (filePath: string): Promise<string> => {
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load((await readFile(filePath)) as never)
   const chunks: string[] = []

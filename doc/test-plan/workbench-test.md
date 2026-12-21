@@ -11,7 +11,7 @@
 
 ## 2. 测试边界
 
-- Workbench UI E2E 测试按 [测试规范](../test.md) 从用例声明准备隔离工作区，默认使用完整的 `tests/fixtures/workspace`；需要文件资料时通过 Settings UI 添加文件地址、检查更新和更新索引。前置是创建伙伴；文件地址按场景添加，不作为通用发送门禁。
+- Workbench UI E2E 测试按 [测试规范](../test.md) 从用例声明准备隔离工作区，默认使用完整的 `tests/fixtures/workspace`；需要文件资料时通过 Settings UI 添加文件地址、检查更新和更新索引。文件地址按场景添加，不作为通用发送门禁。返回工作台后，文件预览直接从目录树打开目标；需要指定伙伴时单独创建或选择伙伴。新会话和定时任务都无需再选择命名工作区。
 - Workbench 正式 e2e 不允许直接调用 `workspacePrepare`、直接写模型配置、fake model、fake search、fake docx、fake AI event、fake attachment pick 或固定 document id。现有用例的执行缺口见第 6 节。
 - Workbench e2e 按 `knowledge: none / cached / cold` 声明索引需求，默认 none。需要真实索引时复用生产 split/vector 计算缓存并隔离本用例统计；不自动追加 UI 预热用例，不复用存储和 UI 状态。缓存身份、按需预热与清理规则遵循 [测试规范](../test.md)。
 - Workbench 模型选择 helper 在 `custom` live 配置下直接进入「自定义模型」按名称搜索，等待异步返回的匹配选项可见后再判定是否存在，避免同名预设或免费模型改变测试入口；内置目标在同一自定义服务分组按公开内置型号的精确调用名选择；不因同名馆长或免费条目改变调用方式。
@@ -215,10 +215,10 @@ pnpm test:update:e2e
 - 测试类型：`e2e`；suite `conversation`，group `composer`。
 - What：思考强度卡片的档位来源、切换、切模型回落，以及切走再切回与重启后的档位恢复。
 - Why：客户端自行补齐档位或沿用上一个模型的档位会把不支持的 `reasoning_effort` 发给服务端，导致请求被拒或用户以为已生效。
-- How：`pnpm test:e2e:source --case effort-slider`。准备本地 `AI_LIVE_KEY_DASHSCOPE`；用例通过 Settings UI 显式配置 DashScope 并选择 `qwen3.8-flash`，不依赖全局 live 模型选择：点击模型胶囊打开强度卡片，读初始档位并与胶囊比对；逐个数出 `low/medium/xhigh` 三个小点；点小点切到与初始档不同的档位；点卡片内模型名进面板换成 `qwen3.8-max`，确认档位不沿用；再切回 `qwen3.8-flash`，确认恢复原档；最后重启应用，确认模型与档位一并恢复。
+- How：`pnpm test:e2e:source --case effort-slider`。通过设置页的添加目录按钮和目录选择器绑定隔离工作区。准备本地 `AI_LIVE_KEY_DASHSCOPE`；用例通过 Settings UI 显式配置 DashScope 并选择 `qwen3.8-flash`，不依赖全局 live 模型选择：点击模型胶囊打开强度卡片，读初始档位并与胶囊比对；逐个数出 `low/medium/xhigh` 三个小点；点小点切到与初始档不同的档位；点卡片内模型名进面板换成 `qwen3.8-max`，确认档位不沿用；再切回 `qwen3.8-flash`，确认恢复原档；最后重启应用，确认模型与档位一并恢复。
 - Oracle：档位数量、顺序和展示名与目录一致，客户端不补齐；切到未配置强度的模型时卡片消失且请求不带该字段；两档模型只显示两个点；切换模型后不沿用上一模型档位，旧档位失效时回落到该模型默认档；切走再切回同一模型时恢复该模型上次选定的档位；胶囊回显当前档位名且无强度模型不渲染该段，覆盖 `WB-COMPOSER-018-AC1/AC2/AC3/AC4/AC5/AC6/AC8`。滑块拖动跟手、松手吸附不回跳、填充止于滑块中心、末档铺满轨道由 `WB-COMPOSER-018-AC7/AC9` 覆盖；`WB-COMPOSER-018-AC10` 的桌面与外部验证边界见下。
 - 滑块几何与吸附行为（拖动跟手、填充止于滑块中心、末档铺满轨道、松手不回跳）由 `tests/case/unit/model/effort-slider-geometry.test.ts` 覆盖，对应 `WB-COMPOSER-018-AC7/AC9`。
-- 档位记忆与回落规则由 `tests/case/unit/model/effort-memory.test.ts` 覆盖，对应 `WB-COMPOSER-018-AC3/AC4`。
+- 各渠道与模型的档位读写、已有伙伴快照的键格式和失效档位回落由 `tests/case/unit/model/effort-memory.test.ts` 覆盖，对应 `WB-COMPOSER-018-AC3/AC4`。
 - `WB-COMPOSER-018-AC10` 的桌面验证只覆盖目录消费与缺失文案时保留配置。服务端空标签补文案、未配置不下发及准入校验须由外部服务另验。
 - 目录载荷解析容错见 `tests/case/unit/model/e2e-effort-payload.test.ts`；合并链路不得丢弃 `effort` 见 `tests/case/unit/model/merge-effort-regression.test.ts`。
 
@@ -827,7 +827,7 @@ pnpm test:update:e2e
 - What：从工作台审核 PDF 合同签订地变更，定位并回退。
 - Why：防止普通预览代替前后审核、定位失效或回退损坏原件。
 - How：将工作区星河项目服务合同复制到隔离工作区，复用归档首轮题面，通过实际模型修改。打开修改记录，检查共用审核工具栏、前后画面、缩放、筛选和差异标记，点击跳转预览，再回退。
-- Oracle：`WB-PDF-001-AC1/AC2/AC3` 审核统计和回退保持在共用栏，两侧画面可读且缩放同步、变化页和全部页可切换、修改后高亮定位在正式文件的第一页，回退后字节与原件一致。
+- Oracle：`WB-PDF-001-AC1/AC2/AC3/AC4` 已有 PDF 的审核统计和回退保持在共用栏，两侧画面可读且缩放同步、变化页和全部页可切换、修改后高亮定位在正式文件的第一页，回退后字节与原件一致。
 
 #### `ppt-update-diff-interactions`
 
@@ -874,7 +874,7 @@ pnpm test:update:e2e
 - What：AI 修改真实 docx 后，assistant 修改文件入口在未点击时显示真实非零修改数量，右侧修改文件工作区、当前记录预览和干净回退闭环。
 - Why：直接写回和回退是 Workbench 文件编辑能力的安全边界，只看 artifact 事件无法证明用户能检查和撤销修改。
 - How：通过 UI 选择真实 docx 资料并发送真实编辑请求；等待 AI 写回但不点击 assistant turn 中的修改文件入口，确认它显示真实非零 `+/-` 数量；再点击入口检查右侧文件面包屑、无模式标签状态、预览，以及系统应用下拉内的“打开所在文件夹”；通过 E2E no-op 成功分支选择关联应用，再执行回退并重新读取文件内容。
-- Oracle：受支持写回类型边界对齐 `WB-CORE-003-AC1`、`WB-CORE-003-AC2`；修改后源文件成为最终净稿，Run 结束后入口在未点击时已显示真实非零数量；DOCX 已应用记录成功交给外部应用后显示“关闭后重新打开”提示；右侧默认选中、Review Docx、写回和回退闭环对齐 `WB-PANEL-003-AC19`、`WB-APPLY-001`、`WB-APPLY-002`、`WB-APPLY-003`。
+- Oracle：本例验证 `WB-CORE-003-AC1` 的 DOCX 修改与回退；修改后源文件成为最终净稿，Run 结束后入口在未点击时已显示真实非零数量；DOCX 已应用记录成功交给外部应用后显示“关闭后重新打开”提示；右侧默认选中、Review Docx、写回和回退闭环对齐 `WB-PANEL-003-AC19`、`WB-APPLY-001`、`WB-APPLY-002`、`WB-APPLY-003`。
 - 位置标记条验收：补充 `WB-PANEL-003-AC29`，通过真实 UI 验证切入预览与回退后保留 18px 滚动轨道且无审核标记；审核标记语义与导航由 `docx-review-position-and-inline-diff` 覆盖，历史批次切换列入人工验收。
 - 模式入口验收：补充 `WB-PANEL-003-AC13/AC14`，审核切预览后重复点击对话中的同一修改入口必须重回审核；从普通文件预览点击修改入口必须审核且复用原 Tab；切换其他 Tab 再回来保留预览；回退后再次点修改入口默认预览。文本文件的同一入口规则由 `text-file-apply-preview-and-revert` 补证，PPT/Excel 共用入口的逐格式重复点击保留人工验收边界。
 
@@ -1181,6 +1181,8 @@ pnpm test:update:e2e
 | `WB-TERMINAL-001-AC9/AC10/AC11` | 待补：分页器不挂起（AC9）、并发上限时返回可回收清单并可中断后续执行（AC10）、遗留会话不阻塞新一轮且只回收最久未使用（AC11）依赖终端会话管理器的真实进程行为，现有用例只覆盖命令等待时间与审批边界；需在 AI tool 域补真实 git 多屏输出与并发/回收场景，未补前按未证实覆盖处理。 |
 | `WB-APPLY-005-AC1/AC2/AC3` | 部分覆盖：`multi-file-apply-tabs` 检查四个文件、逐项点击后的对应内容和列表保留；全部格式/历史记录组合没有逐项 UI 证据。 |
 | `WB-PPT-001-AC1/AC2/AC3/AC4/AC5/AC9/AC10` | 部分覆盖：`ppt-create-diff-and-revert` 和 `ppt-update-diff-interactions` 验证真实创建/编辑；AI `ppt-create-read-edit-commit`、`ppt-native-resources` 和 `document-engine-contract` 补充原生元素、资源独立性、布局诊断和保存冲突。公式内部只读与所有非法输入的 UI 证据未全覆盖。 |
+| `WB-CORE-003-AC1/AC2` | 各格式分别核对创建、修改与回退。DOCX、PPT、Excel、PDF、文本和图片的正向用例不能证明所有未支持格式均被拒绝。宏和模板只读见 `file-preview-actions`，其他格式的入口与拒绝提示保留人工检查。 |
+| `WB-PDF-001-AC4` | `pdf-update-diff-and-revert` 验证已有 PDF 的 UI 审核与回退。AI 引擎 `pdf-native-edit` 核对新建、连续保存、回退删除及原件恢复。新建 PDF 的单栏展示和回退入口保留真实桌面检查。 |
 | `WB-PDF-001-AC1/AC2/AC3` | 部分覆盖：`pdf-update-diff-and-revert` 检查双栏、筛选、标记、定位和回退，`pdf-native-edit` 补充页面匹配。密集区域、滚动和超长文档保留人工复验。 |
 | `WB-PPT-002-AC1/AC2/AC3/AC4/AC5/AC6/AC7/AC8/AC9/AC10/AC11` | 部分覆盖：`ppt-update-diff-interactions` 验证前后页、变化/全部缩略图、红绿标记、缩放平移和回退；AI `file-change-immutable-review` 补充审核快照，`document-engine-contract` 验证连续保存合并为一条记录。逐页滚动同步和元素级净变化统计仍需独立复验。 |
 | `WB-EXCEL-001-AC3/AC4/AC6/AC7` | 部分覆盖。AI `excel-create-read-edit` 验证创建、公式保存和回退，`human-excel-read-edit` 验证选区读写、重算和合并单元格保留。`excel-row-edits` 补充插删行后的引用和审核定位。工作台样式、结构调整及跨表导航需独立复验。 |

@@ -41,7 +41,6 @@ describe('workbench find', () => {
           await book.xlsx.writeFile(path.join(rootPath, 'find.xlsx'))
           const workspaceName = 'Find preview'
           await prepareWorkbenchWorkspaceThroughUi(page, {
-            workspaceName,
             rootPath,
             prepareFiles: false
           })

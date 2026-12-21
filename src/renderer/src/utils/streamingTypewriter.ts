@@ -15,8 +15,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
  */
 import { TYPING_TICK_MS, nextTypedLength } from '../../../shared/typewriterPacing'
 
-export { TYPING_TICK_MS, nextTypedLength }
-
 /**
  * Returns `target` progressively. When disabled the full text is returned
  * immediately (used by e2e, the settings toggle and reduced-motion users).

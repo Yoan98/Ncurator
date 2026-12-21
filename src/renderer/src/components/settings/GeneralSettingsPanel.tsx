@@ -21,7 +21,7 @@ import { useAppearance } from '../../contexts/AppearanceContext'
 
 /* Restore these imports, getRendererRuntime, and the settings row below to re-enable model image generation.
 import type { ImagePriceRange } from '../../../../shared/managedModels'
-import { useDesktopAccount } from '../../contexts/DesktopAccountProvider'
+import { useDesktopAccount } from '../../contexts/DesktopAccountContext'
 import { getRendererRuntime } from '../../i18n'
 
 function ImageGenerationPreference({ enabled, disabled, onChange }: {

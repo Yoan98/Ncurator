@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Card, Typography } from 'antd'
 import { HiOutlineCog6Tooth } from 'react-icons/hi2'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useDesktopAccount } from '../contexts/DesktopAccountProvider'
+import { useDesktopAccount } from '../contexts/DesktopAccountContext'
 import { t } from '../i18n'
 import { workbenchSelectors } from '../testing/selectors'
 

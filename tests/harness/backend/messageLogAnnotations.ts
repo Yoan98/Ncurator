@@ -5,8 +5,8 @@ import type { StorageService } from '../../../src/main/services/storage/StorageS
 import type { TestArtifact } from '../core/run-log-contract'
 import { resolveRunArtifactsDir } from '../core/write-run-log'
 
-export const MESSAGE_LOG_ANNOTATION_ARTIFACT_ID = 'message-log-annotations'
-export const MESSAGE_LOG_ANNOTATION_FILE_NAME = 'message-log-annotations.json'
+const MESSAGE_LOG_ANNOTATION_ARTIFACT_ID = 'message-log-annotations'
+const MESSAGE_LOG_ANNOTATION_FILE_NAME = 'message-log-annotations.json'
 
 export type MessageLogBookmarkSnapshot = {
   partnerId: string

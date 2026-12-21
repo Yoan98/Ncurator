@@ -90,14 +90,16 @@ export async function speakerNotes(zip: JSZip, part: string) {
   return text(await xml(zip, (await relations(zip, part))('notesSlide')))
 }
 
-export async function chartValues(zip: JSZip, part: string, bars = false) {
-  const series = await slideSeries(zip, part)
+export async function barPoints(zip: JSZip, parts: string[]) {
+  const series = (await Promise.all(parts.map((part) => slideSeries(zip, part))))
+    .flat()
+    .filter((item) => item.kind === 'barChart')
   expect(series.length).toBeGreaterThan(0)
-  return series.flatMap(({ kind, data }) => {
-    if (bars) expect(kind).toBe('barChart')
+  return series.flatMap(({ data }) => {
     expect(data.values).toEqual(data.embeddedValues.map(Number))
     expect(data.labels).toEqual(data.embeddedLabels.map(String))
-    return data.values
+    expect(data.labels).toHaveLength(data.values.length)
+    return data.values.map((value, i) => ({ label: data.labels[i], value }))
   })
 }
 
@@ -151,7 +153,7 @@ function onCanvas(shape: Element, width: number, height: number) {
   return w > 0 && h > 0 && x < width && y < height && x + w > 0 && y + h > 0
 }
 
-export async function slideTextOnCanvas(zip: JSZip, part: string, only?: 'tbl') {
+export async function slideTextOnCanvas(zip: JSZip, part: string, only?: 'tbl', separator = '') {
   const size = elements(await root(zip, 'ppt/presentation.xml'), 'sldSz')[0]
   const page = await root(zip, part)
   if (['0', 'false'].includes(page.getAttribute('show') ?? '')) return ''
@@ -162,8 +164,12 @@ export async function slideTextOnCanvas(zip: JSZip, part: string, only?: 'tbl') 
     .filter((shape) =>
       onCanvas(shape, Number(size.getAttribute('cx')), Number(size.getAttribute('cy')))
     )
-    .flatMap((shape) => elements(shape, 't').map((e) => e.textContent))
-    .join('')
-    .replace(/[\s,，]/gu, '')
-    .replaceAll('％', '%')
+    .map((shape) =>
+      elements(shape, 't')
+        .map((e) => e.textContent)
+        .join('')
+        .replace(/[\s,，]/gu, '')
+        .replaceAll('％', '%')
+    )
+    .join(separator)
 }

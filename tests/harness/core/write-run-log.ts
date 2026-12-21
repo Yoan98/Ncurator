@@ -55,9 +55,6 @@ export const resolveRunArtifactsDir = (input: {
   runId: string
 }): string => path.join(resolveRunLogDir(input), 'artifacts')
 
-const toJsonLines = <T>(events: readonly T[]): string =>
-  events.map((event) => JSON.stringify(event)).join('\n')
-
 const toArtifactsIndex = (items: readonly TestArtifact[]): TestArtifactsIndex => ({
   schemaVersion: TEST_LOG_SCHEMA_VERSION,
   items: [...items]
@@ -206,48 +203,4 @@ export const createStreamingRunLogWriter = (input: {
       return logDir
     }
   }
-}
-
-export const writeRunLog = async (input: {
-  meta: TestRunMeta
-  events: readonly TestLogEvent[]
-  runtimeEvents: readonly AiRunEvent[]
-  llmIoRecords?: readonly AiLlmIoRecord[]
-  artifacts: readonly TestArtifact[]
-  seedManifest?: PersistedSeedManifest
-}): Promise<string> => {
-  const logDir = resolveRunLogDir({
-    scope: input.meta.scope,
-    caseId: input.meta.caseId,
-    runId: input.meta.runId
-  })
-  await mkdir(logDir, { recursive: true })
-  await writeFile(path.join(logDir, 'meta.json'), JSON.stringify(input.meta, null, 2), 'utf8')
-  await writeFile(path.join(logDir, 'timeline.jsonl'), toJsonLines(input.events), 'utf8')
-  await writeFile(path.join(logDir, 'runtime-events.jsonl'), toJsonLines(input.runtimeEvents), 'utf8')
-  await writeFile(
-    path.join(logDir, 'llm-io.jsonl'),
-    toJsonLines(input.llmIoRecords || []),
-    'utf8'
-  )
-  await writeFile(
-    path.join(logDir, 'cache-summary.json'),
-    JSON.stringify(buildCacheSummary(input.llmIoRecords || []), null, 2),
-    'utf8'
-  )
-  await writeFile(
-    path.join(logDir, 'artifacts.json'),
-    JSON.stringify(toArtifactsIndex(input.artifacts), null, 2),
-    'utf8'
-  )
-  await writeFile(
-    path.join(logDir, 'seed-manifest.json'),
-    JSON.stringify(
-      input.seedManifest || buildEmptySeedManifest(),
-      null,
-      2
-    ),
-    'utf8'
-  )
-  return logDir
 }

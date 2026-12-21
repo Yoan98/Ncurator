@@ -13,7 +13,7 @@ export const WPS_OPEN_WITH_HINT = t(($) => $.workbench.wpsIntegrationEnableTheAd
   value1: getProductName()
 })
 
-export const isWpsRefreshableFilePath = (filePath: string): boolean =>
+const isWpsRefreshableFilePath = (filePath: string): boolean =>
   WPS_REFRESHABLE_EXTENSIONS.has(extensionOf(filePath))
 
 export { isWpsApplication as isWpsOpenWithApplication } from '../../../../shared/fileReview'

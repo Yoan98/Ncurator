@@ -429,5 +429,3 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
     </div>
   )
 }
-
-export default WorkbenchEffortCard

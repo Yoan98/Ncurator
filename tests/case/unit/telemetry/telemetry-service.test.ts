@@ -339,7 +339,7 @@ describe('TelemetryService', () => {
     let userNo: string | undefined = firstUser
     let settleFirst!: (response: Response) => void
     const hanging = new Promise<Response>(resolve => { settleFirst = resolve })
-    const failedFetch = vi.fn(async (_url: string, _options?: RequestInit) => hanging)
+    const failedFetch = vi.fn<typeof fetch>(async () => hanging)
     vi.stubGlobal('fetch', failedFetch)
     const options = { userDataPath: directory, appVersion: '2.0.0', isPackaged: true, readUserNo: () => userNo }
     const service = new TelemetryService(options)
@@ -365,7 +365,7 @@ describe('TelemetryService', () => {
     await service.flush()
     await service.dispose()
 
-    const recoveredFetch = vi.fn(async (_url: string, _options?: RequestInit) => acceptedResponse())
+    const recoveredFetch = vi.fn<typeof fetch>(async () => acceptedResponse())
     vi.stubGlobal('fetch', recoveredFetch)
     const recovered = new TelemetryService(options)
     recovered.track('app_started')
@@ -378,7 +378,7 @@ describe('TelemetryService', () => {
   it('never reads account identity in an overseas installation', async () => {
     configureServiceEnvironment(process.cwd(), { NCURATOR_DISTRIBUTION: 'international' })
     const readUserNo = vi.fn(() => randomUUID())
-    const fetchMock = vi.fn(async (_url: string, _options?: RequestInit) => acceptedResponse())
+    const fetchMock = vi.fn<typeof fetch>(async () => acceptedResponse())
     vi.stubGlobal('fetch', fetchMock)
     const service = new TelemetryService({ userDataPath: await createDirectory(), appVersion: '2.0.0',
       isPackaged: true, readUserNo })

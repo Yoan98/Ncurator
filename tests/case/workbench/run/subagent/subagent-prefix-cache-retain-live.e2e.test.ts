@@ -89,7 +89,6 @@ describe('workbench subagent prefix cache e2e', () => {
           await configureLiveModelThroughSettingsUi(runtime.page, env)
           const workspaceName = clampWorkbenchPartnerName(`Workbench ${CASE_ID}`)
           await prepareWorkbenchWorkspaceThroughUi(runtime.page, {
-            workspaceName,
             rootPath: workspace.rootPath
           })
           await createPartnerThroughWorkbenchUi(runtime.page, workspaceName)

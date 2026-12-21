@@ -137,7 +137,7 @@ runner 不负责：
 - macOS 和 Windows 的 `real` E2E 默认在 `~/.ncurator/test-models/` 复用嵌入模型，独立于用户模型、发布工作区和临时目录。沿用模型服务的文件检查与下载锁，缺失时自动准备，下载失败即报错。用例显式指定的 `NCURATOR_MODELS_PATH` 优先，`fixture` 模式不注入模型目录。
 - E2E 的 `execution` 只控制调度：默认 `normal`；真实 AI / 服务调用为 `live`；需要桌面焦点或原生对话框为 `exclusive`。原有 Settings 索引 UI case 独立执行，不再作为批量测试的自动前置。
 - case 通过 `knowledge: 'none' | 'cached' | 'cold'` 声明知识库需求，默认 `none`；仅需直接读取文件的 Skill / 文档任务不预热知识库。需要真实索引的 case 声明 `cached`，模型安装/损坏、冷启动、线程预算与嵌入专项声明 `cold`。
-- 初始工作空间来自固定 fixture。设置专项输入位于 `tests/fixtures/settings/<case>/`，不得将时间/随机值写入预置正文或文件名来制造 cache miss。空目录在隔离根中创建；仅测试行为本身要求新增/修改时才动态写入隔离副本，例如绑定空目录后复制扫描 fixture、UI 编辑保存或外部修改刷新。现有 WPS 用例的随机重命名尚未迁移，独立等待系统权限和真实验收，不计入本次固定名称完成范围。
+- 初始工作空间来自固定 fixture。设置专项输入位于 `tests/fixtures/settings/<case>/`，不得将时间/随机值写入预置正文或文件名来制造 cache miss。空目录在隔离根中创建；仅测试行为本身要求新增/修改时才动态写入隔离副本，例如绑定空目录后复制扫描 fixture、UI 编辑保存或外部修改刷新。[WPS 真机用例](test-plan/workbench-test.md#wps-office-reload-on-write-and-revert)为避免与恢复窗口重名，在注册工作区前仅重命名隔离副本。
 - `cached` E2E 从 case 的 `fixtures` 声明准备外侧纯计算 seed，不维护第二份文件清单。仓库外持久根默认 `~/.ncurator/test-knowledge-seeds/v3/<platform>-<arch>`，可用 `NCURATOR_TEST_KNOWLEDGE_SEED_ROOT` 显式覆盖；不随发布临时源码清理。源文件、目标实际管线身份、模型字节身份未变且条目完整时，只复制，不再准备或嵌入。
 - 缺失或变化的 seed 在测试调度前置阶段的互斥准备锁下使用本次被测 Electron 的真实生产索引路径补齐；等待与准备受 runner 总截止时间约束，不占用单条功能用例的 Vitest 超时预算，也不延长其原有时限。已存在的有效计算结果继续命中。成功条目经完整性校验原子发布，manifest 最后发布；坏文件只保留已成功的结果，不伪造失败文件缓存或完成 manifest。此步骤是输入准备，不属于功能测试通过证据。
 - 每个 case 拥有独立 split/vector 副本，不复制 locks、stats、SQLite、LanceDB、权限或会话；case 修改不回写外侧 seed。只有固定外侧 fixture 的准备可以更新 seed。三个相同 fixture 的并发请求先协调一次准备，再各自复制，不启动三份相同冷计算。模型文件位置改变不改变字节身份，业务索引绑定本用例路径和 IDs。
@@ -193,7 +193,7 @@ runner 支持的过滤参数：
 - `--case`
 - `--runs`
 - `--target`，取值为 `source` 或 `package`，默认 `source`。
-- E2E 指定多个 `--case` 时，每个用例都必须被当前范围选中，任一漏选即报错。
+- backend 和 E2E 按完整 caseId 匹配，Unit 按测试文件名去掉 `.test.ts` 匹配。多个 `--case` 必须全部命中当前范围，任一漏选即报错。
 - `--bundle`，正式包 E2E 必填，指向已构建候选包的 `release-bundle-*.json`。
 - `--fresh-knowledge-cache`，清理当前平台的索引计算缓存，强制从零验证完整索引。
 - `--result`，正式包回归的结果输出路径。
@@ -259,7 +259,7 @@ tests/logs/<domain>/<suite>/<groups...>/<caseId>/<runId>/
   - runner 通过目录过滤测试范围。
 - `<caseId>`
   - 对应用例稳定标识。
-  - 通常与测试文件名去掉 `.test.ts` 后一致；e2e case 通常以 `.e2e` 结尾。
+  - 以用例声明为准，不含文件后缀。同文件的多个用例各自记录日志。
 - `<runId>`
   - 单次执行唯一标识。
   - E2E 格式为 `YYYYMMDD-HHmmss-SSS`；backend 在该时间戳后追加 8 位 UUID 前缀，以隔离并发运行。

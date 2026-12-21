@@ -110,7 +110,7 @@ describe('ai unit brain prompt formatting', () => {
     expect(catalog).not.toMatch(/(?:docx|ppt|excel|pdf)-(?:read|write)/)
     expect(system).not.toContain('excel_edit')
     expect(engines).toContain(
-      'ncurator-pdf\n使用规则：\n- 创建、读取、编辑或预览 Word、Excel、PPT 和 PDF 文档时，必须使用对应的文档引擎。'
+      'ncurator-pdf\n使用要求：\n- 创建、读取、编辑或预览 Word、Excel、PPT 和 PDF 文档时，必须使用对应的文档引擎。'
     )
     expect(engines).toContain('所有文档写入必须通过对应引擎的 SDK 完成。')
     expect(engines).toContain('使用 SDK 打开原文件并通过 save() 原位保存。')

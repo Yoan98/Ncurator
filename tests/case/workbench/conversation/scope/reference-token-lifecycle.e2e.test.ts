@@ -37,7 +37,6 @@ const setupScopeWorkspace = async (
   await configureLiveModelThroughSettingsUi(page)
   const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID)
   await prepareWorkbenchWorkspaceThroughUi(page, {
-    workspaceName: input.workspaceName,
     rootPath: workspace.rootPath,
     webSourceUrl: input.webSourceUrl
   })

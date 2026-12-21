@@ -46,5 +46,3 @@ export const AppearanceProvider: React.FC<
 
   return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>
 }
-
-export default AppearanceProvider

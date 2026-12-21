@@ -1,6 +1,6 @@
 import type { AiLlmIoRecord } from '../../../src/shared/types'
 
-export type CacheSummaryBucket = {
+type CacheSummaryBucket = {
   calls: number
   unavailableCalls: number
   inputTokens: number

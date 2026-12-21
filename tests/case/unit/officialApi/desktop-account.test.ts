@@ -332,7 +332,7 @@ it.each([
 it('stops after five fixed waits when every managed attempt is rejected with 409 settlement_in_progress', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
-    const fixture = managedDesktopFixture((_requestId, attempt) => Response.json({ error: 'settlement_in_progress' }, { status: 409 }))
+    const fixture = managedDesktopFixture(() => Response.json({ error: 'settlement_in_progress' }, { status: 409 }))
     try {
       await fixture.login()
       const events: AiRunEvent[] = []

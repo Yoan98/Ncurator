@@ -78,7 +78,6 @@ const setupPreviewWorkspace = async (
   )
   const workspaceName = `Workbench ${CASE_ID}`
   await prepareWorkbenchWorkspaceThroughUi(page, {
-    workspaceName,
     rootPath: workspace.rootPath
   })
   await createPartnerThroughWorkbenchUi(page, workspaceName)

@@ -1,3 +1,4 @@
+import { readTestCaseIds } from '../../../../scripts/test/case-ids.mjs'
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
@@ -13,7 +14,6 @@ import {
   SERIAL_PACKAGE_ACCOUNT_CASES,
   mergeE2ETestResults,
   passedPackageTest,
-  readTestCaseIds,
   runE2EGates
 } from '../../../../scripts/test/e2e-results.mjs'
 import {
@@ -224,7 +224,7 @@ describe('release regression selection', () => {
     ).toEqual(RELEASE_CACHE_CASES.flatMap((caseId) => ['--case', caseId]))
   })
 
-  it('keeps all nine account/model cases out of default package selection and individually runnable', async () => {
+  it('keeps opt-in account/model cases out of default package selection and individually runnable', async () => {
     const domestic = await findTestFiles({ ...defaultScope, target: 'package' })
     for (const caseId of SERIAL_PACKAGE_ACCOUNT_CASES) {
       expect(domestic.some((file) => path.basename(file) === caseId + '.e2e.test.ts')).toBe(false)
@@ -235,6 +235,21 @@ describe('release regression selection', () => {
       })
       expect(explicit.some((file) => path.basename(file) === caseId + '.e2e.test.ts')).toBe(true)
     }
+  })
+
+  it.each([
+    ['backend', 'ai', 'human-queued-message-safe-boundary'],
+    ['backend', 'unit', 'docx-diff'],
+    ['e2e', 'settings', 'workspace-prepare-cancel'],
+    ['e2e', 'workbench', 'prefix-cache-retain-live']
+  ])('selects only the exact %s case in %s for %s', async (type, domain, id) => {
+    const scope = { ...defaultScope, type, domain, caseIds: [id] }
+    const files = await findTestFiles(scope)
+    const suffix = type === 'e2e' ? '.e2e.test.ts' : '.test.ts'
+    expect(files.map((file) => path.basename(file))).toEqual([id + suffix])
+    await expect(
+      includeReleaseGateSelection({ ...scope, caseIds: [id, 'missing-case'] }, files)
+    ).rejects.toThrow('cases match --case missing-case')
   })
 
   it('rejects a typo mixed with a valid case before adding fixed gates', async () => {

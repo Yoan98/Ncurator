@@ -215,7 +215,7 @@ export const resetWpsEnvironment = async (options?: {
   }
 }
 
-export const resolveInstalledWpsSyncPort = async (): Promise<number> => {
+const resolveInstalledWpsSyncPort = async (): Promise<number> => {
   const jsAddonsDir = resolveWpsJsAddonsDir({
     platform: process.platform,
     homedir: os.homedir(),
@@ -240,7 +240,7 @@ export const resolveInstalledWpsSyncPort = async (): Promise<number> => {
   return WPS_PREFERRED_SYNC_PORT
 }
 
-export const fetchWpsSyncStatus = async (port: number): Promise<WpsSyncStatus> => {
+const fetchWpsSyncStatus = async (port: number): Promise<WpsSyncStatus> => {
   const response = await fetch(`http://127.0.0.1:${port}/status`, {
     signal: AbortSignal.timeout(1_500)
   })

@@ -11,10 +11,8 @@ import {
   assertNoWorkbenchFakeSignals,
   createTemporaryWorkbenchWorkspace,
   getWorkbenchLocator,
-  navigateToWorkbench,
   openWorkbenchWorkspaceFile,
   prepareWorkbenchWorkspaceThroughUi,
-  selectWorkbenchWorkspace,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
 
@@ -76,14 +74,10 @@ describe('workbench result e2e', () => {
           await writePptx(pptxPath, 'original pptx content')
           await writeXlsx(xlsxPath, 'original xlsx content')
 
-          const workspaceName = `Workbench ${CASE_ID}`
           await prepareWorkbenchWorkspaceThroughUi(page, {
-            workspaceName,
             rootPath: workspace.rootPath,
             prepareFiles: false
           })
-          await navigateToWorkbench(page)
-          await selectWorkbenchWorkspace(page, workspaceName)
           await openWorkbenchWorkspaceFile(runtime, 'external-watch.md')
           const markdownEditor = getWorkbenchLocator(page, workbenchSelectors.markdownEditor)
           await markdownEditor

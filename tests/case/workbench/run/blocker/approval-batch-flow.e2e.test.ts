@@ -26,7 +26,6 @@ import {
   readWorkbenchExecutionPermissionSelection,
   sendWorkbenchMessage,
   selectWorkbenchExecutionPermission,
-  selectWorkbenchWorkspace,
   setupWorkbenchWithTempWorkspace,
   waitForLatestAssistantProcess,
   waitForWorkbenchAiEvent,
@@ -1030,7 +1029,6 @@ describe('workbench run e2e', () => {
 
           const startAuditSession = async (): Promise<void> => {
             await createWorkbenchNewSession(page)
-            await selectWorkbenchWorkspace(page, setup.workspaceName)
             await selectWorkbenchExecutionPermission(page, '审核')
           }
 
@@ -1112,7 +1110,6 @@ describe('workbench run e2e', () => {
           })
 
           await createWorkbenchNewSession(page)
-          await selectWorkbenchWorkspace(page, setup.workspaceName)
           await selectWorkbenchExecutionPermission(page, '完全访问')
           const fullAccessStartedAtMs = Date.now()
           await sendWorkbenchMessage(

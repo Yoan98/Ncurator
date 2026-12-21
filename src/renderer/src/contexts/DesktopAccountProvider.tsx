@@ -1,24 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { OFFICIAL_ORIGINS } from '../../../shared/appPreferences'
 import type { DesktopAccountCommand, DesktopAccountSnapshot } from '../../../shared/desktopAccount'
-import type { ManagedModel } from '../../../shared/managedModels'
+import { accountPages, DesktopAccountContext, type ManagedCatalog } from './DesktopAccountContext'
 import { getRendererRuntime } from '../i18n'
-
-const accountPages = { overview: '/account', recharge: '/account/recharge', billing: '/account/billing' } as const
-type Catalog = { userNo: string; models?: ManagedModel[]; status: 'loading' | 'ready' | 'unavailable' }
-type AccountContext = {
-  snapshot: DesktopAccountSnapshot
-  run: (command: DesktopAccountCommand) => Promise<DesktopAccountSnapshot>
-  openAccountPage: (page: keyof typeof accountPages) => Promise<void>
-  managedCatalog?: Catalog
-  loadManagedCatalog: () => Promise<boolean>
-}
-const Context = createContext<AccountContext>({
-  snapshot: { status: 'unsupported' },
-  run: async () => ({ status: 'unsupported' }),
-  openAccountPage: async () => { throw new Error('desktop_account_unavailable') },
-  loadManagedCatalog: async () => false
-})
 
 export function DesktopAccountProvider({ children }: { children: ReactNode }) {
   const domestic = getRendererRuntime().distribution === 'domestic'
@@ -27,7 +11,7 @@ export function DesktopAccountProvider({ children }: { children: ReactNode }) {
   })
   const change = useRef(0)
   const catalogRequest = useRef<Promise<boolean> | undefined>(undefined)
-  const [catalog, setCatalog] = useState<Catalog>()
+  const [catalog, setCatalog] = useState<ManagedCatalog>()
   const rechargeReturn = useRef<{ userNo: string } | undefined>(undefined)
   const userNo = snapshot.status === 'signed_in' ? snapshot.userNo : undefined
   const currentUser = useRef(userNo)
@@ -121,7 +105,5 @@ export function DesktopAccountProvider({ children }: { children: ReactNode }) {
   }
 
   const managedCatalog = catalog && catalog.userNo === userNo ? catalog : undefined
-  return <Context.Provider value={{ snapshot, run, openAccountPage, managedCatalog, loadManagedCatalog }}>{children}</Context.Provider>
+  return <DesktopAccountContext.Provider value={{ snapshot, run, openAccountPage, managedCatalog, loadManagedCatalog }}>{children}</DesktopAccountContext.Provider>
 }
-
-export const useDesktopAccount = () => useContext(Context)

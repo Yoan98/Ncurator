@@ -6,7 +6,7 @@ export type TestDomain = 'ai' | 'knowledge' | 'account' | 'settings' | 'workbenc
 export type TestType = 'backend' | 'e2e'
 export type TestRunStatus = 'running' | 'passed' | 'failed'
 export type TestLogStatus = 'info' | 'ok' | 'failed' | 'skipped'
-export type TestLogEventType = 'run' | 'step' | 'assertion' | 'artifact' | 'signal' | 'error'
+type TestLogEventType = 'run' | 'step' | 'assertion' | 'artifact' | 'signal' | 'error'
 export type TestArtifactKind =
   | 'trace'
   | 'screenshot'
@@ -15,7 +15,7 @@ export type TestArtifactKind =
   | 'jsonl'
   | 'other'
 
-export type TestRunStats = {
+type TestRunStats = {
   durationMs: number
   steps: number
   assertions: number
@@ -23,7 +23,7 @@ export type TestRunStats = {
   artifacts: number
 }
 
-export type TestRunRuntime = {
+type TestRunRuntime = {
   driver: 'backend' | 'playwright'
   target: 'node' | 'electron'
   modelName: string | null

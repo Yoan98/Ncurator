@@ -15,7 +15,7 @@ import {
   archiveBackendFileArtifact,
   collectBackendRunArtifacts
 } from '../../harness/backend/artifactCollector'
-import { resolveRunArtifactsDir, resolveRunLogDir } from '../../harness/backend/write-run-log'
+import { resolveRunArtifactsDir, resolveRunLogDir } from '../../harness/core/write-run-log'
 import {
   checkOfficeWorkspace,
   officeEditIssue,
@@ -119,14 +119,14 @@ describe('backend artifact collector', () => {
     const tab = book.addWorksheet('销量')
     tab.addRows([
       ['国家', '销量'],
-      ['France', 112104],
-      ['Portugal', 16258],
-      ['Germany', 119263]
+      ['法国', 112104],
+      ['葡萄牙', 16258],
+      ['德国', 119263]
     ])
     const check = async () =>
       checkRetail(new Map([['销量.xlsx', Buffer.from(await book.xlsx.writeBuffer())]]), 1)
     await check()
-    tab.addRow(['France', 112104])
+    tab.addRow(['法国', 112104])
     await expect(check()).rejects.toThrow()
   })
   it('counts editable text only inside the displayed slide, including translated groups', async () => {

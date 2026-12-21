@@ -16,20 +16,6 @@ export const SERIAL_PACKAGE_ACCOUNT_CASES = [
   'managed-image-generation'
 ]
 
-export const readTestCaseIds = (filePath, source) => {
-  const constants = new Map(
-    [...source.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*['"]([^'"]+)['"]/gu)].map((match) => [
-      match[1],
-      match[2]
-    ])
-  )
-  const ids = [...source.matchAll(/\bcaseId\s*:\s*([^,\n}]+)/gu)]
-    .map((match) => match[1].trim())
-    .map((value) => value.match(/^['"]([^'"]+)['"]$/u)?.[1] || constants.get(value))
-    .filter(Boolean)
-  return [...new Set(ids.length ? ids : [path.basename(filePath).replace(/\.e2e\.test\.ts$/u, '')])]
-}
-
 export const readE2ECaseResults = async ({ root, testFile, startedAt, caseIds }) => {
   const scope = path.relative(path.join(root, 'tests/case'), path.dirname(testFile))
   const results = []

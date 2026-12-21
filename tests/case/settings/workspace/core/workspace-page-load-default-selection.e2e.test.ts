@@ -6,7 +6,7 @@ import { importSelectors } from '../../../../../src/renderer/src/testing/selecto
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   SETTINGS_E2E_TIMEOUT_MS,
-  createWorkspaceThroughSettingsUi,
+  addWorkspaceDirectoryThroughNativeDialog,
   getSettingsLocator,
   getSettingsPrefixLocator,
   navigateToSettingsSection
@@ -47,8 +47,8 @@ describe('settings workspace e2e', () => {
             name: 'create-workspace-roots',
             message: '添加两个文件地址。',
             run: async () => {
-              await createWorkspaceThroughSettingsUi(page, firstRoot)
-              await createWorkspaceThroughSettingsUi(page, secondRoot)
+              await addWorkspaceDirectoryThroughNativeDialog(page, firstRoot)
+              await addWorkspaceDirectoryThroughNativeDialog(page, secondRoot)
             }
           })
 

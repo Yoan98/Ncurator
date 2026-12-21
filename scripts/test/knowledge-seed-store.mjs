@@ -75,7 +75,7 @@ export const snapshotFixtureInputs = async (paths, root = process.cwd()) => {
   }
 }
 
-export const writeSeedJsonAtomically = async (file, value) => {
+export const writeSeedJsonAtomic = async (file, value) => {
   await mkdir(path.dirname(file), { recursive: true })
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`
   try {
@@ -174,7 +174,7 @@ export const cloneKnowledgeEntries = async (source, destination, selectedRefs) =
       const previous = await readEntry(destination, kind, key)
       if (previous && previous.checksum !== entry.checksum)
         throw new Error(`Conflicting knowledge seed entry: ${kind}/${key}`)
-      if (!previous) await writeSeedJsonAtomically(path.join(destination, kind, name), entry)
+      if (!previous) await writeSeedJsonAtomic(path.join(destination, kind, name), entry)
       refs.push({ kind, key, checksum: entry.checksum })
     }
   }
@@ -200,7 +200,6 @@ export const withSeedLock = (root, action, options) =>
   withDirectoryLock(path.join(root, '.seed.lock'), action, options)
 
 export const digestObject = (value) => digest(JSON.stringify(value))
-export const writeSeedJsonAtomic = writeSeedJsonAtomically
 
 /** Stream model bytes; root/inode metadata memoizes hashing, not the resulting model identity. */
 export const snapshotModelAssets = async (root, memoRoot) => {
@@ -249,7 +248,7 @@ export const snapshotModelAssets = async (root, memoRoot) => {
         after.isSymbolicLink() || !after.isFile() ||
         `${after.dev}:${after.ino}:${after.size}:${after.mtimeNs}:${after.ctimeNs}` !== entry.signature
       ) throw new Error(`Model asset changed during hashing: ${entry.source}`)
-      if (file) await writeSeedJsonAtomically(file, { identity, digest: sha256 })
+      if (file) await writeSeedJsonAtomic(file, { identity, digest: sha256 })
       return sha256
     }
     const sha256 = file

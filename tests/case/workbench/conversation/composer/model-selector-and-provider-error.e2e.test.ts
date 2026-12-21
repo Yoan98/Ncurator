@@ -632,7 +632,6 @@ describe('workbench conversation e2e', () => {
           await menu.getByRole('option', { name: liveEnv.modelName, exact: true }).click()
 
           await prepareWorkbenchWorkspaceThroughUi(page, {
-            workspaceName: WORKSPACE_NAME,
             rootPath: workspace.rootPath,
             prepareFiles: false
           })

@@ -34,23 +34,34 @@ export const findSelectionEffort = (input: {
   return catalog ? getPresetModel(catalog, selected.modelName)?.effort : undefined
 }
 
-/**
- * 以当前模型可用的强度选项校正已保存的选择。换模型、目录刷新后旧档位可能不再可用，
- * 这时回落到该模型默认档，不能把幽灵值发给服务端。
- */
-/**
- * 校验已选档位是否仍可用；不可用则回落到该模型的默认档。
- *
- * 关键：`effort` 为 undefined 表示「还不知道该模型的档位」，不是「该模型没有档位」。
- * 目录尚未加载、切换伙伴的瞬间都会传入 undefined，此时必须原样保留已选档位，
- * 否则每次刷新/切换都会把用户选的档位清掉。
- */
+type ModelIdentity = Pick<WorkbenchSelectedModel, 'configId' | 'modelName'>
+
+// Preserve the key format used in saved partner snapshots.
+const effortKey = (model: ModelIdentity) => `${model.configId}::${model.modelName}`
+
+export const selectWithRememberedEffort = (
+  model: ModelIdentity,
+  memory?: Record<string, string>
+): WorkbenchSelectedModel => {
+  const effort = memory?.[effortKey(model)]
+  return effort ? { ...model, effort } : { ...model }
+}
+
+export const rememberModelEffort = (
+  model: WorkbenchSelectedModel,
+  effort: string,
+  memory?: Record<string, string>
+) => ({
+  mainModel: { ...model, effort },
+  effortMemory: { ...memory, [effortKey(model)]: effort }
+})
+
+/** 目录尚未加载时保留已选档位，加载后再将失效档位回落到模型默认值。 */
 export const normalizeSelectionEffort = (
   selection: WorkbenchSelectedModel | null,
   effort: LlmEffort | undefined
 ): WorkbenchSelectedModel | null => {
   if (!selection) return null
-  // 档位未知：保留现状，等目录加载完再判定。
   if (!effort) return selection
   const value = effort.options.some((option) => option.value === selection.effort)
     ? selection.effort
@@ -67,7 +78,7 @@ const isChatModelId = (modelId: string): boolean =>
     modelId.toLowerCase()
   )
 
-export const isExactRemoteModelAvailable = (
+const isExactRemoteModelAvailable = (
   modelId: string,
   remoteModels: readonly Pick<LlmRemoteModel, 'id'>[]
 ): boolean => remoteModels.some((item) => item.id === modelId)
@@ -84,7 +95,7 @@ export const isPresetModelAvailableInRemoteList = (
   return isExactRemoteModelAvailable(modelId, remoteModels)
 }
 
-export const pickFirstChatRemoteModel = (
+const pickFirstChatRemoteModel = (
   models: readonly LlmRemoteModel[]
 ): LlmRemoteModel | undefined => models.find((item) => isChatModelId(item.id))
 

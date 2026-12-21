@@ -39,14 +39,6 @@ const readEmbeddingRuntimeSnapshot = async (
   }
 }
 
-export const waitForEmbeddingReady = async (page: Page, timeoutMs = 60_000): Promise<void> => {
-  await page.waitForFunction(
-    async () => (await window.api.getEmbeddingStatus()).status === 'ready',
-    undefined,
-    { timeout: timeoutMs }
-  )
-}
-
 export const waitForEmbeddingRuntimeProcessGone = async (input: {
   pid: number
   timeoutMs?: number
