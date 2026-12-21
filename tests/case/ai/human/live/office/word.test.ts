@@ -15,7 +15,7 @@ import {
 const tasks: OfficeTask[] = [
   {
     caseId: 'office-cover-live',
-    inputs: ['purchase.docx'],
+    inputs: ['采购/purchase.docx'],
     outputs: ['purchase.docx'],
     turns: [
       '把 purchase.docx 做内部演练用，直接改原文件。只在封面采购项目编号末尾加上「-B」，正文里所有编号都保留，其他文字和排版也别动。',
@@ -36,7 +36,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-review-live',
-    inputs: ['tests/fixtures/workspace/合同审阅.docx'],
+    inputs: ['合同审阅.docx'],
     outputs: ['合同审阅.docx'],
     turns: [
       '合同审阅.docx 里有不同人问过验收时间。只给王老师提到周五的那条批注回复“本周五下午联调完毕后验收”，保留原批注和修订，直接在原文件上操作。',
@@ -70,7 +70,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-acceptance-live',
-    inputs: ['tests/fixtures/workspace-scenarios/office-acceptance-live/验收单.docx'],
+    inputs: ['采购/验收单.docx'],
     outputs: ['验收单.docx'],
     turns: [
       '只在验收单.docx 的表格中，把 08-B 批次的复测期限由 14 个工作日改成 21 个工作日，保持数字原有加粗和字号，其他地方都不改。',
@@ -109,4 +109,4 @@ const tasks: OfficeTask[] = [
     }
   }
 ]
-for (const task of tasks) it(task.caseId, async () => runBackendCase(await study(task)))
+for (const task of tasks) it(task.caseId, () => runBackendCase(study(task)), 1_800_000)

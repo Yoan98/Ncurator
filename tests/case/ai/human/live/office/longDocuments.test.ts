@@ -12,7 +12,7 @@ const course = '中小学幼儿园教师培训课程指导标准(数学).docx'
 const tasks: OfficeTask[] = [
   {
     caseId: 'office-course-live',
-    inputs: ['tests/fixtures/workspace/' + course],
+    inputs: [course],
     outputs: [course],
     turns: [
       '直接编辑数学教师培训课程指导标准。只在小学“数学学科整体理解”下的第一个主题“数学学科的内容与教育价值”里，把【培训目标】标签改为【研修目标】。保留前面的示例、表格和其余全部文字。',
@@ -42,7 +42,7 @@ const tasks: OfficeTask[] = [
       '财务与付款材料跟进.txt',
       '对外口径确认.txt',
       '交付合规同步记录.docx'
-    ].map((s) => 'tests/fixtures/workspace/工作/' + s),
+    ].map((s) => '工作/' + s),
     outputs: ['外发周报.docx'],
     turns: [
       '根据工作目录中的四份记录拟一份外发周报.docx，用短标题和分段正文写进展、风险、复核负责人和下一步安排，写明复核和对外同步各在哪天。责任、排期和风险用最新文字口径，别把执行人与对外负责人混在一起。',
@@ -67,4 +67,4 @@ const tasks: OfficeTask[] = [
     }
   }
 ]
-for (const task of tasks) it(task.caseId, async () => runBackendCase(await study(task)))
+for (const task of tasks) it(task.caseId, () => runBackendCase(study(task)), 1_800_000)

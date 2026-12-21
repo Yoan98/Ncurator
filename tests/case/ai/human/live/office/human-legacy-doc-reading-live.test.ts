@@ -5,14 +5,14 @@ import { describe, it } from 'vitest'
 import { loadLiveLlmConfigFromEnv } from '../../../../../harness/backend/llmConfig'
 import { createHumanTestRunner } from '../../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../../harness/backend/run-backend-case'
-import { SHARED_WORKSPACE_FIXTURE_PATH } from '../../../../../harness/backend/aiLiveTestData'
+import { WORKSPACE_FIXTURE } from '../../../../../harness/core/workspace'
 import type { BackendTestRuntime } from '../../../../../harness/backend/test-types'
 import { filterAiRunEventsByType, runWithStructuredOutputRetry } from '../../testUtils'
 import type { SelectedReference } from '../../../../../../src/shared/types'
 
 // 原件来源：https://js.msa.gov.cn/art/2025/4/14/art_11434_1552287.html
 const LEGACY_DOC_FIXTURE_PATH =
-  `${SHARED_WORKSPACE_FIXTURE_PATH}/长江干线（江苏段）大型船舶通航安全风险分级管控办法（初稿）.doc` as const
+  `${WORKSPACE_FIXTURE}/长江干线（江苏段）大型船舶通航安全风险分级管控办法（初稿）.doc` as const
 
 const fileHash = async (filePath: string): Promise<string> =>
   createHash('sha256')
@@ -50,7 +50,7 @@ describe('ai human live backend', () => {
         suite: 'human',
         groups: ['live', 'office'],
         description: '验证 live 模型通过现有 Word 引擎读取真实旧版 .doc 文档。',
-        fixtures: [LEGACY_DOC_FIXTURE_PATH],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           await runtime.seedLlmConfig(loadLiveLlmConfigFromEnv())

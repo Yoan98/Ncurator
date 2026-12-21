@@ -12,16 +12,17 @@
 | Knowledge | [扫描、索引与检索效果](test-plan/knowledge-test.md) | backend |
 | Account、Settings、Workbench | 按 PRD 验证[账号](test-plan/account-test.md)、[设置](test-plan/settings-test.md)与[工作台](test-plan/workbench-test.md) | 真实 UI E2E |
 | Unit | `tests/case/unit/**` 补足领域计划未覆盖的函数、类和底层逻辑。禁用 Renderer、React、jsdom 和 Electron UI | backend，独立发现 |
-| Showcase | `tests/case/showcase/**` 独立采集官网样例 | 真实 E2E，`pnpm test:showcase` |
 
-Unit 和 Showcase 不进领域计划。未落测试文件的临时排查无需登记。
+Unit 不进领域计划。未落测试文件的临时排查无需登记。
 
 ### 1.2 目录结构
 
-- 领域用例放 `tests/case/<domain>/<suite>/<groups...>/<case>.test.ts`，E2E 使用 `.e2e.test.ts`，官网样例使用 `.showcase.test.ts`。目录使用 kebab-case。领域计划定义稳定的 suite，下面可按需增加 group。通用基础设施放 `tests/harness/`。
-- `tests/fixtures/workspace/` 统一提供工作区资料及 backend / Unit 固定文件，`tests/fixtures/sqlite/` 存放数据库迁移输入。
-- `tests/fixtures/**` 只读。需要写入时通过 `fixtures: []` 声明，由 runner / harness 复制到隔离临时工作区，E2E 按对应规则复制，测试后清理。传入整个 workspace 时，直接复制其内容到临时根目录。backend 可从 `tests/fixtures/workspace-scenarios/<caseId>/` 声明本用例专用资料，按相对路径与共享资料放入同一临时工作区，目标路径不得重复。
-- backend 每次运行独立分配工作区和用户数据目录。审核、临时版本与伙伴运行数据随用例清理，模型文件沿用已配置的缓存。
+- 领域用例放 `tests/case/<domain>/<suite>/<groups...>/<case>.test.ts`，E2E 使用 `.e2e.test.ts`。目录使用 kebab-case。领域计划定义稳定的 suite，下面可按需增加 group。通用基础设施放 `tests/harness/`。
+- `tests/fixtures/workspace/` 是统一的只读用户工作区，文件按业务归档。需要用户资料的 AI Backend Live 和工作台 E2E 默认声明整个目录。引擎专项可以选择其中的文件或子目录。空目录、无目录和多目录行为按用例准备。
+- `tests/fixtures/settings/` 只存设置页验证固定目录树、文件数量、索引状态或损坏文件所需的独立输入。`skills/` 和 `sqlite/` 分别提供安装包和数据库迁移样本，不随工作区复制。
+- Backend 和 E2E 共用复制规则。用例通过 `fixtures` 声明输入，工作区内的路径相对工作区根保持不变。声明空数组时不预置用户文件。每个用例独立复制，多轮任务共用该副本。禁止跟随符号链接或覆盖同名目标。测试后清理副本，原件不参与写入。
+- 后端将副本绑定为伙伴的工作目录，E2E 通过应用添加目录。运行程序、数据库、审核备份和日志放在工作区之外。
+- 用例独立分配用户数据目录，审核、临时版本与伙伴运行数据随用例清理，模型文件沿用已配置的缓存。
 - 仅使用已核对来源的公开文件或合成资料。禁止提交个人及公司内部资料、真实工作区路径、密钥和运行日志。公开真实文档保留发布方原始字节。仅在隔离副本注入异常格式。更新 fixture 直接提交新二进制，禁止引入生成器脚本。
 
 ### 1.3 稳定映射模型
@@ -99,7 +100,9 @@ backend `ai/human/live` 与 Workbench AI E2E 共用：
 - Key 池：`AI_LIVE_KEY_<PROVIDER>`，服务商为 `DEEPSEEK`／`DASHSCOPE`／`MIMO`／`ZHIPU`。
 - `AI_LIVE_PROVIDER` 可选，默认 `dashscope`。
 - `AI_LIVE_MODEL` 可选。
-- baseUrl／providerKind 由产品 registry 推导；领域计划定义如何通过真实 executor 或 Settings UI 准备服务配置。
+- 内置服务商的 baseUrl 和 providerKind 由产品 registry 推导。自定义 OpenAI 兼容入口使用 `AI_LIVE_PROVIDER=custom`，同时填写 `AI_LIVE_MODEL`、`AI_LIVE_BASE_URL` 和 `AI_LIVE_API_KEY`，不读取内置服务商的 Key。
+
+仅 backend Live 可用 `AI_LIVE_EFFORT` 指定本次主模型的思考强度。留空时不指定，非空值由产品模型适配层传递，不改变工作台配置。运行前设置 `LANGSMITH_TRACING=false` 可关闭该次外部追踪，本地运行日志照常写入。
 
 统一入口默认是 `scripts/test/workflow.mjs`。
 
@@ -133,7 +136,7 @@ runner 不负责：
 - macOS 和 Windows 的 `real` E2E 默认在 `~/.ncurator/test-models/` 复用嵌入模型，独立于用户模型、发布工作区和临时目录。沿用模型服务的文件检查与下载锁，缺失时自动准备，下载失败即报错。用例显式指定的 `NCURATOR_MODELS_PATH` 优先，`fixture` 模式不注入模型目录。
 - E2E 的 `execution` 只控制调度：默认 `normal`；真实 AI / 服务调用为 `live`；需要桌面焦点或原生对话框为 `exclusive`。原有 Settings 索引 UI case 独立执行，不再作为批量测试的自动前置。
 - case 通过 `knowledge: 'none' | 'cached' | 'cold'` 声明知识库需求，默认 `none`；仅需直接读取文件的 Skill / 文档任务不预热知识库。需要真实索引的 case 声明 `cached`，模型安装/损坏、冷启动、线程预算与嵌入专项声明 `cold`。
-- 初始工作空间来自固定 fixture：专用输入位于 `tests/fixtures/workspace-scenarios/<case>/`，不得将时间/随机值写入预置正文或文件名来制造 cache miss。空目录在隔离根中创建；仅测试行为本身要求新增/修改时才动态写入隔离副本，例如绑定空目录后复制扫描 fixture、UI 编辑保存或外部修改刷新。现有 WPS 用例的随机重命名尚未迁移，独立等待系统权限和真实验收，不计入本次固定名称完成范围。
+- 初始工作空间来自固定 fixture。设置专项输入位于 `tests/fixtures/settings/<case>/`，不得将时间/随机值写入预置正文或文件名来制造 cache miss。空目录在隔离根中创建；仅测试行为本身要求新增/修改时才动态写入隔离副本，例如绑定空目录后复制扫描 fixture、UI 编辑保存或外部修改刷新。现有 WPS 用例的随机重命名尚未迁移，独立等待系统权限和真实验收，不计入本次固定名称完成范围。
 - `cached` E2E 从 case 的 `fixtures` 声明准备外侧纯计算 seed，不维护第二份文件清单。仓库外持久根默认 `~/.ncurator/test-knowledge-seeds/v3/<platform>-<arch>`，可用 `NCURATOR_TEST_KNOWLEDGE_SEED_ROOT` 显式覆盖；不随发布临时源码清理。源文件、目标实际管线身份、模型字节身份未变且条目完整时，只复制，不再准备或嵌入。
 - 缺失或变化的 seed 在测试调度前置阶段的互斥准备锁下使用本次被测 Electron 的真实生产索引路径补齐；等待与准备受 runner 总截止时间约束，不占用单条功能用例的 Vitest 超时预算，也不延长其原有时限。已存在的有效计算结果继续命中。成功条目经完整性校验原子发布，manifest 最后发布；坏文件只保留已成功的结果，不伪造失败文件缓存或完成 manifest。此步骤是输入准备，不属于功能测试通过证据。
 - 每个 case 拥有独立 split/vector 副本，不复制 locks、stats、SQLite、LanceDB、权限或会话；case 修改不回写外侧 seed。只有固定外侧 fixture 的准备可以更新 seed。三个相同 fixture 的并发请求先协调一次准备，再各自复制，不启动三份相同冷计算。模型文件位置改变不改变字节身份，业务索引绑定本用例路径和 IDs。
@@ -175,8 +178,6 @@ runner 不负责：
   - `pnpm test:workbench:e2e`
   - `pnpm test:workbench:computer-use`，独占执行系统编辑器的授权和停止测试，可用 `--case` 在标准 runner 中单独选择一条。常规批量回归排除该组。
   - `pnpm test:workbench:provider-matrix`：独立执行全内置服务商与免费模型连通性冒烟。
-- Showcase
-  - `pnpm test:showcase`：独立执行官网样例采集。
 - 更新
   - `pnpm test:update:backend`、`pnpm test:update:e2e`
   - `pnpm test:update:real:win`：Windows 真实覆盖升级测试，独立脚本，不属于 runner。
@@ -194,8 +195,7 @@ runner 支持的过滤参数：
 - E2E 指定多个 `--case` 时，每个用例都必须被当前范围选中，任一漏选即报错。
 - `--bundle`，正式包 E2E 必填，指向已构建候选包的 `release-bundle-*.json`。
 - `--fresh-knowledge-cache`，清理当前平台的索引计算缓存，强制从零验证完整索引。
-- `--showcase`，执行 showcase 采集类别。
-- `--result`，showcase/发布流程用的结果输出路径。
+- `--result`，正式包回归的结果输出路径。
 - `--help`（或 `-h`），打印 runner 用法后直接退出；传入未识别的参数会立即报错并退出（退出码 2），防止未知参数被静默忽略而误触发全量执行。
 
 ### 3.3 读取与分析 raw logs
@@ -377,6 +377,7 @@ tests/logs/<domain>/<suite>/<groups...>/<caseId>/<runId>/
   - `assertionId`
 - `artifacts.json` 必须始终写出，即使 `items` 为空数组。
 - `artifacts/` 目录只有在确实存在实体附件文件时才创建。
+- Backend 在收到 `file_artifact` 事件时按附件 ID 保存当时的文件，收尾只索引已保存的副本。同一路径的后续编辑、删除和回退不改变先前附件。
 - human live 可按 case 选择写出 `artifacts/message-log-annotations.json`（`kind=other`）：只含 `compaction_checkpoint` 的 seq、`throughSeq`、`compactBlockId` 与摘要长度，不含摘要全文。默认关闭。
 
 ### 4.6 不同测试类型的统一约束

@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { describe, it } from 'vitest'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import { runElectronEngineScenario } from '../../../../harness/backend/engineRuntimeRunner'
@@ -17,15 +16,9 @@ describe('AI media', () => {
         knowledge: 'none',
         description: '普通终端运行随包绘画命令，检查真实编码、文件交付及停止清理。',
         fixtures: ['tests/fixtures/workspace/media'],
-        outputFiles: ['electron-host/evidence.zip', 'electron-host/result.json'],
         runMode: 'single',
         execute: async (runtime) => {
-          const result = await runElectronEngineScenario(
-            CASE_ID,
-            path.join(runtime.workspaceRoot, 'electron-host'),
-            runtime.runId,
-            path.join(runtime.workspaceRoot, 'media')
-          )
+          const result = await runElectronEngineScenario(CASE_ID, runtime)
           result.events.forEach((event) => runtime.eventCollector.add(event))
           return result
         },

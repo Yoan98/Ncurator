@@ -8,7 +8,7 @@ import {
   navigateToSettingsSection,
   waitForFileIndexJobIdle
 } from '../../../../harness/e2e/settings'
-import { copyScenarioWorkspaceFixture } from './realWorkspaceHelpers'
+import { copySettingsWorkspace } from './realWorkspaceHelpers'
 
 describe('settings workspace e2e', () => {
   it(
@@ -20,7 +20,7 @@ describe('settings workspace e2e', () => {
         suite: 'workspace',
         groups: ['files'],
         description: '文件索引执行中离开并返回工作空间页后，应恢复持久化进度块和取消按钮状态。',
-        fixtures: ['tests/fixtures/workspace-scenarios/workspace-prepare-progress-restore'],
+        fixtures: ['tests/fixtures/settings/workspace-prepare-progress-restore'],
         knowledge: 'cached',
         serviceMode: 'real',
         runMode: 'single',
@@ -28,7 +28,7 @@ describe('settings workspace e2e', () => {
           const { page } = runtime
           let workspaceRoot = ''
 
-          workspaceRoot = await copyScenarioWorkspaceFixture('workspace-prepare-progress-restore')
+          workspaceRoot = await copySettingsWorkspace('workspace-prepare-progress-restore')
           const workspace = await createRealWorkspaceWithRoot(page, {
             name: '文件进度恢复工作区',
             rootPath: workspaceRoot

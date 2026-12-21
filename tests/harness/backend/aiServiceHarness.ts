@@ -27,7 +27,7 @@ export const createAiServiceTestRunner = async (
     assistantMessageId: `assistant-${executionRunId}`,
     input: options.userInput || '完成当前任务',
     workspaceRoots: context.workspaceRoots,
-    mainModel: { configId: config.id, modelName: config.model_name || '' },
+    mainModel: { configId: config.id, modelName: config.model_name || '', effort: config.effort },
     preference: context.preference,
     executionPermission: options.executionPermission || 'full_access',
     selectedReferences: options.selectedReferences,
@@ -123,7 +123,7 @@ export const createChatServiceTestRunner = async (
         { kind: 'text', text: userInput || options.userInput || '完成当前任务' }
       ],
       executionPermission: options.executionPermission || 'review',
-      mainModel: { configId: config.id, modelName: config.model_name || '' }
+      mainModel: { configId: config.id, modelName: config.model_name || '', effort: config.effort }
     })
     if (!response.success || !response.run) throw new Error(response.error || 'submission failed')
     const runId = response.run.id

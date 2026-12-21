@@ -31,8 +31,7 @@ describe('DOCX annotations live', () => {
         suite: 'human',
         groups: ['live', 'office'],
         description: '三轮自然语言查询批注修订、回复批注和按记录选择性审阅。',
-        fixtures: [FIXTURE],
-        outputFiles: ['evidence/round-1.docx', 'evidence/round-2.docx', 'evidence/round-3.docx'],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const initialBytes = await fs.readFile(runtime.getFixtureWorkspacePath(FIXTURE))

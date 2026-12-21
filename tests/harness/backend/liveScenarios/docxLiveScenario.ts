@@ -31,7 +31,7 @@ export async function runDocxLiveRound(
   })
   await assertRunFileReviews(runtime, output)
   const bytes = await fs.readFile(sourcePath)
-  const folder = path.join(runtime.workspaceRoot, 'evidence')
+  const folder = path.join(runtime.outputsDir, 'evidence')
   await fs.mkdir(folder, { recursive: true })
   await fs.writeFile(path.join(folder, 'round-' + round + '.docx'), bytes)
   return { bytes, events: runner.events, output }

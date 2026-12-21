@@ -26,6 +26,7 @@ import type { AiEventDispatchContext } from './types'
 import { AI_LLM_CALL_MAX_RETRY_ATTEMPTS, AI_LLM_CALL_TIMEOUT_MS } from './constants'
 import { LlmProviderError, SystemSuspendInterruption, toLlmOutputError } from './errors'
 import { classifyLlmRetry, classifyManagedLlmRetry } from './llmRetry'
+import { providerFailure } from './providerFailure'
 import { SYSTEM_SUSPEND_INTERRUPT_THRESHOLD_MS, systemSuspendMonitor } from '../app/systemSuspend'
 import { forManagedInvocation, isManagedModelConfigId } from '../officialApi/managedModel'
 import {
@@ -409,27 +410,28 @@ const normalizeFinishReason = (value: unknown): AiLlmFinishReason => {
   return 'unknown'
 }
 
-const resolveFinishReason = (input: {
+const validateToolResponse = (input: {
   explicit?: unknown
   responseMetadata?: JsonObject
-  hasToolCalls: boolean
+  message: AIMessage
 }): AiLlmFinishReason => {
   const metadata = input.responseMetadata
-  const fromProvider = normalizeFinishReason(
+  const reason = normalizeFinishReason(
     input.explicit ?? metadata?.finish_reason ?? metadata?.stop_reason
   )
-  if (fromProvider !== 'unknown') return fromProvider
-  // 没有 finish_reason 时，只有在完整 stream/invoke 已正常关闭后才会走到这里。
-  return input.hasToolCalls ? 'tool_calls' : 'stop'
-}
-
-const assertFinishReasonIsUsable = (finishReason: AiLlmFinishReason): void => {
-  if (finishReason !== 'resource_exhausted') return
-  throw new LlmProviderError({
-    message: '模型服务资源暂时不可用，请稍后重试。',
-    providerCode: 'resource_exhausted',
-    retryable: true
-  })
+  if (reason === 'resource_exhausted') {
+    throw new LlmProviderError({
+      message: '模型服务资源暂时不可用，请稍后重试。',
+      providerCode: 'resource_exhausted',
+      retryable: true
+    })
+  }
+  if (reason === 'content_filter' || reason === 'length') return reason
+  // Incomplete calls still belong to the brain's argument repair path.
+  const { content, tool_calls, invalid_tool_calls } = input.message
+  const hasCalls = tool_calls?.length || invalid_tool_calls?.length
+  if (!hasCalls && !extractTextContent(content).trim()) throw providerFailure('invalid_output')
+  return reason === 'unknown' ? (hasCalls ? 'tool_calls' : 'stop') : reason
 }
 
 const streamTextFromRunnable = async (input: {
@@ -695,9 +697,13 @@ const streamToolCallingCore = async (input: {
   const textChunks: string[] = []
   const toolCallChunks: ToolCallChunk[] = []
   let lastChunk: AIMessageChunk | undefined
+  let finish: string | undefined
   for await (const chunk of iterateWithAbort(stream, request.signal)) {
     input.checkCancelled()
     lastChunk = chunk
+    // Usage-only frames can follow the provider's finish frame.
+    const reason = chunk.response_metadata?.finish_reason ?? chunk.response_metadata?.stop_reason
+    if (typeof reason === 'string' && reason) finish = reason
     const text = extractTextContent(chunk.content)
     if (text) {
       textChunks.push(text)
@@ -719,11 +725,7 @@ const streamToolCallingCore = async (input: {
     message: lastChunk,
     providerKind
   })
-  const finishReason = resolveFinishReason({
-    responseMetadata: metadata.responseMetadata,
-    hasToolCalls: collapsed.tool_calls.length > 0 || collapsed.invalid_tool_calls.length > 0
-  })
-  assertFinishReasonIsUsable(finishReason)
+  const finishReason = validateToolResponse({ message, explicit: finish })
   return {
     output: message,
     rawText,
@@ -740,14 +742,11 @@ const invokeToolCallingCore = async (input: {
 }): Promise<LlmCallExecutionResult<AIMessage>> => {
   if (input.driver?.chatTools) {
     const result = await input.driver.chatTools(input.request)
-    const finishReason = resolveFinishReason({
+    const finishReason = validateToolResponse({
       explicit: result.finishReason,
       responseMetadata: result.responseMetadata,
-      hasToolCalls:
-        Boolean(result.message.tool_calls?.length) ||
-        Boolean(result.message.invalid_tool_calls?.length)
+      message: result.message
     })
-    assertFinishReasonIsUsable(finishReason)
     return {
       output: result.message,
       rawText: result.rawText,
@@ -780,12 +779,10 @@ const invokeToolCallingCore = async (input: {
     message: response,
     providerKind
   })
-  const finishReason = resolveFinishReason({
+  const finishReason = validateToolResponse({
     responseMetadata: metadata.responseMetadata,
-    hasToolCalls:
-      Boolean(response.tool_calls?.length) || Boolean(response.invalid_tool_calls?.length)
+    message: response
   })
-  assertFinishReasonIsUsable(finishReason)
   return {
     output: response,
     rawText: text,

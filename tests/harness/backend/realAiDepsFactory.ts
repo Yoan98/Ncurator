@@ -1,5 +1,4 @@
 import { documentRuntime } from './documentRuntime'
-import path from 'node:path'
 import { v4 as uuidv4 } from 'uuid'
 import { createHumanGraphRunner } from '../../../src/main/services/ai/human/graph/humanGraph'
 import { AiFileChangeService } from '../../../src/main/services/ai/fileChanges/AiFileChangeService'
@@ -117,11 +116,10 @@ export const createRealAiDepsFactory = async (input: {
   runId: string
   runtimeModelName?: string | null
   workspaceRoot: string
+  runtimeRoot: string
   eventCollector: EventCollector
 }): Promise<RealAiDepsFactory> => {
-  const storageService = new StorageService({
-    dbPath: path.join(input.workspaceRoot, '.ncurator-test', 'lancedb')
-  })
+  const storageService = new StorageService()
   await storageService.initialize()
 
   const embeddingService = new EmbeddingService({
@@ -139,7 +137,7 @@ export const createRealAiDepsFactory = async (input: {
 
   const aiFileChangeService = new AiFileChangeService(storageService.aiFileChange)
   const terminalSessionIds = new Set<string>()
-  const resolveDocumentCli = documentRuntime(input.workspaceRoot)
+  const resolveDocumentCli = documentRuntime(input.runtimeRoot)
 
   const seedLlmConfig = async (config: LiveLlmConfig): Promise<void> => {
     const { model_name, ...persistedConfig } = config
@@ -205,6 +203,7 @@ export const createRealAiDepsFactory = async (input: {
         contentNodes: contextInput.contentNodes,
         mainModel: contextInput.mainModel || {
           configId: resolveRuntimeConfigId(input.mode),
+          effort: input.mode === 'live' ? process.env.AI_LIVE_EFFORT?.trim() || undefined : undefined,
           modelName:
             resolveRuntimeModelName({
               mode: input.mode,

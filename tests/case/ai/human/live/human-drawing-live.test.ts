@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { describe, it } from 'vitest'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import { runElectronEngineScenario } from '../../../../harness/backend/engineRuntimeRunner'
@@ -16,16 +15,10 @@ describe('AI media', () => {
         harnessMode: 'live',
         knowledge: 'none',
         description: '无 Skill 制作像素画，局部改色并根据参考图创作头像。',
-        fixtures: ['tests/fixtures/workspace/media'],
-        outputFiles: ['electron-host/evidence.zip', 'electron-host/result.json'],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
-          const result = await runElectronEngineScenario(
-            CASE_ID,
-            path.join(runtime.workspaceRoot, 'electron-host'),
-            runtime.runId,
-            path.join(runtime.workspaceRoot, 'media')
-          )
+          const result = await runElectronEngineScenario(CASE_ID, runtime)
           result.events.forEach((event) => runtime.eventCollector.add(event))
           return result
         },

@@ -1,25 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { getModelsPath } from '../../../src/main/utils/paths'
 import path from 'node:path'
-import { readdir } from 'node:fs/promises'
-import { collectBackendRunArtifacts } from './artifactCollector'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import os from 'node:os'
+import { archiveBackendFileArtifact, collectBackendRunArtifacts } from './artifactCollector'
 import { collectMessageLogAnnotationArtifact } from './messageLogAnnotations'
-import { assertRequiredFixtures } from './fixtureGuard'
-import type {
-  BackendSeedManifest,
-  BackendTestRuntime,
-  FixtureBinding,
-  TestCaseDefinition
-} from './test-types'
+import { prepareWorkspace } from '../core/workspace'
+import type { BackendSeedManifest, BackendTestRuntime, TestCaseDefinition } from './test-types'
 import { createRealAiHarness } from './realAiHarness'
 import { loadLiveLlmConfigFromEnv } from './llmConfig'
 import { collectBackendSeedArtifacts } from './seedManifest'
-import { createStreamingRunLogWriter, createRunId } from './write-run-log'
-import {
-  cleanupWorkspace,
-  copyFixturesIntoWorkspace,
-  createIsolatedWorkspace
-} from './workspaceManager'
+import { createStreamingRunLogWriter, createRunId, resolveRunArtifactsDir } from './write-run-log'
 import { EventCollector } from '../core/eventCollector'
 import type { AiFileChangeRecord } from '../../../src/shared/types'
 import {
@@ -29,74 +20,6 @@ import {
   type TestRunMeta,
   type TestRunStatus
 } from '../core/run-log-contract'
-
-const fixturesRoot = path.resolve(process.cwd(), 'tests', 'fixtures')
-const sharedWorkspaceFixtureRoot = path.join(fixturesRoot, 'workspace')
-
-const isWithinDirectory = (targetPath: string, directoryPath: string): boolean => {
-  const relativePath = path.relative(directoryPath, targetPath)
-  return relativePath === '' || (!relativePath.startsWith('..') && !path.isAbsolute(relativePath))
-}
-
-const expandFixtureFilePaths = async (fixturePath: string): Promise<string[]> => {
-  const absoluteSource = path.resolve(fixturePath)
-  const entries = await readdir(absoluteSource, { withFileTypes: true })
-  const nestedFileGroups = await Promise.all(
-    entries
-      .sort((left, right) => left.name.localeCompare(right.name))
-      .map(async (entry) => {
-        const nestedPath = path.join(absoluteSource, entry.name)
-        if (entry.isDirectory()) {
-          return await expandFixtureFilePaths(nestedPath)
-        }
-        return [nestedPath]
-      })
-  )
-  return nestedFileGroups.flat()
-}
-
-const resolveFixtureWorkspacePath = (
-  absoluteSource: string,
-  workspaceRoot: string,
-  scenarioRoot: string
-): string => {
-  for (const root of [sharedWorkspaceFixtureRoot, scenarioRoot]) {
-    if (isWithinDirectory(absoluteSource, root)) {
-      return path.join(workspaceRoot, path.relative(root, absoluteSource))
-    }
-  }
-
-  const relativeToFixtures = path.relative(fixturesRoot, absoluteSource)
-  return relativeToFixtures.startsWith('..')
-    ? path.join(workspaceRoot, path.basename(absoluteSource))
-    : path.join(workspaceRoot, relativeToFixtures)
-}
-
-const buildFixtureBindings = async (
-  fixturePaths: readonly string[],
-  workspaceRoot: string,
-  caseId: string
-): Promise<FixtureBinding[]> => {
-  const scenarioRoot = path.join(fixturesRoot, 'workspace-scenarios', caseId)
-  const expandedSourceGroups = await Promise.all(
-    fixturePaths.map(async (fixturePath) => {
-      const absoluteSource = path.resolve(fixturePath)
-      const sourceEntries = await readdir(absoluteSource, { withFileTypes: true }).catch(() => null)
-      if (!sourceEntries) {
-        return [absoluteSource]
-      }
-      return await expandFixtureFilePaths(absoluteSource)
-    })
-  )
-
-  return expandedSourceGroups.flat().map((sourcePath) => ({
-    sourcePath,
-    workspacePath: resolveFixtureWorkspacePath(sourcePath, workspaceRoot, scenarioRoot)
-  }))
-}
-
-const toRelativeWorkspaceTarget = (workspaceRoot: string, absoluteWorkspacePath: string): string =>
-  path.relative(workspaceRoot, absoluteWorkspacePath)
 
 const buildRunScope = (input: {
   domain: TestDomain
@@ -133,27 +56,32 @@ export const runBackendCase = async <TResult>(
 ): Promise<void> => {
   // Recovery scans the entire partner directory. Distinct databases must never
   // share that directory, even if two workers use the same partner identifier.
-  const userData = await createIsolatedWorkspace('user-data')
+  const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'ncurator-ai-')))
+  const userData = path.join(root, 'user-data')
   const previous = {
     NCURATOR_USER_DATA_PATH: process.env.NCURATOR_USER_DATA_PATH,
     NCURATOR_MODELS_PATH: process.env.NCURATOR_MODELS_PATH,
     NCURATOR_WORKSPACE_KNOWLEDGE_CACHE: process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE
   }
   try {
+    await mkdir(userData)
     process.env.NCURATOR_MODELS_PATH = getModelsPath()
     process.env.NCURATOR_USER_DATA_PATH = userData
     process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE = definition.knowledge === 'cached' ? '1' : '0'
-    await executeCase(definition)
+    await executeCase(definition, root)
   } finally {
     for (const [name, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[name]
       else process.env[name] = value
     }
-    await cleanupWorkspace(userData)
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })
   }
 }
 
-const executeCase = async <TResult>(definition: TestCaseDefinition<TResult>): Promise<void> => {
+const executeCase = async <TResult>(
+  definition: TestCaseDefinition<TResult>,
+  root: string
+): Promise<void> => {
   const liveConfig = definition.harnessMode === 'live' ? loadLiveLlmConfigFromEnv() : null
   const runtimeModelName = liveConfig?.model_name || definition.runtimeModelName || null
   const startedAtMs = Date.now()
@@ -168,16 +96,17 @@ const executeCase = async <TResult>(definition: TestCaseDefinition<TResult>): Pr
     groups: definition.groups || [],
     caseId: definition.caseId
   })
-  const streamingLogWriter = createStreamingRunLogWriter({
-    scope,
-    caseId: definition.caseId,
-    runId
-  })
+  const logTarget = { scope, caseId: definition.caseId, runId }
+  const streamingLogWriter = createStreamingRunLogWriter(logTarget)
+  const artifactsDir = resolveRunArtifactsDir(logTarget)
+  const workspaceRoot = path.join(root, 'workspace')
   const eventCollector = new EventCollector({
     sink: {
       flush: streamingLogWriter.flush,
       onRuntimeEvent: (event) => {
         streamingLogWriter.appendRuntimeEvent(event)
+        if (event.type === 'file_artifact')
+          archiveBackendFileArtifact(event, workspaceRoot, artifactsDir)
       },
       onLlmIo: (record) => {
         streamingLogWriter.appendLlmIoRecord(record)
@@ -186,8 +115,6 @@ const executeCase = async <TResult>(definition: TestCaseDefinition<TResult>): Pr
     retainLlmIoRecords: false,
     llmIoPath: streamingLogWriter.paths.llmIoPath
   })
-  let workspaceRoot = ''
-  let fixtureBindings: FixtureBinding[] = []
   let status: TestRunStatus = 'failed'
   let runtime: BackendTestRuntime | undefined
   let fileChangeRecords: AiFileChangeRecord[] = []
@@ -247,21 +174,7 @@ const executeCase = async <TResult>(definition: TestCaseDefinition<TResult>): Pr
   })
 
   try {
-    await assertRequiredFixtures(definition.fixtures)
-    workspaceRoot = await createIsolatedWorkspace(definition.caseId)
-    fixtureBindings = await buildFixtureBindings(
-      definition.fixtures,
-      workspaceRoot,
-      definition.caseId
-    )
-    await copyFixturesIntoWorkspace(
-      workspaceRoot,
-      fixtureBindings.map((binding) => ({
-        from: binding.sourcePath,
-        to: toRelativeWorkspaceTarget(workspaceRoot, binding.workspacePath)
-      }))
-    )
-
+    const fixtureBindings = await prepareWorkspace(workspaceRoot, definition.fixtures)
     const harness = await createRealAiHarness({
       definition: {
         ...definition,
@@ -270,6 +183,8 @@ const executeCase = async <TResult>(definition: TestCaseDefinition<TResult>): Pr
       runId,
       taskId,
       workspaceRoot,
+      runtimeRoot: path.join(root, 'runtime'),
+      outputsDir: path.join(artifactsDir, 'outputs'),
       fixtureBindings,
       eventCollector,
       recordEvent
@@ -309,17 +224,15 @@ const executeCase = async <TResult>(definition: TestCaseDefinition<TResult>): Pr
     throw error
   } finally {
     await streamingLogWriter.flush()
-    const runArtifacts = workspaceRoot
-      ? await collectBackendRunArtifacts({
-          scope,
-          caseId: definition.caseId,
-          runId,
-          workspaceRoot,
-          runtimeEventsPath: streamingLogWriter.paths.runtimeEventsPath,
-          fileChangeRecords,
-          outputFiles: definition.outputFiles
-        })
-      : []
+    const runArtifacts = await collectBackendRunArtifacts({
+      scope,
+      caseId: definition.caseId,
+      runId,
+      workspaceRoot,
+      runtimeEventsPath: streamingLogWriter.paths.runtimeEventsPath,
+      fileChangeRecords,
+      outputFiles: definition.outputFiles
+    })
     const emptySeedManifest: BackendSeedManifest = {
       schemaVersion: 1,
       workspaceFiles: [],
@@ -366,9 +279,5 @@ const executeCase = async <TResult>(definition: TestCaseDefinition<TResult>): Pr
       artifacts,
       seedManifest: seedArtifacts.persistedManifest
     })
-
-    if (workspaceRoot) {
-      await cleanupWorkspace(workspaceRoot)
-    }
   }
 }

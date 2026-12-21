@@ -11,7 +11,6 @@ import {
   DOCX_POSITIONED_FIXTURE_PATHS,
   DOCX_POSITIONED_SAFE_EDIT_FIXTURE_PATH,
   HUMAN_DOCX_POSITIONED_STRUCTURAL_EDIT_FALLBACK_USER_INPUT,
-  SHARED_WORKSPACE_FIXTURE_PATH,
   resolveSelectedDocxFixtures
 } from '../../../../../harness/backend/aiLiveTestData'
 import { wordChanges, runWithStructuredOutputRetry } from '../../testUtils'
@@ -34,7 +33,7 @@ describe('ai human live backend', () => {
         groups: ['live', 'office'],
         description:
           '验证 live 模式下 human 在复杂 positioned docx 中命中写入需求时不会自动编辑，而是优雅回退并给出手动补充建议。',
-        fixtures: [SHARED_WORKSPACE_FIXTURE_PATH],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         runtimeModelName: loadLiveLlmConfigFromEnv().model_name,
         execute: async (runtime) => {

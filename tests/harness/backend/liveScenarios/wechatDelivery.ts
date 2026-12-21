@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -12,10 +12,6 @@ import { createAiServiceTestRunner } from '../aiServiceHarness'
 import type { BackendTestRuntime } from '../test-types'
 
 const document = '项目方案.docx'
-export const wechatEvidenceFiles = [
-  'delivery.json',
-  ...['chat', 'preview'].flatMap((key) => ['png', 'jpg', 'webp'].map((ext) => key + '.' + ext))
-]
 const wechat = /^(微信|WeChat|Weixin)$/iu
 const filePanel =
   /^(Open and Save Panel Service|com\.apple\.appkit\.xpc\.openAndSavePanelService|打开和存储面板服务|打开与存储面板服务)$/iu
@@ -188,16 +184,14 @@ export async function runWechatDelivery(runtime: BackendTestRuntime) {
       status: 'info',
       data: stats
     })
-    await writeFile(
-      path.join(runtime.workspaceRoot, 'delivery.json'),
-      JSON.stringify(stats, null, 2)
-    )
+    await mkdir(runtime.outputsDir, { recursive: true })
+    await writeFile(path.join(runtime.outputsDir, 'delivery.json'), JSON.stringify(stats, null, 2))
     // Keep the text-only observation for diagnosis when the file picker failed.
     const evidence = { chat: chat >= 0 ? chat : chats.indexOf('text'), preview }
     for (const [name, index] of Object.entries(evidence)) {
       if (index < 0) continue
       const file = screenshots[index]
-      await copyFile(file, path.join(runtime.workspaceRoot, name + path.extname(file)))
+      await copyFile(file, path.join(runtime.outputsDir, name + path.extname(file)))
     }
     const otherReads = runner.events.some((event) => {
       if (event.type !== 'tool_call_started') return false

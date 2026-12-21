@@ -36,6 +36,7 @@ import {
   navigateToSettingsSection
 } from './settings'
 import { selectDirectoryInWindowsDialog } from './windowsNativeDialog'
+import { getE2EResourceScope } from './resourceScope'
 import type { E2ETestRuntime } from './run-e2e-case'
 import { openNativeConfirmation, dismissNativeConfirmation } from './nativeConfirm'
 import {
@@ -43,19 +44,13 @@ import {
   queueE2ENativeDialogSelection,
   type E2ERuntimeSignals
 } from './electronApp'
-import {
-  E2E_WORKSPACE_FIXTURE_ROOT,
-  createEmptyE2EWorkspace,
-  copyE2EWorkspaceFixture,
-  type TemporaryE2EWorkspace
-} from './workspaceFixture'
+import { copyE2EWorkspaceFixture, type TemporaryE2EWorkspace } from './workspaceFixture'
 
 export const WORKBENCH_E2E_TIMEOUT_MS = SETTINGS_E2E_TIMEOUT_MS
 export const WORKBENCH_LONG_E2E_TIMEOUT_MS = SETTINGS_REAL_WORKSPACE_LONG_E2E_TIMEOUT_MS
 export const WORKBENCH_RESULT_E2E_TIMEOUT_MS = WORKBENCH_LONG_E2E_TIMEOUT_MS + 120_000
 export const WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS = 900_000
 export const WORKBENCH_MODEL_LIST_TIMEOUT_MS = 60_000
-export const WORKBENCH_FIXTURE_ROOT = E2E_WORKSPACE_FIXTURE_ROOT
 /** Matches ChatPage create/edit partner Input maxLength. */
 export const WORKBENCH_PARTNER_NAME_MAX_LENGTH = 40
 
@@ -677,12 +672,8 @@ export const loadWorkbenchLiveModelEnv = (): WorkbenchLiveModelEnv => {
 }
 
 export const createTemporaryWorkbenchWorkspace = async (
-  caseId: string,
-  contents: 'shared-fixture' | 'empty' = 'shared-fixture'
-): Promise<TemporaryWorkbenchWorkspace> =>
-  contents === 'empty'
-    ? await createEmptyE2EWorkspace(caseId, 'workbench')
-    : await copyE2EWorkspaceFixture(caseId, 'workbench')
+  caseId: string
+): Promise<TemporaryWorkbenchWorkspace> => copyE2EWorkspaceFixture(caseId, 'workbench')
 
 export const startLocalWorkbenchHttpServer = async (
   html: string,
@@ -1277,7 +1268,6 @@ export const setupWorkbenchWithTempWorkspace = async (
   page: Page,
   input: {
     caseId: string
-    workspaceContents?: 'shared-fixture' | 'empty'
     workspaceName?: string
     webSourceUrl?: string
     configureModel?: boolean
@@ -1287,7 +1277,7 @@ export const setupWorkbenchWithTempWorkspace = async (
   }
 ): Promise<WorkbenchSetupResult> => {
   const env = loadWorkbenchLiveModelEnv()
-  const workspace = await createTemporaryWorkbenchWorkspace(input.caseId, input.workspaceContents)
+  const workspace = await createTemporaryWorkbenchWorkspace(input.caseId)
   await input.prepareWorkspace?.(workspace.rootPath)
   // Default name doubles as partner title; keep it within the partner Input maxLength.
   const workspaceName = clampWorkbenchPartnerName(
@@ -1303,7 +1293,7 @@ export const setupWorkbenchWithTempWorkspace = async (
     workspaceName,
     rootPath: workspace.rootPath,
     webSourceUrl: input.webSourceUrl,
-    prepareFiles: input.workspaceContents !== 'empty'
+    prepareFiles: getE2EResourceScope().knowledge !== 'none'
   })
   const shouldCreatePartner = input.createPartner !== false && input.createSession !== false
   if (shouldCreatePartner) {
@@ -1337,7 +1327,8 @@ export const setupWorkbenchWorkspaceOnly = async (
   await prepareWorkbenchWorkspaceThroughUi(page, {
     workspaceName,
     rootPath: workspace.rootPath,
-    webSourceUrl: input.webSourceUrl
+    webSourceUrl: input.webSourceUrl,
+    prepareFiles: getE2EResourceScope().knowledge !== 'none'
   })
   return {
     workspace,

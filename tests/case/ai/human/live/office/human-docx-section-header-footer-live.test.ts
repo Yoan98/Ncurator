@@ -115,8 +115,7 @@ describe('DOCX section formatting live', () => {
         suite: 'human',
         groups: ['live', 'office'],
         description: '三轮自然语言修改节、页眉表格和页码，验证其他节共享页脚受保护。',
-        fixtures: [FIXTURE],
-        outputFiles: ['evidence/round-1.docx', 'evidence/round-2.docx', 'evidence/round-3.docx'],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const before = await nativeDocx(

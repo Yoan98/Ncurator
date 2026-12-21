@@ -30,7 +30,7 @@ describe('workbench telemetry production isolation', () => {
       execute: async runtime => {
         const { page } = runtime
         const before = await readOutbox(runtime.userDataDir)
-        const setup = await setupWorkbenchWithTempWorkspace(page, { caseId: CASE_ID, workspaceContents: 'empty' })
+        const setup = await setupWorkbenchWithTempWorkspace(page, { caseId: CASE_ID })
         const input = path.join(setup.workspace.rootPath, 'telemetry-input.txt')
         await writeFile(input, '本次测试仅使用合成资料。\n', 'utf8')
         await sendWorkbenchMessage(page, `请用工具读取 ${input}，然后用一句话总结。`)

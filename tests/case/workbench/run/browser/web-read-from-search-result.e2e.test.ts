@@ -57,8 +57,7 @@ describe('workbench run e2e', () => {
         execute: async (runtime) => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, {
-            caseId: CASE_ID,
-            workspaceContents: 'empty'
+            caseId: CASE_ID
           })
           const startedAtMs = Date.now()
           await sendWorkbenchMessage(page, PROMPT)

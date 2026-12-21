@@ -63,7 +63,6 @@ describe('workbench conversation e2e', () => {
           await configureLiveModelThroughSettingsUi(page, target)
           await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceContents: 'empty',
             configureModel: false
           })
           await navigateToWorkbench(page, { waitForSessionListText: false })

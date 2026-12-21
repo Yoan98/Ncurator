@@ -1084,7 +1084,7 @@ const renderToolSection = (toolName: string): string => {
 }
 
 const renderSkillPromptExample = (): string => {
-  const directory = path.join(ROOT, 'tests/fixtures/workspace/skills/weekly-report')
+  const directory = path.join(ROOT, 'tests/fixtures/skills/weekly-report')
   const parsed = parseSkillMarkdown(fs.readFileSync(path.join(directory, 'SKILL.md'), 'utf8'))
   const skill = {
     name: parsed.name,

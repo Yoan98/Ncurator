@@ -59,8 +59,7 @@ describe('subagent approvals through the shared execution chain', () => {
         execute: async (runtime) => {
           const setup = await setupWorkbenchWithTempWorkspace(runtime.page, {
             caseId: CASE_ID,
-            workspaceName: '子任务审核',
-            workspaceContents: 'empty'
+            workspaceName: '子任务审核'
           })
           const secondary = await createPartnerThroughWorkbenchUi(runtime.page, '审核观察')
           const switchTo = async (name: string) => {

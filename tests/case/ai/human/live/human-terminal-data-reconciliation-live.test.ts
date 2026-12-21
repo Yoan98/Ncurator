@@ -29,7 +29,7 @@ describe('ai human live terminal backend', () => {
         suite: 'human',
         groups: ['live'],
         description: '用真实本地脚本对账两个业务文件，并交付财务可用的异常清单 CSV。',
-        fixtures: [],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const invoicesPath = path.join(runtime.workspaceRoot, 'invoices.csv')

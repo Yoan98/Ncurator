@@ -1,4 +1,5 @@
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { constants, copyFileSync, lstatSync, mkdirSync } from 'node:fs'
+import { cp, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { AiRunEvent, AiFileChangeRecord } from '../../../src/shared/types'
 import type { TestArtifact } from '../core/run-log-contract'
@@ -21,6 +22,19 @@ const getArtifactStorageExtension = (
 const buildArtifactRelativePath = (event: Extract<AiRunEvent, { type: 'file_artifact' }>): string =>
   path.posix.join('file-artifacts', `${event.artifactId}${getArtifactStorageExtension(event)}`)
 
+// The event sink is synchronous. Freeze the published bytes before another turn or revert.
+export const archiveBackendFileArtifact = (
+  event: Extract<AiRunEvent, { type: 'file_artifact' }>,
+  workspaceRoot: string,
+  artifactsDir: string
+): void => {
+  const source = resolveArtifactSourcePath(workspaceRoot, event.path)
+  const target = path.join(artifactsDir, buildArtifactRelativePath(event))
+  if (!lstatSync(source, { throwIfNoEntry: false })?.isFile()) return
+  mkdirSync(path.dirname(target), { recursive: true })
+  copyFileSync(source, target, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL)
+}
+
 export const collectBackendRunArtifacts = async (input: {
   scope: string
   caseId: string
@@ -41,14 +55,7 @@ export const collectBackendRunArtifacts = async (input: {
     if (event.type !== 'file_artifact') continue
     const relativePath = buildArtifactRelativePath(event)
     const targetPath = path.join(artifactsDir, relativePath)
-    const sourcePath = resolveArtifactSourcePath(input.workspaceRoot, event.path)
-
-    try {
-      await mkdir(path.dirname(targetPath), { recursive: true })
-      await cp(sourcePath, targetPath, { force: true })
-    } catch {
-      continue
-    }
+    if (!(await lstat(targetPath).catch(() => null))?.isFile()) continue
 
     collected.push({
       id: event.artifactId,
@@ -90,24 +97,39 @@ export const collectBackendRunArtifacts = async (input: {
     }
   }
 
+  const outputsDir = path.join(artifactsDir, 'outputs')
   for (const relative of input.outputFiles || []) {
     const source = path.resolve(input.workspaceRoot, relative)
     const within = path.relative(input.workspaceRoot, source)
     if (within.startsWith('..') || path.isAbsolute(within))
       throw new Error(`Output escapes workspace: ${relative}`)
-    const target = path.join(artifactsDir, 'outputs', within)
+    const target = path.join(outputsDir, within)
     try {
       await mkdir(path.dirname(target), { recursive: true })
       await cp(source, target)
-      collected.push({
-        id: `output-${relative}`,
-        kind: 'other',
-        path: path.posix.join('artifacts', 'outputs', within.split(path.sep).join('/')),
-        fileName: path.basename(relative)
-      })
     } catch {
       /* failed runs still archive every output that exists */
     }
+  }
+  // Multi-turn cases save intermediate versions here, outside the model's workspace.
+  const outputs = await readdir(outputsDir, { recursive: true, withFileTypes: true }).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error
+      return []
+    }
+  )
+  for (const file of outputs) {
+    if (!file.isFile()) continue
+    const relative = path
+      .relative(outputsDir, path.join(file.parentPath, file.name))
+      .split(path.sep)
+      .join('/')
+    collected.push({
+      id: `output-${relative}`,
+      kind: 'other',
+      path: path.posix.join('artifacts', 'outputs', relative),
+      fileName: file.name
+    })
   }
   return collected
 }

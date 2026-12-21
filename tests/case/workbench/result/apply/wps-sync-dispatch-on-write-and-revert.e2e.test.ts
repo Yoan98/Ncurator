@@ -47,7 +47,6 @@ describe('workbench result e2e', () => {
           page.setDefaultTimeout(UI_TIMEOUT_MS)
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceContents: 'shared-fixture',
             prepareWorkspace: async (rootPath) => {
               // Trim only this temporary copy before the real UI scan/index workflow.
               // Unrelated large documents must not dominate the WPS dispatch setup.

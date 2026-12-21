@@ -8,7 +8,7 @@ import {
   navigateToSettingsSection,
   waitForFileIndexJobIdle
 } from '../../../../harness/e2e/settings'
-import { copySharedWorkspaceFixture, toSupportedFileStatuses } from './realWorkspaceHelpers'
+import { copySettingsWorkspace, toSupportedFileStatuses } from './realWorkspaceHelpers'
 
 const LEGACY_DOC_NAME = '长江干线（江苏段）大型船舶通航安全风险分级管控办法（初稿）.doc'
 
@@ -28,7 +28,7 @@ describe('settings workspace e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          const workspaceRoot = await copySharedWorkspaceFixture('workspace-prepare-refresh')
+          const workspaceRoot = await copySettingsWorkspace('workspace-prepare-refresh')
           const workspace = await createRealWorkspaceWithRoot(page, {
             name: '索引工作区',
             rootPath: workspaceRoot

@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { BackendHarnessMode, BackendTestRuntime, TestLogEvent } from './test-types'
 import type { EventCollector } from '../core/eventCollector'
-import type { FixtureBinding } from './test-types'
+import type { FixtureBinding } from '../core/workspace'
 import { createRealAiDepsFactory } from './realAiDepsFactory'
 import { seedKbFixture } from './seedKbFixture'
 import { seedChatHistory } from './seedChatHistory'
@@ -22,6 +22,8 @@ export const createRealAiHarness = async (input: {
   runId: string
   taskId: string
   workspaceRoot: string
+  runtimeRoot: string
+  outputsDir: string
   fixtureBindings: FixtureBinding[]
   eventCollector: EventCollector
   recordEvent: (input: Omit<TestLogEvent, 'ts'>) => void
@@ -34,6 +36,7 @@ export const createRealAiHarness = async (input: {
     runId: input.runId,
     runtimeModelName: input.definition.runtimeModelName,
     workspaceRoot: input.workspaceRoot,
+    runtimeRoot: input.runtimeRoot,
     eventCollector: input.eventCollector
   })
 
@@ -45,6 +48,8 @@ export const createRealAiHarness = async (input: {
     taskId: input.taskId,
     runtimeModelName: input.definition.runtimeModelName,
     workspaceRoot: input.workspaceRoot,
+    runtimeRoot: input.runtimeRoot,
+    outputsDir: input.outputsDir,
     fixtureBindings: input.fixtureBindings,
     eventCollector: input.eventCollector,
     storageService: depsFactory.storageService,

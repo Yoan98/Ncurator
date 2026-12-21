@@ -56,7 +56,6 @@ describe('workbench conversation e2e', () => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceContents: 'empty',
             createPartner: false
           })
           await createPartnerThroughWorkbenchUi(page, PARTNER_NAME)

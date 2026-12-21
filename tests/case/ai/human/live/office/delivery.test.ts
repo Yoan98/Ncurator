@@ -11,7 +11,7 @@ import {
 const tasks: OfficeTask[] = [
   {
     caseId: 'office-repeat-live',
-    inputs: ['summary.xlsx', 'y5.xlsx'],
+    inputs: ['调查报告/summary.xlsx', '调查报告/y5.xlsx'],
     outputs: ['年度.xlsx', '年度.docx', '汇总.py'],
     turns: [
       '以后每年都会收到一份年度工作簿。请保留一个能换输入后直接运行的汇总.py 脚本，先处理 summary.xlsx。按 Visits to green spaces 表中的年度列，取每年的 Any visits 比例和未加权样本数，别算月度。输出年度.xlsx，首表含表头，A 列为年度序号，B 列为可计算的百分比，C 列为样本数，按年升序。另写年度.docx，简述最新一年比例（百分数一位小数）和样本数。原始资料保留。',
@@ -42,4 +42,4 @@ const tasks: OfficeTask[] = [
     }
   }
 ]
-for (const task of tasks) it(task.caseId, async () => runBackendCase(await study(task)))
+for (const task of tasks) it(task.caseId, () => runBackendCase(study(task)), 1_800_000)

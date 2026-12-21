@@ -67,7 +67,7 @@ describe('workbench conversation e2e', () => {
         execute: async (runtime) => {
           const { page } = runtime
           const env = loadWorkbenchLiveModelEnv()
-          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID, 'empty')
+          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID)
           await writeFile(path.join(workspace.rootPath, NOTE_FILE_NAME), NOTE_BODY, 'utf8')
           const workspaceName = clampWorkbenchPartnerName(`Workbench ${CASE_ID}`)
           await configureLiveModelThroughSettingsUi(page, env)

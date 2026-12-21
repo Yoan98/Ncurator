@@ -11,7 +11,7 @@ import {
   navigateToSettingsSection,
   waitForFileIndexJobIdle
 } from '../../../../harness/e2e/settings'
-import { copyScenarioWorkspaceFixture, toSupportedFileStatuses } from './realWorkspaceHelpers'
+import { copySettingsWorkspace, toSupportedFileStatuses } from './realWorkspaceHelpers'
 
 type CompletedJob = Pick<
   WorkspaceIndexJobRecord,
@@ -28,13 +28,13 @@ describe('settings workspace e2e', () => {
         suite: 'workspace',
         groups: ['files'],
         description: '运行中打开取消确认框，任务自然成功后关闭确认框并保留完成结果。',
-        fixtures: ['tests/fixtures/workspace-scenarios/workspace-prepare-cancel-after-complete'],
+        fixtures: ['tests/fixtures/settings/workspace-prepare-cancel-after-complete'],
         knowledge: 'cached',
         serviceMode: 'real',
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          const workspaceRoot = await copyScenarioWorkspaceFixture(
+          const workspaceRoot = await copySettingsWorkspace(
             'workspace-prepare-cancel-after-complete'
           )
           const workspace = await createRealWorkspaceWithRoot(page, {

@@ -72,12 +72,10 @@ describe('ai human mock-llm bounded text file reading', () => {
               },
               ({ user }) => {
                 modelContinuedByLine = user.includes('<type>text</type>') && user.includes('第 ')
-                return {
-                  output: buildCompleteTaskDecision({
-                    summary: '已继续读取大文件。',
-                    deliveryMarkdown: '大文件已按行窗口继续读取。'
-                  })
-                }
+                return buildCompleteTaskDecision({
+                  summary: '已继续读取大文件。',
+                  deliveryMarkdown: '大文件已按行窗口继续读取。'
+                })
               }
             ]
           }
@@ -100,6 +98,7 @@ describe('ai human mock-llm bounded text file reading', () => {
       assert: async (result, runtime) => {
         runtime.assertThat(
           result.output.status === 'completed' &&
+            result.output.deliveryMarkdown.includes('按行窗口继续读取') &&
             result.modelReceivedBothResults &&
             result.modelContinuedByLine &&
             result.toolResultEntries.length === 0,

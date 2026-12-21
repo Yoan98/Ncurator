@@ -1,3 +1,4 @@
+import { createEmptyE2EWorkspace } from '../../../../harness/e2e/workspaceFixture'
 import http from 'node:http'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -15,7 +16,6 @@ import {
   collectWorkbenchLlmIoRecords,
   configureLiveModelThroughSettingsUi,
   createPartnerThroughWorkbenchUi,
-  createTemporaryWorkbenchWorkspace,
   loadWorkbenchLiveModelEnv,
   prepareWorkbenchWorkspaceThroughUi,
   recordWorkbenchAiEvidence,
@@ -61,7 +61,7 @@ describe('workbench subagent prefix cache e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const env = loadWorkbenchLiveModelEnv()
-          const workspace = await createTemporaryWorkbenchWorkspace('review', 'empty')
+          const workspace = await createEmptyE2EWorkspace('review', 'workbench')
           const originals = new Map(
             await Promise.all(
               SOURCES.map(

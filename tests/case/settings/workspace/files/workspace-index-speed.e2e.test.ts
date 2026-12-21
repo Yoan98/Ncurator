@@ -1,5 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import os from 'node:os'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Page } from 'playwright'
 import { describe, it } from 'vitest'
@@ -24,7 +23,8 @@ import {
 const UI_WAIT_MS = SETTINGS_E2E_TIMEOUT_MS
 const PREPARE_LOCK_WAIT_MS = 30_000
 
-import { resolveScenarioFixture } from './realWorkspaceHelpers'
+import { createEmptyE2EWorkspace } from '../../../../harness/e2e/workspaceFixture'
+import { copySettingsWorkspace } from './realWorkspaceHelpers'
 
 const waitForPrepareEnabled = async (page: Page): Promise<void> => {
   await page.waitForFunction(
@@ -190,7 +190,7 @@ describe('settings workspace e2e', () => {
         suite: 'workspace',
         groups: ['files'],
         description: '独立小目录两次真实更新索引，断言慢/高速嵌入进程的操作系统线程增量。',
-        fixtures: ['tests/fixtures/workspace-scenarios/workspace-index-speed'],
+        fixtures: ['tests/fixtures/settings/workspace-index-speed'],
         knowledge: 'cold',
         serviceMode: 'real',
         execution: 'exclusive',
@@ -201,14 +201,11 @@ describe('settings workspace e2e', () => {
         },
         execute: async (runtime) => {
           const { page } = runtime
-          const workspaceRoot = await mkdtemp(path.join(os.tmpdir(), 'settings-index-speed-'))
-          runtime.registerResource({
-            name: `settings-index-speed:${workspaceRoot}`,
-            phase: 'after-app-close',
-            dispose: async () => {
-              await rm(workspaceRoot, { recursive: true, force: true })
-            }
-          })
+          const source = await copySettingsWorkspace('workspace-index-speed')
+          const { rootPath: workspaceRoot } = await createEmptyE2EWorkspace(
+            'workspace-index-speed',
+            'settings'
+          )
 
           const workspaceId = await addWorkspaceDirectoryThroughNativeDialog(page, workspaceRoot)
           await waitForFileIndexJobIdle(page, workspaceId)
@@ -236,10 +233,7 @@ describe('settings workspace e2e', () => {
             page,
             workspaceId,
             filePath: path.join(workspaceRoot, 'slow.txt'),
-            content: await readFile(
-              path.join(resolveScenarioFixture('workspace-index-speed'), 'slow.txt'),
-              'utf8'
-            )
+            content: await readFile(path.join(source, 'slow.txt'), 'utf8')
           })
           await clickPrepareUntilSpeedLocked(page)
           const speedLockedWhileIndexing = true
@@ -257,10 +251,7 @@ describe('settings workspace e2e', () => {
             page,
             workspaceId,
             filePath: path.join(workspaceRoot, 'fast.txt'),
-            content: await readFile(
-              path.join(resolveScenarioFixture('workspace-index-speed'), 'fast.txt'),
-              'utf8'
-            )
+            content: await readFile(path.join(source, 'fast.txt'), 'utf8')
           })
           await selectWorkspaceIndexSpeedThroughSettingsUi(page, 'fast')
           await waitForEmbeddingRuntimeProcessGone({ pid: slowThreads.pid })

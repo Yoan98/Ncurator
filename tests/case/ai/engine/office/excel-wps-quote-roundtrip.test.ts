@@ -4,13 +4,12 @@ import ExcelJS from 'exceljs'
 import { Workbook } from '../../../../../src/main/services/documentEngines/excel'
 import { runDocumentScript } from '../../../../harness/backend/documentRuntime'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import { officeInput, verifyOfficeInput } from '../../../../harness/backend/officeSamples'
 import { checkQuote } from '../../../../harness/backend/officeStudy'
 
 it('excel-wps-quote-roundtrip', async () => {
   const name = 'quote.xlsx',
-    source = await officeInput(name),
-    retail = await officeInput('retail.xlsx')
+    source = 'tests/fixtures/workspace/采购/quote.xlsx',
+    retail = 'tests/fixtures/workspace/财务/retail.xlsx'
   await runBackendCase({
     caseId: 'excel-wps-quote-roundtrip',
     domain: 'ai',
@@ -23,8 +22,6 @@ it('excel-wps-quote-roundtrip', async () => {
     execute: async (runtime) => {
       const file = runtime.getFixtureWorkspacePath(source),
         bytes = await fs.readFile(file)
-      verifyOfficeInput(name, bytes)
-      verifyOfficeInput('retail.xlsx', await fs.readFile(runtime.getFixtureWorkspacePath(retail)))
       const ctx = runtime.createAiRunContext()
       const original = await Workbook.open(file)
       const ref = original.rangeRef('厨房设备报价清单!A1:I12')
@@ -41,7 +38,7 @@ it('excel-wps-quote-roundtrip', async () => {
           runtime.workspaceRoot,
           `import {Workbook} from '@ncurator/excel'
 import assert from 'node:assert/strict'
-const book=await Workbook.open('quote.xlsx')
+const book=await Workbook.open('采购/quote.xlsx')
 const tab=book.sheets.get('厨房设备报价清单')
 tab.cell('G3').value=${price}
 await book.save()
@@ -75,7 +72,7 @@ import assert from 'node:assert/strict'
 const started=performance.now()
 let count=0
 const total={France:[0,0],Germany:[0,0],Portugal:[0,0]}
-for await(const [qty,,,,country] of Workbook.scan('retail.xlsx',{sheet:'Online Retail',columns:'D:H',fromRow:2})){
+for await(const [qty,,,,country] of Workbook.scan('财务/retail.xlsx',{sheet:'Online Retail',columns:'D:H',fromRow:2})){
  count++
  if(!Object.hasOwn(total,country))continue
  total[country][0]+=Math.max(0,qty)
@@ -86,6 +83,7 @@ assert.deepEqual(total,{France:[112104,110480],Germany:[119263,117448],Portugal:
 console.log(JSON.stringify({rows:count,elapsedMs:Math.round(performance.now()-started),peakKiB:process.resourceUsage().maxRSS}))`,
         180000
       )
+      expect((await fs.readdir(runtime.workspaceRoot)).sort()).toEqual(['财务', '采购'])
       runtime.recordEvent({ type: 'step', name: 'retail-scan', status: 'ok', message: scan.trim() })
     },
     assert: async () => {}

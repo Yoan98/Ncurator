@@ -127,8 +127,7 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
   if (process.env.NCURATOR_EDITOR_E2E_CASE !== caseId)
     throw new Error('请通过测试 runner 显式指定电脑操作用例')
   const setup = await setupWorkbenchWithTempWorkspace(runtime.page, {
-    caseId,
-    workspaceContents: 'empty'
+    caseId
   })
   const model = setup.env.modelName
   const results: string[] = []

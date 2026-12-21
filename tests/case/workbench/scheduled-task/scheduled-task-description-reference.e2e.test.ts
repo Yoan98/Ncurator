@@ -1,6 +1,4 @@
 import { describe, it } from 'vitest'
-import fs from 'node:fs/promises'
-import path from 'node:path'
 import type { ChatMessage, PartnerListItem, ScheduledTask } from '../../../../src/shared/types'
 import { runE2ECase } from '../../../harness/e2e/run-e2e-case'
 import {
@@ -63,14 +61,7 @@ describe('workbench scheduled-task e2e', () => {
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
             workspaceName: `Workbench ${CASE_ID}`,
-            createPartner: false,
-            workspaceContents: 'empty',
-            prepareWorkspace: async (rootPath) => {
-              await fs.copyFile(
-                path.resolve('tests/fixtures/workspace/sample-edit.docx'),
-                path.join(rootPath, 'sample-edit.docx')
-              )
-            }
+            createPartner: false
           })
           await createPartnerThroughWorkbenchUi(page, PARTNER_NAME)
           await selectWorkbenchModel(page, setup.env.modelName)

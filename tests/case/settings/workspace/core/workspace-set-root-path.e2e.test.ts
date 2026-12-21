@@ -13,7 +13,7 @@ import {
   waitForFileIndexJobIdle
 } from '../../../../harness/e2e/settings'
 
-import { copyScenarioWorkspaceFixture } from '../files/realWorkspaceHelpers'
+import { copySettingsWorkspace } from '../files/realWorkspaceHelpers'
 
 const normalizeVisibleText = (value: string): string => value.replace(/\s+/g, '')
 
@@ -27,7 +27,7 @@ describe('settings workspace e2e', () => {
         suite: 'workspace',
         groups: ['core'],
         description: '添加目录、子路径拒绝提示、父路径自动替换与扫描后可索引数刷新。',
-        fixtures: ['tests/fixtures/workspace-scenarios/workspace-set-root-path'],
+        fixtures: ['tests/fixtures/settings/workspace-set-root-path'],
         knowledge: 'none',
         serviceMode: 'real',
         execution: 'exclusive',
@@ -35,7 +35,7 @@ describe('settings workspace e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          const fixtureRoot = await copyScenarioWorkspaceFixture('workspace-set-root-path')
+          const fixtureRoot = await copySettingsWorkspace('workspace-set-root-path')
           const parentRoot = path.join(fixtureRoot, 'parent')
           const childRoot = path.join(parentRoot, 'docs')
           const grandParent = path.join(fixtureRoot, 'grand')

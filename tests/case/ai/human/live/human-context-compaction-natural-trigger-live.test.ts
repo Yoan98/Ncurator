@@ -8,7 +8,6 @@ import { createAiServiceTestRunner } from '../../../../harness/backend/aiService
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import type { QuestionResolver } from '../../../../harness/backend/test-types'
 import {
-  CONTEXT_COMPACTION_FIXTURES,
   HUMAN_CONTEXT_COMPACTION_RUN1_USER_INPUT,
   HUMAN_CONTEXT_COMPACTION_RUN2_USER_INPUT,
   HUMAN_CONTEXT_COMPACTION_USER_INPUT,
@@ -243,7 +242,7 @@ describe('ai human live backend', () => {
         groups: ['live'],
         description:
           '验证 live 模式下 human 在普通短问之后的周报长任务中会自然触发压缩；同一次可走历史+半截；压完后以 System + Compact User + 原文 tail 交付；Run 2 未压出 checkpoint 则不发 Run 3；续做再压，且 Run3 首轮 brain 须明显复用 Run2 末次前缀缓存。',
-        fixtures: CONTEXT_COMPACTION_FIXTURES,
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         messageLogAnnotationPartnerIds: () => [PARTNER_ID],
         execute: async (runtime) => {

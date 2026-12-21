@@ -39,7 +39,7 @@ describe('workbench result e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID, 'empty')
+          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID)
           const mediaDir = path.join(workspace.rootPath, 'media')
           await fs.mkdir(mediaDir, { recursive: true })
           await fs.writeFile(path.join(mediaDir, 'preview-ok.png'), PNG_1X1)

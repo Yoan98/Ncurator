@@ -8,6 +8,7 @@ import { build } from 'vite'
 import { documentApiAssets, documentInputs } from '../../../scripts/build/runtime/document-api.mjs'
 import { mediaBrowserAssets } from '../../../scripts/build/runtime/media-assets.mjs'
 import { obfuscateMainJavaScript } from '../../../scripts/build/package/obfuscation.mjs'
+import type { BackendTestRuntime } from './test-types'
 import type { AiRunEvent } from '../../../src/shared/types'
 
 const require = createRequire(import.meta.url),
@@ -20,10 +21,10 @@ export type EngineScenarioResult = {
 }
 export const runElectronEngineScenario = async (
   scenario: string,
-  directory: string,
-  runId: string,
-  fixtureDirectory: string
+  runtime: BackendTestRuntime
 ): Promise<EngineScenarioResult> => {
+  const { runId, workspaceRoot, runtimeRoot } = runtime
+  const directory = path.join(runtimeRoot, 'electron-host')
   await fs.mkdir(directory, { recursive: true })
   const documents = scenario === 'document-engine-contract'
   if (documents) {
@@ -35,8 +36,14 @@ export const runElectronEngineScenario = async (
       process.platform === 'win32' ? 'junction' : 'dir'
     )
   }
-  const workspace = scenario === 'human-video-edit-live' ? path.join(directory, '素材') : directory
-  await fs.cp(fixtureDirectory, workspace, { recursive: true })
+  // Standalone contracts use a flat staging directory beside the compiled entry points.
+  // Live sessions always bind the case's original disposable workspace.
+  const live = scenario.includes('live')
+  const workspace = live ? workspaceRoot : directory
+  if (!live) {
+    for (const { workspacePath } of runtime.fixtureBindings)
+      await fs.copyFile(workspacePath, path.join(directory, path.basename(workspacePath)))
+  }
   await fs.symlink(
     path.resolve('node_modules'),
     path.join(directory, 'node_modules'),
@@ -136,7 +143,7 @@ export const runElectronEngineScenario = async (
     const collect = async (folder: string, prefix = ''): Promise<void> => {
       for (const entry of await fs.readdir(folder, { withFileTypes: true })) {
         if (
-          ['node_modules', 'out', 'user-data', '.ncurator-test'].includes(entry.name) ||
+          ['node_modules', 'out', 'user-data', 'runtime'].includes(entry.name) ||
           entry.isSymbolicLink() ||
           entry.name === 'evidence.zip'
         )
@@ -149,6 +156,10 @@ export const runElectronEngineScenario = async (
       }
     }
     await collect(directory)
+    if (live) {
+      const media = scenario === 'human-video-edit-live' ? 'lunar-edit' : 'media'
+      await collect(path.join(workspaceRoot, media), media + '/')
+    }
     const partners = path.join(directory, 'user-data', 'partners')
     for (const partner of await fs.readdir(partners, { withFileTypes: true }).catch(() => [])) {
       if (!partner.isDirectory()) continue
@@ -160,8 +171,15 @@ export const runElectronEngineScenario = async (
             `runtime-assets/${partner.name}/${task.name}/`
           )
     }
+    const reports = path.join(runtime.outputsDir, 'electron-host')
+    await fs.mkdir(reports, { recursive: true })
+    await fs
+      .copyFile(result, path.join(reports, 'result.json'))
+      .catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error
+      })
     await fs.writeFile(
-      path.join(directory, 'evidence.zip'),
+      path.join(reports, 'evidence.zip'),
       await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
     )
   }

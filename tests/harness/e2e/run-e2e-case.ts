@@ -159,7 +159,7 @@ type E2EServiceConfiguration =
 
 export type E2ETestCaseDefinition<TResult> = E2EServiceConfiguration & {
   caseId: string
-  domain: Extract<TestDomain, 'account' | 'settings' | 'workbench' | 'showcase'>
+  domain: Extract<TestDomain, 'account' | 'settings' | 'workbench'>
   suite: string
   groups?: readonly string[]
   description: string
@@ -176,11 +176,6 @@ export type E2ETestCaseDefinition<TResult> = E2EServiceConfiguration & {
   execute: (runtime: E2ETestRuntime) => Promise<TResult>
   assert: (result: TResult, runtime: E2ETestRuntime) => Promise<void>
 }
-
-export type ShowcaseCaseDefinition<TResult> = Omit<
-  E2ETestCaseDefinition<TResult>,
-  'domain' | 'suite'
->
 
 const buildRunScope = (input: {
   domain: TestDomain
@@ -375,7 +370,7 @@ export const runE2ECase = async <TResult>(
   let executionErrorMessage: string | null = null
   let primaryError: Error | null = null
   let nodeOneFailureSite: string | undefined
-  const resourceScope = new E2EResourceScope()
+  const resourceScope = new E2EResourceScope(definition.fixtures, definition.knowledge)
   const teardownErrors: E2EResourceDisposalError[] = []
 
   const pushEvent = (event: TestLogEvent): void => {
@@ -1172,12 +1167,3 @@ export const runE2ECase = async <TResult>(
   if (primaryError)
     throw definition.nodeOneAcceptance ? new Error(nodeOneError(primaryError)) : primaryError
 }
-
-export const runShowcaseCase = async <TResult>(
-  definition: ShowcaseCaseDefinition<TResult>
-): Promise<void> =>
-  runE2ECase({
-    ...definition,
-    domain: 'showcase',
-    suite: 'collection'
-  })

@@ -9,8 +9,7 @@ import { createAiServiceTestRunner } from '../../../../harness/backend/aiService
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
   buildKbGuidedDocxWorkspaceSeed,
-  HUMAN_KB_GUIDED_DOCX_COMPARISON_DRAFT_USER_INPUT,
-  SHARED_WORKSPACE_FIXTURE_PATH
+  HUMAN_KB_GUIDED_DOCX_COMPARISON_DRAFT_USER_INPUT
 } from '../../../../harness/backend/aiLiveTestData'
 import {
   wordChanges,
@@ -44,7 +43,7 @@ describe('ai human live backend', () => {
       groups: ['live'],
       description:
         '验证 live 模式下 human 会先用 KB 缩圈定位相关课件，再把内容回写到另外两份目标 docx。',
-      fixtures: [SHARED_WORKSPACE_FIXTURE_PATH],
+      fixtures: ['tests/fixtures/workspace'],
       runMode: 'single',
       runtimeModelName: loadLiveLlmConfigFromEnv().model_name,
       execute: async (runtime) => {

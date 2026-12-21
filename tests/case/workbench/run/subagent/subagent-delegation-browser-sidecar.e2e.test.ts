@@ -836,7 +836,7 @@ describe('subagent browser and sidecar real UI', () => {
       groups: ['subagent'],
       description: '派发只显示助手，失败提示保留真实错误并支持刷新恢复',
       fixtures: [],
-      knowledge: 'cached',
+      knowledge: 'none',
       serviceMode: 'real',
       execution: 'live',
       windowMode: 'visible',
@@ -844,7 +844,6 @@ describe('subagent browser and sidecar real UI', () => {
       execute: async (runtime) => {
         const setup = await setupWorkbenchWithTempWorkspace(runtime.page, {
           caseId: 'subagent-delegation-display',
-          workspaceContents: 'empty',
           workspaceName: '派发展示'
         })
         await createPartnerThroughWorkbenchUi(runtime.page, '派发失败')

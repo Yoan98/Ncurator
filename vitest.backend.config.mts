@@ -6,7 +6,6 @@ export default defineConfig({
     exclude: [
       'tests/case/ai/human/live/human-computer-use-wechat-delivery-live.test.ts',
       'tests/**/*.e2e.test.ts',
-      'tests/**/*.showcase.test.ts',
       'tests/harness/**',
       'tests/fixtures/**',
       'tests/logs/**'

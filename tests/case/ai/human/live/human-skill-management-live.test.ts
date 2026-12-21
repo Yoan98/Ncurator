@@ -41,10 +41,7 @@ describe('skill management quality live', () => {
         groups: ['live'],
         description:
           '真实模型沉淀客户周报规范和可复用资源，实际交付、修改续做并停用；按真实产物十分制评审。',
-        fixtures: [
-          'tests/fixtures/workspace/工作',
-          'tests/fixtures/workspace-scenarios/human-skill-management-live/工作/项目登记表.csv'
-        ],
+        fixtures: ['tests/fixtures/workspace'],
         outputFiles: OUTPUTS,
         runMode: 'single',
         runtimeModelName: loadLiveLlmConfigFromEnv().model_name,
@@ -63,7 +60,7 @@ describe('skill management quality live', () => {
             })
           const service = new UserSkillService(
             runtime.storageService.partnerSkills,
-            path.join(runtime.workspaceRoot, '.managed-skills')
+            path.join(runtime.runtimeRoot, 'managed-skills')
           )
           const snapshot = async (name: string) => {
             const directory = service.resourceDirectory({ name })

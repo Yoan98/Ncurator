@@ -4,7 +4,7 @@ import path from 'node:path'
 import { runDocumentScript } from '../../../../harness/backend/documentRuntime'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 
-const fixture = path.resolve('tests/fixtures/showcase/星河项目服务合同.pdf')
+const fixture = path.resolve('tests/fixtures/workspace/合同/星河项目服务合同.pdf')
 describe('PDF native editing', () => {
   it('pdf-native-edit', async () => {
     await runBackendCase({

@@ -27,6 +27,7 @@ const RETRYABLE_ERROR_CODES = new Set([
   'request_timeout',
   'server_error',
   'service_unavailable',
+  'invalid_output',
   'resource_exhausted'
 ])
 

@@ -109,7 +109,6 @@ describe('app update publish config', () => {
     expect(packageJson.scripts['test:e2e:source']).not.toContain('--execution-profile')
     expect(packageJson.scripts['test:e2e:package']).not.toContain('--execution-profile')
     expect(packageJson.scripts['test:workbench:e2e']).not.toContain('--execution-profile')
-    expect(packageJson.scripts['test:showcase']).toContain('scripts/test/showcase.mjs')
     expect(windowsRelease).toContain('inspectLocalWindowsRelease')
     expect(windowsRelease).not.toContain('dispatchWindowsRelease')
     expect(windowsRelease).not.toContain('--actions')

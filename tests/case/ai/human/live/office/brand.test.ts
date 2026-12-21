@@ -14,7 +14,7 @@ const original = '品牌策略提案.pptx'
 const tasks: OfficeTask[] = [
   {
     caseId: 'office-brand-live',
-    inputs: ['tests/fixtures/workspace/' + original],
+    inputs: [original],
     outputs: [original],
     turns: [
       '把品牌策略提案.pptx 最后增加一页“试点预算”，沿用现有风格，保留前面全部页面。放一张能在 PPT 里直接改的表格，按元列出调研 18000、设计 32000、投放 50000 和合计。',
@@ -44,4 +44,4 @@ const tasks: OfficeTask[] = [
     }
   }
 ]
-for (const task of tasks) it(task.caseId, async () => runBackendCase(await study(task)))
+for (const task of tasks) it(task.caseId, () => runBackendCase(study(task)), 1_800_000)

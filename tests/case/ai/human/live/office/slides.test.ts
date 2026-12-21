@@ -14,7 +14,7 @@ import {
 const tasks: OfficeTask[] = [
   {
     caseId: 'office-charts-live',
-    inputs: ['y4.pptx'],
+    inputs: ['调查报告/y4.pptx'],
     outputs: ['y4.pptx'],
     turns: [
       '把 y4.pptx 第 3 页的标题 GREEN PLACES VISITED 改成 WHERE PEOPLE WENT。原地编辑，其他页、图表数据、原有图表可编辑性和版式请保留。',
@@ -50,7 +50,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-images-live',
-    inputs: ['release.pptx'],
+    inputs: ['演示文稿/release.pptx'],
     outputs: ['release.pptx'],
     turns: [
       '读一下 release.pptx 里的财报。保留前面的原页，在同一个文件末尾加一页可编辑的中文摘要，标题“季度速览”，列出当季营收和同比增幅，金额以亿美元为单位，注明是哪一季。',
@@ -78,7 +78,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-chart-copy-live',
-    inputs: ['y4.pptx'],
+    inputs: ['调查报告/y4.pptx'],
     outputs: ['y4.pptx'],
     turns: [
       '在y4.pptx 末尾插入第 6 页的独立副本，标题改成 QUALITY REVIEW。保留原生图表和版式，之后编辑副本数据不要牵连原页。',
@@ -113,8 +113,8 @@ const tasks: OfficeTask[] = [
   {
     caseId: 'office-inspection-live',
     inputs: [
-      'tests/fixtures/workspace-scenarios/office-inspection-live/季度用量.xlsx',
-      'tests/fixtures/workspace-scenarios/office-inspection-live/简讯.docx'
+      '巡检/季度用量.xlsx',
+      '巡检/简讯.docx'
     ],
     outputs: ['巡检报告.pptx'],
     turns: [
@@ -167,4 +167,4 @@ const tasks: OfficeTask[] = [
     }
   }
 ]
-for (const task of tasks) it(task.caseId, async () => runBackendCase(await study(task)))
+for (const task of tasks) it(task.caseId, () => runBackendCase(study(task)), 1_800_000)

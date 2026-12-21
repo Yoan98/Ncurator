@@ -27,7 +27,7 @@ describe('Workbench background tasks', () => {
         groups: ['process'],
         description: '终止普通子任务，随后在终端绘制并预览图片。',
         fixtures: [],
-        knowledge: 'cached',
+        knowledge: 'none',
         serviceMode: 'real',
         execution: 'live',
         windowMode: 'visible',
@@ -35,8 +35,7 @@ describe('Workbench background tasks', () => {
         execute: async (runtime) => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, {
-            caseId: CASE_ID,
-            workspaceContents: 'empty'
+            caseId: CASE_ID
           })
           const scene = path.join(setup.workspace.rootPath, 'scene.json')
           const png = path.join(setup.workspace.rootPath, 'blue-disc.png')

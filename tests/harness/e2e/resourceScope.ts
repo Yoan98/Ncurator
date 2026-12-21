@@ -18,6 +18,11 @@ export class E2EResourceScope {
   private readonly resources: E2EResource[] = []
   private readonly disposedPhases = new Set<E2EResourcePhase>()
 
+  constructor(
+    readonly fixtures: readonly string[] = [],
+    readonly knowledge: 'none' | 'cached' | 'cold' = 'none'
+  ) {}
+
   register(resource: E2EResource): void {
     if (this.disposedPhases.has(resource.phase)) {
       throw new Error(`cannot register ${resource.name} after ${resource.phase} disposal`)
@@ -53,10 +58,12 @@ export const runWithE2EResourceScope = async <TResult>(
   run: () => Promise<TResult>
 ): Promise<TResult> => await activeScope.run(scope, run)
 
-export const registerE2EResource = (resource: E2EResource): void => {
+export const getE2EResourceScope = (): E2EResourceScope => {
   const scope = activeScope.getStore()
-  if (!scope) {
-    throw new Error(`E2E resource ${resource.name} was created outside runE2ECase`)
-  }
-  scope.register(resource)
+  if (!scope) throw new Error('E2E resource requested outside runE2ECase')
+  return scope
+}
+
+export const registerE2EResource = (resource: E2EResource): void => {
+  getE2EResourceScope().register(resource)
 }

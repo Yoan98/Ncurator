@@ -128,7 +128,6 @@ describe('workbench browser lifecycle e2e', () => {
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
             workspaceName: WORKSPACE_NAME,
-            workspaceContents: 'empty'
           })
           const liveEnv = setup.env
           const sessionStartedAt = Date.now()

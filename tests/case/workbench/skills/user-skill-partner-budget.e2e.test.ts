@@ -27,7 +27,7 @@ describe('workbench skills', () => {
         suite: 'skills',
         groups: [],
         description: '伙伴隔离，启用、编辑和替换超限拒绝且保留原资产。',
-        fixtures: ['tests/fixtures/workspace/skills/weekly-report'],
+        fixtures: ['tests/fixtures/skills/weekly-report'],
         serviceMode: 'real',
         execution: 'exclusive',
         windowMode: 'visible',

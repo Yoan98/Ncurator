@@ -67,7 +67,7 @@ describe('ai human live backend', () => {
         groups: ['live', 'office'],
         description:
           '验证 live 模型可处理操作手册副本中的 NULL 图片关系，并根据真实流程追加工时表。',
-        fixtures: [FIXTURE_PATH],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const primaryConfig = loadLiveLlmConfigFromEnv()

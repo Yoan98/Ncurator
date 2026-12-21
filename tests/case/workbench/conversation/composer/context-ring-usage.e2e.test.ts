@@ -34,7 +34,6 @@ describe('workbench conversation e2e', () => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceContents: 'empty',
             prepareWorkspace: (rootPath) =>
               writeFile(
                 path.join(rootPath, 'context-sample.txt'),

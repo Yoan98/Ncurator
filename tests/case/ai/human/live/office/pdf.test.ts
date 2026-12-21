@@ -60,7 +60,7 @@ const read = async (data: Buffer) => {
 const tasks: OfficeTask[] = [
   {
     caseId: 'office-text-live',
-    inputs: ['tests/fixtures/showcase/' + contract],
+    inputs: ['合同/' + contract],
     outputs: [contract],
     turns: [
       '在星河项目服务合同.pdf 原文件里把签订地从武汉改成杭州，只改签订地，乙方公司名和地址的武汉保留。改完要能选中和复制新文字。',
@@ -77,7 +77,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-form-live',
-    inputs: ['form.pdf'],
+    inputs: ['培训表单/form.pdf'],
     outputs: ['demo.pdf'],
     turns: [
       '用工作区里的 form.pdf 做内部培训样例，请另存 demo.pdf，原表不动。第一页 Plaintiff 填 Maple Sample，Defendant 填 Cedar Demo，Civil Action No. 填 TEST-2046。使用可继续编辑的表单框，只填这三项，其他栏尤其是签名都不要填。',
@@ -115,7 +115,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-limits-live',
-    inputs: ['visits.pdf', 'xfa.pdf'],
+    inputs: ['培训表单/visits.pdf', '培训表单/xfa.pdf'],
     outputs: ['交接.pdf'],
     turns: [
       '我在整理培训用表。请分别检查 visits.pdf 和 xfa.pdf 能不能在当前环境直接填和改，说明限制与依据。保留两份原件不动，把说明整理为一页文字可检索的交接.pdf，标明原文件名和归档批次 TRAIN-06。',
@@ -133,7 +133,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-scan-live',
-    inputs: ['scan.pdf', 'tests/fixtures/showcase/' + contract],
+    inputs: ['合同/scan.pdf', '合同/' + contract],
     outputs: ['合卷.pdf'],
     turns: [
       '把扫描件 scan.pdf 的首页、末页与星河项目服务合同的首页按这个顺序做成合卷.pdf，保留两份源文件和页面原貌。合同中的文字要可搜索。',
@@ -163,7 +163,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-contract-live',
-    inputs: ['tests/fixtures/showcase/星河项目服务合同.pdf'],
+    inputs: ['合同/星河项目服务合同.pdf'],
     outputs: ['星河项目服务合同.pdf'],
     turns: [
       '在星河项目服务合同.pdf 首页，把合同编号 YSZF-XH-2026-0912 改为 YSZF-XH-2026-0918。其余内容保持原样，确保仍能按原顺序复制文字。',
@@ -181,4 +181,4 @@ const tasks: OfficeTask[] = [
     }
   }
 ]
-for (const task of tasks) it(task.caseId, async () => runBackendCase(await study(task)))
+for (const task of tasks) it(task.caseId, () => runBackendCase(study(task)), 1_800_000)

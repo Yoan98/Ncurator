@@ -36,7 +36,6 @@ describe('Word toolbar', () => {
           const name = '工具栏验收.docx'
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceContents: 'empty',
             configureModel: false,
             prepareWorkspace: async (root) => {
               await writeTestDocxFile(root, name, [

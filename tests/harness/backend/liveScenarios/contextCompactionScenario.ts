@@ -2,28 +2,24 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import mammoth from 'mammoth'
 import type { BackendTestRuntime } from '../test-types'
+import { WORKSPACE_FIXTURE } from '../../core/workspace'
 
-const scenario =
-  'tests/fixtures/workspace-scenarios/human-context-compaction-natural-trigger-live/工作'
-const shared = 'tests/fixtures/workspace'
-
-export const CONTEXT_COMPACTION_FIXTURES = [
-  `${scenario}/周报模板-项目对外同步版.docx`,
-  `${scenario}/上周周报-已发版.docx`,
-  `${scenario}/法务复核意见.docx`,
-  `${shared}/工作/客户周会纪要.docx`,
-  `${shared}/工作/交付合规同步记录.docx`,
-  `${shared}/工作/供应商接口补件说明.docx`,
-  `${shared}/工作/团队站会记录.docx`,
-  `${shared}/工作/Q2阶段复盘.docx`,
-  `${shared}/工作/对外口径确认.txt`,
-  `${shared}/工作/财务与付款材料跟进.txt`,
-  `${shared}/工作/本周排期更新.txt`,
-  `${shared}/经营周报.xlsx`
+const CONTEXT_COMPACTION_FIXTURES = [
+  `${WORKSPACE_FIXTURE}/工作/周报模板-项目对外同步版.docx`,
+  `${WORKSPACE_FIXTURE}/工作/上周周报-已发版.docx`,
+  `${WORKSPACE_FIXTURE}/工作/法务复核意见.docx`,
+  `${WORKSPACE_FIXTURE}/工作/客户周会纪要.docx`,
+  `${WORKSPACE_FIXTURE}/工作/交付合规同步记录.docx`,
+  `${WORKSPACE_FIXTURE}/工作/供应商接口补件说明.docx`,
+  `${WORKSPACE_FIXTURE}/工作/团队站会记录.docx`,
+  `${WORKSPACE_FIXTURE}/工作/Q2阶段复盘.docx`,
+  `${WORKSPACE_FIXTURE}/工作/对外口径确认.txt`,
+  `${WORKSPACE_FIXTURE}/工作/财务与付款材料跟进.txt`,
+  `${WORKSPACE_FIXTURE}/工作/本周排期更新.txt`,
+  `${WORKSPACE_FIXTURE}/经营周报.xlsx`
 ] as const
 
-export const HUMAN_CONTEXT_COMPACTION_RUN1_USER_INPUT =
-  '上周周报文件叫什么？请直接回答文件名。'
+export const HUMAN_CONTEXT_COMPACTION_RUN1_USER_INPUT = '上周周报文件叫什么？请直接回答文件名。'
 
 export const HUMAN_CONTEXT_COMPACTION_USER_INPUT =
   '帮我写下这周的工作周报文件。请先打开工作目录里的周报模板和上周已发版周报，再逐份阅读客户周会纪要、交付合规同步记录、供应商接口补件说明、法务复核意见、团队站会记录、Q2阶段复盘，以及对外口径确认、财务与付款材料跟进、本周排期更新；这些材料都要打开正文，不要只扫目录或写成一段总述。另外打开一次根目录的经营周报.xlsx，把其中关键数字写进财务小节，不要反复核对同一张表。周报按这些材料分小节写，每节至少引用该材料里的原句；风险结论、负责人和下一步要对上材料；风格对齐上周周报。读完后尽快生成新的本周周报文件并交付，不要覆盖模板和上周周报。'
@@ -40,9 +36,7 @@ export const loadContextCompactionWorkspaceSeed = (runtime: BackendTestRuntime) 
   )
 
 export const readRiskComparisonCoverage = async (runtime: BackendTestRuntime, delivery: string) => {
-  const sources = new Set(
-    CONTEXT_COMPACTION_FIXTURES.map((file) => runtime.getFixtureWorkspacePath(file))
-  )
+  const sources = new Set(runtime.fixtureBindings.map((file) => file.workspacePath))
   const reports: string[] = []
   const evidence = [delivery]
   const entries = await fs.readdir(runtime.workspaceRoot, { recursive: true, withFileTypes: true })

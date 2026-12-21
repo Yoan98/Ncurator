@@ -487,23 +487,6 @@ describe('release regression selection', () => {
     })
   })
 
-  it('rejects the independent showcase suite and group at release command parsing', () => {
-    expect(() =>
-      readRegressionSelection(['--test-only', '--domain', 'workbench', '--suite', 'showcase'])
-    ).toThrow('不允许选择 showcase')
-    expect(() =>
-      readRegressionSelection([
-        '--test-only',
-        '--domain',
-        'workbench',
-        '--suite',
-        'conversation',
-        '--group',
-        'showcase'
-      ])
-    ).toThrow('不允许选择 showcase')
-  })
-
   it('rejects an incomplete hierarchy', () => {
     expect(() => readRegressionSelection(['--suite', 'result'])).toThrow(
       '--suite requires --domain'

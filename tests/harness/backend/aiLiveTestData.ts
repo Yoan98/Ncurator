@@ -2,9 +2,9 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { FileReference } from '../../../src/shared/types'
 import type { BackendTestRuntime, WorkspaceKbSeedResult } from './test-types'
+import { WORKSPACE_FIXTURE } from '../core/workspace'
 
-export const SHARED_WORKSPACE_FIXTURE_PATH = 'tests/fixtures/workspace' as const
-const WORKSPACE_LEARNING_FIXTURE_DIR = `${SHARED_WORKSPACE_FIXTURE_PATH}/学习笔记`
+const WORKSPACE_LEARNING_FIXTURE_DIR = `${WORKSPACE_FIXTURE}/学习笔记`
 
 export const DOCX_READING_FIXTURE_PATHS = [
   `${WORKSPACE_LEARNING_FIXTURE_DIR}/深度学习.docx`,
@@ -16,7 +16,7 @@ export const DOCX_POSITIONED_FIXTURE_PATHS = [
 ] as const
 
 export const DOCX_POSITIONED_SAFE_EDIT_FIXTURE_PATH =
-  `${SHARED_WORKSPACE_FIXTURE_PATH}/sample-edit.docx` as const
+  `${WORKSPACE_FIXTURE}/sample-edit.docx` as const
 
 export const PDF_READING_FIXTURE_PATH = `${WORKSPACE_LEARNING_FIXTURE_DIR}/深度学习.pdf` as const
 
@@ -27,14 +27,14 @@ export const HUMAN_PDF_VISUAL_READING_USER_INPUT =
 // https://www.sport.gov.cn/hgzx/n15154/c25322907/content.html
 // https://www.cqtn.gov.cn/bm/qjw/zwgk_25192/zfxxgkml_bm/jczwgk/ywjyly/jsgl/jszyfz/202111/t20211128_10042970.html
 const DOCX_MULTI_EDIT_FIXTURE_PATHS = [
-  `${SHARED_WORKSPACE_FIXTURE_PATH}/航空航天模型课程标准（试行版）.docx`,
-  `${SHARED_WORKSPACE_FIXTURE_PATH}/中小学幼儿园教师培训课程指导标准(数学).docx`
+  `${WORKSPACE_FIXTURE}/航空航天模型课程标准（试行版）.docx`,
+  `${WORKSPACE_FIXTURE}/中小学幼儿园教师培训课程指导标准(数学).docx`
 ] as const
 
 const DOCX_ALL_FIXTURE_PATHS = [
   ...DOCX_READING_FIXTURE_PATHS,
   ...DOCX_MULTI_EDIT_FIXTURE_PATHS,
-  `${SHARED_WORKSPACE_FIXTURE_PATH}/sample-edit.docx`
+  `${WORKSPACE_FIXTURE}/sample-edit.docx`
 ] as const
 
 export const HUMAN_DOCX_POSITIONED_STRUCTURAL_EDIT_FALLBACK_USER_INPUT =

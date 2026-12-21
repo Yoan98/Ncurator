@@ -18,18 +18,12 @@ describe('AI media', () => {
         harnessMode: 'live',
         knowledge: 'none',
         description: '空 Skill 环境下按六轮用户意见剪辑、混音并交付横竖版。',
-        fixtures: ['tests/fixtures/workspace/lunar-edit'],
-        outputFiles: ['electron-host/evidence.zip', 'electron-host/result.json'],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
-          const directory = path.join(runtime.workspaceRoot, 'electron-host')
+          const directory = path.join(runtime.runtimeRoot, 'electron-host')
           try {
-            const result = await runElectronEngineScenario(
-              CASE_ID,
-              directory,
-              runtime.runId,
-              path.join(runtime.workspaceRoot, 'lunar-edit')
-            )
+            const result = await runElectronEngineScenario(CASE_ID, runtime)
             result.events.forEach((event) => runtime.eventCollector.add(event))
             return result
           } finally {

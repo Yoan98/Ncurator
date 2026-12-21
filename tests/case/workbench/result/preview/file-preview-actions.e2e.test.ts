@@ -50,20 +50,10 @@ const setupPreviewWorkspace = async (
   workbookBytes: Buffer
 }> => {
   const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID)
-  const required = new Set(['学习笔记', 'workbench-preview.md', 'human-input.txt'])
-  for (const entry of await fs.readdir(workspace.rootPath)) {
-    if (!required.has(entry))
-      await fs.rm(path.join(workspace.rootPath, entry), { recursive: true, force: true })
-  }
-  const notesPath = path.join(workspace.rootPath, '学习笔记')
   await fs.rename(
     path.join(workspace.rootPath, 'human-input.txt'),
     path.join(workspace.rootPath, textFileName)
   )
-  for (const entry of await fs.readdir(notesPath)) {
-    if (!['深度学习.pdf', '深度学习.docx'].includes(entry))
-      await fs.rm(path.join(notesPath, entry), { recursive: true, force: true })
-  }
   const workbook = new ExcelJS.Workbook()
   const data = workbook.addWorksheet('Data')
   data.getCell('A1').value = 'excel normal preview fixture'
@@ -475,7 +465,13 @@ describe('workbench result e2e', () => {
         groups: ['preview'],
         description:
           '从工作区文件列表打开 pdf/docx/md/txt，验证右侧预览、定位文件、系统打开和 PDF 命中页预览。',
-        fixtures: ['tests/fixtures/workspace'],
+        fixtures: [
+          'tests/fixtures/workspace/human-input.txt',
+          'tests/fixtures/workspace/workbench-preview.md',
+          'tests/fixtures/workspace/学习笔记/深度学习.pdf',
+          'tests/fixtures/workspace/学习笔记/深度学习.docx'
+        ],
+        knowledge: 'cached',
         serviceMode: 'real',
         execution: 'exclusive',
         windowMode: 'visible',

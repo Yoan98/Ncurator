@@ -68,12 +68,10 @@ describe('ai human mock-llm text-file search', () => {
               },
               ({ user }) => {
                 modelReadLocatedSegment = user.includes('目标段落正文')
-                return {
-                  output: buildCompleteTaskDecision({
-                    summary: '已定位并读取目标内容。',
-                    deliveryMarkdown: '已读取目标段落正文。'
-                  })
-                }
+                return buildCompleteTaskDecision({
+                  summary: '已定位并读取目标内容。',
+                  deliveryMarkdown: '已读取目标段落正文。'
+                })
               }
             ]
           }
@@ -91,6 +89,7 @@ describe('ai human mock-llm text-file search', () => {
       assert: async (result, runtime) => {
         runtime.assertThat(
           result.output.status === 'completed' &&
+            result.output.deliveryMarkdown.includes('目标段落正文') &&
             result.modelSearchedLog &&
             result.modelReadLocatedSegment,
           {

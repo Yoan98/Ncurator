@@ -62,7 +62,7 @@ describe('workbench result e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID, 'empty')
+          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID)
           const markdownPath = path.join(workspace.rootPath, 'external-watch.md')
           const textPath = path.join(workspace.rootPath, 'external-watch.txt')
           const docxPath = path.join(workspace.rootPath, 'external-watch.docx')

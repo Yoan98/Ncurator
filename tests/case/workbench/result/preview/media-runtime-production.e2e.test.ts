@@ -37,8 +37,7 @@ describe('production media runtime', () => {
         execute: async (runtime) => {
           const { page } = runtime,
             setup = await setupWorkbenchWithTempWorkspace(page, {
-              caseId: CASE_ID,
-              workspaceContents: 'empty'
+              caseId: CASE_ID
             })
           const motion = path.join(setup.workspace.rootPath, 'motion.mp4'),
             final = path.join(setup.workspace.rootPath, 'final.mp4')

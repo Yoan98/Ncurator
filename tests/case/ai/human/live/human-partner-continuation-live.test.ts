@@ -7,8 +7,7 @@ import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import type { BackendTestRuntime } from '../../../../harness/backend/test-types'
 import {
   buildSelectedDocxFixtureReferences,
-  DOCX_READING_FIXTURE_PATHS,
-  SHARED_WORKSPACE_FIXTURE_PATH
+  DOCX_READING_FIXTURE_PATHS
 } from '../../../../harness/backend/aiLiveTestData'
 import {
   collectContinuationPrefixCacheReuse,
@@ -67,7 +66,7 @@ describe('ai human live backend', () => {
         groups: ['live'],
         description:
           '验证 live 模式下同一伙伴先完成第一件事，再续接关联的第二件事，消息数组按「历史 + 尾部 user 消息」叠加，且 Run2 首轮 brain 明显复用 Run1 末次前缀缓存。',
-        fixtures: [SHARED_WORKSPACE_FIXTURE_PATH],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         runtimeModelName: loadLiveLlmConfigFromEnv().model_name,
         execute: async (runtime) => {

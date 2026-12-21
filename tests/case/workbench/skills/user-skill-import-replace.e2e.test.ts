@@ -27,7 +27,7 @@ describe('workbench skills', () => {
         suite: 'skills',
         groups: [],
         description: '原生目录导入与同名替换保留资源、YAML、执行位及伙伴绑定。',
-        fixtures: ['tests/fixtures/workspace/skills/weekly-report'],
+        fixtures: ['tests/fixtures/skills/weekly-report'],
         serviceMode: 'real',
         execution: 'exclusive',
         windowMode: 'visible',

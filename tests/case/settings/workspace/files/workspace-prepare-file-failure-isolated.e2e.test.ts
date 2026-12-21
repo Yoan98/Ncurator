@@ -8,7 +8,7 @@ import {
   navigateToSettingsSection,
   waitForFileIndexJobIdle
 } from '../../../../harness/e2e/settings'
-import { copyScenarioWorkspaceFixture, toSupportedFileStatuses } from './realWorkspaceHelpers'
+import { copySettingsWorkspace, toSupportedFileStatuses } from './realWorkspaceHelpers'
 
 describe('settings workspace e2e', () => {
   it(
@@ -21,14 +21,14 @@ describe('settings workspace e2e', () => {
         groups: ['files'],
         description:
           '单个文件索引失败不应导致 Settings 页面或 Electron 应用退出，并应留下文件级失败状态。',
-        fixtures: ['tests/fixtures/workspace-scenarios/workspace-prepare-file-failure-isolated'],
+        fixtures: ['tests/fixtures/settings/workspace-prepare-file-failure-isolated'],
         knowledge: 'cached',
         serviceMode: 'real',
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
           let workspaceRoot = ''
-          workspaceRoot = await copyScenarioWorkspaceFixture(
+          workspaceRoot = await copySettingsWorkspace(
             'workspace-prepare-file-failure-isolated'
           )
           const workspace = await createRealWorkspaceWithRoot(page, {

@@ -40,6 +40,8 @@ const main = async (): Promise<void> => {
     runId,
     taskId: runId,
     workspaceRoot: workspace,
+    runtimeRoot: path.join(directory, 'runtime'),
+    outputsDir: path.join(directory, 'outputs'),
     fixtureBindings: [],
     eventCollector: collector,
     recordEvent: () => {}
@@ -431,14 +433,15 @@ const main = async (): Promise<void> => {
         return result
       }
       if (scenario === 'human-drawing-live') {
-        const result = await runDrawingLive(directory, async (message) => {
+        const result = await runDrawingLive(path.join(workspace, 'media'), async (message) => {
           await run(message)
         })
         Object.assign(checks, result.checks)
         diagnostics.push(`First drawing round: ${result.firstRoundMs}ms`)
         outputs.push(...result.outputs)
       } else if (scenario === 'human-video-edit-live') {
-        const result = await runVideoEditLive(workspace, partnerId, async (message, nodes) => {
+        const media = path.join(workspace, 'lunar-edit')
+        const result = await runVideoEditLive(media, partnerId, async (message, nodes) => {
           await run(message, nodes)
         })
         Object.assign(checks, result.checks)
@@ -449,7 +452,7 @@ const main = async (): Promise<void> => {
           [1, '反馈-初剪.png'],
           [4, '反馈-合成.png']
         ] as const) {
-          const screenshot = await fs.readFile(path.join(workspace, file))
+          const screenshot = await fs.readFile(path.join(media, file))
           const digest = hash(Buffer.from('data:image/png;base64,' + screenshot.toString('base64')))
           const messages = rounds[index]?.io[0]?.requestWire?.messages ?? []
           const message = JSON.stringify(messages.at(-1) ?? {})

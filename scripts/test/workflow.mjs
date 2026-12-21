@@ -43,7 +43,6 @@ const TESTS_ROOT = path.join(ROOT, 'tests')
 const TEST_CASES_ROOT = path.join(TESTS_ROOT, 'case')
 const WECHAT_LIVE = 'human-computer-use-wechat-delivery-live'
 const COMPUTER_USE_E2E = path.join(TEST_CASES_ROOT, 'workbench', 'run', 'computer-use')
-const SHOWCASE_ROOT = path.join(TEST_CASES_ROOT, 'showcase')
 const PROVIDER_MATRIX_ROOT = path.join(
   TEST_CASES_ROOT,
   'workbench',
@@ -128,7 +127,6 @@ const parseArgs = (argv) => {
     caseIds: [],
     runs: 1,
     target: 'source',
-    showcase: false,
     bundles: [],
     results: [],
     backendEvidence: '',
@@ -178,10 +176,6 @@ const parseArgs = (argv) => {
         }
       }
       index += 1
-      continue
-    }
-    if (current === '--showcase') {
-      parsed.showcase = true
       continue
     }
     if (current === '--fresh-knowledge-cache') {
@@ -281,7 +275,7 @@ const prepareKnowledgeCache = async (input) => {
 }
 
 const resolveScopeDir = (input) => {
-  const parts = [input.showcase ? SHOWCASE_ROOT : TEST_CASES_ROOT]
+  const parts = [TEST_CASES_ROOT]
   if (input.domain) parts.push(input.domain)
   if (input.suite) parts.push(input.suite)
   if (input.groups.length > 0) parts.push(...input.groups)
@@ -289,11 +283,10 @@ const resolveScopeDir = (input) => {
 }
 
 const isE2EFile = (filePath) => path.basename(filePath).endsWith('.e2e.test.ts')
-const isShowcaseFile = (filePath) => path.basename(filePath).endsWith('.showcase.test.ts')
 const isLiveBackendFile = (filePath) =>
   filePath.includes(`${path.sep}live${path.sep}`) && !isE2EFile(filePath)
 const toCaseId = (filePath) =>
-  path.basename(filePath).replace(/\.e2e\.test\.ts$|\.showcase\.test\.ts$|\.test\.ts$/u, '')
+  path.basename(filePath).replace(/\.e2e\.test\.ts$|\.test\.ts$/u, '')
 
 const readE2EExecutionClass = async (filePath) => {
   const source = await readFile(filePath, 'utf8')
@@ -375,17 +368,12 @@ export const findTestFiles = async (input) => {
     )
     .filter((filePath) => {
       if (input.excludeGroups.length === 0) return true
-      const root = input.showcase ? SHOWCASE_ROOT : TEST_CASES_ROOT
-      const segments = path.relative(root, filePath).split(path.sep)
+      const segments = path.relative(TEST_CASES_ROOT, filePath).split(path.sep)
       return !input.excludeGroups.some((group) => segments.includes(group))
     })
     .filter((filePath) => {
       if (!input.type) return true
-      return input.showcase
-        ? isShowcaseFile(filePath)
-        : input.type === 'e2e'
-          ? isE2EFile(filePath)
-          : !isE2EFile(filePath) && !isShowcaseFile(filePath)
+      return input.type === 'e2e' ? isE2EFile(filePath) : !isE2EFile(filePath)
     })
   if (input.caseIds.length === 0) return candidates.sort()
   const matches = await Promise.all(
@@ -621,7 +609,7 @@ const runVitest = async (input) => {
         }
       : {}),
     ...input.env,
-    LANGSMITH_TRACING: isLiveGroup ? 'true' : 'false'
+    LANGSMITH_TRACING: isLiveGroup && process.env.LANGSMITH_TRACING !== 'false' ? 'true' : 'false'
   }
   const caseArgs = input.testNamePattern ? ['--testNamePattern', input.testNamePattern] : []
   const commandArgs = [
@@ -782,9 +770,7 @@ const validateTestArchitecture = () => {
 
 const formatScope = (input) =>
   [
-    input.showcase
-      ? 'showcase'
-      : [input.domain, input.suite, ...input.groups].filter(Boolean).join('/'),
+    [input.domain, input.suite, ...input.groups].filter(Boolean).join('/'),
     input.type
   ]
     .filter(Boolean)
@@ -1315,7 +1301,7 @@ const runTypeWorkflow = async (input) => {
         e2eTargets,
         testNamePattern,
         input.deadlineAt,
-        input.showcase ? 'vitest.showcase.config.mts' : 'vitest.e2e.config.mts',
+        'vitest.e2e.config.mts',
         {
           gateCaseIds: input.gateCaseIds,
           previousResults: input.previousResults,
@@ -1346,7 +1332,6 @@ const USAGE = `NCurator 测试 runner
   --case <caseId>                        只执行指定 case，可重复传入
   --runs <n>                             重复执行次数，默认 1
   --target <source|package>              目标，默认 source
-  --showcase                             仅供独立 Showcase 采集命令使用
   --bundle <release-bundle.json>         正式包 bundle，可重复传入
   --result <path>                        bundle 结果路径，可重复传入
   --backend-evidence <path>              完整 non-live backend 的校验证据续跑清单
@@ -1424,18 +1409,6 @@ export const runTestWorkflow = async (argv, options = {}) => {
 
   if (!['source', 'package'].includes(args.target)) {
     throw new Error(`unsupported --target: ${args.target}`)
-  }
-  if (args.showcase) {
-    if (args.type && args.type !== 'e2e') {
-      throw new Error('--showcase 只能与 --type e2e 一起使用')
-    }
-    if (args.target !== 'source') {
-      throw new Error('--showcase 只能运行 source 目标')
-    }
-    if (args.domain || args.suite || args.groups.length > 0 || args.excludeGroups.length > 0) {
-      throw new Error('--showcase 不接受正式 E2E 的 domain、suite、group 或 exclude-group 过滤')
-    }
-    args.type = 'e2e'
   }
   if (args.target === 'package' && args.type !== 'e2e') {
     throw new Error('--target package 只能与 --type e2e 一起使用')

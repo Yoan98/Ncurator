@@ -44,7 +44,6 @@ describe('skill management UI live', () => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceContents: 'empty',
             workspaceName: '规范管理伙伴'
           })
           await selectWorkbenchModel(page, setup.env.modelName)

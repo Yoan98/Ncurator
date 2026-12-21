@@ -16,7 +16,7 @@ import {
 const tasks: OfficeTask[] = [
   {
     caseId: 'office-bid-live',
-    inputs: ['purchase.docx', 'quote.xlsx'],
+    inputs: ['采购/purchase.docx', '采购/quote.xlsx'],
     outputs: ['响应.docx', '试算.xlsx'],
     turns: [
       '这里有一份采购文件 purchase.docx 和一份独立的价格清单 quote.xlsx。做个内部演练，借用采购文件的项目编号和厨房清单的前两项及数量，别把清单当成实际招标范围。双星洗碗池柜单价 1280 元，挂墙电热开水器 960 元。在试算.xlsx 写项目编号和两行明细，用公式计算分项金额及合计。再交一份简短的响应.docx，列出项目编号、两项名称和对应的分项金额、合计，注明仅作演练。两个原件都别动。',
@@ -47,7 +47,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-annual-live',
-    inputs: ['y4.pptx', 'y5.xlsx'],
+    inputs: ['调查报告/y4.pptx', '调查报告/y5.xlsx'],
     outputs: ['续报.pptx'],
     turns: [
       '请用 y5.xlsx 续编 y4.pptx，另存为续报.pptx。前面的页面不动，最后追加一页可编辑的中文年度对照。用 Visits to green spaces 表中 Any visits 的年度统计，对比 Year 4 和 Year 5。请用原生图表，页面上另写清两年的百分数，保留一位小数。别用最后一个月的数据。',
@@ -71,8 +71,8 @@ const tasks: OfficeTask[] = [
   {
     caseId: 'office-orders-live',
     inputs: [
-      'tests/fixtures/workspace-scenarios/office-orders-live/出库.xlsx',
-      'tests/fixtures/workspace-scenarios/office-orders-live/交付摘要.docx'
+      '出库管理/出库.xlsx',
+      '出库管理/交付摘要.docx'
     ],
     outputs: ['出库.xlsx', '交付摘要.docx'],
     turns: [
@@ -130,4 +130,4 @@ const tasks: OfficeTask[] = [
     }
   }
 ]
-for (const task of tasks) it(task.caseId, async () => runBackendCase(await study(task)))
+for (const task of tasks) it(task.caseId, () => runBackendCase(study(task)), 1_800_000)

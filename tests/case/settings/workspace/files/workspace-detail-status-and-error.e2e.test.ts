@@ -9,7 +9,7 @@ import {
   navigateToSettingsSection,
   waitForFileIndexJobIdle
 } from '../../../../harness/e2e/settings'
-import { copyScenarioWorkspaceFixture, toSupportedFileStatuses } from './realWorkspaceHelpers'
+import { copySettingsWorkspace, toSupportedFileStatuses } from './realWorkspaceHelpers'
 
 describe('settings workspace e2e', () => {
   it(
@@ -21,7 +21,7 @@ describe('settings workspace e2e', () => {
         suite: 'workspace',
         groups: ['files'],
         description: '文件 tab 持续展示需索引/失败摘要，并在索引失败后保留文件级错误状态。',
-        fixtures: ['tests/fixtures/workspace-scenarios/workspace-detail-status-and-error'],
+        fixtures: ['tests/fixtures/settings/workspace-detail-status-and-error'],
         knowledge: 'cached',
         serviceMode: 'real',
         runMode: 'single',
@@ -29,7 +29,7 @@ describe('settings workspace e2e', () => {
           const { page } = runtime
           let workspaceRoot = ''
 
-          workspaceRoot = await copyScenarioWorkspaceFixture('workspace-detail-status-and-error')
+          workspaceRoot = await copySettingsWorkspace('workspace-detail-status-and-error')
           const workspace = await createRealWorkspaceWithRoot(page, {
             name: '失败工作区',
             rootPath: workspaceRoot

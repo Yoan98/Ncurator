@@ -10,7 +10,7 @@ import { Presentation } from '../../../../../src/main/services/documentEngines/p
 import { runDocumentScript } from '../../../../harness/backend/documentRuntime'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 
-const sample = 'tests/fixtures/showcase/Q2经营复盘.pptx'
+const sample = 'tests/fixtures/workspace/演示文稿/Q2经营复盘.pptx'
 const pt = (value: number) => ppt.emu(value * 12700)
 
 async function titledTemplate() {

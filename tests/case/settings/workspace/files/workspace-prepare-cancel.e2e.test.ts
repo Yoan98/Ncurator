@@ -8,7 +8,7 @@ import {
   navigateToSettingsSection,
   waitForFileIndexJobIdle
 } from '../../../../harness/e2e/settings'
-import { copyScenarioWorkspaceFixture } from './realWorkspaceHelpers'
+import { copySettingsWorkspace } from './realWorkspaceHelpers'
 
 describe('settings workspace e2e', () => {
   it(
@@ -20,13 +20,13 @@ describe('settings workspace e2e', () => {
         suite: 'workspace',
         groups: ['files'],
         description: '更新索引进行中可取消，停止后按钮恢复且仍有未完成文件。',
-        fixtures: ['tests/fixtures/workspace-scenarios/workspace-prepare-cancel'],
+        fixtures: ['tests/fixtures/settings/workspace-prepare-cancel'],
         knowledge: 'cached',
         serviceMode: 'real',
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          const workspaceRoot = await copyScenarioWorkspaceFixture('workspace-prepare-cancel')
+          const workspaceRoot = await copySettingsWorkspace('workspace-prepare-cancel')
           const workspace = await createRealWorkspaceWithRoot(page, {
             name: '文件取消索引工作区',
             rootPath: workspaceRoot

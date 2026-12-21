@@ -11,7 +11,7 @@ import {
   waitForFileIndexJobIdle
 } from '../../../../harness/e2e/settings'
 
-import { copyScenarioWorkspaceFixture } from './realWorkspaceHelpers'
+import { copySettingsWorkspace } from './realWorkspaceHelpers'
 
 type SequentialPrepareEvent = {
   workspaceId: string
@@ -30,7 +30,7 @@ describe('settings workspace e2e', () => {
         suite: 'workspace',
         groups: ['files'],
         description: '多个文件地址更新索引时，前一个地址终态后再启动下一个。',
-        fixtures: ['tests/fixtures/workspace-scenarios/workspace-prepare-sequential-addresses'],
+        fixtures: ['tests/fixtures/settings/workspace-prepare-sequential-addresses'],
         knowledge: 'cached',
         serviceMode: 'real',
         execution: 'exclusive',
@@ -38,7 +38,7 @@ describe('settings workspace e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          const root = await copyScenarioWorkspaceFixture('workspace-prepare-sequential-addresses')
+          const root = await copySettingsWorkspace('workspace-prepare-sequential-addresses')
           const firstRoot = path.join(root, 'first')
           const secondRoot = path.join(root, 'second')
 

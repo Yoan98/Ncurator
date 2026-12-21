@@ -51,7 +51,6 @@ describe('workbench scheduled-task e2e', () => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceContents: 'empty',
             workspaceName: '定时任务忙碌伙伴'
           })
           const partner = (await page.evaluate(() => window.api.partnerList())).find(

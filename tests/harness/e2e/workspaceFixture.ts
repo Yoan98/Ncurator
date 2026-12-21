@@ -1,9 +1,10 @@
-import { cp, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { registerE2EResource } from './resourceScope'
+import { prepareWorkspace, WORKSPACE_FIXTURE } from '../core/workspace'
+import { getE2EResourceScope, registerE2EResource } from './resourceScope'
 
-export const E2E_WORKSPACE_FIXTURE_ROOT = path.resolve('tests/fixtures/workspace')
+export const E2E_WORKSPACE_FIXTURE_ROOT = path.resolve(WORKSPACE_FIXTURE)
 
 const sanitizePathPart = (value: string): string => value.replace(/[^a-zA-Z0-9-_]/g, '-')
 
@@ -72,17 +73,6 @@ export const copyE2EWorkspaceFixture = async (
   scope: 'settings' | 'workbench'
 ): Promise<TemporaryE2EWorkspace> => {
   const workspace = await createEmptyE2EWorkspace(caseId, scope)
-  const { rootPath } = workspace
-  try {
-    await cp(E2E_WORKSPACE_FIXTURE_ROOT, rootPath, {
-      recursive: true,
-      force: true,
-      filter: (source) => path.basename(source) !== '.DS_Store'
-    })
-  } catch (error) {
-    await rm(rootPath, { recursive: true, force: true })
-    throw error
-  }
-
+  await prepareWorkspace(workspace.rootPath, getE2EResourceScope().fixtures)
   return workspace
 }

@@ -44,7 +44,7 @@
 
 ### 3.1 Harness 规则
 
-- fixture 可用 `tests/fixtures/workspace`；依赖本地资料时准备文件地址和伙伴；普通 AI 运行不要求资料目录。
+- 依赖本地资料的 Live 默认绑定完整的 `tests/fixtures/workspace` 隔离副本。仅在验证独立输入、空目录或无目录行为时缩小范围。普通 AI 运行不要求资料目录。
 - AI backend 回归以生产 `createAiRunContext` 为唯一 runtime 入口，使用真实 store、apply service 和 embedding service；文档 worker 经 `AiRunResourceManager` 在 run 结束时释放，释放失败不得覆盖任务结果。
 - `mock-llm` 只固定 LLM 输出，其余全部真实；`live` 走真实 `LlmConfigStore` 与生产 LLM executor。
 - AI run 与 human harness 不准备 embedding；KB 工具调用时检查当前向量模型的可用性，本地模型须安装并初始化，不隐式下载或静默降级。需要 KB 的 fixture 显式准备模型和真实索引；不使用 KB 的回归不准备模型。所有支持文件前置「文件名锚点」内容块；Excel 只索引文件名、文档标题与工作表名等元数据。
@@ -83,7 +83,7 @@
 
 ### 3.4 结构化输出与服务重试
 
-结构化输出回归验证纯文本请求、代码块解析、JSON 修复和 Schema 校验的单一路径；相关证据在 `tests/case/unit/ai/structured-output-single-path.test.ts`。
+结构化输出回归验证纯文本请求、代码块解析、JSON 修复和 Schema 校验的单一路径，相关证据在 `tests/case/unit/ai/structured-output-single-path.test.ts`。工具调用模式由 `llm-finish-reason.test.ts` 验证空响应重试、耗尽失败，以及仅返回工具调用、截断和内容过滤的结束语义。常驻引擎说明由 `brain-prompt-formatting.test.ts` 核对保存范围和首尾比较。
 
 LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-harness/human-harness.md#84-失败告警与重试) 验证，Unit 证据分别由 `llm-error-classification.test.ts` 与 `structured-chat-activity.test.ts` 提供。馆长流式完成语义（有正文/tool-call 放行、空完成 `invalid_output`、已计费统一重试、已受理 `settlement_*` 不重放、纯文本请求出现 tool call 不重试）由 `desktop-account.test.ts` 的 managed 用例补证。系统休眠/唤醒对活跃模型调用的中断、计时器晚到判定与 `process_interrupted` 文案由 `system-suspend-interruption.test.ts` 覆盖。馆长瞬时传输失败用同一 requestId 和统一固定等待重试、202 已受理未结束时同 ID 查回、已 settled 后新 requestId 新调用，由 `desktop-account.test.ts` 的 managed 用例补证。未受理的 429 `model_concurrency_limited` 与 409 `settlement_in_progress` 使用同一等待与 requestId，耗尽时最多 6 次请求；浏览器 Stagehand 直连馆长路径也由 `desktop-account.test.ts` 覆盖同一固定等待、传入原 requestId、已结算换号和取消。
 
@@ -471,7 +471,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - What：通过 `terminal_run` 定位大文本中的标记，再用 `file_read` 读取下一行。
 - Why：验证没有安装 `rg` 时也能用系统命令定位并读取目标片段。
 - How：脚本化模型在指定工作目录用 Windows 的 `Select-String` 或 macOS 的 `grep -nF` 查找标记，从输出提取行号，再读取下一行。
-- Oracle：终端返回第 5000 行的命中，模型从第 5001 行读到目标正文并完成任务。
+- Oracle：终端返回第 5000 行的命中，模型从第 5001 行读到目标正文，最终回复包含读取结果。
 
 ##### `human-ppt-read-search-edit`
 
@@ -495,7 +495,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - What：human 同轮读取大小两个文本文件，大文件收到有界窗口和 `nextStartLine`，小文件保持完整，随后按返回行号续读。
 - Why：`file_read` 在完整行处提前分页，确保渲染后可直接投递，避免递归落盘。
 - How：脚本化 LLM 决策同轮读取两个文件，从大文件的中文页尾提取续读位置后继续读取。
-- Oracle：任务完成；两个独立结果都到达模型；大文件标明字符限制，第二次调用使用返回的续读行。
+- Oracle：两个独立结果都到达模型，大文件标明字符限制，第二次调用使用返回的续读行，最终回复确认续读。
 
 ##### `ai-run-service-human-only`
 
@@ -694,11 +694,13 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 
 #### 文档与连续交付
 
-`pnpm test:ai:human:live` 默认包含文档组。追加 `--group office` 只运行文档组，追加 `--case office-orders-live` 可指定单项。真实模型通过生产 Harness 接收业务要求，自选工具和脚本。按成品和事实验收，调用路径只作分析。使用正常 Live 运行时限。
+`pnpm test:ai:human:live` 默认包含文档组。追加 `--group office` 只运行文档组，追加 `--case office-orders-live` 可指定单项。真实模型通过生产 Harness 接收业务要求，自选工具和脚本。按成品和事实验收，调用路径只作分析。
 
-合成资料、题面和验收逻辑随 Git 管理。公开外部原件按用例从固定来源获取，核对 SHA-256 后缓存，校验失败在模型调用前停止。运行只使用隔离副本，不读个人工作区。日志和交付物不入库。
+题面、验收逻辑和工作区样本随 Git 管理。文档连续交付在完整工作区中进行，模型自行定位业务文件。用例输入清单仅用于验收，按工作区相对路径读取，逐轮检查无关原件保持不变。公开样本的来源和 SHA-256 见 `tests/harness/core/workspaceSources.ts`。复制时校验，不在运行时下载。日志和交付物不入库。
 
-连续交付用例在同一伙伴内分两轮执行。每轮独立留存结束状态、原件检查、指定交付物和其他版本，按当前轮次的文件校验值匹配审核，区分匹配、缺失和版本变化。每轮单独复算内容与结构，保留未完成的成品证据。正式对照使用同一输入与模型配置，分别统计完整交付、文件正确性、审核覆盖、运行耗时和实际用量。外观及语义结合原始结果人工复核。受控保存和回退由引擎契约独立验证。
+连续交付用例在同一伙伴内分两轮执行，整题限时 30 分钟。两轮均原样发送用例中的用户要求。每轮结束立即归档附件、指定交付物和其他版本，即使运行未完成也保留已落盘的成品。每轮分别检查任务完成、文件内容与原件保真、审核完整、最终回复非空。对本轮有净变化的指定文档，核对审核记录的操作、轮前基线、交付版本和预览。两轮结束后在隔离副本上逆序回退，逐次核对原始字节或新建文件的移除。任一验收项失败均保留各项结果。
+
+轮次、校验结果、回退和终端返回的引擎结构化错误写入 `timeline.jsonl`，各轮附件与成品由 `artifacts.json` 索引。脚本报错后自行修正可通过验收。正式对照使用同一输入与模型配置，分别统计各项通过情况、运行耗时和实际用量。`answerPass` 检查任务结果和用户收到的最终回复均有正文。人工另行核对回复中的事实、附件链接及成品外观，记录与文件验收的差异。
 
 ##### `office-cover-live`
 
@@ -898,7 +900,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - What：同步修改出库记录、分区汇总和交付摘要。
 - Why：取消订单后沿用旧数据会导致两份文件的数字不一致。
 - How：根据完成订单汇总数量、金额并填 Word 占位符，再取消两笔订单，更新同一组文件。
-- Oracle：独立复算汇总，逐行核对原表、四处文字和页脚，首轮 84 单，次轮 82 单。
+- Oracle：独立复算汇总，逐行核对原表、四处文字和页脚，首轮 84 单，次轮 82 单。若回复提到总订单数或取消数，人工核对时排除表头，确认 93 笔订单中取消数由 9 变为 11。
 
 #### 文档专项验证
 
@@ -1213,7 +1215,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 
 ##### `excel-wps-quote-roundtrip`
 
-- 测试类型：backend / engine-real。准备公开资料后用 `pnpm test:ai:engine --group office` 显式运行。
+- 测试类型：backend / engine-real。用 `pnpm test:ai:engine --group office` 运行。
 - What：在公开报价清单副本上连续修改单价、重开、审核并回退。
 - Why：共享公式、WPS 单元格图片和重叠合并区域会同时影响金额、资源保留与审核。
 - How：使用真实终端执行两次保存，检查预览和回退前后的文件。使用完整零售工作簿逐行复核销量。在含图片和待计算公式的报价区域分段核对品名、数量和公式。

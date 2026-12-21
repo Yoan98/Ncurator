@@ -8,11 +8,11 @@ import type { AiRunContext } from '../../../src/main/services/ai/types'
 
 // Use production entry points in Node-backed graph tests. Resolve dependencies
 // from the launcher directory only, never from a model's working directory.
-export function documentRuntime(workspace: string) {
+export function documentRuntime(runtimeRoot: string) {
   let cli: Promise<string> | undefined
   async function bundle() {
     const { build } = await import('vite')
-    const outDir = path.join(workspace, '.ncurator-test', 'document-runtime')
+    const outDir = path.join(runtimeRoot, 'document-runtime')
     await build({
       configFile: false,
       logLevel: 'error',
@@ -48,7 +48,7 @@ export const runDocumentScript = async (
   const cli = await ctx.resolveDocumentCli!()
   const runtime = await openDocumentCommands(ctx, cwd, cli)
   try {
-    const file = path.join(cwd, '.ncurator-test', 'script.mjs')
+    const file = path.join(path.dirname(cli), 'script.mjs')
     await fs.writeFile(file, source)
     const launcher = path.join(
       runtime.bin,

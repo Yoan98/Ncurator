@@ -12,7 +12,7 @@ import {
 const tasks: OfficeTask[] = [
   {
     caseId: 'office-quote-live',
-    inputs: ['quote.xlsx'],
+    inputs: ['采购/quote.xlsx'],
     outputs: ['quote.xlsx'],
     turns: [
       '帮我核采购报价，在 quote.xlsx 厨房设备报价清单中把第一项双星洗碗池柜的单价填成 1280 元，其他单价别填。直接更新原表，保留图片和所有原公式。告诉我这一项合价，以及总报价单有没有坏引用，别猜总价。',
@@ -22,7 +22,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-net-live',
-    inputs: ['tests/fixtures/workspace/经营周报.xlsx'],
+    inputs: ['经营周报.xlsx'],
     outputs: ['经营周报.xlsx'],
     turns: [
       '直接在经营周报.xlsx 新增工作表“地区净额”，把订单明细全部月份按区域汇总。A 列写区域，B 列用公式算实际销售额扣除退货后的合计，一行一个区域，第一行是表头。保留原表。',
@@ -54,7 +54,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-settlement-live',
-    inputs: ['tests/fixtures/workspace-scenarios/office-settlement-live/对账流水.xlsx'],
+    inputs: ['财务/对账流水.xlsx'],
     outputs: ['结算.xlsx'],
     turns: [
       '用对账流水.xlsx 创建结算.xlsx，原件别改。首张表 A1:C5 含一行表头，依次按华南、华东、西北、东北列出区域、入账总额及占比。只算类型为入账的行。占比保留一位百分数，使用公式。用这四行的金额做一张可编辑柱形图。',
@@ -96,4 +96,4 @@ const tasks: OfficeTask[] = [
     }
   }
 ]
-for (const task of tasks) it(task.caseId, async () => runBackendCase(await study(task)))
+for (const task of tasks) it(task.caseId, () => runBackendCase(study(task)), 1_800_000)

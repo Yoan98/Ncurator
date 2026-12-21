@@ -4,9 +4,19 @@ import { createHash } from 'node:crypto'
 import { expect } from 'vitest'
 import JSZip from 'jszip'
 import ExcelJS from 'exceljs'
+import type { JsonObject } from '../../../src/shared/types'
 import { createAiServiceTestRunner } from './aiServiceHarness'
-import { resolveRunArtifactsDir } from './write-run-log'
-import { officeInput, verifyOfficeInput } from './officeSamples'
+import { assertRunFileReviews } from './fileReviewAssertions'
+import {
+  checkOfficeWorkspace,
+  digest,
+  officeReviewStatus,
+  officeSdkErrors,
+  snapshotOfficeWorkspace,
+  verifyOfficeReverts,
+  type OfficeRevert
+} from './officeEvidence'
+import { WORKSPACE_FIXTURE } from '../core/workspace'
 import type { TestCaseDefinition } from './test-types'
 
 export type OfficeFiles = Map<string, Buffer>
@@ -54,10 +64,8 @@ export const slides = (zip: JSZip) => zip.file(/^ppt\/slides\/slide\d+\.xml$/u)
 export const slide = async (zip: JSZip, n: number) =>
   text(await xml(zip, 'ppt/slides/slide' + n + '.xml'))
 
-const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
-type Round = { status: string; violations: string[] }
-export const study = async (task: OfficeTask): Promise<TestCaseDefinition<{ rounds: Round[] }>> => {
-  const fixtures = await Promise.all(task.inputs.map(officeInput))
+type StudyResult = { rounds: string[][]; revertFailures: string[] }
+export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
   return {
     caseId: task.caseId,
     domain: 'ai',
@@ -66,23 +74,24 @@ export const study = async (task: OfficeTask): Promise<TestCaseDefinition<{ roun
     harnessMode: 'live',
     runMode: 'single',
     description: task.turns[0],
-    fixtures,
+    fixtures: [WORKSPACE_FIXTURE],
     execute: async (runtime) => {
       const original: OfficeFiles = new Map()
-      for (const [index, f] of fixtures.entries()) {
-        const bytes = await fs.readFile(runtime.getFixtureWorkspacePath(f))
-        verifyOfficeInput(task.inputs[index], bytes)
-        original.set(path.basename(f), bytes)
+      const sources = new Map<string, string>()
+      for (const input of task.inputs) {
+        const file = runtime.getFixtureWorkspacePath(path.join(WORKSPACE_FIXTURE, input))
+        sources.set(path.basename(file), file)
+        original.set(path.basename(file), await fs.readFile(file))
       }
-      const inputs = Array.from(original, ([name, bytes]) => ({ name, sha256: digest(bytes) }))
-      const folders = Array.from(
-        new Set([
-          runtime.workspaceRoot,
-          ...fixtures.map((input) => path.dirname(runtime.getFixtureWorkspacePath(input)))
-        ])
-      )
+      const inputs = Array.from(sources, ([name, file]) => ({
+        name: path.relative(runtime.workspaceRoot, file),
+        sha256: digest(original.get(name)!)
+      }))
       const formats = new Set(task.outputs.map((name) => path.extname(name).toLowerCase()))
-      const rounds: Round[] = []
+      const originals = new Map(runtime.fixtureBindings.map((f) => [f.workspacePath, f.sha256]))
+      let before = originals
+      const rounds: string[][] = []
+      const reverts: OfficeRevert[] = []
       let previousScript: Buffer | undefined
       for (const [i, userInput] of task.turns.entries()) {
         const runId = runtime.runId + '-part-' + (i + 1)
@@ -94,149 +103,155 @@ export const study = async (task: OfficeTask): Promise<TestCaseDefinition<{ roun
         const started = Date.now()
         const result = await runner.run()
         const elapsed = Date.now() - started
-        const dir = path.join(
-          resolveRunArtifactsDir({
-            scope: 'ai/human/live/office',
-            caseId: task.caseId,
-            runId: runtime.runId
-          }),
-          'turn-' + (i + 1)
-        )
+        const dir = path.join(runtime.outputsDir, 'turn-' + (i + 1))
         await fs.mkdir(dir, { recursive: true })
-        const files: OfficeFiles = new Map(),
-          violations: string[] = []
+        const files: OfficeFiles = new Map()
+        const fileIssues: string[] = []
+        const reviewIssues: string[] = []
         const records = (await runtime.storageService.aiFileChange.listRecords({ runId })).items
-        // Compare with this turn's saved version before a later turn changes the same path.
-        const evidence = async (file: string, name: string, bytes: Buffer) => {
-          const real = await fs.realpath(file)
-          const record = records.find((item) => item.path === file || item.path === real)
-          const sha256 = digest(bytes)
-          const review = !record
-            ? 'untracked'
-            : !record.afterChecksum ||
-                !record.previewPath ||
-                record.error ||
-                !(await fs.stat(record.previewPath).then(
-                  (st) => st.isFile() && st.size > 0,
-                  () => false
-                ))
-              ? 'unavailable'
-              : record.afterChecksum !== sha256
-                ? 'changed'
-                : 'matched'
-          return {
-            name,
-            sha256,
-            review,
-            bytes: bytes.length,
-            reviewSha256: record?.afterChecksum
-          }
-        }
-        type Delivery = Awaited<ReturnType<typeof evidence>>
-        const outputs: Delivery[] = []
-        for (const name of task.outputs) {
-          const source = fixtures.find((input) => path.basename(input) === name)
-          const paths = source
-            ? [runtime.getFixtureWorkspacePath(source)]
-            : folders.map((folder) => path.join(folder, name))
-          // A newly created report may live beside its inputs. Never silently choose between duplicates.
-          const found: string[] = []
-          for (const file of paths) {
-            if (
-              await fs.lstat(file).then(
-                (stat) => stat.isFile(),
-                () => false
-              )
-            )
-              found.push(file)
-          }
-          if (found.length !== 1) {
-            violations.push((found.length ? 'ambiguous ' : 'missing ') + name)
+        const attachments = runner.events.filter((event) => event.type === 'file_artifact')
+        const outputs: JsonObject[] = []
+        const current = await snapshotOfficeWorkspace(runtime.workspaceRoot)
+        const { created, targets, damaged } = checkOfficeWorkspace(
+          originals,
+          current,
+          sources,
+          task.outputs
+        )
+        for (const file of damaged)
+          fileIssues.push('source ' + path.relative(runtime.workspaceRoot, file))
+        const delivered = new Set<string>()
+        for (const target of targets) {
+          const { name } = target
+          if (target.issue !== undefined) {
+            fileIssues.push(target.issue)
+            if (!name.endsWith('.py')) reviewIssues.push(target.issue)
             continue
           }
-          const [f] = found
+          const f = target.file
+          delivered.add(f)
           const data = await fs.readFile(f)
           if (name.endsWith('.py')) {
-            if (i > 0 && !previousScript?.equals(data)) violations.push('changed script ' + name)
+            if (i > 0 && !previousScript?.equals(data)) fileIssues.push('changed script ' + name)
             previousScript = data
           }
           files.set(name, data)
           await fs.writeFile(path.join(dir, name), data)
-          outputs.push(await evidence(f, name, data))
-        }
-        for (const f of fixtures) {
-          if (task.outputs.includes(path.basename(f))) continue
-          const now = await fs.readFile(runtime.getFixtureWorkspacePath(f)).catch(() => null)
-          if (!now?.equals(original.get(path.basename(f))!))
-            violations.push('source ' + path.basename(f))
-        }
-        // Preserve alternate deliveries from ordinary scripts as well as SDK saves.
-        // Keep them out of the named-output oracle and never follow symlinks.
-        const versions: Delivery[] = []
-        for (const [index, folder] of folders.entries()) {
-          const entries = await fs.readdir(folder, { withFileTypes: true })
-          for (const entry of entries) {
-            const name = entry.name
-            if (
-              !entry.isFile() ||
-              files.has(name) ||
-              original.has(name) ||
-              !/[.](docx|xlsx|pptx|pdf)$/iu.test(name) ||
-              !formats.has(path.extname(name).toLowerCase())
-            )
-              continue
-            const relative = path.join(String(index), name)
-            const target = path.join(dir, 'versions', relative)
-            await fs.mkdir(path.dirname(target), { recursive: true })
-            const source = path.join(folder, name)
-            const data = await fs.readFile(source)
-            await fs.writeFile(target, data)
-            versions.push(await evidence(source, relative, data))
+          const real = await fs.realpath(f)
+          const record = records.find((item) => item.path === f || item.path === real)
+          const sha256 = digest(data)
+          const baseline = before.get(f) ?? null
+          const review = name.endsWith('.py')
+            ? 'not-applicable'
+            : officeReviewStatus(baseline, sha256, record)
+          outputs.push({
+            name,
+            path: path.relative(runtime.workspaceRoot, f),
+            sha256,
+            bytes: data.length,
+            review,
+            beforeSha256: baseline,
+            reviewBeforeSha256: record?.beforeChecksum ?? null,
+            reviewSha256: record?.afterChecksum ?? null
+          })
+          if (review === 'unchanged' || review === 'not-applicable') continue
+          const changeId = review === 'matched' && record ? record.id : null
+          reverts.push({ turn: i + 1, name, file: f, changeId, before: baseline })
+          if (!changeId) {
+            reviewIssues.push(review + ' ' + name)
+            continue
+          }
+          const artifact = attachments.find((item) => item.applyId === changeId)
+          if (!artifact) {
+            reviewIssues.push('missing attachment ' + name)
+            continue
+          }
+          try {
+            await assertRunFileReviews(runtime, {
+              finalArtifacts: [{ ...artifact, kind: 'file' }]
+            })
+          } catch (error) {
+            reviewIssues.push(name + ' ' + String(error).slice(0, 300))
           }
         }
+        const versions: JsonObject[] = []
+        for (const source of created) {
+          const ext = path.extname(source).toLowerCase()
+          if (delivered.has(source) || !formats.has(ext) || ext === '.py') continue
+          const relative = path.relative(runtime.workspaceRoot, source)
+          const target = path.join(dir, 'versions', relative)
+          await fs.mkdir(path.dirname(target), { recursive: true })
+          await fs.copyFile(source, target)
+          const record = records.find((item) => item.path === source)
+          const sha256 = current.get(source)!
+          versions.push({
+            name: relative,
+            bytes: (await fs.stat(source)).size,
+            sha256,
+            review: officeReviewStatus(before.get(source) ?? null, sha256, record),
+            reviewSha256: record?.afterChecksum ?? null
+          })
+        }
+        before = current
         // A valid file may already exist when a run ends without a final reply.
         if (files.size === task.outputs.length) {
           try {
             await task.check(files, i + 1, original)
           } catch (error) {
-            violations.push(String(error).slice(0, 600))
+            fileIssues.push(String(error).slice(0, 600))
           }
         }
-        const data = {
-          turn: i + 1,
-          model: runtime.runtimeModelName,
-          elapsed,
-          toolCalls: runner.events.filter((event) => event.type === 'tool_call_started').length,
-          calls: runner.io.map(({ model, status, usage }) => ({
-            model,
-            status,
-            input: usage?.inputTokens,
-            output: usage?.outputTokens,
-            cached: usage?.cachedInputTokens
-          })),
-          filePass: !violations.length,
-          status: result.status,
-          violations,
-          inputs,
-          outputs,
-          reviews: records.map((record) => record.fileName),
-          versions
-        }
-        await fs.writeFile(path.join(dir, 'observed.json'), JSON.stringify(data))
-        rounds.push({ status: result.status, violations })
-        if (result.status !== 'completed') break
+        const taskPass = result.status === 'completed'
+        const answerPass =
+          Boolean(result.finalDeliveryMarkdown?.trim()) &&
+          runner.events.some(
+            (event) =>
+              event.runId === runId && event.type === 'answer_completed' && event.text.trim()
+          )
+        const violations = [
+          ...(!taskPass ? [result.status] : []),
+          ...fileIssues,
+          ...reviewIssues.map((issue) => 'review ' + issue),
+          ...(!answerPass ? ['empty answer'] : [])
+        ]
+        runtime.recordEvent({
+          type: 'step',
+          name: 'office-turn',
+          id: runId,
+          status: violations.length ? 'failed' : 'ok',
+          message: `第 ${i + 1} 轮交付核验`,
+          data: {
+            turn: i + 1,
+            runId,
+            elapsedMs: elapsed,
+            toolCalls: runner.events.filter((event) => event.type === 'tool_call_started').length,
+            llmCalls: runner.io.length,
+            taskPass,
+            filePass: !fileIssues.length,
+            reviewPass: !reviewIssues.length,
+            answerPass,
+            sdkErrors: officeSdkErrors(runner.events),
+            status: result.status,
+            violations,
+            inputs,
+            outputs,
+            reviews: records.map((record) => record.fileName),
+            versions
+          }
+        })
+        rounds.push(violations)
+        if (!taskPass) break
       }
-      return { rounds }
+      return { rounds, revertFailures: await verifyOfficeReverts(runtime, reverts) }
     },
-    assert: async ({ rounds }, runtime) => {
-      const missing = rounds.flatMap(({ status, violations }, i) => {
-        const problems = status === 'completed' ? violations : [status, ...violations]
-        return problems.map((issue) => 'turn ' + (i + 1) + ': ' + issue)
-      })
-      runtime.assertThat(rounds.length === 2 && !missing.length, {
+    assert: async ({ rounds, revertFailures }, runtime) => {
+      const missing = rounds.flatMap((issues, i) =>
+        issues.map((issue) => 'turn ' + (i + 1) + ': ' + issue)
+      )
+      runtime.assertThat(rounds.length === 2 && !missing.length && !revertFailures.length, {
         name: 'office-deliveries',
-        message: '两轮应完成并独立核验提交文件与输入保真。',
-        data: { missing, turns: rounds.length }
+        message: '两轮均应完成，文件、审核、最终回复和回退均应通过核验。',
+        data: { missing, revertFailures, turns: rounds.length }
       })
     }
   }

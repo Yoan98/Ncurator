@@ -60,6 +60,7 @@ describe('workbench conversation e2e', () => {
         description:
           '真实文件地址 + 全局网页下验证 @ 候选、token 追加共存、同资料去重、删除和新伙伴草稿为空。',
         fixtures: ['tests/fixtures/workspace'],
+        knowledge: 'cached',
         serviceMode: 'real',
         windowMode: 'visible',
         runMode: 'single',

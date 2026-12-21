@@ -25,7 +25,7 @@ export const HUMAN_STEP_ACTIONS = [
 
 export const HUMAN_STEP_RESULT_STATUSES = ['ok', 'error'] as const
 
-export const HUMAN_MAX_ACTIVE_TOOLS = 35
+export const HUMAN_MAX_ACTIVE_TOOLS = 30
 export const HUMAN_GRAPH_RECURSION_LIMIT = 2000
 /**
  * 目录没下发 `contextWindowTokens` 时的模型窗口假设，同时是 effectiveWindow 的上限。

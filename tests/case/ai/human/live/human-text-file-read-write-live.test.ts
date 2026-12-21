@@ -37,7 +37,7 @@ describe('ai human live text-file backend', () => {
         suite: 'human',
         groups: ['live'],
         description: '读取结账配置并汇报上线就绪状态，且不修改文件。',
-        fixtures: [],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const sourcePath = path.join(runtime.workspaceRoot, 'checkout-config.ts')
@@ -86,7 +86,7 @@ describe('ai human live text-file backend', () => {
         suite: 'human',
         groups: ['live'],
         description: '执行明确指定的结账端点切换，同时保留无关配置。',
-        fixtures: [],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const sourcePath = path.join(runtime.workspaceRoot, 'checkout-config.ts')

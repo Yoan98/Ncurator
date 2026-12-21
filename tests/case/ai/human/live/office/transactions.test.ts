@@ -6,7 +6,7 @@ const budget = '云枢智服-9月费用预算.xlsx'
 const tasks: OfficeTask[] = [
   {
     caseId: 'office-budget-live',
-    inputs: ['tests/fixtures/showcase/' + budget],
+    inputs: ['财务/' + budget],
     outputs: [budget],
     turns: [
       '请在9月费用预算原文件里把市场部的品牌推广费调到 96000 元，保留各项公式、占比和格式。核算部门小计及全公司预算总额并告诉我。',
@@ -39,7 +39,7 @@ const tasks: OfficeTask[] = [
   },
   {
     caseId: 'office-retail-live',
-    inputs: ['retail.xlsx'],
+    inputs: ['财务/retail.xlsx'],
     outputs: ['销量.xlsx'],
     turns: [
       '分析 retail.xlsx 的全部交易。只看 France、Germany 和 Portugal，交付销量.xlsx。首张表第一行表头，下面每国一行，A 列用原始英文国名，B 列写全期销量，先只合计 Quantity 大于零的行，不要按客户号或发票过滤。原始明细不动。',
@@ -61,4 +61,4 @@ const tasks: OfficeTask[] = [
     }
   }
 ]
-for (const task of tasks) it(task.caseId, async () => runBackendCase(await study(task)))
+for (const task of tasks) it(task.caseId, () => runBackendCase(study(task)), 1_800_000)

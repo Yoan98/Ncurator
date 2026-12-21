@@ -6,8 +6,7 @@ import { createHumanTestRunner } from '../../../../../harness/backend/humanHarne
 import { runBackendCase } from '../../../../../harness/backend/run-backend-case'
 import {
   buildSelectedPdfFixtureReference,
-  HUMAN_PDF_VISUAL_READING_USER_INPUT,
-  PDF_READING_FIXTURE_PATH
+  HUMAN_PDF_VISUAL_READING_USER_INPUT
 } from '../../../../../harness/backend/aiLiveTestData'
 import { filterAiRunEventsByType, runWithStructuredOutputRetry } from '../../testUtils'
 
@@ -26,7 +25,7 @@ describe('ai human live backend', () => {
         suite: 'human',
         groups: ['live', 'office'],
         description: '验证 live 模型能使用 PDF 页面视觉读取，回答图文结合问题。',
-        fixtures: [PDF_READING_FIXTURE_PATH],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const primaryConfig = loadLiveLlmConfigFromEnv()

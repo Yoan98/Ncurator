@@ -57,14 +57,7 @@ describe('Word editor', () => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceContents: 'empty',
-            configureModel: false,
-            prepareWorkspace: async (root) => {
-              await fs.copyFile(
-                path.resolve('tests/fixtures/workspace/合同审阅.docx'),
-                path.join(root, '合同审阅.docx')
-              )
-            }
+            configureModel: false
           })
           const name = 'sample-edit.docx',
             filePath = path.join(setup.workspace.rootPath, name)

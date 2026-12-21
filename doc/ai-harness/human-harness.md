@@ -820,7 +820,7 @@ brain 返回 load_toolset
                               （bindTools 用最新 loadedToolsetIds；不改 build user）
 ```
 
-主伙伴和子任务各自最多同时使用 35 个工具（`HUMAN_MAX_ACTIVE_TOOLS`）。内置工具和按需加载的工具按当前角色可调用的名称去重计数。用户 Skill 说明不占名额。加载、恢复和步骤记录遵守同一权限规则，整个工具包都不可用时跳过该包。超限时按 FIFO 淘汰最早加载的外部工具包，保留本次请求的工具包。恢复时仅在过滤或淘汰改变了工具包列表时写入新快照。
+主伙伴和子任务各自最多同时使用 30 个工具（`HUMAN_MAX_ACTIVE_TOOLS`）。内置工具和按需加载的工具按当前角色可调用的名称去重计数。用户 Skill 说明不占名额。加载、恢复和步骤记录遵守同一权限规则，整个工具包都不可用时跳过该包。超限时按 FIFO 淘汰最早加载的外部工具包，保留本次请求的工具包。恢复时仅在过滤或淘汰改变了工具包列表时写入新快照。
 
 | 结果                  | log                              | brain                                        |
 | --------------------- | -------------------------------- | -------------------------------------------- |
@@ -952,6 +952,8 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 
 #### LLM 调用层重试
 
+工具调用模式下，正常结束后既没有非空白正文，也没有可执行或待修复的工具调用时，按 `invalid_output` 重试本次模型请求。重试耗尽后报告失败，不生成空白交付，也不重放已执行的工具。内容过滤和输出截断保留各自的结束语义。
+
 `classifyLlmRetry`（自定义 API）与 `classifyManagedLlmRetry`（馆长）由同一重试循环驱动，沿用 `AI_LLM_CALL_MAX_RETRY_ATTEMPTS=5` 和固定 5 秒的 `AI_LLM_CALL_RETRY_INTERVAL_MS`，退避时间不再由分类器决定。前者按 HTTP/provider code/异常类型分类，后者信任服务端稳定 `retryable` 作为准入/终态信号，并额外把已受理后的 `settlement_pending`、`settlement_in_progress`、`client_disconnected` 视为不可重放；明确未受理的馆长准入拒绝为可重试。`billing` 不参与重试判定。
 
 浏览器 Stagehand 的馆长调用（browser_use）不经 `runLlmCallWithActivity`，由 `StagehandLangChainClient` 为每次逻辑调用创建独立 invocation，并复用 `runLlmAttempts` 的同一固定等待、5 次上限和取消语义；已结算失败的后续尝试使用新 requestId，未受理的准入拒绝保留原 requestId。
@@ -959,7 +961,7 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 | 优先级 | 信号 | 判定 |
 | --- | --- | --- |
 | 1 | HTTP status | 401/402/403 → 不重试；408/429/500/502/503/504 → 可重试（有上限），每次重试固定等待 5 秒 |
-| 2 | providerCode / type | `insufficient_balance`、`quota_exceeded`、`invalid_api_key`、`authentication_error`… → 不重试；`rate_limit_exceeded`、`timeout`、`request_timeout`、`server_error`、`service_unavailable`、`resource_exhausted`… → 可重试，沿用同一固定 5 秒等待 |
+| 2 | providerCode / type | `insufficient_balance`、`quota_exceeded`、`invalid_api_key`、`authentication_error` 等不重试。`rate_limit_exceeded`、`timeout`、`request_timeout`、`server_error`、`service_unavailable`、`invalid_output`、`resource_exhausted` 等可重试，沿用同一固定 5 秒等待 |
 | 3 | 类型信号 | `constructor.name` 为 `APIConnectionError` / `APIConnectionTimeoutError`，或 `error.name === 'TimeoutError'`（含一层 `cause`）→ 可重试，沿用同一固定 5 秒等待；馆长瞬时传输失败用同一 requestId 去重 |
 | 4 | unknown | **不重试**；不匹配文案 |
 

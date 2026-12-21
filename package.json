@@ -47,7 +47,6 @@
     "test:workbench:computer-use": "node scripts/test/workflow.mjs --domain workbench --suite run --type e2e --target source --case computer-use-approval --case computer-use-denied --case computer-use-guidance --case computer-use-always-allow --case computer-use-system-input --case computer-use-cancellation",
     "test:workbench:provider-matrix": "node scripts/test/workflow.mjs --domain workbench --type e2e --target source --case live-preset-provider-smoke",
     "test:workbench:wps-office": "node scripts/test/workflow.mjs --domain workbench --type e2e --target source --case wps-office-reload-on-write-and-revert",
-    "test:showcase": "node scripts/test/showcase.mjs",
     "start": "electron-vite preview",
     "dev": "node scripts/dev/start.mjs production",
     "dev:test": "node scripts/dev/start.mjs local",

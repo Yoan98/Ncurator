@@ -38,16 +38,15 @@ describe('workbench run e2e', () => {
         suite: 'run',
         groups: ['process'],
         description: '真实模型读取资料期间追加文字、引用和附件，验证单按钮、待处理态和 FIFO 续接。',
-        fixtures: ['tests/fixtures/workspace'],
-        knowledge: 'cached',
+        fixtures: [],
+        knowledge: 'none',
         serviceMode: 'real',
         execution: 'live',
         windowMode: 'visible',
         runMode: 'single',
         execute: async (runtime) => {
           const setup = await setupWorkbenchWithTempWorkspace(runtime.page, {
-            caseId: CASE_ID,
-            workspaceContents: 'empty'
+            caseId: CASE_ID
           })
           for (const [name, content] of [
             ['handoff-a.txt', '项目 A：负责人 Alice；下一步完成接口联调；需要法务团队确认条款。'],

@@ -9,7 +9,9 @@ import { loadLiveLlmConfigFromEnv } from '../../../../harness/backend/llmConfig'
 import { createAiServiceTestRunner } from '../../../../harness/backend/aiServiceHarness'
 
 const CASE_ID = 'human-user-skill-live'
-const SKILL_NAMES = ['customer-weekly', 'risk-actions', 'meeting-minutes']
+const SKILL_PACKAGES = ['customer-weekly', 'risk-actions', 'meeting-minutes'].map((name) =>
+  path.join('tests/fixtures/skills', name)
+)
 const OUTPUTS = [
   '交付/客户周报.md',
   '交付/风险行动清单.csv',
@@ -44,10 +46,7 @@ describe('ai human user skill live', () => {
         groups: ['live'],
         description:
           '多源客户周报与风险行动清单：选择互补技能、核对冲突与责任、两轮恢复并采用更新规范；质量依实际产物评分。',
-        fixtures: [
-          'tests/fixtures/workspace/工作',
-          ...SKILL_NAMES.map((name) => `tests/fixtures/skills/${name}`)
-        ],
+        fixtures: ['tests/fixtures/workspace', ...SKILL_PACKAGES],
         outputFiles: OUTPUTS,
         runMode: 'single',
         runtimeModelName: loadLiveLlmConfigFromEnv().model_name,
@@ -66,17 +65,16 @@ describe('ai human user skill live', () => {
           })
           const service = new UserSkillService(
             runtime.storageService.partnerSkills,
-            path.join(runtime.workspaceRoot, '.ncurator-test', 'skill-assets')
+            path.join(runtime.runtimeRoot, 'skill-assets')
           )
-          const skills = SKILL_NAMES.map((name) => {
-            const preview = service.prepareImport(path.join(runtime.workspaceRoot, 'skills', name))
+          const skills = SKILL_PACKAGES.map((file) => {
+            const preview = service.prepareImport(path.resolve(file))
             return service.commitImport({ ...preview, replaceName: null })
           })
           service.setEnabled(
             partnerId,
             skills.map((skill) => skill.name)
           )
-          await fs.rm(path.join(runtime.workspaceRoot, 'skills'), { recursive: true })
           const sources = await Promise.all(
             runtime.fixtureBindings
               .filter((binding) => binding.workspacePath.includes(`${path.sep}工作${path.sep}`))

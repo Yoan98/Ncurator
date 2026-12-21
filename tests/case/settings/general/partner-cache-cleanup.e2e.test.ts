@@ -81,8 +81,7 @@ describe('settings partner cache e2e', () => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: 'partner-cache-cleanup',
-            createPartner: false,
-            workspaceContents: 'empty'
+            createPartner: false
           })
           const source = path.join(setup.workspace.rootPath, 'keep.md')
           await fs.writeFile(source, 'retain formal file')

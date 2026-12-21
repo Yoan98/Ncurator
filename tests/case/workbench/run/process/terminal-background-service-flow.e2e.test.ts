@@ -47,7 +47,7 @@ describe('workbench terminal e2e', () => {
         groups: ['process'],
         description: '真实 AI 启动持久终端 HTTP 服务、让出控制权并用浏览器验证页面。',
         fixtures: [],
-        knowledge: 'cached',
+        knowledge: 'none',
         serviceMode: 'real',
         execution: 'live',
         windowMode: 'visible',
@@ -62,8 +62,7 @@ describe('workbench terminal e2e', () => {
           const quotePath = (value: string): string =>
             "'" + value.replaceAll("'", isWindows ? "''" : "'\\''") + "'"
           const setup = await setupWorkbenchWithTempWorkspace(runtime.page, {
-            caseId: CASE_ID,
-            workspaceContents: 'empty'
+            caseId: CASE_ID
           })
           const port = await reservePort()
           await fs.writeFile(

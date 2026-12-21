@@ -176,8 +176,7 @@ describe('workbench run e2e', () => {
             }
           })
           const setup = await setupWorkbenchWithTempWorkspace(page, {
-            caseId: CASE_ID,
-            workspaceContents: 'empty'
+            caseId: CASE_ID
           })
           const sourceUrl = `${url}?q=a%26b%23c#source`
           const startedAtMs = Date.now()

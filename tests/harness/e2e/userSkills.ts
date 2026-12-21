@@ -144,7 +144,7 @@ export const copySkillFixture = async (runtime: E2ETestRuntime): Promise<string>
     dispose: () => fs.rm(root, { recursive: true, force: true })
   })
   const source = process.platform === 'darwin' ? root : path.join(root, 'weekly-report')
-  await fs.cp(path.resolve('tests/fixtures/workspace/skills/weekly-report'), source, {
+  await fs.cp(path.resolve('tests/fixtures/skills/weekly-report'), source, {
     recursive: true
   })
   return source

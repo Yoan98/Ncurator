@@ -1,9 +1,6 @@
 import { it } from 'vitest'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import {
-  runWechatDelivery,
-  wechatEvidenceFiles
-} from '../../../../harness/backend/liveScenarios/wechatDelivery'
+import { runWechatDelivery } from '../../../../harness/backend/liveScenarios/wechatDelivery'
 
 const CASE_ID = 'human-computer-use-wechat-delivery-live'
 it(
@@ -17,8 +14,7 @@ it(
       harnessMode: 'live',
       knowledge: 'none',
       runMode: 'single',
-      fixtures: ['tests/fixtures/workspace/项目方案.docx'],
-      outputFiles: wechatEvidenceFiles,
+      fixtures: ['tests/fixtures/workspace'],
       description: '通过微信文件传输助手发送一条消息和现有文档，回看会话、打开附件并截图。',
       execute: runWechatDelivery,
       assert: async (result, runtime) => {

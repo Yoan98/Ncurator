@@ -24,7 +24,7 @@ describe('ai human live backend', () => {
         suite: 'human',
         groups: ['live', 'office'],
         description: '验证模型能从真实 DOCX 找到图片，正确识别标题、颜色和图形并保持原件不变。',
-        fixtures: [FIXTURE_PATH],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const primaryConfig = loadLiveLlmConfigFromEnv()

@@ -150,7 +150,7 @@ describe('workbench result e2e', () => {
             phase: 'after-app-close',
             dispose: async () => await fs.rm(modelsPath, { recursive: true, force: true })
           })
-          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID, 'empty')
+          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID)
           await navigateToWorkbench(page)
           await createPartnerThroughWorkbenchUi(page, '第一个伙伴')
           const workspaceName = await createPartnerThroughWorkbenchUi(page, '目录引导伙伴')

@@ -31,15 +31,13 @@ const listUserWorkspaceEntries = async (rootPath: string): Promise<string[]> => 
   const visit = async (currentPath: string, relativePath: string): Promise<string[]> => {
     const entries = await fs.readdir(currentPath, { withFileTypes: true }).catch(() => [])
     const nested = await Promise.all(
-      entries
-        .filter((entry) => !(relativePath === '' && entry.name === '.ncurator-test'))
-        .map(async (entry) => {
-          const entryRelativePath = path.join(relativePath, entry.name)
-          const entryPath = path.join(currentPath, entry.name)
-          return entry.isDirectory()
-            ? [entryRelativePath + path.sep, ...(await visit(entryPath, entryRelativePath))]
-            : [entryRelativePath]
-        })
+      entries.map(async (entry) => {
+        const entryRelativePath = path.join(relativePath, entry.name)
+        const entryPath = path.join(currentPath, entry.name)
+        return entry.isDirectory()
+          ? [entryRelativePath + path.sep, ...(await visit(entryPath, entryRelativePath))]
+          : [entryRelativePath]
+      })
     )
     return nested.flat()
   }
@@ -107,7 +105,7 @@ describe.skipIf(!SUPPORTED_PLATFORMS.has(process.platform))('ai human live runti
         groups: ['live'],
         description:
           '验证 live 模型用本机 Python 在临时脚本目录编写并运行临时脚本，完成确定性计算并核对结果。',
-        fixtures: [],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const sessionId = 'human-runtime-script-system-python-live-session'
@@ -300,7 +298,7 @@ describe.skipIf(!SUPPORTED_PLATFORMS.has(process.platform))('ai human live runti
         groups: ['live'],
         description:
           '验证 live 模型在本机 Python 不可用时自行下载无需系统安装的 Python，再运行临时脚本完成确定性计算。',
-        fixtures: [],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const sessionId = 'human-runtime-download-python-live-session'

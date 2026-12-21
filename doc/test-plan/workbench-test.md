@@ -11,7 +11,7 @@
 
 ## 2. 测试边界
 
-- Workbench UI E2E 测试通过脚本在 case 运行时把 `tests/fixtures/workspace` 复制到临时目录；需要文件资料时通过 Settings UI 添加文件地址、检查更新和更新索引。前置是创建伙伴；文件地址按场景添加，不作为通用发送门禁。
+- Workbench UI E2E 测试按 [测试规范](../test.md) 从用例声明准备隔离工作区，默认使用完整的 `tests/fixtures/workspace`；需要文件资料时通过 Settings UI 添加文件地址、检查更新和更新索引。前置是创建伙伴；文件地址按场景添加，不作为通用发送门禁。
 - Workbench 正式 e2e 不允许直接调用 `workspacePrepare`、直接写模型配置、fake model、fake search、fake docx、fake AI event、fake attachment pick 或固定 document id。现有用例的执行缺口见第 6 节。
 - Workbench e2e 按 `knowledge: none / cached / cold` 声明索引需求，默认 none。需要真实索引时复用生产 split/vector 计算缓存并隔离本用例统计；不自动追加 UI 预热用例，不复用存储和 UI 状态。缓存身份、按需预热与清理规则遵循 [测试规范](../test.md)。
 - Workbench 模型选择 helper 在 `custom` live 配置下直接进入「自定义模型」按名称搜索，等待异步返回的匹配选项可见后再判定是否存在，避免同名预设或免费模型改变测试入口；内置目标在同一自定义服务分组按公开内置型号的精确调用名选择；不因同名馆长或免费条目改变调用方式。
@@ -314,7 +314,7 @@ pnpm test:update:e2e
 - 测试类型：`e2e`
 - What：输入区文件 token 打开通用预览，以及 `@` 参考资料候选覆盖全部文件地址的当前真实本地目录 / 文件与全局网页资料、目录 / 文件 / 网页 token 插入、多 token 共存、键盘删除、去重和空候选提示。
 - Why：显式参考资料是用户控制 AI 上下文的核心入口；未 `@` 时知识库默认全部已索引文件地址 + 全局网页。
-- How：创建伙伴；通过设置页添加 `tests/fixtures/workspace` 为文件地址，等待真实文件扫描并准备索引状态；添加真实 web source 并等待真实网页索引完成；随后直接在该目录磁盘中新建文件，不触发“检查更新”或“更新索引”；输入 `@` 触发最多两级路径的平铺候选（每页最多 50），本地候选按工作地址根分组，网页单独一组；选择文件、目录、网页均为点击即插入；点击文件 token 并用 Enter/Space 再次打开，核对通用右侧文件 Tab 复用、草稿保留及不发送；另选普通文本文件验证通用预览。目录及网页不触发文件打开。同一资料才去重；通过 Backspace 删除 token。对话里不再切换工作空间，因此不测跨工作区清理。
+- How：创建伙伴；通过设置页添加工作区副本为文件地址，等待真实文件扫描并准备索引状态；添加真实 web source 并等待真实网页索引完成；随后直接在该目录磁盘中新建文件，不触发“检查更新”或“更新索引”；输入 `@` 触发最多两级路径的平铺候选（每页最多 50），本地候选按工作地址根分组，网页单独一组；选择文件、目录、网页均为点击即插入；点击文件 token 并用 Enter/Space 再次打开，核对通用右侧文件 Tab 复用、草稿保留及不发送；另选普通文本文件验证通用预览。目录及网页不触发文件打开。同一资料才去重；通过 Backspace 删除 token。对话里不再切换工作空间，因此不测跨工作区清理。
 - Oracle：候选来源和发送范围对齐 `WB-SCOPE-001`（含两级平铺与分页 `AC2`/`AC4`）、`WB-CORE-002`、`WB-CORE-004-AC1`。真实目录与新增未索引文件对齐 `WB-SCOPE-001-AC3`。文件 token 点击及键盘打开复用 Tab、保留草稿且不发送对齐 `WB-SCOPE-002-AC6`。token 插入、共存、发送参数、键盘删除和图标对齐 `WB-SCOPE-002`（含 Markdown 与 TXT 专属图标区分 `AC5`）。多 token 共存、去重和空候选分别对齐 `WB-SCOPE-002-AC2`、`WB-SCOPE-003-AC1`、`WB-SCOPE-004-AC2`。`WB-CORE-004-AC2/AC3` 的真实偏好行为尚无专门 AI live 场景，见自动化覆盖边界。
 
 #### `right-panel-layout-and-tabs`

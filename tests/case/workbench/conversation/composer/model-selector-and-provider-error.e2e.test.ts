@@ -210,7 +210,7 @@ describe('workbench conversation e2e', () => {
             phase: 'after-app-close',
             dispose: provider.close
           })
-          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID, 'empty')
+          const workspace = await createTemporaryWorkbenchWorkspace(CASE_ID)
           await createModelConfigThroughSettingsUi(page, {
             name: PRIMARY_SERVICE_NAME,
             baseUrl: `${provider.baseUrl}/unavailable-catalog`,

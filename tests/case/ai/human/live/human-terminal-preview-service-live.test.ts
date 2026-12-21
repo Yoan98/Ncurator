@@ -55,7 +55,7 @@ describe('ai human live terminal backend', () => {
         groups: ['live'],
         description:
           '验证真实模型启动临时预览服务、确认页面标记并在完成后关闭服务（允许前台长跑或后台分离路径）。',
-        fixtures: [],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         execute: async (runtime) => {
           const previewDirectory = path.join(runtime.workspaceRoot, 'preview-site')

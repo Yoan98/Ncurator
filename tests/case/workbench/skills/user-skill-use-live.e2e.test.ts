@@ -43,7 +43,7 @@ describe('workbench skills live', () => {
         suite: 'skills',
         groups: [],
         description: '真实 UI 配置规范，AI 使用相对资源，编辑后下一轮使用新规则。',
-        fixtures: ['tests/fixtures/workspace/skills/weekly-report'],
+        fixtures: ['tests/fixtures/skills/weekly-report'],
         serviceMode: 'real',
         execution: 'exclusive',
         windowMode: 'visible',
@@ -60,7 +60,6 @@ describe('workbench skills live', () => {
           const skill = await findSkill(page, 'weekly-report')
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceContents: 'empty',
             workspaceName: '技能归档伙伴',
             createPartner: false
           })

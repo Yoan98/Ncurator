@@ -69,9 +69,6 @@ export const readRegressionSelection = (args) => {
   if (groups.length > 0 && (!domain || !suite)) {
     throw new Error('--group requires --domain and --suite')
   }
-  if (suite === 'showcase' || groups.includes('showcase')) {
-    throw new Error('不允许选择 showcase；请使用 pnpm test:showcase')
-  }
 
   const gatesOnly = args.includes('--gates-only')
   const impactReason = valueAfter(args, '--impact-reason').trim()

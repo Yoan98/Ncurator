@@ -1,3 +1,4 @@
+import type { FixtureBinding } from '../core/workspace'
 import type { AiFileChangeService } from '../../../src/main/services/ai/fileChanges/AiFileChangeService'
 import type {
   AiApprovalBatchRequest,
@@ -102,11 +103,6 @@ export type LiveLlmConfig = Pick<
 }
 
 export type TestRunMode = 'single' | 'repeatable'
-
-export type FixtureBinding = {
-  sourcePath: string
-  workspacePath: string
-}
 
 export type SeedKbChunkInput = {
   id: string
@@ -218,6 +214,8 @@ export type BackendTestRuntime = {
   taskId: string
   runtimeModelName?: string | null
   workspaceRoot: string
+  runtimeRoot: string
+  outputsDir: string
   fixtureBindings: FixtureBinding[]
   eventCollector: EventCollector
   storageService: StorageService

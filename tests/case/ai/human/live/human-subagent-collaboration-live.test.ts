@@ -23,7 +23,7 @@ describe('live subagent collaboration quality', () => {
       suite: 'human',
       groups: ['live'],
       harnessMode: 'live',
-      fixtures: FIXTURES,
+      fixtures: ['tests/fixtures/workspace'],
       runMode: 'single',
       description: '三项真实独立任务由子 agent 完成，主伙伴交付带依据的报告',
       execute: async (runtime) => {

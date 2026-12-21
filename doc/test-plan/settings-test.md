@@ -20,7 +20,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - `model` 验证模型服务配置的加载、创建、编辑、删除，以及已知服务商模板、手动填写和去重；两种方式均为用户自定义连接。
 - 预设服务商选择使用可见选项的普通点击，等待下拉定位与动画稳定；不使用强制点击跳过可交互检查。
 - `general` 验证通知、任务常亮、电脑操作、日志入口和伙伴缓存清理。系统通知中心、自动息屏行为及 Finder／Explorer 的真实展示按发布前检查验证。
-- `workspace` 按 core／files／web 验证文件地址、真实目录、索引操作与全局网页，默认复用 `tests/fixtures/workspace` 输入。索引速度通过真实 UI 和操作系统线程取证，底层独立进程证据由 Knowledge 提供。
+- `workspace` 按 core／files／web 验证文件地址、真实目录、索引操作与全局网页，普通目录使用统一工作区副本，固定目录结构与异常索引输入从 `tests/fixtures/settings/` 独立复制。索引速度通过真实 UI 和操作系统线程取证，底层独立进程证据由 Knowledge 提供。
 - `vector` 验证向量模型列表、下载、删除和换源，测试归 `tests/case/settings/vector/**`。`vector-model-catalog-load` 补充同页分类及远程配置操作；连接测试和手动重建的真实 UI 闭环见人工检查与覆盖缺口。
 
 ## 3. 回归测试清单
@@ -120,7 +120,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - 测试类型：`e2e / exclusive`
 - What：独立小目录上，默认慢速真实更新索引一次，再补文件切高速再更新索引一次，比较两档嵌入进程的操作系统线程证据。
 - Why：档位是否生效，看的是更新索引时电脑上嵌入进程的线程数是否按 intraOp 增加，不是进程名里的数字，也不是共享索引 fixture。
-- How：通过原生目录选择添加空临时目录；每次更新索引前从 `workspace-scenarios/workspace-index-speed` 复制固定 ≥50KB / 400 段 txt 内容并检查更新，确认可索引数 ≥ 1 且「更新索引」可点。点击检查更新或更新索引前，先将指针移出工具栏，让上一按钮的悬浮提示自然关闭，不使用强制点击或移除遮罩。点击后以慢/高速变为 disabled 为同步点（允许进度块可见作为并列信号，10–30s，失败 dump actionable / 按钮 / embedding / job）；不要把进度条可见当作唯一同步点，也不用 360s 去等它。锁定后再数嵌入进程线程。嵌入 runtime PID 由主进程只读 IPC 提供。线程数分别用 `ps -M` 与 `Get-Process.Threads.Count`。macOS 在 ready 前连续两次观测到相同的多线程数后取基线，排除刚创建进程时的单线程瞬间。ready 后每隔至少 250 毫秒重新读取线程数，连续三次相同后取稳态值。
+- How：通过原生目录选择添加空临时目录；每次更新索引前从 `tests/fixtures/settings/workspace-index-speed` 复制固定 ≥50KB / 400 段 txt 内容并检查更新，确认可索引数 ≥ 1 且「更新索引」可点。点击检查更新或更新索引前，先将指针移出工具栏，让上一按钮的悬浮提示自然关闭，不使用强制点击或移除遮罩。点击后以慢/高速变为 disabled 为同步点（允许进度块可见作为并列信号，10–30s，失败 dump actionable / 按钮 / embedding / job）；不要把进度条可见当作唯一同步点，也不用 360s 去等它。锁定后再数嵌入进程线程。嵌入 runtime PID 由主进程只读 IPC 提供。线程数分别用 `ps -M` 与 `Get-Process.Threads.Count`。macOS 在 ready 前连续两次观测到相同的多线程数后取基线，排除刚创建进程时的单线程瞬间。ready 后每隔至少 250 毫秒重新读取线程数，连续三次相同后取稳态值。
 - Oracle：默认慢速后可切换高速，对齐 `SET-WORKSPACE-009-AC1`；更新索引进行中禁用慢/高速，终态后恢复，对齐 `SET-WORKSPACE-009-AC4`；两次更新索引拉起不同嵌入进程，线程增量及 Windows 零增量时的稳态差按 [Knowledge 线程预算用例](knowledge-test.md#index-speed-thread-budget) 判定；两个 txt 均索引完成。
 
 #### `workspace-prepare-sequential-addresses`
@@ -152,7 +152,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - 测试类型：`e2e`
 - What：文件索引执行中离开并返回工作空间页后，进度块和按钮状态会恢复。
 - Why：索引任务已切换为持久化后台 job，页面生命周期不能影响用户对任务状态的判断。
-- How：复制 `workspace-scenarios/workspace-prepare-progress-restore` 固定文件到隔离目录并通过 UI 触发更新索引，执行中切到其他设置页，再返回工作空间页读取 active job 与 UI 状态。
+- How：复制 `tests/fixtures/settings/workspace-prepare-progress-restore` 固定文件到隔离目录并通过 UI 触发更新索引，执行中切到其他设置页，再返回工作空间页读取 active job 与 UI 状态。
 - Oracle：返回后仍能看到 running job 对应的进度块，「检查更新」可用，「更新索引」文案为「取消」且可点，对齐 `SET-WORKSPACE-004-AC4`、`SET-WORKSPACE-004-AC12`。
 
 #### `workspace-detail-status-and-error`
@@ -168,7 +168,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - 测试类型：`e2e`
 - What：更新索引进行中点「取消」，确认框说明尚未完成的不再继续；继续后进度仍可见，停止后按钮恢复且仍有未完成文件。
 - Why：用户需要能停掉长时间索引并关掉应用，不能把没做完的文件标成失败。
-- How：复制 `workspace-scenarios/workspace-prepare-cancel` 的固定文件到隔离目录，不加入每轮随机正文；进度可见且 `processed_count < total_count` 后点「取消」；先选「继续更新」检查进度仍可见，再点「取消」并「停止」。
+- How：复制 `tests/fixtures/settings/workspace-prepare-cancel` 的固定文件到隔离目录，不加入每轮随机正文；进度可见且 `processed_count < total_count` 后点「取消」；先选「继续更新」检查进度仍可见，再点「取消」并「停止」。
 - Oracle：进行中按钮文案为「取消」且可点，悬浮按钮不出现 Tooltip，对齐 `SET-WORKSPACE-004-AC12`；弹框不展示已完成/剩余数量，并说明尚未完成的将不会继续索引，继续后进度仍可见，对齐 `SET-WORKSPACE-004-AC13`；停止后按钮回到「更新索引」，仍有可索引或失败文件且未全部变成失败，部分覆盖 `SET-WORKSPACE-004-AC3/AC14`。
 - Oracle：已完成保留和未完成状态回退由 Knowledge `workspace-index-cancel-contract` 补充；地址顺序停止和当前批之后停由 `tests/case/unit/workspace/files/workspace-index-worker-contract.test.ts` 补充 `SET-WORKSPACE-004-AC15/AC16`，完整取消链路未逐项验证。
 
@@ -177,7 +177,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - 测试类型：`e2e`
 - What：运行中打开取消确认框，任务自然成功后确认框自动关闭，原任务和文件保持完成状态。
 - Why：避免任务已经完成后仍残留取消入口，或把已完成结果回退为取消。
-- How：复制 `workspace-scenarios/workspace-prepare-cancel-after-complete` 的固定文件到隔离目录，不通过时间或随机盐绕开缓存；通过 Settings UI 启动索引并记录 running prepare job ID；必须在运行中打开确认框，再等待任务自然完成和确认框关闭。只读查询同一 job 的 SQLite 终态，核对预期文件集合与索引状态；未打开确认框即失败，不跳过场景或吞掉操作错误。
+- How：复制 `tests/fixtures/settings/workspace-prepare-cancel-after-complete` 的固定文件到隔离目录，不通过时间或随机盐绕开缓存；通过 Settings UI 启动索引并记录 running prepare job ID；必须在运行中打开确认框，再等待任务自然完成和确认框关闭。只读查询同一 job 的 SQLite 终态，核对预期文件集合与索引状态；未打开确认框即失败，不跳过场景或吞掉操作错误。
 - Oracle：确认框实际在 running 期间可见；自然完成后确认框和进度隐藏，按钮恢复「更新索引」；同一 job 为 `succeeded`、目标数和处理数等于输入文件数、失败数为 0，预期文件集合非空且全部 `indexed`。这是 `SET-WORKSPACE-004-AC17` 的成功终态 UI 补充；终态状态判断由 `tests/case/unit/workspace/files/workspace-index-job-progress.test.ts` 补充，完整任务收口、失败终态和 UI 点击竞态未全覆盖。
 
 ### 3.4 `workspace / web`

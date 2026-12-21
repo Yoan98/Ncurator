@@ -24,7 +24,7 @@ describe('video feedback workbench', () => {
         suite: 'result',
         groups: ['preview'],
         description: '真实播放器、标注草稿、多模态发送和独立的下一轮标注。',
-        fixtures: ['tests/fixtures/workspace/media'],
+        fixtures: ['tests/fixtures/workspace/media/source-a.mp4'],
         knowledge: 'none',
         serviceMode: 'real',
         execution: 'live',
@@ -34,10 +34,9 @@ describe('video feedback workbench', () => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: CASE_ID,
-            workspaceContents: 'empty',
             prepareWorkspace: async (root) =>
-              fs.copyFile(
-                path.resolve('tests/fixtures/workspace/media/source-a.mp4'),
+              fs.rename(
+                path.join(root, 'media', 'source-a.mp4'),
                 path.join(root, 'source-a.mp4')
               )
           })

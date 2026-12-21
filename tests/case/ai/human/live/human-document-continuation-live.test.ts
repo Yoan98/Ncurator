@@ -8,11 +8,11 @@ import * as mammoth from 'mammoth'
 import ExcelJS from 'exceljs'
 import {
   DOCX_READING_FIXTURE_PATHS,
-  PDF_READING_FIXTURE_PATH,
-  SHARED_WORKSPACE_FIXTURE_PATH
+  PDF_READING_FIXTURE_PATH
 } from '../../../../harness/backend/aiLiveTestData'
 import { createAiServiceTestRunner } from '../../../../harness/backend/aiServiceHarness'
 import { loadLiveLlmConfigFromEnv } from '../../../../harness/backend/llmConfig'
+import { WORKSPACE_FIXTURE } from '../../../../harness/core/workspace'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
   collectContinuationPrefixCacheReuse,
@@ -20,8 +20,8 @@ import {
 } from '../../../../harness/core/continuation-prefix-cache'
 import { runWithStructuredOutputRetry } from '../testUtils'
 const PARTNER_ID = 'live-document-continuation'
-const PPT_FIXTURE_PATH = `${SHARED_WORKSPACE_FIXTURE_PATH}/品牌策略提案.pptx` as const
-const EXCEL_FIXTURE_PATH = `${SHARED_WORKSPACE_FIXTURE_PATH}/经营周报.xlsx` as const
+const PPT_FIXTURE_PATH = `${WORKSPACE_FIXTURE}/品牌策略提案.pptx` as const
+const EXCEL_FIXTURE_PATH = `${WORKSPACE_FIXTURE}/经营周报.xlsx` as const
 const DOCX_NAME = '深度学习.docx'
 const PDF_NAME = '深度学习.pdf'
 const PPT_NAME = '品牌策略提案.pptx'
@@ -70,12 +70,7 @@ describe('ai human live backend', () => {
         suite: 'human',
         groups: ['live'],
         description: '同一伙伴三轮使用文档引擎，检查文件、工具预算和前缀缓存。',
-        fixtures: [
-          DOCX_READING_FIXTURE_PATHS[0],
-          PDF_READING_FIXTURE_PATH,
-          PPT_FIXTURE_PATH,
-          EXCEL_FIXTURE_PATH
-        ],
+        fixtures: ['tests/fixtures/workspace'],
         runMode: 'single',
         runtimeModelName: loadLiveLlmConfigFromEnv().model_name,
         execute: async (runtime) => {

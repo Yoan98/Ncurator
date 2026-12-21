@@ -25,7 +25,7 @@ describe('workbench live terminal interactions', () => {
         groups: ['process'],
         description: '混合两种终端并跨轮使用实际 Shell，验证合并入口、页签名称和独立控制。',
         fixtures: [],
-        knowledge: 'cached',
+        knowledge: 'none',
         serviceMode: 'real',
         execution: 'live',
         windowMode: 'visible',
@@ -33,8 +33,7 @@ describe('workbench live terminal interactions', () => {
         execute: async (runtime) => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, {
-            caseId: CASE_ID,
-            workspaceContents: 'empty'
+            caseId: CASE_ID
           })
           const win = process.platform === 'win32'
           const shell = win ? 'powershell -NoProfile' : 'zsh -i'
