@@ -589,6 +589,7 @@ export class Range {
 
 export type PivotOptions = {
   name?: string
+  grandTotalCaption?: string
   source: { sheet: string; ref: string }
   anchor: string
   rows?: readonly string[]
@@ -600,6 +601,14 @@ export type PivotOptions = {
   }[]
   layout?: 'compact' | 'outline' | 'tabular'
   subtotals?: 'top' | 'bottom' | 'off'
+}
+function pivotCaption(value: string | undefined): string | undefined {
+  if (value !== undefined && (typeof value !== 'string' || !value.trim()))
+    throw new DocumentError('INVALID_PIVOT', {
+      parameter: 'grandTotalCaption',
+      expected: 'non-empty string'
+    })
+  return value
 }
 export type PrintLayout = {
   orientation?: 'landscape' | 'portrait'
@@ -741,12 +750,14 @@ export class Worksheet {
 
   get pivotTables(): readonly {
     name: string
+    grandTotalCaption?: string
     source: { sheet: string; ref: string }
     anchor: string
     output?: string
   }[] {
     return (this.#sheet.pivotTables ?? []).map((p) => ({
       name: p.name,
+      grandTotalCaption: p.grandTotalCaption,
       source: { ...p.source },
       anchor: p.anchor,
       output: p.renderedRef
@@ -767,6 +778,7 @@ export class Worksheet {
     }
     const item = addPivotTable(book, this.#sheet, {
       ...options,
+      grandTotalCaption: pivotCaption(options.grandTotalCaption),
       rows: rows?.map(lookup),
       columns: columns?.map(lookup),
       values: values.map((v) => ({ ...v, field: lookup(v.field) }))
@@ -779,9 +791,17 @@ export class Worksheet {
     if (!pivot) throw new DocumentError('MISSING_PIVOT')
     return pivot
   }
-  refreshPivot(name: string): void {
+  refreshPivot(name: string, options?: { grandTotalCaption?: string | null }): void {
     writable(this.#state)
-    refreshPivotTable(this.#state.book, this.#sheet, this.#pivot(name))
+    const pivot = this.#pivot(name)
+    const caption = options?.grandTotalCaption
+    const updated = {
+      ...pivot,
+      grandTotalCaption:
+        caption === undefined ? pivot.grandTotalCaption : pivotCaption(caption ?? undefined)
+    }
+    refreshPivotTable(this.#state.book, this.#sheet, updated)
+    Object.assign(pivot, updated)
     this.#state.revision++
   }
   removePivot(name: string): void {

@@ -1,10 +1,14 @@
 import fs from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import { checkRetail } from '../../harness/backend/officeRetail'
+import { checkOrders } from '../../harness/backend/officeOrders'
+import { officeShell } from '../../harness/backend/officeTerminal'
 import { slideTextOnCanvas } from '../../harness/backend/officeCharts'
 import type { AiRunEvent } from '../../../src/shared/types'
 import {
@@ -31,6 +35,73 @@ describe('backend artifact collector', () => {
     )
     createdDirs.length = 0
   })
+
+  it.runIf(process.platform === 'darwin')(
+    'isolates parallel office shells even with absolute temp paths',
+    async () => {
+      const makeRoot = async (parent: string) => {
+        const root = await fs.realpath(await fs.mkdtemp(path.join(parent, 'ncurator-ai-')))
+        createdDirs.push(root)
+        return root
+      }
+      const roots = await Promise.all([makeRoot(os.tmpdir()), makeRoot(os.tmpdir())])
+      const shared = await makeRoot('/tmp')
+      await fs.writeFile(path.join(shared, 'guard'), 'unchanged')
+      await Promise.all(
+        roots.map(async (root, i) => {
+          await fs.writeFile(path.join(root, 'guard'), String(i))
+          const shell = await officeShell(root)
+          const run = (command: string) =>
+            promisify(execFile)(shell, ['-f', '-c', command], {
+              cwd: root,
+              env: { ...process.env, TMPDIR: root, OTHER: roots[1 - i], SHARED: shared }
+            })
+          await run(
+            'cat > "$TMPDIR/report" <<EOF\nok\nEOF\nnode -e "require(\'fs\').readFileSync(\'report\')"'
+          )
+          expect(await fs.readFile(path.join(root, 'report'), 'utf8')).toBe('ok\n')
+          for (const target of ['OTHER', 'SHARED']) {
+            await expect(run('cat "$' + target + '/guard"')).rejects.toThrow()
+            await expect(run('echo bad > "$' + target + '/guard"')).rejects.toThrow()
+          }
+        })
+      )
+      expect(await fs.readFile(path.join(shared, 'guard'), 'utf8')).toBe('unchanged')
+    }
+  )
+
+  it.each([true, false])(
+    'checks orders, totals and frozen headers with separate summary = %s',
+    async (separate) => {
+      const name = '出库.xlsx'
+      const input = await fs.readFile(path.join('tests/fixtures/workspace/出库管理', name))
+      const original = new Map([[name, input]])
+      const book = new ExcelJS.Workbook()
+      await book.xlsx.load(input as never)
+      const records = book.getWorksheet('出库记录')!
+      const summary = separate ? book.addWorksheet('交付汇总') : records
+      summary.addRows([
+        ['交付汇总'],
+        ['站点', '订单数', '设备台数', '应收款'],
+        ['东北', 20, 200, 14634],
+        ['华南', 17, 239, 16024],
+        ['华东', 27, 272, 17792],
+        ['西北', 20, 235, 17818],
+        ['合计', 84, 946, 66268]
+      ])
+      const check = async () =>
+        checkOrders(new Map([[name, Buffer.from(await book.xlsx.writeBuffer())]]), 1, original)
+      await check()
+      const total = summary.getCell(summary.rowCount, 4)
+      total.value = 0
+      await expect(check()).rejects.toThrow()
+      total.value = 66268
+      records.views = []
+      await expect(check()).rejects.toThrow('冻结首行')
+      records.getCell('E2').value = '改动'
+      await expect(check()).rejects.toThrow('原始明细')
+    }
+  )
 
   it('rejects duplicate countries even when a later row contains the right total', async () => {
     const book = new ExcelJS.Workbook()

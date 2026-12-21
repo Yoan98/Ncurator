@@ -12,7 +12,7 @@ patchedDependencies:
     hash: w6r75efc4ywrjvqlaxdppantlq
     path: patches/@office-kit__pptx@0.30.1.patch
   '@office-kit/xlsx@0.28.0':
-    hash: yswrekusofipzixe3d2ormdvbi
+    hash: 7ia5no22j5wo4d7ha7dptyvhye
     path: patches/@office-kit__xlsx@0.28.0.patch
   monaco-editor@0.57.0:
     hash: picefr2elbd4zt7g46w7bc7rrq
@@ -78,7 +78,7 @@ importers:
         version: 0.23.0(@office-kit/pptx@0.30.1(patch_hash=w6r75efc4ywrjvqlaxdppantlq))
       '@office-kit/xlsx':
         specifier: 0.28.0
-        version: 0.28.0(patch_hash=yswrekusofipzixe3d2ormdvbi)
+        version: 0.28.0(patch_hash=7ia5no22j5wo4d7ha7dptyvhye)
       '@react-pdf/renderer':
         specifier: ^4.1.0
         version: 4.3.2(react@19.2.3)
@@ -10474,7 +10474,7 @@ snapshots:
     dependencies:
       fflate: 0.8.4
 
-  '@office-kit/xlsx@0.28.0(patch_hash=yswrekusofipzixe3d2ormdvbi)':
+  '@office-kit/xlsx@0.28.0(patch_hash=7ia5no22j5wo4d7ha7dptyvhye)':
     dependencies:
       fflate: 0.8.3
       saxes: 6.0.0

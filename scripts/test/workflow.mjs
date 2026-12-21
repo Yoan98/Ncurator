@@ -41,7 +41,8 @@ const ROOT = process.cwd()
 const require = createRequire(import.meta.url)
 const TESTS_ROOT = path.join(ROOT, 'tests')
 const TEST_CASES_ROOT = path.join(TESTS_ROOT, 'case')
-const OFFICE_HOLDOUT = path.join(TEST_CASES_ROOT, 'ai', 'human', 'live', 'office', 'holdout')
+const OFFICE_LIVE = path.join(TEST_CASES_ROOT, 'ai', 'human', 'live', 'office')
+const OFFICE_HOLDOUT = path.join(OFFICE_LIVE, 'holdout')
 const WECHAT_LIVE = 'human-computer-use-wechat-delivery-live'
 const COMPUTER_USE_E2E = path.join(TEST_CASES_ROOT, 'workbench', 'run', 'computer-use')
 const PROVIDER_MATRIX_ROOT = path.join(
@@ -1259,6 +1260,18 @@ const runTypeWorkflow = async (input) => {
             )
           : testFiles
       )
+      // A cold SuperDoc build replaces the shared renderer directory. Complete it
+      // once before any office worker starts its timed conversation.
+      if (liveFiles.some((file) => file.startsWith(OFFICE_LIVE + path.sep))) {
+        const exitCode = await runSpawnAsync(
+          process.execPath,
+          ['scripts/build/superdoc-assets.mjs'],
+          runtimeEnv,
+          true,
+          input.deadlineAt
+        )
+        if (exitCode !== 0) return { exitCode, e2eResults: [] }
+      }
       const groups = [
         {
           configPath: 'vitest.backend.config.mts',

@@ -1,34 +1,8 @@
-diff --git a/dist/shared-strings-Btyn4ne5.mjs b/dist/shared-strings-Btyn4ne5.mjs
-index 9759c9cc51c75a9ba6748a0952cbfe89f3f12d1a..7749beeaed7e84d8ebb235cd614495785ae446ff 100644
---- a/dist/shared-strings-Btyn4ne5.mjs
-+++ b/dist/shared-strings-Btyn4ne5.mjs
-@@ -223,9 +223,12 @@ function serializeSharedStrings(table) {
- 	parts.push("</sst>");
- 	return parts.join("");
- }
-+// Excel, ExcelJS and openpyxl must agree on real line breaks and literal _x000A_.
-+// Remove when upstream passes the multiline and literal-token round-trip test.
-+const escapeCellText = (text) => escapeXmlText(/[\n\t]/.test(text) ? text.replace(/[^\n\t]+/g, escapeCellString) : escapeCellString(text));
- /** The common body of a shared `<si>` or inline `<is>` string. */
- const serializeRichString = (value) => {
--	if (typeof value === "string") return `<t${value.length > 0 && (value[0] === " " || value[value.length - 1] === " " || /[\t\n]/.test(value)) ? " xml:space=\"preserve\"" : ""}>${escapeXmlText(escapeCellString(value))}</t>`;
-+	if (typeof value === "string") return `<t${value.length > 0 && (value[0] === " " || value[value.length - 1] === " " || /[\t\n]/.test(value)) ? " xml:space=\"preserve\"" : ""}>${escapeCellText(value)}</t>`;
- 	return serializeRichTextRuns(value.runs);
- };
- /** Serialise a sequence of `<r>…</r>` runs into an `<si>` / `<is>` body. */
-@@ -236,7 +239,7 @@ function serializeRichTextRuns(runs) {
- 		if (run.font) parts.push(serializeInlineFont(run.font));
- 		const text = run.text;
- 		const tAttr = text.length > 0 && (text[0] === " " || text[text.length - 1] === " " || /[\t\n]/.test(text)) ? " xml:space=\"preserve\"" : "";
--		parts.push(`<t${tAttr}>${escapeXmlText(escapeCellString(text))}</t>`);
-+		parts.push(`<t${tAttr}>${escapeCellText(text)}</t>`);
- 		parts.push("</r>");
- 	}
- 	return parts.join("");
 diff --git a/dist/load-CLav3PoP.mjs b/dist/load-CLav3PoP.mjs
+index f0fc90a29e58b53ab0d56a0f341b4e5f1a7d9f13..ad3bb79fcb5350518185c09e2eb7630b38dee55f 100644
 --- a/dist/load-CLav3PoP.mjs
 +++ b/dist/load-CLav3PoP.mjs
-@@ -756,6 +756,7 @@
+@@ -756,6 +756,7 @@ function loadWorkbookFromArchive(archive, contentLimits) {
  	if (definedNamesFromXml.length > 0) wb.definedNames = definedNamesFromXml;
  	const seenTitles = /* @__PURE__ */ new Set();
  	const passthroughRoots = [];
@@ -36,7 +10,7 @@ diff --git a/dist/load-CLav3PoP.mjs b/dist/load-CLav3PoP.mjs
  	const vml = makeVmlPartCache(archive);
  	for (const entry of sheetEntries) {
  		if (seenTitles.has(entry.name)) throw new OpenXmlSchemaError(`loadWorkbook: duplicate sheet name "${entry.name}"`);
-@@ -824,7 +825,12 @@
+@@ -824,7 +825,12 @@ function loadWorkbookFromArchive(archive, contentLimits) {
  					if (!picRel) continue;
  					const imgPath = resolveRelTarget(dPath, picRel.target);
  					if (archive.has(imgPath)) try {
@@ -50,7 +24,7 @@ diff --git a/dist/load-CLav3PoP.mjs b/dist/load-CLav3PoP.mjs
  					} catch {}
  				}
  				const rawRelIds = collectRawRelIds(drawing);
-@@ -903,6 +909,18 @@
+@@ -903,6 +909,18 @@ function loadWorkbookFromArchive(archive, contentLimits) {
  	captureWorkbookXmlExtras(wbRoot, wb);
  	captureWorkbookXmlRoot(wbDoc, wb);
  	captureWorkbookRelsExtras(wbRels, wb);
@@ -69,10 +43,39 @@ diff --git a/dist/load-CLav3PoP.mjs b/dist/load-CLav3PoP.mjs
  	capturePassthrough(archive, manifest, wb, passthroughRoots, vml);
  	liftPivotTables(wb);
  	return wb;
+diff --git a/dist/pivot-reader-4dkhen5-.mjs b/dist/pivot-reader-4dkhen5-.mjs
+index cfd43abb024ae62737c5e42ad4725c322555b216..7eb5d1d7feba56e7d0c1736563748d5becedf791 100644
+--- a/dist/pivot-reader-4dkhen5-.mjs
++++ b/dist/pivot-reader-4dkhen5-.mjs
+@@ -65,6 +65,7 @@ const TABLE_ATTRS = /* @__PURE__ */ new Set([
+ 	"outlineData",
+ 	"compact",
+ 	"compactData",
++	"grandTotalCaption",
+ 	"rowGrandTotals",
+ 	"colGrandTotals",
+ 	"multipleFieldFilters",
+@@ -262,6 +263,7 @@ function toDefinition(wb, p) {
+ 		values,
+ 		layout,
+ 		subtotals,
++		grandTotalCaption: table.attrs["grandTotalCaption"],
+ 		rowGrandTotals: isTrue(table.attrs["rowGrandTotals"], true),
+ 		columnGrandTotals: isTrue(table.attrs["colGrandTotals"], true),
+ 		renderedRef: `${tupleToCoordinate(body.minCol, anchorRow)}:${tupleToCoordinate(Math.max(body.maxCol, filters.length > 0 ? body.minCol + 1 : body.maxCol), body.maxRow)}`
 diff --git a/dist/save-BgihxIVD.mjs b/dist/save-BgihxIVD.mjs
+index 1a18254b4364b2e7f67acbbb3924f2708cda75c7..75089b1ae6322645648df056c4a42eeb273f2823 100644
 --- a/dist/save-BgihxIVD.mjs
 +++ b/dist/save-BgihxIVD.mjs
-@@ -555,7 +555,8 @@
+@@ -291,6 +291,7 @@ function pivotTableToBytes(pt, c, cacheId) {
+ 	attrs += ` createdVersion="${CREATED_VERSION}" indent="0"`;
+ 	if (!compact) attrs += " compact=\"0\" compactData=\"0\"";
+ 	if (pt.layout !== "tabular") attrs += " outline=\"1\" outlineData=\"1\"";
++	if (pt.grandTotalCaption !== void 0) attrs += ` grandTotalCaption="${escapeXmlAttr(pt.grandTotalCaption)}"`;
+ 	if (!pt.rowGrandTotals) attrs += " rowGrandTotals=\"0\"";
+ 	if (!pt.columnGrandTotals) attrs += " colGrandTotals=\"0\"";
+ 	attrs += " multipleFieldFilters=\"0\"";
+@@ -555,7 +556,8 @@ async function saveWorkbookImpl(wb, writer) {
  	let nextChartId = 1;
  	const userShapeEmits = [];
  	let nextUserShapesId = 1;
@@ -82,7 +85,7 @@ diff --git a/dist/save-BgihxIVD.mjs b/dist/save-BgihxIVD.mjs
  	const imageExts = /* @__PURE__ */ new Set();
  	let nextImageId = nextFreeIndex(wb, /^xl\/media\/image(\d+)\./);
  	let nextWorksheetId = 1;
-@@ -696,6 +697,7 @@
+@@ -696,6 +698,7 @@ async function saveWorkbookImpl(wb, writer) {
  				target: `../drawings/drawing${id}.xml`
  			});
  			const drawingRels = makeRelationships();
@@ -90,7 +93,7 @@ diff --git a/dist/save-BgihxIVD.mjs b/dist/save-BgihxIVD.mjs
  			const usedDrawingRIds = /* @__PURE__ */ new Set();
  			for (const rel of drawing.rawRels?.rels ?? []) {
  				drawingRels.rels.push(rel);
-@@ -774,19 +776,20 @@
+@@ -774,19 +777,20 @@ async function saveWorkbookImpl(wb, writer) {
  			} else if (item.content.kind === "picture" && item.content.picture.image) {
  				const img = item.content.picture.image;
  				const ext = IMAGE_FORMAT_EXTENSION[img.format];
@@ -124,7 +127,7 @@ diff --git a/dist/save-BgihxIVD.mjs b/dist/save-BgihxIVD.mjs
  				itemsForXml.push({
  					anchor: item.anchor,
  					content: {
-@@ -909,7 +912,7 @@
+@@ -909,7 +913,7 @@ async function saveWorkbookImpl(wb, writer) {
  		}
  	}
  	for (const us of userShapeEmits) await writer.addEntry(`xl/drawings/chartDrawing${us.id}.xml`, us.bytes);
@@ -133,7 +136,7 @@ diff --git a/dist/save-BgihxIVD.mjs b/dist/save-BgihxIVD.mjs
  	for (const e of pivotEmits) {
  		const tableRels = makeRelationships();
  		tableRels.rels.push({
-@@ -959,6 +962,8 @@
+@@ -959,6 +963,8 @@ async function saveWorkbookImpl(wb, writer) {
  		type: CUSTOM_PROPS_REL,
  		target: "docProps/custom.xml"
  	});
@@ -142,3 +145,80 @@ diff --git a/dist/save-BgihxIVD.mjs b/dist/save-BgihxIVD.mjs
  	await writer.addEntry(ARC_ROOT_RELS, relsToBytes(rootRels));
  	const manifest = makeManifest();
  	addDefault(manifest, "rels", "application/vnd.openxmlformats-package.relationships+xml");
+diff --git a/dist/shared-strings-Btyn4ne5.mjs b/dist/shared-strings-Btyn4ne5.mjs
+index 9759c9cc51c75a9ba6748a0952cbfe89f3f12d1a..cac21cb0de687c9c97e75ddd2319c71a15ec9a22 100644
+--- a/dist/shared-strings-Btyn4ne5.mjs
++++ b/dist/shared-strings-Btyn4ne5.mjs
+@@ -223,9 +223,12 @@ function serializeSharedStrings(table) {
+ 	parts.push("</sst>");
+ 	return parts.join("");
+ }
++// Excel, ExcelJS and openpyxl must agree on real line breaks and literal _x000A_.
++// Remove when upstream passes the multiline and literal-token round-trip test.
++const escapeCellText = (text) => escapeXmlText(/[\n\t]/.test(text) ? text.replace(/[^\n\t]+/g, escapeCellString) : escapeCellString(text));
+ /** The common body of a shared `<si>` or inline `<is>` string. */
+ const serializeRichString = (value) => {
+-	if (typeof value === "string") return `<t${value.length > 0 && (value[0] === " " || value[value.length - 1] === " " || /[\t\n]/.test(value)) ? " xml:space=\"preserve\"" : ""}>${escapeXmlText(escapeCellString(value))}</t>`;
++	if (typeof value === "string") return `<t${value.length > 0 && (value[0] === " " || value[value.length - 1] === " " || /[\t\n]/.test(value)) ? " xml:space=\"preserve\"" : ""}>${escapeCellText(value)}</t>`;
+ 	return serializeRichTextRuns(value.runs);
+ };
+ /** Serialise a sequence of `<r>…</r>` runs into an `<si>` / `<is>` body. */
+@@ -236,7 +239,7 @@ function serializeRichTextRuns(runs) {
+ 		if (run.font) parts.push(serializeInlineFont(run.font));
+ 		const text = run.text;
+ 		const tAttr = text.length > 0 && (text[0] === " " || text[text.length - 1] === " " || /[\t\n]/.test(text)) ? " xml:space=\"preserve\"" : "";
+-		parts.push(`<t${tAttr}>${escapeXmlText(escapeCellString(text))}</t>`);
++		parts.push(`<t${tAttr}>${escapeCellText(text)}</t>`);
+ 		parts.push("</r>");
+ 	}
+ 	return parts.join("");
+diff --git a/dist/table-re9DluxJ.mjs b/dist/table-re9DluxJ.mjs
+index 71d61d5721bfda915dd783623baf0c86a0c1e403..d9503cc45b6fb462bb513273779cecb3758287d9 100644
+--- a/dist/table-re9DluxJ.mjs
++++ b/dist/table-re9DluxJ.mjs
+@@ -545,6 +545,7 @@ function addPivotTable(wb, ws, opts) {
+ 		values: opts.values ?? [],
+ 		layout: opts.layout ?? "compact",
+ 		subtotals: opts.subtotals ?? "top",
++		grandTotalCaption: opts.grandTotalCaption,
+ 		rowGrandTotals: opts.rowGrandTotals ?? true,
+ 		columnGrandTotals: opts.columnGrandTotals ?? true
+ 	};
+@@ -1240,7 +1241,7 @@ function layoutReport(pt, g, input) {
+ 		input.colTree.forEach((line, j) => {
+ 			const col = dataLeft + j;
+ 			if (line.type === "grand") {
+-				put(top + 1, col, D > 1 ? `Total ${input.valueNames[line.dataIndex] ?? ""}` : GRAND_TOTAL);
++				put(top + 1, col, D > 1 ? `Total ${input.valueNames[line.dataIndex] ?? ""}` : pt.grandTotalCaption ?? GRAND_TOTAL);
+ 				prev = [];
+ 				return;
+ 			}
+@@ -1263,7 +1264,7 @@ function layoutReport(pt, g, input) {
+ 	input.rowTree.forEach((line, i) => {
+ 		const row = dataTop + i;
+ 		if (R > 0) if (line.type === "grand") {
+-			put(row, left, GRAND_TOTAL);
++			put(row, left, pt.grandTotalCaption ?? GRAND_TOTAL);
+ 			prevRow = [];
+ 		} else if (line.type === "default") {
+ 			const col = pt.layout === "compact" ? left : left + line.depth;
+diff --git a/dist/worksheet/pivot-table.d.ts b/dist/worksheet/pivot-table.d.ts
+index 468d1e3d108f1e76d6576089dba2ef79421c77f7..df139f2225b7b724a8ea04b55c532f34f96eb866 100644
+--- a/dist/worksheet/pivot-table.d.ts
++++ b/dist/worksheet/pivot-table.d.ts
+@@ -45,6 +45,7 @@ export interface PivotTable {
+     values: PivotValueField[];
+     layout: PivotLayout;
+     subtotals: PivotSubtotals;
++    grandTotalCaption?: string;
+     rowGrandTotals: boolean;
+     columnGrandTotals: boolean;
+     /** Range the last refresh wrote into, so the next refresh can clear it first. */
+@@ -63,6 +64,7 @@ export interface AddPivotTableOptions {
+     values?: PivotValueField[];
+     layout?: PivotLayout;
+     subtotals?: PivotSubtotals;
++    grandTotalCaption?: string;
+     rowGrandTotals?: boolean;
+     columnGrandTotals?: boolean;
+ }

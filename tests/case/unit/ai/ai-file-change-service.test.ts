@@ -139,6 +139,37 @@ describe('confirmed file sessions', () => {
     expect(await service.sessions.read('partner', 'owner', source)).toBeUndefined()
   })
 
+  it('continues from an exact restored baseline without carrying abandoned row edits', async () => {
+    const sourcePath = path.join(root, 'orders.xlsx')
+    const baseline = Buffer.from('original')
+    const save = (expected: Buffer, value: string, at: number) =>
+      service.sessions.write('partner', 'owner', {
+        sourcePath,
+        capability: 'excel',
+        buffer: Buffer.from(value),
+        expectedChecksum: hash(expected),
+        identity: { kind: 'excel', axes: [{ sheet: 1, axis: 'row', at, count: 1 }] }
+      })
+    await fs.writeFile(sourcePath, baseline)
+    const first = await save(baseline, 'abandoned', 2)
+    const external = Buffer.from('external')
+    await fs.writeFile(sourcePath, external)
+    const conflict = { code: 'FILE_CHANGED', state: 'not_written' }
+    await expect(save(baseline, 'stale', 3)).rejects.toMatchObject(conflict)
+    await expect(save(external, 'overwrite', 4)).rejects.toMatchObject(conflict)
+    expect(await fs.readFile(sourcePath)).toEqual(external)
+    await fs.writeFile(sourcePath, baseline)
+    const resumed = await save(baseline, 'resumed', 5)
+    expect(resumed.record.id).toBe(first.record.id)
+    expect(resumed.record.beforeSnapshotPath).toBe(first.record.beforeSnapshotPath)
+    await save(Buffer.from('resumed'), 'final', 6)
+    const session = await service.sessions.read('partner', 'owner', sourcePath)
+    expect(session?.identity).toEqual({
+      kind: 'excel',
+      axes: [5, 6].map((at) => ({ sheet: 1, axis: 'row', at, count: 1 }))
+    })
+  })
+
   it('publishes only the latest confirmed B and recovers an immutable review after external C', async () => {
     const source = path.join(root, 'text.md'),
       original = Buffer.from('\ufeffA\r\nunchanged\r\n')

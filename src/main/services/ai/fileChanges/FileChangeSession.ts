@@ -150,8 +150,20 @@ export class FileChangeSessions {
             fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE
           )
       }
-      if (input.expectedChecksum && (!before || hash(before) !== input.expectedChecksum ||
-          (previous?.record.afterChecksum && previous.record.afterChecksum !== input.expectedChecksum))) {
+      const prior = previous?.record
+      const expected = input.expectedChecksum
+      // A byte-for-byte restore starts a new edit chain under the same review and backup.
+      const restored =
+        prior?.source === 'document_engine' &&
+        prior.operation === 'updated' &&
+        prior.capability === input.capability &&
+        !!expected &&
+        prior.beforeChecksum === expected
+      if (
+        expected &&
+        (!before || hash(before) !== expected ||
+          (prior?.afterChecksum && prior.afterChecksum !== expected && !restored))
+      ) {
         conflict = true
         throw new Error('文件在操作期间发生变化，请重新读取后再修改')
       }
@@ -254,7 +266,7 @@ export class FileChangeSessions {
           version: 1,
           record: nextRecord,
           workingPath,
-          identity: accumulatedIdentity(previous?.identity, input.identity)
+          identity: accumulatedIdentity(restored ? undefined : previous?.identity, input.identity)
         })
       }
       if (previous?.workingPath)

@@ -96,7 +96,10 @@ function usage(name: DocumentEngine, header: string) {
           ]),
     ...(name === 'word' ? [] : ['集合用 get 读取，序号从 1 开始，支持 for…of。']),
     '相对文件路径以工作目录为准。',
-    'save() 写回。saveAs(path) 在工作区、启动目录或引用目录中新建并绑定文件。后续失败不撤销已保存的更改。',
+    '',
+    '修改已有文档时，用 SDK 打开原文件并用 save() 原位保存，以支持差异审核和回退。',
+    '新建或另存文档用 saveAs(path)，目标路径须位于工作区、启动目录或引用目录。',
+    '后续失败不撤销已保存的更改。',
     '',
     'ncurator-' + name + ' run -e "' + header + '; ' + examples[name].replaceAll('\n', '; ') + '"'
   ].join('\n')

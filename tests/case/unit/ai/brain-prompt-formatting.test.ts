@@ -104,9 +104,11 @@ describe('ai unit brain prompt formatting', () => {
     }
     expect(catalog).not.toMatch(/(?:docx|ppt|excel|pdf)-(?:read|write)/)
     expect(system).not.toContain('excel_edit')
-    expect(system).toContain('创建、读取、编辑和预览 Word、Excel、PPT 和 PDF 文档')
-    expect(system).toContain('原文件和交付文件的每次写入都必须通过对应引擎的 SDK 保存')
-    expect(system).toContain('首次保存前自动备份原文件，任务结束后自动比较原文件与最后保存的版本')
+    expect(system).toContain(
+      '创建、读取、编辑和预览 Word、Excel、PPT 和 PDF 文档。处理此类任务时，优先使用对应引擎。'
+    )
+    expect(system).toContain('使用 <命令> --help 查看用法')
+    expect(system).not.toMatch(/\bsave(?:As)?\(/u)
   })
 
   it('refreshes only enabled confirmed memories before the next inference in the same run', async () => {

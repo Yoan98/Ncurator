@@ -129,6 +129,10 @@ export async function verifyDocuments(
       checks[name + 'Help'] =
         ['--cursor', 'render <', 'check <', '--examples'].every((flag) => help.includes(flag)) &&
         !help.includes('.save()')
+      checks[name + 'SaveHelp'] =
+        help.includes('save() 原位保存，以支持差异审核和回退') &&
+        help.includes('新建或另存文档用 saveAs(path)，目标路径须位于工作区、启动目录或引用目录') &&
+        help.includes('后续失败不撤销已保存的更改')
       checks[name + 'LocationHelp'] =
         help.includes('--ref <引用>') &&
         help.includes('文件变化后重新查询') &&

@@ -165,6 +165,14 @@ assert.equal((await fs.readFile(preview.images[0].path)).subarray(1,4).toString(
         runtime.workspaceRoot,
         `import {Document} from '@ncurator/word'
  import assert from 'node:assert/strict'
+ import fs from 'node:fs/promises'
+ const original=await fs.readFile('report.docx')
+ const draft=await Document.open('report.docx')
+ draft.addParagraph('丢弃的草稿')
+ await draft.save()
+ await fs.writeFile('report.docx',original)
+ await assert.rejects(draft.save(),{code:'FILE_CHANGED',state:'not_written'})
+ assert.deepEqual(await fs.readFile('report.docx'),original)
  const doc=await Document.open('report.docx')
  doc.attachments[1].replace(Buffer.from('changed'))
  doc.attachments[0].delete()
@@ -177,6 +185,7 @@ assert.equal((await fs.readFile(preview.images[0].path)).subarray(1,4).toString(
       )
       const changes = await edit.finalizeRunFileChanges()
       const cleaned = await JSZip.loadAsync(await fs.readFile(report))
+      expect(await cleaned.file('word/document.xml')!.async('text')).not.toContain('丢弃的草稿')
       expect(cleaned.file('word/media/image2.png')).toBeNull()
       expect(await cleaned.file('[Content_Types].xml')!.async('text')).not.toContain(
         '/word/media/image2.png'

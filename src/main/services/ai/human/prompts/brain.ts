@@ -27,7 +27,7 @@ export const renderLocalContextText = (
     `操作系统：${{ macos: 'macOS', windows: 'Windows', linux: 'Linux' }[ctx.platform]}`,
     '终端内置引擎（使用 <命令> --help 查看用法）',
     '',
-    '- 文档引擎 ncurator-word、ncurator-excel、ncurator-ppt、ncurator-pdf，支持创建、读取、编辑和预览 Word、Excel、PPT 和 PDF 文档。原文件和交付文件的每次写入都必须通过对应引擎的 SDK 保存。首次保存前自动备份原文件，任务结束后自动比较原文件与最后保存的版本，以支持差异审核和回退。',
+    '- 文档引擎 ncurator-word、ncurator-excel、ncurator-ppt、ncurator-pdf，支持创建、读取、编辑和预览 Word、Excel、PPT 和 PDF 文档。处理此类任务时，优先使用对应引擎。',
     '- 绘画引擎 ncurator-drawing，支持使用浏览器技术绘制图片和动画。',
     '- 剪辑引擎 ncurator-video，支持视频、图片和音频素材的剪辑与合成。',
     '',

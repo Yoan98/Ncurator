@@ -40,7 +40,11 @@ temp.delete()
 const backup=sheet.duplicate('Backup')
 backup.hidden=true
 const report=book.sheets.add('Summary')
-report.addPivot({name:'BySite',source:{sheet:'Data',ref:'A1:B3'},anchor:'A1',rows:['Site'],values:[{field:'Qty',aggregate:'sum'}]})
+report.addPivot({name:'BySite',source:{sheet:'Data',ref:'A1:B3'},anchor:'A1',rows:['Site'],grandTotalCaption:'合计',values:[{field:'Qty',aggregate:'sum'}]})
+sheet.range('H1:J3').values=[['站点','状态','数量'],['Grand Total','完成',2],['甲','取消',3]]
+report.addPivot({name:'Matrix',source:{sheet:'Data',ref:'H1:J3'},anchor:'A7',rows:['站点'],columns:['状态'],values:[{field:'数量',aggregate:'sum'}]})
+assert.equal(report.cell('D8').value,'Grand Total')
+assert.equal(report.cell('A11').value,'Grand Total')
 sheet.range('B2:B3').addValidation({type:'whole',operator:'greaterThan',formula1:'0'})
 sheet.range('B2:B3').addConditionalFormat('=B2>6',{fill:'#334455'})
 sheet.addChart({kind:'pie',at:'G2',categories:'Data!A2:A3',series:[{name:'Qty',values:'Data!B2:B3'}]})
@@ -72,11 +76,27 @@ assert.equal(data.validations[0].formula1,'0')
 assert.equal(data.conditionalFormats[0].formulas[0],'B2>6')
 const summary=result.sheets.get('Summary')
 assert.equal(summary.pivotTables[0].name,'BySite')
+assert.equal(summary.pivotTables[0].grandTotalCaption,'合计')
 data.cell('B3').value=9
 summary.refreshPivot('BySite')
 assert.equal(summary.cell('B4').value,17)
+assert.equal(summary.cell('A4').value,'合计')
+assert.throws(()=>summary.refreshPivot('Matrix',{grandTotalCaption:' '}),{code:'INVALID_PIVOT'})
+summary.refreshPivot('Matrix',{grandTotalCaption:'总计 & "汇总"'})
+assert.equal(summary.cell('D8').value,'总计 & "汇总"')
+assert.equal(summary.cell('A11').value,'总计 & "汇总"')
+assert.ok(summary.range('A9:A10').values.flat().includes('Grand Total'))
 await result.save()
-assert.equal((await Workbook.open('report.xlsx')).sheets.get(2).cell('B3').value,5)
+const reopened=await Workbook.open('report.xlsx')
+assert.equal(reopened.sheets.get(2).cell('B3').value,5)
+const matrix=reopened.sheets.get('Summary')
+assert.equal(matrix.pivotTables[1].grandTotalCaption,'总计 & "汇总"')
+reopened.sheets.get('Data').cell('J2').value=7
+matrix.refreshPivot('Matrix')
+assert.equal(matrix.cell('D11').value,10)
+assert.equal(matrix.cell('A11').value,'总计 & "汇总"')
+matrix.refreshPivot('Matrix',{grandTotalCaption:null})
+assert.equal(matrix.cell('D8').value,'Grand Total')
 `,
         120000
       )
@@ -88,6 +108,9 @@ assert.equal((await Workbook.open('report.xlsx')).sheets.get(2).cell('B3').value
       )
       expect(await zip.file('xl/worksheets/sheet1.xml')!.async('text')).toContain('landscape')
       expect(await zip.file('xl/pivotTables/pivotTable1.xml')!.async('text')).toContain('BySite')
+      expect(await zip.file('xl/pivotTables/pivotTable2.xml')!.async('text')).toContain(
+        'grandTotalCaption="总计 &amp; &quot;汇总&quot;"'
+      )
       expect(await zip.file('xl/charts/chart1.xml')!.async('text')).toContain('pieChart')
     },
     assert: async () => {}

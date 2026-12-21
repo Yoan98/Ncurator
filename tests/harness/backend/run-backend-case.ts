@@ -6,6 +6,7 @@ import os from 'node:os'
 import { archiveBackendFileArtifact, collectBackendRunArtifacts } from './artifactCollector'
 import { collectMessageLogAnnotationArtifact } from './messageLogAnnotations'
 import { prepareWorkspace } from '../core/workspace'
+import { isolateOfficeTerminal } from './officeTerminal'
 import type { BackendSeedManifest, BackendTestRuntime, TestCaseDefinition } from './test-types'
 import { createRealAiHarness } from './realAiHarness'
 import { loadLiveLlmConfigFromEnv } from './llmConfig'
@@ -61,6 +62,7 @@ export const runBackendCase = async <TResult>(
   const isolateHome = definition.harnessMode === 'live' && definition.groups?.includes('office')
   const home = path.join(root, 'home')
   const tmp = path.join(root, 'tmp')
+  let restoreShell: (() => void) | undefined
   const previous = {
     HOME: process.env.HOME,
     USERPROFILE: process.env.USERPROFILE,
@@ -78,6 +80,7 @@ export const runBackendCase = async <TResult>(
     process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE = definition.knowledge === 'cached' ? '1' : '0'
     if (isolateHome) {
       await Promise.all([mkdir(home), mkdir(tmp)])
+      restoreShell = await isolateOfficeTerminal(root)
       Object.assign(process.env, {
         HOME: home,
         USERPROFILE: home,
@@ -88,6 +91,7 @@ export const runBackendCase = async <TResult>(
     }
     await executeCase(definition, root)
   } finally {
+    restoreShell?.()
     for (const [name, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[name]
       else process.env[name] = value
