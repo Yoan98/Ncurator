@@ -130,9 +130,7 @@ export const isRuntimeDocPath = (relativePath) => {
   const segments = normalizeRelativePath(relativePath).toLowerCase().split('/')
   if (/^(?:contents\/resources\/|resources\/)?computer-use\/node_modules\/yaml\/dist\/doc(?:\/|$)/.test(segments.join('/')))
     return true
-  return ['node_modules/exceljs/lib/doc', 'node_modules/yaml/dist/doc'].includes(
-    segments.slice(0, 4).join('/')
-  )
+  return segments.slice(0, 4).join('/') === 'node_modules/yaml/dist/doc'
 }
 
 export const assertSafePackagePaths = (paths) => {
@@ -177,8 +175,8 @@ export const assertSafePackagePaths = (paths) => {
       violations.push(`${relativePath}: unused PDF.js version`)
       continue
     }
-    if (/(?:^|\/)node_modules\/exceljs\/dist(?:\/|$)/u.test(relativePath.toLowerCase())) {
-      violations.push(`${relativePath}: bundled ExcelJS browser distribution`)
+    if (/(?:^|\/)node_modules\/exceljs(?:\/|$)/u.test(relativePath.toLowerCase())) {
+      violations.push(`${relativePath}: bundled test-only ExcelJS dependency`)
       continue
     }
     if (

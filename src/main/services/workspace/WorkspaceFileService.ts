@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { Document, Packer, Paragraph } from 'docx'
-import ExcelJS from 'exceljs'
+import { createWorkbook, addWorksheet } from '@office-kit/xlsx/workbook'
+import { workbookToBytes } from '@office-kit/xlsx/io'
 import { addBlankSlide, createPresentation, savePresentation } from '@office-kit/pptx'
 import type { WorkspaceTreeEntry } from '../../../shared/types'
 import { isSupportedLocalFilePath } from '../ingestion/loader'
@@ -33,9 +34,9 @@ const createBlankFileBytes = async (extension: string): Promise<Uint8Array> => {
     return Packer.toBuffer(new Document({ sections: [{ children: [new Paragraph('')] }] }))
   }
   if (extension === '.xlsx') {
-    const workbook = new ExcelJS.Workbook()
-    workbook.addWorksheet('Sheet1')
-    return new Uint8Array(await workbook.xlsx.writeBuffer())
+    const workbook = createWorkbook()
+    addWorksheet(workbook, 'Sheet1')
+    return workbookToBytes(workbook)
   }
   if (extension === '.pptx') {
     const presentation = createPresentation()

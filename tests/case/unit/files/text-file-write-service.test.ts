@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { describe, it } from 'vitest'
-import { writeOfficeFile } from '../../../../src/main/services/files/OfficeFileWriteService'
+import { describe, it, expect, vi } from 'vitest'
+import os from 'node:os'
+import {
+  writeOfficeFile,
+  writeExcelFile
+} from '../../../../src/main/services/files/OfficeFileWriteService'
 import { writeTextFileAtomically } from '../../../../src/main/services/files/TextFileWriteService'
 import { runBackendCase } from '../../../harness/backend/run-backend-case'
 
@@ -125,11 +129,10 @@ describe('unit text-file-write-service', () => {
 describe('manual workbook saves', () => {
   it('persists values, formulas, styles, merges and sheet order without replacing untouched rich cells', async () => {
     const ExcelJS = (await import('exceljs')).default
-    const { toExcelWorkbookData } = await import('../../../../src/shared/excelWorkbook')
+    const { loadExcelPreview } = await import('../../../../src/shared/excelWorkbook')
     const { exportExcelEdits } =
       await import('../../../../src/main/services/files/ExcelWorkbookEdit')
     const { BooleanNumber } = await import('@univerjs/core')
-    const { expect } = await import('vitest')
     const source = new ExcelJS.Workbook()
     const data = source.addWorksheet('Data'),
       notes = source.addWorksheet('Notes')
@@ -143,7 +146,7 @@ describe('manual workbook saves', () => {
     data.getCell('A1').font = { name: '宋体', size: 11, bold: true }
     notes.getCell('A1').value = '保留其他工作表'
     const bytes = new Uint8Array(await source.xlsx.writeBuffer())
-    const before = toExcelWorkbookData(source, 'test.xlsx')
+    const { data: before } = await loadExcelPreview(bytes, 'test.xlsx')
     const after = structuredClone(before),
       id = after.sheetOrder[0]
     after.sheets[id].cellData![1][1].v = 35
@@ -194,8 +197,60 @@ describe('manual workbook saves', () => {
     expect(reopened.getWorksheet('新增表')!.getCell('A2').value).toBe('后续写入')
     const { default: JSZip } = await import('jszip')
     const advanced = await JSZip.loadAsync(bytes)
-    advanced.file('xl/charts/chart1.xml', '<chartSpace/>')
+    advanced.file('_xmlsignatures/sig1.xml', '<Signature/>')
     const advancedBytes = await advanced.generateAsync({ type: 'uint8array' })
     await expect(exportExcelEdits(advancedBytes, before, after)).rejects.toThrow('read-only')
+  })
+
+  it('keeps the original bytes on verification failure, raw writes, protected sheets and conflicts', async () => {
+    const { default: ExcelJS } = await import('exceljs')
+    const { default: JSZip } = await import('jszip')
+    const { loadExcelPreview } = await import('../../../../src/shared/excelWorkbook')
+    const verification = await import('../../../../src/main/services/files/ExcelSaveVerification')
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xlsx-verify-'))
+    try {
+      const filePath = path.join(dir, '原表.xlsx')
+      const source = new ExcelJS.Workbook()
+      const sheet = source.addWorksheet('报价')
+      sheet.getCell('A1').value = 100
+      sheet.getCell('B1').value = { formula: 'A1*2', result: 200 }
+      const bytes = Buffer.from(await source.xlsx.writeBuffer())
+      await fs.writeFile(filePath, bytes)
+      const { data: before } = await loadExcelPreview(bytes, filePath)
+      const after = structuredClone(before)
+      after.sheets[after.sheetOrder[0]].cellData![0][0].v = 123
+      const input = { filePath, expectedHash: hashOf(bytes), before, after }
+      expect((await writeOfficeFile({ ...input, bytes: Buffer.from('invalid') })).success).toBe(
+        false
+      )
+      const verify = verification.verifyExcelSave
+      // Simulate a writer losing an untouched formula, after serialization but before the disk write.
+      const check = vi
+        .spyOn(verification, 'verifyExcelSave')
+        .mockImplementationOnce(async (original, expected, result) => {
+          const zip = await JSZip.loadAsync(result)
+          const part = 'xl/worksheets/sheet1.xml'
+          zip.file(part, (await zip.file(part)!.async('text')).replace('A1*2', 'A1*3'))
+          return verify(original, expected, await zip.generateAsync({ type: 'uint8array' }))
+        })
+      try {
+        await expect(writeExcelFile(input)).rejects.toThrow('报价!B1')
+      } finally {
+        check.mockRestore()
+      }
+      expect(await fs.readFile(filePath)).toEqual(bytes)
+      await sheet.protect('test', { spinCount: 1 })
+      const locked = Buffer.from(await source.xlsx.writeBuffer())
+      await fs.writeFile(filePath, locked)
+      expect((await loadExcelPreview(locked, filePath)).readOnly).toBe(true)
+      expect((await writeExcelFile(input)).conflict).toBe(true)
+      await expect(writeExcelFile({ ...input, expectedHash: hashOf(locked) })).rejects.toThrow(
+        'protected'
+      )
+      expect(await fs.readFile(filePath)).toEqual(locked)
+      expect(await fs.readdir(dir)).toEqual(['原表.xlsx'])
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
   })
 })

@@ -10,15 +10,18 @@ import type {
 } from '../../../shared/types'
 
 const checksum = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+// The generic raw-byte IPC is reserved for Word. Excel must pass grid export and verification.
 export async function writeOfficeFile(
   input: WriteOfficeFileRequest
 ): Promise<WriteTextFileResponse> {
+  if (path.extname(input.filePath).toLowerCase() !== '.docx')
+    return { success: false, error: 'Invalid Word save request' }
+  return replaceOfficeFile(input)
+}
+
+async function replaceOfficeFile(input: WriteOfficeFileRequest): Promise<WriteTextFileResponse> {
   const filePath = path.resolve(input.filePath)
-  if (
-    !['.docx', '.xlsx'].includes(path.extname(filePath).toLowerCase()) ||
-    !/^[a-f0-9]{64}$/.test(input.expectedHash) ||
-    !(input.bytes instanceof Uint8Array)
-  )
+  if (!/^[a-f0-9]{64}$/.test(input.expectedHash) || !(input.bytes instanceof Uint8Array))
     return { success: false, error: 'Invalid Office save request' }
   const conflict = { success: false, conflict: true, error: '文件已被修改，当前编辑仍保留。' }
   const matchesExpected = async () => {
@@ -56,7 +59,7 @@ export async function writeExcelFile(input: WriteExcelFileRequest): Promise<Writ
   if (checksum(bytes) !== input.expectedHash)
     return { success: false, conflict: true, error: '文件已被修改，当前编辑仍保留。' }
   const output = await exportExcelEdits(bytes, input.before, input.after)
-  return writeOfficeFile({
+  return replaceOfficeFile({
     filePath: input.filePath,
     expectedHash: input.expectedHash,
     bytes: output

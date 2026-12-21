@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises'
 import { clickExcelCell } from '../../../../harness/e2e/excel'
-import ExcelJS from 'exceljs'
-import { toExcelWorkbookData } from '../../../../../src/shared/excelWorkbook'
+import { loadExcelPreview } from '../../../../../src/shared/excelWorkbook'
 import { isWpsApplication } from '../../../../../src/shared/fileReview'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
@@ -161,9 +160,10 @@ async function navigateReviewRegion(
     await page
       .locator(`[data-testid="${workbenchSelectors.excelViewer}"][data-excel-ready="true"]`)
       .waitFor({ state: 'visible' })
-    const book = new ExcelJS.Workbook()
-    await book.xlsx.readFile(review.content.previewPath)
-    const data = toExcelWorkbookData(book, 'review'),
+    const { data } = await loadExcelPreview(
+        await fs.readFile(review.content.previewPath),
+        'review'
+      ),
       sheet = Object.values(data.sheets).find((sheet) => sheet.name === region.surface)
     if (!sheet) throw new Error('审核目标工作表不存在')
     await clickExcelCell(page, region.key, sheet)

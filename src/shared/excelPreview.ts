@@ -1,4 +1,4 @@
-import ExcelJS from 'exceljs'
+import type { Workbook } from '@office-kit/xlsx/workbook'
 import { rangeBoundaries } from '@office-kit/xlsx/utils'
 
 // Some WPS exports contain intersecting merges. Keep the first range for display
@@ -22,31 +22,10 @@ export function acceptPreviewMerge() {
   }
 }
 
-export async function loadExcelPreview(bytes: ArrayBuffer) {
-  const load = (data: ArrayBuffer) => new ExcelJS.Workbook().xlsx.load(data as never)
-  try {
-    return await load(bytes)
-  } catch (error) {
-    if (!(error instanceof Error) || error.message !== 'Cannot merge already merged cells')
-      throw error
-    const { default: JSZip } = await import('jszip')
-    const zip = await JSZip.loadAsync(bytes)
-    for (const entry of zip.file(/^xl\/worksheets\/[^/]+\.xml$/u)) {
-      const doc = new DOMParser().parseFromString(await entry.async('text'), 'application/xml')
-      const keep = acceptPreviewMerge()
-      const group = doc.getElementsByTagNameNS('*', 'mergeCells')[0]
-      if (!group) continue
-      let changed = false
-      for (const merge of Array.from(group.getElementsByTagNameNS('*', 'mergeCell'))) {
-        if (keep(merge.getAttribute('ref')!)) continue
-        group.removeChild(merge)
-        changed = true
-      }
-      if (changed) {
-        group.setAttribute('count', String(group.childElementCount))
-        zip.file(entry.name, new XMLSerializer().serializeToString(doc))
-      }
-    }
-    return load(await zip.generateAsync({ type: 'arraybuffer' }))
-  }
+export function isProtectedWorkbook(book: Workbook) {
+  return Boolean(
+    book.vbaProject ||
+    book.workbookProtection?.lockStructure ||
+    book.sheets.some((entry) => entry.kind === 'worksheet' && entry.sheet.sheetProtection?.sheet)
+  )
 }

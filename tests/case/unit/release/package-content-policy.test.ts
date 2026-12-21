@@ -58,11 +58,7 @@ describe('package content policy paths', () => {
     expect(normalizeRelativePath('\\out\\main\\index.js')).toBe('out/main/index.js')
   })
 
-  it('permits ExcelJS runtime modules while rejecting other doc directories', () => {
-    expect(isRuntimeDocPath('node_modules/exceljs/lib/doc')).toBe(true)
-    expect(isRuntimeDocPath('node_modules/exceljs/lib/doc/workbook.js')).toBe(true)
-    expect(() => assertSafePackagePaths(['node_modules/exceljs/lib/doc'])).not.toThrow()
-    expect(() => assertSafePackagePaths(['node_modules/exceljs/lib/doc/workbook.js'])).not.toThrow()
+  it('rejects unlisted doc directories', () => {
     expect(() =>
       assertSafePackagePaths(['node_modules/runtime-package/lib/doc/readme.js'])
     ).toThrow('forbidden directory doc')
@@ -103,7 +99,7 @@ describe('package content policy paths', () => {
       assertSafePackagePaths(['node_modules/pdf-parse/lib/pdf.js/v2.0.550/build/pdf.js'])
     ).toThrow('unused PDF.js version')
     expect(() => assertSafePackagePaths(['node_modules/exceljs/dist/exceljs.js'])).toThrow(
-      'bundled ExcelJS browser distribution'
+      'bundled test-only ExcelJS dependency'
     )
   })
 

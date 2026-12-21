@@ -1450,7 +1450,6 @@ export const en = {
     startCreatingWithAi: 'Start creating with AI'
   },
   editors: {
-    excelReadOnlyNote: 'This workbook is read-only here. Use WPS to edit it.',
     wordAlignment: {
       left: 'Align left',
       center: 'Align center',

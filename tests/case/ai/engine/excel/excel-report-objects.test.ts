@@ -1,3 +1,5 @@
+import { loadExcelPreview } from '../../../../../src/shared/excelWorkbook'
+import { exportExcelEdits } from '../../../../../src/main/services/files/ExcelWorkbookEdit'
 import JSZip from 'jszip'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -72,6 +74,7 @@ assert.deepEqual(Buffer.from(data.imageBytes(1)),png)
 data.replaceImage(1,png)
 data.deleteDrawing('image',1)
 assert.equal(data.imageCount,0)
+data.addImage(png,{at:'F7',widthPx:10,heightPx:10})
 assert.equal(data.validations[0].formula1,'0')
 assert.equal(data.conditionalFormats[0].formulas[0],'B2>6')
 const summary=result.sheets.get('Summary')
@@ -103,9 +106,20 @@ assert.equal(matrix.cell('D8').value,'Grand Total')
       const records = await ctx.finalizeRunFileChanges()
       expect(records.map((r) => r.fileName)).toEqual(['report.xlsx'])
       expect(records[0].error).toBeUndefined()
-      const zip = await JSZip.loadAsync(
-        await fs.readFile(path.join(runtime.workspaceRoot, 'report.xlsx'))
+      const original = await fs.readFile(path.join(runtime.workspaceRoot, 'report.xlsx'))
+      const { data: before } = await loadExcelPreview(original, 'report.xlsx')
+      const next = structuredClone(before)
+      next.sheets[next.sheetOrder[0]].cellData![1][1].v = 35
+      const output = await exportExcelEdits(original, before, next)
+      const { data: preview } = await loadExcelPreview(output, 'report.xlsx')
+      expect(preview.sheets[preview.sheetOrder[0]].cellData![1][1].v).toBe(35)
+      const zip = await JSZip.loadAsync(output)
+      expect(zip.file(/^xl\/charts\/chart\d+\.xml$/)).toHaveLength(3)
+      expect(zip.file(/^xl\/media\/[^/]+$/)).toHaveLength(1)
+      expect(await zip.file(/^xl\/(?:comments\/)?comments\d+\.xml$/)[0].async('text')).toContain(
+        'header'
       )
+      expect(await zip.file('xl/charts/chart1.xml')!.async('text')).toContain('>35<')
       expect(await zip.file('xl/worksheets/sheet1.xml')!.async('text')).toContain('landscape')
       expect(await zip.file('xl/pivotTables/pivotTable1.xml')!.async('text')).toContain('BySite')
       expect(await zip.file('xl/pivotTables/pivotTable2.xml')!.async('text')).toContain(

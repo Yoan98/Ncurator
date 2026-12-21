@@ -145,11 +145,6 @@
       "path": "lib/pdf.js/v1.10.100/build/pdf.worker.js"
     },
     {
-      "id": "exceljs-workbook-runtime",
-      "package": "exceljs",
-      "path": "lib/doc/workbook.js"
-    },
-    {
       "id": "yaml-directives-runtime",
       "package": "yaml",
       "path": "dist/doc/directives.js"

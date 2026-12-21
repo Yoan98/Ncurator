@@ -1,3 +1,6 @@
+import { loadWorkbook, workbookToBytes, fromArrayBuffer } from '@office-kit/xlsx/io'
+import { getSheet } from '@office-kit/xlsx/workbook'
+import { addChart } from '../../../../../src/main/services/documentEngines/excel/objects'
 import ExcelJS from 'exceljs'
 import { clickExcelCell } from '../../../../harness/e2e/excel'
 import { describe, it, expect } from 'vitest'
@@ -256,7 +259,17 @@ describe('Word editor', () => {
           sheet.getCell('A1').value = '手动编辑验证'
           sheet.getCell('B2').value = 10
           sheet.getCell('C2').value = { formula: 'B2*2', result: 20 }
-          await workbook.xlsx.writeFile(excelPath)
+          sheet.getCell('A2').value = '甲'
+          sheet.getCell('A3').value = '乙'
+          sheet.getCell('B3').value = 12
+          const native = await loadWorkbook(fromArrayBuffer(await workbook.xlsx.writeBuffer()))
+          addChart(native, getSheet(native, 'Data')!, {
+            kind: 'column',
+            at: 'G2',
+            categories: 'Data!A2:A3',
+            series: [{ name: 'Qty', values: 'Data!B2:B3' }]
+          })
+          await fs.writeFile(excelPath, await workbookToBytes(native))
           const originalExcel = await fs.readFile(excelPath)
           await openWorkbenchWorkspaceFile(runtime, '手动编辑.xlsx')
           await page.keyboard.press('Escape')
@@ -301,6 +314,10 @@ describe('Word editor', () => {
               { timeout: 10000 }
             )
             .toBe('B2+5')
+          const saved = await JSZip.loadAsync(await fs.readFile(excelPath))
+          const chart = await saved.file('xl/charts/chart1.xml')!.async('text')
+          expect(chart).toContain('$B$2:$B$3')
+          expect(chart).toContain('>35<')
           expect(await excelViewer.getByRole('button', { name: /^保存$|^Save$/ }).count()).toBe(0)
           await runtime.captureScreenshot({
             name: 'excel-manual-edit',

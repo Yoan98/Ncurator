@@ -136,16 +136,6 @@ export const verifyStagedRuntime = async ({ stageDirectory, reportPath, rootDire
   assertDocuments(docxDocuments, 'DOCX')
   assertDocuments(pdfDocuments, 'PDF')
 
-  const ExcelJS = loadStageModule(stageRequire, stageNodeModules, 'exceljs')
-  const workbook = new ExcelJS.Workbook()
-  workbook.addWorksheet('Smoke').getCell('A1').value = 'NCurator'
-  const workbookBytes = await workbook.xlsx.writeBuffer()
-  const loadedWorkbook = new ExcelJS.Workbook()
-  await loadedWorkbook.xlsx.load(workbookBytes)
-  if (loadedWorkbook.getWorksheet('Smoke')?.getCell('A1').value !== 'NCurator') {
-    throw new Error('ExcelJS staged runtime round trip failed')
-  }
-
   const formulaModules = [
     '@univerjs/core/lib/cjs/index.js',
     '@univerjs/core/lib/cjs/facade.js',
@@ -192,6 +182,14 @@ export const verifyStagedRuntime = async ({ stageDirectory, reportPath, rootDire
     const api = JSON.parse(fs.readFileSync(path.join(main, 'document-' + engine + '.json'), 'utf8'))
     const mod = stageRequire(path.join(main, 'document-' + engine + '.js'))
     if (typeof mod[api.root]?.open !== 'function') throw new Error('Missing document SDK ' + engine)
+    if (engine === 'excel') {
+      const book = mod.Workbook.create()
+      const sheet = book.sheets.add('Smoke')
+      sheet.cell('A1').value = 5
+      sheet.cell('B1').formula = '=A1*2'
+      await book.recalculate()
+      if (sheet.cell('B1').value !== 10) throw new Error('Excel staged calculation failed')
+    }
     const help = execFileSync(
       process.execPath,
       [path.join(main, 'documentCli.js'), 'api', api.root + '.open'],
@@ -216,7 +214,6 @@ export const verifyStagedRuntime = async ({ stageDirectory, reportPath, rootDire
     docxDocuments: docxDocuments.length,
     pdfDocuments: pdfDocuments.length,
     pdfBytes,
-    excelWorkbookBytes: workbookBytes.byteLength,
     excelFormulaModules: formulaModules.length,
     suppressedPdfWarnings,
     engines

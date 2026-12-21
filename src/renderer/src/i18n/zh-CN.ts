@@ -1363,7 +1363,6 @@ export const zh = {
     startCreatingWithAi: '开始 AI 创建'
   },
   editors: {
-    excelReadOnlyNote: '此工作簿当前仅支持查看，请使用 WPS 编辑。',
     wordAlignment: { left: '左对齐', center: '居中', right: '右对齐', justify: '两端对齐' },
     officeDiffWps: '点击差异时使用 WPS',
     officeDiffWpsDescription: '在 Word、Excel 审核中点击修改处时，使用 WPS 打开并定位。',

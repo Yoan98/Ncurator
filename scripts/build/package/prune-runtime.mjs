@@ -159,14 +159,6 @@ export const assertRuntimePruningTrace = (runtimeTrace, platform = process.platf
     throw new Error(`pdf-parse trace reaches a removable PDF.js version: ${unsafePdfVersion}`)
   }
 
-  const excelJsPaths = assertTracedPackage(runtimeTrace, 'exceljs')
-  const unsafeExcelJsPath = excelJsPaths.find(
-    (relativePath) => relativePath === 'dist' || relativePath.startsWith('dist/')
-  )
-  if (unsafeExcelJsPath) {
-    throw new Error(`exceljs trace reaches removable browser dist: ${unsafeExcelJsPath}`)
-  }
-
   if (platform !== 'win32') {
     const nodePtyPaths = assertTracedPackage(runtimeTrace, 'node-pty')
     const unsafeNodePtyPath = nodePtyPaths.find(
@@ -206,8 +198,7 @@ export const pruneRuntimePackages = ({
     [
       'pdf-parse PDF.js v2.0.550',
       path.join(nodeModulesDirectory, 'pdf-parse', 'lib', 'pdf.js', 'v2.0.550')
-    ],
-    ['exceljs/dist', path.join(nodeModulesDirectory, 'exceljs', 'dist')]
+    ]
   ]
   for (const [packageName, relativePath] of unusedDistributionTargets(runtimeTrace)) {
     targets.push([

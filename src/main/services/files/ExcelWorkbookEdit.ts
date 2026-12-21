@@ -1,7 +1,45 @@
+import { isProtectedWorkbook } from '../../../shared/excelPreview'
+import { verifyExcelSave } from './ExcelSaveVerification'
 import JSZip from 'jszip'
-import ExcelJS from 'exceljs'
+import { fromArrayBuffer, loadWorkbook, workbookToBytes } from '@office-kit/xlsx/io'
+import {
+  addWorksheet,
+  getSheet,
+  moveSheet,
+  removeSheet,
+  setSheetState,
+  type Workbook
+} from '@office-kit/xlsx/workbook'
+import { isFormulaValue, makeFormula, type Cell } from '@office-kit/xlsx/cell'
+import {
+  ensureCell,
+  getColumnDimension,
+  getMergedRangeAt,
+  mergeCells,
+  removeAllMergedRanges,
+  setColumnDimension,
+  setFreezePanes,
+  setRowDimension,
+  setSheetTabColor
+} from '@office-kit/xlsx/worksheet'
+import {
+  getCellAlignment,
+  getCellBorder,
+  getCellFont,
+  setCellBorder,
+  setCellAlignment,
+  setCellFont,
+  clearCellBackground,
+  setCellBackgroundColor,
+  setCellNumberFormat,
+  type Color,
+  type SideStyle
+} from '@office-kit/xlsx/styles'
+import { restructure } from '../documentEngines/excel/structure'
+import { refreshCharts, isCellImage } from '../documentEngines/excel/objects'
 import {
   BorderStyleTypes,
+  CellValueType,
   HorizontalAlign,
   VerticalAlign,
   WrapStrategy,
@@ -11,16 +49,13 @@ import {
   type IWorkbookData
 } from '@univerjs/core'
 
-/** ExcelJS cannot round-trip these objects; keep their source files read-only. */
+// A signed file loses its signature on write. Never run macros or rewrite controls.
 export async function canPreserveExcelWorkbook(bytes: Uint8Array): Promise<boolean> {
-  const zip = await JSZip.loadAsync(bytes)
-  return !Object.keys(zip.files).some(
-    (name) =>
-      /^xl\/(?:charts|chartsheets|pivotTables|pivotCache|slicers|slicerCaches|activeX|ctrlProps|externalLinks|queryTables)\//i.test(
-        name
-      ) ||
-      /^xl\/vbaProject\.bin$/i.test(name) ||
-      /^_xmlsignatures\//i.test(name)
+  return canEdit(await JSZip.loadAsync(bytes))
+}
+function canEdit(zip: JSZip) {
+  return !Object.keys(zip.files).some((name) =>
+    /^(?:xl\/(?:vbaProject\.bin|activeX\/|ctrlProps\/)|_xmlsignatures\/)/i.test(name)
   )
 }
 
@@ -30,55 +65,58 @@ const equal = (
 ) => JSON.stringify(a) === JSON.stringify(b)
 const styleFor = (cell: ICellData | undefined, data: IWorkbookData): IStyleData =>
   typeof cell?.s === 'string' ? data.styles?.[cell.s] || {} : cell?.s || {}
-const argb = (
-  color?: Pick<IColorStyle, 'rgb'> | null | void
-): Partial<ExcelJS.Color> | undefined => {
+const argb = (color?: Pick<IColorStyle, 'rgb'> | null | void): Color | undefined => {
   const rgb = color?.rgb?.replace('#', '')
   return rgb && /^[\da-f]{6,8}$/i.test(rgb)
-    ? { argb: rgb.length === 6 ? 'FF' + rgb : rgb }
+    ? { rgb: rgb.length === 6 ? 'FF' + rgb : rgb }
     : undefined
 }
-function applyStyle(cell: ExcelJS.Cell, before: IStyleData, after: IStyleData) {
+function applyStyle(book: Workbook, cell: Cell, before: IStyleData, after: IStyleData) {
   const changed = (key: keyof IStyleData) => !equal(before[key], after[key])
-  const font = { ...cell.font }
-  if (changed('ff')) font.name = after.ff || undefined
-  if (changed('fs')) font.size = after.fs || undefined
-  if (changed('bl')) font.bold = Boolean(after.bl)
-  if (changed('it')) font.italic = Boolean(after.it)
-  if (changed('ul')) font.underline = Boolean(after.ul?.s)
-  if (changed('st')) font.strike = Boolean(after.st?.s)
-  if (changed('cl')) font.color = argb(after.cl)
-  cell.font = font
-  if (changed('bg'))
-    cell.fill = after.bg
-      ? { type: 'pattern', pattern: 'solid', fgColor: argb(after.bg) }
-      : { type: 'pattern', pattern: 'none' }
-  if (changed('n')) cell.numFmt = after.n?.pattern || 'General'
-  const alignment = { ...cell.alignment }
-  if (changed('ht'))
-    alignment.horizontal = !after.ht
-      ? undefined
-      : after.ht === HorizontalAlign.CENTER
-        ? 'center'
-        : after.ht === HorizontalAlign.RIGHT
-          ? 'right'
-          : after.ht === HorizontalAlign.JUSTIFIED
-            ? 'justify'
-            : 'left'
-  if (changed('vt'))
-    alignment.vertical = !after.vt
-      ? undefined
-      : after.vt === VerticalAlign.TOP
-        ? 'top'
-        : after.vt === VerticalAlign.MIDDLE
-          ? 'middle'
-          : 'bottom'
-  if (changed('tb')) alignment.wrapText = after.tb === WrapStrategy.WRAP
-  if (changed('tr')) alignment.textRotation = after.tr?.a || 0
-  cell.alignment = alignment
+  if (['ff', 'fs', 'bl', 'it', 'ul', 'st', 'cl'].some((key) => changed(key as keyof IStyleData))) {
+    const font = { ...getCellFont(book, cell) }
+    if (changed('ff')) font.name = after.ff || undefined
+    if (changed('fs')) font.size = after.fs || undefined
+    if (changed('bl')) font.bold = Boolean(after.bl)
+    if (changed('it')) font.italic = Boolean(after.it)
+    if (changed('ul')) font.underline = after.ul?.s ? 'single' : undefined
+    if (changed('st')) font.strike = Boolean(after.st?.s)
+    if (changed('cl')) font.color = argb(after.cl)
+    setCellFont(book, cell, font)
+  }
+  if (changed('bg')) {
+    const color = argb(after.bg)
+    if (color) setCellBackgroundColor(book, cell, color)
+    else clearCellBackground(book, cell)
+  }
+  if (changed('n')) setCellNumberFormat(book, cell, after.n?.pattern || 'General')
+  if (changed('ht') || changed('vt') || changed('tb') || changed('tr')) {
+    const alignment = { ...getCellAlignment(book, cell) }
+    if (changed('ht'))
+      alignment.horizontal = !after.ht
+        ? undefined
+        : after.ht === HorizontalAlign.CENTER
+          ? 'center'
+          : after.ht === HorizontalAlign.RIGHT
+            ? 'right'
+            : after.ht === HorizontalAlign.JUSTIFIED
+              ? 'justify'
+              : 'left'
+    if (changed('vt'))
+      alignment.vertical = !after.vt
+        ? undefined
+        : after.vt === VerticalAlign.TOP
+          ? 'top'
+          : after.vt === VerticalAlign.MIDDLE
+            ? 'center'
+            : 'bottom'
+    if (changed('tb')) alignment.wrapText = after.tb === WrapStrategy.WRAP
+    if (changed('tr')) alignment.textRotation = after.tr?.a || 0
+    setCellAlignment(book, cell, alignment)
+  }
   if (changed('bd')) {
-    const border = { ...cell.border }
-    const styles: Partial<Record<BorderStyleTypes, ExcelJS.BorderStyle>> = {
+    const border = { ...getCellBorder(book, cell) }
+    const styles: Partial<Record<BorderStyleTypes, SideStyle>> = {
       [BorderStyleTypes.THIN]: 'thin',
       [BorderStyleTypes.MEDIUM]: 'medium',
       [BorderStyleTypes.THICK]: 'thick',
@@ -101,7 +139,7 @@ function applyStyle(cell: ExcelJS.Cell, before: IStyleData, after: IStyleData) {
           ? { style: styles[value.s] || 'thin', color: argb(value.cl) }
           : undefined
     }
-    cell.border = border
+    setCellBorder(book, cell, border)
   }
 }
 
@@ -113,47 +151,72 @@ export async function exportExcelEdits(
 ): Promise<Uint8Array> {
   if (!after.sheetOrder?.length || after.sheetOrder.some((id) => !after.sheets[id]))
     throw new Error('A workbook must contain at least one worksheet')
-  if (!(await canPreserveExcelWorkbook(bytes)))
+  const zip = await JSZip.loadAsync(bytes)
+  if (!canEdit(zip))
     throw new Error(
       'This workbook contains unsupported Office objects and is read-only in the built-in editor'
     )
   const names = after.sheetOrder.map((id) => after.sheets[id].name)
   if (new Set(names.map((name) => (name || '').toLowerCase())).size !== names.length)
     throw new Error('Worksheet names must be unique')
-  const workbook = new ExcelJS.Workbook()
-  await workbook.xlsx.load(Buffer.from(bytes) as never)
+  const workbook = await loadWorkbook(fromArrayBuffer(bytes))
+  if (isProtectedWorkbook(workbook)) throw new Error('This workbook is protected and read-only')
+  if (
+    before.sheetOrder.length !== workbook.sheets.filter((e) => e.kind === 'worksheet').length ||
+    new Set(before.sheetOrder).size !== before.sheetOrder.length
+  )
+    throw new Error('Worksheet list changed')
   const existing = new Map(
-    before.sheetOrder.flatMap((id) => {
-      const sheet = workbook.getWorksheet(before.sheets[id]?.name || '')
-      return sheet ? [[id, sheet] as const] : []
+    before.sheetOrder.map((id) => {
+      const sheet = getSheet(workbook, before.sheets[id].name!)
+      if (!sheet) throw new Error('Worksheet no longer exists')
+      return [id, sheet] as const
     })
   )
-  for (const [id, sheet] of existing) if (!after.sheets[id]) workbook.removeWorksheet(sheet.id)
-  // Temporary names allow valid swaps and delete-then-rename without name collisions.
+  if (
+    new Set(existing.values()).size !== existing.size ||
+    after.sheetOrder.some((id) => !after.sheets[id]?.name?.trim()) ||
+    before.sheetOrder.some((id) => Boolean(after.sheets[id]) !== after.sheetOrder.includes(id))
+  )
+    throw new Error('Invalid worksheet list')
+  const structureChanged =
+    !equal(before.sheetOrder, after.sheetOrder) ||
+    before.sheetOrder.some((id) => before.sheets[id].name !== after.sheets[id]?.name)
+  if (structureChanged && workbook.sheets.some((entry) => entry.kind === 'chartsheet'))
+    throw new Error('Cannot reorder worksheets around chart sheets')
+  for (const [id, sheet] of existing)
+    if (!after.sheets[id]) {
+      restructure(workbook, sheet, { remove: true })
+      removeSheet(workbook, sheet.title)
+    }
+  // Only rename changed sheets. Temporary names allow swaps without collisions.
   let temporary = 0
   for (const [id, sheet] of existing)
-    if (after.sheets[id]) {
-      let name: string
+    if (after.sheets[id] && after.sheets[id].name !== sheet.title) {
+      let title: string
       do {
-        name = `__ncurator_${++temporary}`
-      } while (workbook.getWorksheet(name) || names.includes(name))
-      sheet.name = name
+        title = '__ncurator_' + ++temporary
+      } while (getSheet(workbook, title) || names.includes(title))
+      restructure(workbook, sheet, { title })
     }
-  const ordered: ExcelJS.Worksheet[] = []
-  for (const id of after.sheetOrder) {
+  for (const [index, id] of after.sheetOrder.entries()) {
     const current = after.sheets[id],
       previous = before.sheets[id]
-    const sheet = existing.get(id) || workbook.addWorksheet(current.name)
-    sheet.name = current.name || 'Sheet'
-    ordered.push(sheet)
-    if (!equal(previous?.hidden, current.hidden))
-      sheet.state = current.hidden ? 'hidden' : 'visible'
-    if (!equal(previous?.tabColor, current.tabColor))
-      sheet.properties.tabColor = argb({ rgb: current.tabColor }) as ExcelJS.Color
-    const oldMerges = previous?.mergeData || [],
-      newMerges = current.mergeData || []
-    if (!equal(oldMerges, newMerges))
-      for (const range of [...(sheet.model.merges || [])]) sheet.unMergeCells(range)
+    const title = current.name || 'Sheet'
+    const sheet = existing.get(id) ?? addWorksheet(workbook, title)
+    if (sheet.title !== title) restructure(workbook, sheet, { title })
+    if (structureChanged && workbook.sheets[index]?.sheet !== sheet)
+      moveSheet(workbook, title, index)
+    if (Boolean(previous?.hidden) !== Boolean(current.hidden))
+      setSheetState(workbook, title, current.hidden ? 'hidden' : 'visible')
+    if (!equal(previous?.tabColor, current.tabColor)) {
+      const color = argb({ rgb: current.tabColor })
+      if (color) setSheetTabColor(sheet, color)
+      else if (sheet.sheetProperties) delete sheet.sheetProperties.tabColor
+    }
+    const oldMerges = previous?.mergeData ?? [],
+      newMerges = current.mergeData ?? []
+    if (!equal(oldMerges, newMerges)) removeAllMergedRanges(sheet)
     const rows = new Set([
       ...Object.keys(previous?.cellData || {}),
       ...Object.keys(current.cellData || {})
@@ -166,31 +229,53 @@ export async function exportExcelEdits(
         const column = Number(col),
           oldCell = oldRow[column],
           newCell = newRow[column]
-        const cell = sheet.getCell(rowIndex + 1, column + 1)
-        if (cell.isMerged && cell.master.address !== cell.address) continue
+        const oldStyle = styleFor(oldCell, before),
+          newStyle = styleFor(newCell, after)
         const oldText = oldCell?.p?.body?.dataStream,
           newText = newCell?.p?.body?.dataStream
         const valueChanged =
-          oldCell?.f !== newCell?.f ||
-          (!newCell?.f && (!equal(oldCell?.v, newCell?.v) || oldText !== newText))
-        if (valueChanged || (newCell?.f && !equal(oldCell?.v, newCell.v))) {
-          if (newCell?.f)
-            cell.value = {
-              formula: newCell.f.replace(/^=/, ''),
-              result:
-                typeof newCell.v === 'string' ||
-                typeof newCell.v === 'number' ||
-                typeof newCell.v === 'boolean'
-                  ? newCell.v
-                  : undefined
-            }
-          else if (newText !== undefined)
-            cell.value = newText.endsWith('\r\n') ? newText.slice(0, -2) : newText
-          else cell.value = newCell?.v ?? null
+          oldCell?.f !== newCell?.f || !equal(oldCell?.v, newCell?.v) || oldText !== newText
+        const styleChanged = !equal(oldStyle, newStyle)
+        if (!valueChanged && !styleChanged) continue
+        const r = rowIndex + 1,
+          c = column + 1
+        const merged = getMergedRangeAt(sheet, r, c)
+        if (merged && (merged.minRow !== r || merged.minCol !== c)) {
+          if (valueChanged && (newCell?.v != null || newCell?.f || newText))
+            throw new Error('Cannot write inside a merged cell')
+          continue
         }
-        const oldStyle = styleFor(oldCell, before),
-          newStyle = styleFor(newCell, after)
-        if (!equal(oldStyle, newStyle)) applyStyle(cell, oldStyle, newStyle)
+        const cell = ensureCell(sheet, r, c)
+        if (valueChanged) {
+          if (
+            isFormulaValue(cell.value) &&
+            cell.value.t !== 'normal' &&
+            (!oldCell?.f || oldCell.f !== newCell?.f)
+          )
+            throw new Error('Cannot replace part of a grouped formula')
+          const value =
+            newCell?.t === CellValueType.BOOLEAN && newCell.v != null
+              ? Boolean(newCell.v)
+              : newCell?.v
+          if (newCell?.f) {
+            const original = cell.value
+            if (newCell.f !== oldCell?.f || !isFormulaValue(original))
+              cell.value = makeFormula(newCell.f.replace(/^=/, ''), {
+                cachedValue: value ?? undefined
+              })
+            else if (
+              (original.t === 'normal' || (original.t === 'shared' && original.formula)) &&
+              !isCellImage(original.formula)
+            )
+              cell.value = {
+                ...original,
+                cachedValue: value ?? undefined,
+                cachedValueType: undefined
+              }
+          } else if (newText !== undefined) cell.value = newText.replace(/\r\n$/, '')
+          else cell.value = value ?? null
+        }
+        if (styleChanged) applyStyle(workbook, cell, oldStyle, newStyle)
       }
     }
     for (const key of new Set([
@@ -201,10 +286,12 @@ export async function exportExcelEdits(
         old = previous?.rowData?.[index],
         next = current.rowData?.[index]
       if (!equal(old, next)) {
-        const row = sheet.getRow(index + 1)
-        if (next?.h) row.height = next.h / 1.333
-        else Reflect.deleteProperty(row, 'height')
-        row.hidden = Boolean(next?.hd)
+        setRowDimension(sheet, index + 1, {
+          ...sheet.rowDimensions.get(index + 1),
+          height: next?.h ? next.h / 1.333 : undefined,
+          customHeight: Boolean(next?.h),
+          hidden: Boolean(next?.hd)
+        })
       }
     }
     for (const key of new Set([
@@ -215,30 +302,31 @@ export async function exportExcelEdits(
         old = previous?.columnData?.[index],
         next = current.columnData?.[index]
       if (!equal(old, next)) {
-        const col = sheet.getColumn(index + 1)
-        if (next?.w) col.width = next.w / 7
-        else Reflect.deleteProperty(col, 'width')
-        col.hidden = Boolean(next?.hd)
+        setColumnDimension(sheet, index + 1, {
+          ...getColumnDimension(sheet, index + 1),
+          width: next?.w ? next.w / 7 : undefined,
+          customWidth: Boolean(next?.w),
+          hidden: Boolean(next?.hd)
+        })
       }
     }
     if (!equal(oldMerges, newMerges))
       for (const merge of newMerges)
-        sheet.mergeCells(
-          merge.startRow + 1,
-          merge.startColumn + 1,
-          merge.endRow + 1,
-          merge.endColumn + 1
-        )
+        mergeCells(sheet, {
+          minRow: merge.startRow + 1,
+          minCol: merge.startColumn + 1,
+          maxRow: merge.endRow + 1,
+          maxCol: merge.endColumn + 1
+        })
     if (!equal(previous?.freeze, current.freeze)) {
       const freeze = current.freeze
-      sheet.views =
-        freeze && (freeze.xSplit || freeze.ySplit)
-          ? [{ state: 'frozen', xSplit: freeze.xSplit, ySplit: freeze.ySplit }]
-          : [{ state: 'normal' }]
+      setFreezePanes(sheet, freeze ? { rows: freeze.ySplit, cols: freeze.xSplit } : undefined)
     }
   }
-  // ExcelJS sorts exported worksheets by orderNo; its declaration omits this runtime property.
-  ordered.forEach((sheet, index) => Reflect.set(sheet, 'orderNo', index))
-  workbook.calcProperties.fullCalcOnLoad = true
-  return new Uint8Array(await workbook.xlsx.writeBuffer())
+  workbook.calcProperties = { ...workbook.calcProperties, fullCalcOnLoad: true }
+  workbook.passthrough?.delete('xl/calcChain.xml')
+  refreshCharts(workbook)
+  const output = await workbookToBytes(workbook)
+  await verifyExcelSave(zip, workbook, output)
+  return output
 }

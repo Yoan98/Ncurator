@@ -18,13 +18,11 @@ afterEach(async () => {
 const runtimeTrace = {
   packages: [
     { name: 'pdf-parse' },
-    { name: 'exceljs' },
     { name: 'node-pty' }
   ],
   trace: {
     files: [
       'node_modules/.pnpm/pdf-parse@1.1.1/node_modules/pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js',
-      'node_modules/.pnpm/exceljs@4.4.0/node_modules/exceljs/lib/doc/workbook.js',
       'node_modules/.pnpm/node-pty@1.2.0/node_modules/node-pty/lib/index.js'
     ]
   }
@@ -141,7 +139,6 @@ describe('targeted runtime package pruning', () => {
       'pdf-parse/lib/pdf.js/v1.9.426/build/pdf.js',
       'pdf-parse/lib/pdf.js/v1.10.88/build/pdf.js',
       'pdf-parse/lib/pdf.js/v2.0.550/build/pdf.js',
-      'exceljs/dist/exceljs.js',
       'node-pty/third_party/conpty/conpty.dll'
     ]
     await Promise.all(
@@ -169,7 +166,6 @@ describe('targeted runtime package pruning', () => {
   it('fails before pruning when trace reaches a removable distribution', () => {
     for (const unsafePath of [
       'node_modules/pdf-parse/lib/pdf.js/v2.0.550/build/pdf.js',
-      'node_modules/exceljs/dist/exceljs.js',
       'node_modules/node-pty/third_party/conpty/conpty.dll'
     ]) {
       expect(() =>

@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises'
 import { it, expect } from 'vitest'
 import ExcelJS from 'exceljs'
+import { loadExcelPreview } from '../../../../../src/shared/excelWorkbook'
+import { exportExcelEdits } from '../../../../../src/main/services/files/ExcelWorkbookEdit'
 import JSZip from 'jszip'
 import { Workbook } from '../../../../../src/main/services/documentEngines/excel'
 import { runDocumentScript } from '../../../../harness/backend/documentRuntime'
@@ -37,6 +39,23 @@ it('excel-wps-quote-roundtrip', async () => {
         .file(/^xl\/media\/.+/u)
         .map((p) => p.name)
         .sort()
+      const { data: before } = await loadExcelPreview(bytes, name)
+      const edited = structuredClone(before)
+      const grid = Object.values(edited.sheets).find((s) => s.name === '厨房设备报价清单')!
+      grid.cellData![2][6].v = 1280
+      grid.cellData![2][7].v = 2560
+      const output = await exportExcelEdits(bytes, before, edited)
+      const { data: manual } = await loadExcelPreview(output, name)
+      const row = manual.sheets[grid.id!].cellData![2]
+      expect(row[6].v).toBe(1280)
+      expect(row[7]).toMatchObject({ v: 2560, f: '=E3*G3' })
+      expect(row[8].f).toContain('DISPIMG')
+      expect(
+        (await JSZip.loadAsync(output))
+          .file(/^xl\/media\/.+/)
+          .map((e) => e.name)
+          .sort()
+      ).toEqual(originalImages)
       for (const price of [1280, 1460]) {
         await runDocumentScript(
           ctx,

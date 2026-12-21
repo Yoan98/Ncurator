@@ -19,16 +19,8 @@ import type { SelectionAdapter } from './selection/types'
 import type { LoadedFileRenderDocument } from './types'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DocRendererProps } from 'react-doc-viewer'
-import type ExcelJS from 'exceljs'
-import { loadExcelPreview } from '../../../../shared/excelPreview'
-import { LocaleType, type IWorkbookData } from '@univerjs/core'
-import {
-  excelColor as color,
-  excelSheetId as sheetPreviewId,
-  excelStoredRows,
-  hasExcelFormulas,
-  toExcelWorkbookData
-} from '../../../../shared/excelWorkbook'
+import { BorderStyleTypes, LocaleType, type IWorkbookData, type ICellData } from '@univerjs/core'
+import { hasExcelFormulas, loadExcelPreview } from '../../../../shared/excelWorkbook'
 import '@univerjs/preset-sheets-core/lib/index.css'
 import { workbenchSelectors } from '../../testing/selectors'
 import { useAppearance } from '../../contexts/AppearanceContext'
@@ -61,26 +53,17 @@ const readBytes = async (document: XlsxDocument): Promise<ArrayBuffer> => {
 
 const DIFF_MARKER_RGB = new Set(['#22A06B', '#D14343'])
 
-const isDiffMarkerColor = (input?: Partial<ExcelJS.Color>): boolean => {
-  const rgb = color(input)?.rgb
-  return Boolean(rgb && DIFF_MARKER_RGB.has(rgb.toUpperCase()))
-}
-
-const cellHasDiffMarkerBorder = (cell: ExcelJS.Cell): boolean => {
-  const border = cell.border
-  if (!border) return false
-  return [border.top, border.right, border.bottom, border.left].some(
-    (side) => side?.style === 'medium' && isDiffMarkerColor(side.color)
+const isDiffMarkerColor = (rgb?: string | null) =>
+  Boolean(rgb && DIFF_MARKER_RGB.has(rgb.toUpperCase()))
+function hasDiffBorder(cell: ICellData) {
+  const border = typeof cell.s === 'object' ? cell.s?.bd : undefined
+  return (
+    border &&
+    [border.t, border.r, border.b, border.l].some(
+      (side) => side?.s === BorderStyleTypes.MEDIUM && isDiffMarkerColor(side.cl?.rgb ?? undefined)
+    )
   )
 }
-
-const sheetHasDiffMarker = (sheet: ExcelJS.Worksheet): boolean => {
-  if (isDiffMarkerColor(sheet.properties.tabColor)) return true
-  for (const { cells } of excelStoredRows(sheet))
-    if (cells.some(cellHasDiffMarkerBorder)) return true
-  return false
-}
-
 const escapeCssIdent = (value: string): string => {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(value)
   return value.replace(/([^\w-])/g, '\\$1')
@@ -98,18 +81,28 @@ ${selector}::after{content:"";position:absolute;top:2px;right:2px;width:6px;heig
 }
 
 type ExcelPreviewWorkbook = {
+  readOnly: boolean
   data: IWorkbookData
   changedSheetIds: string[]
   changedSheetNames: string[]
 }
 
 const toWorkbookData = async (bytes: ArrayBuffer, name: string): Promise<ExcelPreviewWorkbook> => {
-  const workbook = await loadExcelPreview(bytes)
-  const changedSheets = workbook.worksheets.filter(sheetHasDiffMarker)
+  const { data, readOnly } = await loadExcelPreview(bytes, name)
+  const changedSheetIds = data.sheetOrder.filter((id) => {
+    const sheet = data.sheets[id]
+    return (
+      isDiffMarkerColor(sheet.tabColor) ||
+      Object.values(sheet.cellData ?? {}).some((row) =>
+        Object.values<ICellData>(row).some(hasDiffBorder)
+      )
+    )
+  })
   return {
-    data: toExcelWorkbookData(workbook, name),
-    changedSheetIds: changedSheets.map(sheetPreviewId),
-    changedSheetNames: changedSheets.map((sheet) => sheet.name)
+    data,
+    readOnly,
+    changedSheetIds,
+    changedSheetNames: changedSheetIds.map((id) => data.sheets[id].name!)
   }
 }
 
@@ -151,7 +144,6 @@ const CustomXlsxRenderer = ({ mainState }: DocRendererProps) => {
   )
   const copyRef = useRef<(() => Promise<void>) | undefined>(undefined)
   const [generation, setGeneration] = useState(0)
-  const [readOnlyNote, setReadOnlyNote] = useState(false)
   const [saveStatus, setSaveStatus] = useState<DocumentSaveStatus>('idle')
   const [saveMessage, setSaveMessage] = useState('')
   const [ready, setReady] = useState(false)
@@ -227,22 +219,25 @@ const CustomXlsxRenderer = ({ mainState }: DocRendererProps) => {
     let detachNavigation: (() => void) | undefined
     setReady(false)
     setSaveStatus('idle')
-    setReadOnlyNote(false)
     setSelectionAdapter(null)
     setError(null)
     setChangedSheetIds([])
     setChangedSheetNames([])
     void Promise.all([
-      readBytes(document).then(async (bytes) => ({
-        ...(await toWorkbookData(bytes, document.fileName || 'Excel')),
-        bytes,
-        writable: Boolean(
-          document.editable &&
-          document.filePath &&
-          !document.metadata?.excelReview &&
-          (await window.api.canWriteOfficeFile(document.filePath))
-        )
-      })),
+      readBytes(document).then(async (bytes) => {
+        const preview = await toWorkbookData(bytes, document.fileName || 'Excel')
+        return {
+          ...preview,
+          bytes,
+          writable: Boolean(
+            !preview.readOnly &&
+            document.editable &&
+            document.filePath &&
+            !document.metadata?.excelReview &&
+            (await window.api.canWriteOfficeFile(document.filePath))
+          )
+        }
+      }),
       import('@univerjs/core'),
       import('@univerjs/core/facade'),
       import('@univerjs/preset-sheets-core'),
@@ -259,7 +254,6 @@ const CustomXlsxRenderer = ({ mainState }: DocRendererProps) => {
           localeModule
         ]) => {
           if (cancelled) return
-          setReadOnlyNote(Boolean(document.editable && !preview.writable))
           const univer = new Univer({
             logLevel: LogLevel.WARN,
             // 初始化即给对主题，避免表格先白后黑地闪一下。
@@ -522,14 +516,6 @@ const CustomXlsxRenderer = ({ mainState }: DocRendererProps) => {
       data-excel-uri={document.uri || ''}
       data-excel-changed-sheets={JSON.stringify(changedSheetNames)}
     >
-      {readOnlyNote && (
-        <div
-          role="status"
-          className="pointer-events-none absolute right-3 top-2 z-20 rounded bg-[var(--notion-page)] p-2 text-xs text-[var(--notion-text-soft)]"
-        >
-          {t(($) => $.editors.excelReadOnlyNote)}
-        </div>
-      )}
       {saveStatus === 'saving' && (
         <span
           role="status"
