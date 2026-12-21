@@ -1604,11 +1604,9 @@ export const fillScheduledTaskTime = async (page: Page, hhmm: string): Promise<v
   const input = timePicker.locator('input')
   await input.click()
   const panel = page.locator('.ant-picker-dropdown:visible')
-  const columns = panel.locator('.ant-picker-time-panel-column')
-  for (const [index, value] of hhmm.split(':').entries()) {
-    await columns.nth(index).getByText(value, { exact: true }).click()
-  }
-  await panel.locator('.ant-picker-ok button').click()
+  // Commit the typed time without depending on two independently scrolling columns.
+  await input.fill(hhmm)
+  await input.press('Enter')
   await panel.waitFor({ state: 'hidden' })
   if ((await input.inputValue()) !== hhmm) throw new Error(`未能选中任务时间 ${hhmm}`)
 }

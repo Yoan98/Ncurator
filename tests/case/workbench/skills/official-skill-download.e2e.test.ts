@@ -16,12 +16,16 @@ describe('official Skill', () => {
   it(
     CASE_ID,
     async () => {
+      const packaged = process.env.NCURATOR_E2E_APP_TARGET === 'package'
       const origin = process.env.OFFICIAL_SKILL_TEST_API_ORIGIN,
-        id = process.env.OFFICIAL_SKILL_TEST_ID,
+        testId = process.env.OFFICIAL_SKILL_TEST_ID,
         adminCookie = process.env.OFFICIAL_SKILL_TEST_ADMIN_COOKIE
-      if (!origin || !id || !adminCookie)
+      if (
+        !packaged &&
+        (!origin || !testId || !adminCookie || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
+      )
         throw new Error(
-          'Official Skill E2E requires a real configured test API and OFFICIAL_SKILL_TEST_ID'
+          'Source Skill updates require a loopback test API, test Skill ID and test admin cookie'
         )
       await runE2ECase({
         caseId: CASE_ID,
@@ -35,14 +39,25 @@ describe('official Skill', () => {
         execution: 'exclusive',
         windowMode: 'visible',
         runMode: 'single',
-        extraEnv: {
-          NCURATOR_SERVICE_ENV: 'local',
-          NCURATOR_LOCAL_API_ORIGIN: origin,
-          NCURATOR_LOCAL_WEB_ORIGIN: origin
-        },
+        extraEnv: packaged
+          ? {}
+          : {
+              NCURATOR_SERVICE_ENV: 'local',
+              NCURATOR_LOCAL_API_ORIGIN: origin!,
+              NCURATOR_LOCAL_WEB_ORIGIN: origin!
+            },
         execute: async (runtime) => {
           const { page } = runtime
           await setupSkillPartners(page)
+          const prefix = selectors.officialPrefix + '-'
+          const first = page
+            .locator(`[data-testid^="${prefix}"]`)
+            .filter({ has: page.getByRole('button', { name: /^下载 v/ }) })
+            .first()
+          const id = packaged
+            ? (await first.getAttribute('data-testid', { timeout: 30000 }))?.slice(prefix.length)
+            : testId
+          if (!id) throw new Error('Missing downloadable official Skill')
           const row = page.getByTestId(`${selectors.officialPrefix}-${id}`)
           await row.waitFor({ timeout: 30000 })
           const search = page.getByTestId(selectors.search)
@@ -78,54 +93,61 @@ describe('official Skill', () => {
               partnerId
             )
           const bindingPreserved = selection.skillNames.includes(local.name)
-          const request = async (url: string, body?: object, method = 'POST') => {
-            const response = await fetch(origin + url, {
-              method: body ? method : 'GET',
-              headers: { Cookie: adminCookie, 'Content-Type': 'application/json' },
-              body: body ? JSON.stringify(body) : undefined
-            })
-            if (!response.ok) throw new Error(`Official Skill test API failed (${response.status})`)
-            return response.json()
-          }
-          const metadata = (await request('/api/ops/skills')).items.find(
-            (item: { id: string }) => item.id === id
-          )
-          const bytes = Buffer.from(await (await fetch(metadata.release.downloadUrl)).arrayBuffer())
-          const targetVersion = `1.1.${Math.floor(Date.now() / 1000)}`
-          const published = await request(`/api/ops/skills/${id}/releases`, {
-            revision: metadata.revision,
-            version: targetVersion,
-            minClientVersion: '2.0.2',
-            releaseNotes: '更新并改名',
-            packageBase64: bytes.toString('base64')
-          })
-          const renamedName = `video-update-${Date.now()}`
-          await request(
-            `/api/ops/skills/${id}`,
-            { revision: published.revision, name: renamedName, displayName: '视频制作' },
-            'PATCH'
-          )
-          await page.reload()
-          await openSkills(page)
-          await row.getByRole('button', { name: `更新到 v${targetVersion}`, exact: true }).click()
-          await dialog.getByRole('button', { name: '覆盖并下载', exact: true }).click()
-          await row
-            .getByRole('button', { name: `重新下载 v${targetVersion}`, exact: true })
-            .waitFor({ timeout: 30000 })
-          const renamed = await findSkill(page, renamedName),
-            renamedBinding = await page.evaluate(
-              (partner) => window.api.userSkillsGetEnabled(partner),
-              partnerId
+          let renamePreserved: boolean | undefined
+          // Installed builds use the public catalog. Only the local source test can publish.
+          if (!packaged && origin && adminCookie) {
+            const request = async (url: string, body?: object, method = 'POST') => {
+              const response = await fetch(origin + url, {
+                method: body ? method : 'GET',
+                headers: { Cookie: adminCookie, 'Content-Type': 'application/json' },
+                body: body ? JSON.stringify(body) : undefined
+              })
+              if (!response.ok)
+                throw new Error(`Official Skill test API failed (${response.status})`)
+              return response.json()
+            }
+            const metadata = (await request('/api/ops/skills')).items.find(
+              (item: { id: string }) => item.id === id
             )
-          const renamedBody = await fs.readFile(
-            path.join(runtime.userDataDir, 'skills', renamedName, 'SKILL.md'),
-            'utf8'
-          )
-          const renamePreserved =
-            renamed.id === local.id &&
-            renamedBinding.skillNames.includes(renamedName) &&
-            !renamedBinding.skillNames.includes(local.name) &&
-            renamedBody.includes(`name: ${renamedName}`)
+            const bytes = Buffer.from(
+              await (await fetch(metadata.release.downloadUrl)).arrayBuffer()
+            )
+            const targetVersion = `1.1.${Math.floor(Date.now() / 1000)}`
+            const published = await request(`/api/ops/skills/${id}/releases`, {
+              revision: metadata.revision,
+              version: targetVersion,
+              minClientVersion: '2.0.2',
+              releaseNotes: '更新并改名',
+              packageBase64: bytes.toString('base64')
+            })
+            const renamedName = `video-update-${Date.now()}`
+            await request(
+              `/api/ops/skills/${id}`,
+              { revision: published.revision, name: renamedName, displayName: '视频制作' },
+              'PATCH'
+            )
+            await page.reload()
+            await openSkills(page)
+            await row.getByRole('button', { name: `更新到 v${targetVersion}`, exact: true }).click()
+            await dialog.getByRole('button', { name: '覆盖并下载', exact: true }).click()
+            await row
+              .getByRole('button', { name: `重新下载 v${targetVersion}`, exact: true })
+              .waitFor({ timeout: 30000 })
+            const renamed = await findSkill(page, renamedName),
+              renamedBinding = await page.evaluate(
+                (partner) => window.api.userSkillsGetEnabled(partner),
+                partnerId
+              )
+            const renamedBody = await fs.readFile(
+              path.join(runtime.userDataDir, 'skills', renamedName, 'SKILL.md'),
+              'utf8'
+            )
+            renamePreserved =
+              renamed.id === local.id &&
+              renamedBinding.skillNames.includes(renamedName) &&
+              !renamedBinding.skillNames.includes(local.name) &&
+              renamedBody.includes(`name: ${renamedName}`)
+          }
           await dialog.waitFor({ state: 'hidden' })
           await runtime.captureScreenshot({
             name: 'official-skill-installed',
@@ -144,7 +166,7 @@ describe('official Skill', () => {
             result.cancelled &&
               result.identityPreserved &&
               result.bindingPreserved &&
-              result.renamePreserved,
+              (packaged ? result.renamePreserved === undefined : result.renamePreserved === true),
             {
               name: 'official-skill-update',
               message: '取消保留本地内容，覆盖保留身份和伙伴绑定。',

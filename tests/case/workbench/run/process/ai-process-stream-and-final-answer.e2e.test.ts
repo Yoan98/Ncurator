@@ -491,7 +491,7 @@ describe('workbench run e2e', () => {
               result.failedTextReadCount > 0 &&
               result.successfulReadCount > 0 &&
               noColonItemLabels &&
-              loadToolsetCopyOk &&
+              loadToolsetCopyOk,
             {
               name: 'workbench-ai-process-activity-render-real',
               message:
