@@ -22,6 +22,48 @@ export function nativeBounds(b: Bounds): ppt.ShapeBounds {
   }
 }
 
+// PowerPoint sizes the table from its grid. Imported files may carry an
+// out-of-date graphicFrame extent, so use the same dimensions for reads and edits.
+export function shapeBox(file: ppt.PresentationData, shape: ppt.SlideShapeData) {
+  const box = ppt.getShapeBoundsResolved(file, shape)
+  if (!box || !ppt.isTableShape(shape)) return box
+  const extent = (values: readonly number[], fallback: number) =>
+    ppt.emu(values.reduce((sum, value) => sum + value, 0) || fallback)
+  return {
+    ...box,
+    w: extent(ppt.getTableColumnWidths(shape), box.w),
+    h: extent(ppt.getTableRowHeights(shape), box.h)
+  }
+}
+
+export function resizeAxis(
+  file: ppt.PresentationData,
+  shape: ppt.SlideShapeData,
+  axis: 'w' | 'h',
+  length: number
+) {
+  const box = shapeBox(file, shape)
+  if (!box) throw new DocumentError('MISSING_BOUNDS')
+  const size = dimension(length, true)
+  if (ppt.isTableShape(shape) && size !== box[axis]) {
+    const values = axis === 'w' ? ppt.getTableColumnWidths(shape) : ppt.getTableRowHeights(shape)
+    const set = axis === 'w' ? ppt.setTableColumnWidth : ppt.setTableRowHeight
+    // Round boundaries, not each cell, to keep the sum exact.
+    let original = 0,
+      previous = 0
+    const sizes = values.map((value) => {
+      original += value
+      const edge = Math.round((original / box[axis]) * size)
+      const span = edge - previous
+      previous = edge
+      return span
+    })
+    if (sizes.some((span) => span < 1)) throw new DocumentError('INVALID_BOUNDS')
+    sizes.forEach((span, i) => set(shape, i, ppt.emu(span)))
+  }
+  ppt.setShapeSize(shape, axis === 'w' ? size : box.w, axis === 'h' ? size : box.h)
+}
+
 type Point = { x: number; y: number }
 function rotate(points: Point[], box: ppt.ShapeBounds, shape: ppt.SlideShapeData) {
   const radians = (ppt.getShapeRotation(shape) * Math.PI) / 180
@@ -94,7 +136,7 @@ export function pageBounds(
   shape: ppt.SlideShapeData,
   parents = groupParents(slide)
 ): Bounds | null {
-  const box = ppt.getShapeBoundsResolved(file, shape)
+  const box = shapeBox(file, shape)
   if (!box) return null
   const corners = [box.x, box.x + box.w].flatMap((x) =>
     [box.y, box.y + box.h].map((y) => ({ x, y }))

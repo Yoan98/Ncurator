@@ -38,7 +38,8 @@ export function scan(data: ppt.PresentationData, selection?: string): Scan {
     } catch {
       unchecked.add(name)
     }
-    for (const shape of ppt.getSlideShapes(slide)) {
+    const shapes = ppt.getSlideShapes(slide)
+    for (const [index, shape] of shapes.entries()) {
       const shapeId = ppt.getShapeId(shape)
       if (target && Number(target) !== shapeId) continue
       const id = name + '#' + shapeId
@@ -69,14 +70,39 @@ export function scan(data: ppt.PresentationData, selection?: string): Scan {
         (ppt.isTableShape(shape) ||
           (ppt.getShapeKind(shape) === 'shape' && ppt.getShapeText(shape).trim()))
       ) {
-        for (const related of decorations) {
+        const candidates: OverlapIssue['related'][] = [...decorations]
+        if (ppt.isTableShape(shape)) {
+          // Inspect only objects painted above the table. Do not flag a
+          // backdrop underneath it or fine rules used to style cell edges.
+          for (const next of shapes.slice(index + 1)) {
+            const kind = ppt.getShapeKind(next)
+            if (
+              ppt.isShapeHidden(next) ||
+              !(
+                kind === 'picture' ||
+                (kind === 'shape' && (ppt.getShapeFillColor(next) || ppt.getShapeText(next).trim()))
+              )
+            )
+              continue
+            const bounds = pageBounds(data, slide, next, parents)
+            if (!bounds || Math.min(bounds.width, bounds.height) < 3) continue
+            candidates.push({
+              source: 'slide',
+              kind,
+              id: name + '#' + ppt.getShapeId(next),
+              bounds
+            })
+          }
+        }
+        for (const related of candidates) {
           const b = related.bounds
           // Only flag substantial intersections with localised pictures or
           // text. A large image is commonly the slide's backdrop.
           if (
             !b ||
-            (!related.text && related.kind !== 'picture') ||
-            b.width * b.height > (width * height) / 4
+            (related.source !== 'slide' &&
+              ((!related.text && related.kind !== 'picture') ||
+                b.width * b.height > (width * height) / 4))
           )
             continue
           const area = intersection(box, b)

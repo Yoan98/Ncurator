@@ -17,7 +17,7 @@ import {
   placeImage
 } from './native'
 import { State } from './state'
-import { findInstructions, type Hit } from './source'
+import { embedFieldText, findInstructions, type Hit } from './source'
 export { prepare } from './native'
 import { buildPdfPageText } from './textNormalizer'
 import { buildOutline, buildMetadata, countPageImages } from './information'
@@ -625,6 +625,7 @@ export class PDF {
       for (const { w, page } of matches) {
         w.update()
         page.update()
+        if (w.isText() || w.isChoice()) embedFieldText(this.#state.doc, w.getObject())
       }
     })
   }

@@ -21,7 +21,8 @@ export function checkOfficeWorkspace(
   originals: ReadonlyMap<string, string>,
   current: ReadonlyMap<string, string>,
   locations: ReadonlyMap<string, string>,
-  outputs: readonly string[]
+  outputs: readonly string[],
+  newAttachments: ReadonlySet<string> = new Set()
 ) {
   const created = [...current.keys()].filter((file) => !originals.has(file))
   const targets = outputs.map((name) => {
@@ -30,6 +31,20 @@ export function checkOfficeWorkspace(
     if (source)
       return current.has(source) ? { name, file: source } : { name, issue: 'missing ' + name }
     const matches = created.filter((file) => path.basename(file) === name)
+    // Keep a naming violation, but follow a unique newly delivered attachment
+    // so the business checks and real reverts still run on its actual path.
+    if (!matches.length && newAttachments.size) {
+      const ext = path.extname(name).toLowerCase()
+      const sameFormat = (file: string) => path.extname(file).toLowerCase() === ext
+      const pending = outputs.filter((output) => !locations.has(output) && sameFormat(output))
+      const candidates = created.filter((file) => newAttachments.has(file) && sameFormat(file))
+      if (pending.length === 1 && candidates.length === 1)
+        return {
+          name,
+          file: candidates[0],
+          issue: 'filename ' + path.basename(candidates[0]) + ' expected ' + name
+        }
+    }
     if (matches.length !== 1)
       return { name, issue: (matches.length ? 'ambiguous ' : 'missing ') + name }
     return { name, file: matches[0] }

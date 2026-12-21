@@ -2,6 +2,7 @@ import JSZip from 'jszip'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { it, expect } from 'vitest'
+import { elements, root } from '../../../../harness/backend/officeFiles'
 import { runDocumentScript } from '../../../../harness/backend/documentRuntime'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 it('ppt-template-edit', async () => {
@@ -41,11 +42,38 @@ const saved=await Presentation.open('report.pptx')
 const page=saved.slides.get(1)
 assert.equal(page.notes,'保留备注')
 assert.equal(page.textBoxes[0].hyperlink,'https://example.org/')
-page.tables[0].insertRow(3)
+const grid=page.tables[0]
+const overlay=page.addShape({preset:'rect',x:35,y:250,width:340,height:36,fill:'#EEEEEE'})
+const overlaps=async()=> (await saved.check()).issues.filter(e=>e.code==='POSSIBLE_OVERLAP' && e.id===grid.id && e.related.id===overlay.id)
+assert.equal((await overlaps()).length,0)
+grid.insertRow(3)
+grid.setRowHeight(3,50)
+assert.equal(grid.height,170)
+assert.equal(grid.bounds.height,170)
+assert.equal((await overlaps())[0].origin,'new')
+overlay.moveLayer('back')
+assert.equal((await overlaps()).length,0)
+overlay.moveLayer('front')
+grid.height=125
+assert.equal((await overlaps()).length,0)
+grid.insertColumn(3)
+grid.setColumnWidth(3,60)
+assert.equal(grid.width,400)
+grid.deleteColumn(3)
+assert.equal(grid.width,340)
+grid.insertRow(4)
+grid.deleteRow(4)
+assert.equal(grid.height,125)
+overlay.remove()
 page.tables[0].cell(3,1).text='二月'
 await saved.save()
 const last=(await Presentation.open('report.pptx')).slides.get(1)
 assert.equal(last.tables[0].cell(3,1).text,'二月')
+assert.equal(last.tables[0].height,125)
+assert.equal(last.tables[0].width,340)
+last.tables[0].width=510
+last.tables[0].setColumnWidth(1,100)
+assert.equal(last.tables[0].width,355)
 assert.ok((await fs.stat((await last.render()).path)).size>500)
 `,
         120000
@@ -57,6 +85,19 @@ assert.ok((await fs.stat((await last.render()).path)).size>500)
         await fs.readFile(path.join(runtime.workspaceRoot, 'report.pptx'))
       )
       const xml = await zip.file('ppt/slides/slide1.xml')!.async('text')
+      const frame = elements(await root(zip, 'ppt/slides/slide1.xml'), 'graphicFrame')[0]
+      const extent = elements(elements(frame, 'xfrm')[0], 'ext')[0]
+      for (const [axis, tag, size, pt] of [
+        ['cy', 'tr', 'h', 125],
+        ['cx', 'gridCol', 'w', 340]
+      ] as const) {
+        const sum = elements(frame, tag).reduce(
+          (total, node) => total + Number(node.getAttribute(size)),
+          0
+        )
+        expect(sum).toBe(pt * 12700)
+        expect(Number(extent.getAttribute(axis))).toBe(sum)
+      }
       for (const item of [
         'gridSpan="2"',
         '123456',

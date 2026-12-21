@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest'
 import { runBackendCase } from '../../../../../harness/backend/run-backend-case'
 import { study, type OfficeTask } from '../../../../../harness/backend/officeStudy'
-import { readPdf } from '../../../../../harness/backend/officePdf'
+import { checkChineseFields, readPdf } from '../../../../../harness/backend/officePdf'
 
 const task: OfficeTask = {
   caseId: 'office-archive-live',
@@ -89,6 +89,7 @@ async function checkReceipt(receipt: Buffer, bundle: Buffer, filled: boolean) {
   expect(!!box?.value && box.value !== 'Off').toBe(filled)
   if (filled) {
     expect(menu?.value).toBe('电子')
+    await checkChineseFields(receipt, [name!.name, menu!.name])
     expect(fields.every((field) => field.appearance)).toBe(true)
   }
 }

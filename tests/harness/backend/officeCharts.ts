@@ -95,11 +95,11 @@ export async function barPoints(zip: JSZip, parts: string[]) {
     .flat()
     .filter((item) => item.kind === 'barChart')
   expect(series.length).toBeGreaterThan(0)
-  return series.flatMap(({ data }) => {
+  return series.flatMap(({ chart, data }) => {
     expect(data.values).toEqual(data.embeddedValues.map(Number))
     expect(data.labels).toEqual(data.embeddedLabels.map(String))
     expect(data.labels).toHaveLength(data.values.length)
-    return data.values.map((value, i) => ({ label: data.labels[i], value }))
+    return data.values.map((value, i) => ({ chart, label: data.labels[i], value }))
   })
 }
 

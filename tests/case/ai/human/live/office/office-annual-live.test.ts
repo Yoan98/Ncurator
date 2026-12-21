@@ -53,6 +53,7 @@ const task: OfficeTask = {
       .filter((row) => /^\d{4}年?$/u.test(row.getCell(1).text.trim()))
     expect(rows).toHaveLength(Math.min(t, 2))
     const amounts = new Map<number, number>()
+    const shares = new Map<number, number>()
     const labels: string[] = []
     for (const year of years.slice(0, t)) {
       const [total, income, expense] = await Promise.all(
@@ -78,6 +79,7 @@ const task: OfficeTask = {
       expect(formula).toContain('C' + row.number)
       expect(share.result).toBeCloseTo(project / spent, 3)
       amounts.set(year, project)
+      shares.set(year, project / spent)
       labels.push(String(year), String(project), ((100 * project) / spent).toFixed(1) + '%')
     }
     if (t !== 3) return
@@ -89,13 +91,25 @@ const task: OfficeTask = {
     for (const label of labels) expect(visible).toContain(label)
     expect(visible).toMatch(tail)
     const bars = await barPoints(out, slides)
-    expect(bars).toHaveLength(amounts.size)
-    for (const [year, amount] of amounts) {
-      const point = bars.find((p) => p.value === amount)
-      expect(point).toBeDefined()
-      const labelYear = point!.label.match(/20\d{2}/u)?.[0]
-      if (labelYear) expect(labelYear).toBe(String(year))
+    // A separate percentage chart is valid, but it cannot replace the two-year amount chart.
+    let hasAmounts = false
+    for (const chart of new Set(bars.map((point) => point.chart))) {
+      const points = bars.filter((point) => point.chart === chart)
+      expect(points).toHaveLength(years.length)
+      const matches = (expected: Map<number, number>, scale = 1, tolerance = 0) =>
+        years.every((year) =>
+          points.some(({ label, value }) => {
+            const labelYear = label.match(/20\d{2}/u)?.[0]
+            return (
+              (!labelYear || labelYear === String(year)) &&
+              Math.abs(value * scale - expected.get(year)!) <= tolerance
+            )
+          })
+        )
+      if (matches(amounts)) hasAmounts = true
+      else expect(matches(shares, 1, 0.0005) || matches(shares, 0.01, 0.0005), chart).toBe(true)
     }
+    expect(hasAmounts).toBe(true)
   }
 }
 

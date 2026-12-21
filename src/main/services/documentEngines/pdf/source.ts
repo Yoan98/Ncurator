@@ -116,7 +116,10 @@ function* tokens(source: string): Generator<Token> {
 }
 function rawBytes(token: string) {
   if (token.startsWith('<') && !token.startsWith('<<')) {
-    const hex = token.slice(1, -1).replace(/[\0\t\n\f\r ]/g, '').toLowerCase()
+    const hex = token
+      .slice(1, -1)
+      .replace(/[\0\t\n\f\r ]/g, '')
+      .toLowerCase()
     return /^[a-f0-9]*$/u.test(hex) ? hex : undefined
   }
   if (token.startsWith('(') && !/[\\\r\n]/.test(token))
@@ -161,6 +164,43 @@ function streamSource(o: PDFObject) {
     bytes.destroy()
   }
 }
+// MuPDF emits unembedded CJK fallback fonts in newly generated field appearances.
+// Replace only their Tf/Tj runs, preserving layout, clipping and other fonts.
+export function embedFieldText(doc: PDFDocument, widget: PDFObject) {
+  const appearance = widget.get('AP', 'N')
+  if (!appearance.isStream()) return
+  const fonts = appearance.get('Resources', 'Font')
+  const source = streamSource(appearance)
+  const items = [...tokens(source)]
+  const runs: { start: number; end: number; size: string; text: string }[] = []
+  for (let i = 2; i + 2 < items.length; i++) {
+    if (items[i].value !== 'Tf' || items[i + 2].value !== 'Tj') continue
+    const font = fonts.get(items[i - 2].value.slice(1))
+    if (!/^Uni(?:JIS|GB|CNS|KS)-UTF16-H$/u.test(font.get('Encoding').asName())) continue
+    const descriptor = font.get('DescendantFonts', 0, 'FontDescriptor')
+    if (['FontFile', 'FontFile2', 'FontFile3'].some((key) => descriptor.get(key).isStream()))
+      continue
+    const text = decodeUtf16(rawBytes(items[i + 1].value) ?? '')
+    if (text)
+      runs.push({
+        start: items[i - 2].start,
+        end: items[i + 1].end,
+        size: items[i - 1].value,
+        text
+      })
+  }
+  if (!runs.length) return
+  const key = embed(doc, appearance, glyphs(runs.map((run) => run.text).join('')))
+  let offset = 0
+  let updated = ''
+  for (const run of runs) {
+    updated +=
+      source.slice(offset, run.start) + `/${key} ${run.size} Tf\n${glyphs(run.text).encoded}`
+    offset = run.end
+  }
+  appearance.writeStream(Buffer.from(updated + source.slice(offset), 'latin1'))
+}
+
 // Keep instruction boundaries, text state and stream ownership intact.
 export function findInstructions(page: PDFObject, query?: string): Hit[] {
   if (query !== undefined && (typeof query !== 'string' || !query))

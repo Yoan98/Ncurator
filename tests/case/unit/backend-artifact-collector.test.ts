@@ -194,6 +194,35 @@ describe('backend artifact collector', () => {
     ])
   })
 
+  it('keeps naming violations while tracking only unambiguous new file deliveries', () => {
+    const deck = path.resolve('交付', '季度分析.pptx')
+    const spare = path.resolve('副本.pptx')
+    const original = path.resolve('原稿.pptx')
+    const baseline = new Map([[original, 'old']])
+    const current = new Map([
+      [deck, 'new'],
+      [spare, 'other']
+    ])
+    const known = new Map([['原稿.pptx', original]])
+    const expected = ['原稿.pptx', '分析.pptx']
+    const check = (paths: string[]) =>
+      checkOfficeWorkspace(baseline, current, known, expected, new Set(paths)).targets
+    expect(check([deck])).toEqual([
+      { name: '原稿.pptx', issue: 'missing 原稿.pptx' },
+      { name: '分析.pptx', file: deck, issue: 'filename 季度分析.pptx expected 分析.pptx' }
+    ])
+    expect(check([])[1].file).toBeUndefined()
+    expect(check([deck, spare])[1].file).toBeUndefined()
+    expect(
+      checkOfficeWorkspace(baseline, current, known, [...expected, '另一个.pptx'], new Set([deck]))
+        .targets[1].file
+    ).toBeUndefined()
+    known.set('分析.pptx', deck)
+    expect(check([spare])[1].file).toBe(deck)
+    current.delete(deck)
+    expect(check([spare])[1].issue).toBe('missing 分析.pptx')
+  })
+
   it('distinguishes backing up the original from editing only a copy', () => {
     const original = path.resolve('采购', 'quote.xlsx')
     const copy = path.resolve('备份', 'quote.xlsx')

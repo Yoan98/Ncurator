@@ -6,7 +6,15 @@ import { removeWithCharts, type ChartSource } from './chartParts'
 import { setChartTitle, setSeriesColor } from './chartStyle'
 import { vectorPath } from './paths'
 import { savePresentation } from './properties'
-import { dimension, inheritedElements, nativeBounds, pageBounds, points } from './geometry'
+import {
+  dimension,
+  inheritedElements,
+  nativeBounds,
+  pageBounds,
+  points,
+  shapeBox,
+  resizeAxis
+} from './geometry'
 import {
   opened,
   DocumentError,
@@ -93,7 +101,7 @@ export type OverlapIssue = {
   origin: 'existing' | 'new' | 'unknown'
   id: string
   ref?: string
-  related: InheritedElement
+  related: InheritedElement | { source: 'slide'; id: string; kind: string; bounds: Bounds }
   intersection: Bounds
   severity: 'warning'
   approximate: true
@@ -325,7 +333,7 @@ export class Element {
   }
   #box() {
     const { file, shape } = this[native]
-    const box = ppt.getShapeBoundsResolved(file, shape)
+    const box = shapeBox(file, shape)
     if (!box) throw new DocumentError('MISSING_BOUNDS', this.id)
     return box
   }
@@ -345,13 +353,15 @@ export class Element {
     return points(this.#box().w)
   }
   set width(value: number) {
-    ppt.setShapeSize(this[native].shape, dimension(value, true), this.#box().h)
+    const { file, shape } = this[native]
+    resizeAxis(file, shape, 'w', value)
   }
   get height(): number {
     return points(this.#box().h)
   }
   set height(value: number) {
-    ppt.setShapeSize(this[native].shape, this.#box().w, dimension(value, true))
+    const { file, shape } = this[native]
+    resizeAxis(file, shape, 'h', value)
   }
   get rotation(): number {
     return ppt.getShapeRotation(this[native].shape)
@@ -664,6 +674,12 @@ export class TableCell {
   }
 }
 
+function syncTableSize(table: Table) {
+  const { file, shape } = table[native]
+  const box = shapeBox(file, shape)
+  if (box) ppt.setShapeSize(shape, box.w, box.h)
+}
+
 /**
  * @api 表格行号和列号从 1 开始。宽高单位为 pt。
  * @apiFor cell setColumnWidth setRowHeight
@@ -681,17 +697,21 @@ export class Table extends Element {
   }
   insertRow(row: number): void {
     ppt.insertTableRow(this[native].shape, assertIndex('row', row, this.rowCount + 1))
+    syncTableSize(this)
   }
   insertColumn(column: number): void {
     ppt.insertTableColumn(this[native].shape, assertIndex('column', column, this.columnCount + 1))
+    syncTableSize(this)
   }
   deleteRow(row: number): void {
     if (this.rowCount === 1) throw new DocumentError('EMPTY_TABLE')
     ppt.removeTableRow(this[native].shape, assertIndex('row', row, this.rowCount))
+    syncTableSize(this)
   }
   deleteColumn(column: number): void {
     if (this.columnCount === 1) throw new DocumentError('EMPTY_TABLE')
     ppt.removeTableColumn(this[native].shape, assertIndex('column', column, this.columnCount))
+    syncTableSize(this)
   }
 
   get rowCount(): number {
@@ -706,10 +726,12 @@ export class Table extends Element {
   setColumnWidth(column: number, width: number): void {
     this.cell(1, column)
     ppt.setTableColumnWidth(this[native].shape, column - 1, dimension(width, true))
+    syncTableSize(this)
   }
   setRowHeight(row: number, height: number): void {
     this.cell(row, 1)
     ppt.setTableRowHeight(this[native].shape, row - 1, dimension(height, true))
+    syncTableSize(this)
   }
 }
 
@@ -1262,7 +1284,14 @@ export class Presentation {
     }
     return {
       scope: scope ?? 'presentation',
-      checked: ['structure', 'pageBounds', 'textBoxes', 'tableCells', 'inheritedOverlap'],
+      checked: [
+        'structure',
+        'pageBounds',
+        'textBoxes',
+        'tableCells',
+        'inheritedOverlap',
+        'tableOverlap'
+      ],
       issues,
       unchecked: [...unchecked]
     }

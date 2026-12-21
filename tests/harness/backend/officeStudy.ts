@@ -90,15 +90,25 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
             originals,
             current,
             locations,
-            [...expected]
+            [...expected],
+            new Set(
+              attachments
+                .filter(
+                  (item) =>
+                    item.operation === 'created' &&
+                    !before.has(item.path) &&
+                    !planned.has(path.basename(item.path))
+                )
+                .map((item) => item.path)
+            )
           )
           for (const file of damaged)
             fileIssues.push('source ' + path.relative(runtime.workspaceRoot, file))
           const delivered = new Set<string>()
           for (const target of targets) {
             const { name } = target
-            if (target.issue !== undefined) {
-              fileIssues.push(target.issue)
+            if (target.issue !== undefined) fileIssues.push(target.issue)
+            if (target.file === undefined) {
               if (!name.endsWith('.mjs')) reviewIssues.push(target.issue)
               continue
             }
@@ -107,7 +117,7 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
             delivered.add(f)
             const data = await fs.readFile(f)
             files.set(name, data)
-            await fs.writeFile(path.join(dir, name), data)
+            await fs.writeFile(path.join(dir, path.basename(f)), data)
             const real = await fs.realpath(f)
             const record = records.find((item) => item.path === f || item.path === real)
             const sha256 = digest(data)

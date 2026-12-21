@@ -4,6 +4,7 @@ import { change, objects } from '../../../../../src/main/services/documentEngine
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { it, expect } from 'vitest'
+import { elements, root } from '../../../../harness/backend/officeFiles'
 import { runDocumentScript } from '../../../../harness/backend/documentRuntime'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 it('word-native-layout', async () => {
@@ -68,7 +69,7 @@ table.setColumnWidths([60,190])
 table.setRowLayout(1,{keepTogether:true,repeatHeader:true})
 const cell=table.cell(1,2)
 cell.setLayout({borders:{left:false,right:false,top:false,bottom:{widthPt:1}},vertical:'center'})
-cell.paragraphs[0].addControl({kind:'text',tag:'name',value:'张三'})
+cell.paragraphs[0].addControl({kind:'text',tag:'name'})
 table.cell(2,2).paragraphs[0].addControl({kind:'date',tag:'date',value:'2026-05-12'})
 const para=doc.addParagraph('完成')
 para.addControl({kind:'checkbox',tag:'done'})
@@ -92,6 +93,7 @@ assert.equal(saved.paragraphStyles.find(s=>s.id==='ContractTitle').name,'合同�
 assert.equal(saved.paragraphs[0].runs[0].effectiveStyle.bold,true)
 assert.equal(saved.section(2).page.columns,2)
 assert.equal(saved.controls.length,4)
+assert.equal(saved.controls[0].value,'')
 assert.equal(saved.images.length,1)
 assert.throws(()=>{saved.controls[1].value='2025-02-29'},{code:'INVALID_DATE'})
 assert.throws(()=>{saved.controls[3].value='丙'},{code:'INVALID_CONTROL_VALUE'})
@@ -130,9 +132,6 @@ assert.equal((await fs.readFile(preview.images[0].path)).subarray(1,4).toString(
         'w:footnoteReference',
         'lowerRoman',
         'w:sectPr',
-        'w:tblLayout',
-        'w:w="3800"',
-        'w:bottom',
         'w14:checked',
         '李四',
         'w:keepNext',
@@ -141,6 +140,16 @@ assert.equal((await fs.readFile(preview.images[0].path)).subarray(1,4).toString(
         'o:OLEObject'
       ])
         expect(xml).toContain(item)
+      const form = elements(await root(zip, 'word/document.xml'), 'tbl').find((t) =>
+        elements(t, 'tag').some((tag) => tag.getAttribute('w:val') === 'name')
+      )!
+      expect(elements(form, 'tblLayout')[0].getAttribute('w:type')).toBe('fixed')
+      const field = elements(form, 'tc').find((c) =>
+        elements(c, 'tag').some((tag) => tag.getAttribute('w:val') === 'name')
+      )!
+      expect(elements(field, 'tcW')[0].getAttribute('w:w')).toBe('3800')
+      expect(elements(field, 'bottom')[0].getAttribute('w:val')).toBe('single')
+      expect(elements(field, 'sdtContent')[0].textContent).toBe('李四')
       expect(await zip.file('word/footnotes.xml')!.async('text')).toContain('来源说明')
       const rels = await zip.file('word/_rels/document.xml.rels')!.async('text')
       expect(rels).toContain('/package"')
