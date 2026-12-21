@@ -70,17 +70,19 @@ describe('backend artifact collector', () => {
     }
   )
 
-  it.each([true, false])(
-    'checks orders, totals and frozen headers with separate summary = %s',
-    async (separate) => {
+  it.each(['separate', 'below', 'right'])(
+    'checks orders, totals and frozen headers with summary %s',
+    async (layout) => {
       const name = '出库.xlsx'
       const input = await fs.readFile(path.join('tests/fixtures/workspace/出库管理', name))
       const original = new Map([[name, input]])
       const book = new ExcelJS.Workbook()
       await book.xlsx.load(input as never)
       const records = book.getWorksheet('出库记录')!
-      const summary = separate ? book.addWorksheet('交付汇总') : records
-      summary.addRows([
+      const summary = layout === 'separate' ? book.addWorksheet('交付汇总') : records
+      const startRow = layout === 'below' ? records.rowCount + 2 : 1
+      const startColumn = layout === 'right' ? records.columnCount + 2 : 1
+      const rows = [
         ['交付汇总'],
         ['站点', '订单数', '设备台数', '应收款'],
         ['东北', 20, 200, 14634],
@@ -88,14 +90,23 @@ describe('backend artifact collector', () => {
         ['华东', 27, 272, 17792],
         ['西北', 20, 235, 17818],
         ['合计', 84, 946, 66268]
-      ])
+      ]
+      rows.forEach((values, r) =>
+        values.forEach((value, c) => {
+          summary.getCell(startRow + r, startColumn + c).value = value
+        })
+      )
       const check = async () =>
         checkOrders(new Map([[name, Buffer.from(await book.xlsx.writeBuffer())]]), 1, original)
       await check()
-      const total = summary.getCell(summary.rowCount, 4)
+      const total = summary.getCell(startRow + rows.length - 1, startColumn + 3)
       total.value = 0
       await expect(check()).rejects.toThrow()
       total.value = 66268
+      const station = summary.getCell(startRow + 2, startColumn)
+      station.value = '华南'
+      await expect(check()).rejects.toThrow()
+      station.value = '东北'
       records.views = []
       await expect(check()).rejects.toThrow('冻结首行')
       records.getCell('E2').value = '改动'

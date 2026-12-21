@@ -92,6 +92,9 @@ describe('document engines', () => {
     expect(query(index, ['get'])).toContain('SlideCollection.get')
     expect(query(index, ['get'])).toContain('Presentation.get')
     expect(query(index, ['charts'])).toContain('Slide.charts')
+    for (const member of ['Chart.title', 'ChartSeries.color', 'ChartSeries.pointColors']) {
+      expect(query(index, [member])).toContain(member)
+    }
     expect(() => query(index, ['chartDataX'])).toThrow(
       expect.objectContaining({
         code: 'UNKNOWN_API',
@@ -212,6 +215,43 @@ describe('document engines', () => {
     config.series[0].color = '112233'
     slide.addChart(config, bounds)
     expect(slide.charts[0].series[0].color).toBe('#112233')
+  })
+  it('edits titles and series or point colors without replacing the chart', () => {
+    const slide = Presentation.create().slides.add()
+    const chart = slide.addChart(
+      {
+        kind: 'column',
+        categories: ['A', 'B'],
+        series: [{ name: 'counts', values: [2, 4], pointColors: [null, '#ff0022'] }]
+      },
+      { x: 10, y: 10, width: 400, height: 200 }
+    )
+    expect(chart.title).toBeNull()
+    chart.title = 'A & B <C>'
+    expect(chart.title).toBe('A & B <C>')
+    chart.title = '新标题'
+    const series = chart.series[0]
+    expect(series.pointColors).toEqual([null, '#FF0022'])
+    series.color = '123456'
+    expect(series.color).toBe('#123456')
+    expect(() => (series.pointColors = ['abcdef'])).toThrow(
+      expect.objectContaining({ code: 'CHART_SIZE_MISMATCH' })
+    )
+    expect(() => (series.pointColors = ['#ffffff', 'x'])).toThrow(
+      expect.objectContaining({ code: 'INVALID_COLOR' })
+    )
+    expect(() => (series.color = 'x')).toThrow(expect.objectContaining({ code: 'INVALID_COLOR' }))
+    expect(series.pointColors).toEqual([null, '#FF0022'])
+    series.pointColors = ['#654321', null]
+    series.values = [3, 7]
+    expect(slide.charts[0].title).toBe('新标题')
+    expect(slide.charts[0].series[0].pointColors).toEqual(['#654321', null])
+    chart.title = null
+    expect(chart.title).toBeNull()
+    chart.remove()
+    expect(() => (series.color = '#000000')).toThrow(
+      expect.objectContaining({ code: 'DELETED_OBJECT' })
+    )
   })
   it('checks chart sources by series, including horizontal and non-numeric data', async () => {
     const book = Workbook.create()

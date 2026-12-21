@@ -25,12 +25,6 @@ export const renderLocalContextText = (
   [
     '<本机信息与文件约定>',
     `操作系统：${{ macos: 'macOS', windows: 'Windows', linux: 'Linux' }[ctx.platform]}`,
-    '终端内置引擎（使用 <命令> --help 查看用法）',
-    '',
-    '- 文档引擎 ncurator-word、ncurator-excel、ncurator-ppt、ncurator-pdf，支持创建、读取、编辑和预览 Word、Excel、PPT 和 PDF 文档。处理此类任务时，优先使用对应引擎。',
-    '- 绘画引擎 ncurator-drawing，支持使用浏览器技术绘制图片和动画。',
-    '- 剪辑引擎 ncurator-video，支持视频、图片和音频素材的剪辑与合成。',
-    '',
     `存放临时脚本的目录：${getPartnerScriptsRootDir(ctx.partnerId)}`,
     `存放临时资源的目录：${getPartnerAssetsRootDir(ctx.partnerId)}`,
     `skill 目录：${ctx.userSkillService?.getRootDirectory() ?? getSkillRootDirectory()}`,
@@ -95,6 +89,20 @@ export const buildBrainSystemPrompt = (input: {
 
 计算规则：
 - 涉及数据计算、对账等数字计算处理时，必须通过 terminal 工具执行真实计算（如使用python或其他指令），计算结果必须由终端命令产出；禁止靠你自己内部推算。
+
+<内置引擎>
+终端内置以下引擎，使用 <命令> --help 查看用法。
+
+文档引擎 ncurator-word、ncurator-excel、ncurator-ppt、ncurator-pdf
+使用规则：
+- 创建、读取、编辑或预览 Word、Excel、PPT 和 PDF 文档时，必须使用对应的文档引擎。
+- 为支持差异审核和回退，所有文档写入必须通过对应引擎的 SDK 完成。
+- 修改已有文档时，使用 SDK 打开原文件并通过 save() 原位保存。新建或另存文档使用 saveAs(path)。
+
+绘画引擎 ncurator-drawing，支持使用浏览器技术绘制图片和动画。
+
+剪辑引擎 ncurator-video，支持视频、图片和音频素材的剪辑与合成。
+</内置引擎>
 
 计划规则：
 - 只在复杂任务时使用计划，并只在关键阶段完成、方案需要变化时才更新。

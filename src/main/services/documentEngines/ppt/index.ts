@@ -2,6 +2,8 @@ import { parseColor, invalidOptions } from '../runtime/options'
 import * as ppt from '@office-kit/pptx'
 import { z } from 'zod'
 import { chartSpec, readChart, updateChart } from './chartData'
+import { removeWithCharts, type ChartSource } from './chartParts'
+import { setChartTitle, setSeriesColor } from './chartStyle'
 import { vectorPath } from './paths'
 import { savePresentation } from './properties'
 import { dimension, inheritedElements, nativeBounds, pageBounds, points } from './geometry'
@@ -18,7 +20,12 @@ export type Bounds = { x: number; y: number; width: number; height: number }
 export type ChartData = {
   kind: 'column' | 'bar' | 'line' | 'area' | 'pie' | 'doughnut'
   categories: readonly string[]
-  series: readonly { name: string; values: readonly (number | null)[]; color?: string }[]
+  series: readonly {
+    name: string
+    values: readonly (number | null)[]
+    color?: string
+    pointColors?: readonly (string | null)[]
+  }[]
   title?: string
   dataLabels?: {
     showValue?: boolean
@@ -289,14 +296,16 @@ export class Element {
     }
   }
   remove(): void {
-    const { shape, slide } = this[native]
+    const { file, shape, slide } = this[native]
     const ids: number[] = []
     function collect(item: ppt.SlideShapeData) {
       ids.push(ppt.getShapeId(item))
       ppt.getGroupChildren(item).forEach(collect)
     }
     collect(shape)
-    ppt.removeShape(shape)
+    if (ppt.isChartShape(shape) || ppt.getShapeKind(shape) === 'group')
+      removeWithCharts({ file, slide }, shape)
+    else ppt.removeShape(shape)
     ids.forEach((id) => retire(slide, id))
   }
   ungroup(): readonly SlideElement[] {
@@ -510,28 +519,46 @@ export class Image extends Element {
 }
 
 export class ChartSeries {
-  readonly #shape: () => ppt.SlideShapeData
+  readonly #source: () => ChartSource
   readonly #index: number
-  constructor(shape: () => ppt.SlideShapeData, index: number) {
-    this.#shape = shape
+  constructor(source: () => ChartSource, index: number) {
+    this.#source = source
     this.#index = index
     return sdkObject(this)
   }
   get name(): string {
-    return readChart(this.#shape()).series[this.#index].name
+    return readChart(this.#source().shape).series[this.#index].name
   }
   get color(): string | null {
-    return readChart(this.#shape()).series[this.#index].color ?? null
+    return readChart(this.#source().shape).series[this.#index].color ?? null
+  }
+  set color(value: string) {
+    if (typeof value !== 'string') throw new DocumentError('INVALID_COLOR')
+    setSeriesColor(this.#source(), this.#index, value)
+  }
+  get pointColors(): readonly (string | null)[] {
+    const series = readChart(this.#source().shape).series[this.#index]
+    return Object.freeze(series.values.map((_, i) => series.pointColors?.[i] ?? null))
+  }
+  set pointColors(value: readonly (string | null)[]) {
+    if (!Array.isArray(value)) throw new DocumentError('INVALID_COLOR')
+    setSeriesColor(this.#source(), this.#index, value)
   }
   get values(): readonly (number | null)[] {
-    return Object.freeze([...readChart(this.#shape()).series[this.#index].values])
+    return Object.freeze([...readChart(this.#source().shape).series[this.#index].values])
   }
   set values(values: readonly (number | null)[]) {
-    updateChart(this.#shape(), { index: this.#index, values })
+    updateChart(this.#source().shape, { index: this.#index, values })
   }
 }
 
 export class Chart extends Element {
+  get title(): string | null {
+    return readChart(this[native].shape).title ?? null
+  }
+  set title(value: string | null) {
+    setChartTitle(this[native], value)
+  }
   get chartType(): string {
     return readChart(this[native].shape).kind
   }
@@ -544,7 +571,7 @@ export class Chart extends Element {
   get series(): readonly ChartSeries[] {
     return Object.freeze(
       readChart(this[native].shape).series.map(
-        (_, index) => new ChartSeries(() => this[native].shape, index)
+        (_, index) => new ChartSeries(() => this[native], index)
       )
     )
   }
@@ -955,7 +982,7 @@ export class Slide {
   }
   remove(): void {
     const { file, slide } = this.#canvas
-    ppt.removeSlide(file, slide)
+    removeWithCharts({ file, slide })
   }
 
   duplicate(): Slide {
@@ -1135,8 +1162,14 @@ export class Presentation {
             ? {
                 ...data,
                 chartType,
+                title: chart.title ?? null,
                 categories,
-                series: series.map((s) => ({ name: s.name, values: s.values }))
+                series: series.map((s) => ({
+                  name: s.name,
+                  values: s.values,
+                  color: s.color,
+                  pointColors: s.pointColors
+                }))
               }
             : { ...data, chartType, categoryCount: categories.length, seriesCount: series.length }
         }
@@ -1167,21 +1200,36 @@ export class Presentation {
       width: this.width,
       height: this.height,
       slides: slides.length,
-      items: slides.slice(offset, offset + 40).map((slide, i) => ({
-        type: 'Slide',
-        id: ppt.getSlidePartName(slide),
-        ref: this.#binding.ref(ppt.getSlidePartName(slide)),
-        index: offset + i + 1,
-        text: ppt
-          .getSlideShapes(slide)
-          .map((shape) => ppt.getShapeText(shape).trim())
-          .filter(Boolean)
-          .join(' ')
-          .slice(0, 120),
-        elements: ppt.getSlideShapes(slide).length,
-        tables: ppt.getSlideTables(slide).length,
-        charts: ppt.getSlideCharts(slide).length
-      }))
+      items: slides.slice(offset, offset + 40).map((slide, i) => {
+        // The flat list already includes group children. Count each picture once.
+        const shapes = ppt.getSlideShapes(slide)
+        const content = shapes.filter((shape) => ppt.getShapeKind(shape) !== 'group')
+        const images = content.filter((shape) => ppt.getShapeKind(shape) === 'picture').length
+        const contentType = !content.length
+          ? 'empty'
+          : !images
+            ? 'native'
+            : images === content.length
+              ? 'image-only'
+              : 'mixed'
+        const id = ppt.getSlidePartName(slide)
+        return {
+          type: 'Slide',
+          id,
+          ref: this.#binding.ref(id),
+          index: offset + i + 1,
+          contentType,
+          images,
+          text: shapes
+            .map((shape) => ppt.getShapeText(shape).trim())
+            .filter(Boolean)
+            .join(' ')
+            .slice(0, 120),
+          elements: shapes.length,
+          tables: ppt.getSlideTables(slide).length,
+          charts: ppt.getSlideCharts(slide).length
+        }
+      })
     }
   }
 

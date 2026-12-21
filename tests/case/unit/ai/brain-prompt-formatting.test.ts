@@ -95,20 +95,27 @@ describe('ai unit brain prompt formatting', () => {
     expect(system.match(/<skill目录>/g)).toHaveLength(1)
   })
 
-  it('discovers engines once in the terminal instructions and keeps them out of the toolset catalog', () => {
+  it('keeps engine commands and document write rules in one dedicated system section', () => {
     const system = buildBrainSystemPrompt({ ctx: createFakeCtx() })
-    const catalog = titledSection(system,'工具组目录')
-    for (const name of ['word','excel','ppt','pdf']) {
-      expect(system.split('ncurator-'+name)).toHaveLength(2)
-      expect(catalog).not.toContain('ncurator-'+name)
+    const engines = titledSection(system, '内置引擎')
+    const catalog = titledSection(system, '工具组目录')
+    expect(system.match(/<内置引擎>/g)).toHaveLength(1)
+    expect(system.indexOf('<内置引擎>')).toBeGreaterThan(system.indexOf('计算规则：'))
+    expect(system.indexOf('</内置引擎>')).toBeLessThan(system.indexOf('计划规则：'))
+    for (const name of ['word', 'excel', 'ppt', 'pdf', 'drawing', 'video']) {
+      expect(system.split('ncurator-' + name)).toHaveLength(2)
+      expect(engines).toContain('ncurator-' + name)
+      expect(catalog).not.toContain('ncurator-' + name)
     }
     expect(catalog).not.toMatch(/(?:docx|ppt|excel|pdf)-(?:read|write)/)
     expect(system).not.toContain('excel_edit')
-    expect(system).toContain(
-      '创建、读取、编辑和预览 Word、Excel、PPT 和 PDF 文档。处理此类任务时，优先使用对应引擎。'
+    expect(engines).toContain(
+      'ncurator-pdf\n使用规则：\n- 创建、读取、编辑或预览 Word、Excel、PPT 和 PDF 文档时，必须使用对应的文档引擎。'
     )
-    expect(system).toContain('使用 <命令> --help 查看用法')
-    expect(system).not.toMatch(/\bsave(?:As)?\(/u)
+    expect(engines).toContain('所有文档写入必须通过对应引擎的 SDK 完成。')
+    expect(engines).toContain('使用 SDK 打开原文件并通过 save() 原位保存。')
+    expect(engines).toContain('新建或另存文档使用 saveAs(path)。')
+    expect(engines).toContain('使用 <命令> --help 查看用法')
   })
 
   it('refreshes only enabled confirmed memories before the next inference in the same run', async () => {

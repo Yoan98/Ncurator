@@ -43,19 +43,23 @@ export async function checkOrders(f: OfficeFiles, t: number, a: OfficeFiles) {
     group.amount += count * Number(row.getCell(4).value)
   })
   const actualRows = records.getSheetValues()
-  const detailRows = separate ? actualRows : actualRows.slice(0, source.rowCount + 1)
+  const detailRows = separate
+    ? actualRows
+    : actualRows.slice(0, source.rowCount + 1).map((row) => row?.slice(0, source.columnCount + 1))
   expect(detailRows, '原始明细与预期不符').toEqual(source.getSheetValues())
   const sum = (key: 'orders' | 'units' | 'amount') => groups.reduce((s, g) => s + g[key], 0)
 
   let columns = new Map<string, number>()
   const found: string[] = []
   totals.eachRow((row, index) => {
-    if (!separate && index <= source.rowCount) return
-    // No appended order rows may be hidden between the original data and the summary.
-    expect(row.getCell(1).text.trim()).not.toMatch(/^D\d+$/u)
+    // Only cells outside the original detail rectangle can belong to the summary.
+    const detailColumns = !separate && index <= source.rowCount ? source.columnCount : 0
+    if (!detailColumns) expect(row.getCell(1).text.trim()).not.toMatch(/^D\d+$/u)
+    if (row.cellCount <= detailColumns) return
     if (!columns.size) {
       const header = new Map<string, number>()
       row.eachCell((cell, col) => {
+        if (col <= detailColumns) return
         const label = cell.text
         if (/站点|站名|区域/u.test(label)) header.set('station', col)
         if (/订单|单数|笔数/u.test(label)) header.set('orders', col)

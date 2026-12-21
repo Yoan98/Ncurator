@@ -7,7 +7,12 @@ import type { ChartData } from './index'
 const labels = z.array(z.string()).min(1)
 const values = z.array(z.number().finite().nullable()).min(1)
 const color = rgb.optional()
-const series = z.strictObject({ name: z.string().min(1), values, color })
+const series = z.strictObject({
+  name: z.string().min(1),
+  values,
+  color,
+  pointColors: z.array(rgb.nullable()).optional()
+})
 const input = z.strictObject({
   kind: z.enum(['bar', 'column', 'line', 'area', 'pie', 'doughnut']),
   categories: labels,
@@ -39,7 +44,13 @@ const input = z.strictObject({
 })
 
 function validate(categories: readonly string[], series: ChartData['series']) {
-  if (series.some((s) => s.values.length !== categories.length))
+  if (
+    series.some(
+      (s) =>
+        s.values.length !== categories.length ||
+        (s.pointColors && s.pointColors.length !== categories.length)
+    )
+  )
     throw new DocumentError('CHART_SIZE_MISMATCH')
   if (new Set(series.map((s) => s.name)).size !== series.length)
     throw new DocumentError('AMBIGUOUS_SERIES')

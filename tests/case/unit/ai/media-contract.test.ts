@@ -215,13 +215,9 @@ describe('media timeline and context invariants', () => {
     }
     const initial = buildBrainSystemPrompt({ ctx }),
       rebuilt = buildBrainSystemPrompt({ ctx: { ...ctx } })
-    const engines = initial
-      .split('\n')
-      .filter((line) => line.startsWith('- ') && line.includes('ncurator-'))
+    const engines = initial.split('\n').filter((line) => line.includes('引擎 ncurator-'))
     expect(engines).toHaveLength(3)
-    expect(engines[0]).toMatch(
-      /文档引擎 .*ncurator-word.*ncurator-excel.*ncurator-ppt.*ncurator-pdf.*预览/
-    )
+    expect(engines[0]).toMatch(/文档引擎 ncurator-word.*ncurator-excel.*ncurator-ppt.*ncurator-pdf/)
     expect(engines[1]).toMatch(/绘画引擎 ncurator-drawing.*图片和动画/)
     expect(engines[2]).toMatch(/剪辑引擎 ncurator-video.*剪辑与合成/)
     expect(initial.match(/<命令> --help/g)).toHaveLength(1)

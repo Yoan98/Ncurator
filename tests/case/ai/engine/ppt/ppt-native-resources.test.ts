@@ -11,6 +11,8 @@ import { runDocumentScript } from '../../../../harness/backend/documentRuntime'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 
 const sample = 'tests/fixtures/workspace/演示文稿/Q2经营复盘.pptx'
+const survey = 'tests/fixtures/workspace/调查报告/y4.pptx'
+const imageDeck = 'tests/fixtures/workspace/演示文稿/release.pptx'
 const pt = (value: number) => ppt.emu(value * 12700)
 
 async function titledTemplate() {
@@ -74,7 +76,7 @@ describe('AI PPT SDK', () => {
       suite: 'engine',
       groups: ['ppt'],
       harnessMode: 'engine-real',
-      fixtures: [sample],
+      fixtures: [sample, imageDeck, survey],
       runMode: 'single',
       description: '用真实经营复盘和嵌套组合检查副本、原生资源和对象身份。',
       execute: async (runtime) => {
@@ -83,15 +85,52 @@ describe('AI PPT SDK', () => {
         const ctx = runtime.createAiRunContext()
         const original = await fs.readFile(runtime.getFixtureWorkspacePath(sample))
         await fs.writeFile(file('original.pptx'), original)
+        const surveyBytes = await fs.readFile(runtime.getFixtureWorkspacePath(survey))
+        await fs.writeFile(file('survey.pptx'), surveyBytes)
+        // Two charts can share style and workbook targets through separate relationships.
+        const shared = await JSZip.loadAsync(surveyBytes)
+        shared.file(
+          'ppt/charts/_rels/chart2.xml.rels',
+          await shared.file('ppt/charts/_rels/chart1.xml.rels')!.async('nodebuffer')
+        )
+        await fs.writeFile(file('shared.pptx'), await shared.generateAsync({ type: 'nodebuffer' }))
         await fs.writeFile(file('titles.pptx'), await titledTemplate())
         await fs.writeFile(file('template.pptx'), await template())
         const pixels = createCanvas(64, 64)
         pixels.getContext('2d').fillRect(0, 0, 64, 64)
         await fs.writeFile(file('square.png'), pixels.toBuffer('image/png'))
+        const images = await Presentation.open(runtime.getFixtureWorkspacePath(imageDeck))
+        const imagePages = images.inspect().items!
+        expect(imagePages).toHaveLength(21)
+        for (const page of imagePages)
+          expect(page).toMatchObject({ text: '', images: 1, contentType: 'image-only' })
+        images.slides.get(1).addTextBox('注释', { x: 10, y: 10, width: 50, height: 24 })
+        expect(images.inspect().items![0]).toMatchObject({
+          text: '注释',
+          images: 1,
+          contentType: 'mixed'
+        })
+        const grouped = ppt.createPresentation()
+        const page = ppt.addBlankSlide(grouped)
+        const icon = (x: number) =>
+          ppt.addSlideImage(page, pixels.toBuffer('image/png'), {
+            x: pt(x),
+            y: pt(10),
+            w: pt(10),
+            h: pt(10)
+          })
+        ppt.groupShapes([icon(10), icon(30)])
+        await fs.writeFile(file('grouped.pptx'), await ppt.savePresentation(grouped))
+        expect((await Presentation.open(file('grouped.pptx'))).inspect().items![0]).toMatchObject({
+          images: 2,
+          contentType: 'image-only'
+        })
         const base = await Presentation.open(file('template.pptx'))
         const overview = base.inspect()
         if (!('items' in overview) || !overview.items) throw Error('missing slide references')
         const [first, second] = overview.items
+        expect(first).toMatchObject({ images: 0, contentType: 'native' })
+        expect(second).toMatchObject({ images: 0, contentType: 'empty' })
         const details = base.inspect(first.ref)
         if (!('elements' in details) || !details.elements) throw Error('missing shape references')
         const root = details.elements.find((e) => e.type === 'Group')!
@@ -118,6 +157,31 @@ series.values=series.values.with(-1,2100)
 assert.equal(original.charts[0].series[0].values.at(-1),1780)
 assert.equal(series.values.at(-1),2100)
 await deck.saveAs('copy.pptx')
+const report=await Presentation.open('survey.pptx')
+const base=report.slides.get(2)
+const chart=base.charts[0]
+assert.equal(chart.title,null)
+chart.title='A & B'
+chart.series[0].color='#156082'
+chart.series[0].pointColors=['#156082','#E97132']
+const fork=base.duplicate()
+assert.equal(fork.charts.length,2)
+for (const item of fork.charts) item.remove()
+assert.equal(fork.charts.length,0)
+const groupedCopy=base.duplicate()
+groupedCopy.group(groupedCopy.charts).remove()
+assert.equal(groupedCopy.charts.length,0)
+groupedCopy.remove()
+base.duplicate().remove()
+const shared=await Presentation.open('shared.pptx')
+shared.slides.get(2).charts[0].remove()
+assert.equal(shared.slides.get(2).charts.length,1)
+await shared.saveAs('shared-edit.pptx')
+await report.saveAs('survey-edit.pptx')
+const reopen=await Presentation.open('survey-edit.pptx')
+assert.equal(reopen.slides.get(2).charts[0].title,'A & B')
+reopen.slides.get(2).charts[0].title='修改后的标题'
+await reopen.save()
 const square=await Presentation.open('template.pptx')
 assert.equal(square.width,640)
 assert.equal(square.height,640)
@@ -215,6 +279,67 @@ await square.saveAs('design.pptx')`
             Array.from(titles.getElementsByTagNameNS('*', 'lpstr'), (node) => node.textContent)
           ).toEqual(count === 2 ? ['默认', 'A & B', '概况', '附件'] : ['默认', 'A & B', '附件'])
         }
+        const before = await JSZip.loadAsync(surveyBytes)
+        const kept = await JSZip.loadAsync(await fs.readFile(file('shared-edit.pptx')))
+        expect(kept.file('ppt/charts/chart1.xml')).toBeNull()
+        expect(kept.file('ppt/charts/_rels/chart1.xml.rels')).toBeNull()
+        expect(kept.file('ppt/charts/chart2.xml')).not.toBeNull()
+        for (const name of [
+          'ppt/charts/colors1.xml',
+          'ppt/charts/style1.xml',
+          'ppt/embeddings/Microsoft_Excel_Worksheet_110_A2F8BCED.xlsx'
+        ]) {
+          expect(
+            (await before.file(name)!.async('nodebuffer')).equals(
+              await kept.file(name)!.async('nodebuffer')
+            ),
+            name
+          ).toBe(true)
+        }
+        const after = await JSZip.loadAsync(await fs.readFile(file('survey-edit.pptx')))
+        const resources = /^(ppt\/charts|ppt\/embeddings)\/.+/
+        expect(
+          after
+            .file(resources)
+            .map((f) => f.name)
+            .sort()
+        ).toEqual(
+          before
+            .file(resources)
+            .map((f) => f.name)
+            .sort()
+        )
+        for (const entry of before.file(resources)) {
+          if (entry.name === 'ppt/charts/chart1.xml') continue
+          expect(
+            (await entry.async('nodebuffer')).equals(
+              await after.file(entry.name)!.async('nodebuffer')
+            ),
+            entry.name
+          ).toBe(true)
+        }
+        const edited = await after.file('ppt/charts/chart1.xml')!.async('string')
+        expect(edited).toContain('修改后的标题')
+        expect(edited).toContain('E97132')
+        expect(edited).toContain('156082')
+        expect(edited).toContain('externalData r:id="rId3"')
+        const ids = (xml: string) =>
+          Array.from(
+            new DOMParser()
+              .parseFromString(xml, 'application/xml')
+              .getElementsByTagNameNS('*', 'uniqueId'),
+            (el) => el.getAttribute('val')
+          )
+        expect(ids(edited)).toHaveLength(3)
+        expect(ids(edited)).toEqual(
+          ids(await before.file('ppt/charts/chart1.xml')!.async('string'))
+        )
+        expect(await after.file('[Content_Types].xml')!.async('string')).not.toMatch(
+          /(?:chart|style|colors)\d+-copy/i
+        )
+        expect(
+          await after.file('ppt/slides/_rels/slide16.xml.rels')!.async('string')
+        ).not.toContain('/chart')
         const bytes = await fs.readFile(file('copy.pptx'))
         const deck = await ppt.loadPresentation(bytes)
         const pages = ppt.getSlides(deck)
@@ -272,6 +397,8 @@ await square.saveAs('design.pptx')`
           'copy.pptx',
           'design.pptx',
           'one.pptx',
+          'shared-edit.pptx',
+          'survey-edit.pptx',
           'two.pptx'
         ])
       },
