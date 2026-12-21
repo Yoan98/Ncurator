@@ -96,8 +96,7 @@ const readCodeBlocksInPage = (): CodeBlockSample[] => {
   const answers = document.querySelectorAll('[data-testid^="workbench-assistant-final-answer-"]')
   const answer = answers.item(answers.length - 1)
   if (!answer) return []
-  const isTransparent = (value: string) =>
-    value === 'transparent' || value === 'rgba(0, 0, 0, 0)'
+  const isTransparent = (value: string) => value === 'transparent' || value === 'rgba(0, 0, 0, 0)'
   return Array.from(answer.querySelectorAll('.markdown-code-shell')).map((shellNode) => {
     const shell = shellNode as HTMLElement
     const header = shell.querySelector<HTMLElement>('.markdown-code-header')
@@ -264,9 +263,9 @@ const cssPx = (value: string | null): number => {
   const parsed = Number.parseFloat(value ?? '')
   return Number.isFinite(parsed) ? parsed : Number.NaN
 }
-/** 1px 描边按设备像素取整：105% 缩放下计算值为 0.952381px，乘 dpr 后回到 1 设备像素。 */
-const isOneDevicePixel = (value: string | null, dpr: number): boolean =>
-  Math.abs(cssPx(value) * dpr - 1) <= 0.06
+/** Chromium 将 1 CSS px 的边框向下对齐到整设备像素，至少一像素。Retina 2× 屏幕上应为两像素。 */
+const isOneCssPixelBorder = (value: string | null, dpr: number): boolean =>
+  Math.abs(cssPx(value) * dpr - Math.max(1, Math.floor(dpr))) <= 0.06
 
 const waitForClipboardText = async (
   page: Page,
@@ -305,7 +304,9 @@ const selectThemeThroughUi = async (page: Page, theme: 'light' | 'dark'): Promis
 const waitForFinalCodeBlocks = (page: Page, expectedCount: number): Promise<void> =>
   page.waitForFunction(
     (count: number) => {
-      const answers = document.querySelectorAll('[data-testid^="workbench-assistant-final-answer-"]')
+      const answers = document.querySelectorAll(
+        '[data-testid^="workbench-assistant-final-answer-"]'
+      )
       const answer = answers.item(answers.length - 1)
       if (!answer) return false
       const shells = answer.querySelectorAll('.markdown-code-shell')
@@ -513,8 +514,7 @@ describe('workbench run e2e', () => {
               '[data-testid^="workbench-assistant-final-answer-"]'
             )
             const answer = answers.item(answers.length - 1)
-            const node =
-              answer?.querySelector<HTMLElement>('p code.markdown-inline-code') ?? null
+            const node = answer?.querySelector<HTMLElement>('p code.markdown-inline-code') ?? null
             if (!node) return null
             const style = getComputedStyle(node)
             return {
@@ -541,25 +541,25 @@ describe('workbench run e2e', () => {
           await runtime.assertThat(
             Boolean(
               bashBlock &&
-                plainBlock &&
-                pythonBlock &&
-                bashBlock.languageText === 'Bash' &&
-                plainBlock.languageText === '纯文本' &&
-                pythonBlock.languageText === 'Python' &&
-                bashBlock.iconPath !== plainBlock.iconPath &&
-                bashBlock.iconWidth >= 14 - 0.05 &&
-                bashBlock.iconWidth <= 14 + 0.05 &&
-                bashBlock.iconHeight >= 14 - 0.05 &&
-                bashBlock.iconHeight <= 14 + 0.05 &&
-                bashBlock.languageFontSize === '12px' &&
-                Number(bashBlock.languageFontWeight) >= 600 &&
-                Math.abs(bashBlock.headerHeight - 34) <= 0.05 &&
-                Math.abs(plainBlock.headerHeight - 34) <= 0.05 &&
-                Math.abs(pythonBlock.headerHeight - 34) <= 0.05 &&
-                bashBlock.headerBackgroundImage === 'none' &&
-                isOneDevicePixel(bashBlock.headerBottomBorderWidth, bashBlock.dpr) &&
-                isOneDevicePixel(plainBlock.headerBottomBorderWidth, plainBlock.dpr) &&
-                isOneDevicePixel(pythonBlock.headerBottomBorderWidth, pythonBlock.dpr)
+              plainBlock &&
+              pythonBlock &&
+              bashBlock.languageText === 'Bash' &&
+              plainBlock.languageText === '纯文本' &&
+              pythonBlock.languageText === 'Python' &&
+              bashBlock.iconPath !== plainBlock.iconPath &&
+              bashBlock.iconWidth >= 14 - 0.05 &&
+              bashBlock.iconWidth <= 14 + 0.05 &&
+              bashBlock.iconHeight >= 14 - 0.05 &&
+              bashBlock.iconHeight <= 14 + 0.05 &&
+              bashBlock.languageFontSize === '12px' &&
+              Number(bashBlock.languageFontWeight) >= 600 &&
+              Math.abs(bashBlock.headerHeight - 34) <= 0.05 &&
+              Math.abs(plainBlock.headerHeight - 34) <= 0.05 &&
+              Math.abs(pythonBlock.headerHeight - 34) <= 0.05 &&
+              bashBlock.headerBackgroundImage === 'none' &&
+              isOneCssPixelBorder(bashBlock.headerBottomBorderWidth, bashBlock.dpr) &&
+              isOneCssPixelBorder(plainBlock.headerBottomBorderWidth, plainBlock.dpr) &&
+              isOneCssPixelBorder(pythonBlock.headerBottomBorderWidth, pythonBlock.dpr)
             ),
             {
               name: 'codeblock-header-language-and-icon',
@@ -589,7 +589,7 @@ describe('workbench run e2e', () => {
                 block.codeBorderWidth === '0px' &&
                 block.preRadius === '0px' &&
                 block.codeRadius === '0px' &&
-                isOneDevicePixel(block.shellBorderWidth, block.dpr) &&
+                isOneCssPixelBorder(block.shellBorderWidth, block.dpr) &&
                 block.shellRadius === '8px' &&
                 block.extraChildCount === 0 &&
                 block.prePaddingTop === '12px' &&
@@ -694,7 +694,8 @@ describe('workbench run e2e', () => {
             }
           )
           await runtime.assertThat(
-            bashBlock && bashBlock.preScrollWidth > bashBlock.preClientWidth &&
+            bashBlock &&
+              bashBlock.preScrollWidth > bashBlock.preClientWidth &&
               scrolled.scrollLeft > 0 &&
               scrolled.before.headerLeft === scrolled.after.headerLeft &&
               scrolled.before.headerRight === scrolled.after.headerRight &&
@@ -707,7 +708,11 @@ describe('workbench run e2e', () => {
               name: 'codeblock-horizontal-scroll',
               message:
                 '超长命令在 pre 内横向滚动时，头部行与复制按钮位置不变，代码区紧接头部下方且没有渐变遮罩。',
-              data: { metrics: scrolled, preScrollWidth: bashBlock?.preScrollWidth, preClientWidth: bashBlock?.preClientWidth }
+              data: {
+                metrics: scrolled,
+                preScrollWidth: bashBlock?.preScrollWidth,
+                preClientWidth: bashBlock?.preClientWidth
+              }
             }
           )
           await runtime.assertThat(
@@ -782,11 +787,15 @@ describe('workbench run e2e', () => {
             unclosedSamples.length > 0 &&
               unclosedSamples.every(
                 (sample) =>
-                  sample.tokens === 0 && sample.lang.length > 0 && Math.abs(sample.headerHeight - 34) <= 0.05
+                  sample.tokens === 0 &&
+                  sample.lang.length > 0 &&
+                  Math.abs(sample.headerHeight - 34) <= 0.05
               ) &&
               streamingSamples.some(
                 (sample) =>
-                  sample.hasCopy && sample.lang === 'Bash' && Math.abs(sample.headerHeight - 34) <= 0.05
+                  sample.hasCopy &&
+                  sample.lang === 'Bash' &&
+                  Math.abs(sample.headerHeight - 34) <= 0.05
               ) &&
               streamingSamples.some((sample) => sample.hasCopy && sample.lang === 'Python') &&
               streamingSamples.some((sample) => sample.hasCopy && sample.lang === '纯文本'),
@@ -800,7 +809,7 @@ describe('workbench run e2e', () => {
           await runtime.assertThat(
             inlineCode !== null &&
               inlineCode.background !== 'rgba(0, 0, 0, 0)' &&
-              isOneDevicePixel(inlineCode.borderWidth, inlineCode.dpr) &&
+              isOneCssPixelBorder(inlineCode.borderWidth, inlineCode.dpr) &&
               inlineCode.radius === '6px' &&
               inlineCode.text.includes('npm run check'),
             {
