@@ -1,8 +1,5 @@
 import { createHumanGraphRunner } from '../../../src/main/services/ai/human/graph/humanGraph'
 import { releaseRunFiles } from '../../../src/main/services/ai/run/fileLease'
-import { AiRunResourceManager } from '../../../src/main/services/ai/run/AiRunResourceManager'
-import { releaseDocxRunSession } from '../../../src/main/services/ai/human/tools/docx/worker/docxWorkerClient'
-import { releasePdfRunSession } from '../../../src/main/services/pdf/worker/pdfWorkerClient'
 import type {
   HumanRunDispatchOptions,
   HumanTaskInput,
@@ -18,10 +15,6 @@ export const createHumanTestRunner = (
     ...contextInput
   })
   const run = createHumanGraphRunner({ ctx })
-  const resourceManager = new AiRunResourceManager([
-    { id: 'docx', releaseRun: releaseDocxRunSession },
-    { id: 'pdf', releaseRun: releasePdfRunSession }
-  ])
 
   return {
     ctx,
@@ -30,11 +23,7 @@ export const createHumanTestRunner = (
       try {
         return (await run(taskInput, dispatchOptions)) as HumanTaskOutput
       } finally {
-        try {
-          await resourceManager.releaseRun(ctx.runId)
-        } finally {
-          releaseRunFiles(ctx.runId)
-        }
+        releaseRunFiles(ctx.runId)
       }
     }
   }

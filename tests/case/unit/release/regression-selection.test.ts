@@ -172,11 +172,10 @@ describe('release regression selection', () => {
   })
   it('isolates only the exact DOCX performance file from ordinary backend workers', async () => {
     const performanceFile = path.resolve('tests/case/unit/ai/docx-diff.test.ts')
-    const ordinaryFile = path.resolve('tests/case/unit/ai/docx-content-tree-visuals.test.ts')
+    const ordinaryFile = path.resolve('tests/case/unit/ai/document-engines.test.ts')
     const groups = await partitionBackendTestFiles([ordinaryFile, performanceFile])
     expect(groups.performanceFiles).toEqual([performanceFile])
     expect(groups.nonLiveFiles).toEqual([ordinaryFile])
-    expect(groups.pptBrowserFiles).toEqual([])
     expect(groups.liveFiles).toEqual([])
     expect((await partitionBackendTestFiles([ordinaryFile])).performanceFiles).toEqual([])
   })

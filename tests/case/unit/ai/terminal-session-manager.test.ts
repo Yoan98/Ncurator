@@ -300,28 +300,29 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     await fs.mkdir(chineseDirectory)
     await fs.writeFile(path.join(root, 'sample-edit_中文.docx'), 'fixture', 'utf8')
 
-    const listed = await manager.run({
+    const scope = {
       chatSessionId: 'chat-unicode',
       workspaceId: 'workspace-unicode',
       workspaceRootPath: root,
-      platform: 'macos',
-      runId: 'run-unicode',
-      command: 'ls -1'
-    })
+      platform: 'macos' as const,
+      runId: 'run-unicode'
+    }
+    const run = async (command: string) =>
+      finishCommand(
+        manager,
+        await manager.run({ ...scope, command }),
+        scope.chatSessionId,
+        scope.workspaceId
+      )
+    const listed = await run('ls -1')
 
     expect(listed.exitCode).toBe(0)
     expect(listed.output).toContain('中文目录')
     expect(listed.output).toContain('sample-edit_中文.docx')
     expect(listed.output).not.toContain('????')
 
-    const changed = await manager.run({
-      chatSessionId: 'chat-unicode',
-      workspaceId: 'workspace-unicode',
-      workspaceRootPath: root,
-      platform: 'macos',
-      runId: 'run-unicode',
-      command: `cd "中文目录"; printf '中文输出😀\\n'; pwd`
-    })
+    const changed = await run(`cd "中文目录"; printf '中文输出😀\\n'; pwd`)
+    expect(changed.exitCode).toBe(0)
     expect(changed.output).toContain('中文输出😀')
     expect(changed.output).toContain(chineseDirectory)
   })

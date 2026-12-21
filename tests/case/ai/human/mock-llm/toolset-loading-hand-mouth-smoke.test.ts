@@ -27,8 +27,8 @@ describe('ai human mock-llm backend', () => {
             'human.brain': [
               {
                 output: buildLoadToolsetsDecision({
-                  toolsetNames: ['docx-read'],
-                  summary: '先学习 docx-read'
+                  toolsetNames: ['scheduled-tasks'],
+                  summary: '先学习 scheduled-tasks'
                 })
               },
               {
@@ -71,11 +71,11 @@ describe('ai human mock-llm backend', () => {
 
         runtime.assertThat(
           JSON.stringify(loadingStarted?.input) ===
-            JSON.stringify({ toolsetNames: ['docx-read'] }) &&
+            JSON.stringify({ toolsetNames: ['scheduled-tasks'] }) &&
             JSON.stringify(loadingResult?.result?.data) ===
               JSON.stringify({
-                toolsetNames: ['docx-read'],
-                loadingSuccessfulNames: ['docx-read'],
+                toolsetNames: ['scheduled-tasks'],
+                loadingSuccessfulNames: ['scheduled-tasks'],
                 loadingFailures: []
               }),
           {

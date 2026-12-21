@@ -39,20 +39,10 @@ describe('ai unit tool input schema renderer', () => {
     expect(rendered).toBe('{ name: string, count: number, values: string[], code: string }')
   })
 
-  it('renders DOCX shared definitions once without schema constraints', () => {
-    const docxFormat = ALL_TOOL_SPECS.find((spec) => spec.name === 'docx_format')!
-    const docxTableEdit = ALL_TOOL_SPECS.find((spec) => spec.name === 'docx_table_edit')!
-    const formatRendered = renderToolInputSchemaForPrompt(docxFormat.inputSchema, { compact: true })
-    const tableRendered = renderToolInputSchemaForPrompt(docxTableEdit.inputSchema, {
-      compact: true
-    })
-
-    for (const definition of ['DocxRunStyle', 'DocxParagraphStyle']) {
-      expect(formatRendered.match(new RegExp(`type ${definition} =`, 'g'))).toHaveLength(1)
-    }
-    for (const definition of ['DocxTableStyle', 'DocxTableRowStyle', 'DocxTableCellStyle']) {
-      expect(tableRendered.match(new RegExp(`type ${definition} =`, 'g'))).toHaveLength(1)
-    }
-    expect(formatRendered).not.toMatch(/constraint=|minItems|hyperlink requires|style patch must/)
+  it('renders referenced definitions once without runtime constraints', () => {
+    const style = z.object({name:z.string().min(1)}).meta({id:'TextStyle'})
+    const rendered=renderToolInputSchemaForPrompt(z.object({title:style,body:style}),{compact:true})
+    expect(rendered).not.toMatch(/constraint=|minLength/)
+    expect(rendered.match(/type TextStyle =/g)).toHaveLength(1)
   })
 })

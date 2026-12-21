@@ -20,7 +20,7 @@ import {
   getSlideSize,
   loadPresentation,
   savePresentation
-} from 'pptx-kit'
+} from '@office-kit/pptx'
 import { describe, expect, it } from 'vitest'
 import { runE2ECase, type E2ETestRuntime } from '../../../../harness/e2e/run-e2e-case'
 import { getExcelGridCanvas } from '../../../../harness/e2e/excel'
@@ -947,7 +947,10 @@ describe('workbench conversation e2e', () => {
           })
           const citePage = page.getByRole('button', { name: '引用本页', exact: true })
           await citePage.hover()
-          await page.getByText(/引用第 \d+ 页整页内容/).first().waitFor()
+          await page
+            .getByText(/引用第 \d+ 页整页内容/)
+            .first()
+            .waitFor()
           const buttonSize = await citePage.evaluate((button) => ({
             height: button.getBoundingClientRect().height,
             icon: button.querySelector('svg')?.getBoundingClientRect().width
@@ -966,7 +969,7 @@ describe('workbench conversation e2e', () => {
           await confirm(
             page,
             'ppt',
-            '请用 ppt_read_slides 按引用中的 slideId 读取当前页的元素清单，核对引用的文本框 elementId；只解释内容，不修改文件。'
+            '请按引用读取当前页的元素清单，核对引用的文本框标识。只解释内容，保留原文件。'
           )
           await runtime.captureScreenshot({
             name: 'ppt-reference',
@@ -1010,11 +1013,7 @@ describe('workbench conversation e2e', () => {
           await drag('ppt-group-pan', await centerOf(groupElement.locator('text').first()))
           await viewer.getByRole('button', { name: '适应窗口' }).click()
           await groupElement.locator('text').first().click()
-          await confirm(
-            page,
-            'ppt',
-            '请通过 PPT 工具读取这个组合及其子元素，解释组合中的两段文字，不修改文件。'
-          )
+          await confirm(page, 'ppt', '请读取这个组合及其子元素，解释组合中的两段文字，保留原文件。')
           const groupTitle = await tokens.last().getAttribute('title')
           await groupElement.locator('text').last().click()
           await page.getByTestId('ppt-selection-thought').waitFor({ state: 'visible' })
@@ -1134,94 +1133,29 @@ describe('workbench conversation e2e', () => {
           )
           recordWorkbenchAiEvidence(runtime, evidence, 1)
           const events = await collectWorkbenchAiRunEvents(runtime)
-          const pptReads = events.flatMap((event) => {
-            if (
-              event.type !== 'tool_call_result' ||
-              event.toolName !== 'ppt_read_slides' ||
-              !event.result?.ok
-            )
-              return []
-            const data = event.result.data
-            if (
-              !data ||
-              typeof data !== 'object' ||
-              Array.isArray(data) ||
-              !Array.isArray(data.slides)
-            )
-              return []
-            return data.slides.flatMap((slide) => {
-              if (!slide || typeof slide !== 'object' || Array.isArray(slide)) return []
-              return [
-                {
-                  slideId: slide.slideId,
-                  groups: Array.isArray(slide.elements)
-                    ? slide.elements
-                        .filter(
-                          (element) =>
-                            element &&
-                            typeof element === 'object' &&
-                            !Array.isArray(element) &&
-                            element.type === 'group'
-                        )
-                        .map(
-                          (element) =>
-                            element as {
-                              elementId: string
-                              details?: { childElementIds?: string[] }
-                            }
-                        )
-                    : [],
-                  elementIds: Array.isArray(slide.elements)
-                    ? slide.elements.flatMap((element) =>
-                        element &&
-                        typeof element === 'object' &&
-                        !Array.isArray(element) &&
-                        typeof element.elementId === 'string'
-                          ? [element.elementId]
-                          : []
-                      )
-                    : []
-                }
-              ]
-            })
-          })
           const records = await collectWorkbenchLlmIoRecords(runtime)
-          const toolReadContent = (toolName: string) => {
-            const readCallIds = new Set(
-              events
-                .filter((event) => event.type === 'tool_call_result' && event.toolName === toolName)
-                .map((event) => event.toolCallId)
-            )
-            return records
-              .filter((record) => record.caller === 'human.brain' && record.startedAt >= startedAt)
-              .flatMap(
-                (record) =>
-                  record.requestWire?.messages
-                    .filter(
-                      (message) =>
-                        message.role === 'tool' && readCallIds.has(message.toolCallId || '')
-                    )
-                    .map((message) => message.content) || []
+          const readCallIds = new Set(
+            events
+              .filter(
+                (event) =>
+                  event.type === 'tool_call_result' &&
+                  ['terminal_run', 'terminal_write_stdin'].includes(event.toolName) &&
+                  event.result?.ok
               )
-              .join('\n')
-          }
-          const modelReadContent = toolReadContent('ppt_read_slides')
-          const excelReadContent = toolReadContent('excel_read')
-          const excelRangeReads = events.flatMap((event) => {
-            if (
-              event.type !== 'tool_call_result' ||
-              event.toolName !== 'excel_read' ||
-              !event.result?.ok
+              .map((event) => event.toolCallId)
+          )
+          const modelReadContent = records
+            .filter((record) => record.caller === 'human.brain' && record.startedAt >= startedAt)
+            .flatMap(
+              (record) =>
+                record.requestWire?.messages
+                  .filter(
+                    (message) =>
+                      message.role === 'tool' && readCallIds.has(message.toolCallId || '')
+                  )
+                  .map((message) => message.content) || []
             )
-              return []
-            const data = event.result.data
-            return data &&
-              typeof data === 'object' &&
-              !Array.isArray(data) &&
-              Array.isArray(data.rows)
-              ? [data]
-              : []
-          })
+            .join('\n')
           const brain =
             records
               .find((record) => record.caller === 'human.brain' && record.startedAt >= startedAt)
@@ -1246,8 +1180,6 @@ describe('workbench conversation e2e', () => {
             titles,
             brain,
             expectedExcel,
-            excelReadContent,
-            excelRangeReads,
             expectedSlideId,
             expectedElementIds,
             selectedElementId,
@@ -1260,7 +1192,6 @@ describe('workbench conversation e2e', () => {
             expectedText,
             expectedSourceText,
             modelReadContent,
-            pptReads,
             unchanged: after.every((bytes, index) => bytes.equals(before[index]))
           }
         },
@@ -1268,23 +1199,11 @@ describe('workbench conversation e2e', () => {
           runtime.assertThat(
             result.unchanged &&
               result.expectedElementIds.length > 0 &&
-              result.pptReads.some(
-                (slide) =>
-                  slide.slideId === result.expectedSlideId &&
-                  result.expectedElementIds.every((id) => slide.elementIds.includes(id)) &&
-                  slide.elementIds.includes(result.selectedElementId)
-              ) &&
-              result.pptReads.some(
-                (slide) =>
-                  slide.slideId === result.groupSlideId &&
-                  slide.elementIds.includes(result.blankShapeId) &&
-                  slide.groups.some(
-                    (group) =>
-                      group.elementId === result.groupId &&
-                      JSON.stringify(group.details?.childElementIds) ===
-                        JSON.stringify(result.groupChildIds)
-                  )
-              ) &&
+              result.modelReadContent.includes(result.expectedSlideId) &&
+              result.expectedElementIds.every((id) => result.modelReadContent.includes(id)) &&
+              result.modelReadContent.includes(result.selectedElementId) &&
+              result.modelReadContent.includes(result.groupSlideId) &&
+              result.modelReadContent.includes(result.blankShapeId) &&
               result.brain.includes(`选中页面：${result.expectedSlideId}`) &&
               [
                 result.selectedElementId,
@@ -1308,10 +1227,7 @@ describe('workbench conversation e2e', () => {
               !result.brain.includes('</选中内容>\n\n<定位信息>') &&
               result.expectedExcel.values.length > 0 &&
               result.expectedExcel.values.every((value) =>
-                result.excelReadContent.includes(value)
-              ) &&
-              result.excelRangeReads.some(
-                (read) => read.sheetName === result.expectedExcel.sheetName
+                result.modelReadContent.includes(value)
               ) &&
               (result.brain.match(/<用户选中片段\d+>[\s\S]*?<\/用户选中片段\d+>/g) || [])
                 .filter(
@@ -1343,7 +1259,7 @@ describe('workbench conversation e2e', () => {
             {
               name: 'multi-format-brain-and-readonly',
               message:
-                '真实 AI 的 Excel/PPT 片段仅包含定位，工具内容进入下一轮模型且组合关系匹配，提问不写回源文件。',
+                '真实 AI 的 Excel/PPT 片段仅包含定位，终端读取的内容进入下一轮模型且组合及子元素可核对，提问不写回源文件。',
               data: result
             }
           )

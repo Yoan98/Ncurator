@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { ReviewFileVersion } from '../../../../shared/fileReview'
 import type {
   AiFileChangeRecord,
   GetAiFileChangeRecordRequest,
@@ -9,7 +11,7 @@ import type {
   RevertAiFileChangeRequest,
   RevertAiFileChangeResponse
 } from '../../../../shared/types'
-import { fileExists } from '../human/tools/docx/review/utils'
+import { fileExists } from './word/utils'
 import { hashFile } from '../../../utils/hashFile'
 import { FileChangeSessions } from './FileChangeSession'
 import {
@@ -56,6 +58,33 @@ export class AiFileChangeService {
     return await this.store.getRecord(request)
   }
 
+  // A review is immutable. Check only the file owned by the record and keep
+  // this transient observation separate from both history and revert guards.
+  public async reviewVersion(changeRecordId: string): Promise<ReviewFileVersion> {
+    const { record } = await this.store.getRecord({ changeId: changeRecordId })
+    if (!record?.afterChecksum || !['docx', 'excel', 'ppt', 'pdf'].includes(record.capability))
+      return 'unknown'
+    const file = record.afterPath || record.path
+    try {
+      const start = await fs.lstat(file)
+      if (!start.isFile()) return 'unknown'
+      const checksum = await hashFile(file)
+      const end = await fs.lstat(file)
+      if (
+        start.ino !== end.ino ||
+        start.dev !== end.dev ||
+        start.ctimeMs !== end.ctimeMs ||
+        !end.isFile()
+      )
+        return 'unknown'
+      return checksum === record.afterChecksum ? 'same' : 'changed'
+    } catch (error) {
+      return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+        ? 'missing'
+        : 'unknown'
+    }
+  }
+
   public async revertRecord(
     request: RevertAiFileChangeRequest
   ): Promise<RevertAiFileChangeResponse> {
@@ -67,34 +96,45 @@ export class AiFileChangeService {
     }
 
     const currentPath = record.afterPath || record.path
+    const publishedHash = record.afterChecksum ?? record.afterObjectHash
     const matchesExpected = async () => {
       if (request.force) return true
       const exists = await fileExists(currentPath)
       if (exists !== (record.operation !== 'deleted')) return false
-      return (
-        !exists || !record.afterChecksum || (await hashFile(currentPath)) === record.afterChecksum
-      )
+      if (!exists) return true
+      return Boolean(publishedHash) && (await hashFile(currentPath)) === publishedHash
     }
     const updatedAt = Date.now()
     try {
       const restorePath =
         record.operation === 'created' ? currentPath : record.beforePath || record.path
       const applyRevert = async (): Promise<boolean> => {
-        if (!(await matchesExpected())) return false
         if (record.operation === 'created') {
+          if (!(await matchesExpected())) return false
           await fs.rm(currentPath, { force: true })
         } else {
-          if (!record.beforeSnapshotPath) throw new Error('checkpoint snapshot is missing')
-          if (record.operation === 'renamed' && currentPath !== restorePath) {
-            await fs.rm(currentPath, { force: true })
-          }
+          const checksum = record.beforeChecksum ?? record.beforeObjectHash
+          if (!record.beforeSnapshotPath || !checksum) throw new Error('缺少可校验的原始备份。')
           await fs.mkdir(path.dirname(restorePath), { recursive: true })
-          const tempOutputPath = path.join(
-            path.dirname(restorePath),
-            `${path.basename(restorePath)}.revert-${record.id}.tmp`
-          )
-          await fs.copyFile(record.beforeSnapshotPath, tempOutputPath)
-          await fs.rename(tempOutputPath, restorePath)
+          const staged = path.join(path.dirname(restorePath), '.revert-' + randomUUID() + '.tmp')
+          try {
+            await fs.copyFile(record.beforeSnapshotPath, staged, fs.constants.COPYFILE_EXCL)
+            // Verify the bytes we will publish, even on a user-confirmed overwrite.
+            if ((await hashFile(staged)) !== checksum) throw new Error('原始备份校验失败，未回退。')
+            if (!(await matchesExpected())) return false
+            if (record.operation === 'renamed' && currentPath !== restorePath) {
+              // Claim the old name without overwriting a different file that now owns it.
+              await fs.link(staged, restorePath).catch((error: NodeJS.ErrnoException) => {
+                if (error.code === 'EEXIST') throw new Error('原文件名已被占用，未回退。')
+                throw error
+              })
+              await fs.rm(currentPath, { force: true })
+            } else {
+              await fs.rename(staged, restorePath)
+            }
+          } finally {
+            await fs.rm(staged, { force: true }).catch(console.error)
+          }
         }
         notifyOfficeFileWritten(currentPath)
         if (record.operation !== 'created' && restorePath !== currentPath) {
@@ -111,7 +151,15 @@ export class AiFileChangeService {
           : withOfficeFileWrite(second!, applyRevert)
       )
       if (!applied)
-        return { success: false, record, requiresForce: true, warning: FORCE_REVERT_WARNING }
+        return {
+          success: false,
+          record,
+          requiresForce: true,
+          warning:
+            publishedHash || record.operation === 'deleted'
+              ? FORCE_REVERT_WARNING
+              : '无法核实当前文件是否又被修改。继续回退可能丢失后续修改。'
+        }
 
       const reverted: AiFileChangeRecord = {
         ...record,
@@ -124,14 +172,8 @@ export class AiFileChangeService {
       return { success: true, record: reverted }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      const failed: AiFileChangeRecord = {
-        ...record,
-        status: 'failed',
-        updatedAt,
-        error: message
-      }
-      await this.store.saveRecord(failed)
-      return { success: false, record: failed, error: message }
+      // A failed revert must not invalidate the original review or prevent a retry.
+      return { success: false, record, error: message }
     }
   }
 }

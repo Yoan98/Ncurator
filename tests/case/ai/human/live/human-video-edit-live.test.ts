@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import { describe, it } from 'vitest'
 import type { AiLlmIoRecord } from '../../../../../src/shared/types'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import { runElectronMediaScenario } from '../../../../harness/backend/mediaRuntimeRunner'
+import { runElectronEngineScenario } from '../../../../harness/backend/engineRuntimeRunner'
 
 const CASE_ID = 'human-video-edit-live'
 describe('AI media', () => {
@@ -24,7 +24,7 @@ describe('AI media', () => {
         execute: async (runtime) => {
           const directory = path.join(runtime.workspaceRoot, 'electron-host')
           try {
-            const result = await runElectronMediaScenario(
+            const result = await runElectronEngineScenario(
               CASE_ID,
               directory,
               runtime.runId,

@@ -22,7 +22,7 @@ import type {
   AiLlmToolCallResult
 } from './llmExecutor'
 import type { WebCrawlerService } from '../webCrawler/types'
-import type { DocxApplyService } from './human/tools/docx/review/DocxApplyService'
+import type { DocxApplyService } from './fileChanges/word/DocxApplyService'
 import type { z } from 'zod/v4'
 import type {
   AiApprovalBatchDecision,
@@ -335,6 +335,7 @@ export type AiRunDeps = {
   embeddingService: EmbeddingService
   ensureEmbeddingReady: () => Promise<void>
   hasRunningKnowledgeIndexJob?: () => Promise<boolean>
+  resolveDocumentCli?: () => Promise<string>
   docxApplyService: DocxApplyService
   saveFileChangeRecord: (record: AiFileChangeRecord) => Promise<void>
   listFileChangeRecords: (input: {
@@ -379,6 +380,8 @@ export type AiRunDeps = {
 }
 
 export type AiRunContext = {
+  resolveDocumentCli?: () => Promise<string>
+  documentScope: ReturnType<import('./run/BackgroundTasks').BackgroundTasks['documentScope']>
   backgroundTasks: import('./run/BackgroundTasks').BackgroundTasks
   waitForToolReceipt: (toolCallId: string, signal: AbortSignal) => Promise<void>
   startSubagents: NonNullable<AiRunDeps['startSubagents']>
@@ -459,9 +462,6 @@ export type AiRunContext = {
   scheduledTaskService?: import('../scheduler/ScheduledTaskService').ScheduledTaskService
   appendMessageLog: (entries: ChatMessageLogEntry[], options?: { runId?: string }) => Promise<void>
   loadMessageLog: () => Promise<ChatMessageLogRecord[]>
-  resolveDocxOpenTarget: (
-    sourcePath: string
-  ) => Promise<{ openPath: string; trackedSourcePath: string }>
   writeFileChange: (input: FileChangeWrite) => Promise<ConfirmedFileWrite>
   getFileChangeSession: (sourcePath: string) => Promise<FileChangeSession | undefined>
   finalizeRunFileChanges: () => Promise<AiFileChangeRecord[]>
@@ -499,7 +499,7 @@ export type TerminalToolContext = Pick<
   hasPendingUserMessages?: () => boolean
   ownerPartnerId?: string
   runContext?: AiRunContext
-  openCommandRuntime?: () => Promise<TerminalRuntime | undefined>
+  openCommandRuntime?: (cwd: string) => Promise<TerminalRuntime | undefined>
   observeTerminal?: (
     toolCallId: string
   ) => import('./human/tools/terminal/TerminalSessionManager').TerminalCommandObserver
@@ -515,5 +515,3 @@ export type KnowledgeRetrievalContext = Pick<
   | 'embeddingService'
   | 'assertKbAvailable'
 >
-
-export type DocxToolContext = AiRunContext

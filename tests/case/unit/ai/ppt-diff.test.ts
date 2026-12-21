@@ -4,11 +4,11 @@ import {
   buildPptDiffManifest,
   diffPptElements,
   resolveMovedPptSlideIds
-} from '../../../../src/main/services/ai/human/tools/ppt/diff'
+} from '../../../../src/main/services/ai/fileChanges/ppt/diff'
 import type {
   PptDiffElementSnapshot,
   PptDiffSlideSnapshot
-} from '../../../../src/main/services/ai/human/tools/ppt/types'
+} from '../../../../src/main/services/ai/fileChanges/ppt/types'
 
 const element = (elementId: string, fingerprint: string, zIndex = 0): PptDiffElementSnapshot => ({
   elementId,

@@ -11,7 +11,11 @@ import {
   applyOperation,
   validateProject
 } from '../../../../src/main/services/media/video/editProject'
-import { chatContentText, hasChatSubmissionContent, hasUserText } from '../../../../src/shared/chatContent'
+import {
+  chatContentText,
+  hasChatSubmissionContent,
+  hasUserText
+} from '../../../../src/shared/chatContent'
 import { snapVideoTime } from '../../../../src/shared/videoFeedback'
 import { drawingHelp } from '../../../../src/main/services/media/engine/help'
 import { parseDrawingArgs } from '../../../../src/main/services/media/engine/protocol'
@@ -203,7 +207,7 @@ describe('media timeline and context invariants', () => {
     })
     expect(() => validateProject(p)).toThrow(/Circular audio/)
   })
-  it('keeps one drawing CLI hint through rebuilt System prompts', () => {
+  it('keeps three engine descriptions and a shared help hint when rebuilding the system prompt', () => {
     const ctx: Parameters<typeof buildBrainSystemPrompt>[0]['ctx'] = {
       platform: 'macos',
       partnerId: 'p',
@@ -211,8 +215,17 @@ describe('media timeline and context invariants', () => {
     }
     const initial = buildBrainSystemPrompt({ ctx }),
       rebuilt = buildBrainSystemPrompt({ ctx: { ...ctx } })
-    expect(initial.split('ncurator-drawing --help')).toHaveLength(2)
-    expect(initial.split('ncurator-video --help')).toHaveLength(2)
+    const engines = initial
+      .split('\n')
+      .filter((line) => line.startsWith('- ') && line.includes('ncurator-'))
+    expect(engines).toHaveLength(3)
+    expect(engines[0]).toMatch(
+      /文档引擎 .*ncurator-word.*ncurator-excel.*ncurator-ppt.*ncurator-pdf.*预览/
+    )
+    expect(engines[1]).toMatch(/绘画引擎 ncurator-drawing.*图片和动画/)
+    expect(engines[2]).toMatch(/剪辑引擎 ncurator-video.*剪辑与合成/)
+    expect(initial.match(/<命令> --help/g)).toHaveLength(1)
+    expect(initial).not.toContain('同一个 JavaScript 脚本')
     expect(initial).not.toContain('renderAt(')
     expect(rebuilt).toBe(initial)
   })

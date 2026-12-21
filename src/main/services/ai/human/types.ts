@@ -3,10 +3,6 @@ import type { BaseMessage, HumanMessage } from '@langchain/core/messages'
 import type { ChatMessageImageRef } from '../../../../shared/types'
 import type { z } from 'zod/v4'
 import type { AiToolFamilyId } from './tools/types'
-import type { DocxToolRuntime } from './tools/docx/runtime'
-import type { PdfToolRuntime } from './tools/pdf/runtime'
-import type { PptToolRuntime } from './tools/ppt/types'
-import type { ExcelToolRuntime } from './tools/excel/types'
 import type { RuntimeToolsetId as RegisteredRuntimeToolsetId } from '../../../../shared/runtimeCapabilities'
 import {
   HUMAN_ROUND_EXECUTION_KINDS,
@@ -85,10 +81,6 @@ export type FileChangesSummary = z.infer<typeof fileChangesSummarySchema>
 export type HumanRuntimeCache = {
   familyToolsets: Partial<Record<AiToolFamilyId, StructuredToolInterface[]>>
   toolsetTools: Partial<Record<RuntimeToolsetId, StructuredToolInterface[]>>
-  docxRuntime?: DocxToolRuntime
-  pdfRuntime?: PdfToolRuntime
-  pptRuntime?: PptToolRuntime
-  excelRuntime?: ExcelToolRuntime
   toolCallCount: number
   messages?: BaseMessage[]
   conversationProjection?: {

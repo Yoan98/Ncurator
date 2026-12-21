@@ -68,8 +68,7 @@ export const seedWorkspaceKb = async (input: {
 
   const scan = await workspaceService.scanWorkspaceTree({
     workspaceId: TEST_WORKSPACE_ID,
-    rootPath: input.runtime.workspaceRoot,
-    workspaceName: TEST_WORKSPACE_ID
+    rootPath: input.runtime.workspaceRoot
   })
   const supportedNodes = scan.entries.filter(
     (node) => node.kind === 'file' && node.supported_for_index

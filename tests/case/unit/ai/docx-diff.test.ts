@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { loadDocxBundle } from '../../../../src/main/services/ai/human/tools/docx/adapters/ooxml/nodeIndex'
-import { buildDocxNetReview } from '../../../../src/main/services/ai/human/tools/docx/review/netReview'
-import { graphemes } from '../../../../src/main/services/ai/human/tools/docx/review/inlineDiff'
+import { loadDocxBundle } from '../../../../src/main/services/documentEngines/word/adapters/ooxml/nodeIndex'
+import { buildDocxNetReview } from '../../../../src/main/services/ai/fileChanges/word/netReview'
+import { graphemes } from '../../../../src/main/services/documentEngines/word/sequenceDiff'
 import {
   paragraphXml as p,
   reviewBuffer,

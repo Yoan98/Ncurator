@@ -1,3 +1,4 @@
+import { isDocumentCommand } from '../../../../../documentEngines/commands'
 import type { TerminalCommandSegment } from '../types'
 import type { DangerousCommandRule } from './types'
 
@@ -94,6 +95,7 @@ export const isDangerousCommandName = (name: string): boolean =>
   (DESTRUCTIVE_COMMAND_NAMES as readonly string[]).includes(name) ||
   (FILE_WRITE_COMMAND_NAMES as readonly string[]).includes(name) ||
   (PROCESS_OR_PRIVILEGE_COMMAND_NAMES as readonly string[]).includes(name) ||
+  isDocumentCommand(name) ||
   (INLINE_INTERPRETER_NAMES as readonly string[]).includes(name)
 
 export const normalizeCommandName = (value: string): string => {
@@ -151,6 +153,7 @@ const isInlineInterpreter = (segment: TerminalCommandSegment): boolean => {
 
 const isScriptOrProgramExecution = (segment: TerminalCommandSegment): boolean => {
   const command = commandName(segment)
+  if (isDocumentCommand(command) && segment.tokens[1] === 'run') return true
   const rawCommand = segment.tokens[0] || ''
   if (
     /^(?:\.\.?[\\/]).+/.test(rawCommand) ||

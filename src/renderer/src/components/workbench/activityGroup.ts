@@ -9,13 +9,6 @@ const groupIcons = {
   terminal: 'terminal',
   'text-file': 'file',
   'kb-retrieval': 'books',
-  'docx-read': 'word',
-  'docx-write': 'wordEdit',
-  'pdf-read': 'pdf',
-  'ppt-read': 'slides',
-  'ppt-write': 'slidesEdit',
-  'excel-read': 'sheet',
-  'excel-write': 'sheetEdit',
   'computer-use': 'monitor',
   'image-generation': 'generate',
   'skill-management': 'sliders',
@@ -82,14 +75,6 @@ export function toolAction(item: AssistantProcessGroupItem) {
         default:
           return 'act'
       }
-    case 'excel_read':
-      return type === 'search'
-        ? 'excel_search'
-        : type === 'range'
-          ? 'excel_range'
-          : type === 'style'
-            ? 'excel_style'
-            : name
     case 'memory':
       return action === 'edit' ? 'memory_edit' : name
     case 'skill_config':
@@ -117,10 +102,6 @@ const detailIcons: Partial<Record<ReturnType<typeof toolAction>, ActivityGlyph>>
   screenshot: 'camera',
   scroll: 'scroll',
   cua_get_api_reference: 'file',
-  docx_search: 'lens',
-  ppt_search: 'lens',
-  pdf_search: 'lens',
-  excel_search: 'lens'
 }
 export function detailIcon(group: ActivityGroup, item: AssistantProcessGroupItem) {
   return detailIcons[toolAction(item)] ?? groupIcon(group)

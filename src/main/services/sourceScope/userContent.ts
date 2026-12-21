@@ -1,8 +1,4 @@
-import {
-  readDocxSelectionStories,
-  verifySavedDocxSelection,
-  validateDocumentSelection
-} from './documentSelection'
+import { prepareSelections, validateDocumentSelection } from './documentSelection'
 import path from 'node:path'
 import type { ChatMessageContentNode, ChatSubmitRequest } from '../../../shared/types'
 import { chatContentText, chatReferences } from '../../../shared/chatContent'
@@ -41,7 +37,7 @@ export const resolveUserContent = async (
     }
     return pending
   }
-  const savedDocx = new Map<string, string[]>()
+  const files = new Map<string, Awaited<ReturnType<typeof prepareSelections>>>()
   const resolve = async (nodes: ChatMessageContentNode[]): Promise<void> => {
     for (const node of nodes) {
       if (node.kind === 'text') {
@@ -78,11 +74,12 @@ export const resolveUserContent = async (
         node.contextBefore = Array.from(node.contextBefore).slice(-150).join('')
         node.contextAfter = Array.from(node.contextAfter).slice(0, 150).join('')
         node.filePath = path.normalize(node.filePath)
-        if (!node.anchor && path.extname(node.filePath).toLowerCase() === '.docx') {
-          const stories =
-            savedDocx.get(node.filePath) ?? (await readDocxSelectionStories(node.filePath))
-          savedDocx.set(node.filePath, stories)
-          verifySavedDocxSelection(node, stories)
+        delete node.engineRef
+        if (node.anchor?.kind !== 'text') {
+          const select = files.get(node.filePath) ?? (await prepareSelections(node.filePath))
+          files.set(node.filePath, select)
+          const ref = select(node)
+          if (ref) node.engineRef = ref
         }
         node.knowledge = await knowledge(node.filePath)
         await resolve(node.children)

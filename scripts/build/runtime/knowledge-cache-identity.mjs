@@ -79,7 +79,6 @@ export const fingerprintKnowledgePipeline = async (root, entryPoints) => {
 export const createKnowledgeCacheIdentity = async (root = process.cwd()) => ({
   split: await fingerprintKnowledgePipeline(root, [
     'src/main/services/workspace/worker/workspacePrepareWorker.ts',
-    'src/main/services/pdf/worker/pdfWorker.ts'
   ]),
   embedding: await fingerprintKnowledgePipeline(root, [
     'src/main/services/vector/runtime/TransformersEmbeddingExecutor.ts',

@@ -1,5 +1,5 @@
-import type { TextMeasurer } from 'pptx-kit-preview'
-import type { PresentationData, SlideData } from 'pptx-kit'
+import { renderSlideToSvg, type TextMeasurer } from '@office-kit/pptx-preview'
+import type { PresentationData, SlideData } from '@office-kit/pptx'
 
 type TextMeasurementContext = {
   font: string
@@ -20,17 +20,16 @@ export const createPptTextMeasurer =
     }
   }
 
-export const renderPptSvg = async (
+// The workbench also reads stored review SVGs with data-nc-shape-id.
+export const renderPptSvg = (
   presentation: PresentationData,
   slide: SlideData,
   measureText: TextMeasurer,
   includeShapeIds = false
-): Promise<string> => {
-  // The library has an import-only export; Main is bundled as CommonJS.
-  const { renderSlideToSvg } = await import('pptx-kit-preview')
-  return renderSlideToSvg(presentation, slide, {
-    textLayout: 'svg',
-    measureText,
-    includeShapeIds
-  }).replace(/font-family="([^"]*)"/gu, `font-family="$1, ${FALLBACK_FAMILIES}"`)
+): string => {
+  const svg = renderSlideToSvg(presentation, slide, { textLayout: 'svg', measureText }).replace(
+    /font-family="([^"]*)"/gu,
+    `font-family="$1, ${FALLBACK_FAMILIES}"`
+  )
+  return includeShapeIds ? svg.replaceAll(' data-pptx-shape-id="', ' data-nc-shape-id="') : svg
 }

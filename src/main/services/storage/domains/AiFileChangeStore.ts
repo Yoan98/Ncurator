@@ -29,6 +29,7 @@ const normalizeCapability = (value: unknown): AiFileChangeCapability => {
   const normalized = String(value ?? '').trim()
   if (
     normalized === 'text_file' ||
+    normalized === 'pdf' ||
     normalized === 'ppt' ||
     normalized === 'excel' ||
     normalized === 'image' ||
@@ -47,6 +48,7 @@ const normalizeOperation = (value: unknown): AiFileChangeOperation => {
 const normalizeSource = (value: unknown): AiFileChangeSource | undefined => {
   if (
     value === 'text_tool' ||
+    value === 'document_engine' ||
     value === 'docx_tool' ||
     value === 'ppt_tool' ||
     value === 'excel_tool' ||

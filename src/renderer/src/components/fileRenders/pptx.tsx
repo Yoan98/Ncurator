@@ -4,7 +4,7 @@ import { interactivePptSvg } from './selection/pptAdapter'
 import { sha256Hex } from '../../utils/fileHash'
 import { useEffect, useState } from 'react'
 import type { DocRenderer, DocRendererProps } from 'react-doc-viewer'
-import { getSlides, loadPresentation, getSlidePartName } from 'pptx-kit'
+import { getSlides, loadPresentation, getSlidePartName } from '@office-kit/pptx'
 import { createPptTextMeasurer, renderPptSvg } from '../../../../shared/pptTextMeasurer'
 import PptSlideDeckViewer, { type PptViewerSlide } from './PptSlideDeckViewer'
 
@@ -66,7 +66,7 @@ const CustomPptxRenderer: DocRenderer = ({ mainState }: DocRendererProps) => {
         const nextSlides: PptViewerSlide[] = []
         for (let index = 0; index < sourceSlides.length; index += 1) {
           if (cancelled) return
-          const svg = await renderPptSvg(presentation, sourceSlides[index]!, measureText, true)
+          const svg = renderPptSvg(presentation, sourceSlides[index]!, measureText, true)
           nextSlides.push({
             id: getSlidePartName(sourceSlides[index]!),
             index: index + 1,

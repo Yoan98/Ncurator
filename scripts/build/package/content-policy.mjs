@@ -170,14 +170,6 @@ export const assertSafePackagePaths = (paths) => {
     }
 
     if (
-      /(?:^|\/)node_modules\/mathjax-full\/(?:components|es5|ts)(?:\/|$)/u.test(
-        relativePath.toLowerCase()
-      )
-    ) {
-      violations.push(`${relativePath}: removable MathJax distribution`)
-      continue
-    }
-    if (
       /(?:^|\/)node_modules\/pdf-parse\/lib\/pdf\.js\/(?:v1\.9\.426|v1\.10\.88|v2\.0\.550)(?:\/|$)/u.test(
         relativePath.toLowerCase()
       )

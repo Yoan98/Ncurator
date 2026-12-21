@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { SelectedReference } from '../../../src/shared/types'
+import type { FileReference } from '../../../src/shared/types'
 import type { BackendTestRuntime, WorkspaceKbSeedResult } from './test-types'
 
 export const SHARED_WORKSPACE_FIXTURE_PATH = 'tests/fixtures/workspace' as const
@@ -88,7 +88,7 @@ export const resolveSelectedDocxFixtures = (
 export const buildSelectedDocxReferences = (
   fixtures: readonly SelectedDocxFixture[],
   indexedFiles: readonly WorkspaceKbSeedResult[] = []
-): SelectedReference[] => {
+): FileReference[] => {
   const kbLookup = buildKbLookup(indexedFiles)
   return fixtures.map((fixture, index) => {
     const indexedState = kbLookup.get(fixture.relativePath)
@@ -110,13 +110,13 @@ export const buildSelectedDocxFixtureReferences = (
   runtime: BackendTestRuntime,
   fixturePaths: readonly string[] = DOCX_READING_FIXTURE_PATHS,
   indexedFiles: readonly WorkspaceKbSeedResult[] = []
-): SelectedReference[] =>
+): FileReference[] =>
   buildSelectedDocxReferences(resolveSelectedDocxFixtures(runtime, fixturePaths), indexedFiles)
 
 export const buildSelectedPdfFixtureReference = (
   runtime: BackendTestRuntime,
   fixturePath: string = PDF_READING_FIXTURE_PATH
-): SelectedReference => {
+): FileReference => {
   const workspacePath = runtime.getFixtureWorkspacePath(fixturePath)
   const relativePath = path.relative(runtime.workspaceRoot, workspacePath).split(path.sep).join('/')
   return {

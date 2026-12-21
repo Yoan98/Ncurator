@@ -20,10 +20,10 @@ import {
   continuationPrefixCacheAssertionData
 } from '../../../../harness/core/continuation-prefix-cache'
 import {
-  collectSuccessfulDocxWriteSourcePaths,
+  wordChanges,
   filterAiRunEventsByType,
   hasDocxDeliveryEvidence,
-  isDocxContentCreateInput,
+  usedDocumentEngine,
   runWithStructuredOutputRetry
 } from '../testUtils'
 
@@ -201,19 +201,9 @@ const collectDocxEvidence = (input: {
       .filter((event) => event.result?.ok === true)
       .map((event) => event.toolCallId)
   )
-  const createSourcePaths = filterAiRunEventsByType(input.events, 'tool_call_started')
-    .filter(
-      (event) =>
-        event.toolName === 'docx_content_edit' &&
-        successfulToolCallIds.has(event.toolCallId) &&
-        isDocxContentCreateInput(event.input)
-    )
-    .map((event) => event.input.sourcePath)
-    .filter((value): value is string => typeof value === 'string')
-  const docxWriteSourcePaths = collectSuccessfulDocxWriteSourcePaths(
-    input.events,
-    successfulToolCallIds
-  )
+  const writes = wordChanges(input.events)
+  const createSourcePaths = writes.filter((e) => e.operation === 'created').map((e) => e.path)
+  const docxWriteSourcePaths = writes.map((e) => e.path)
   const textCreateSourcePaths = filterAiRunEventsByType(input.events, 'tool_call_started')
     .filter(
       (event) =>
@@ -359,7 +349,7 @@ describe('ai human live backend', () => {
           )
           const run2TaskCompletionSatisfied =
             result.run2Output?.status === 'completed' &&
-            (run2Docx.toolNames.some((toolName) => toolName.startsWith('docx_')) ||
+            (usedDocumentEngine(result.run2Events, 'word') ||
               run2Docx.toolNames.includes('file_edit'))
           const run3PrefixCache = collectContinuationPrefixCacheReuse({
             previousRunId: `${runtime.runId}-run-2`,

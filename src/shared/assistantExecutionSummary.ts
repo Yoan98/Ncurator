@@ -34,16 +34,8 @@ export type AssistantExecutionIconKind =
   | 'default'
 
 export type AssistantExecutionToolsetKey =
-  | 'docx-read'
-  | 'docx-edit'
   | 'file-read'
   | 'file-edit'
-  | 'pdf-read'
-  | 'ppt-read'
-  | 'ppt-search'
-  | 'ppt-edit'
-  | 'excel-read'
-  | 'excel-edit'
   | 'kb'
   | 'terminal'
   | 'web-search'
@@ -72,23 +64,6 @@ const TOOL_UI_KINDS = {
   file_edit: 'file-edit',
   kb_search: 'kb',
   kb_list_documents: 'kb',
-  docx_read_outline: 'docx-read',
-  docx_search: 'docx-read',
-  docx_read_annotations: 'docx-read',
-  docx_read_nodes: 'docx-read',
-  docx_content_edit: 'docx-edit',
-  docx_format: 'docx-edit',
-  docx_table_edit: 'docx-edit',
-  docx_comments_revisions: 'docx-edit',
-  pdf_outline: 'pdf-read',
-  pdf_search: 'pdf-read',
-  pdf_read_pages: 'pdf-read',
-  ppt_read_outline: 'ppt-read',
-  ppt_read_slides: 'ppt-read',
-  ppt_search: 'ppt-search',
-  ppt_edit: 'ppt-edit',
-  excel_read: 'excel-read',
-  excel_edit: 'excel-edit',
   web_search: 'web-search',
   cua_get_api_reference: 'generic',
   cua_run_code: 'generic',
@@ -116,18 +91,9 @@ export const getAssistantToolUiKind = (
 export const getAssistantToolIconKind = (
   toolsetKey: AssistantExecutionToolsetKey
 ): AssistantExecutionIconKind => {
-  if (toolsetKey === 'docx-edit' || toolsetKey === 'file-edit') return 'edit'
-  if (
-    toolsetKey === 'docx-read' ||
-    toolsetKey === 'file-read' ||
-    toolsetKey === 'pdf-read' ||
-    toolsetKey === 'ppt-read' ||
-    toolsetKey === 'excel-read'
-  ) {
-    return 'document'
-  }
-  if (toolsetKey === 'ppt-search' || toolsetKey === 'web-search') return 'search'
-  if (toolsetKey === 'ppt-edit' || toolsetKey === 'excel-edit') return 'edit'
+  if (toolsetKey === 'file-edit') return 'edit'
+  if (toolsetKey === 'file-read') return 'document'
+  if (toolsetKey === 'web-search') return 'search'
   if (toolsetKey === 'kb') return 'knowledge'
   if (toolsetKey === 'browser') return 'browser'
   if (toolsetKey === 'image-read') return 'image'
@@ -165,22 +131,6 @@ export const getAssistantToolSummaryText = (
   count = 1
 ): AssistantExecutionTextSegment[] => {
   const normalizedCount = String(Math.max(1, count))
-  if (toolsetKey === 'docx-read') {
-    return statusText(status, {
-      running: `正在读取 ${normalizedCount} 个 Word 文档`,
-      completed: `已读取 ${normalizedCount} 个 Word 文档`,
-      partial_failed: `部分读取 ${normalizedCount} 个 Word 文档失败`,
-      failed: `读取 ${normalizedCount} 个 Word 文档失败`
-    })
-  }
-  if (toolsetKey === 'docx-edit') {
-    return statusText(status, {
-      running: `正在编辑 ${normalizedCount} 个 Word 文档`,
-      completed: `已编辑 ${normalizedCount} 个 Word 文档`,
-      partial_failed: `部分编辑 ${normalizedCount} 个 Word 文档失败`,
-      failed: `编辑 ${normalizedCount} 个 Word 文档失败`
-    })
-  }
   if (toolsetKey === 'file-read') {
     return statusText(status, {
       running: `正在读取 ${normalizedCount} 个文件`,
@@ -195,54 +145,6 @@ export const getAssistantToolSummaryText = (
       completed: `已编辑 ${normalizedCount} 个文件`,
       partial_failed: `部分编辑 ${normalizedCount} 个文件失败`,
       failed: `编辑 ${normalizedCount} 个文件失败`
-    })
-  }
-  if (toolsetKey === 'pdf-read') {
-    return statusText(status, {
-      running: `正在读取 ${normalizedCount} 个 PDF 文件`,
-      completed: `已读取 ${normalizedCount} 个 PDF 文件`,
-      partial_failed: `部分读取 ${normalizedCount} 个 PDF 文件失败`,
-      failed: `读取 ${normalizedCount} 个 PDF 文件失败`
-    })
-  }
-  if (toolsetKey === 'ppt-read') {
-    return statusText(status, {
-      running: `正在读取 ${normalizedCount} 个 PPT 文件`,
-      completed: `已读取 ${normalizedCount} 个 PPT 文件`,
-      partial_failed: `部分读取 ${normalizedCount} 个 PPT 文件失败`,
-      failed: `读取 ${normalizedCount} 个 PPT 文件失败`
-    })
-  }
-  if (toolsetKey === 'ppt-search') {
-    return statusText(status, {
-      running: '正在搜索 PPT',
-      completed: '已搜索 PPT',
-      partial_failed: '部分 PPT 搜索失败',
-      failed: '搜索 PPT 失败'
-    })
-  }
-  if (toolsetKey === 'ppt-edit') {
-    return statusText(status, {
-      running: `正在编辑 ${normalizedCount} 个 PPT 文件`,
-      completed: `已编辑 ${normalizedCount} 个 PPT 文件`,
-      partial_failed: `部分编辑 ${normalizedCount} 个 PPT 文件失败`,
-      failed: `编辑 ${normalizedCount} 个 PPT 文件失败`
-    })
-  }
-  if (toolsetKey === 'excel-read') {
-    return statusText(status, {
-      running: `正在读取 ${normalizedCount} 个 Excel 文件`,
-      completed: `已读取 ${normalizedCount} 个 Excel 文件`,
-      partial_failed: `部分读取 ${normalizedCount} 个 Excel 文件失败`,
-      failed: `读取 ${normalizedCount} 个 Excel 文件失败`
-    })
-  }
-  if (toolsetKey === 'excel-edit') {
-    return statusText(status, {
-      running: `正在编辑 ${normalizedCount} 个 Excel 文件`,
-      completed: `已编辑 ${normalizedCount} 个 Excel 文件`,
-      partial_failed: `部分编辑 ${normalizedCount} 个 Excel 文件失败`,
-      failed: `编辑 ${normalizedCount} 个 Excel 文件失败`
     })
   }
   if (toolsetKey === 'kb') {
@@ -306,8 +208,6 @@ const toolIcons: Partial<Record<RuntimeToolName, AssistantExecutionIconKind>> = 
   cua_run_code: 'computer',
   cua_get_api_reference: 'computer',
   generate_image: 'generate',
-  docx_search: 'search',
-  pdf_search: 'search',
   update_plan: 'plan',
   list_agent: 'agent',
   delegate_to_subagent: 'agent',

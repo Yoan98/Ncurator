@@ -7,8 +7,8 @@ import { getPartnerRuntimeDir } from '../../assets/WorkspaceAssetService'
 import { notifyOfficeFileWritten, withOfficeFileWrite } from '../../wps/officeFileWriteNotify'
 import { getFileChangeDirectory, saveFileChangeSnapshot } from './FileChangeSnapshots'
 import type { AiFileChangeRecordStore } from './AiFileChangeService'
+import type { AxisEdit } from '../../documentEngines/excel/axes'
 
-export type ExcelSheetAxes = { sheet: string; rows: (number | null)[]; columns: (number | null)[] }
 export type FileChangeIdentity =
   | {
       kind: 'ppt'
@@ -17,7 +17,13 @@ export type FileChangeIdentity =
       movedElements: string[]
       elementLineage: [string, string][]
     }
-  | { kind: 'excel'; sheets: [string, string | null][]; axes: ExcelSheetAxes[] }
+  | { kind: 'excel'; axes: AxisEdit[] }
+
+function accumulatedIdentity(previous?: FileChangeIdentity, next?: FileChangeIdentity): FileChangeIdentity | undefined {
+  if (previous?.kind === 'excel' && next?.kind === 'excel')
+    return { kind: 'excel', axes: previous.axes.concat(next.axes) }
+  return next ?? previous
+}
 
 export type FileChangeSession = {
   version: 1
@@ -34,7 +40,15 @@ export type FileChangeWrite = {
 } & (
   | { buffer: Buffer; encodedFile?: never }
   | { encodedFile: string; buffer?: never; capability: 'video'; created: true }
+  | { encodedFile: string; buffer?: never; capability: 'docx' | 'excel' | 'ppt' | 'pdf' }
 )
+export class FilePublicationError extends Error {
+  constructor(message: string, public readonly state: 'not_written' | 'unknown' | 'written_unconfirmed',
+    public readonly code: string) {
+    super(message)
+  }
+}
+
 export type ConfirmedFileWrite = {
   checksum: string
   byteSize: number
@@ -108,6 +122,7 @@ export class FileChangeSessions {
     let stage = 'session'
     let written = false
     let attempted = false
+    let conflict = false
     let sourceTemp: string | undefined
     let workingPath: string | undefined
     let pendingDir: string | undefined
@@ -135,8 +150,11 @@ export class FileChangeSessions {
             fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE
           )
       }
-      if (input.expectedChecksum && (!before || hash(before) !== input.expectedChecksum))
+      if (input.expectedChecksum && (!before || hash(before) !== input.expectedChecksum ||
+          (previous?.record.afterChecksum && previous.record.afterChecksum !== input.expectedChecksum))) {
+        conflict = true
         throw new Error('文件在操作期间发生变化，请重新读取后再修改')
+      }
       const mode = before ? (await fs.stat(input.sourcePath)).mode : 0o644
       const changeId = previous?.record.id || randomUUID()
       const dir = getFileChangeDirectory(partnerId, runId, changeId)
@@ -158,7 +176,8 @@ export class FileChangeSessions {
         path: input.sourcePath,
         fileName: path.basename(input.sourcePath),
         operation: before ? 'updated' : 'created',
-        source: input.capability === 'text_file' ? 'text_tool' : `${input.capability}_tool`,
+        source: input.capability === 'text_file' ? 'text_tool' :
+          input.capability === 'image' ? 'image_tool' : video ? 'video_tool' : 'document_engine',
         beforePath: before ? input.sourcePath : undefined,
         afterPath: input.sourcePath,
         beforeSnapshotPath: baseline?.snapshotPath,
@@ -188,9 +207,11 @@ export class FileChangeSessions {
         await fs.chmod(sourceTemp!, mode)
         if (
           input.expectedChecksum &&
-          hash(await fs.readFile(input.sourcePath)) !== input.expectedChecksum
-        )
+          await hashFile(input.sourcePath) !== input.expectedChecksum
+        ) {
+          conflict = true
           throw new Error('文件在操作期间发生变化，请重新读取后再修改')
+        }
         attempted = true
         if (created) await fs.link(sourceTemp!, input.sourcePath)
         else await fs.rename(sourceTemp!, input.sourcePath)
@@ -233,7 +254,7 @@ export class FileChangeSessions {
           version: 1,
           record: nextRecord,
           workingPath,
-          identity: input.identity
+          identity: accumulatedIdentity(previous?.identity, input.identity)
         })
       }
       if (previous?.workingPath)
@@ -253,7 +274,7 @@ export class FileChangeSessions {
           if (pending) await this.store.removeRecord(pending.record.id).catch(console.error)
         }
       }
-      if (input.encodedFile && written && sourceTemp) {
+      if (input.capability === 'video' && input.encodedFile && written && sourceTemp) {
         const retained = await fs.stat(sourceTemp).catch(() => undefined)
         const published = await fs.lstat(input.sourcePath).catch(() => undefined)
         if (
@@ -300,7 +321,11 @@ export class FileChangeSessions {
         : attempted
           ? '无法确认实际文件状态，请重新读取文件。'
           : '本次尚未保存。'
-      throw new Error(`文件修改失败：${reason}。${state}`)
+      throw new FilePublicationError(
+        `文件修改失败：${reason}。${state}`,
+        written ? 'written_unconfirmed' : attempted ? 'unknown' : 'not_written',
+        written ? 'VERIFY_FAILED' : attempted ? 'SAVE_UNCERTAIN' : conflict ? 'FILE_CHANGED' : code || 'SAVE_FAILED'
+      )
     } finally {
       if (sourceTemp) await fs.rm(sourceTemp, { force: true }).catch(() => undefined)
     }

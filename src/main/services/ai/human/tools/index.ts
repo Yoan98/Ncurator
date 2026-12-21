@@ -1,9 +1,5 @@
 import type { AiToolFamilyId, ToolFamilyDefinition } from './types'
-import { docxToolFamily } from './docx'
-import { excelToolFamily } from './excel'
 import { imageGenerationToolFamily } from './imageGeneration'
-import { pdfToolFamily } from './pdf'
-import { pptToolFamily } from './ppt'
 import { buildKbCapabilityTools } from './kb/retrievalTools'
 import { terminalToolFamily } from './terminal'
 import { textFileToolFamily } from './textFile'
@@ -22,10 +18,6 @@ export const TOOL_FAMILY_DEFINITIONS: Record<AiToolFamilyId, ToolFamilyDefinitio
   terminal: terminalToolFamily,
   'text-file': textFileToolFamily,
   kb: kbToolFamily,
-  docx: docxToolFamily,
-  pdf: pdfToolFamily,
-  ppt: pptToolFamily,
-  excel: excelToolFamily,
   web: webToolFamily,
   'computer-use': computerUseToolFamily,
   'image-generation': imageGenerationToolFamily,

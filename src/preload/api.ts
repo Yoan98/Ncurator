@@ -37,6 +37,7 @@ import type {
 import type { AppResolvedTheme } from '../shared/appPreferences'
 import type {
   GetFileReviewResponse,
+  ReviewFileVersion,
   OpenFileReviewLocationRequest,
   ReviewNavigationResult
 } from '../shared/fileReview'
@@ -452,6 +453,7 @@ export type DesktopApi = {
   startupAction: (action: StartupAction, detail?: string) => Promise<boolean | string>
   appQuit: () => Promise<void>
   getFileReview: (request: { changeRecordId: string }) => Promise<GetFileReviewResponse>
+  getFileReviewVersion: (request: { changeRecordId: string }) => Promise<ReviewFileVersion>
   openFileReviewLocation: (
     request: OpenFileReviewLocationRequest
   ) => Promise<ReviewNavigationResult>

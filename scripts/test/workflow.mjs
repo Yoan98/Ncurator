@@ -292,11 +292,6 @@ const isE2EFile = (filePath) => path.basename(filePath).endsWith('.e2e.test.ts')
 const isShowcaseFile = (filePath) => path.basename(filePath).endsWith('.showcase.test.ts')
 const isLiveBackendFile = (filePath) =>
   filePath.includes(`${path.sep}live${path.sep}`) && !isE2EFile(filePath)
-const requiresBackendPptBrowser = async (filePath) => {
-  if (isE2EFile(filePath) || isLiveBackendFile(filePath)) return false
-  const source = await readFile(filePath, 'utf8')
-  return /\bppt_edit\b/u.test(source) && /\bcreate_presentation\b/u.test(source)
-}
 const toCaseId = (filePath) =>
   path.basename(filePath).replace(/\.e2e\.test\.ts$|\.showcase\.test\.ts$|\.test\.ts$/u, '')
 
@@ -749,16 +744,11 @@ const openBackendEvidence = async (manifestPath, files) => {
 }
 
 export const partitionBackendTestFiles = async (testFiles) => {
-  const pptBrowserFlags = await Promise.all(testFiles.map(requiresBackendPptBrowser))
   return {
     performanceFiles: testFiles.filter((filePath) => BACKEND_PERFORMANCE_FILES.has(filePath)),
     nonLiveFiles: testFiles.filter(
-      (filePath, index) =>
-        !isLiveBackendFile(filePath) &&
-        !pptBrowserFlags[index] &&
-        !BACKEND_PERFORMANCE_FILES.has(filePath)
+      (filePath) => !isLiveBackendFile(filePath) && !BACKEND_PERFORMANCE_FILES.has(filePath)
     ),
-    pptBrowserFiles: testFiles.filter((_filePath, index) => pptBrowserFlags[index]),
     liveFiles: testFiles.filter((filePath) => isLiveBackendFile(filePath))
   }
 }
@@ -1270,14 +1260,13 @@ const runTypeWorkflow = async (input) => {
           `[backend-evidence] ${evidencePlan.reuse.length} files retained with original evidence; ${pending.size} files require execution\n`
         )
       }
-      const { performanceFiles, nonLiveFiles, pptBrowserFiles, liveFiles } =
-        await partitionBackendTestFiles(
-          pending
-            ? testFiles.filter((file) =>
-                pending.has(path.relative(ROOT, file).split(path.sep).join('/'))
-              )
-            : testFiles
-        )
+      const { performanceFiles, nonLiveFiles, liveFiles } = await partitionBackendTestFiles(
+        pending
+          ? testFiles.filter((file) =>
+              pending.has(path.relative(ROOT, file).split(path.sep).join('/'))
+            )
+          : testFiles
+      )
       const groups = [
         {
           configPath: 'vitest.backend.config.mts',
@@ -1293,14 +1282,6 @@ const runTypeWorkflow = async (input) => {
           env: runtimeEnv,
           testNamePattern,
           workers: BACKEND_WORKERS,
-          deadlineAt: input.deadlineAt
-        },
-        {
-          configPath: 'vitest.backend.config.mts',
-          testFiles: pptBrowserFiles,
-          env: runtimeEnv,
-          testNamePattern,
-          workers: 1,
           deadlineAt: input.deadlineAt
         },
         {

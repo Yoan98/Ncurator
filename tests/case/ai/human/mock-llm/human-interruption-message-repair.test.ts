@@ -77,8 +77,8 @@ describe('ai human mock-llm backend', () => {
           'human.brain': [
             {
               output: buildLoadToolsetsDecision({
-                toolsetNames: ['docx-read'],
-                summary: '先学习 docx-read 技能。'
+                toolsetNames: ['scheduled-tasks'],
+                summary: '先学习 scheduled-tasks 技能。'
               })
             },
             {
@@ -163,8 +163,8 @@ describe('ai human mock-llm backend', () => {
           'human.brain': [
             {
               output: buildLoadToolsetsDecision({
-                toolsetNames: ['docx-read'],
-                summary: '先学习 docx-read 技能再继续。'
+                toolsetNames: ['scheduled-tasks'],
+                summary: '先学习 scheduled-tasks 技能再继续。'
               })
             }
           ]
@@ -244,9 +244,7 @@ describe('ai human mock-llm backend', () => {
         ) as ToolMessage[]
         const danglingInterrupted = danglingToolMessages.some((message) => {
           const content = String(message.content || '')
-          return (
-            content === '错误：本次运行已中断，该工具调用尚未执行。'
-          )
+          return content === '错误：本次运行已中断，该工具调用尚未执行。'
         })
         const danglingHasAssistantToolCalls = (danglingRun2Messages || []).some(
           (message) => message.getType() === 'ai' && (message.tool_calls?.length || 0) > 0

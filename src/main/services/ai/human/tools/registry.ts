@@ -1,10 +1,6 @@
 import { COMPUTER_USE_TOOL_SPECS } from './computerUse/toolSpecs'
-import { DOCX_TOOL_SPECS } from './docx/toolSpecs'
 import { IMAGE_GENERATION_TOOL_SPECS } from './imageGeneration/toolSpecs'
 import { KB_TOOL_SPECS } from './kb/toolSpecs'
-import { PDF_TOOL_SPECS } from './pdf/toolSpecs'
-import { PPT_TOOL_SPECS } from './ppt/toolSpecs'
-import { EXCEL_TOOL_SPECS } from './excel/toolSpecs'
 import { WEB_TOOL_SPECS } from './web/toolSpecs'
 import { AGENT_CONTROL_TOOL_SPECS } from './agentControl/toolSpecs'
 import { SCHEDULED_TASK_TOOL_SPECS } from './scheduledTasks/toolSpecs'
@@ -23,10 +19,6 @@ export const ALL_TOOL_SPECS = [
   ...TERMINAL_TOOL_SPECS,
   ...TEXT_FILE_TOOL_SPECS,
   ...KB_TOOL_SPECS,
-  ...DOCX_TOOL_SPECS,
-  ...PDF_TOOL_SPECS,
-  ...PPT_TOOL_SPECS,
-  ...EXCEL_TOOL_SPECS,
   ...WEB_TOOL_SPECS,
   ...COMPUTER_USE_TOOL_SPECS,
   ...IMAGE_GENERATION_TOOL_SPECS,

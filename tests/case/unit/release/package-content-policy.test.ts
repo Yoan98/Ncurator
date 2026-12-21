@@ -99,9 +99,6 @@ describe('package content policy paths', () => {
   )
 
   it('rejects runtime directories covered by deterministic package pruning', () => {
-    expect(() => assertSafePackagePaths(['node_modules/mathjax-full/es5/tex-svg.js'])).toThrow(
-      'removable MathJax distribution'
-    )
     expect(() =>
       assertSafePackagePaths(['node_modules/pdf-parse/lib/pdf.js/v2.0.550/build/pdf.js'])
     ).toThrow('unused PDF.js version')

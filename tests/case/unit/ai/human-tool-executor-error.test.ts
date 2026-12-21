@@ -56,13 +56,13 @@ describe('ai unit human tool executor error', () => {
     const sendEvent = vi.fn()
     ctx.sendEvent = sendEvent
     ctx.acquireFile = (file) => acquireRunFile(ctx.runId, file)
-    const sourcePath = 'busy-file.docx'
+    const sourcePath = 'busy-file.txt'
     const call = {
       ctx,
       cache: createRuntimeCache(),
       taskId: 'busy-document',
       loadedToolsetIds: [],
-      toolName: 'docx_read_nodes',
+      toolName: 'file_read',
       toolCallId: 'parent-read',
       args: { sourcePath }
     }

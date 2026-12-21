@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import { runElectronMediaScenario } from '../../../../harness/backend/mediaRuntimeRunner'
+import { runElectronEngineScenario } from '../../../../harness/backend/engineRuntimeRunner'
 
 const CASE_ID = 'human-drawing-live'
 describe('AI media', () => {
@@ -20,7 +20,7 @@ describe('AI media', () => {
         outputFiles: ['electron-host/evidence.zip', 'electron-host/result.json'],
         runMode: 'single',
         execute: async (runtime) => {
-          const result = await runElectronMediaScenario(
+          const result = await runElectronEngineScenario(
             CASE_ID,
             path.join(runtime.workspaceRoot, 'electron-host'),
             runtime.runId,

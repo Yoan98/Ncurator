@@ -12,9 +12,6 @@ import {
   UnderlineType,
   WidthType
 } from 'docx'
-import { buildDocxCapabilityTools } from '../../../src/main/services/ai/human/tools/docx'
-import { releaseDocxRunSession } from '../../../src/main/services/ai/human/tools/docx/worker/docxWorkerClient'
-import { AiRunResourceManager } from '../../../src/main/services/ai/run/AiRunResourceManager'
 import { buildKbCapabilityTools } from '../../../src/main/services/ai/human/tools/kb/retrievalTools'
 import { buildTerminalCapabilityTools } from '../../../src/main/services/ai/human/tools/terminal/terminalTools'
 import { TerminalSessionManager } from '../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
@@ -22,10 +19,6 @@ import { buildTextFileCapabilityTools } from '../../../src/main/services/ai/huma
 import { agentControlToolFamily } from '../../../src/main/services/ai/human/tools/agentControl'
 import { scheduledTasksToolFamily } from '../../../src/main/services/ai/human/tools/scheduledTasks'
 import { skillManagementToolFamily } from '../../../src/main/services/ai/human/tools/skillManagement'
-import { buildPdfCapabilityTools } from '../../../src/main/services/ai/human/tools/pdf'
-import { buildPptCapabilityTools } from '../../../src/main/services/ai/human/tools/ppt'
-import { buildExcelCapabilityTools } from '../../../src/main/services/ai/human/tools/excel'
-import { releasePdfRunSession } from '../../../src/main/services/pdf/worker/pdfWorkerClient'
 import { webToolFamily } from '../../../src/main/services/ai/human/tools/web'
 import { createHumanRuntimeCache } from '../../../src/main/services/ai/human/node/utils/runtimeCache'
 import type { JsonObject, JsonValue } from '../../../src/shared/types'
@@ -84,87 +77,6 @@ const createAlignedAiRunContext = (
     ...contextInput,
     runId: contextInput.runId || runtime.runId
   })
-
-export const createDocxToolHarness = (
-  runtime: BackendTestRuntime,
-  contextInput: CreateAiRunContextInput = {}
-) => {
-  const ctx = createAlignedAiRunContext(runtime, contextInput)
-  const cache = createHumanRuntimeCache()
-  const activities: CapturedToolActivity[] = []
-  const resourceManager = new AiRunResourceManager([
-    { id: 'docx', releaseRun: releaseDocxRunSession }
-  ])
-  const built = buildDocxCapabilityTools({
-    ctx,
-    cache,
-    runId: ctx.runId,
-    partnerId: contextInput.partnerId || contextInput.sessionId || 'test-partner',
-    taskId: runtime.taskId,
-    workspaceRootPath: runtime.workspaceRoot,
-    emitActivity: (activity) => {
-      activities.push(activity)
-    }
-  })
-
-  return {
-    ...createToolInvoker(built.tools as readonly ToolLike[]),
-    ctx,
-    state: built.state,
-    activities,
-    async release(): Promise<void> {
-      await resourceManager.releaseRun(ctx.runId)
-    }
-  }
-}
-
-export const createPptToolHarness = (
-  runtime: BackendTestRuntime,
-  contextInput: CreateAiRunContextInput = {}
-) => {
-  const ctx = createAlignedAiRunContext(runtime, contextInput)
-  const cache = createHumanRuntimeCache()
-  const activities: CapturedToolActivity[] = []
-  const built = buildPptCapabilityTools({
-    ctx,
-    cache,
-    runId: runtime.runId,
-    partnerId: contextInput.partnerId || contextInput.sessionId || 'test-partner',
-    taskId: runtime.taskId,
-    workspaceRootPath: runtime.workspaceRoot,
-    emitActivity: (activity) => activities.push(activity)
-  })
-  return {
-    ...createToolInvoker(built.tools as readonly ToolLike[]),
-    ctx,
-    runtime: built.runtime,
-    activities
-  }
-}
-
-export const createExcelToolHarness = (
-  runtime: BackendTestRuntime,
-  contextInput: CreateAiRunContextInput = {}
-) => {
-  const ctx = createAlignedAiRunContext(runtime, contextInput)
-  const cache = createHumanRuntimeCache()
-  const activities: CapturedToolActivity[] = []
-  const built = buildExcelCapabilityTools({
-    ctx,
-    cache,
-    runId: runtime.runId,
-    partnerId: contextInput.partnerId || contextInput.sessionId || 'test-partner',
-    taskId: runtime.taskId,
-    workspaceRootPath: runtime.workspaceRoot,
-    emitActivity: (activity) => activities.push(activity)
-  })
-  return {
-    ...createToolInvoker(built.tools as readonly ToolLike[]),
-    ctx,
-    runtime: built.runtime,
-    activities
-  }
-}
 
 export const createTerminalToolHarness = (
   runtime: BackendTestRuntime,
@@ -230,36 +142,6 @@ export const createTextFileToolHarness = (
     ...createToolInvoker(built.tools as readonly ToolLike[]),
     ctx,
     activities
-  }
-}
-
-export const createPdfToolHarness = (
-  runtime: BackendTestRuntime,
-  contextInput: CreateAiRunContextInput = {}
-) => {
-  const ctx = createAlignedAiRunContext(runtime, contextInput)
-  const cache = createHumanRuntimeCache()
-  const activities: CapturedToolActivity[] = []
-  const resourceManager = new AiRunResourceManager([
-    { id: 'pdf', releaseRun: releasePdfRunSession }
-  ])
-  const built = buildPdfCapabilityTools({
-    ctx,
-    cache,
-    runId: runtime.runId,
-    partnerId: contextInput.partnerId || contextInput.sessionId || 'test-partner',
-    taskId: runtime.taskId,
-    workspaceRootPath: runtime.workspaceRoot,
-    emitActivity: (activity) => activities.push(activity)
-  })
-
-  return {
-    ...createToolInvoker(built.tools as readonly ToolLike[]),
-    ctx,
-    activities,
-    async release(): Promise<void> {
-      await resourceManager.releaseRun(runtime.runId)
-    }
   }
 }
 
@@ -393,7 +275,7 @@ export type TestDocxBlock =
       rows: string[][]
     }
 
-const toHeadingLevel = (level: TestDocxHeadingLevel | undefined): HeadingLevel => {
+const toHeadingLevel = (level: TestDocxHeadingLevel | undefined) => {
   if (level === 2) return HeadingLevel.HEADING_2
   if (level === 3) return HeadingLevel.HEADING_3
   return HeadingLevel.HEADING_1
@@ -423,7 +305,7 @@ const createTextRun = (run: TestDocxRun): TextRun =>
     color: run.color
   })
 
-const createParagraph = (paragraph: TestDocxParagraph, heading?: HeadingLevel): Paragraph =>
+const createParagraph = (paragraph: TestDocxParagraph, heading?: ReturnType<typeof toHeadingLevel>): Paragraph =>
   new Paragraph({
     heading,
     style: paragraph.style,

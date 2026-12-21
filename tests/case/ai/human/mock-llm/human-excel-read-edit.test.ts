@@ -4,12 +4,7 @@ import ExcelJS from 'exceljs'
 import { describe, it } from 'vitest'
 import { createChatServiceTestRunner } from '../../../../harness/backend/aiServiceHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import {
-  buildCompleteTaskDecision,
-  buildLoadToolsetsDecision,
-  buildToolDecision,
-  filterAiRunEventsByType
-} from '../testUtils'
+import { buildCompleteTaskDecision, buildToolDecision, filterAiRunEventsByType } from '../testUtils'
 
 describe('ai human mock-llm excel backend', () => {
   it('human-excel-read-edit', async () => {
@@ -35,6 +30,13 @@ describe('ai human mock-llm excel backend', () => {
         const sourcePath = path.join(runtime.workspaceRoot, 'human-report.xlsx')
         const filePath = sourcePath
         await fs.writeFile(filePath, Buffer.from(await workbook.xlsx.writeBuffer()))
+        const read = `ncurator-excel run -e "import {Workbook} from '@ncurator/excel';const b=await Workbook.open('human-report.xlsx');await b.recalculate();const s=b.sheets.get('Data');console.log(s.range('A1:C2').values,s.cell('C2').formula)"`
+        const step = (command: string) =>
+          buildToolDecision({
+            toolName: 'terminal_run',
+            args: { command, workdir: runtime.workspaceRoot, maxWaitSeconds: 30 },
+            summary: '核对工作表'
+          })
         let sheetName = '',
           range = ''
         const runner = await createChatServiceTestRunner(runtime, {
@@ -88,42 +90,14 @@ describe('ai human mock-llm excel backend', () => {
                 if (!locator) throw new Error('Excel 引用缺少定位信息')
                 sheetName = locator[1]
                 range = locator[2]
-                return buildLoadToolsetsDecision({
-                  toolsetNames: ['excel-read', 'excel-write'],
-                  summary: '学习 Excel 读写能力'
-                })
+                return step('ncurator-excel inspect human-report.xlsx')
               },
-              {
-                output: buildToolDecision({
-                  toolName: 'excel_read',
-                  args: { type: 'workbook', sourcePath },
-                  summary: '读取工作簿概览'
-                })
-              },
+              () => step(read),
               () =>
-                buildToolDecision({
-                  toolName: 'excel_read',
-                  args: { type: 'range', sourcePath, sheetName, range },
-                  summary: '读取目标数据'
-                }),
-              () =>
-                buildToolDecision({
-                  toolName: 'excel_edit',
-                  args: {
-                    type: 'set_range',
-                    sourcePath,
-                    sheetName,
-                    range: 'B2',
-                    values: [[20]]
-                  },
-                  summary: '更新金额'
-                }),
-              () =>
-                buildToolDecision({
-                  toolName: 'excel_read',
-                  args: { type: 'range', sourcePath, sheetName, range },
-                  summary: '复读确认结果'
-                }),
+                step(
+                  `ncurator-excel run -e "import {Workbook} from '@ncurator/excel';const b=await Workbook.open('human-report.xlsx');b.sheets.get('Data').cell('B2').value=20;await b.save()"`
+                ),
+              () => step(read),
               {
                 output: buildCompleteTaskDecision({
                   summary: 'Excel 已更新并确认。',
@@ -145,7 +119,9 @@ describe('ai human mock-llm excel backend', () => {
             .join('\n') || ''
         const readCallIds = new Set(
           runner.events
-            .filter((event) => event.type === 'tool_call_result' && event.toolName === 'excel_read')
+            .filter(
+              (event) => event.type === 'tool_call_result' && event.toolName === 'terminal_run'
+            )
             .map((event) => event.toolCallId)
         )
         const readToolContent = brainCalls
@@ -182,8 +158,8 @@ describe('ai human mock-llm excel backend', () => {
           result.output?.status === 'completed' &&
             result.sheetName === 'Data' &&
             result.range === 'A1:C2' &&
-            result.initialUser.includes(
-              '<定位信息>\n工作表：Data\n选中单元格范围：A1:C2\n</定位信息>'
+            /<定位信息>\n工作表：Data\n选中单元格范围：A1:C2\nref=[a-f0-9]{20}:s1@A1:C2\n<\/定位信息>/.test(
+              result.initialUser
             ) &&
             !result.initialUser.includes('<选中内容>') &&
             !result.initialUser.includes('merges') &&
@@ -192,10 +168,10 @@ describe('ai human mock-llm excel backend', () => {
             result.readToolContent.includes('12') &&
             result.readToolContent.includes('B2*2') &&
             result.readToolContent.includes('Double') &&
-            starts.filter((event) => event.toolName === 'excel_read').length === 3 &&
-            starts.some((event) => event.toolName === 'excel_edit') &&
+            starts.filter((event) => event.toolName === 'terminal_run').length === 4 &&
+            result.readToolContent.includes('40') &&
             result.value === 20 &&
-            JSON.stringify(result.formula) === JSON.stringify({ formula: 'B2*2', result: 24 }) &&
+            JSON.stringify(result.formula) === JSON.stringify({ formula: 'B2*2', result: 40 }) &&
             result.outsideValue === 77 &&
             result.mergedValue === '合并区域保留' &&
             result.merges.includes('A4:B4') &&

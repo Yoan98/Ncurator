@@ -25,7 +25,7 @@ describe('ai tool hand backend', () => {
           ctx,
           runId: runtime.runId,
           taskId: runtime.taskId,
-          toolsetId: 'docx-write'
+          toolsetId: 'text-file'
         })
 
         const baseState = createInitialHumanState({
@@ -36,25 +36,24 @@ describe('ai tool hand backend', () => {
         const state = await handNode({
           ...baseState,
           toolsets: {
-            loadedToolsetIds: ['docx-write']
+            loadedToolsetIds: []
           },
           execution: {
             ...baseState.execution,
             pendingRound: {
               thought: {
-                text: '给一个结构错误的 DOCX 节点'
+                text: '给一个结构错误的文本编辑请求'
               },
               nextAction: {
                 action: 'hand',
                 calls: [
                   {
                     toolCallId: 'call-0',
-                    toolName: 'docx_content_edit',
+                    toolName: 'file_edit',
                     args: {
-                      sourcePath: 'broken.docx',
-                      type: 'insert_nodes',
-                      position: 'document_end',
-                      nodes: [{ type: 'paragraph', children: [{ text: 'hello' }] }]
+                      sourcePath: 'broken.txt',
+                      action: 'edit',
+                      edits: [{ oldText: 'a', newText: { value: 'b' } }]
                     }
                   }
                 ]

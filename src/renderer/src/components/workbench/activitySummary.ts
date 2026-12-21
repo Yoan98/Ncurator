@@ -186,30 +186,13 @@ function summary(
     case 'skill-management':
       if (mixed) return done('configure')
       break
-    case 'text-file':
-    case 'docx-read':
-    case 'docx-write':
-    case 'pdf-read':
-    case 'ppt-read':
-    case 'ppt-write':
-    case 'excel-read':
-    case 'excel-write': {
+    case 'text-file': {
       const completed = items.filter((item) => item.status === 'completed')
       if (!completed.length) return t(($) => $.activity.attemptedFiles)
       const count = new Set(completed.map((item) => item.targetLabel || item.id)).size
       const first = toolAction(completed[0])
       if (completed.every((item) => toolAction(item) === first)) return done(first, count)
-      if (category === 'text-file') return t(($) => $.activity.processed, { count })
-      if (category === 'excel-read') return t(($) => $.activity.workbooks, { count })
-      const documentActions = {
-        'docx-read': 'docx_read_nodes',
-        'docx-write': 'docx_content_edit',
-        'pdf-read': 'pdf_read_pages',
-        'ppt-read': 'ppt_read_slides',
-        'ppt-write': 'ppt_edit',
-        'excel-write': 'excel_edit'
-      } as const
-      return done(documentActions[category], count)
+      return t(($) => $.activity.processed, { count })
     }
   }
   return done(action)

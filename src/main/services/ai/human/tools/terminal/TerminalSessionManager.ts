@@ -11,7 +11,6 @@ import type { TerminalResourceLog } from '../../../../logging/TerminalResourceLo
 import type { AiRuntimePlatform, AiRunContext, TerminalRuntime } from '../../../types'
 import { buildTerminalEnvironment, terminalSearchPath } from './environment/TerminalEnvironment'
 import { getTerminalPlatformAdapter } from './platform'
-import { isTerminalExcelMutationCommand } from './commandPolicy'
 import {
   TERMINAL_DEFAULT_WATCH_SECONDS,
   TERMINAL_MAX_CONCURRENT_SESSIONS,
@@ -341,10 +340,7 @@ export class TerminalSessionManager {
     )
       throw Error('终端的权限或工作区已变化，请重新启动命令。')
     if (chars.includes('\0')) throw Error('终端输入不允许包含 NUL。')
-    const input = s.previousWasCr === undefined ? chars : windowsTtyInput(chars, s.previousWasCr)
-    if (isTerminalExcelMutationCommand(s.recentInput.split(/[\r\n]/).at(-1) + input))
-      throw Error('禁止使用终端命令创建或修改 Excel 文件。请使用 excel_edit。')
-    return input
+    return s.previousWasCr === undefined ? chars : windowsTtyInput(chars, s.previousWasCr)
   }
 
   prepareInput(

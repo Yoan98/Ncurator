@@ -15,7 +15,7 @@ describe('ai tool hand excel backend', () => {
       harnessMode: 'tool-real',
       domain: 'ai',
       suite: 'tool',
-      groups: ['hand', 'excel'],
+      groups: ['hand'],
       description: '验证 hand 顺序执行 Excel 读取、写入和复读。',
       fixtures: [],
       runMode: 'single',
@@ -30,78 +30,58 @@ describe('ai tool hand excel backend', () => {
           Buffer.from(await workbook.xlsx.writeBuffer())
         )
 
-        const ctx = runtime.createAiRunContext()
+        const ctx = runtime.createAiRunContext({ executionPermission: 'full_access' })
         const cache = createHumanRuntimeCache()
         ensureToolsetTools({
           cache,
           ctx,
           runId: runtime.runId,
           taskId: runtime.taskId,
-          toolsetId: 'excel-read'
+          toolsetId: 'terminal'
         })
-        ensureToolsetTools({
-          cache,
-          ctx,
-          runId: runtime.runId,
-          taskId: runtime.taskId,
-          toolsetId: 'excel-write'
-        })
-        const initial = createInitialHumanState({
+        let state = createInitialHumanState({
           taskId: runtime.taskId,
           userInput: '把 Data 工作表中 A 的金额更新为 20，并确认结果。'
         })
-        const state = await createHandNode({ ctx, cache })({
-          ...initial,
-          toolsets: { loadedToolsetIds: ['excel-read', 'excel-write'] },
-          execution: {
-            ...initial.execution,
-            pendingRound: {
-              thought: { text: '读取、更新并复读工作簿' },
-              nextAction: {
-                action: 'hand',
-                calls: [
-                  {
-                    toolCallId: 'call-0',
-                    toolName: 'excel_read',
-                    args: {
-                      type: 'workbook',
-                      sourcePath: path.join(runtime.workspaceRoot, 'hand-report.xlsx')
+        const hand = createHandNode({ ctx, cache })
+        const results = []
+        const steps = ['console.log(c.value)', 'c.value=20;await b.save()', 'console.log(c.value)']
+        for (const [i, operation] of steps.entries()) {
+          state = await hand({
+            ...state,
+            execution: {
+              ...state.execution,
+              pendingRound: {
+                thought: { text: '读取、更新并复读工作簿' },
+                nextAction: {
+                  action: 'hand',
+                  calls: [
+                    {
+                      toolCallId: 'call-' + i,
+                      toolName: 'terminal_run',
+                      args: {
+                        workdir: runtime.workspaceRoot,
+                        maxWaitSeconds: 30,
+                        command: `ncurator-excel run -e "import {Workbook} from '@ncurator/excel';const b=await Workbook.open('hand-report.xlsx');const c=b.sheets.get('Data').cell('B2');${operation}"`
+                      }
                     }
-                  },
-                  {
-                    toolCallId: 'call-1',
-                    toolName: 'excel_edit',
-                    args: {
-                      type: 'set_range',
-                      sourcePath: path.join(runtime.workspaceRoot, 'hand-report.xlsx'),
-                      sheetName: 'Data',
-                      range: 'B2',
-                      values: [[20]]
-                    }
-                  },
-                  {
-                    toolCallId: 'call-2',
-                    toolName: 'excel_read',
-                    args: {
-                      type: 'range',
-                      sourcePath: path.join(runtime.workspaceRoot, 'hand-report.xlsx'),
-                      sheetName: 'Data',
-                      range: 'A1:B2'
-                    }
-                  }
-                ]
+                  ]
+                }
               }
             }
-          }
-        })
-        return { state }
+          })
+          results.push(...(state.execution.lastToolResults || []))
+        }
+        return results
       },
-      assert: async (result, runtime) => {
-        const results = result.state.execution.lastToolResults || []
+      assert: async (results, runtime) => {
         runtime.assertThat(
-          results.map((item) => item.toolName).join(',') === 'excel_read,excel_edit,excel_read' &&
-            results.every((item) => item.ok) &&
-            JSON.stringify(results[2]?.data).includes('20'),
+          results.length === 3 &&
+            results.every(
+              (item) => item.toolName === 'terminal_run' && item.ok && item.data.exitCode === 0
+            ) &&
+            String(results[0].data.output).trim() === '12' &&
+            String(results[2].data.output).trim() === '20',
           {
             name: 'hand-excel-serial-chain',
             message: 'hand 应按顺序完成 Excel 读取、写入和复读，且复读可见新值。',

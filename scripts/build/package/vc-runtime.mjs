@@ -9,8 +9,7 @@ export const VC_REDIST_DLL_NAMES = [
 ]
 
 const WINDOWS_NATIVE_BINARIES = [
-  'node_modules/onnxruntime-node/bin/napi-v3/win32/x64/onnxruntime_binding.node',
-  'node_modules/@node-rs/jieba-win32-x64-msvc/jieba.win32-x64-msvc.node'
+  'node_modules/onnxruntime-node/bin/napi-v3/win32/x64/onnxruntime_binding.node'
 ]
 
 const isWindowsX64 = (platform, arch) => platform === 'win32' && arch === 'x64'
@@ -47,9 +46,7 @@ export const installWindowsVcRuntime = ({
       fs.copyFileSync(source, path.join(path.dirname(binary), path.basename(source)))
     }
   }
-  process.stdout.write(
-    '[package] installed VC++ redistributable DLLs next to ONNX Runtime and Jieba binaries\n'
-  )
+  process.stdout.write('[package] installed VC++ redistributable DLLs next to ONNX Runtime\n')
 }
 
 export const assertVcRuntimeDllsPackaged = (

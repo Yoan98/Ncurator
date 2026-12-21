@@ -1,0 +1,105 @@
+import { createHash } from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { describe, it } from 'vitest'
+import { loadLiveLlmConfigFromEnv } from '../../../../../harness/backend/llmConfig'
+import { createHumanTestRunner } from '../../../../../harness/backend/humanHarness'
+import { runBackendCase } from '../../../../../harness/backend/run-backend-case'
+import { SHARED_WORKSPACE_FIXTURE_PATH } from '../../../../../harness/backend/aiLiveTestData'
+import type { BackendTestRuntime } from '../../../../../harness/backend/test-types'
+import { filterAiRunEventsByType, runWithStructuredOutputRetry } from '../../testUtils'
+import type { SelectedReference } from '../../../../../../src/shared/types'
+
+// 原件来源：https://js.msa.gov.cn/art/2025/4/14/art_11434_1552287.html
+const LEGACY_DOC_FIXTURE_PATH =
+  `${SHARED_WORKSPACE_FIXTURE_PATH}/长江干线（江苏段）大型船舶通航安全风险分级管控办法（初稿）.doc` as const
+
+const fileHash = async (filePath: string): Promise<string> =>
+  createHash('sha256')
+    .update(await fs.readFile(filePath))
+    .digest('hex')
+
+const buildLegacyDocReference = (
+  runtime: BackendTestRuntime
+): { absolutePath: string; reference: SelectedReference } => {
+  const absolutePath = runtime.getFixtureWorkspacePath(LEGACY_DOC_FIXTURE_PATH)
+  const relativePath = path.relative(runtime.workspaceRoot, absolutePath).split(path.sep).join('/')
+  return {
+    absolutePath,
+    reference: {
+      kind: 'file',
+      workspaceId: 'test-workspace',
+      nodeId: 'fixture-legacy-doc-1',
+      name: path.basename(absolutePath),
+      relativePath,
+      absolutePath,
+      fileExt: '.doc',
+      kbDocumentIds: [],
+      kbAvailability: 'not_indexed'
+    }
+  }
+}
+
+describe('ai human live backend', () => {
+  it('human-legacy-doc-reading-live', async () => {
+    await runWithStructuredOutputRetry(async () => {
+      await runBackendCase({
+        caseId: 'human-legacy-doc-reading-live',
+        harnessMode: 'live',
+        domain: 'ai',
+        suite: 'human',
+        groups: ['live', 'office'],
+        description: '验证 live 模型通过现有 Word 引擎读取真实旧版 .doc 文档。',
+        fixtures: [LEGACY_DOC_FIXTURE_PATH],
+        runMode: 'single',
+        execute: async (runtime) => {
+          await runtime.seedLlmConfig(loadLiveLlmConfigFromEnv())
+          const { absolutePath, reference } = buildLegacyDocReference(runtime)
+          const beforeHash = await fileHash(absolutePath)
+          const runner = createHumanTestRunner(runtime, {
+            selectedReferences: [reference],
+            streamingModeOverride: 'force_non_stream'
+          })
+          const output = await runner.run({
+            taskId: runtime.taskId,
+            userInput: '请只根据我选中的旧版 Word 文档，读出标题和正文开头二十个字，简洁列出即可。'
+          })
+
+          return {
+            output,
+            events: runtime.eventCollector.snapshot(),
+            beforeHash,
+            afterHash: await fileHash(absolutePath)
+          }
+        },
+        assert: async (result, runtime) => {
+          const starts = filterAiRunEventsByType(result.events, 'tool_call_started')
+          const successfulResults = filterAiRunEventsByType(
+            result.events,
+            'tool_call_result'
+          ).filter((event) => event.result?.ok === true)
+          const startedToolNames = starts.map((event) => event.toolName)
+          const successfulReadToolNames = successfulResults.map((event) => event.toolName)
+
+          runtime.assertThat(
+            result.output?.status === 'completed' &&
+              /大型船舶/.test(result.output.deliveryMarkdown || '') &&
+              /风险分级管控/.test(result.output.deliveryMarkdown || '') &&
+              !result.events.some((e) => e.type === 'file_artifact' && e.capability === 'docx') &&
+              result.beforeHash === result.afterHash,
+            {
+              name: 'human-live-reads-selected-legacy-doc',
+              message:
+                'live human 应成功读取选中的公开 .doc，回答标题与开篇文字，并保持源文件不变。',
+              data: {
+                startedToolNames,
+                successfulReadToolNames,
+                sourceUnchanged: result.beforeHash === result.afterHash
+              }
+            }
+          )
+        }
+      })
+    })
+  })
+})

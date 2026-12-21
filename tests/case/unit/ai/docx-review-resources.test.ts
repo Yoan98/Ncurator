@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { loadDocxBundle } from '../../../../src/main/services/ai/human/tools/docx/adapters/ooxml/nodeIndex'
-import { buildDocxNetReview } from '../../../../src/main/services/ai/human/tools/docx/review/netReview'
+import { loadDocxBundle } from '../../../../src/main/services/documentEngines/word/adapters/ooxml/nodeIndex'
+import { buildDocxNetReview } from '../../../../src/main/services/ai/fileChanges/word/netReview'
 import {
   paragraphXml as p,
   reviewBuffer,
@@ -12,12 +12,12 @@ import {
   projectReview,
   elementChildren
 } from '../../../harness/backend/docxReviewAssertions'
-import { W } from '../../../../src/main/services/ai/human/tools/docx/review/documentModel'
-import { materializeDocxReview } from '../../../../src/main/services/ai/human/tools/docx/review/reviewSerializer'
+import { W } from '../../../../src/main/services/ai/fileChanges/word/documentModel'
+import { materializeDocxReview } from '../../../../src/main/services/ai/fileChanges/word/reviewSerializer'
 import {
   findNewDocxValidationProblems,
   validateDocxBuffer
-} from '../../../../src/main/services/ai/human/tools/docx/adapters/ooxml/validator'
+} from '../../../../src/main/services/documentEngines/word/adapters/ooxml/validator'
 const compare = async (
   before: string,
   after: string,

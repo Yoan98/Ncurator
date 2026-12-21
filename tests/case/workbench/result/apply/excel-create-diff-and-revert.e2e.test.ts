@@ -78,9 +78,9 @@ describe('workbench result e2e', () => {
               ({ testId, sheetName }) => {
                 const root = document.querySelector(`[data-testid="${testId}"]`)
                 if (!root) return false
-                const tab = Array.from(root.querySelectorAll('[data-u-comp="slide-tab-item"]')).find(
-                  (item) => item.textContent?.trim() === sheetName
-                )
+                const tab = Array.from(
+                  root.querySelectorAll('[data-u-comp="slide-tab-item"]')
+                ).find((item) => item.textContent?.trim() === sheetName)
                 if (!tab) return false
                 return getComputedStyle(tab, '::after').backgroundColor === 'rgb(34, 160, 107)'
               },
@@ -111,6 +111,13 @@ describe('workbench result e2e', () => {
             diffNotesTabHasDot,
             notesSheetVisible,
             fileExistsAfterRevert,
+            reviewedFiles: evidence.events.filter(
+              (e) =>
+                e.type === 'file_artifact' &&
+                e.capability === 'excel' &&
+                e.fileName === FILE_NAME &&
+                e.applyId
+            ).length,
             toolNames: evidence.events
               .filter((event) => event.type === 'tool_call_started')
               .map((event) => event.toolName)
@@ -129,8 +136,8 @@ describe('workbench result e2e', () => {
               result.diffNotesTabHasDot &&
               result.notesSheetVisible &&
               result.fileExistsAfterRevert === false &&
-              result.toolNames.includes('excel_edit') &&
-              result.toolNames.some((name) => name.startsWith('excel_read')),
+              result.toolNames.includes('terminal_run') &&
+              result.reviewedFiles === 1,
             {
               name: 'workbench-excel-create-diff-and-revert-real',
               message:

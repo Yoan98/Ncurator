@@ -121,6 +121,17 @@ const cellData = (cell: ExcelJS.Cell, date1904: boolean): ICellData => {
   }
 }
 
+// includeEmpty materializes every gap up to the last formatted cell. ExcelJS's
+// stored row models include blank cells with styles without expanding those gaps.
+export function* excelStoredRows(sheet: ExcelJS.Worksheet, model = sheet.model) {
+  for (const stored of (model as ExcelJS.WorksheetModel & { rows: ExcelJS.RowModel[] }).rows) {
+    const row = sheet.findRow(stored.number)
+    if (!row) continue
+    const cells = stored.cells.map((cell) => sheet.getCell(String(cell.address)))
+    yield { row, cells }
+  }
+}
+
 export const toExcelWorkbookData = (
   workbook: ExcelJS.Workbook,
   name: string,
@@ -132,19 +143,19 @@ export const toExcelWorkbookData = (
     const id = excelSheetId(sheet)
     sheetOrder.push(id)
     const cells: Record<number, Record<number, ICellData>> = {}
-    sheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
-      row.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
-        ;(cells[rowNumber - 1] ||= {})[columnNumber - 1] = cellData(cell, date1904)
-      })
-    })
     const rowData: Record<number, { h?: number; hd?: BooleanNumber }> = {}
-    sheet.eachRow({ includeEmpty: true }, (row, rowNumber) => {
+    const model = sheet.model
+    for (const { row, cells: stored } of excelStoredRows(sheet, model)) {
+      const rowNumber = row.number
+      for (const cell of stored) {
+        ;(cells[rowNumber - 1] ||= {})[Number(cell.col) - 1] = cellData(cell, date1904)
+      }
       if (row.height || row.hidden)
         rowData[rowNumber - 1] = {
           h: row.height ? Math.round(row.height * 1.333) : undefined,
           hd: row.hidden ? BooleanNumber.TRUE : BooleanNumber.FALSE
         }
-    })
+    }
     const columns = sheet.columns || []
     const layoutColumnCount = Math.max(sheet.columnCount, columns.length, 1)
     const columnData: Record<number, { w?: number; hd?: BooleanNumber }> = {}
@@ -157,7 +168,7 @@ export const toExcelWorkbookData = (
           hd: hidden ? BooleanNumber.TRUE : BooleanNumber.FALSE
         }
     }
-    const mergeData = (sheet.model.merges || []).map((range) => {
+    const mergeData = (model.merges || []).map((range) => {
       const parsed = sheet.getCell(range.split(':')[0])
       const end = sheet.getCell(range.split(':')[1] || range.split(':')[0])
       return {

@@ -6,7 +6,7 @@ NCurator-Desktop 是支持 macOS 和 Windows 的本地优先 Electron 应用。�
 
 - Runtime：Electron v39；Language：TypeScript v5；Build：Electron-Vite v5；Package Manager：pnpm。
 - Renderer：React v19、React Router DOM v7、Ant Design v5、Tailwind CSS v4、Less。
-- Main：LangChain JS、LangGraph JS、@huggingface/transformers v3、better-sqlite3、LanceDB；文档解析使用 pdf-parse、mammoth，中文分词使用 @node-rs/jieba。
+- Main：LangChain JS、LangGraph JS、@huggingface/transformers v3、better-sqlite3、LanceDB；资料解析使用 pdf-parse、mammoth，模型通过终端按需调用[绘画、剪辑与文档引擎](ai-harness/engines.md)。
 
 ## 系统分层
 

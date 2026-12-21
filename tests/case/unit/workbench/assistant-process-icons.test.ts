@@ -34,8 +34,8 @@ describe('assistant process icons and latest action', () => {
     expect(detail('terminal_write_stdin', { action: 'close', terminalId: 'term_8d31b' })).toBe(
       '关闭终端'
     )
-    expect(detail('docx_read_annotations', { fileName: '方案.docx' })).toBe(
-      '查看批注和修订 方案.docx'
+    expect(detail('terminal_run', { command: 'ncurator-word inspect 方案.docx' })).toBe(
+      '执行命令 ncurator-word inspect 方案.docx'
     )
   })
 
@@ -61,9 +61,9 @@ describe('assistant process icons and latest action', () => {
     ).toContain('missing：Unavailable')
     expect(resolveItemIconKind({ toolName: 'load_skill' })).toBe('skill_loading')
     expect(
-      getAssistantToolItemCopy('load_toolset', 'completed', { toolsetNames: ['docx-read'] })
+      getAssistantToolItemCopy('load_toolset', 'completed', { toolsetNames: ['scheduled-tasks'] })
         .headerShort
-    ).toBe('加载 docx 阅读器')
+    ).toBe('加载 定时任务')
     expect(
       getAssistantToolItemCopy('load_toolset', 'completed', {
         toolsetNames: ['skill-management']
@@ -80,13 +80,9 @@ describe('assistant process icons and latest action', () => {
     ).toBe('查看 skill 配置')
   })
   it('uses semantic icons for single-tool activities', () => {
-    expect(resolveItemIconKind({ toolName: 'docx_read_outline' })).toBe('document')
-    expect(resolveItemIconKind({ toolName: 'docx_content_edit' })).toBe('edit')
-    expect(resolveItemIconKind({ toolName: 'excel_read' })).toBe('document')
-    expect(resolveItemIconKind({ toolName: 'excel_edit' })).toBe('edit')
-    expect(resolveItemIconKind({ toolName: 'ppt_read_outline' })).toBe('document')
-    expect(resolveItemIconKind({ toolName: 'ppt_search' })).toBe('search')
-    expect(resolveItemIconKind({ toolName: 'ppt_edit' })).toBe('edit')
+    expect(resolveItemIconKind({ toolName: 'terminal_run' })).toBe('terminal')
+    expect(resolveItemIconKind({ toolName: 'file_read' })).toBe('document')
+    expect(resolveItemIconKind({ toolName: 'file_edit' })).toBe('edit')
     expect(resolveItemIconKind({ toolName: 'load_toolset' })).toBe('toolset_loading')
     expect(resolveItemIconKind({ toolName: 'ask_user_question' })).toBe('question')
   })

@@ -10,9 +10,9 @@ export type TerminalEnvironmentInput = {
   sessionEnvironment?: Record<string, string>
 }
 
-// Never let a terminal created by an older app route a new app's media jobs back to it.
+// Only a launcher for the current session may supply an engine endpoint.
 const privateRuntimeKey =
-  /^(?:ELECTRON_RUN_AS_NODE|NCURATOR_(?:NODE|FFMPEG|FFPROBE|(?:DRAWING|VIDEO)_(?:CLI|REQUEST|TEMP)))$/i
+  /^(?:ELECTRON_RUN_AS_NODE|NCURATOR_(?:NODE|FFMPEG|FFPROBE|(?:DRAWING|VIDEO|WORD|EXCEL|PPT|PDF)_(?:CLI|REQUEST|TEMP)))$/i
 
 const inheritedEnvironment = (): Record<string, string> =>
   Object.fromEntries(

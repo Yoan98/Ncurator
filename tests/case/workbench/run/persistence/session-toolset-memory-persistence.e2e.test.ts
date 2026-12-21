@@ -11,10 +11,9 @@ import {
 import type { AiRunEvent } from '../../../../../src/shared/types'
 
 const CASE_ID = 'session-skill-memory-persistence'
-const FIRST_PROMPT =
-  '请先加载读取 Word 文档的工具组，然后读取当前工作区的 sample-edit.docx，最后简要说明文档内容。'
+const FIRST_PROMPT = '请查询当前伙伴的定时任务，告诉我共有几项。只查询，不做任何修改。'
 const SECOND_PROMPT =
-  '继续处理刚才的 Word 文档。不要再次加载工具组，直接读取 sample-edit.docx，并说明当前是否还能使用 Word 读取能力。'
+  '请再查一次当前伙伴的定时任务，告诉我其中已启用的有几项。只查询，不做任何修改。'
 
 const getHumanSteps = (events: AiRunEvent[]) =>
   events.filter(
@@ -31,7 +30,7 @@ describe('workbench run e2e', () => {
         suite: 'run',
         groups: ['persistence'],
         description:
-          '真实 Workbench 同一会话的多轮 AI run 应共享已加载的 Word 工具组，后续 run 不需要重新 toolset_loading。',
+          '真实 Workbench 同一会话的多轮 AI run 应共享已加载的 定时任务工具组，后续 run 不需要重新 toolset_loading。',
         fixtures: ['tests/fixtures/workspace'],
         knowledge: 'cached',
         serviceMode: 'real',
@@ -65,6 +64,18 @@ describe('workbench run e2e', () => {
           recordWorkbenchAiEvidence(runtime, secondEvidence, 0.8)
 
           return {
+            bothQueried: [firstEvidence, secondEvidence].every(
+              ({ events }) =>
+                events.some(
+                  (e) =>
+                    e.type === 'tool_call_result' &&
+                    e.toolName === 'scheduled_task_list' &&
+                    e.result?.ok
+                ) &&
+                !events.some(
+                  (e) => e.type === 'tool_call_started' && e.toolName === 'scheduled_task_action'
+                )
+            ),
             firstHumanSteps: getHumanSteps(firstEvidence.events),
             secondHumanSteps: getHumanSteps(secondEvidence.events),
             firstFinalAnswer: firstEvidence.finalAnswerText,
@@ -83,19 +94,20 @@ describe('workbench run e2e', () => {
           )
 
           await runtime.assertThat(
-            firstToolsetLoadingSteps.some((step) => step.toolsetId === 'docx-read') &&
+            result.bothQueried &&
+              firstToolsetLoadingSteps.some((step) => step.toolsetId === 'scheduled-tasks') &&
               secondToolsetLoadingSteps.length === 0 &&
               secondBrainSteps.some(
                 (step) =>
-                  step.loadedToolsetIds.includes('docx-read') &&
-                  step.availableToolNames.includes('docx_read_outline')
+                  step.loadedToolsetIds.includes('scheduled-tasks') &&
+                  step.availableToolNames.includes('scheduled_task_list')
               ) &&
               result.firstFinalAnswer.trim().length > 0 &&
               result.secondFinalAnswer.trim().length > 0,
             {
               name: 'workbench-session-toolset-memory-persists-across-runs',
               message:
-                'Workbench 同一会话第二轮应直接恢复第一轮加载的 docx-read 工具组，不应重新执行 toolset_loading。',
+                'Workbench 同一会话第二轮应直接恢复第一轮加载的 scheduled-tasks 工具组，不应重新执行 toolset_loading。',
               data: {
                 firstToolsetLoadingSteps,
                 secondToolsetLoadingSteps,

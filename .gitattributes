@@ -2,3 +2,5 @@
 src/main/services/storage/sqlite/migrations/*.ts text eol=lf
 src/main/services/storage/sqlite/migrations/released-migrations.json text eol=lf
 scripts/build/computer-use/windows-json.patch text eol=lf
+# Unified diffs prefix unchanged lines with a space, including tab-indented context.
+patches/@office-kit__*.patch text eol=lf whitespace=-space-before-tab

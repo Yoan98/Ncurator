@@ -8,6 +8,10 @@ import {
   type BackgroundTask
 } from '../../../../shared/workbench/backgroundTasks'
 
+export type FileChangeOwner = Pick<BackgroundTask, 'partnerId' | 'ownerRunId'>
+
+type DocumentWriter = FileChangeOwner & { settled: Promise<void> }
+
 type ActiveTask = {
   snapshot: BackgroundTask
   abort: () => Promise<void> | void
@@ -26,10 +30,39 @@ const outputPath = (task: BackgroundTask) =>
 
 export class BackgroundTasks {
   private readonly active = new Map<string, ActiveTask>()
+  private readonly writers = new Set<DocumentWriter>()
   constructor(
     private readonly onUpdate: (task: BackgroundTask) => void = () => {},
-    private readonly onStream?: (task: BackgroundTask) => void
+    private readonly onStream?: (task: BackgroundTask) => void,
+    private readonly onWriterFinished?: (owner: FileChangeOwner) => void
   ) {}
+
+  // A shell can run several scripts or outlive them. Only the interval from the
+  // SDK handshake through the last in-flight write participates in file review.
+  documentScope(partnerId: string, ownerRunId: string) {
+    let sealed = false
+    return {
+      seal: () => { sealed = true },
+      start: () => {
+        if (sealed) throw new Error('RUN_CLOSED')
+        const { promise, resolve } = Promise.withResolvers<void>()
+        const writer = { partnerId, ownerRunId, settled: promise }
+        this.writers.add(writer)
+        return () => {
+          if (!this.writers.delete(writer)) return
+          resolve()
+          this.onWriterFinished?.({ partnerId, ownerRunId })
+        }
+      }
+    }
+  }
+
+  async waitForWriters(partnerId?: string, ownerRunId?: string): Promise<void> {
+    await Promise.all([...this.writers]
+      .filter(writer => (!partnerId || writer.partnerId === partnerId) &&
+        (!ownerRunId || writer.ownerRunId === ownerRunId))
+      .map(writer => writer.settled))
+  }
 
   // Keep the in-flight text available to a newly opened panel without writing every token to SQLite.
   setStream(id: string, stream?: BackgroundTask['stream']): void {
@@ -88,7 +121,7 @@ export class BackgroundTasks {
   }
 
   fileChangeOwners(): Set<string> {
-    const owners = new Set<string>()
+    const owners = new Set([...this.writers].map(writer => writer.ownerRunId))
     for (const { snapshot } of this.active.values()) {
       if (snapshot.kind !== 'terminal') owners.add(snapshot.ownerRunId)
     }
@@ -107,6 +140,9 @@ export class BackgroundTasks {
   }
 
   hasWork(partnerId: string, ownerRunId?: string, includeTerminals = true): boolean {
+    for (const writer of this.writers) {
+      if (writer.partnerId === partnerId && (!ownerRunId || writer.ownerRunId === ownerRunId)) return true
+    }
     return [...this.active.values()].some(
       ({ snapshot }) =>
         snapshot.partnerId === partnerId &&
@@ -227,6 +263,7 @@ export class BackgroundTasks {
           : this.terminate(snapshot.partnerId, snapshot.id)
       )
     )
+    await this.waitForWriters(partnerId, ownerRunId)
   }
 
   clearOutput(partnerId: string): Promise<void> {

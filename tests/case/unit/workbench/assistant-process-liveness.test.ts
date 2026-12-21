@@ -56,7 +56,11 @@ describe('latest activity', () => {
       { action: 'navigate', url: 'https://example.com/' },
       '正在打开 https://example.com/'
     ],
-    ['docx_read_nodes', { fileName: '方案.docx' }, '正在读取 Word 文档 方案.docx'],
+    [
+      'terminal_run',
+      { command: 'ncurator-word inspect 方案.docx' },
+      '正在执行 ncurator-word inspect 方案.docx'
+    ],
     ['load_toolset', { toolsetNames: ['terminal'] }, '正在加载 命令执行器'],
     ['load_skill', { skillNames: ['demo'] }, '正在加载 demo'],
     ['update_plan', {}, '正在更新任务计划']
@@ -174,14 +178,11 @@ describe('latest activity', () => {
     expect(headerOf(true, 'terminal').glyph).toBe('readout')
     expect(headerOf(false, 'terminal').glyph).toBe('terminal')
 
-    started('docx_read_nodes', { fileName: 'a.docx' }, 'docx-read')
-    expect(headerOf(true, 'docx-read')).toMatchObject({ glyph: 'word', animate: true })
-    expect(headerOf(false, 'docx-read')).toMatchObject({ glyph: 'word', animate: false })
-    started('docx_content_edit', { fileName: 'a.docx' }, 'docx-write')
-    expect(headerOf(true, 'docx-write')).toMatchObject({ glyph: 'wordEdit', animate: true })
-    expect(headerOf(false, 'docx-write')).toMatchObject({ glyph: 'wordEdit', animate: false })
-    started('excel_edit', { fileName: 'a.xlsx' }, 'excel-write')
-    expect(headerOf(true, 'excel-write')).toMatchObject({ glyph: 'sheetEdit', animate: true })
+    for (const name of ['word', 'excel', 'ppt', 'pdf']) {
+      started('terminal_run', { command: `ncurator-${name} run script.mjs` }, name)
+      expect(headerOf(true, name)).toMatchObject({ glyph: 'terminal', animate: true })
+      expect(headerOf(false, name)).toMatchObject({ glyph: 'terminal', animate: false })
+    }
 
     groups = started('file_read', { path: 'a.txt' }, 'review')
     const entry = () => {

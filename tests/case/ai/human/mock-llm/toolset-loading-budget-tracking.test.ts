@@ -25,14 +25,14 @@ describe('ai human mock-llm backend', () => {
             'human.brain': [
               {
                 output: buildLoadToolsetsDecision({
-                  toolsetNames: ['docx-read'],
-                  summary: '先学习 docx-read'
+                  toolsetNames: ['scheduled-tasks'],
+                  summary: '先学习 scheduled-tasks'
                 })
               },
               {
                 output: buildLoadToolsetsDecision({
-                  toolsetNames: ['docx-write'],
-                  summary: '再学习 DOCX 写入技能'
+                  toolsetNames: ['skill-management'],
+                  summary: '再学习 技能管理工具'
                 })
               },
               {
@@ -70,20 +70,17 @@ describe('ai human mock-llm backend', () => {
 
         runtime.assertThat(
           result.output.status === 'completed' &&
-            latestToolsetLoadingStep?.loadedToolsetIds.join(',') === 'docx-read,docx-write' &&
+            latestToolsetLoadingStep?.loadedToolsetIds.join(',') ===
+              'scheduled-tasks,skill-management' &&
             latestToolsetLoadingStep?.effectiveToolsetIds.includes('terminal') &&
             latestToolsetLoadingStep?.effectiveToolsetIds.includes('kb-retrieval') &&
             latestToolsetLoadingStep.availableToolNames.includes('terminal_run') &&
             latestToolsetLoadingStep.availableToolNames.includes('kb_list_documents') &&
             latestToolsetLoadingStep.availableToolNames.includes('kb_search') &&
-            latestToolsetLoadingStep.availableToolNames.includes('docx_read_outline') &&
-            latestToolsetLoadingStep.availableToolNames.includes('docx_search') &&
-            latestToolsetLoadingStep.availableToolNames.includes('docx_read_nodes') &&
+            latestToolsetLoadingStep.availableToolNames.includes('scheduled_task_list') &&
+            latestToolsetLoadingStep.availableToolNames.includes('scheduled_task_action') &&
+            latestToolsetLoadingStep.availableToolNames.includes('skill_config') &&
             latestToolsetLoadingStep.availableToolNames.includes('read_image') &&
-            latestToolsetLoadingStep.availableToolNames.includes('docx_content_edit') &&
-            latestToolsetLoadingStep.availableToolNames.includes('docx_format') &&
-            latestToolsetLoadingStep.availableToolNames.includes('docx_table_edit') &&
-            latestToolsetLoadingStep.availableToolNames.includes('docx_comments_revisions') &&
             latestToolsetLoadingStep.summary.includes('当前 active tools=') &&
             !latestToolsetLoadingStep.summary.includes('已淘汰最早加载的 toolset='),
           {

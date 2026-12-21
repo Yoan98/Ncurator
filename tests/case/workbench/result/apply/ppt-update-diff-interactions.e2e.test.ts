@@ -15,7 +15,7 @@ import {
   getShapeText,
   setSlideBackground,
   savePresentation
-} from 'pptx-kit'
+} from '@office-kit/pptx'
 import { describe, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
@@ -132,7 +132,7 @@ describe('workbench result e2e', () => {
           const startedAtMs = Date.now()
           await sendWorkbenchMessage(
             page,
-            `请直接修改工作区已有的“${FILE_NAME}”。必须先读取页面提纲，再完成这些操作：把“交付质量”页移动到第一页；把“市场信号”页标题改成“市场信号已确认”；删除“产品进展”页；在“附录数据”页之前新增一页“风险与应对”；“附录数据”页必须保持完全不变。只使用 PPT 工具，完成后用 ppt_read_slides 读取全部变化页面并检查，确认文件已经写回。`
+            `请直接修改工作区已有的“${FILE_NAME}”。必须先读取页面提纲，再完成这些操作：把“交付质量”页移动到第一页；把“市场信号”页标题改成“市场信号已确认”；删除“产品进展”页；在“附录数据”页之前新增一页“风险与应对”；“附录数据”页必须保持完全不变。完成后读取全部变化页面并检查，确认文件已经写回。`
           )
           const evidence = await waitForWorkbenchAiRunCompletion(
             runtime,
@@ -344,6 +344,13 @@ describe('workbench result e2e', () => {
             afterDragTransform,
             revertedToBaseline: revertedBytes.equals(baselineBytes),
             revertedText,
+            reviewedFiles: evidence.events.filter(
+              (e) =>
+                e.type === 'file_artifact' &&
+                e.capability === 'ppt' &&
+                e.fileName === FILE_NAME &&
+                e.applyId
+            ).length,
             toolNames: evidence.events
               .filter((event) => event.type === 'tool_call_started')
               .map((event) => event.toolName)
@@ -383,8 +390,8 @@ describe('workbench result e2e', () => {
               result.revertedToBaseline &&
               result.revertedText.includes('产品进展') &&
               !result.revertedText.includes('风险与应对') &&
-              result.toolNames.includes('ppt_edit') &&
-              result.toolNames.includes('ppt_read_slides'),
+              result.toolNames.includes('terminal_run') &&
+              result.reviewedFiles === 1,
             {
               name: 'workbench-ppt-update-diff-interactions-real',
               message: '真实 AI 更新 PPT 后应正确展示页面增删改移动、同步缩放拖拽、筛选和回撤。',

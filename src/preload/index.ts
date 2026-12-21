@@ -209,6 +209,7 @@ const api: DesktopApi = {
   },
   pickFile: (defaultPath?: string) => ipcRenderer.invoke('pick-file', defaultPath),
   getFileReview: (payload) => ipcRenderer.invoke('file-review-get', payload),
+  getFileReviewVersion: (payload) => ipcRenderer.invoke('file-review-version', payload),
   openFileReviewLocation: (payload) => ipcRenderer.invoke('file-review-open-location', payload),
   setPreferredOpenApplication: (payload) => ipcRenderer.invoke('open-with-set-preferred', payload),
   onWpsIntegrationNotice: (cb) => {

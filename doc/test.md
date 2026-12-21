@@ -8,7 +8,7 @@
 
 | 领域 | 验证范围 | 执行方式 |
 | --- | --- | --- |
-| AI | [工具与 Human Harness](test-plan/ai-test.md) | backend |
+| AI | [工具、引擎与 Human Harness](test-plan/ai-test.md) | backend |
 | Knowledge | [扫描、索引与检索效果](test-plan/knowledge-test.md) | backend |
 | Account、Settings、Workbench | 按 PRD 验证[账号](test-plan/account-test.md)、[设置](test-plan/settings-test.md)与[工作台](test-plan/workbench-test.md) | 真实 UI E2E |
 | Unit | `tests/case/unit/**` 补足领域计划未覆盖的函数、类和底层逻辑。禁用 Renderer、React、jsdom 和 Electron UI | backend，独立发现 |
@@ -21,7 +21,8 @@ Unit 和 Showcase 不进领域计划。未落测试文件的临时排查无需�
 - 领域用例放 `tests/case/<domain>/<suite>/<groups...>/<case>.test.ts`，E2E 使用 `.e2e.test.ts`，官网样例使用 `.showcase.test.ts`。目录使用 kebab-case。领域计划定义稳定的 suite，下面可按需增加 group。通用基础设施放 `tests/harness/`。
 - `tests/fixtures/workspace/` 统一提供工作区资料及 backend / Unit 固定文件，`tests/fixtures/sqlite/` 存放数据库迁移输入。
 - `tests/fixtures/**` 只读。需要写入时通过 `fixtures: []` 声明，由 runner / harness 复制到隔离临时工作区，E2E 按对应规则复制，测试后清理。传入整个 workspace 时，直接复制其内容到临时根目录。backend 可从 `tests/fixtures/workspace-scenarios/<caseId>/` 声明本用例专用资料，按相对路径与共享资料放入同一临时工作区，目标路径不得重复。
-- 公开真实文档保留发布方原始字节。仅在隔离副本注入异常格式。更新 fixture 直接提交新二进制，禁止引入生成器脚本。
+- backend 每次运行独立分配工作区和用户数据目录。审核、临时版本与伙伴运行数据随用例清理，模型文件沿用已配置的缓存。
+- 仅使用已核对来源的公开文件或合成资料。禁止提交个人及公司内部资料、真实工作区路径、密钥和运行日志。公开真实文档保留发布方原始字节。仅在隔离副本注入异常格式。更新 fixture 直接提交新二进制，禁止引入生成器脚本。
 
 ### 1.3 稳定映射模型
 
@@ -138,7 +139,7 @@ runner 不负责：
 - 每个 case 拥有独立 split/vector 副本，不复制 locks、stats、SQLite、LanceDB、权限或会话；case 修改不回写外侧 seed。只有固定外侧 fixture 的准备可以更新 seed。三个相同 fixture 的并发请求先协调一次准备，再各自复制，不启动三份相同冷计算。模型文件位置改变不改变字节身份，业务索引绑定本用例路径和 IDs。
 - 解析缓存由文件内容、扩展名、影响解析的名称信息及解析/切分依赖指纹决定；向量缓存由实际嵌入文本序列、模型资产和嵌入依赖指纹决定。构建时自动收集生产入口依赖及相关库版本；Main/Preload 整体构建哈希与日期仅为运行证据，不参与缓存有效性判断。
 - 各 case 保留独立工作区、SQLite、LanceDB、job 和权限；只复用纯计算结果，查询向量仍按真实检索计算。日志分别记录解析/向量命中、实际计算量与失效原因；模型初始化、索引写入和资料向量化分别取证。
-- backend 普通测试并发上限为 6；`unit/ai/docx-diff.test.ts` 含真实耗时门槛，精确匹配该文件并在普通测试前以 1 worker 独占执行，保留原有 15 秒性能断言与 20 秒测试超时，不与普通、PPT 浏览器或 live 分组并跑；E2E 总并发上限为 3，其中 `live` 上限为 3；`exclusive` 用例串行独占。case 失败后不自动重跑，继续收集其余 case 的结果。
+- backend 普通测试并发上限为 6；`unit/ai/docx-diff.test.ts` 含真实耗时门槛，精确匹配该文件并在普通测试前以 1 worker 独占执行，保留原有 15 秒性能断言与 20 秒测试超时，不与普通或 live 分组并跑；E2E 总并发上限为 3，其中 `live` 上限为 3；`exclusive` 用例串行独占。case 失败后不自动重跑，继续收集其余 case 的结果。
 - `--fresh-knowledge-cache` 在准备锁内清空当前平台 seed 的条目与完成清单，强制重新准备；缓存完整性与指纹始终校验，不提供绕过有效性校验的复用方式。source/package 使用各自实际构建携带的索引指纹；没有指纹的旧正式包禁用计算缓存，安全冷跑。
 
 #### 常用命令与参数
@@ -155,6 +156,7 @@ runner 不负责：
   - `pnpm test:ai:backend`
   - `pnpm test:ai:non-live`
   - `pnpm test:ai:tool`
+  - `pnpm test:ai:engine`
   - `pnpm test:ai:human:mock-llm`
   - `pnpm test:ai:human:live`
   - `pnpm test:ai:computer-use`，独占执行微信文件传输助手真实发送与回读，单次运行，不随常规 Live 批量执行。

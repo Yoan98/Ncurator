@@ -237,7 +237,6 @@ export const createScriptedStructuredOutputDriver = (script: LlmScript): AiLlmDr
         return {
           output: resolved,
           rawText,
-          method: 'scripted',
           usage: estimateScriptedUsage({
             system: input.system,
             user: input.user,
@@ -276,7 +275,6 @@ export const createScriptedStructuredOutputDriver = (script: LlmScript): AiLlmDr
         return {
           output: step.output,
           rawText,
-          method: 'scripted',
           usage:
             step.usage ||
             estimateScriptedUsage({
@@ -301,7 +299,6 @@ export const createScriptedStructuredOutputDriver = (script: LlmScript): AiLlmDr
         return {
           output: resolved,
           rawText: step.text,
-          method: 'scripted',
           usage:
             step.usage ||
             estimateScriptedUsage({

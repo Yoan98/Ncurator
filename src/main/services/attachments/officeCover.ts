@@ -134,14 +134,14 @@ function spreadsheet(bytes: Uint8Array): Buffer | null {
 export async function renderOfficeCover(bytes: Uint8Array, ext: string): Promise<Buffer | null> {
   if (ext === '.docx') return word(bytes)
   if (ext.startsWith('.xl')) return spreadsheet(bytes)
-  const { getSlides, getSlideSize, loadPresentation } = await import('pptx-kit')
+  const { getSlides, getSlideSize, loadPresentation } = await import('@office-kit/pptx')
   const { Resvg } = await import('@resvg/resvg-js')
   const presentation = await loadPresentation(bytes)
   const slide = getSlides(presentation)[0]
   if (!slide) return null
   const size = getSlideSize(presentation)
   const measure = createPptTextMeasurer(createCanvas(1, 1).getContext('2d'))
-  const svg = await renderPptSvg(presentation, slide, measure)
+  const svg = renderPptSvg(presentation, slide, measure)
   if (svg.length > 8 * MiB) return null
   const renderer = new Resvg(svg, {
     fitTo: { mode: size && size.height > size.width ? 'height' : 'width', value: COVER_EDGE },

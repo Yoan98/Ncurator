@@ -1,3 +1,5 @@
+import path from 'node:path'
+import { terminalSearchPath } from './environment/TerminalEnvironment'
 import { createWorkspaceBoundToolFamily } from '../utils/workspaceGuards'
 import { buildTerminalCapabilityTools } from './terminalTools'
 import { terminalSessionManager } from './TerminalSessionManager'
@@ -10,15 +12,43 @@ export const terminalToolFamily = createWorkspaceBoundToolFamily({
         runId: ctx.runId,
         runContext: ctx,
         ownerPartnerId: partnerId,
-        openCommandRuntime: async () => {
-          if (!process.versions.electron) return
-          try {
-            const { openMediaCommands } = await import('../../../../media/terminal')
-            return await openMediaCommands(ctx)
-          } catch (error) {
-            // Launcher or loopback failures must not disable ordinary shell commands.
-            console.error('[MEDIA] Terminal integration unavailable', error)
-            return undefined
+        openCommandRuntime: async (cwd) => {
+          if (!process.versions.electron && !ctx.resolveDocumentCli) return
+          // Keep failures isolated: a missing CLI must not disable ordinary commands.
+          const media = !process.versions.electron
+            ? undefined
+            : await import('../../../../media/terminal')
+                .then((module) => module.openMediaCommands(ctx))
+                .catch((error) => {
+                  console.error('[MEDIA] Terminal integration unavailable', error)
+                })
+          const documents = await import('../../../../documentEngines/runtime/host')
+            .then(async (module) => {
+              const cli = ctx.resolveDocumentCli
+                ? await ctx.resolveDocumentCli()
+                : path.join((await import('electron')).app.getAppPath(), 'out/main/documentCli.js')
+              return module.openDocumentCommands(ctx, cwd, cli)
+            })
+            .catch((error) => {
+              console.error('[DOCUMENT] Terminal integration unavailable', error)
+            })
+          if (!documents) return media || undefined
+          const searchPath =
+            media?.environment.PATH ??
+            (await terminalSearchPath().catch((error) => {
+              documents.close()
+              throw error
+            }))
+          return {
+            environment: { PATH: [documents.bin, searchPath].join(path.delimiter) },
+            bind(current) {
+              media?.bind(current)
+              documents.bind(current)
+            },
+            close() {
+              documents.close()
+              media?.close()
+            }
           }
         },
         observeTerminal:

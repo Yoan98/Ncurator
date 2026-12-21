@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import JSZip from 'jszip'
 import ExcelJS from 'exceljs'
 import type { AiRunState } from '../../../src/main/services/ai/types'
-import type { PptDiffManifest } from '../../../src/main/services/ai/human/tools/ppt/types'
+import type { PptDiffManifest } from '../../../src/main/services/ai/fileChanges/ppt/types'
 import { textReviewSchema } from '../../../src/shared/fileReview'
 import { decodeTextFile } from '../../../src/main/services/ai/human/tools/textFile/textFileUtils'
 import type { BackendTestRuntime } from './test-types'
@@ -12,12 +12,16 @@ import type { BackendTestRuntime } from './test-types'
 const checksum = (buffer: Buffer) => createHash('sha256').update(buffer).digest('hex')
 
 /** Verifies production finalization and parses the retained review after working B was removed. */
-export const assertRunFileReviews = async (runtime: BackendTestRuntime, output: Pick<AiRunState, 'finalArtifacts'>) => {
+export const assertRunFileReviews = async (
+  runtime: BackendTestRuntime,
+  output: Pick<AiRunState, 'finalArtifacts'>
+) => {
   for (const artifact of output.finalArtifacts.filter((item) => item.applyId)) {
     const record = (
       await runtime.storageService.aiFileChange.getRecord({ changeId: artifact.applyId! })
     ).record
-    if (!record || !['docx', 'ppt', 'excel', 'text_file'].includes(record.capability)) continue
+    if (!record || !['docx', 'ppt', 'excel', 'pdf', 'text_file'].includes(record.capability))
+      continue
     // The oracle concerns user workspace deliverables, rather than disposable scratch probes.
     const relative = path.relative(runtime.workspaceRoot, record.path)
     if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative))
@@ -59,6 +63,10 @@ export const assertRunFileReviews = async (runtime: BackendTestRuntime, output: 
           })
         }
       }
+    } else if (record.capability === 'pdf') {
+      const { validatePdf } =
+        await import('../../../src/main/services/documentEngines/pdf/validate')
+      await validatePdf(review)
     } else {
       const parsed = textReviewSchema.safeParse(JSON.parse(review.toString('utf8')))
       runtime.assertThat(parsed.success, {
@@ -66,7 +74,7 @@ export const assertRunFileReviews = async (runtime: BackendTestRuntime, output: 
         message: '文本审核应符合共享 v4 schema，包含完整 before/after 正文。',
         data: parsed.success
           ? { beforeLength: parsed.data.before.length, afterLength: parsed.data.after.length }
-          : { issues: parsed.error.issues }
+          : { issues: parsed.error.issues.map(({ message }) => message) }
       })
       if (parsed.success && checksum(formal) === record.afterChecksum) {
         runtime.assertThat(

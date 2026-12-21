@@ -1,3 +1,4 @@
+import { documentApiAssets, documentInputs } from './scripts/build/runtime/document-api.mjs'
 import { mediaBrowserAssets } from './scripts/build/runtime/media-assets.mjs'
 import { resolve } from 'path'
 import { execFileSync } from 'node:child_process'
@@ -17,6 +18,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
     main: {
       plugins: [
         mediaBrowserAssets(),
+        documentApiAssets(),
         {
           name: 'knowledge-cache-identity',
           generateBundle() {
@@ -35,19 +37,21 @@ export default defineConfig(async (): Promise<UserConfig> => {
         minify: 'esbuild',
         sourcemap: false,
         externalizeDeps: {
-          exclude: ['pptx-kit']
+          // Electron can require the native DOCX and PPTX ES modules. Keep the
+          // published code intact, particularly the hot paths in DOCX validation.
+          exclude: ['@office-kit/pptx-preview', '@office-kit/xlsx']
         },
         rollupOptions: {
           input: {
             index: resolve('src/main/index.ts'),
             windowsPtyHost: resolve('src/main/services/ai/human/tools/terminal/platform/windowsPtyHost.ts'),
+            ...documentInputs,
             drawingCli: resolve('src/main/services/media/engine/cli.ts'),
             videoCli: resolve('src/main/services/media/video/cli.ts'),
             workspacePrepareWorker: resolve(
               'src/main/services/workspace/worker/workspacePrepareWorker.ts'
             ),
             coverProcess: resolve('src/main/services/attachments/coverProcess.ts'),
-            pdfWorker: resolve('src/main/services/pdf/worker/pdfWorker.ts'),
             embeddingRuntimeProcess: resolve(
               'src/main/services/vector/runtime/embeddingRuntimeProcess.ts'
             )

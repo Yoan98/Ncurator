@@ -8,13 +8,9 @@ import fs from 'node:fs/promises'
 import JSZip from 'jszip'
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { readReviewPart } from '../../../../harness/backend/docxReviewAssertions'
-import { createStyleContext } from '../../../../../src/main/services/ai/human/tools/docx/adapters/ooxml/styleResolver'
-import { applyDocxOps } from '../../../../../src/main/services/ai/human/tools/docx/adapters/ooxml/opExecutor'
-import {
-  buildDocumentNodeIndex,
-  loadDocxBundle
-} from '../../../../../src/main/services/ai/human/tools/docx/adapters/ooxml/nodeIndex'
-import { readRunStyle } from '../../../../../src/main/services/ai/human/tools/docx/adapters/ooxml/contentTree'
+import { createStyleContext } from '../../../../../src/main/services/documentEngines/word/adapters/ooxml/styleResolver'
+import { addComment, openDocx, paragraphs, paragraphText, toUint8Array } from '@office-kit/docx'
+import { readRunStyle } from '../../../../../src/main/services/documentEngines/word/adapters/ooxml/contentTree'
 import { describe, it, expect } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
@@ -204,20 +200,12 @@ describe('workbench result e2e', () => {
           run.insertBefore(props, run.firstChild)
           zip.file('word/document.xml', new XMLSerializer().serializeToString(doc))
           const styled = await zip.generateAsync({ type: 'nodebuffer' })
-          const titleId = buildDocumentNodeIndex(await loadDocxBundle(styled)).outline[0]!.nodeId
-          const annotated = await applyDocxOps({
-            buffer: styled,
-            ops: [
-              {
-                type: 'add_comment',
-                nodeId: titleId,
-                text: '标题',
-                comment: '保留原生标题批注',
-                author: '审稿人'
-              }
-            ]
-          })
-          await fs.writeFile(targetPath, annotated.buffer)
+          const annotated=await openDocx(styled)
+          const title=paragraphs(annotated)[0]!
+          const start=paragraphText(title).indexOf('标题')
+          expect(start).toBeGreaterThanOrEqual(0)
+          addComment(annotated,title,{text:'保留原生标题批注',author:'审稿人',range:{start,end:start+2}})
+          await fs.writeFile(targetPath, toUint8Array(annotated))
           const beforeBytes = await fs.readFile(targetPath)
           const beforeText = await readDocxPlainText(targetPath)
           const beforePositioning = await readPositioningParagraph(beforeBytes)
@@ -246,7 +234,7 @@ describe('workbench result e2e', () => {
               docxCalls: evidence.events.filter(
                 (event) =>
                   (event.type === 'tool_call_started' || event.type === 'tool_call_result') &&
-                  event.toolName.startsWith('docx_')
+                  ['terminal_run','terminal_write_stdin'].includes(event.toolName)
               )
             }
           })

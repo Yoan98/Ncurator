@@ -403,7 +403,7 @@ describe('workbench run e2e', () => {
           const successfulReads = evidence.events.filter(
             (event) =>
               event.type === 'tool_call_result' &&
-              ['file_read', 'docx_read_nodes'].includes(event.toolName) &&
+              event.toolName === 'file_read' &&
               event.result?.ok === true
           )
           return {
@@ -433,7 +433,6 @@ describe('workbench run e2e', () => {
           const allItemTexts = panels.flatMap((panel) => panel.itemTexts)
           const hasTools = result.visibleToolNames.length > 0
           const hasLoadToolset = result.visibleToolNames.includes('load_toolset')
-          const hasDocxTool = result.visibleToolNames.some((name) => name.startsWith('docx_'))
           const headerRulesOk = panels.every(
             (panel) =>
               /^已/u.test(panel.summaryText) && !panel.summaryText.includes('activity-header-missing.txt') && !panel.summaryText.includes('失败')
@@ -460,7 +459,6 @@ describe('workbench run e2e', () => {
               ))
           const loadToolsetCopyOk =
             !hasLoadToolset || allItemTexts.some((text) => /加载/u.test(text))
-          const docxCopyOk = !hasDocxTool || allItemTexts.some((text) => text.includes('Word 文档'))
           const liveSignalOk =
             !result.retryAndLiveSignalCoexist &&
             !result.stackedRetryRows &&
@@ -494,7 +492,6 @@ describe('workbench run e2e', () => {
               result.successfulReadCount > 0 &&
               noColonItemLabels &&
               loadToolsetCopyOk &&
-              docxCopyOk,
             {
               name: 'workbench-ai-process-activity-render-real',
               message:

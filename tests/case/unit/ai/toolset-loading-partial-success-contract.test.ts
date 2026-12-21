@@ -65,31 +65,31 @@ describe('ai unit toolset loading partial success', () => {
     const toolsetLoadingNode = createToolsetLoadingNode({ ctx, cache })
     const baseState = createInitialHumanState({
       taskId: 'task-duplicate-plus-new',
-      userInput: '请加载 docx-read 和 docx-write'
+      userInput: '请加载 scheduled-tasks 和 skill-management'
     })
 
     const nextState = await toolsetLoadingNode({
       ...baseState,
       toolsets: {
-        loadedToolsetIds: ['docx-read']
+        loadedToolsetIds: ['scheduled-tasks']
       },
       execution: {
         ...baseState.execution,
-        pendingRound: buildToolsetLoadingDecision(['docx-read', 'docx-write'])
+        pendingRound: buildToolsetLoadingDecision(['scheduled-tasks', 'skill-management'])
       }
     })
 
     expect(nextState.execution.lastToolsetLoadingOutcome).toMatchObject({
-      loadedToolsetIds: ['docx-write'],
-      skippedDuplicateToolsetIds: ['docx-read'],
+      loadedToolsetIds: ['skill-management'],
+      skippedDuplicateToolsetIds: ['scheduled-tasks'],
       skippedUnknownToolsetNames: []
     })
-    expect(nextState.toolsets.loadedToolsetIds).toEqual(['docx-read', 'docx-write'])
+    expect(nextState.toolsets.loadedToolsetIds).toEqual(['scheduled-tasks', 'skill-management'])
     expect(nextState.trace.steps.at(-1)).toMatchObject({
       action: 'load_toolset',
-      toolsetId: 'docx-write'
+      toolsetId: 'skill-management'
     })
-    expect(cache.toolsetTools['docx-write']).toBeTruthy()
+    expect(cache.toolsetTools['skill-management']).toBeTruthy()
   })
 
   it('loads known toolsets while skipping unknown ones', async () => {
@@ -98,25 +98,25 @@ describe('ai unit toolset loading partial success', () => {
     const toolsetLoadingNode = createToolsetLoadingNode({ ctx, cache })
     const baseState = createInitialHumanState({
       taskId: 'task-unknown-plus-new',
-      userInput: '请加载 unknown-toolset 和 docx-read'
+      userInput: '请加载 unknown-toolset 和 scheduled-tasks'
     })
 
     const nextState = await toolsetLoadingNode({
       ...baseState,
       execution: {
         ...baseState.execution,
-        pendingRound: buildToolsetLoadingDecision(['unknown-toolset', 'docx-read'])
+        pendingRound: buildToolsetLoadingDecision(['unknown-toolset', 'scheduled-tasks'])
       }
     })
 
     expect(nextState.execution.lastToolsetLoadingOutcome).toMatchObject({
-      loadedToolsetIds: ['docx-read'],
+      loadedToolsetIds: ['scheduled-tasks'],
       skippedUnknownToolsetNames: ['unknown-toolset']
     })
-    expect(nextState.toolsets.loadedToolsetIds).toEqual(['docx-read'])
+    expect(nextState.toolsets.loadedToolsetIds).toEqual(['scheduled-tasks'])
     expect(nextState.trace.steps.at(-1)).toMatchObject({
       action: 'load_toolset',
-      toolsetId: 'docx-read'
+      toolsetId: 'scheduled-tasks'
     })
   })
 
@@ -164,7 +164,7 @@ describe('ai unit toolset loading partial success', () => {
         },
         execution: {
           ...baseState.execution,
-          pendingRound: buildToolsetLoadingDecision(['docx-read'])
+          pendingRound: buildToolsetLoadingDecision(['scheduled-tasks'])
         }
       })
     ).rejects.toThrow('loadedToolsetIds 只允许 external toolset')
@@ -175,11 +175,11 @@ describe('ai unit toolset loading partial success', () => {
       humanNextActionSchema.parse({
         action: 'toolset_loading',
         toolCallId: 'call-toolset-loading-budget',
-        wantLoadToolsetNames: ['docx-read', 'docx-write', 'pdf-read', 'excel-write']
+        wantLoadToolsetNames: ['scheduled-tasks', 'skill-management', 'missing-a', 'missing-b']
       })
     ).toMatchObject({
       action: 'toolset_loading',
-      wantLoadToolsetNames: ['docx-read', 'docx-write', 'pdf-read', 'excel-write']
+      wantLoadToolsetNames: ['scheduled-tasks', 'skill-management', 'missing-a', 'missing-b']
     })
   })
 })

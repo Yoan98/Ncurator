@@ -723,15 +723,6 @@ export const launchElectronApp = async (input: {
     artifactSha256: String(process.env.NCURATOR_E2E_ARTIFACT_SHA256 || '').trim() || null
   }
   recordLifecycle('electron-app-verified', appInfo)
-  recordLifecycle(
-    'electron-input-capabilities',
-    await page.evaluate(() => ({
-      hover: matchMedia('(hover: hover)').matches,
-      finePointer: matchMedia('(pointer: fine)').matches,
-      maxTouchPoints: navigator.maxTouchPoints,
-      devicePixelRatio: window.devicePixelRatio
-    }))
-  )
   if ((input.windowMode || process.env.NCURATOR_E2E_WINDOW_MODE) === 'visible') {
     await focusVisibleElectronWindow(electronApp)
   }
@@ -761,8 +752,18 @@ export const launchElectronApp = async (input: {
     input.signalSink?.onConsole?.(entry)
   })
 
-  await page.waitForLoadState('domcontentloaded')
+  // firstWindow can still point at about:blank during the initial navigation.
+  await page.waitForURL((url) => url.href !== 'about:blank', { waitUntil: 'domcontentloaded' })
   assertLaunchedWorkbenchApp(page)
+  recordLifecycle(
+    'electron-input-capabilities',
+    await page.evaluate(() => ({
+      hover: matchMedia('(hover: hover)').matches,
+      finePointer: matchMedia('(pointer: fine)').matches,
+      maxTouchPoints: navigator.maxTouchPoints,
+      devicePixelRatio: window.devicePixelRatio
+    }))
+  )
   await installPageObservers(page, observerSink)
   page.on('framenavigated', (frame) => {
     if (frame !== page.mainFrame()) return

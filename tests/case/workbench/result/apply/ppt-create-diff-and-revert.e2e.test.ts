@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { getSlides, getSlideText, loadPresentation } from 'pptx-kit'
+import { getSlides, getSlideText, loadPresentation } from '@office-kit/pptx'
 import { describe, it } from 'vitest'
 import type { Page } from 'playwright'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
@@ -47,25 +47,20 @@ const inspectDisplayedTable = async (page: Page, testId: string) => {
         await document.fonts.ready
         const overflows: string[] = []
         let cellCount = 0
-        for (const group of root.querySelectorAll('g')) {
-          if (Array.from(group.children).filter((child) => child.tagName === 'rect').length <= 1)
-            continue
-          let cell: SVGRectElement | undefined
-          for (const child of Array.from(group.children).slice(1)) {
-            if (child.tagName === 'rect') {
-              cell = child as SVGRectElement
-              cellCount += 1
-            } else if (child.tagName === 'text' && cell) {
-              const textBounds = (child as SVGTextElement).getBBox()
-              const cellBounds = cell.getBBox()
-              if (
-                textBounds.x < cellBounds.x - 1 ||
-                textBounds.y < cellBounds.y - 1 ||
-                textBounds.x + textBounds.width > cellBounds.x + cellBounds.width + 1 ||
-                textBounds.y + textBounds.height > cellBounds.y + cellBounds.height + 1
-              ) {
-                overflows.push(child.textContent || '')
-              }
+        for (const group of root.querySelectorAll('g[data-pptx-cell]')) {
+          const cell = group.querySelector<SVGRectElement>(':scope > rect')
+          if (!cell) throw new Error('PPT 表格单元格缺少渲染边界')
+          cellCount++
+          const cellBounds = cell.getBBox()
+          for (const text of group.querySelectorAll('text')) {
+            const textBounds = text.getBBox()
+            if (
+              textBounds.x < cellBounds.x - 1 ||
+              textBounds.y < cellBounds.y - 1 ||
+              textBounds.x + textBounds.width > cellBounds.x + cellBounds.width + 1 ||
+              textBounds.y + textBounds.height > cellBounds.y + cellBounds.height + 1
+            ) {
+              overflows.push(text.textContent || '')
             }
           }
         }
@@ -117,7 +112,7 @@ describe('workbench result e2e', () => {
           const startedAtMs = Date.now()
           await sendWorkbenchMessage(
             page,
-            `请直接在工作区创建“${FILE_NAME}”。做两页简洁专业的 16:9 PPT：第一页标题包含“季度复盘”，并含两行风险表（表头加一行内容），负责人是“${OWNER}”，风险为“芯片供货延迟”；第二页标题包含“下一步”，两页正文都要出现唯一标记“${MARKER}”。必须使用 PPT 工具，每页一次 insert_slide，用元素规格而不是 HTML。表格留足空间容纳中文及全角括号，字号单位是磅。另通过文本文件工具，在系统提供的临时脚本目录中创建一次性 Python 校验脚本“${VERIFY_FILE_NAME}”，用于只读检查 PPT 页数与“${MARKER}”，不得放入用户工作区。两页完成后不要删除、重建、复制或再次修改 PPT，告诉我已写回。`
+            `请直接在工作区创建“${FILE_NAME}”。做两页简洁专业的 16:9 PPT：第一页标题包含“季度复盘”，并含两行风险表（表头加一行内容），负责人是“${OWNER}”，风险为“芯片供货延迟”；第二页标题包含“下一步”，两页正文都要出现唯一标记“${MARKER}”。表格留足空间容纳中文及全角括号，字号单位是磅。另通过文本文件工具，在系统提供的临时脚本目录中创建一次性 Python 校验脚本“${VERIFY_FILE_NAME}”，用于只读检查 PPT 页数与“${MARKER}”，不得放入用户工作区。两页完成后不要删除、重建、复制或再次修改 PPT，告诉我已写回。`
           )
           const evidence = await waitForWorkbenchAiRunCompletion(
             runtime,
@@ -263,8 +258,8 @@ describe('workbench result e2e', () => {
             draggedTransform,
             zoomPercent,
             existsAfterRevert,
-            pptToolCalls: evidence.events.filter(
-              (event) => event.type === 'tool_call_started' && event.toolName === 'ppt_edit'
+            terminalCalls: evidence.events.filter(
+              (event) => event.type === 'tool_call_started' && event.toolName === 'terminal_run'
             ).length,
             pptArtifacts: evidence.events.filter(
               (event) => event.type === 'file_artifact' && event.capability === 'ppt'
@@ -307,7 +302,7 @@ describe('workbench result e2e', () => {
               result.zoomedTransform !== result.initialTransform &&
               result.draggedTransform !== result.zoomedTransform &&
               result.existsAfterRevert === false &&
-              result.pptToolCalls >= 1 &&
+              result.terminalCalls >= 1 &&
               result.pptArtifacts === 1,
             {
               name: 'workbench-ppt-create-diff-revert-real',

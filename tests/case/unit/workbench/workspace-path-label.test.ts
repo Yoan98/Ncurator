@@ -12,31 +12,31 @@ const workspace = (rootPath: string): WorkspaceSource => ({
   updated_at: 0
 })
 
-const workspaceRoot = '/Users/huangyuan/work-space/ncurator-official'
+const workspaceRoot = '/Users/demo/projects/sample-site'
 const workspaces = [workspace(workspaceRoot)]
 
 describe('workbench workspace path label', () => {
   it('shows the workspace name and inner directories for a file inside the root', () => {
     const display = getWorkspacePathLabelParts(
-      `${workspaceRoot}/tmp/uireview/recharge-simple.html`,
+      `${workspaceRoot}/tmp/uireview/preview.html`,
       workspaces
     )
     expect(display).toEqual({
-      label: 'ncurator-official/tmp/uireview/recharge-simple.html',
-      prefix: 'ncurator-official > tmp > uireview > ',
-      fileName: 'recharge-simple.html'
+      label: 'sample-site/tmp/uireview/preview.html',
+      prefix: 'sample-site > tmp > uireview > ',
+      fileName: 'preview.html'
     })
   })
 
   it('does not borrow the selected workspace name for a file outside every workspace root', () => {
-    const display = getWorkspacePathLabelParts('/tmp/uireview/recharge-simple.html', workspaces)
+    const display = getWorkspacePathLabelParts('/tmp/uireview/preview.html', workspaces)
     expect(display).toEqual({
-      label: '/tmp/uireview/recharge-simple.html',
+      label: '/tmp/uireview/preview.html',
       prefix: 'tmp > uireview > ',
-      fileName: 'recharge-simple.html'
+      fileName: 'preview.html'
     })
-    expect(formatWorkspacePathLabel('/tmp/uireview/recharge-simple.html', workspaces)).toBe(
-      '/tmp/uireview/recharge-simple.html'
+    expect(formatWorkspacePathLabel('/tmp/uireview/preview.html', workspaces)).toBe(
+      '/tmp/uireview/preview.html'
     )
   })
 

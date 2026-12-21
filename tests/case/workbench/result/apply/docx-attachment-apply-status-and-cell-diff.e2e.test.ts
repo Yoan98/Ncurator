@@ -83,7 +83,7 @@ describe('workbench result e2e', () => {
           const startedAtMs = Date.now()
           await sendWorkbenchMessage(
             page,
-            '请直接修改附件 cell-diff.docx：把已有表格单元格中的 Alice 替换为 Bob，并把 Field 文字设为红色。必须使用 DOCX 工具写回这个附件，完成后说明结果。'
+            '请直接修改附件 cell-diff.docx：把已有表格单元格中的 Alice 替换为 Bob，并把 Field 文字设为红色。直接写回这个附件，完成后说明结果。'
           )
           const evidence = await waitForWorkbenchAiRunCompletion(
             runtime,

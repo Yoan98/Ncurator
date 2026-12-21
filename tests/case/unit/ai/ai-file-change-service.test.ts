@@ -326,6 +326,66 @@ describe('confirmed file sessions', () => {
     await expect(fs.access(session!.workingPath!)).rejects.toThrow()
   })
 
+  it('requires confirmation before deleting a file when the published checksum is missing', async () => {
+    const file = path.join(root, 'new.txt')
+    const { record } = await write(service, file, 'initial')
+    await service.sessions.finalize('partner', 'owner')
+    await service.saveRecord({ ...record, afterChecksum: undefined })
+    await fs.writeFile(file, 'new content')
+    expect(await service.revertRecord({ changeId: record.id })).toMatchObject({
+      success: false,
+      requiresForce: true
+    })
+    expect(await fs.readFile(file, 'utf8')).toBe('new content')
+    expect((await service.revertRecord({ changeId: record.id, force: true })).success).toBe(true)
+    await expect(fs.stat(file)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it.each([false, true])(
+    'rejects a damaged checkpoint before replacing a file (force=%s)',
+    async (force) => {
+      const source = path.join(root, 'report.txt')
+      await fs.writeFile(source, 'original')
+      const { record } = await write(service, source, 'published')
+      await service.sessions.finalize('partner', 'owner')
+      const before = record.beforeSnapshotPath!
+      await fs.writeFile(before, 'damaged')
+      if (force) await fs.writeFile(source, 'external edit')
+      const result = await service.revertRecord({ changeId: record.id, force })
+      expect(result.success).toBe(false)
+      expect(await fs.readFile(source, 'utf8')).toBe(force ? 'external edit' : 'published')
+      expect((await fs.readdir(root)).filter((file) => file.includes('.revert-'))).toEqual([])
+      expect(store.records.get(record.id)?.status).toBe('applied')
+      await fs.writeFile(before, 'original')
+      expect((await service.revertRecord({ changeId: record.id, force })).success).toBe(true)
+      expect(await fs.readFile(source, 'utf8')).toBe('original')
+    }
+  )
+
+  it('keeps a renamed file when its backup is missing or the original name is occupied', async () => {
+    const source = path.join(root, 'before.txt')
+    const current = path.join(root, 'after.txt')
+    await fs.writeFile(source, 'original')
+    const { record } = await write(service, source, 'published')
+    await fs.rename(source, current)
+    await service.saveRecord({ ...record, operation: 'renamed', afterPath: current })
+    await fs.writeFile(source, 'another file')
+    for (const force of [false, true]) {
+      expect(await service.revertRecord({ changeId: record.id, force })).toMatchObject({
+        success: false,
+        error: expect.stringContaining('已被占用')
+      })
+      expect(await fs.readFile(source, 'utf8')).toBe('another file')
+      expect(await fs.readFile(current, 'utf8')).toBe('published')
+    }
+    await fs.rm(source)
+    await fs.rm(record.beforeSnapshotPath!)
+    expect(await service.revertRecord({ changeId: record.id, force: true })).toMatchObject({
+      success: false
+    })
+    expect(await fs.readFile(current, 'utf8')).toBe('published')
+  })
+
   it('reverts two runs in reverse order using exact original bytes', async () => {
     const source = path.join(root, 'target.txt'),
       A = Buffer.from('\ufeffA\r\n')
@@ -362,6 +422,7 @@ describe('confirmed file sessions', () => {
         beforePath: original,
         afterPath: current,
         beforeSnapshotPath: snapshot,
+        beforeChecksum: hash(Buffer.from('A')),
         afterChecksum: hash(Buffer.from('B')),
         createdAt: Date.now(),
         updatedAt: Date.now()

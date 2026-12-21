@@ -84,13 +84,6 @@ export const verifyStagedRuntime = async ({ stageDirectory, reportPath, rootDire
     throw new Error('YAML staged runtime round trip failed')
   }
 
-  const { Jieba } = loadStageModule(stageRequire, stageNodeModules, '@node-rs/jieba')
-  const { dict } = loadStageModule(stageRequire, stageNodeModules, '@node-rs/jieba/dict')
-  const jiebaTokens = Jieba.withDict(dict).cutForSearch('中文分词', true)
-  if (!jiebaTokens.includes('中文') || !jiebaTokens.includes('分词')) {
-    throw new Error('Jieba staged native runtime or default dictionary is not working')
-  }
-
   const docxFixture = path.join(root, 'tests', 'fixtures', 'workspace', 'sample-edit.docx')
   const pdfFixture = path.join(root, 'tests', 'fixtures', 'workspace', '学习笔记', '深度学习.pdf')
   for (const fixture of [docxFixture, pdfFixture]) {
@@ -143,42 +136,6 @@ export const verifyStagedRuntime = async ({ stageDirectory, reportPath, rootDire
   assertDocuments(docxDocuments, 'DOCX')
   assertDocuments(pdfDocuments, 'PDF')
 
-  const { mathjax } = loadStageModule(stageRequire, stageNodeModules, 'mathjax-full/js/mathjax.js')
-  const { TeX } = loadStageModule(stageRequire, stageNodeModules, 'mathjax-full/js/input/tex.js')
-  const { AllPackages } = loadStageModule(
-    stageRequire,
-    stageNodeModules,
-    'mathjax-full/js/input/tex/AllPackages.js'
-  )
-  const { SVG } = loadStageModule(stageRequire, stageNodeModules, 'mathjax-full/js/output/svg.js')
-  const { liteAdaptor } = loadStageModule(
-    stageRequire,
-    stageNodeModules,
-    'mathjax-full/js/adaptors/liteAdaptor.js'
-  )
-  const { RegisterHTMLHandler } = loadStageModule(
-    stageRequire,
-    stageNodeModules,
-    'mathjax-full/js/handlers/html.js'
-  )
-  const adaptor = liteAdaptor()
-  RegisterHTMLHandler(adaptor)
-  const mathDocument = mathjax.document('', {
-    InputJax: new TeX({ packages: AllPackages }),
-    OutputJax: new SVG({ fontCache: 'none' })
-  })
-  const formulaMarkup = adaptor.outerHTML(
-    mathDocument.convert('x^2 + y^2 = z^2', {
-      display: true,
-      em: 16,
-      ex: 8,
-      containerWidth: 1200
-    })
-  )
-  if (!formulaMarkup.includes('<svg') || !formulaMarkup.includes('</svg>')) {
-    throw new Error('MathJax staged runtime returned no SVG')
-  }
-
   const ExcelJS = loadStageModule(stageRequire, stageNodeModules, 'exceljs')
   const workbook = new ExcelJS.Workbook()
   workbook.addWorksheet('Smoke').getCell('A1').value = 'NCurator'
@@ -208,14 +165,46 @@ export const verifyStagedRuntime = async ({ stageDirectory, reportPath, rootDire
   ]) {
     await loadStageExport(stageRequire, stageNodeModules, specifier, exportName)
   }
-  const fontkit = loadStageModule(stageRequire, stageNodeModules, 'fontkit')
-  const previewManifest = stageRequire.resolve('pptx-kit-preview/package.json')
-  assertInside(stageNodeModules, previewManifest, 'PPT preview fonts')
-  const font = fontkit.create(
-    fs.readFileSync(path.join(path.dirname(previewManifest), 'fonts', 'Carlito-Regular.ttf'))
-  )
-  const fontGlyphCount = font.layout('NCurator 2026').glyphs.length
-  if (!fontGlyphCount) throw new Error('staged font layout returned no glyphs')
+  const word = loadStageModule(stageRequire, stageNodeModules, '@office-kit/docx')
+  const docx = word.createDocx({ paragraphs: ['NCurator'] })
+  if (word.validate(word.openDocx(word.toUint8Array(docx))).some((i) => i.level === 'error')) {
+    throw new Error('DOCX staged runtime round trip failed')
+  }
+  const ppt = loadStageModule(stageRequire, stageNodeModules, '@office-kit/pptx')
+  const deck = ppt.createPresentation()
+  ppt.addBlankSlide(deck)
+  if (ppt.getSlides(await ppt.loadPresentation(await ppt.savePresentation(deck))).length !== 1) {
+    throw new Error('PPTX staged runtime round trip failed')
+  }
+
+  const PDFDocument = await loadStageExport(stageRequire, stageNodeModules, 'mupdf', 'PDFDocument')
+  const pdf = new PDFDocument()
+  pdf.insertPage(-1, pdf.addPage([0, 0, 100, 100], 0, {}, ''))
+  const savedPdf = pdf.saveToBuffer()
+  const pdfBytes = savedPdf.length
+  savedPdf.destroy()
+  pdf.destroy()
+  if (!pdfBytes) throw new Error('MuPDF staged WASM failed to write a page')
+
+  const engines = ['word', 'ppt', 'excel', 'pdf']
+  for (const engine of engines) {
+    const main = path.join(stageRoot, 'out', 'main')
+    const api = JSON.parse(fs.readFileSync(path.join(main, 'document-' + engine + '.json'), 'utf8'))
+    const mod = stageRequire(path.join(main, 'document-' + engine + '.js'))
+    if (typeof mod[api.root]?.open !== 'function') throw new Error('Missing document SDK ' + engine)
+    const help = execFileSync(
+      process.execPath,
+      [path.join(main, 'documentCli.js'), 'api', api.root + '.open'],
+      {
+        encoding: 'utf8',
+        cwd: stageRoot,
+        timeout: 15000,
+        windowsHide: true,
+        env: { ...process.env, ['NCURATOR_' + engine.toUpperCase() + '_REQUEST']: 'discovery' }
+      }
+    )
+    if (!help.includes('@ncurator/' + engine)) throw new Error('SDK discovery failed for ' + engine)
+  }
 
   const { Tiktoken } = loadStageModule(stageRequire, stageNodeModules, 'js-tiktoken/lite')
   if (typeof Tiktoken !== 'function') throw new Error('staged tokenizer constructor is missing')
@@ -224,13 +213,12 @@ export const verifyStagedRuntime = async ({ stageDirectory, reportPath, rootDire
     packages: report.packages.length,
     requiredFiles: report.requiredFiles.length,
     yamlRoundTrip: true,
-    jiebaTokens: jiebaTokens.length,
     docxDocuments: docxDocuments.length,
     pdfDocuments: pdfDocuments.length,
-    formulaSvgBytes: Buffer.byteLength(formulaMarkup),
+    pdfBytes,
     excelWorkbookBytes: workbookBytes.byteLength,
     excelFormulaModules: formulaModules.length,
     suppressedPdfWarnings,
-    fontGlyphCount
+    engines
   }
 }

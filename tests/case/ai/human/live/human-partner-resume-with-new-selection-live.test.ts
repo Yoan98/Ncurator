@@ -18,7 +18,11 @@ import {
   continuationPrefixCacheAssertionData,
   type ContinuationPrefixCacheReuse
 } from '../../../../harness/core/continuation-prefix-cache'
-import { filterAiRunEventsByType, runWithStructuredOutputRetry } from '../testUtils'
+import {
+  filterAiRunEventsByType,
+  runWithStructuredOutputRetry,
+  runUsedSelectedFile
+} from '../testUtils'
 
 const PARTNER_ID = 'live-partner-resume-with-new-selection'
 const MIN_BRAIN_ROUNDS_BEFORE_FAULT = 5
@@ -39,8 +43,7 @@ const hasOverfittingEvidence = (events: readonly AiRunEvent[]): boolean =>
   filterAiRunEventsByType(events, 'tool_call_result').some((event) => {
     const text = eventText(event)
     return (
-      ['docx_search', 'docx_read_nodes'].includes(String(event.toolName || '')) &&
-      /深度学习\.docx/.test(text) &&
+      ['terminal_run', 'terminal_write_stdin'].includes(event.toolName) &&
       /(过拟合|过度拟合)/.test(text) &&
       /(训练时间过久|记住过多训练数据|只针对于这部分训练数据|不太具有展望性)/.test(text)
     )
@@ -53,21 +56,6 @@ const mentionsOverfittingTopic = (text: string): boolean =>
 
 const mentionsAntiAliasingTopic = (text: string): boolean =>
   /(反走样|抗锯齿|anti-?aliasing)/i.test(normalizeText(text))
-
-const DOCX_READ_TOOL_NAMES = new Set(['docx_read_outline', 'docx_search', 'docx_read_nodes'])
-
-const runUsedSelectedFile = (
-  events: readonly AiRunEvent[],
-  runId: string,
-  fileName: string
-): boolean =>
-  events.some(
-    (event) =>
-      event.runId === runId &&
-      ['tool_call_started', 'tool_call_result'].includes(event.type) &&
-      DOCX_READ_TOOL_NAMES.has(String(event.toolName || '')) &&
-      eventText(event).includes(fileName)
-  )
 
 const createFaultAfterOverfittingWrapper =
   (input: {
@@ -310,7 +298,7 @@ describe('ai human live backend', () => {
               result.overfittingEvidenceBeforeFailure === true &&
               result.interruptedResult?.status === 'failed' &&
               result.interruptedResult.failureCode === 'llm_request_failed' &&
-              /docx-read/.test(logText) &&
+              /ncurator-(word|excel|ppt|pdf)/.test(logText) &&
               result.resumedResult?.status === 'completed' &&
               result.logAfterResume.length > result.logAfterNetwork.length &&
               result.run2UsedFileB === true &&

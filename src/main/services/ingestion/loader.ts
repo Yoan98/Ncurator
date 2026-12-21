@@ -7,7 +7,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { TextDecoder } from 'node:util'
 import JSZip from 'jszip'
-import { extractLegacyDocBody } from '../ai/human/tools/docx/utils/legacyDocReader'
+import { extractLegacyDocBody } from './legacyDocReader'
 import {
   SPLITTER_BIG_CHUNK_SETTING,
   SPLITTER_MINI_CHUNK_SIZE,

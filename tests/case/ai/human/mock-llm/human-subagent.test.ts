@@ -16,7 +16,6 @@ import type { ScriptedLlmCall, ScriptedLlmStep } from '../../../../harness/backe
 import {
   buildCompleteTaskDecision,
   buildToolDecision,
-  buildLoadToolsetsDecision,
   collectTerminalReviewCommandIds
 } from '../testUtils'
 import {
@@ -54,9 +53,18 @@ const waitForChildUpdates = async (
   count: number,
   name?: string
 ): Promise<void> => {
-  await expect.poll(() => events.filter(event =>
-    event.type === 'subagent_updated' && event.update.status === status &&
-    (!name || event.update.name === name)).length, { timeout: 15_000 }).toBe(count)
+  await expect
+    .poll(
+      () =>
+        events.filter(
+          (event) =>
+            event.type === 'subagent_updated' &&
+            event.update.status === status &&
+            (!name || event.update.name === name)
+        ).length,
+      { timeout: 15_000 }
+    )
+    .toBe(count)
 }
 
 describe('temporary subagents through production AiRunService', () => {
@@ -266,7 +274,9 @@ describe('temporary subagents through production AiRunService', () => {
         }))
         let rootCalls = 0
         let releaseRoot = () => {}
-        const rootCanFinish = new Promise<void>(resolve => { releaseRoot = resolve })
+        const rootCanFinish = new Promise<void>((resolve) => {
+          releaseRoot = resolve
+        })
         const childCalls = new Map<string, number>()
         const baseline = path.join(runtime.workspaceRoot, 'before-stop.txt')
         await fs.writeFile(baseline, 'original protected')
@@ -347,7 +357,9 @@ describe('temporary subagents through production AiRunService', () => {
             return !!pending && pending.batchId !== current.batchId
           })
           await waitForChildUpdates(runner.events, 'completed', 1)
-          expect(await exists(targets.find((item) => item.name === current.source!.name)!.path)).toBe(true)
+          expect(
+            await exists(targets.find((item) => item.name === current.source!.name)!.path)
+          ).toBe(true)
           const pending = (await runtime.storageService.aiRun.getRun(run.runId))!.pendingApproval!
           expect(pending.source!.childRunId).not.toBe(current.source!.childRunId)
           const snapshot = await runner.service.getPartnerSnapshot(runner.partnerId)
@@ -552,10 +564,13 @@ describe('temporary subagents through production AiRunService', () => {
           (event) => event.type === 'subagent_updated' && event.update.status === 'completed'
         )
         expect(firstCompletion).toBeGreaterThan(0)
-        const activeIds = result.events.slice(0, firstCompletion).flatMap((event) =>
-          event.type === 'subagent_updated' && event.update.status === 'running'
-            ? [event.update.childRunId] : []
-        )
+        const activeIds = result.events
+          .slice(0, firstCompletion)
+          .flatMap((event) =>
+            event.type === 'subagent_updated' && event.update.status === 'running'
+              ? [event.update.childRunId]
+              : []
+          )
         expect(new Set(activeIds).size).toBe(12)
         runtime.assertThat(
           result.records.some(
@@ -637,7 +652,10 @@ describe('temporary subagents through production AiRunService', () => {
                 event.update.action.status === 'running' &&
                 !stop
               )
-                stop = continued.service.terminateBackgroundTask({ partnerId: continued.partnerId, taskId: event.update.childRunId })
+                stop = continued.service.terminateBackgroundTask({
+                  partnerId: continued.partnerId,
+                  taskId: event.update.childRunId
+                })
             }
           },
           llmScript: {
@@ -802,6 +820,12 @@ describe('temporary subagents through production AiRunService', () => {
         await fs.writeFile(file, 'first baseline\nprotected\n')
         const docx = runtime.getFixtureWorkspacePath('tests/fixtures/workspace/sample-edit.docx')
         const docxBefore = await fs.readFile(docx)
+        const word = (command: string) =>
+          buildToolDecision({
+            toolName: 'terminal_run',
+            args: { command, workdir: path.dirname(docx), maxWaitSeconds: 30 },
+            summary: '处理 Word 文件'
+          })
         const controller = new AbortController()
         let parentCall = 0
         const childCalls = new Map<string, number>()
@@ -812,17 +836,8 @@ describe('temporary subagents through production AiRunService', () => {
             'human.brain': steps(async (call) => {
               if (!isChild(call)) {
                 const parentStep = ++parentCall
-                if (parentStep === 1)
-                  return buildLoadToolsetsDecision({
-                    toolsetNames: ['docx-read'],
-                    summary: '查看文档'
-                  })
-                if (parentStep === 2)
-                  return buildToolDecision({
-                    toolName: 'docx_search',
-                    args: { sourcePath: docx, query: 'Hello from fixture' },
-                    summary: '主伙伴先读文档'
-                  })
+                if (parentStep === 1) return word('ncurator-word api Document.find')
+                if (parentStep === 2) return word('ncurator-word inspect sample-edit.docx')
                 if (parentStep === 3)
                   return buildToolDecision({
                     toolName: 'file_read',
@@ -854,34 +869,14 @@ describe('temporary subagents through production AiRunService', () => {
                 controller.abort()
                 return complete('等待取消')
               }
-              if (count === 2)
-                return buildLoadToolsetsDecision({
-                  toolsetNames: ['docx-read', 'docx-write'],
-                  summary: '文档编辑'
-                })
-              if (count === 3)
-                return buildToolDecision({
-                  toolName: 'docx_search',
-                  args: {
-                    sourcePath: docx,
-                    query: phase === '1' ? 'Hello from fixture' : 'Intermediate docx'
-                  },
-                  summary: '定位文档'
-                })
+              if (count === 2) return word('ncurator-word api TextRange.replace')
+              if (count === 3) return word('ncurator-word inspect sample-edit.docx')
               if (count === 4) {
-                const nodeId = [...call.user.matchAll(/nodeId=([^;\s]+)/g)].at(-1)?.[1]
-                if (!nodeId) throw new Error('真实 DOCX 读取未返回节点')
-                return buildToolDecision({
-                  toolName: 'docx_content_edit',
-                  args: {
-                    sourcePath: docx,
-                    type: 'replace_text',
-                    nodeId,
-                    oldText: phase === '1' ? 'Hello from fixture' : 'Intermediate docx',
-                    newText: phase === '1' ? 'Intermediate docx' : 'Final docx'
-                  },
-                  summary: '修改文档'
-                })
+                const before = phase === '1' ? 'Hello from fixture' : 'Intermediate docx'
+                const after = phase === '1' ? 'Intermediate docx' : 'Final docx'
+                return word(
+                  `ncurator-word run -e "import {Document} from '@ncurator/word';const doc=await Document.open('sample-edit.docx');doc.find('${before}').one().replace('${after}');await doc.save()"`
+                )
               }
               if (count === 5)
                 return buildToolDecision({
@@ -1159,7 +1154,9 @@ describe('temporary subagents through production AiRunService', () => {
         expect((await unstartedResume.wait())?.status).toBe('completed')
         await waitForChildUpdates(unstartedRunner.events, 'completed', 1)
         await unstartedRunner.service.disposeBackgroundTasks()
-        expect(unstartedRunner.io.filter((record) => record.agentId === unstartedAgentId)).toHaveLength(1)
+        expect(
+          unstartedRunner.io.filter((record) => record.agentId === unstartedAgentId)
+        ).toHaveLength(1)
         expect(runtime.storageService.subagent.list(unstartedRunner.partnerId)).toEqual([])
         return {
           output,

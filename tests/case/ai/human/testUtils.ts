@@ -2,13 +2,7 @@ import type {
   HumanRoundThought,
   RuntimeToolsetId
 } from '../../../../src/main/services/ai/human/types'
-import type {
-  AiArtifactRef,
-  AiRunEvent,
-  JsonArray,
-  JsonObject,
-  JsonValue
-} from '../../../../src/shared/types'
+import type { AiArtifactRef, AiRunEvent, JsonObject, JsonValue } from '../../../../src/shared/types'
 
 export const filterAiRunEventsByType = <TType extends AiRunEvent['type']>(
   events: readonly AiRunEvent[],
@@ -86,7 +80,7 @@ export const filterToolCallStartedEventsByName = (
 export const collectStartedToolInputs = (
   events: readonly AiRunEvent[],
   toolName: string
-): JsonObject[] => filterToolCallStartedEventsByName(events, toolName).map((event) => event.input)
+): JsonObject[] => filterToolCallStartedEventsByName(events, toolName).map((event) => event.input as JsonObject)
 
 export const collectStartedToolStringArgs = (
   events: readonly AiRunEvent[],
@@ -97,29 +91,44 @@ export const collectStartedToolStringArgs = (
     .map((input) => input[argName])
     .filter((value): value is string => typeof value === 'string')
 
-const DOCX_WRITE_TOOL_NAMES = new Set([
-  'docx_content_edit',
-  'docx_format',
-  'docx_table_edit',
-  'docx_comments_revisions'
-])
-
-export const isDocxContentCreateInput = (input: JsonObject): boolean =>
-  (input.type === 'insert_nodes' && input.position === 'document_end') ||
-  (input.type === 'create_table' && input.position === 'document_end')
-
-export const isDocxWriteInput = (input: JsonObject): boolean => typeof input.type === 'string'
-
-export const collectStartedDocxWriteSourcePaths = (
+// Any SDK can be imported by any of the four commands. A single script may
+// read the source, edit multiple files and verify them before exiting.
+export function usedDocumentEngine(
   events: readonly AiRunEvent[],
-  predicate: (input: JsonObject) => boolean
-): string[] =>
-  filterAiRunEventsByType(events, 'tool_call_started')
-    .filter((event) => DOCX_WRITE_TOOL_NAMES.has(event.toolName))
-    .map((event) => event.input)
-    .filter(predicate)
-    .map((input) => input.sourcePath)
-    .filter((value): value is string => typeof value === 'string')
+  engine: 'ppt' | 'word' | 'excel' | 'pdf'
+): boolean {
+  const successes = new Set(
+    filterAiRunEventsByType(events, 'tool_call_result')
+      .filter((event) => {
+        if (event.toolName !== 'terminal_run' || !event.result?.ok) return false
+        const data = event.result.data
+        return !!data && typeof data === 'object' && 'exitCode' in data && data.exitCode === 0
+      })
+      .map((event) => event.toolCallId)
+  )
+  return filterAiRunEventsByType(events, 'tool_call_started').some((event) => {
+    const command = 'command' in event.input ? event.input.command : undefined
+    if (!successes.has(event.toolCallId) || typeof command !== 'string') return false
+    return [
+      ...command.matchAll(
+        /\bncurator-(word|excel|ppt|pdf)(?:\.cmd)?\s+(inspect|render|run|check)\b/gu
+      )
+    ].some(
+      ([, name, action]) =>
+        name === engine ||
+        (action === 'run' &&
+          (command.includes('@ncurator/' + engine) ||
+            filterAiRunEventsByType(events, 'file_artifact').some(
+              (e) => e.capability === (engine === 'word' ? 'docx' : engine) && !!e.applyId
+            )))
+    )
+  })
+}
+
+export const wordChanges = (events: readonly AiRunEvent[]) =>
+  filterAiRunEventsByType(events, 'file_artifact').filter(
+    (e) => e.capability === 'docx' && e.applyId
+  )
 
 export const hasKbToolCall = (events: readonly AiRunEvent[]): boolean =>
   filterAiRunEventsByType(events, 'tool_call_result').some((event) =>
@@ -164,74 +173,11 @@ export const hasDocxDeliveryEvidence = (input: {
   (hasDocxFileArtifact(input.artifacts) && hasDocxApplyArtifact(input.artifacts)) ||
   hasDocxApplyArtifactEvent(input.events)
 
-export const collectSuccessfulDocxWriteSourcePaths = (
-  events: readonly AiRunEvent[],
-  successfulToolCallIds: ReadonlySet<string>
-): string[] =>
-  filterAiRunEventsByType(events, 'tool_call_started')
-    .filter(
-      (event) =>
-        DOCX_WRITE_TOOL_NAMES.has(event.toolName) &&
-        successfulToolCallIds.has(event.toolCallId) &&
-        isDocxWriteInput(event.input)
-    )
-    .map((event) => event.input.sourcePath)
-    .filter((value): value is string => typeof value === 'string')
-
 export const countDocxFileArtifacts = (artifacts: readonly AiArtifactRef[] | undefined): number =>
   Array.isArray(artifacts)
     ? artifacts.filter((artifact) => artifact.kind === 'file' && artifact.capability === 'docx')
         .length
     : 0
-
-const isJsonObject = (value: JsonValue | undefined): value is JsonObject =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const isJsonArray = (value: JsonValue | undefined): value is JsonArray => Array.isArray(value)
-
-const collectDocxNodeKindsFromValue = (
-  value: JsonValue | undefined,
-  kinds: Set<'paragraph' | 'table'>
-): void => {
-  if (isJsonArray(value)) {
-    value.forEach((item) => collectDocxNodeKindsFromValue(item, kinds))
-    return
-  }
-
-  if (!isJsonObject(value)) {
-    return
-  }
-
-  const kind = value.kind
-  const type = value.type
-  if (kind === 'paragraph' || kind === 'table') {
-    kinds.add(kind)
-  }
-  if (type === 'paragraph' || type === 'table') {
-    kinds.add(type)
-  }
-  if (typeof value.text === 'string') {
-    kinds.add('paragraph')
-  }
-  if (Array.isArray(value.rows)) {
-    kinds.add('table')
-  }
-
-  collectDocxNodeKindsFromValue(value.content, kinds)
-  collectDocxNodeKindsFromValue(value.nodes, kinds)
-  collectDocxNodeKindsFromValue(value.node, kinds)
-  collectDocxNodeKindsFromValue(value.rows, kinds)
-}
-
-export const collectDocxWriteContentKinds = (
-  events: readonly AiRunEvent[]
-): Array<'paragraph' | 'table'> => {
-  const kinds = new Set<'paragraph' | 'table'>()
-  filterAiRunEventsByType(events, 'tool_call_started')
-    .filter((event) => DOCX_WRITE_TOOL_NAMES.has(event.toolName))
-    .forEach((event) => collectDocxNodeKindsFromValue(event.input, kinds))
-  return [...kinds]
-}
 
 const isPromptJsonEmptyResponseError = (error: unknown): boolean =>
   error instanceof Error && error.message.includes('prompt_json_empty_response')
@@ -294,3 +240,20 @@ export const collectToolErrorMessages = (
       return data && typeof data === 'object' && !Array.isArray(data) ? data.error : undefined
     })
     .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+
+export function runUsedSelectedFile(
+  events: readonly AiRunEvent[],
+  runId: string,
+  fileName: string
+) {
+  const scoped = events.filter((e) => e.runId === runId)
+  return (
+    !!fileName &&
+    usedDocumentEngine(scoped, 'word') &&
+    scoped.some(
+      (e) =>
+        (e.type === 'tool_call_started' || e.type === 'tool_call_result') &&
+        JSON.stringify(e).includes(fileName)
+    )
+  )
+}

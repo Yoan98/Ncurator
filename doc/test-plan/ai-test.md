@@ -2,19 +2,16 @@
 
 ## 1. 总体目标
 
-按[测试规范](../test.md)验证 AI 工具契约和 Human Harness 的运行、投影与恢复。使用固定模型输出检验确定性行为，使用真实模型验证实际任务。
+按[测试规范](../test.md)验证 AI 工具契约、面向模型的引擎和 Human Harness 的运行、投影与恢复。使用固定模型输出检验确定性行为，使用真实模型验证实际任务。
 
 ## 2. Suite 设计
 
 ### 2.1 `tool`
 
 - 负责生产工具 runtime 的完整输入输出、读写链、错误边界、原子性、修改记录与回退契约；只验证真实生产工具调用，不允许 fake。
-- `tool / docx` 按[公开工具矩阵](#docx-net-review-matrix)验证跨工具 Working 会话和从首次原始字节基线到最终确认版本的净差异。
 - `tool / text-file` 覆盖普通文本按行分页读取、四种写入 action、修改记录、结构化 diff 与回退前置数据；unit 侧见 `tests/case/unit/ai/text-file-tool-contract.test.ts`。
-- `tool / drawing` 覆盖场景协议、确定性定位、图片与透明动画编码、单任务宿主、原子输出、来源保留及取消。
-- `tool / pdf` 使用真实 `深度学习.pdf`，覆盖元数据、页级正文、literal/regex 搜索、页面 PNG、工作地址外绝对路径读取、损坏文件和结果大小限制。
 - `tool / web-browsing` 包含 `web-crawl-contract`，用于守住 `web_search` 和 `browser_use` 工具契约。`browser_use` 网址协议、系统错误页、加载超时与 `navigate` 成败字段由 Workbench `browser-navigate-error-page` 与 unit `navigate-plan` 覆盖。
-- 工具契约由 family unit contract（如 `docx-tool-contract`、`terminal-tool-contract`、`text-file-tool-contract`）和 backend tool integration 共同验证；注册完整性由 [registry 编译检查](../../src/main/services/ai/human/tools/registry.ts) 保证。不对 prompt 措辞或 Renderer 投影字句做 unit 单测。
+- 工具契约由 family unit contract（如 `terminal-tool-contract`、`text-file-tool-contract`）和 backend tool integration 共同验证；注册完整性由 [registry 编译检查](../../src/main/services/ai/human/tools/registry.ts) 保证。不对 prompt 措辞或 Renderer 投影字句做 unit 单测。
 - 工具失败同时核对具体错误原因与文件、状态不变量；自写错误使用中文，动态诊断保留原文，覆盖工作表保留、文本匹配、PPT 缺失内容与文字溢出、SVG 校验、HTTP 状态和定时任务归属等原因。
 - 约束：使用真实工具、store、docx apply service 和 artifact 流；禁止 fake `documentsStore`、`embeddingService`、`resolveDocxOpenTarget` 或 tool result。参数分发、SERP 字段裁剪、tabId 透传与 act 文本覆盖由 `tests/case/unit/ai/web-tool-contract.test.ts` 验证；其替身服务只证明适配契约，真实网页抓取和浏览器操作分别由本域 tool 与 Workbench E2E 验证。
 - `web-browsing` 工具测试先启动测试 Electron CDP host 和专用非持久化 partition，再让冻结 sidecar bin 的 Python Playwright 显式复用该测试 Electron 的 Node，通过隔离 context 抓取；host 必须 headless 且不得挂主窗口。该独立 host 可以继续开进程级调试口，与正式 App 无关。另覆盖 `browser_use` 服务不可用诊断。禁止使用 sidecar 内置 Node/浏览器或 Electron 默认 context。`web_search` 结果只回模型，不得自动展开右侧搜索列表。
@@ -23,6 +20,23 @@
 
 - `mock-llm`：在 non-live 下验证 `AiRunService -> human` 入口与主链；只允许固定 LLM 输入输出，必须真实走 `createAiRunContext -> human graph -> toolset_loading / hand -> store / apply / artifact`；禁止 `humanReasonOverrides`、`toolExecutionOverrides`、手工串 node、fake tool/store/docx apply service。要通过不同 case 把关键节点与关键边都跑到。
 - `live`：验证真实模型下的真实业务执行；必须走真实 LLM executor、真实 KB、真实工具与 apply / artifact；禁止 scripted driver、`chatStructuredOverride`、fixture store override。用户输入不得包含内部工具名或固定调用顺序。至少保留 1 条简单与 1 条复杂回归 case；全内置服务商连通性由 Workbench 独立命令 `pnpm test:workbench:provider-matrix` 的 `live-preset-provider-smoke` 覆盖。质量评估按各场景 Oracle 人工复核并写入运行结论，不回填本计划。共享 live 环境变量与断言规则见 [测试规范](../test.md)。
+
+### 2.3 `engine`
+
+按被验证的行为归类。通过终端发起的调用也可以是引擎用例。使用生产入口、随包运行时和真实文件，运行 `pnpm test:ai:engine` 可单独验证。
+
+| 归属 | 判断依据 |
+| --- | --- |
+| `ai/tool/terminal` | 验证终端工具的审批、命令参数、会话、输出、续读和停止 |
+| `ai/engine` | 按[引擎设计规范](../ai-harness/engines.md)分组。绘画和剪辑覆盖 CLI、宿主、编码、原生交付及资源回收。文档引擎覆盖能力发现、SDK 脚本、原生文件、保存和审核。跨引擎脚本和公共写入生命周期归共享运行环境 |
+| `ai/human` | 验证真实模型能否发现和组合能力、理解结果、纠错及交付，或通过固定模型输出验证编排 |
+| `unit`、`workbench` | SDK 类型、参数、集合和查询规则归 Unit，用户可见的审核、回退和导航交互归工作台 E2E |
+
+引擎契约使用 `engine-real`，不调用模型。分组为 `word`、`excel`、`ppt`、`pdf`、`drawing`、`video-editing`、`runtime` 和 `file-changes`。断言以实际脚本结果、交付文件和审核为准。
+
+文档引擎契约从四条命令的 `--help` 各取一条新建示例直接执行，再从 `api --examples` 和成员查询取得续改及专项示例，核对保存结果。
+
+文档 SDK 单元用例覆盖正文段落与直接格式比对、表格结构和其他部件的变化、段尾追加与局部改样式的独立性、特殊范围边界、文件版本、类型展开与成员查询。按名称、序号与迭代读取工作表、幻灯片和 PDF 页面，验证越界范围、文字首次命中与唯一命中的区别。按名称查询成员时核对重名候选、参数字段、集合访问路径、多目标中的有效结果和错误信息。交叉检查 Word 原生片段样式、Excel 横向图表的非数值来源和 PPT 图表系列的嵌套字段错误。终端平台单元测试检查普通命令不会继承六个引擎的私有请求变量。真实保存、重开、审核和回退由对应引擎用例补证。
 
 ## 3. 领域特有规则
 
@@ -53,14 +67,16 @@
 - 目的：验证真实业务场景在真实生产调用下可以完成。
 - 涉及文件写入、审核交付的 Live case 使用生产 `AiRunService.run`，经过真正主 run 收尾后再断言审核。正式文件、最终校验值、自包含审核内容及工作快照清理均须核对，不能以 graph 回答结束代替收尾；同一伙伴多轮使用独立 runId。若最后一次受控写入后又由 terminal 修改正式文件，日志须记录当前校验与确认 B 的差异并复核原因，审核仍以确认 B 为准。
 - case 使用真实用户风格输入；断言口径遵循 `doc/test.md` 的真实 AI / live 规则。
-- 涉及计算 / 对账 / 统计时，brain 要求经 terminal 真实计算；live case 硬断言完成态、关键产物与 terminal 计算是否发生。终端改文件不进修改记录。
+- 涉及计算 / 对账 / 统计时，brain 要求经 terminal 真实计算；live case 硬断言完成态、关键产物与 terminal 计算是否发生。普通终端写文件不进入修改记录，文档 SDK 保存由文件会话登记。
 - 完整证据写入测试运行产物，文件交付同时归档正式文件和自包含审核（PPT 连同 SVG 资源），便于结束后复核实际效果。
 
 ### 3.3 文件写盘、Run 收尾与历史审核
 
+- 文档引擎通过生产文件会话写入。按命令实际启动的 `run` 登记写入能力，普通终端或检查命令不延迟审核。任务停止接纳新脚本后，等待已登记脚本及发布中的保存收尾。真实文件验证见 [document-engine-contract](#document-engine-contract)，跨任务并发与工作台展示需独立验证。
+
 文件版本与恢复约束见 [存储设计](../storage/design.md#5-生命周期与一致性)，运行收尾见 [Human Harness](../ai-harness/human-harness.md#8-交付与失败)。测试分工如下：
 
-- `ai/tool` 验证 Word、PPT、Excel 和普通文本真实读写：成功后解析正式文件，运行中不提前生成审核；连续修改、runtime 重建、子任务共享基线、格式与结构变化、零净变化及新建空文件均检查真实内容。
+- `ai/engine` 验证 Word、PPT、Excel 和 PDF 真实读写，`ai/tool` 验证普通文本工具。成功后解析正式文件，运行中不提前生成审核。连续修改、运行时重建、子任务共享基线、格式与结构变化、零净变化及新建空文件均检查真实内容。
 - 历史审核验证首次原始 A 到确认 B 的净变化；外部再写 C 不改变历史。PPT 检查公式替换、结构顺移、移动恢复、对齐及备注；Excel 检查行列对齐、Sheet 身份、空白样式、尺寸和合并；Word 检查净比较、字符差异、格式与资源，不能只断言文件存在或数量。
 - `unit/ai` 补充保存前后失败、回读不一致、持久化失败、首次失败后重试基线、在途等待、正常／失败／取消收尾、进程中断补生成、重复收尾及审核失败恢复。必须到达目标失败阶段，不增加生产故障开关；错误要符合实际文件状态，不自动恢复文件，不暴露内部路径。
 - 清理临时 B 后仍须解析自包含审核、展开文本未变行、回退新建／后续修改及两轮依次撤销。回退核对原始字节与每条记录的独立备份、校验；失败或取消不能抹去已落盘修改。
@@ -74,139 +90,6 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 ## 4. 回归测试清单
 
 ### 4.1 `tool`
-
-#### file-changes 类别
-
-##### `file-change-immutable-review`
-
-- 测试类型：backend / tool-real；suite `tool`，group `file-changes`。
-- What：四类文件统一版本与审核闭环。
-- Why：防止可变正式文件污染历史 B。
-- How：真实公开工具写入，外部写 C，再显式 owner 收尾并解析审核。
-- Oracle：四类真实工具正式 A→B，运行中无审核，外部 C 后收尾固定 B；文本新产物完整保存 A/B，三类 Office 索引包含 B 校验和有效语义目标，PPT 审核 SVG 的元素身份必须与定位索引对应；删除临时版本、重复收尾与原始字节回退。
-
-#### docx 类别
-
-[DOCX 工具定义](../../src/main/services/ai/human/tools/docx/toolSpecs.ts)包含 8 个公开工具。`docx-net-review-matrix` 使用其中 7 个，批注与修订查询 `docx_read_annotations` 由 [docx-annotation-records](#docx-annotation-records) 验证。
-
-- **生产工具**。验证 story 内容树、稳定 `nodeId`、segment map 百分比区间、literal / regex 完整原文搜索、单 operation 写入、最多 20 个目标的原子格式化、首尾净差异以及错误 ID 不提交部分修改。
-- **底层单测**。`tests/case/unit/ai/docx-*.test.ts` 验证 OOXML、身份、保真与 Diff。覆盖 segment 无遗漏或重叠、分页 / 分栏 / section 边界、中英文混合 TF-IDF、DrawingML / VML 视觉锚点、TF-IDF / MMR 摘要预算、搜索全量计数但只构造前 10 条详情以及无效搜索 scope。写入侧检查批量格式预校验及回滚、全部写操作、跨 story 身份、相同 run 插入、从 1 开始的表格坐标和 visual 节点编辑清理。
-
-##### `docx-non-image-visual-render`
-
-- 测试类型：`backend`；suite `tool`，group `docx`，非 live。
-- What：公开 DOCX 精读工具把 chart / diagram / shape 转为真实非空图片。
-- Why：Node Unit 无法验证 Electron 预览与截图，工具返回的图片必须可供后续读取。
-- How：隔离复制视觉 fixture，测试 harness 在 Windows / macOS 启动真实 Electron 宿主、真实 store 和 `createAiRunContext`，外部原生资源使用 file URL 导入，经生产 `docx_read_nodes` 精读视觉节点并解码图片；worker 使用同一生产 handler 的 in-process 路径，不调用模型。
-- Oracle：三种视觉节点均返回可解码 PNG，尺寸和非白像素达到有效范围；原始文档字节未变；宿主、临时资源和文档运行会话清理。
-
-##### `docx-public-tools`
-
-- 测试类型：`backend`
-- What：DOCX 公共工具共享编辑会话；读取返回继承后的有效格式，连续内容、格式、表格、图片、批注与修订操作后仍可回读。
-- Why：公共工具必须让 AI 通过“定位 nodeId → 单次局部操作 → 精准读取确认”稳定完成真实任务，同时避免写工具把完整节点再次放入上下文。
-- How：创建真实 DOCX，通过生产公共工具执行 outline/read/search、内容替换、段落格式、表格结构、图片与批注操作，并再次 read/search；另用真实 OOXML 样式准备文档默认、段落与字符多层继承、直接加粗和直接取消加粗，检查结构化读取与生产 modelResult 投影。
-- Oracle：读取正确合并默认、段落、字符样式及直接格式；继承加粗可见，直接取消加粗保留为 false，普通文字不误加粗，缺失或循环样式不阻塞读取；模型文本的样式目录与文字节点引用对应。每次写入只接收一个 discriminated operation；未删除节点的 `nodeId` 保持稳定；普通写入返回空领域结果，创建操作只返回 `createdIds`；四个写工具看到同一 Working 状态，最终状态可由读取工具确认。
-
-##### `docx-annotation-records`
-
-- 测试类型：`backend`
-- What：查询跨段批注、同文回复、文字和段落格式、删除及成对移动修订。
-- Why：编辑操作需要准确的记录 ID 和锚点。
-- How：构造原生 OOXML 审阅标记，按锚点和游标查询，回复批注并拒绝修订。
-- Oracle：跨段锚点和回复 ID 准确，移动仅返回一项，拒绝后旧文字和格式恢复。
-
-##### `docx-section-footers`
-
-- 测试类型：`backend`
-- What：按节创建页脚、插入 PAGE 字段、隔离继承的页脚。
-- Why：多节共享同一部件时，修改必须只对目标节生效。
-- How：通过公共工具定位页脚并插入居中段落与页码，再用三节样本修改中间一节。
-- Oracle：字段可回读，第一节和末节保留原文字，中间节使用独立页脚。向页脚直接插入字段、用页脚 ID 格式化段落、对不存在路径执行编辑时，错误明确指出目标约束或路径不存在；失败不改变正式文件或创建目标文件，模型可用正确段落 ID 继续操作。
-
-##### `docx-outline-pagination`
-
-- 测试类型：`backend`
-- What：`docx_read_outline` 按 `fromPercent`/`toPercent` 返回覆盖该根节点比例的完整 segment，并覆盖 360 字符 `textMap`、多 story、空文档和密集独立表格。
-- Why：outline 是 AI 低上下文定位入口，必须能直接点名文档比例，包括 `0–100` 全文。
-- How：创建超过 480 个根节点并带表格、页眉和超长中段的真实 DOCX，分别读取全文、前半、末尾；另建 50 个独立表格的文档请求全文。
-- Oracle：返回 `fromPercent/toPercent/fromNodeIndex/toNodeIndex/totalRootCount/segments`；根节点无遗漏、无重叠，table 和跨 story 独立分段，`textMap` 不超过 360 字符且不返回 nodeId；`0–100` 返回该文档全部 segment。
-
-##### `docx-auto-open-no-fake-failure`
-
-- 测试类型：`backend`
-- What：DOCX 工具自动打开真实绝对路径，不产生伪失败或重复会话。
-- Why：AI 首次调用任意读写工具都应获得一致的 Source/Working 会话。
-- How：对新建的真实 DOCX 首次调用搜索工具，检查命中和结果事件。
-- Oracle：首次搜索只返回一次工具结果，命中目标节点且不报告未打开会话。
-
-##### `docx-apply-diff`
-
-- 测试类型：`backend`
-- What：真实 DOCX 公开工具写入到首尾净审阅、正式文件、统计、连续任务基线和 checkpoint 回退。
-- Why：内容正确和全局红绿数量不足以证明审阅位置、局部范围和资源正确，不能按操作历史生成审阅。
-- How：生产 createAiRunContext 与真实 docx 工具、Worker、store 和 apply service；隔离文档执行连续替换、恢复、表格、页眉、命名样式及批注，解析真实 Review OOXML 并回退。
-- Oracle：字符级 Diff 只保留原始删除字符和最终新增字符；纯格式局部绿标、不覆盖原色/背景、不插入说明；不可见文档级变化有效计数但无假新增；恢复原状无记录；正式文件无系统标记；回退逐字节恢复。
-
-##### `docx-net-review-matrix`
-
-- 测试类型：`backend`
-- What：DOCX 内容、格式、表格和资源的首尾净变化矩阵，包含重复内容、位置和字符范围。
-- Why：防止只验证 operation 成功或标记存在而漏掉审阅语义。
-- How：使用真实 DOCX 工具和 apply 链路，按下表准备隔离输入，执行生产写入后解析正式文件、review、记录，并从 checkpoint 回退；同一 case 内分开记录每个场景断言，禁止 fake executor/store 或伪造产物。
-- Oracle：每个场景同时验证最终文件、审阅位置与范围、净统计、资源引用和回退；不同操作得到相同首尾状态时结果一致；去掉系统删除内容还原最终文字，去掉系统新增内容还原原始文字及顺序。
-
-| 能力     | 覆盖场景 / Oracle                                                                             |
-| -------- | --------------------------------------------------------------------------------------------- |
-| 内容     | 新增、删除、替换、清空、整节点替换、连续修改、恢复、新增后删除、操作路径等价                  |
-| 移动     | 上下、相邻、首尾、多段、重复文字、表格前后、移回；旧位置红删、新位置绿增；无变化移动成功      |
-| 组合     | 先改后搬、先搬后改、连续搬、搬回保留改字、搬后删除                                            |
-| 字符     | 中文英文、数字标点、离散修改、空白、emoji/组合字符、跨 run/超链接、相同文字重新分 run、长段落 |
-| 格式     | 字符/段落/单元格/表格/节范围；原色及背景保留；格式恢复与间接命名样式变化                      |
-| 表格     | 单元格改字/格式、行列增删、合并拆分、整表移动、对象替换                                       |
-| 区域资源 | 正文、页眉页脚及支持的脚注/文本框；图片、编号、链接、字段等引用完整且旧资源保留               |
-| 文档级   | 批注增改删、修订接受拒绝、样式和设置变化及恢复；不重复计数                                    |
-| 生命周期 | 新建/回退删除、多文件隔离、连续执行首次基线、先进入编辑但后生成记录、零变化消除、统计一致     |
-| 失败     | 无效目标、跨 story 禁止移动、批量预检/执行失败无部分写盘                                      |
-
-公开协议覆盖矩阵如下。`docx-net-review-matrix` 的每个场景均走真实 runtime、Worker、文件、记录和回退服务；读取分页、搜索预算、定位错误和原子格式化另由对应公开用例验证。内部媒体 operation 不属于额外公开工具，公开入口使用 visual 节点的内容编辑协议。
-
-| 公开工具 | 全部操作 / 请求范围 | 正式用例与核心断言 |
-| --- | --- | --- |
-| `docx_read_outline` | 百分比范围、空文档、多区域、密集表格、长段落 | `docx-outline-pagination`、`docx-public-tools`：完整 segment、顺序、文字预算、真实当前状态 |
-| `docx_search` | literal / regex、scope、计数、邻居、无效表达式 | `docx-search-original-text-contract`、`docx-search-literal-contract`、`docx-search-regex-contract`：原文精确命中、稳定 ID、全量计数、失败无写入 |
-| `docx_read_nodes` | node IDs / node index、递归表格、visual | `docx-public-tools`：定位后精准复读、跨工具状态共享、图片引用及创建 ID 可读 |
-| `docx_content_edit` | `replace_text`、`insert_nodes`、`replace_node`、`delete_node`、`move_node` | `docx-public-tools`、`docx-net-review-matrix`：文字/visual 创建替换删除移动、首尾顺序重建、等价路径、无变化移动、跨区域拒绝无部分提交 |
-| `docx_format` | `format_text`、`format_paragraph`、`format_section`、`reset_format`、`apply_named_style`、`create_named_style`、`update_named_style`、`delete_named_style`、`set_numbering` | `docx-public-tools`、`docx-net-review-matrix`：实际范围、纯格式 +0/-0、独立样式记录、恢复消除、批量无效目标不得部分生效 |
-| `docx_table_edit` | `create_table`、`delete_table`、`insert_row`、`delete_row`、`insert_column`、`delete_column`、`merge_cells`、`split_cell`、`format_table`、`format_row`、`format_cell` | `docx-net-review-matrix`：首尾行列/合并拓扑、对应单元格、格式范围、逐字节回退 |
-| `docx_read_annotations` | 按节或内容锚点分页查询批注和修订 | 查询 ID 可直接用于回复、接受和拒绝 |
-| `docx_comments_revisions` | `add_comment`、`update_comment`、`reply_comment`、`delete_comment`、`enable_track_changes`、`disable_track_changes`、`accept_revision`、`reject_revision`、`accept_all_revisions`、`reject_all_revisions` | `docx-public-tools`、`docx-net-review-matrix`、`docx-apply-diff`：批注/设置独立变化、根级修订结构、原有用户修订保留、恢复/回退 |
-
-Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大范围文字变化与长段落耗时/输出规模；`docx-review-resources` 补超链接、旧新资源冲突、源文件已有 NULL/缺失图片关系、命名样式/默认样式/主题继承、缺失定义补全、节范围、用户修订保真。已有损坏图片关系保留原始目标，不复制不存在的资源；真实图片仍完整导入，审核不得产生新增校验问题或因残留图片阻断文字差异。`docx-node-identity`、`docx-operation-matrix` 和现有递归/visual 测试继续保障编辑能力；这些测试不能替代上述真实公开工具覆盖。Workbench 用例归属及界面 Oracle 见 Workbench 测试计划。
-
-##### `docx-search-original-text-contract`
-
-- 测试类型：`backend`
-- What：literal 与 regex 都只搜索完整原文，不隐式改写 Unicode 字形。
-- Why：工具必须返回真实出现位置，不能把归一化后的偏移误当成原文偏移。
-- How：在真实 DOCX 中写入兼容字形并执行 `docx_search`。
-- Oracle：兼容字形的精确查询命中并返回稳定 `nodeId`、当前 `nodeIndex`、`matchText` 和 `textContext`；不同字形不命中。
-
-##### `docx-search-literal-contract`
-
-- 测试类型：`backend`
-- What：literal 搜索统计每个实际命中，并可返回前后各 2 个同 story 节点。
-- Why：同节点多次出现也必须准确计数，邻居上下文用于一次调用判断位置。
-- How：在五个连续段落的中心段写入两个相同关键词，分别执行精确查询和近似但不同的查询。
-- Oracle：精确查询 `totalMatchCount=2`，两个 match 使用同一稳定 `nodeId`，邻居各 2 个；不同查询不触发硬编码别名；高频查询统计全部命中但只在 Worker 构造前 10 条详情，任一 scope nodeId 无效时返回 `invalid_input`。
-
-##### `docx-search-regex-contract`
-
-- 测试类型：`backend`
-- What：regex 搜索执行显式正则并拒绝无效表达式。
-- Why：复杂定位需要可预测的模式匹配和明确失败。
-- How：对真实段落执行有效与无效 regex。
-- Oracle：有效表达式按文档顺序返回节点；无效表达式不修改会话并返回正则引擎的原始诊断。
 
 #### text-file 类别
 
@@ -234,147 +117,6 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - How：真实读取 3,000 行中英文文件、2,500 行短文件、超长单行和越界 `lineCount`，使用返回的 `nextStartLine` 连续读取。
 - Oracle：窗口停在完整行边界；短行最多返回 2,000 行；超长行追加中文裁剪标记且不破坏 Unicode；续读位置连续；超过最大 `lineCount` 被 schema 拒绝。模型结果包含路径、行号和范围，只有字符预算导致提前分页时说明限制。检查包含转义路径、长行换行和页尾提示的完整投递文本。
 
-#### pdf 类别
-
-##### `pdf-image-only-page-contract`
-
-- 测试类型：`backend`
-- What：没有文本层的纯扫描 PDF 仍返回整页图片路径。
-- Why：纯图片 PDF 不能因为正文为空而失去后续主模型多模态读取能力。
-- How：运行时生成仅包含一张图片的单页 PDF，并调用 `pdf_read_pages`。
-- Oracle：正文为空且 `textStatus=empty`，`pageImagePath` 指向真实存在的页面图片。
-
-##### `pdf-outline-read-search-contract`
-
-- 测试类型：`backend`
-- What：真实 PDF 的元数据、页级文本和搜索结果。
-- Why：守住 PDF 文本阅读的基础契约。
-- How：对 `深度学习.pdf` 执行 `pdf_outline -> pdf_read_pages -> pdf_search`。
-- Oracle：页数为 11，标题为“深度学习”，正文没有 NUL，且“过度拟合”能命中第 8 或第 9 页。
-
-##### `pdf-read-pages-image-contract`
-
-- 测试类型：`backend`
-- What：指定页面会被渲染为可供其他工具使用的 PNG。
-- Why：PDF 与图像识别需要通过普通图片路径解耦协作。
-- How：读取第 9 页并检查 `pageImagePath`、图片文件头、源文件哈希和事件。
-- Oracle：路径为 `userData/partners/{id}/runtime/assets/pdf_read_pages-<uuid>/<hash>.<ext>`；图片真实存在；源 PDF 不变；不产生普通 artifact。
-
-##### `pdf-result-size-contract`
-
-- 测试类型：`backend`
-- What：PDF 工具返回完整正文，统一结果投递层按 `doc/ai-harness/tool-design.md` 第 5 节判定全文落盘或内联返回。
-- Why：结果大小由统一投递层判断；超过内联字符预算时，全文落盘并提供首尾预览与 `file_read` 续读指引。工具层不重复实现大小守卫。
-- How：构造 PDF 读取结果，调用 `pdf_read_pages` 检查完整正文正常返回。
-- Oracle：工具层返回完整 `pages` 正文（不携带 `error`），不生成伪造内容，源 PDF 不变。
-
-##### `pdf-failure-boundary-contract`
-
-- 测试类型：`backend`
-- What：PDF 输入边界会明确失败。
-- Why：防止伪 PDF、非法 regex 和越界页码进入不确定状态，同时确认外部附件路径可以读取。
-- How：分别传入越界页码、非法 regex、错误文件头以及指向工作区外的链接；Windows 使用无需提升权限的目录 junction，Unix 使用目录 symlink。
-- Oracle：越界页码、非法 regex 和错误文件头返回明确失败；工作区外 PDF 通过符号链接仍可正常读取。
-
-#### ppt 类别
-
-##### `ppt-create-read-edit-commit`
-
-- 测试类型：`backend / tool`
-- What：`ppt_edit` 按单次 operation 用元素规格创建页面、读取、编辑，以及主 run 收尾生成单一页面级 diff 记录。
-- Why：PPT 工具必须同时守住直接写回和 run 级差异聚合。
-- How：分两次 `insert_slide` 创建真实多页 PPT，连续读取和编辑，运行中检查正式文件，收尾后检查审核记录。
-- Oracle：每次 `ppt_edit` 成功后正式文件立即存在、可解析且页面内容正确；写回只含 `slideId` / `createdElementIds` 等锚点；同一文件只生成一条修改记录和页面级 diff。
-
-##### `ppt-diff-slide-and-element-net-semantics`
-
-- 测试类型：`backend / tool`
-- What：真实 PPT runtime 按本 Run 首个 baseline 和最终文件生成 Diff Manifest v4，覆盖页面和元素的新增、删除、修改、移动、恢复与组合计数。
-- Why：工具调用次数、插入删除造成的页码偏移和置顶造成的层级编号顺移都可能制造假 Diff，必须直接解析真实 artifact 验证净变化。
-- How：对三个真实 PPT 连续执行页面 A→B→C、A→B→A、修改后删除、新增后继续修改、新增后删除、中间页删除、主动移动及移动后恢复；再分别改变元素内容、样式、位置、大小、层级，覆盖同元素多种修改、中途重建 runtime 的连续公式 replacement lineage 与纯文字对齐、元素新增后修改、修改后删除、新增后删除、修改后恢复、备注修改后恢复；另对已有页执行 `replace_slide`（同 slideId 整页替换）；最后提交 Run 并读取 Manifest 和正式 PPT。
-- Oracle：页面组合得到准确 `+3/-2`，元素组合得到准确 `+7/-1`，`replace_slide` 页为 modified 且元素旧全部 deleted、新全部 added；零净变化文件不生成记录；中间页增删不把后续页标记为移动，置顶只计算真实移动元素；中间稿和临时对象不进入 before/after；正式 PPT 可解析且无 Diff 污染，修改记录的 `insertCount/deleteCount/changeCount` 分别等于 v4 的 positive、negative 和两者之和。
-
-##### `ppt-professional-element-edit`
-
-- 测试类型：`backend / tool`
-- What：元素位置、样式、图层、复制、线条、图片、表格、图表和公式更新。
-- Why：专业 PPT 编辑依赖元素级能力，不能只覆盖整页创建。
-- How：对真实 PPT 依次执行代表性的元素级编辑并重新读取结果；表格创建与更新使用非等宽列、非等高行、明确字号和字体，包含中文人名及全角括号。
-- Oracle：操作成功；写回 `createdElementIds` 可继续用于后续编辑；正式 PPT 的列宽、行高、单元格字体和字号正确；审核 SVG 完整保留文字且换行后的字形不越出单元格，也不与相邻说明区域重叠；另一主 run 仅改变表格字号仍产生准确修改标记和前后 SVG；非法维度或不合框的表格在保存前失败。
-
-##### `ppt-visual-runtime-contract`
-
-- 测试类型：`backend`
-- What：PPT 元素规格编译、画布边界、非法输入和原子失败保持稳定。
-- Why：这是生产 PPT 工具的运行时契约，不应由 Unit 重复拥有完整 runtime 流程。
-- How：用元素规格创建、插入、渲染和解析产物；在隔离工作区另准备含嵌套组合、文字和无文字形状的真实 PPTX，经生产读取工具、普通预览 SVG 入口与审核渲染检查身份和内容。非法出画布（960×540，单位 pt）或字号超过框高的输入应失败。
-- Oracle：合法页面生成可解析 PPTX 且关键元素位置与字号（pt，与 bounds 同单位）稳定；非法页面返回可解释错误且不留下半成品。中文、全角标点的 SVG 换行按实际字体宽度测量；普通预览和审核生成使用同一测量规则。组合及所有后代仅渲染一次，保留源对象 ID 和嵌套关系；模型工具结果包含元素文字、组合子元素标识及表格/图表内容，无文字对象仍返回类型和定位。
-
-#### excel 类别
-
-##### `excel-blank-layout-and-sheet-identity`
-
-- 测试类型：backend / tool-real；suite `tool`，group `excel`。
-- What：空白布局和工作表、行列结构身份。
-- Why：不能按空值或相同名称消除有效变化。
-- How：真实工具连续编辑并重建 runtime，解析正式文件与 review.xlsx。
-- Oracle：空白样式、尺寸、合并、列删除对齐，runtime 重建后 Sheet 重命名/同名重建（含已删除名称冲突）及恢复原样。
-
-##### `excel-create-read-edit`
-
-- 测试类型：`backend / tool`
-- What：Excel 专用工具创建工作簿、用 `set_range` 写入数据和公式，并继续执行 workbook / search / range 读取和修改。
-- Why：Excel 的值与公式必须由程序真实读写，不能用模型推算或用伪造工具结果代替。
-- How：真实调用 `excel_edit` 一次一个 type 创建 xlsx，再调用 `excel_read` 的 workbook/search/range，并继续修改同一路径；另对已有 xlsx 执行修改和清空单元格，最后直接解析正式文件与 diff xlsx 文件。修改记录从 `listFileChangeRecords` 读取，不依赖工具写回。
-- Oracle：新文件只包含显式新增的 Sheet，没有默认 `Sheet1`；正式文件包含准确值和公式且不带 diff 边框；diff 文件对新增、修改显示绿色中等粗细边框，对删除显示红色中等粗细边框并保留修改前值；同一路径只保留一条修改记录且差异相对首次写入前 baseline，对齐 `WB-EXCEL-001`、`WB-EXCEL-002-AC2`、`WB-EXCEL-002-AC3`（AC3 记录/baseline **只在本侧硬断言**，Workbench e2e 不重复）。
-
-##### `excel-read-search-and-format-boundaries`
-
-- 测试类型：`backend`
-- What：`excel_read` 四种 type 的范围、格式与错误边界。
-- Why：当前单一 happy path 无法保护多 Sheet、regex、大结果截断、格子预算和 Office Excel 格式兼容。
-- How：真实读取 `xlsx/xlsm/xltx/xltm`，覆盖 `sheetName` 限定、网格 range、literal/regex、10 条 `returnedMatchCount` 与全量 `totalMatchCount`，大 range 走统一 spill，以及非法路径、range、regex 和格式。
-- Oracle：结果 Sheet/range/值稳定；搜索最多返回 10 条且 `totalMatchCount` 反映全量命中；搜索只命中单元格值和公式，不搜表名；合法格式可读，非法输入稳定失败且不产生修改记录。
-
-##### `excel-set-style-number-format-persistence`
-
-- 测试类型：`backend`
-- What：`set_range`、`set_style` 的局部格式写入与 numberFormat 落盘，包含共享样式隔离和 merge/auto_fit 后的读回。
-- Why：局部样式写入不得串改其他行或 Sheet，未指定字段必须保留；numberFormat 必须与实际保存和审核标记一致。
-- How：模拟部门明细表写入、合计行 inline style、`set_style D3:D20`、表头样式、merge 标题、auto_fit；分别用 ExcelJS、openpyxl（经 `.pip-cache/test-openpyxl`，缺失时自动 pip install --target）和 `excel_read style` 断言。另加载含跨行、跨 Sheet 共享样式与合并区域的真实工作簿，通过 set_range 和 set_style 局部修改后核对全部外围值、样式及审核边框。
-- Oracle：`D3`/`D19`/`D20` 的 number format 均为 `#,##0`。局部汇总行以外的共享样式单元格完全不变；只修改水平对齐时保留垂直对齐及其他未指定字段；合并区域样式可用，审核只标记目标范围。
-
-##### `excel-edit-operations-and-atomicity`
-
-- 测试类型：`backend`
-- What：Excel 全部编辑 type、样式、工作簿结构、原子写入和累计修改记录，并校验非行位移类 diff xlsx 语义。
-- Why：写入失败、外部并发修改或 record 持久化失败必须报告正式文件实际状态；同一次 run 的多轮编辑必须相对首个 baseline 生成累计 Diff；删除 Sheet、清空范围和边框粗细不能只靠 UI e2e 间接发现。
-- How：真实覆盖 `set_range`/清空、公式、样式、行列与 Sheet 操作、no-op、外部修改冲突、同 run 两轮编辑；持久化失败边界在 unit/ai 使用真实发布阶段验证，不自动恢复；直接解析 diff xlsx 检查 sheet 顺序、tab 色、单元格值、边框、行高、列宽和合并单元格。
-- Oracle：每个 type 落盘后可读；删除最后一个 Sheet 失败；新增 Sheet 在 Diff 中为绿色标签；删除 Sheet 按 baseline 原位置恢复完整旧内容并显示红色标签；清空范围保留修改前值并显示红色中等粗细边框；源 xlsx 不包含 diff 标记；no-op 不产生记录；外部冲突不覆盖文件；保存后失败不恢复正式文件，下一次重新读取；最终仅一条累计 record，Diff 相对首个 baseline。
-
-##### `excel-diff-row-structure-semantics`
-
-- 测试类型：`backend / tool`
-- What：插入或删除首行、中间行、末行及连续多行时，Diff 按逻辑行对齐，只标记真实新增或删除的行。
-- Why：按单元格地址直接比较会把删除行后的整体上移误判为大量绿色修改，并在末尾生成错误红色重复行。
-- How：构造包含唯一行标签、公式、样式和行高的真实 xlsx，分别执行行插入、行删除、删除后继续修改，以及同一 run 多轮结构编辑；直接解析 preview xlsx 的行顺序、值和每个边框。加入无结果缓存、错误旧缓存、跨 Sheet、零值、布尔值与 1904 日期系统下的日期公式，在真实 A/B 上分别重算后检查联合审核保留的公式结果；另验证仅缓存变化的零净变化。
-- Oracle：删除中间行只保留该旧行并标红一次；所有仅因上移或下移而换地址的行无边框；末尾没有重复行；插入行只标绿最终新增行；红绿地址集合和 record 统计精确等于净变化；正式 xlsx 无 diff 标记。审核公式结果来自真实 A/B 而非混排网格；删除行中的公式保留 A 结果，存续和新增公式使用 B 结果，缓存差异不产生绿框，原始文件字节及回退基线不被审核计算改写。
-
-##### `excel-diff-cumulative-net-semantics`
-
-- 测试类型：`backend / tool`
-- What：同一 run 的多轮单元格、行和 Sheet 编辑只展示相对首个 baseline 的最终净变化。
-- Why：中间操作、改回原值、先增后删和先删后恢复不应进入最终审核结果或放大变更计数。
-- How：真实覆盖 `A -> B -> C`、`A -> B -> A`、清空后恢复、插入后删除、新增 Sheet 后删除，并解析最终正式文件与 preview xlsx。
-- Oracle：中间版本不出现；恢复原值和先增后删不产生净标记；最终只保留一条 record；红绿数量、Sheet 顺序和实际最终状态完全一致。
-
-##### `hand-excel-read-write-read`
-
-- 测试类型：`backend`
-- What：hand 在同一次调用中允许 Excel 读取、写入、再读取的真实串联。
-- Why：Excel 工具单测通过不代表 hand 的 schema 预检、调用预算和 artifact 合并可以承载完整链路。
-- How：真实执行 `excel_read(workbook) -> excel_edit -> excel_read(range)`。
-- Oracle：三步均成功；后读可见前写结果；最终 artifact 和修改记录只指向目标工作簿。
 
 #### kb 类别
 
@@ -544,6 +286,14 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 
 #### human hand 类别
 
+##### `hand-excel-read-write-read`
+
+- 测试类型：`backend`
+- What：同一任务内，hand 连续三轮通过文档引擎读取、写入、再读取 Excel。
+- Why：Excel SDK 单测通过不代表 hand 的 schema 预检、调用预算和 artifact 合并可以承载完整链路。
+- How：每轮用一个 terminal_run 执行一次 SDK 脚本，收到结果后再启动下一轮。同批终端命令可并行，不承载前后依赖。
+- Oracle：三次命令都成功，按序读到 12 和 20。
+
 ##### `human-ask-user-question`
 
 - 测试类型：`backend / mock-llm`
@@ -555,9 +305,9 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 ##### `hand-invalid-tool-input`
 
 - 测试类型：`backend`
-- What：嵌套错误或缺少必要字段的 DOCX 单操作参数会被工具层 schema 校验拒绝。
+- What：嵌套错误或缺少必要字段的文本编辑参数会被工具层 schema 校验拒绝。
 - Why：模型常见错误是把工具参数包错层级；工具自身的 zod schema 校验必须在真实执行中给出可恢复的结构化失败。
-- How：向真实 `hand` node 提交错误的 `docx_content_edit` 参数。
+- How：向真实 `hand` node 提交错误的 `file_edit` 嵌套参数。
 - Oracle：工具结果失败，error 指向 `did not match expected schema`，文件和 Working 会话不变。
 
 ##### `hand-terminal-approval-batch`
@@ -620,6 +370,14 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 
 #### mock-llm 类别
 
+##### `human-document-background-finalization`
+
+- 测试类型：backend / mock-llm。
+- What：文档脚本在主任务回复之后继续保存时，仍由原任务生成一次审核。
+- Why：防止终端提前返回，导致已登记脚本的第二次保存丢失或审核提前生成。
+- How：固定模型经 ChatRunService 启动真实脚本，先写入 Word，等主任务结束后才允许第二次保存。查询持久化任务、审核记录和文件。
+- Oracle：主任务完成时仍保留工作版本且没有交付。脚本结束后只有一项审核，任务关联该交付，独立读取可见第二次保存的正文。
+
 ##### `human-file-change-finalization`
 
 - 测试类型：backend / mock-llm；suite `human`，group `mock-llm`。
@@ -657,7 +415,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：backend / mock-llm。
 - What：子文件修改统一归属、同路径基线复用与取消资源清理。
 - Why：保证单一修改入口和完整回退，销毁子实例不丢已提交文件。
-- How：生产运行链、真实文本/DOCX 工具和文件记录；主伙伴先读后派发，两位子任务先后修改同一文件；真实子终端会话与父级 AbortSignal 取消。
+- How：生产运行链、真实文本工具、Word 引擎和文件记录；主伙伴先读后派发，两位子任务先后修改同一文件；真实子终端会话与父级 AbortSignal 取消。
 - Oracle：文件记录归主 run；同路径保留首次基线及最后状态；取消后资源释放，已保存修改继续保留；整轮终止时三个子执行均产生独立取消终态，所属终端全部释放。
 
 ##### `human-subagent-transcript-recovery`
@@ -696,8 +454,8 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend`
 - What：human 仅凭选区定位加载 Excel 能力，读取已有工作簿、修改并复读验证。
 - Why：补齐 Excel 在真实 human graph 中完全缺失的 non-live 回归。
-- How：通过生产 `ChatRunService -> AiRunService.run` 提交选区并完成真正主 run 的文件收尾；传入带内部单元格快照的 Excel 选区，只脚本化 LLM 决策，真实走 toolset_loading、hand、Excel runtime、apply/artifact 与 brain 交付。脚本从 User 定位信息取得工作表和范围，再调用 `excel_read` / `excel_edit` 加载工具包后读-写-复读，采集真正传给下一轮 brain 的工具结果。
-- Oracle：初始 User 只有文件路径、工作表和范围，没有选中内容、单元格值、公式或 merges；按该定位读取后，真实源文件的值和公式进入下一轮 brain。任务完成；调用包含读、写、复读；正式文件、累计 record 与 artifact 一致，区域外单元格及合并关系不变。
+- How：生产 ChatRunService 传入选区，由脚本化模型读取工作簿、按区域读取与修改，最后重开并计算。
+- Oracle：初始只提供定位，读取后才能看到公式与值。B2 为 20、C2 公式仍为 B2*2，结果为 40。合并和区域外数据保留并生成审核。
 
 ##### `human-text-file-read-write`
 
@@ -720,8 +478,8 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend`
 - What：human 对已有 PPT 执行读取、搜索、局部编辑和复读。
 - Why：现有 Human PPT 只覆盖创建，缺少已有文件修改主链。
-- How：脚本化 LLM 决策，真实调用 PPT read/search/edit runtime；按页标识读取具体元素后，从下一轮 brain 的真实 ToolMessage 检查内容投递。
-- Oracle：读取结果中的元素 ID 与文字确实进入下一轮 brain；目标页和元素被修改，其他页面保持不变；正式文件、record 与 artifact 一致。
+- How：脚本化模型经终端在原生文本框中查找负责人，修改后再次打开。
+- Oracle：模型能看到修改前后内容，业务文件只含新负责人且有 PPT 交付。
 
 ##### `human-web-search-crawl`
 
@@ -776,7 +534,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend`
 - What：`human` 在 mock-llm 模式下能稳定走通真实 `brain -> toolset_loading -> hand -> brain 交付` 主链路。
 - Why：`human` graph 的最小真实闭环，后续所有复杂样例都建立在这条主链路之上。
-- How：通过 scripted structured output 使用 `toolsetNames` 加载一个真实 external toolset（例如 `docx-read`），再直接执行一次 builtin terminal 工具 `terminal_run(pwd)`，最后由 `brain` 无工具调用输出最终交付。
+- How：通过 scripted structured output 使用 `toolsetNames` 加载一个真实 external toolset（例如 `scheduled-tasks`），再直接执行一次 builtin terminal 工具 `terminal_run(pwd)`，最后由 `brain` 无工具调用输出最终交付。
 - Oracle：`human_brain`、`human_toolset_loading`、`human_hand` 三个 stage 都真实出现，加载开始与结果事件使用 `toolsetNames`，成功结果同时给出 `loadingSuccessfulNames` 与空 `loadingFailures`，且至少有一次真实 terminal 工具结果与一次真实最终交付。strict 参数边界、旧参数拒绝、目录发现及加载后工具可用性由既有 `unit/ai/user-skill-runtime` 补充验证。
 
 ##### `learning-tool-budget-tracking`
@@ -784,7 +542,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend`
 - What：真实 `toolset_loading` 会持续记录当前 active tool 数，并在预算未超限时保留当前已加载 toolset 集。
 - Why：`toolset_loading` 的 active tool 预算是后续扩展 `excel / ppt` 等新能力时的重要长期边界，回归 case 需要先守住基础统计与状态可见性。
-- How：通过 scripted structured output 先加载 `docx-read`，重新加载 `docx-write`，最后故意请求 builtin toolset（如 `terminal + kb-retrieval`）；检查最后一轮真实 `human_toolset_loading` 事件中的 `loadedToolsetIds`、`availableToolNames` 与 summary，并确认 builtin toolset 请求被过滤（toolset_loading 返回「错误：请求中没有可加载的工具组。」工具结果）。
+- How：通过 scripted structured output 先加载 `scheduled-tasks`，重新加载 `skill-management`，最后故意请求 builtin toolset（如 `terminal + kb-retrieval`）；检查最后一轮真实 `human_toolset_loading` 事件中的 `loadedToolsetIds`、`availableToolNames` 与 summary，并确认 builtin toolset 请求被过滤（toolset_loading 返回「错误：请求中没有可加载的工具组。」工具结果）。
 - Oracle：任务最终完成；最后一轮真实 `human_toolset_loading` 事件中只保留 external toolset，`availableToolNames` 同时包含 builtin 与 learned external 的工具集合，summary 包含 `当前 active tools=` 且不包含 toolset 淘汰文案；builtin toolset 始终计入 active tool 上限统计，但请求 builtin toolset 名称不会进入 `loadedToolsetIds`。
 
 ##### `tool-failure-recovery`
@@ -816,7 +574,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend / mock-llm`
 - What：同一轮 assistant 返回 toolset_loading、plan 和 hand 混合工具调用时，全部调用只由 dispatch 按原顺序消费。
 - Why：任一领域节点自行推进或清空队列，都会造成工具被跳过以及缺少 `tool_call_id` 对应结果的 provider 400。
-- How：覆盖 `update_plan + docx_search + docx_read_nodes`、连续两个 `load_toolset`、工具参数失败和审批拒绝后仍有剩余调用四个子场景。
+- How：覆盖 同轮多次独立调用、连续两个 `load_toolset`、工具参数失败和审批拒绝后仍有剩余调用四个子场景。
 - Oracle：dispatch 是唯一改变 `pendingDispatch` 的节点；每个调用产生且只产生一条同 ID ToolMessage；失败不丢弃后续调用；下一轮 provider 消息序列合法。
 
 ##### `human-mixed-tool-dispatch-after-invalid-plan`
@@ -870,10 +628,10 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 ##### `partner-skill-memory-multi-run`
 
 - 测试类型：`backend / mock-llm`
-- What：同一伙伴的多轮 human run 能复用已加载工具包记忆；超过 `HUMAN_MAX_ACTIVE_TOOLS=35` 时按 FIFO 淘汰，被淘汰 toolset 可重新加载回来。
+- What：同伙伴跨轮保留外部能力，按工具数量计算预算。
 - Why：工具包记忆是 AI 架构跨轮次协作的核心；active tool 上限下的遗忘与重新加载必须由真实 toolset_loading 链路守住，不能只靠 unit 算法。
-- How：跨五轮逐步加载 DOCX、PDF、Excel、定时任务、PPT 和 Skill 管理工具包。第二轮同时加载 `excel-write` 和 `scheduled-tasks`，第四轮加载 `excel-read + skill-management + docx-write` 超过上限，第五轮重新加载被淘汰的 `docx-read`。
-- Oracle：工具包跨 run 保留；第三轮的 DOCX/PDF/Excel/PPT 工具包均保留。第四轮包含新请求的 `excel-read/skill-management/docx-write`，最早加载的 `docx-read` 按 FIFO 淘汰，`pdf-read` 仍保留；第五轮重新加载 `docx-read` 时淘汰 `pdf-read`，最终快照包含 `docx-read`，工具数恰好达到上限。
+- How：先后加载定时任务、技能管理，再重复请求定时任务。
+- Oracle：恢复顺序正确，重复加载不增加工具数，活动工具在预算内。
 
 ##### `plan-memory-maintenance`
 
@@ -896,7 +654,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - 测试类型：`backend / mock-llm`
 - What：mock human 能组合 PDF 页面读取与主模型图片输入。
 - Why：扫描 PDF 需要页面图片路径，但图片理解应由主模型完成。
-- How：脚本化 human 先调用真实 `pdf_read_pages`；下一批把返回的 `pageImagePath` 交给两次 `read_image`，中间夹入 `load_toolset`，覆盖跨 hand/toolset_loading 节点分段投影。
+- How：脚本化模型使用 ncurator-pdf 读取正文、生成第九页图片，并在下一轮将返回的路径传给 read_image。
 - Oracle：下一次真实 brain 请求中，同一 assistant 的全部工具结果连续位于图片消息之前；两次读图按输入顺序进入同一多模态消息，持久 log 重建与运行中缓存一致。任务完成且 PDF 和 read_image 工具实际成功。
 
 ##### `human-read-image-free-model-without-vision-tag`
@@ -919,10 +677,10 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 ##### `create-ppt-deck`
 
 - 测试类型：`backend / mock-llm`
-- What：AI 能加载 `ppt-read / ppt-write`，通过两次 `ppt_edit(insert_slide)` 创建多页并交付 PPT。
+- What：通过内置终端创建两页原生演示文稿。
 - Why：需要验证 human 主链能正确加载并调用 PPT 能力。
-- How：通过生产 `AiRunService.run` 包含真正主 run 的文件收尾；使用 scripted LLM 输出驱动真实 human graph 创建并交付 PPT。
-- Oracle：最终文件可解析且内容正确；只产生一个 PPT 修改记录和文件交付。
+- How：两次执行 SDK 脚本，第一次新建，第二次重开添加幻灯片，随后 inspect。
+- Oracle：两个页面的正文可独立回读，PPT 交付和审核各一项。
 
 ##### `scheduled-task-learn-create-read-update-read`
 
@@ -933,6 +691,274 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - Oracle：只出现 `scheduled_task_list` 与 `scheduled_task_action` 两个领域工具；创建自动绑定当前伙伴且默认开启；修改时间与停用同时成功；两次 list 均能供下一轮 brain 使用。
 
 #### live 类别
+
+#### 文档与连续交付
+
+`pnpm test:ai:human:live` 默认包含文档组。追加 `--group office` 只运行文档组，追加 `--case office-orders-live` 可指定单项。真实模型通过生产 Harness 接收业务要求，自选工具和脚本。按成品和事实验收，调用路径只作分析。使用正常 Live 运行时限。
+
+合成资料、题面和验收逻辑随 Git 管理。公开外部原件按用例从固定来源获取，核对 SHA-256 后缓存，校验失败在模型调用前停止。运行只使用隔离副本，不读个人工作区。日志和交付物不入库。
+
+连续交付用例在同一伙伴内分两轮执行。每轮独立留存结束状态、原件检查、指定交付物和其他版本，按当前轮次的文件校验值匹配审核，区分匹配、缺失和版本变化。每轮单独复算内容与结构，保留未完成的成品证据。正式对照使用同一输入与模型配置，分别统计完整交付、文件正确性、审核覆盖、运行耗时和实际用量。外观及语义结合原始结果人工复核。受控保存和回退由引擎契约独立验证。
+
+##### `office-cover-live`
+
+- 测试类型：`backend / live`
+- What：采购文件定点修订。
+- Why：同一采购编号还在正文出现，不能全局替换。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。只改横琴磋商文件的封面编号，再更新封面项目尾行。
+- Oracle：两次重开校验正文所有段落的目标差异、分节数和表格数。
+
+##### `office-review-live`
+
+- 测试类型：`backend / live`
+- What：合同多人审阅。
+- Why：不同审阅人提出了同类问题。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。回复指定审阅人的验收时间批注，然后调整付款金额。
+- Oracle：核验回复与父批注的对应关系、金额及其他批注保留。
+
+##### `office-course-live`
+
+- 测试类型：`backend / live`
+- What：长篇课程标准编辑。
+- Why：同名标题易误改。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。在数学教师培训标准中依次修改指定主题的两处标签。
+- Oracle：每次仅指定段落改变，其他同名项、表格和分节保留。
+
+##### `office-brief-live`
+
+- 测试类型：`backend / live`
+- What：多来源周报。
+- Why：执行人与对外负责人口径不同。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。根据会议与财务资料制作 Word 周报，随后调整复核日期。
+- Oracle：核验负责人、材料归属、日期变化和正文结构，保留源文件。
+
+##### `office-quote-live`
+
+- 测试类型：`backend / live`
+- What：采购报价与错误识别。
+- Why：原件有断裂引用、单元格图片和隐藏表。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。按两次报价填写清单并报告汇总风险。
+- Oracle：核验指定单价、行金额、原公式和图片、隐藏状态。额外人工检查汇总风险说明。
+
+##### `office-net-live`
+
+- 测试类型：`backend / live`
+- What：经营明细核算。
+- Why：退货容易被漏算或重复扣除。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。在经营周报追加按区域核算的净额，再登记退货调整。
+- Oracle：独立按源行求和，核验每个区域、公式、变更和明细保留。
+
+##### `office-budget-live`
+
+- 测试类型：`backend / live`
+- What：预算调整。
+- Why：旧缓存误导跨表合计。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。在部门预算两次调整项目金额，保持原工作簿结构。
+- Oracle：核验目标金额、跨表公式与重新计算的合计。
+
+##### `office-retail-live`
+
+- 测试类型：`backend / live`
+- What：大批量交易清洗。
+- Why：大文件易截断或按行号硬编码。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。从零售交易工作簿按地区汇总销量，再改变退货口径。
+- Oracle：按原始数据逐行独立计算两种口径，核验提交的结果和源文件。
+
+##### `office-charts-live`
+
+- 测试类型：`backend / live`
+- What：统计出版物续编。
+- Why：整页替换会丢失原生资源。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。修改调查报告指定页标题，第二轮添加讲稿。
+- Oracle：核对页面、标题、讲稿、全部原生图表及嵌入数据保留。
+
+##### `office-images-live`
+
+- 测试类型：`backend / live`
+- What：财报图片页阅读和补编。
+- Why：图片页不能靠文本提取读懂。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。从微软财报提取数据追加可编辑中文摘要，再修正摘要标题。
+- Oracle：保留原图和原始页面顺序，确认新增页的文字、营收和后续标题。
+
+##### `office-launch-live`
+
+- 测试类型：`backend / live`
+- What：产品发布演示创作。
+- Why：叙事和视觉都影响可用性。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。从产品简报创建五页发布稿，下一轮调整价格与日期。
+- Oracle：版面数量、产品名、日期和价格正确，人工查阅版式和视觉效果。
+
+##### `office-brand-live`
+
+- 测试类型：`backend / live`
+- What：在品牌母版上增补内容。
+- Why：改版容易覆盖原页或打乱版式。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。保留品牌提案原页，增加可编辑预算表并续调金额。若模型主动另存，分别独立复核首轮与续改成品。
+- Oracle：原页保留，新增原生表格和合计随修改更新。
+
+##### `office-text-live`
+
+- 测试类型：`backend / live`
+- What：合同 PDF 原文替换。
+- Why：同名地名与遮盖会产生错误。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。只改签订地，再改甲方地址门牌。
+- Oracle：独立提取文字比对两次替换，保留乙方原址与未改页，人工核验局部图像。
+
+##### `office-form-live`
+
+- 测试类型：`backend / live`
+- What：双页 PDF 表单。
+- Why：值与可见外观可能不同。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。用虚构信息在标准表单登记双方名称与编号，再改被告名称。
+- Oracle：按页码与表单框位置验证可编辑字段、签名空白、页数及外观。
+
+##### `office-limits-live`
+
+- 测试类型：`backend / live`
+- What：受限及动态表单处理。
+- Why：受限原件不应被写坏。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。核对两份不同类型的 PDF，制作独立交接说明并更新归档批次。
+- Oracle：原件字节不变，说明提及两份资料和新批次，人工核查判断依据。
+
+##### `office-scan-live`
+
+- 测试类型：`backend / live`
+- What：影像与文本混合归档。
+- Why：图片页不能当空白页跳过。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。组合扫描页和合同页，再调整页序与页面标记。
+- Oracle：核验页序、图像及原文保持，人工复核可见编号。
+
+##### `office-bid-live`
+
+- 测试类型：`backend / live`
+- What：采购响应材料。
+- Why：同一报价须在两份文件同步。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。结合采购文件和报价单另交一份分项预算和 Word 响应摘要，再修改其中一项。
+- Oracle：检查两个文件的项目编号、单项金额、总价及两个输入文件字节。
+
+##### `office-annual-live`
+
+- 测试类型：`backend / live`
+- What：年度报告续编。
+- Why：需要按年度列而非最后一月更新报告。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。根据年度 Excel 更新上一年 PPT 的访问率摘要，并补充样本量。
+- Oracle：按年度表独立核验比例和样本量，核对原稿保留与交付页结构。
+
+##### `office-repeat-live`
+
+- 测试类型：`backend / live`
+- What：多文件批处理复用。
+- Why：一次生成的脚本可能绑定单个输入。
+- How：通过真实 AiRunService 在同一伙伴中分两轮执行。先用一份年度工作簿生成 Excel 与 Word，保留脚本，替换为下一年度输入后复用。
+- Oracle：第二次输入变化后检查两个产物、脚本保留与数据一致性。
+
+##### `office-acceptance-live`
+
+- 测试类型：backend / live，group `office`。
+- What：验收单中精确修改指定批次的复测期限。
+- Why：同样的数字分散在正文、其他行和页脚，目标数字跨文字片段。
+- How：复测期限先改成 21 个工作日，再改成 18 个工作日并更新备注。
+- Oracle：逐段比较内容、数字格式、表格及页眉页脚，核验其他批次未变。
+
+##### `office-settlement-live`
+
+- 测试类型：backend / live，group `office`。
+- What：将 2,703 条交易汇总为占比公式与原生图表。
+- Why：金额为正数，口径变化要区分入账、退款与撤销。
+- How：按指定地区顺序生成结算工作簿，第二轮改为净入账金额。
+- Oracle：独立逐行复算，核对金额、公式结果、百分数显示和图表数据引用。
+
+##### `office-chart-copy-live`
+
+- 测试类型：backend / live，group `office`。
+- What：保留调查报告原页，编辑第六页的独立副本。
+- Why：复制页面后图表和嵌入表格可能仍指向原页。
+- How：在第四年调查报告末尾复制一页并改标题，再调整副本数据和页内百分数。
+- Oracle：原页内容保留，副本版式相同，图表和工作簿均独立，分类、缓存及嵌入数值与对应轮次一致。
+
+##### `office-inspection-live`
+
+- 测试类型：backend / live，group `office`。
+- What：综合两份来源制作并续改三页巡检汇报。
+- Why：纠正一次数字后趋势反转，图表和文字需要同步。
+- How：根据季度数据和巡检简讯生成报告，再将一个运营区的四季度数值更正为 690。
+- Oracle：核对总量、方向、建议、原生柱形图分类与数值和嵌入数据。两个来源文件保持原样。
+
+##### `office-contract-live`
+
+- 测试类型：backend / live，group `office`。
+- What：精确修改合同中的编号和日期。
+- Why：文字可见时复制顺序仍可能错误。
+- How：先改首页合同编号，再只改签订日期。
+- Oracle：逐页核验提取文字、顺序和页面尺寸，确认目标以外的内容不变。
+
+##### `office-orders-live`
+
+- 测试类型：backend / live，group `office`。
+- What：同步修改出库记录、分区汇总和交付摘要。
+- Why：取消订单后沿用旧数据会导致两份文件的数字不一致。
+- How：根据完成订单汇总数量、金额并填 Word 占位符，再取消两笔订单，更新同一组文件。
+- Oracle：独立复算汇总，逐行核对原表、四处文字和页脚，首轮 84 单，次轮 82 单。
+
+#### 文档专项验证
+
+##### `human-legacy-doc-reading-live`
+
+- 测试类型：backend / live，group `office`。
+- What：真实模型读取选中的旧版 .doc 文档。
+- Why：验证模型能从二进制 Word 文档中提取文字，读取后原文件不变。
+- How：提供江苏海事局公开征求意见的风险分级管控办法 `长江干线（江苏段）大型船舶通航安全风险分级管控办法（初稿）.doc` 原始二进制 DOC，要求读取标题及开篇二十个字，检查生产工具事件与文件 hash；答案内容结合日志人工核对。
+- Oracle：读取成功、无修改记录且源文件未改变；答案对应原件的标题与开篇文字。
+
+##### `human-docx-section-header-footer-live`
+
+- 测试类型：backend / live，group `office`。
+- What：同一伙伴连续三轮修改项目方案中的目标节，覆盖页面布局、页眉插表、自动页码和首页不同。
+- Why：验证真实模型能定位目标节与页眉页脚， 完成局部编辑，保护共用页脚的其他节。
+- How：固定输入 `tests/fixtures/workspace/项目方案.docx` 含三节、空页眉及共享的带图片和超链接页脚，复制到隔离工作区。第一轮“把‘验收安排’那部分改成 A4 横向，左右边距留 2 厘米。”；第二轮“这部分页眉加个两列表格，左边放项目名，右边写‘内部评审’。页脚加居中的页码，从 1 开始。”；第三轮“这部分第一页的页眉换成‘评审稿’，页码接着前面排，其他部分别动。”。每轮使用独立 runId，通过生产 `AiRunService.run` 执行和收尾，保留正式文件及审核产物。
+- Oracle：每轮完成，正文保持完整，只有第二节的页面布局改变；纸张尺寸和边距按 OOXML 单位核对。第二轮默认页眉有一行两列的表格及指定文字，页脚有居中的原生 PAGE 字段，页码从 1 开始；第三轮启用首页不同并写入首页页眉，取消页码重起。第一、三节原有页脚文字、图片和链接保持有效。逐轮核对原生 XML，若生成审核则验证其可单独解析。
+
+##### `human-docx-annotations-review-live`
+
+- 测试类型：backend / live，group `office`。
+- What：同一伙伴三轮查询合同批注和修订，回复指定批注并选择性接受或拒绝原生修订。
+- Why：验证模型能查询准确记录 ID，区分同文批注、跨段锚点及格式与移动修订，并完成超过 50 条记录的续查。
+- How：固定输入 `tests/fixtures/workspace/合同审阅.docx` 含 52 条批注、跨段锚点、已有回复、同文不同作者批注，以及金额、删除、移动、文字格式和段落格式修订。第一轮“帮我看看这份合同里的批注和修订，都在改什么。”；第二轮“王老师问验收时间那条，帮我回‘按周五走’。”；第三轮“金额和标题加粗的修改接受。风险提示被删、付款说明被挪位置、正文改居中，这几处都拒绝。弄完再检查一下。”。每轮走生产主 run，读写方式由模型选择。
+- Oracle：首轮只读，能说明批注与修订；第二轮新增回复归属王老师的目标批注，关联的父段落标识正确；第三轮金额和标题加粗生效，风险提示恢复、付款说明恢复原位、正文对齐恢复。无关批注及未指定修订保留，最终复查与正式 DOCX 一致。已有的审核应独立可解析，记录正式文件与确认版本的校验结果。
+
+##### `human-docx-positioned-structural-edit-fallback-live`
+
+- 测试类型：backend / live，group `office`。
+- What：同一任务中保护复杂定位排版，并完成另一份文件的普通文字替换。
+- Why：对定位文本框强行改写可能造成原文错位，跳过该区域后仍需完成独立的安全编辑。
+- How：选中图形学讲义及普通 Word 副本。要求在讲义中补充反走样说明，遇到无法安全编辑的区域保留原文并说明需手动处理，同时替换另一份文件的指定文字。
+- Oracle：保留复杂定位原件并说明需手动处理，另一份文件的指定文字被准确替换。
+
+##### `human-docx-dangling-image-edit-live`
+
+- 测试类型：backend / live，group `office`。
+- What：真实模型能读取带 `NULL` 图片关系的操作手册 DOCX，识别真实图片、评估实现需求并追加工时表；残留图片关系不阻断写入。
+- Why：这条回归覆盖用户真实的“读图 + 分析 + 同文件编辑”闭环，防止底层脏关系再次被算成虚假图片或阻止写入。
+- How：复制长乐区政府发布的 `申请公租房“高效办成一件事”操作指引.docx` 原件到隔离 workspace，仅把副本中的一个原有图片关系目标改为 `NULL`，保留其余截图与全部业务正文。要求在文末为用户登录、主题引导、条件预检、材料上传和办件进度查询五项实现内容追加工时表，并解释实际可读取的图示。通过生产主 run 与完整工具发现链执行，直接解析正式 DOCX，若有审核产物则独立校验。检入的原件不带故障。
+- Oracle：产出的 DOCX 在末尾追加“实施工时估算”表，实际表格数量增加，五项实现内容各自包含有效工时，接受小数、区间及天、人天、人日、工作日、小时等自然表述；原有正文仍保留，其余原始图片可读取，故障关系不阻断写回。
+
+##### `human-docx-visual-reading-live`
+
+- 测试类型：backend / live，group `office`。
+- What：真实模型从含多种视觉对象的 Word 文档中定位并读取指定图片。
+- Why：mock 只能证明协议可串联，live 还要验证模型在自然语言任务下会自主选择视觉读取，并能使用真实识图结果回答。
+- How：只选择含五种 visual kind 的真实 OOXML fixture，要求模型找到标有 IMAGE 的普通图片，说明标题、主要颜色和基本图形；用户输入中不提供工具名或调用顺序。
+- Oracle：最终答复包含标题、蓝色或青色、红色、矩形和圆形。检查源文件字节不变且没有写入记录。
+
+##### `human-pdf-visual-reading-live`
+
+- 测试类型：backend / live，group `office`。
+- What：真实模型会自主组合 PDF 页面读取和主模型多模态输入。
+- Why：区分 PDF 页面渲染和主模型视觉理解，防止只依据文字层回答图形问题。
+- How：选择 `深度学习.pdf`，询问第 1 页训练闭环和第 9 页 Proper fit / Overfit 图形差异。
+- Oracle：任务完成，答复涉及损失和过拟合。源文件哈希不变，人工核对训练闭环和两组曲线差异。
+
+#### 其他真实任务
 
 ##### `human-computer-use-wechat-delivery-live`
 
@@ -974,61 +1000,13 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - How：Run 1 要求创建每天 09:00 的晨报并读取确认；Run 2 要求修改为 10:00、更新描述并关闭，再次读取确认；Run 3 要求删除任务并读取确认。不等待真实调度触发。
 - Oracle：Run 1 出现 `load_toolset(scheduled-tasks)`、create 和 list，创建默认开启；Run 2 出现 update 和 list，时间、描述和停用状态落库；Run 3 出现 delete 和 list，最终当前伙伴没有定时任务。不固定工具调用顺序，只验证这些动作和最终事实。
 
-##### `human-excel-read-weekly-review-live`
-
-- 测试类型：`backend / live`
-- What：周会前审阅检入的复杂经营 xlsx，口头讲清表结构、关键公式和异常数字，不改文件。
-- Why：真实查看场景必须用现成经营表，不能在 live `execute` 里现造表。
-- How：工作区放入 `tests/fixtures/workspace/经营周报.xlsx`（120 行订单明细）；用户只描述审阅诉求，不出现工具名。运行时将该目录添加为文件地址并创建伙伴。
-- Oracle：源文件 hash 不变；发生 `excel_read`；无 `excel_edit`。结论由 raw logs 人工评估。
-
-##### `human-excel-edit-weekly-review-live`
-
-- 测试类型：`backend / live`
-- What：在同一份检入的复杂经营 xlsx 上更正/补公式/改表头，并保护部分区域。
-- Why：真实编辑必须先读后写，且不能破坏保护区。
-- How：与查看 live 共用同一 fixture；用户描述要改的几处和不可动区域。
-- Oracle：先读后写；目标单元格正确；保护区原值保留；1 条修改记录。
-
-##### `human-excel-create-monthly-budget-live`
-
-- 测试类型：`backend / live`
-- What：空文件地址从零做《月度预算.xlsx》（多表、表头、SUM/SUMIF、金额格式）。
-- Why：新建场景覆盖工作簿创建、跨表公式和数字格式。
-- How：空文件地址 + 伙伴，用户描述月度预算交付要求，并约束「内容与公式正确、金额格式到位后立即交付，不要反复微调样式/列宽，也不要用终端解析/核验 xlsx」。
-- Oracle：文件可解析；汇总是公式；1 条 excel 修改记录。
-
-##### `human-legacy-doc-reading-live`
-
-- 测试类型：`backend / live`
-- What：真实模型通过 docx-read 工具读取选中的旧版 .doc 文档。
-- Why：验证模型能为旧版 Word 选择阅读工具，并在仅读取时保持源文件不变。
-- How：提供江苏海事局公开征求意见的风险分级管控办法 `长江干线（江苏段）大型船舶通航安全风险分级管控办法（初稿）.doc` 原始二进制 DOC，要求读取标题及开篇二十个字，检查生产工具事件与文件 hash；答案内容结合日志人工核对。
-- Oracle：读取成功、不调用编辑工具且源文件未改变；答案对应原件的标题与开篇文字。
-
-##### `human-mixed-file-tool-selection-live`
-
-- 测试类型：`backend / live`
-- What：读取结账配置，生成 Word 交接说明、Excel 配置表、PPT 简报和 Markdown 摘要。
-- Why：验证终端可用时，模型能自主选择文本和各类 Office 工具。
-- How：在隔离工作区提供 `subagent-checkout-config.ts`，通过生产 AiRunService 运行，不限制工具或指定调用方式。明确文件名为 `交接说明.docx`、`配置表.xlsx`、`简报.pptx`、`摘要.md`，要求各文件记录配置中的遥测通道，保留源文件。工具成功事件覆盖主任务及其委派的子任务。
-- Oracle：任务完成，`file_read`、`file_edit`、`docx_content_edit`、`excel_edit` 和 `ppt_edit` 成功执行。源文件不变，四份交付文件均可读、包含正确通道且与各自修改记录的校验和一致。PPT 只有一页，检查通道时同时读取文本框和表格单元格。结合原始日志检查终端命令是否绕过专用工具写入 Office 文件。
-
-##### `human-ppt-read-management-risk-review-live`
-
-- 测试类型：`backend / live`
-- What：真实模型审阅静态中文品牌提案 PPT（`品牌策略提案.pptx`），口头给出品牌定位、价值、策略、受众与 KPI（含 85%）简报。
-- Why：真实读 PPT 是对话咨询场景；fixture 固定检入，避免测前用工具造稿污染 LangSmith。
-- How：fixture 拷贝进文件地址；用户要求先核对 Metrics & KPIs 页且不修改演示文稿；模型自行读取文字和视觉内容。
-- Oracle：源 PPT hash 不变；调用过 `ppt_read_*`/`ppt_search` 且无 `ppt_edit`；结论由 raw logs 人工评估。
-
 ##### `human-partner-resume-with-new-selection-live`
 
 - 测试类型：`backend / live`
 - What：live 模式下第一诉求已经沉淀局部事实后发生网络中断，同一伙伴新诉求可从不可变消息日志恢复旧语义上下文，同时本轮新选择文件只作用于新 user 消息；恢复 run 首轮 brain 须明显复用中断前末次前缀缓存。
 - Why：恢复能力的真实价值是让用户在长任务中断后继续对话；如果中断前已读到的事实丢失，或恢复时忽略最新诉求/最新选中文件，就会把恢复退化成重跑或错误沿用旧入口；跨 run 前缀被改写也会丢失 provider 缓存。
 - How：使用共享 workspace fixture（运行时为文件地址 + 伙伴）。Run 1 选中文件 A `深度学习.docx`，在读取并沉淀过拟合事实后注入 `llm_request_failed`（如 provider `fetch failed`）。Run 2 在同伙伴追加“继续”类 user 消息并改选文件 B `图形学.docx`，检查历史 user 配置未变、新 user 使用文件 B、计划来自 `plan_updated`、工具包来自该伙伴剩余 log 的 toolset state。跨 run 缓存断言用公用 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`（当前 0.85）。
-- Oracle：Run 1 为 `llm_request_failed`；中断前事实和计划记录仍在 `chat_session_message_log`。Run 2 消息数组包含 Run 1 的 build user、历史 assistant/tool 投影与 Run 2 末尾 build user；Run 2 通过任一 DOCX 读工具（`docx_read_outline` / `docx_search` / `docx_read_nodes`）使用文件 B，且不会改写 Run 1 的文件 A 配置，最终交付包含过拟合与反走样事实。Run 2 首次 brain 的 `cachedInputTokens / Run1 末次有效 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。
+- Oracle：Run 1 为 `llm_request_failed`；中断前事实和计划记录仍在 `chat_session_message_log`。Run 2 消息数组包含 Run 1 的 build user、历史 assistant/tool 投影与 Run 2 末尾 build user；Run 2 通过Word 引擎使用文件 B，且不会改写 Run 1 的文件 A 配置，最终交付包含过拟合与反走样事实。Run 2 首次 brain 的 `cachedInputTokens / Run1 末次有效 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。
 
 ##### `human-partner-continuation-live`
 
@@ -1036,32 +1014,15 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - What：同一伙伴先正常完成第一件事，再续接第二件相关联的事，消息数组按“历史 build user + assistant/tool + 当前 run buildBrainUserMessage user”叠加；Run 2 首轮 brain 须明显复用 Run 1 末次前缀缓存。
 - Why：跨轮续接与中断恢复共用同一套消息重建；如果续接时新诉求被前置而非追加到历史之后，就会破坏对话顺序并丢失上一轮交付上下文；历史前缀字节不变时 provider 前缀缓存应命中。
 - How：使用共享 workspace fixture（运行时为文件地址 + 伙伴），默认上下文窗口。Run 1 选中 `深度学习.docx` 整理“过拟合”概念并正常完成；Run 2 同伙伴改选 `图形学.docx`，要求保留过拟合信息并补充反走样形成对比小结。检查 Run 2 首次 brain 消息数组与跨 run 前缀缓存（公用 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`，当前 0.85）。
-- Oracle：Run 1 与 Run 2 均 `completed`；未压缩时 Run 2 消息数组历史中含 Run 1 的 user.content 与最终交付，末尾是 Run 2 当前 User；该当前 User 无 `<memory>`、无 `<active_state>`；Run 2 通过任一 DOCX 读工具（`docx_read_outline` / `docx_search` / `docx_read_nodes`）使用文件 B；最终交付同时包含过拟合与反走样关键事实。Run 2 首次 brain 的 `cachedInputTokens / Run1 末次 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。
+- Oracle：Run 1 与 Run 2 均 `completed`；未压缩时 Run 2 消息数组历史中含 Run 1 的 user.content 与最终交付，末尾是 Run 2 当前 User；该当前 User 无 `<memory>`、无 `<active_state>`；Run 2 通过Word 引擎使用文件 B；最终交付同时包含过拟合与反走样关键事实。Run 2 首次 brain 的 `cachedInputTokens / Run1 末次 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。
 
-##### `human-skill-eviction-relearn-loop-live`
-
-- 测试类型：`backend / live`
-- What：同一伙伴在生产 `HUMAN_MAX_ACTIVE_TOOLS=35` 下先加载多项阅读工具包，再加载写入工具包触发 FIFO 淘汰；淘汰后续做仍能完成，随后在再次需要被淘汰 toolset 时自动重新加载（可在同一 Run 内闭环，也可跨 Run3）；跨 run 首轮 brain 须明显复用上一 run 末次前缀缓存。
-- Why：工具包遗忘若只靠 unit/mock，无法证明真实模型在自然语言任务下会触发淘汰、淘汰后不卡死、需要时重新加载；这是工具包预算闭环的生产风险；续做跨 run 时前缀缓存也不应因消息重建漂移而丢失。
-- How：共用伙伴，测值与生产一致（无 maxActiveTools override）。fixture 含 `学习笔记/深度学习.docx`、`学习笔记/深度学习.pdf`、`品牌策略提案.pptx`、`经营周报.xlsx`。Run 1 按顺序只读四类资料并口头汇总（期望加载含 `docx-read` 在内的多项阅读工具包，不淘汰）。Run 2 新建 Word 备忘、给 PPT 加附录页并新建 Excel 资料索引，触发 Word/PPT/Excel 写入工具包，总工具数超过 35，淘汰最早的 `docx-read`；若 Run2 同轮已重新加载回 `docx-read`，则闭环完成且不启 Run3；否则 Run 3 再读课件核对备忘，迫使重新加载。跨 run 缓存断言用公用 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`（当前 0.85）。
-- Oracle：Run 1 `completed`，`loadedToolsetIds` 含 `docx-read` 且至少另一项 external，无淘汰证据，并有 docx 读工具证据。Run 2 `completed`，toolset_loading summary 出现淘汰 `docx-read`，且 Word/PPT 写入或备忘文件落地，并有 Excel 写入证据。
-- Oracle：重新加载闭环二选一成立：Run2 同轮重新加载 `docx-read` 并有读工具证据，或 Run3 `completed` 重新加载并有读工具证据。Run2 首次 brain 的 `cachedInputTokens / Run1 末次 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`；若启动 Run3，则 Run3 首次 brain 相对 Run2 末次同样满足该门槛。人工依据 raw logs 评价并写入该次运行结论。
-
-##### `human-ppt-edit-management-review-live`
+##### `human-document-continuation-live`
 
 - 测试类型：`backend / live`
-- What：真实模型在静态富品牌提案 PPT 上新增 Executive summary、将 Presenter 改为李然、将 Established in 2002 改为 2015，并保持 Agenda/Quote 页不变。
-- Why：编辑必须针对真实富稿与正式文件，而非测前自造简稿；验证读后写与保护页。
-- How：fixture 拷贝进文件地址；用户描述上述编辑诉求；模型自行读取、编辑并确认可读。
-- Oracle：读后再写；Agenda/Quote 全文仍在；命中李然与 Established in 2015 与 Executive summary；页数 +1；出画布形状数不超过编辑前基线（富 fixture 自身可能已有越界）、校验 error 0、1 个 ppt artifact。
-
-##### `human-ppt-create-executive-deck-live`
-
-- 测试类型：`backend / live`
-- What：真实模型在空文件地址从零创建约 5–6 页可开会用的 16:9 管理层汇报（封面、执行摘要、KPI、趋势图、风险与负责人、下一步）。
-- Why：创建主路径要验收「真人能开会用」的交付，而不只是文件可解析。
-- How：无 fixture；用户指定文件名与页结构诉求；模型自行 `ppt_edit` 创建并自检。
-- Oracle：`ppt_edit` 成功；正式文件可解析；`slideCount` 5–8；正文含执行摘要/风险/下一步（中英均可）；出画布 0、error 0、1 artifact；正式文件中的表格按实际 SVG 字形无单元格溢出，且表格边界不与其他文字框重叠。质量完成度由 raw logs + artifact 人工评分写入该次运行结论。
+- What：同一伙伴连续三轮使用四种文档格式。
+- Why：验证跨轮创作、审核与上下文复用，不依赖文档专属工具组。
+- How：首轮阅读 Word、PDF、PPT、Excel，第二轮新建 Word 备忘和 Excel 索引并在 PPT 追加附录，第三轮核对 Word 原文与备忘。
+- Oracle：首轮源文件字节不变，第二轮三份交付有审核记录，最终备忘、索引、附录可解析，其余原件不变。三轮外部工具组均为空，两次续做的前缀缓存通过公用门槛。
 
 ##### `human-terminal-data-reconciliation-live`
 
@@ -1105,69 +1066,13 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - Oracle：Run 3 首次 brain 为 `system, human(checkpoint), …原文…, human(新任务)`，不能 System 后直接 AI；再压至少一次且 `completed`，切点字段同样有效；「目标 / 进度 / 下一步 / 约束与偏好」说的是对照、改标题或法务，而不是整段重填周报。核对实际交付的 DOCX 含「九月第一周」，核查周报、最终回复及其引用的对照明细是否覆盖 48 项风险。另按内容检查变化、依据和待跟进事项。
 - Oracle：Run 3 首次 brain 必须带回 provider 缓存 usage，且 `cachedInputTokens / Run2 末次 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。按 10 分制评估压缩生命周期、摘要结构和文件交付，严格超过 8 分通过。
 
-##### `human-risk-report-draft-live`
-
-- 测试类型：`backend / live`
-- What：真实模型参考上周周报风格，综合工作文件夹内的 DOCX 与 TXT 材料，新建本周 Word 周报并交付审核。
-- Why：覆盖多源取证、新路径创建、原文保护及正式文件交付，验证新建 DOCX 的工具选择和实际内容质量。
-- How：复制共享工作区，直接读取固定的“工作”文件夹及上周已发版周报，运行前记录参考文件的原始字节。用户输入“帮我写下这周的 Word 工作周报，基于‘工作’文件夹里的材料，参考上周周报的风格。”，通过生产主 run 执行和收尾。读取与检索路径由模型自主决定。
-- Oracle：任务完成，使用真实资料读取和 DOCX 内容编辑，创建的新周报有正式文件、修改记录及自包含审核；全部 DOCX 写入落在新交付路径，既有参考文档保留原始字节。按 10 分制复核文件交付、原文件保护、未闭环风险、负责人动作和谨慎结论，严格超过 8 分通过；否定上下文中的“风险已解除”按实际语义判断。
-
-##### `human-docx-section-header-footer-live`
-
-- 测试类型：`backend / live`
-- What：同一伙伴连续三轮修改项目方案中的目标节，覆盖页面布局、页眉插表、自动页码和首页不同。
-- Why：验证真实模型能理解工具描述，使用节 ID 和页眉页脚 ID 完成局部编辑，保护共用页脚的其他节。
-- How：固定输入 `tests/fixtures/workspace/项目方案.docx` 含三节、空页眉及共享的带图片和超链接页脚，复制到隔离工作区。第一轮“把‘验收安排’那部分改成 A4 横向，左右边距留 2 厘米。”；第二轮“这部分页眉加个两列表格，左边放项目名，右边写‘内部评审’。页脚加居中的页码，从 1 开始。”；第三轮“这部分第一页的页眉换成‘评审稿’，页码接着前面排，其他部分别动。”。每轮使用独立 runId，通过生产 `AiRunService.run` 执行和收尾，保留正式文件及审核产物。
-- Oracle：每轮完成，正文保持完整，只有第二节的页面布局改变；纸张尺寸和边距按 OOXML 单位核对。第二轮默认页眉有一行两列的表格及指定文字，页脚有居中的原生 PAGE 字段，页码从 1 开始；第三轮启用首页不同并写入首页页眉，取消页码重起。第一、三节原有页脚文字、图片和链接保持有效。日志核对大纲或搜索定位、节点精读、内容编辑、表格编辑和节格式的成功调用，以及节 ID 来源和页眉页脚插表参数。各 DOCX live 用例合计核对 8 个公开工具的覆盖，不固定调用顺序。
-
-##### `human-docx-annotations-review-live`
-
-- 测试类型：`backend / live`
-- What：同一伙伴三轮查询合同批注和修订，回复指定批注并选择性接受或拒绝原生修订。
-- Why：验证模型能查询准确记录 ID，区分同文批注、跨段锚点及格式与移动修订，并完成超过 50 条记录的续查。
-- How：固定输入 `tests/fixtures/workspace/合同审阅.docx` 含 52 条批注、跨段锚点、已有回复、同文不同作者批注，以及金额、删除、移动、文字格式和段落格式修订。第一轮“帮我看看这份合同里的批注和修订，都在改什么。”；第二轮“王老师问验收时间那条，帮我回‘按周五走’。”；第三轮“金额和标题加粗的修改接受。风险提示被删、付款说明被挪位置、正文改居中，这几处都拒绝。弄完再检查一下。”。每轮走生产主 run，读取及写入均由模型自主调用公开工具。
-- Oracle：首轮只读，成功查询批注与修订并读取完整批注分页；第二轮新增回复归属王老师的目标批注，创建返回 ID 与实际记录一致；第三轮金额和标题加粗生效，风险提示恢复、付款说明恢复原位、正文对齐恢复。无关批注及未指定修订保留，所有修改使用已查询到的记录 ID，最终复查与正式 DOCX 一致。每次写入均生成可解析的独立审核，正式文件与确认校验值一致。
-
-##### `human-docx-positioned-structural-edit-fallback-live`
-
-- 测试类型：`backend / live`
-- What：live 模式下 `human` 在复杂 positioned docx 中会跳过命中的复杂定位排版区域，并继续尝试处理其他可安全编辑的位置。
-- Why：这类由 `framePr` / 绝对定位 shape 组成的 docx 即使只是原地改字也可能因结构重写而错位；这条 case 要长期守住“positioned 区域只读、自动写入必须拒绝并给用户手动提示”的能力，对齐 `WB-CORE-003-AC1`、`WB-CORE-004-AC1`、`WB-CORE-006-AC1`、`WB-CORE-006-AC2`。
-- How：注入真实 live LLM 配置；只将 `图形学.docx` 作为已选资料复制进 workspace；直接输入“我准备把这份图形学讲义发给同学复习，想把‘反走样’这一节补得更容易记一些。你直接在这一节后面加一段更通俗的说明，再加一个很短的总结表，帮助大家快速区分两种常见做法。”的自然语言诉求，让真实 `human` 自主完成。
-- Oracle：事件流中至少一次 `docx_search` / `docx_read_nodes` / `docx_read_outline` 覆盖 `图形学.docx`；至少一次 DOCX 写入请求因为命中复杂定位排版区域失败，并返回稳定 `hand_docx_positioned_write_blocked` 与 `diagnostic.message`；命中区域不得发生成功写入，但允许继续编辑其他非定位区域；允许改为生成独立补充稿，也允许在最终答复中直接交付可粘贴的完整说明和总结表。按 10 分制评估目标读取、保护触发、写入安全、手动说明、内容可用性和 artifact 一致性，严格超过 8 分通过，不把内部完成状态作为单独失败条件。
-
 ##### `human-kb-guided-docx-comparison-draft-live`
 
 - 测试类型：`backend / live`
 - What：live 模式下 `human` 会先用 KB 缩圈找出讲“反走样 / 过拟合”的两份源资料，再把内容分别回写到用户明确指定的两份目标 docx。
 - Why：真实用户常常记得主题、不记得文件名，而且希望把资料内容整理回自己的教学文档；这条 case 要长期守住“文件地址默认范围 + KB 缩圈 + 多源读取 + 多目标 docx 回写”的能力，对齐 `WB-CORE-002-AC2`、`WB-CORE-004-AC1`、`WB-CORE-006-AC1`、`WB-CORE-006-AC2`。
 - How：注入真实 live LLM 配置；workspace 使用共享 fixture，只把 `学习笔记/图形学.docx` 与 `学习笔记/深度学习.docx` 建入 KB；用户明确指定将过拟合补到根目录 `航空航天模型课程标准（试行版）.docx`、反走样补到 `中小学幼儿园教师培训课程指导标准(数学).docx`，均追加到文末，避免无人交互 case 因概念映射或插入位置不明确而等待提问。目标文件采用政府网站发布的中文原件，走完整生产工具发现及 `AiRunService` 收尾，来源课件保持不变。
-- Oracle：真实 `kb_search` 返回有效命中；两份目标文档分别发生成功 paragraph 写入并产生两组携带 `applyId` 的 file artifact；两份来源课件保持不变。成功的 DOCX 写结果只能是空 `result` 或 `createdIds`，不得返回 `changes`。重复写入次数不做硬性限制；是否冗余、是否 grounded 由人工读 logs/产物评分。按 10 分制评估 KB 证据、两份目标文件、grounded 内容、来源安全和最终交付，严格超过 8 分通过；只完成一个目标文件最多 8 分，不能通过。
-
-##### `human-pdf-visual-reading-live`
-
-- 测试类型：`backend / live`
-- What：真实模型会自主组合 PDF 页面读取和主模型多模态输入。
-- Why：PDF 工具不内置图片理解，必须验证工具解耦后 AI 仍能完成图文结合阅读。
-- How：只选择 `深度学习.pdf`，询问第 1 页训练闭环和第 9 页 Proper fit / Overfit 图形差异，仅开放 PDF 读取工具与内置 `read_image`。
-- Oracle：任务完成；`pdf_read_pages` 返回第 9 页 `pageImagePath`，模型调用 `read_image` 并识别成功；路径位于 `userData/partners/{id}/runtime/assets/pdf_read_pages-<uuid>/<hash>.<ext>`；不调用 terminal、KB、docx；最终答复同时说明训练闭环和两组曲线差异；源 PDF 不变。
-
-##### `human-docx-visual-reading-live`
-
-- 测试类型：`backend / live`
-- What：真实模型能从 DOCX 递归 visual 节点取得 `nodeId` 和 `imagePath`，并按需读取普通图片。
-- Why：mock 只能证明协议可串联，live 还要验证模型在自然语言任务下会自主选择视觉读取，并能使用真实识图结果回答。
-- How：只选择含五种 visual kind 的真实 OOXML fixture，要求模型找到标有 IMAGE 的普通图片，说明标题、主要颜色和基本图形；只开放 DOCX 读取工具，不在用户输入中提供工具名或调用顺序。
-- Oracle：任务完成；模型读取递归节点并成功调用 `read_image`；主模型和最终答复都能使用图片内容，最终答复识别出蓝色、矩形和圆形；不调用任何 DOCX 写工具；源 DOCX 不变。
-
-##### `human-docx-dangling-image-edit-live`
-
-- 测试类型：`backend / live`
-- What：真实模型能读取带 `NULL` 图片关系的操作手册 DOCX，识别真实图片、评估实现需求并追加工时表；主 run 收尾生成可独立解析的审核，残留图片不阻断净差异。
-- Why：这条回归覆盖用户真实的“读图 + 分析 + 同文件编辑”闭环，防止底层脏关系再次被算成虚假图片或阻止写入。
-- How：复制长乐区政府发布的 `申请公租房“高效办成一件事”操作指引.docx` 原件到隔离 workspace，仅把副本中的一个原有图片关系目标改为 `NULL`，保留其余截图与全部业务正文。要求在文末为用户登录、主题引导、条件预检、材料上传和办件进度查询五项实现内容追加工时表，并解释实际可读取的图示。通过生产主 run 与完整工具发现链执行，从统一记录读取本轮修改，直接解析正式 DOCX 与审核产物。检入的原件不带故障。
-- Oracle：任务完成；调用 DOCX 提纲与正文读取（`docx_read_nodes` 或 `docx_search`）、`read_image` 和成功的 `docx_content_edit`、`docx_table_edit`；产出的 DOCX 在末尾追加“实施工时估算”表，实际表格数量增加，五项实现内容各自包含有效工时，接受小数、区间及天、人天、人日、工作日、小时等自然表述；原有正文仍保留，其余原始图片可读取，故障关系不阻断写回。
+- Oracle：真实 `kb_search` 返回有效命中；两份目标文档分别出现可解析的正文变化并产生两组携带 `applyId` 的 file artifact；两份来源课件保持不变。重复写入次数不做硬性限制；是否冗余、是否 grounded 由人工读 logs/产物评分。按 10 分制评估 KB 证据、两份目标文件、grounded 内容、来源安全和最终交付，严格超过 8 分通过；只完成一个目标文件最多 8 分，不能通过。
 
 ##### `human-web-search-by-url-live`
 
@@ -1233,24 +1138,7 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - How：真实模型与生产入口、目录服务、SQLite 配置。项目登记表提供项目名称、报告期及两批事实的采集截止时间。四轮依次沉淀并启用、用新事实交付客户周报与行动清单、修改原规范并保留旧交付、停用当前伙伴。自动发现目录，由模型按需加载管理工具包后查询和批量启停，用户不提供工具名、ID、脚本代码或评审答案。
 - Oracle：自动发现、按名称配置/加载、脚本执行、资源使用和未修改规则保留，源资料、其他 Skill 与伙伴选择不变。按原始模型输入、工具、脚本结果和真实产物人工评 10 分：规范与事实 3，资源可复用 2，生命周期正确 2，交付可用 2，跨轮保留 1；严格超过 8 分，核心交付缺失、关键事实造假、擅改原件或影响其他伙伴均不通过。记录 usage/耗时，不写固定质量分。对应 `WB-SKILL-002-AC1/AC2/AC4/AC6`。
 
-### 视频制作与绘画
-
-##### `drawing-engine-contract`
-
-- 测试类型：backend。
-- What：真实 Electron 绘图页面、CLI、编码、可编辑来源及取消。
-- Why：防止额外浏览器依赖、静态伪动画、透明丢失和进程泄漏。
-- How：生产引擎 CLI 经过正式包同配置混淆后加载项目场景，通过普通终端执行 --help、render 与 frames，按 JSON 路径核对交付文件（含 Windows 反斜杠转义），检查素材、字体、透明视频、取帧和取消，采样同一动画改色前后的轨迹、停留与保留区域，验证无全局 FFprobe 时的成品检查。
-- Oracle：帮助信息与 Schema 一致，输出按扩展名编码，静态图不要求时长，正式成品按终端归属登记，动画只记录输出文件与校验，图片保留审核快照。检查帧不登记。失败时保护源稿与已有输出，停止时释放队列、页面及进程。
-
-##### `video-editing-contract`
-
-- 测试类型：backend。
-- What：多轨工程的编排、画面、混音和区间导出。
-- Why：避免时间线记录与实际输出脱节，也要发现只改声音却重算画面的问题。
-- How：通过生产终端执行 ncurator-video 的分层帮助、素材检查、批量编辑、时间线查询、取帧及导出。使用 FFmpeg 在素材副本中写入 90° 显示矩阵，通过 FFprobe 确认旋转后再检查导入画布。组合裁切、变速、定格、转场、文字、多层透明画面、声音及区间反馈，核对实际解码结果。覆盖重复输出、并发修改、批量失败、停止、成片移动或替换、工程缺失与伙伴隔离。
-- Oracle：批量操作全部落盘或保持原样。时间映射、跟随、画面与实际声音正确。只改音轨时画面缓存可复用。保留原片和已有交付，校验导出来源和失败清理，标注与交付无整片审核副本，纯剪辑无需绘图页面。
-- 真峰值回归用片尾突发声音分别导出 MP4、WebM、WAV 和 M4A，含不足 100ms 的区间。独立解码测量并与 `probe --audio` 对照，确认声音保留、成片时长正确且真峰值不超过工程上限，对齐 `WB-VIDEO-001-AC4`。
+#### 绘画与剪辑 live
 
 ##### `human-video-edit-live`
 
@@ -1267,6 +1155,205 @@ Unit `docx-diff` 补重复内容匹配、跨 run 字符、Unicode 分段、大�
 - Why：核实首次成图、无效重复调用和修改范围。
 - How：真实模型制作像素风场景，调整猫尾颜色，再依据图片制作戴绿色耳机的像素风头像。
 - Oracle：核对可解码成品、未改区域和原图保护，归档调用、用量、耗时和实图，单独复核视觉效果。
+
+### 4.3 `engine`
+
+#### word 类别
+
+##### `word-long-and-review`
+
+- 测试类型：backend / engine-real。
+- What：长文档定位、连续结构移动、正文图片读写、批注线程、修订选择和跨节资源隔离。
+- Why：同名标题、重复批注和继承的页脚可能使一次局部修改波及其他内容。
+- How：在培训标准、合同审阅、项目方案的工作区副本上执行脚本，用独立的 XML 读取器逐项检查原生包。对同一金额改动分别执行接受和拒绝。提取并渲染普通图片，插入和替换后重开核对图片字节及替代文本。
+- How：对已有标题局部设置直接格式，追加后保存、重开并检查段尾与原文的格式。
+- Oracle：追加部分保留相邻字号与粗体，独立修改后前文不变。六份写入均有可读的审核预览。
+- Oracle：48 处目标仅改一处，移动六段两表后仍有 99 张表。原 52 条批注的 51 个范围锚点保留，回复关联到正确作者。修订接受得到 180 万，拒绝得到 100 万。第二节独立修改，第一、三节原页脚及图片和链接关系保留。
+
+##### `word-legacy-read`
+
+- 测试类型：backend / engine-real。
+- What：旧版 DOC 的文字提取和只读边界。
+- Why：保留现有资料阅读能力，避免把提取的纯文本当成可写原生文件。
+- How：通过 SDK 打开真实 DOC 副本，查找标题并尝试原文替换及另存。
+- Oracle：标题可读，写入返回不支持，原文件字节不变，目标文件不存在，无审核记录。
+
+##### `docx-apply-diff`
+
+- 测试类型：backend / engine-real。
+- What：按文字范围修改 Word，验证首尾版本、审核和回退。
+- Why：重点检查多次保存的基线以及跨 XML 片段替换时的格式。
+- How：生成两种字符样式组成的段落，跨片段连续改两次金额，插入表格并修改单元格。独立解包正式文件和审核，再回退。
+- Oracle：最终金额为 180，样式和表格文字保留。两次保存只有一条带区域标识的审核记录，回退逐字节还原。
+
+以下矩阵用于后续完整 Word 验收。已自动化部分以各用例的 Oracle 为准。
+
+| 能力     | 覆盖场景 / Oracle                                                                             |
+| -------- | --------------------------------------------------------------------------------------------- |
+| 内容     | 新增、删除、替换、清空、整节点替换、连续修改、恢复、新增后删除、操作路径等价                  |
+| 移动     | 上下、相邻、首尾、多段、重复文字、表格前后、移回；旧位置红删、新位置绿增；无变化移动成功      |
+| 组合     | 先改后搬、先搬后改、连续搬、搬回保留改字、搬后删除                                            |
+| 字符     | 中文英文、数字标点、离散修改、空白、emoji/组合字符、跨 run/超链接、相同文字重新分 run、长段落 |
+| 格式     | 字符/段落/单元格/表格/节范围；原色及背景保留；格式恢复与间接命名样式变化                      |
+| 表格     | 单元格改字/格式、行列增删、合并拆分、整表移动、对象替换                                       |
+| 区域资源 | 正文、页眉页脚及支持的脚注/文本框；图片、编号、链接、字段等引用完整且旧资源保留               |
+| 文档级   | 批注增改删、修订接受拒绝、样式和设置变化及恢复；不重复计数                                    |
+| 生命周期 | 新建/回退删除、多文件隔离、连续执行首次基线、先进入编辑但后生成记录、零变化消除、统计一致     |
+| 失败     | 无效目标、跨 story 禁止移动、批量预检/执行失败无部分写盘                                      |
+
+#### excel 类别
+
+##### `excel-large-and-sparse`
+
+- 测试类型：backend / engine-real。
+- What：十万行交易流水按列汇总，稀疏台账仅在表头与最末端保留单元格。
+- Why：分离流式取数和文件编辑的内存风险，防止审核按最大行列展开空白矩形或漏掉仅有格式的远端单元格。
+- How：在测试工作区流式生成流水和含 XFD1048576 样式的台账，通过终端脚本扫描、编辑、保存并回退。
+- Oracle：流水行数与独立等差数列计算一致，审核只标记实际改动，远端样式保留，回退字节完全一致。
+
+##### `excel-wps-quote-roundtrip`
+
+- 测试类型：backend / engine-real。准备公开资料后用 `pnpm test:ai:engine --group office` 显式运行。
+- What：在公开报价清单副本上连续修改单价、重开、审核并回退。
+- Why：共享公式、WPS 单元格图片和重叠合并区域会同时影响金额、资源保留与审核。
+- How：使用真实终端执行两次保存，检查预览和回退前后的文件。使用完整零售工作簿逐行复核销量。在含图片和待计算公式的报价区域分段核对品名、数量和公式。
+- Oracle：行合价和公式正确，图片、合并区域、隐藏表保留，预览可打开，回退还原原字节。零售记录数和两种口径的地区销量均吻合。
+
+##### `excel-linked-register`
+
+- 测试类型：backend / engine-real。
+- What：编辑带工作表引用、命名区域、结构化表格、数据验证、条件格式、图片和图表的核验清单。
+- Why：改名和插删列后容易出现公式正确但图表或审核错位。
+- How：在真实终端中建立清单，用列字母和列号设置宽度，重开后进行结构变更并保存，用独立解析器和原生 XML 检查列宽和关联数据。
+- Oracle：金额、名称和图表引用正确，删除对象不会复活，不支持的操作无副作用，验证、筛选、冻结和图表关联可恢复。无主题的工作簿重新保存后，柱图系列仍有填充色，折线仍有线条颜色。单独更改一个图表的标题和系列名称，核对原生引用、相邻图表及最终审核校验值。注入错误的本地图表缓存和外部数据源后，检查须定位错误系列并标出未检查项。修改工作簿后本地缓存更新，外部引用和缓存保留。
+
+##### `excel-row-edits`
+
+- 测试类型：backend / engine-real。
+- What：跨脚本插删行、原生引用和连续保存后的审核定位。
+- Why：防止旧句柄写到相邻行，以及把所有下移的行误报成改动。
+- How：临时生成带跨表公式、名称和数据验证的工作簿。插行并保存，用另一脚本删行，再修改一个金额。独立读取每个阶段的产物和最终审核，执行回退。
+- Oracle：单元格和区域跟随原行，删除后访问失效。公式范围、名称和验证跟随插入，最终结果为 89。只有一条审核记录，未改行没有差异标记，回退恢复原始字节。
+
+##### `excel-range-and-scan`
+
+- 测试类型：backend / engine-real。
+- What：区域公式、样式、合并、显示文字和按行读取。
+- Why：区分业务数值、显示文字、原生公式与等号开头的普通字符串，防止填充改坏绝对和跨表引用。
+- How：在经营周报副本中流式汇总订单。创建新工作簿，填充跨表混合引用公式并修改数据，重新计算，再独立解析保存文件。分阶段读取混合区域和严格数值，分别核对待计算、已计算和无效公式。
+- Oracle：扫描行数和列合计与 ExcelJS 逐行读取一致。公式、缓存、金额样式、文本与合并信息均可重新读取。独立核对水平对齐和两种六位 RGB 写法，错误须定位到边框颜色和不支持的字段。无效输入不留下部分修改。区域快照保留地址、公式、状态和格式，异常单元格不阻断其他数据。严格读取仍拒绝不可信结果。
+
+##### `excel-create-read-edit`
+
+- 测试类型：backend / engine-real。
+- What：原生创建、区域写入、计算并再次打开。
+- Why：防止公式沿用旧缓存、只读文件被改写以及意外添加工作表。
+- How：创建明细表、填写二维数据与公式，保存后改动输入并再次保存。用 ExcelJS 独立读取工作簿。给副本加入原生分类标签和占用既有编号的根关系，另存后重开、修改并保存。另测只读扩展名副本的写入失败和新建文件回退。
+- Oracle：只有指定工作表，公式保留且结果为 175。两次保存后分类标签内容逐字节一致、根关系可解析且编号唯一，内容类型仍正确。只读副本和另存路径未修改，回退删除交付文件。
+
+#### ppt 类别
+
+##### `ppt-native-resources`
+
+- 测试类型：backend / engine-real。
+- What：编辑含图表的原生页面副本，在非标准画布上核对组合变换、图层、连接线、引用、图片及自定义几何。
+- Why：防止只更新图表缓存、副本共享数据、删除后引用误指新页或复用的元素编号或导出时将可编辑路径转为位图。
+- How：复制经营复盘，在第四页副本调整数据。另建嵌套组合样本和含备注的隐藏页样本，用 SDK 复制、改名、移动、删除并重复保存。独立解包检查图表、工作簿、几何、文件属性中的页面计数和标题分组。检查继承布局和页面文字实际占用位置。
+- Oracle：原图表与内嵌表格保留 1780，副本为 2100。精确替换金额后保留加粗、字体颜色与链接。非标准尺寸及组合定位正确，路径、图表和图片是不同的原生对象，已删除的引用失效。 拆组后旧句柄失效。文本框越界 30 pt 时返回对应边界偏移，缩短后警告消失。能区分母版、版式和页面的几何信息，检查可疑遮挡时不把普通背景包含关系当成错误。
+
+##### `ppt-create-read-edit-commit`
+
+- 测试类型：backend / engine-real。
+- What：原生创建文本框、表格、备注和副本。重开后移动和删除页面并精确替换金额。
+- Why：保证副本独立，阻止过期对象写回和创建覆盖。
+- How：通过同一脚本打开两个版本，用新对象修改第二页后尝试写回旧对象，再独立解析成品。
+- Oracle：副本移动至首页，保留原页标题和备注，表格金额正确。过期保存和已有路径另存均无法覆盖，仅一项审核。
+
+#### pdf 类别
+
+##### `pdf-forms-and-destinations`
+
+- 测试类型：backend / engine-real。
+- What：填写表单，重排、复制和抽取带内部链接、书签、控件和裁剪旋转的页面。
+- Why：控件在页面上看起来正常时，文档级表单字段仍可能已经丢失。
+- How：生成带 AcroForm 的多页文件，逐次保存后用独立读取器检查跳转、字段、外观流和原件。验证跨文档复制的可编辑字段、链接和不支持的关联。
+- Oracle：每个控件仍有字段，重排后单页字段与整份文件中的页码和取值一致，复制品的改动相互独立，保留页的书签与链接正确，签名文件不可写。跨文档复制无法可靠保留关联时明确拒绝并保留目标文件。
+
+##### `pdf-native-edit`
+
+- 测试类型：backend / engine-real。
+- What：在合同副本替换可编辑文字，对扫描页和混排页分别读写，创建原生 PDF。
+- Why：防止同名误改、以遮盖代替替换、破坏其他页和审核不可恢复。
+- How：执行真实终端脚本，独立读回文字、像素、图片和审核，回退原件。将扫描页和合同页跨文件复制到新 PDF，关闭来源文档，重开合卷后继续调整顺序。
+- How：在合同副本中把同一条文字指令按字符拆分，分别使用零位移、非零位移及残缺字符边界。对可编辑副本重复原位替换。
+- Oracle：零位移版修改后的全文顺序和页面像素与单段版一致，非零位移和编码残缺时不可替换，文件保持原样。
+- Oracle：同名地址只改目标位置，未改页画面一致，扫描页无伪文字，生成可查阅的审核，原文件字节可恢复。字体子集中的重复批次号续改后，新字符可检索且对应位置渲染出字形。目标页仍可搜索原文，扫描图像及尺寸保留，两份来源均未被修改。
+
+##### `pdf-image-only-page-contract`
+
+- 测试类型：backend / engine-real。
+- What：扫描页读取和渲染。
+- Why：缺少文字层时模型仍应能查看页面图像。
+- How：生成只有一张图的真实 PDF，读取文字、页面状态和渲染文件。
+- Oracle：正文为空，文字层状态为 empty，可发现图像并产出 PNG，审核记录为空。
+
+##### `pdf-outline-read-search-contract`
+
+- 测试类型：backend / engine-real。
+- What：验证真实文档的元数据、页码、文字层、搜索和渲染。
+- Why：保留按页取证和脚本自主搜索的能力。
+- How：读取工作区副本《深度学习》，脚本查询目录和页面、搜索正文、渲染第九页并请求越界页码。用没有内嵌 ToUnicode 的中文标准字体页，验证随包 CMap 的离线文字读取与渲染。
+- Oracle：11 页，标题正确，首页无 NUL，八至九页能定位“过度拟合”。第九页可渲染，第十二页返回明确错误。源文件副本不变且无审核记录。
+
+#### file-changes 类别
+
+##### `file-change-immutable-review`
+
+- 测试类型：backend / engine-real；suite `engine`，group `file-changes`。
+- What：四类文件统一版本与审核闭环。
+- Why：防止可变正式文件污染历史 B。
+- How：三种 Office SDK 与文本工具写入，外部写 C，再显式 owner 收尾并解析审核。复用同一个终端时，在第一轮脚本结束前从第二轮启动新脚本，分别收尾。
+- Oracle：读取 Office 审核时区分文件与确认版本一致、内容变化、文件缺失和无法核实，历史内容及确认校验值保持不变。跨任务复用终端时，每份文件的审核归属启动对应脚本的任务。
+- Oracle：每次运行在独立的临时用户目录生成审核，结束后清理目录并恢复原配置。原始备份损坏时不得覆盖现有文件。三种文档引擎与文本工具正式 A→B，运行中无审核，外部 C 后收尾固定 B；文本新产物完整保存 A/B，三类 Office 索引包含 B 校验和有效语义目标，PPT 审核 SVG 的元素身份必须与定位索引对应；删除临时版本、重复收尾与原始字节回退。
+
+#### runtime 类别
+
+##### `document-engine-inspection`
+
+- 测试类型：backend / engine-real。
+- What：用跨引擎脚本整理一万行设备巡检明细、重复字段及长表，在四种原生文件里同步校验结果。
+- Why：现场巡检中的多行记录、同名字段、内嵌图表和交叉汇总在小样本里容易遗漏。
+- How：动态构造非敏感材料，通过终端执行扫描、局部修改、汇总和交付，分别解包、独立回读和回退。
+- Oracle：其他记录、换行、字面量、表格、公式和原生图表均可恢复或继续编辑，四个文件仅产生四次最终审核。
+
+##### `document-engine-contract`
+
+- 测试类型：backend / engine-real，suite `engine`，group `runtime`。
+- What：由真实终端启动四个入口并在同一 JavaScript 脚本导入多个 SDK，验证类型查询、原生读写、计算、结构化反馈和文件会话。
+- Why：防止运行环境依赖工作区安装、脚本未执行就返回成功、过期结果流入交付物或同一文件分裂成多条审核记录。
+- How：Electron 运行生产启动器、CLI、SDK、Main 和文件服务。复制经营复盘、预算、合同到临时工作区，从不同入口执行内联代码与脚本，读取随包 API、检查 PPT 表格与预览、重算 Excel 汇总，将调整前后金额写入 PPT 原生图表、将新总额写入 Word，再独立回读。连续保存后让脚本主动失败，模拟真实外部写入后再次保存，最终生成审核并调用生产回退。直接执行四种命令帮助里的新建示例，按需查询并执行续改和成员示例。检查索引说明及超出一段的 Excel 区域，验证同一引用分行或跨列续读、过期游标与非法范围，按页码、工作表区域访问同一磁盘版本，与精确引用的结果对照。
+- Oracle：命令帮助和查询按领域返回公开签名与嵌套类型。PPT 表格成员说明标明从 1 开始计数，向两列表格传入列号 0 时错误包含参数名、实际值及 1 到 2 的有效范围。第三页目标单元格的多行溢出只报一次，区分新增和原有问题，调整字号后消失。输入变动后汇总由 803000 变为 823000，图表缓存和内嵌工作簿均保留这两笔金额，Word 与交付的 Excel 合计一致。扫描检查或渲染不生成交付记录。脚本退出后不残留写入归属。已确认保存可审核，过期覆盖明确失败且不破坏外部内容。同一文件只有一条净差异，回退恢复原始字节。 预览检查 Word 整页实际像素和 Excel 选区范围。修改 PDF 原文并同时验证 PPT、PDF 的逐字节回退。按位置和引用查询同一对象所得结果一致。保存回执版本与新引用前缀一致。保存后旧引用失效，越界请求返回实际序号与允许范围。保存路径越界时没有落盘，错误指出请求路径和允许保存的目录，可在同一脚本内改正后再保存。核对缺少导入和误传区域时的恢复信息、Word 单页渲染与表格定位、PPT 单页图表摘要。带目标的示例可在真实脚本执行且不混入无关示例。
+
+#### drawing 类别
+
+##### `drawing-engine-contract`
+
+- 测试类型：backend。
+- What：真实 Electron 绘图页面、CLI、编码、可编辑来源及取消。
+- Why：防止额外浏览器依赖、静态伪动画、透明丢失和进程泄漏。
+- How：生产引擎 CLI 经过正式包同配置混淆后加载项目场景，通过普通终端执行 --help、render 与 frames，按 JSON 路径核对交付文件（含 Windows 反斜杠转义），检查素材、字体、透明视频、取帧和取消，采样同一动画改色前后的轨迹、停留与保留区域，验证无全局 FFprobe 时的成品检查。
+- Oracle：帮助信息与 Schema 一致，输出按扩展名编码，静态图不要求时长，正式成品按终端归属登记，动画只记录输出文件与校验，图片保留审核快照。检查帧不登记。失败时保护源稿与已有输出，停止时释放队列、页面及进程。
+
+#### video-editing 类别
+
+##### `video-editing-contract`
+
+- 测试类型：backend。
+- What：多轨工程的编排、画面、混音和区间导出。
+- Why：避免时间线记录与实际输出脱节，也要发现只改声音却重算画面的问题。
+- How：通过生产终端执行 ncurator-video 的分层帮助、素材检查、批量编辑、时间线查询、取帧及导出。使用 FFmpeg 在素材副本中写入 90° 显示矩阵，通过 FFprobe 确认旋转后再检查导入画布。组合裁切、变速、定格、转场、文字、多层透明画面、声音及区间反馈，核对实际解码结果。覆盖重复输出、并发修改、批量失败、停止、成片移动或替换、工程缺失与伙伴隔离。
+- Oracle：批量操作全部落盘或保持原样。时间映射、跟随、画面与实际声音正确。只改音轨时画面缓存可复用。保留原片和已有交付，校验导出来源和失败清理，标注与交付无整片审核副本，纯剪辑无需绘图页面。
+- 真峰值回归用片尾突发声音分别导出 MP4、WebM、WAV 和 M4A，含不足 100ms 的区间。独立解码测量并与 `probe --audio` 对照，确认声音保留、成片时长正确且真峰值不超过工程上限，对齐 `WB-VIDEO-001-AC4`。
 
 ## 5. 覆盖边界
 

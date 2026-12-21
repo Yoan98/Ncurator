@@ -1,5 +1,6 @@
 import { assertRunFileReviews } from '../../../../harness/backend/fileReviewAssertions'
 import fs from 'node:fs/promises'
+import * as mammoth from 'mammoth'
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import type { AiRunEvent, JsonObject, JsonValue } from '../../../../../src/shared/types'
@@ -12,24 +13,16 @@ import {
   SHARED_WORKSPACE_FIXTURE_PATH
 } from '../../../../harness/backend/aiLiveTestData'
 import {
-  collectDocxWriteContentKinds,
-  collectStartedDocxWriteSourcePaths,
+  wordChanges,
   countDocxApplyArtifacts,
   countDocxFileArtifacts,
   filterAiRunEventsByType,
-  hasKbToolCall,
-  isDocxWriteInput
+  hasKbToolCall
 } from '../testUtils'
 
 const isJsonObject = (value: JsonValue | undefined): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const DOCX_WRITE_TOOL_NAMES = new Set([
-  'docx_content_edit',
-  'docx_format',
-  'docx_table_edit',
-  'docx_comments_revisions'
-])
 const hasSuccessfulKbSearchHit = (events: readonly AiRunEvent[]): boolean =>
   events.some((event) => {
     if (event.type !== 'tool_call_result' || event.toolName !== 'kb_search') return false
@@ -122,22 +115,7 @@ describe('ai human live backend', () => {
         const requiredFilesIndexed = requiredIndexedRelativePaths.every((relativePath) =>
           indexedSupportedFiles.some((file) => file.relativePath === relativePath)
         )
-        const openedSourcePaths = filterAiRunEventsByType(events, 'tool_call_started')
-          .filter((event) => event.toolName.startsWith('docx_'))
-          .map((event) => event.input.sourcePath)
-          .filter((value): value is string => typeof value === 'string')
-        const writeSourcePaths = collectStartedDocxWriteSourcePaths(events, isDocxWriteInput)
-        const writeResultsAreMinimal = toolResults
-          .filter((event) => DOCX_WRITE_TOOL_NAMES.has(event.toolName) && event.result?.ok === true)
-          .every((event) => {
-            const data = event.result?.data
-            return (
-              isJsonObject(data) &&
-              !('changes' in data) &&
-              Object.keys(data).every((key) => key === 'createdIds')
-            )
-          })
-        const changedContentKinds = collectDocxWriteContentKinds(events)
+        const writeSourcePaths = wordChanges(events).map((e) => e.path)
         const sourceDocRelativePaths = new Set(
           result.workspaceSeed.sourceDocs.map((fixture) => fixture.relativePath)
         )
@@ -158,7 +136,18 @@ describe('ai human live backend', () => {
               sourcePath.endsWith(`/${path.basename(fixtureDoc.relativePath)}`)
           )
         ).length
-        const groundedContentSatisfied = changedContentKinds.includes('paragraph')
+        const checks = await Promise.all(
+          result.workspaceSeed.targetDocs.map(async (file) => {
+            const before = result.workspaceSeed.trackedDocs.find(
+              (doc) => doc.relativePath === file.relativePath
+            )
+            if (!before) return false
+            const prior = await mammoth.extractRawText({ buffer: Buffer.from(before.bytes) })
+            const current = await mammoth.extractRawText({ path: file.workspacePath })
+            return current.value.trim().length > 0 && prior.value !== current.value
+          })
+        )
+        const groundedContentSatisfied = checks.every(Boolean)
         const deliverySatisfied =
           result.output?.status === 'completed' &&
           filterAiRunEventsByType(events, 'file_artifact').filter(
@@ -170,7 +159,6 @@ describe('ai human live backend', () => {
           kbEvidenceSatisfied &&
             writtenTargetCount === result.workspaceSeed.targetDocs.length &&
             groundedContentSatisfied &&
-            writeResultsAreMinimal &&
             sourceDocsUnchanged.every(Boolean) &&
             deliverySatisfied,
           {
@@ -178,15 +166,13 @@ describe('ai human live backend', () => {
             message:
               'live KB-guided DOCX case 应基于 KB 检索证据完成两份目标文档的写入交付，并保持来源文件不变。',
             data: {
-              openedSourcePaths,
               writeSourcePaths,
-              writeResultsAreMinimal,
               toolNames,
               sourceDocRelativePaths: [...sourceDocRelativePaths],
               sourceDocsUnchanged,
               requiredIndexedRelativePaths,
               indexedSupportedFiles,
-              changedContentKinds,
+              checks,
               artifacts: result.output?.finalArtifacts
             }
           }

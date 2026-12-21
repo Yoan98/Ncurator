@@ -150,7 +150,7 @@ describe.runIf(win || process.platform === 'darwin')('real terminal interactions
       await send(
         win
           ? "$n++; if($saved.Path -eq $PWD.Path){ $env:NC_SAMPLE+'-'+$n+'!' }\r"
-          : '((++n)); [[ $saved == $PWD ]] && echo "$NC_SAMPLE-$n!"\r',
+          : "((++n)); [[ $saved == $PWD ]] && printf '%s-%s!\\n' \"$NC_SAMPLE\" \"$n\"\r",
         '中文-' + n + '!'
       )
     }
@@ -168,7 +168,9 @@ describe.runIf(win || process.platform === 'darwin')('real terminal interactions
     const manager = create()
     const first = await manager.run({
       ...start,
-      command: (win ? 'python' : 'python3') + ' -I -i -q',
+      // Make Python the foreground process. A noninteractive wrapper zsh
+      // receives the same SIGINT and can otherwise report 130 after Python exits 0.
+      command: (win ? 'python' : 'exec python3') + ' -I -i -q',
       maxWaitSeconds: 2
     })
     const key = { ...scope, terminalId: first.terminalId }

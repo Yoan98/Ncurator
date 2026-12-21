@@ -27,13 +27,13 @@
 - `browser-use-task-panel` 需要真实 AI run 触发 `browser_use` 并驱动内置浏览器完成本地内容输入与 hover-退出网页任务（observe→actionId act，支持 text 注入）；必须在无进程级远程调试口下完成。同时验证多个浏览器 Tab 独立历史、共享持久站点数据、切换文件后网页状态不销毁，以及同 URL 标签不会让 Stagehand 串页，不能用 fake browser 替代。
 - `web_search` 单独覆盖：搜索 case 验证 type=search 后 type=fetch 读取网页正文；直接 URL case 使用正文由 JavaScript 渲染的真实本地页面，验证冻结网页后台进程连接浏览器并取得正文，不设置本地地址绕过抓取的测试配置。两类 case 均验证结果只回模型、不自动展开右侧面板，对齐 `WB-CORE-007-AC4`；正式包从系统真实入口启动，规则见 `doc/test.md`。
 - Workbench 附件链路不限制文件扩展名、大小、数量或目录大小；点击 `+` 直接打开系统选择器，Windows 多选文件，macOS 可混选文件与目录，拖放接受文件与目录并保留源绝对路径，目录不递归扫描；附件卡片采用紧凑内边距，文件夹、音频和视频分别使用对应图标；图片保持灯箱预览，支持右侧文件预览的文档打开资源 Tab，文件夹打开系统文件管理器，音视频和其他不支持右侧预览的文件定位到系统文件所在位置；粘贴文件保存到 `userData/partners/{id}/runtime/assets/<assetBucketId>/`。`assetBucketId` 为输入草稿 UUID，发送给 AI 时只传附件名称与路径，本地缩略图不进入模型上下文，不做发送前内容提取；文件是否可被 AI 工具处理由 AI 工具层自行判断。无伙伴时空态 Composer 不接受附件。
-- Excel / PPT / DOCX / PDF 工具的输入输出、operation、原子失败与 diff artifact 语义由 AI tool 测试承担；Workbench apply case 只验证真实用户流程、预览入口、审核交互与回退，不重复枚举底层操作矩阵。其中 Excel 工具侧（`WB-EXCEL-001` / `WB-EXCEL-002`）覆盖 `WB-EXCEL-001-AC3/AC4/AC6/AC7`、`WB-EXCEL-002-AC2/AC3/AC5–AC8`（`WB-EXCEL-002-AC3` 记录/baseline **只在 ai-test 硬断言**）；Workbench e2e 覆盖 `WB-EXCEL-001-AC5`、`WB-EXCEL-002-AC1/AC4/AC9` 用户闭环（UI 可见单入口，不重复硬断言 AC3）。
+- Word、Excel、PPT 和 PDF 引擎的输入输出、保存状态、失败与审核语义由 AI engine 测试承担；Workbench apply case 只验证真实用户流程、预览入口、审核交互与回退，不重复枚举底层操作矩阵。其中 Excel 工具侧（`WB-EXCEL-001` / `WB-EXCEL-002`）覆盖 `WB-EXCEL-001-AC3/AC4/AC6/AC7`、`WB-EXCEL-002-AC2/AC3/AC5–AC8`（`WB-EXCEL-002-AC3` 记录/baseline **只在 ai-test 硬断言**）；Workbench e2e 覆盖 `WB-EXCEL-001-AC5`、`WB-EXCEL-002-AC1/AC4/AC9` 用户闭环（UI 可见单入口，不重复硬断言 AC3）。
 
 - 几何取证使用真实 DOM 与原生窗口 bounds；非整数 DPI 下，固定 CSS 尺寸只容许 0.05px 的布局量化误差。确认窗口须完整覆盖父内容区，不允许留缝，原生边界向外量化最多 2 DIP。原生菜单、确认窗口及桌面光标用例串行独占焦点。
 
 ### 文件审核共同验收
 
-`result/apply` E2E 验证正式文件预览、固定审核内容、模式切换与回退的用户闭环。临时工作快照清理、首次字节基线、净差异及文件结构由 AI 的 `file-change-immutable-review` 和 Excel / PPT 工具用例补充；各层已验证子项与缺口见 §6。
+`result/apply` E2E 验证正式文件预览、固定审核内容、模式切换与回退的用户闭环。临时工作快照清理、首次字节基线、净差异及文件结构由 AI 的 `file-change-immutable-review` 和 Excel / PPT 引擎用例补充；各层已验证子项与缺口见 §6。
 
 ## 3. Suite 设计
 
@@ -423,7 +423,7 @@ pnpm test:update:e2e
 - Oracle：核对输入和消息中的引用使用格式图标、正文色文件名与蓝色位置。Excel 范围与确认时保存的位置一致。悬浮只显示工作表、范围及单元格内容，不显示内部快照结构。连续文档选区与想法保持行内混排，宽度不足时自然折行，正文空白保持原样。
 - How：Excel 明确操作表格主画布，验证浮层可见、想法确认和 Composer token，再由真实 AI 按引用范围读取；在隔离工作区的 PPT 副本加入既有 DOCX fixture 的真实内嵌 PNG，以及含两个文字子元素与无文字形状的嵌套组合，作为图片/组合点击与拖动输入，不改原始 fixture。核对组合子元素只渲染一次，点击任一子元素都引用最外层组合；真实 AI 通过页/元素标识读取源内容及子元素关系。
 - How：PPT 验证“引用本页”按钮的图标、紧凑高度与页码提示，通过键盘引用整页。在 100%、最小 25% 和放大后从文字、图片、已引用元素及空白处左键拖动，包含超过旧边界的大幅位移；通过真实鼠标与只读 DOM 观测精确画布位移、光标、浮层、原生文字选区和 toast，核对缩放按钮保留位移、滚轮跨越 100% 时保持鼠标锚点、“适应窗口”恢复中心；覆盖拖回起点、Esc 取消手势、单击编辑以及空格/中键快捷操作，整页引用后仍可点击新元素引用。
-- How：只读采集可选 PPT 元素 ID，与真实 `ppt_read_slides` 返回的 ID 比对；TXT 编辑想法、删除重建、修改原文后回跳验证失效，再恢复原文；TXT 临时、已保存及悬停高亮截图统计深色文字像素，确认文字未被覆盖。真实悬停 TXT、MD、Excel 已保存选区（含回跳定位后的滚动）并读取命中控件的计算光标，验证单击编辑仍正常。
+- How：只读采集可选 PPT 元素 ID，与模型通过终端获得的原生 ID 比对；TXT 编辑想法、删除重建、修改原文后回跳验证失效，再恢复原文；TXT 临时、已保存及悬停高亮截图统计深色文字像素，确认文字未被覆盖。真实悬停 TXT、MD、Excel 已保存选区（含回跳定位后的滚动）并读取命中控件的计算光标，验证单击编辑仍正常。
 - How：已配置真实模型时，纯空格、换行或零宽字符保持输入、隐藏占位且发送禁用，Enter 不提交；删除后确认首个 TXT 引用位于第一行，输入有效想法后发送可用。随后插入一个 @ 文件，通过 composer DOM 几何与文本核对宽度足够时保持同行且未插入换行；主动留下首行空行、将光标移到末尾后手动新增一个换行再追加 MD 引用；逐字核对只新增这个换行，引用追加不额外增行。
 - How：混合发送前附加首尾空白，读取提交前编辑区实际首尾空白，与用户消息及真实模型请求逐字比对；核对手动首行换行数量、首尾和段内换行保留，并检查用户消息 token 的文字色、透明底色、18px 图标与源文件字节。
 - Oracle：覆盖 `WB-DOCUMENT-REFERENCE-002-AC1–AC5` 的基础引用与提交链路；混合引用使用无属性标签及必要嵌套，片段编号只在标签名出现，文档元数据与首个片段、同一文档内不同片段之间没有空白行，文字内容独立于定位块，行号、页码与前后文在 `<定位信息>` 内，片段内部不插入空白行或额外定位说明句。Excel 片段只含“工作表”与“选中单元格范围”，没有内部 display/cells/merges 快照，真实模型按范围读取值或公式，工具内容进入下一轮模型。
@@ -532,7 +532,7 @@ pnpm test:update:e2e
 - What：智能模式真实发送后，验证 run 用时、过程记录折叠、Thought / Activity 过程层渲染与最终 markdown 收口（过程流主 case）。
 - Why：重构后过程层是用户扫进度的主界面；需覆盖 Activity 折叠 header、展开平铺、加载/工具统一渲染，以及最终回答，而不是只断言“有过程块”。
 - How：真实文件地址内准备带唯一事实的文件；先创建伙伴；用户通过 UI 发送自然语言总结请求，明确要求用 `file_read` 读取实际存在的对外口径文本，再读取工作区内一个不存在的文本文件，不能以知识库搜索或终端存在性检查替代这两次读取，使真实只读工具分别返回成功和失败；run 运行期间检查已处理时间出现并递增，完成后检查固定用时、默认收起和最终回答可见；独占窗口焦点，通过界面点击展开过程记录与全部 Activity 面板，采集 header / body 文案及悬停时箭头的可见性；加载项采用“加载 + 名称”的统一文案。
-- Oracle：用户消息与 assistant 过程流逐步出现，对齐 `WB-COMPOSER-003-AC1`、`WB-COMPOSER-003-AC2`；用户与 assistant 消息不展示头像，用户消息右对齐气泡，assistant 过程流/最终输出与 composer 内容 rail 对齐，最终 markdown 无独立背景卡片，对齐 `WB-COMPOSER-009-AC1`、`WB-COMPOSER-009-AC2`、`WB-COMPOSER-009-AC3`、`WB-COMPOSER-009-AC4`。运行中过程流可见；本轮推进期间过程区底部最多一处存活信号（文字尾部 `data-live-tail` 或冷启动占位 `workbench-assistant-live-dot`，二者不同时出现），run 完成 / 失败 / 取消或等待用户操作后两者都不得残留，对齐 `WB-COMPOSER-003-AC3`。若本轮碰巧出现自动重试，重试行流光期间不得同时出现尾部黑球；强制打出重试行、单行就地更新与 429 退避由 `llm-retry-process-row` 覆盖，对齐 `WB-COMPOSER-015`。决策层（Thought）短摘要可见且不暴露原始长推理，以正常正文色（#37352F）完整展示且不截断、不折叠、无内部滚动，运行中与完成后保持相同强调度，对齐 `WB-COMPOSER-003-AC5`、`WB-COMPOSER-009-AC10`。若本轮确有可见工具调用：至少一块 Activity（`details` + summary + 展开行）；快速工具返回后至下一条内容间仍只有最新图标运动，展开时首行图标和动作保持原样，结束后停止。历史记录的箭头紧贴文字，收起时悬浮或键盘聚焦显示，展开后鼠标移开仍显示。核对明细无竖线并与标题文字左侧对齐，逐行显示工具图标与包含对象的原句，浏览器操作不产生审批卡片与审核绿勾。若含 `read_image`：收起态不展示缩略图，展开行含「读取图片」文案且按入参 `paths` 展示可点击缩略图（`workbench-read-image-thumb-*`），每张缩略图固定 54×54 方框、内部完整缩放显示（`object-contain`）不裁切，点击后打开与附件相同的 `ImageLightbox`；只合并相邻同类工具，搜索和浏览器分组，对齐 `WB-COMPOSER-003-AC6`、`WB-COMPOSER-009-AC5`、`WB-COMPOSER-009-AC6`、`WB-COMPOSER-014-AC5`、`WB-BLOCKER-001-AC8`。普通工具返回后到新内容出现前，最新标题仍展示动作和可用对象，图标是该工具自己的明细图标并带动效，文字流光和图标动效在展开前后都只出现在标题。新内容出现或本轮结束后旧标题停止动效、换回分组图标并概括全组，混合成败的文件读取仅统计成功的不同文件，失败仅在明细呈现，新增动作立体翻滚，展开区按时间正序显示全部调用且每项一次，长命令按可用宽度单行省略，读图缩略图各归本次调用。若事件含 `load_toolset` / `load_skill`：展开行文案含「加载」和名称，且不作为独立加载层；若含 docx 工具：展开行文案含“Word 文档”；对齐 `WB-COMPOSER-009-AC8`、`WB-COMPOSER-009-AC9`、`WB-COMPOSER-009-AC10`。文件名、query、命令、URL 和工具包或说明技能名不使用粗体或冒号强调，对齐 `WB-COMPOSER-009-AC7`。过程区不出现最终收尾等待文案（如“让俺收尾”），最终回答直接流式收口，对齐 `WB-COMPOSER-003-AC4`、`WB-COMPOSER-014-AC1`、`WB-COMPOSER-014-AC2`。证据引用与 terminal 状态规则仍由同域其他 case / AI suite 覆盖，本 case 保持 `WB-COMPOSER-003-AC8`、`WB-COMPOSER-003-AC9` 的过程流兼容边界（不因过程层重构破坏）。自动重试行由 `llm-retry-process-row` 覆盖；`WB-COMPOSER-014-AC3` 的截断提示和半截回答上下文边界、`WB-COMPOSER-014-AC4` 的计划进度环交互没有专门 UI 断言，见自动化覆盖边界。最终 markdown 围绕工作区事实（Alice/Bob）且不裸露 chain-of-thought，对齐 `WB-CORE-005`、`WB-CORE-006`。仅切换伙伴或新建干净对话时不得凭空出现“正在 / 已检索知识库”，对齐 `WB-COMPOSER-009-AC12`。
+- Oracle：用户消息与 assistant 过程流逐步出现，对齐 `WB-COMPOSER-003-AC1`、`WB-COMPOSER-003-AC2`；用户与 assistant 消息不展示头像，用户消息右对齐气泡，assistant 过程流/最终输出与 composer 内容 rail 对齐，最终 markdown 无独立背景卡片，对齐 `WB-COMPOSER-009-AC1`、`WB-COMPOSER-009-AC2`、`WB-COMPOSER-009-AC3`、`WB-COMPOSER-009-AC4`。运行中过程流可见；本轮推进期间过程区底部最多一处存活信号（文字尾部 `data-live-tail` 或冷启动占位 `workbench-assistant-live-dot`，二者不同时出现），run 完成 / 失败 / 取消或等待用户操作后两者都不得残留，对齐 `WB-COMPOSER-003-AC3`。若本轮碰巧出现自动重试，重试行流光期间不得同时出现尾部黑球；强制打出重试行、单行就地更新与 429 退避由 `llm-retry-process-row` 覆盖，对齐 `WB-COMPOSER-015`。决策层（Thought）短摘要可见且不暴露原始长推理，以正常正文色（#37352F）完整展示且不截断、不折叠、无内部滚动，运行中与完成后保持相同强调度，对齐 `WB-COMPOSER-003-AC5`、`WB-COMPOSER-009-AC10`。若本轮确有可见工具调用：至少一块 Activity（`details` + summary + 展开行）；快速工具返回后至下一条内容间仍只有最新图标运动，展开时首行图标和动作保持原样，结束后停止。历史记录的箭头紧贴文字，收起时悬浮或键盘聚焦显示，展开后鼠标移开仍显示。核对明细无竖线并与标题文字左侧对齐，逐行显示工具图标与包含对象的原句，浏览器操作不产生审批卡片与审核绿勾。若含 `read_image`：收起态不展示缩略图，展开行含「读取图片」文案且按入参 `paths` 展示可点击缩略图（`workbench-read-image-thumb-*`），每张缩略图固定 54×54 方框、内部完整缩放显示（`object-contain`）不裁切，点击后打开与附件相同的 `ImageLightbox`；只合并相邻同类工具，搜索和浏览器分组，对齐 `WB-COMPOSER-003-AC6`、`WB-COMPOSER-009-AC5`、`WB-COMPOSER-009-AC6`、`WB-COMPOSER-014-AC5`、`WB-BLOCKER-001-AC8`。普通工具返回后到新内容出现前，最新标题仍展示动作和可用对象，图标是该工具自己的明细图标并带动效，文字流光和图标动效在展开前后都只出现在标题。新内容出现或本轮结束后旧标题停止动效、换回分组图标并概括全组，混合成败的文件读取仅统计成功的不同文件，失败仅在明细呈现，新增动作立体翻滚，展开区按时间正序显示全部调用且每项一次，长命令按可用宽度单行省略，读图缩略图各归本次调用。若事件含 `load_toolset` / `load_skill`：展开行文案含「加载」和名称，且不作为独立加载层；对齐 `WB-COMPOSER-009-AC8`、`WB-COMPOSER-009-AC9`、`WB-COMPOSER-009-AC10`。文件名、query、命令、URL 和工具包或说明技能名不使用粗体或冒号强调，对齐 `WB-COMPOSER-009-AC7`。过程区不出现最终收尾等待文案（如“让俺收尾”），最终回答直接流式收口，对齐 `WB-COMPOSER-003-AC4`、`WB-COMPOSER-014-AC1`、`WB-COMPOSER-014-AC2`。证据引用与 terminal 状态规则仍由同域其他 case / AI suite 覆盖，本 case 保持 `WB-COMPOSER-003-AC8`、`WB-COMPOSER-003-AC9` 的过程流兼容边界（不因过程层重构破坏）。自动重试行由 `llm-retry-process-row` 覆盖；`WB-COMPOSER-014-AC3` 的截断提示和半截回答上下文边界、`WB-COMPOSER-014-AC4` 的计划进度环交互没有专门 UI 断言，见自动化覆盖边界。最终 markdown 围绕工作区事实（Alice/Bob）且不裸露 chain-of-thought，对齐 `WB-CORE-005`、`WB-CORE-006`。仅切换伙伴或新建干净对话时不得凭空出现“正在 / 已检索知识库”，对齐 `WB-COMPOSER-009-AC12`。
 
 - Oracle：run 开始后过程内容出现前也显示「已处理」计时和折叠箭头，用时行无底部横线，且运行至少 1 秒后用时递增；不足一分钟只显示秒数，不出现「0分钟」。完成后用时固定，且不足一分钟只显示秒数；运行中计时和 Thought 内容使用正常正文色；完成后「用时」文字及展开/收起箭头为中性灰色（#9B9A97），文字 13px、箭头 14px，Thought 保持正常正文色；Activity header 与展开面板内容保持灰色层级，已完成过程不整体降低透明度；过程默认收起。展开过程后 Thought / Activity 可见，再次收起不影响最终回答。对齐 `WB-COMPOSER-016-AC1` 至 `WB-COMPOSER-016-AC3`。
 - Oracle：任何工具失败或部分失败时 Activity header 保持中性灰色层级（流光期间可使用正文色），不显示失败次数；展开后完成、失败、终止的文字同色。
@@ -624,7 +624,7 @@ pnpm test:update:e2e
 - What：同一伙伴的多轮 AI run 能复用已加载的工具包并继续上一轮任务主线。
 - Why：续做不能丢失已有上下文，也不能每轮重复加载同一工具包。
 - How：通过真实 Workbench UI 完成两轮请求，检查两轮 human steps、工具选择和最终结果。
-- Oracle：第一轮加载 `docx-read` 工具包；第二轮不重复 toolset_loading 且能使用该工具包继续读取文档；两轮结果均完成，对齐 `WB-SESSION-005-AC1`、`WB-SESSION-005-AC2`。同一伙伴续做不自动丢掉还没压缩的历史原文，对齐 `WB-SESSION-005-AC3`。
+- Oracle：第一轮加载定时任务工具组，第二轮复用它。两轮均只执行查询，没有任务写入；两轮结果均完成，对齐 `WB-SESSION-005-AC1`、`WB-SESSION-005-AC2`。同一伙伴续做不自动丢掉还没压缩的历史原文，对齐 `WB-SESSION-005-AC3`。
 
 #### `approval-batch-flow`
 
@@ -836,9 +836,10 @@ pnpm test:update:e2e
 - Why：Excel 修改预览不能依赖模型描述，也不适合 PPT 式左右画面对比，必须直接验证工作簿数据、公式和单元格级 diff。
 - 覆盖边界：整行插入/删除的结构对齐由 AI backend 验证；UI E2E 使用清空区域验证删除内容恢复后的固定审核结果，数值参数字符串兼容不在本次改动范围。
 
-- How：通过真实 Workbench UI 用自然语言请求 AI 对已有 xlsx 分两轮修改，限定使用 Excel 工具且无需终端备份，清空含公式的明细行，保留汇总行原位置；整行插入/删除的逻辑对齐另由 AI backend 矩阵覆盖；打开修改记录，显式切换“预览/审核”，在两种模式下尝试编辑并用原生复制核对单元格原值，切换工作表和拖列宽；通过 E2E no-op 成功分支打开关联应用，再执行回退。测试进程将正式工作表重命名为 External C，以界面实际 Sheet 标签验证预览 C、历史审核仍为 B，并确认强制回退。在隔离输入增加共享样式和含公式的清空区域，真实 AI 局部修改后以网格复制取证核对普通预览与固定审核结果，并解析目标范围之外的值、样式和审核边框。
-- Oracle：正式 xlsx 的值和公式准确且没有 diff 边框，Data!B2 为数值 20，汇总公式能正常计算；Data 第 3 行内容清空，汇总保留在第 4 行且行数保持 46；同一 run 两轮修改在 UI 上只见一条本 run 修改入口；两种模式都通过 Univer 展示并可切换工作表，审核只读、正式预览可编辑保存，且不出现 PPT 前后预览；审核态被改过的 Data 工作表 tab 有绿点、未改的 Notes 无绿点，预览态均无绿点；已应用记录成功交给外部应用后显示“关闭后重新打开”提示；回退后 bytes 与修改前一致；真实调用包含 `excel_read` 和至少两次 `excel_edit`；对齐 `WB-PANEL-003-AC19`、`WB-EXCEL-001-AC5`、`WB-EXCEL-002-AC1/AC4/AC9`。
+- How：通过真实 Workbench UI 用自然语言请求 AI 对已有 xlsx 分两轮修改，保存并确认第一次修改后继续，清空含公式的明细行，保留汇总行原位置；整行插入/删除的逻辑对齐另由 AI backend 矩阵覆盖；打开修改记录，显式切换“预览/审核”，在两种模式下尝试编辑并用原生复制核对单元格原值，切换工作表和拖列宽；通过 E2E no-op 成功分支打开关联应用，再执行回退。测试进程将正式工作表重命名为 External C，以界面实际 Sheet 标签验证预览 C、历史审核仍为 B，并确认强制回退。在隔离输入增加共享样式和含公式的清空区域，真实 AI 局部修改后以网格复制取证核对普通预览与固定审核结果，并解析目标范围之外的值、样式和审核边框。
+- Oracle：正式 xlsx 的值和公式准确且没有 diff 边框，Data!B2 为数值 20，汇总公式能正常计算；Data 第 3 行内容清空，汇总保留在第 4 行且行数保持 46；同一 run 两轮修改在 UI 上只见一条本 run 修改入口；两种模式都通过 Univer 展示并可切换工作表，审核只读、正式预览可编辑保存，且不出现 PPT 前后预览；审核态被改过的 Data 工作表 tab 有绿点、未改的 Notes 无绿点，预览态均无绿点；已应用记录成功交给外部应用后显示“关闭后重新打开”提示；回退后 bytes 与修改前一致；终端脚本保存结果汇入同一条 Excel 审核记录；对齐 `WB-PANEL-003-AC19`、`WB-EXCEL-001-AC5`、`WB-EXCEL-002-AC1/AC4/AC9`。
 - Oracle：目标范围之外的共享样式不串改；普通预览显示重算结果，审核显示真实 A/B 的固定结果，恢复显示的删除内容不参与再次计算。 审核保持只读；预览可直接修改并自动保存，历史审核不随人工编辑变化；差异内置定位与切换位置恢复，对齐 `WB-PANEL-003-AC34/AC35/AC36`。
+- Oracle：在审核中外部改写文件后提示当前版本已变化，切换预览时提示消失，返回审核仍显示固定差异和版本提示。版本恢复、缺失和无法核实由 AI 引擎测试补证。
 
 #### `excel-create-diff-and-revert`
 
@@ -1171,10 +1172,10 @@ pnpm test:update:e2e
 | `WB-TERMINAL-001-AC3/AC4/AC7/AC8` | 部分覆盖：E2E `terminal-unicode-file-list` 只验中文列目录；AI `terminal-execution-contract` 验证 maxWaitSeconds 后仍运行，`terminal-risk-and-boundary-guard` 验证拒绝审批不执行；进程退出清理、跨伙伴隔离与真实计算需分别以相关 backend / live case 结果核对，不能合称本 E2E 全覆盖。 |
 | `WB-TERMINAL-001-AC9/AC10/AC11` | 待补：分页器不挂起（AC9）、并发上限时返回可回收清单并可中断后续执行（AC10）、遗留会话不阻塞新一轮且只回收最久未使用（AC11）依赖终端会话管理器的真实进程行为，现有用例只覆盖命令等待时间与审批边界；需在 AI tool 域补真实 git 多屏输出与并发/回收场景，未补前按未证实覆盖处理。 |
 | `WB-APPLY-005-AC1/AC2/AC3` | 部分覆盖：`multi-file-apply-tabs` 检查四个文件、逐项点击后的对应内容和列表保留；全部格式/历史记录组合没有逐项 UI 证据。 |
-| `WB-PPT-001-AC1/AC2/AC3/AC4/AC5/AC9/AC10` | 部分覆盖：`ppt-create-diff-and-revert` 和 `ppt-update-diff-interactions` 验证真实创建/编辑；AI `ppt-create-read-edit-commit`、`ppt-professional-element-edit`、`ppt-visual-runtime-contract` 补充结构、元素和保存前失败。公式内部只读与所有非法输入的 UI 证据未全覆盖。 |
-| `WB-PPT-002-AC1/AC2/AC3/AC4/AC5/AC6/AC7/AC8/AC9/AC10/AC11` | 部分覆盖：`ppt-update-diff-interactions` 验证前后页、变化/全部缩略图、红绿标记、缩放平移和回退；AI `ppt-diff-slide-and-element-net-semantics` 补充净变化统计。逐页滚动同步等 UI 子项待补。 |
-| `WB-EXCEL-001-AC3/AC4/AC6/AC7` | backend 补充：AI `excel-create-read-edit` 检查无默认 Sheet1；`excel-edit-operations-and-atomicity` 检查最后 Sheet、冲突和落盘边界；`excel-read-search-and-format-boundaries` 检查读取格式。宏/模板拒绝写入的用户提示与结构冲突的完整矩阵不能由现有 UI 成功链路代替。 |
-| `WB-EXCEL-002-AC2/AC3/AC5/AC6/AC7/AC8` | backend 补充：AI `excel-create-read-edit` 覆盖 AC2/AC3，`excel-edit-operations-and-atomicity` 与 `excel-blank-layout-and-sheet-identity` 覆盖 Sheet 审核结构，`excel-diff-row-structure-semantics`、`excel-diff-cumulative-net-semantics` 覆盖行对齐和净变化；这些是文件内容证据，非全量 UI 渲染验证。Sheet 移动不支持的边界未单列 case。 |
+| `WB-PPT-001-AC1/AC2/AC3/AC4/AC5/AC9/AC10` | 部分覆盖：`ppt-create-diff-and-revert` 和 `ppt-update-diff-interactions` 验证真实创建/编辑；AI `ppt-create-read-edit-commit`、`ppt-native-resources` 和 `document-engine-contract` 补充原生元素、资源独立性、布局诊断和保存冲突。公式内部只读与所有非法输入的 UI 证据未全覆盖。 |
+| `WB-PPT-002-AC1/AC2/AC3/AC4/AC5/AC6/AC7/AC8/AC9/AC10/AC11` | 部分覆盖：`ppt-update-diff-interactions` 验证前后页、变化/全部缩略图、红绿标记、缩放平移和回退；AI `file-change-immutable-review` 补充审核快照，`document-engine-contract` 验证连续保存合并为一条记录。逐页滚动同步和元素级净变化统计仍需独立复验。 |
+| `WB-EXCEL-001-AC3/AC4/AC6/AC7` | 部分覆盖。AI `excel-create-read-edit` 验证创建、公式保存和回退，`human-excel-read-edit` 验证选区读写、重算和合并单元格保留。`excel-row-edits` 补充插删行后的引用和审核定位。工作台样式、结构调整及跨表导航需独立复验。 |
+| `WB-EXCEL-002-AC2/AC3/AC5/AC6/AC7/AC8` | 部分覆盖。AI `excel-create-read-edit` 验证创建、公式保存和回退，`human-excel-read-edit` 验证选区读写、重算和合并单元格保留。`excel-row-edits` 补充插删行后的引用和审核定位。工作台样式、结构调整及跨表导航需独立复验。 |
 | `ST-VIEW-001-AC5` | 部分覆盖：`scheduled-task-partner-deletion` 没有定时视图下删除弹窗可见与可操作的独立 Oracle。 |
 | `ST-LIST-001-AC1/AC3` | 部分覆盖：`scheduled-task-config-lifecycle` 检查创建后列表、摘要与入口；重开初始化及无任务空态没有明确断言。 |
 | `ST-SWITCH-001-AC2` | 部分覆盖：`scheduled-task-config-lifecycle` 检查开关值；关闭后等待到点不触发尚无 E2E。 |

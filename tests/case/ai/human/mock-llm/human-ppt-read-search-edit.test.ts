@@ -1,37 +1,12 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { getSlides, getSlideText, loadPresentation } from 'pptx-kit'
+import { getSlides, getSlideText, loadPresentation } from '@office-kit/pptx'
 import { describe, it } from 'vitest'
 import { AIMessage, ToolMessage } from '@langchain/core/messages'
-import type { JsonObject } from '../../../../../src/shared/types'
-import { createPptToolHarness } from '../../../../harness/backend/aiToolHarness'
+import { runDocumentScript } from '../../../../harness/backend/documentRuntime'
 import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import {
-  buildCompleteTaskDecision,
-  buildLoadToolsetsDecision,
-  buildToolDecision,
-  filterAiRunEventsByType
-} from '../testUtils'
-
-const seedSlide = {
-  type: 'insert_slide' as const,
-  background: '#FFFFFF',
-  elements: [
-    {
-      type: 'text' as const,
-      text: '季度复盘',
-      bounds: { x: 70, y: 50, width: 820, height: 55 },
-      style: { fontSize: 36, bold: true }
-    },
-    {
-      type: 'text' as const,
-      text: '负责人：TBD',
-      bounds: { x: 80, y: 150, width: 800, height: 60 },
-      style: { fontSize: 18 }
-    }
-  ]
-}
+import { buildCompleteTaskDecision, buildToolDecision, filterAiRunEventsByType } from '../testUtils'
 
 describe('ai human mock-llm ppt backend', () => {
   it('human-ppt-read-search-edit', async () => {
@@ -45,20 +20,37 @@ describe('ai human mock-llm ppt backend', () => {
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
-        const sourcePath = path.join(runtime.workspaceRoot, 'existing-review.pptx')
-        const seeded = await createPptToolHarness(runtime).invoke<JsonObject>('ppt_edit', {
-          sourcePath,
-          ...seedSlide
+        const step = (command: string) => ({
+          output: buildToolDecision({
+            toolName: 'terminal_run',
+            args: { command, workdir: runtime.workspaceRoot, maxWaitSeconds: 30 },
+            summary: '处理演示文稿'
+          })
         })
+        const sourcePath = path.join(runtime.workspaceRoot, 'existing-review.pptx')
+        const seed = runtime.createAiRunContext({ runId: runtime.runId + '-seed' })
+        await runDocumentScript(
+          seed,
+          runtime.workspaceRoot,
+          `
+          import { Presentation } from '@ncurator/ppt'
+          const deck=Presentation.create(), slide=deck.slides.add()
+          slide.addTextBox('季度复盘',{x:70,y:50,width:820,height:55})
+          slide.addTextBox('负责人：TBD',{x:80,y:150,width:800,height:60})
+          await deck.saveAs('existing-review.pptx')
+        `
+        )
+        await seed.finalizeRunFileChanges()
         let readToolContent = ''
         const runner = createHumanTestRunner(runtime, {
+          executionPermission: 'full_access',
           chatToolsWrapper: (realChat) => async (request) => {
             if (request.caller === 'human.brain') {
               const readIds = new Set(
                 request.messages.flatMap((message) =>
                   message instanceof AIMessage
                     ? (message.tool_calls || [])
-                        .filter((call) => call.name === 'ppt_read_slides')
+                        .filter((call) => call.name === 'terminal_run')
                         .map((call) => call.id)
                     : []
                 )
@@ -75,48 +67,12 @@ describe('ai human mock-llm ppt backend', () => {
           },
           structuredOutputScript: {
             'human.brain': [
-              {
-                output: buildLoadToolsetsDecision({
-                  toolsetNames: ['ppt-read', 'ppt-write'],
-                  summary: '学习 PPT 读写能力'
-                })
-              },
-              {
-                output: buildToolDecision({
-                  toolName: 'ppt_read_slides',
-                  args: {
-                    sourcePath,
-                    ranges: [{ type: 'slide_ids', slideIds: [String(seeded.slideId)] }]
-                  },
-                  summary: '读取页面概览'
-                })
-              },
-              {
-                output: buildToolDecision({
-                  toolName: 'ppt_search',
-                  args: { sourcePath, query: '负责人：TBD' },
-                  summary: '定位待更新文本'
-                })
-              },
-              {
-                output: buildToolDecision({
-                  toolName: 'ppt_edit',
-                  args: {
-                    sourcePath,
-                    type: 'replace_text',
-                    query: '负责人：TBD',
-                    replace: '负责人：Alice'
-                  },
-                  summary: '更新负责人'
-                })
-              },
-              {
-                output: buildToolDecision({
-                  toolName: 'ppt_search',
-                  args: { sourcePath, query: '负责人：Alice' },
-                  summary: '复读确认结果'
-                })
-              },
+              step(
+                `ncurator-ppt run -e "import {Presentation} from '@ncurator/ppt';const d=await Presentation.open('existing-review.pptx');const b=d.slides.get(1).textBoxes.find(b=>b.text.includes('负责人'));console.log(b.text);b.text='负责人：Alice';await d.save()"`
+              ),
+              step(
+                `ncurator-ppt run -e "import {Presentation} from '@ncurator/ppt';const d=await Presentation.open('existing-review.pptx');console.log(d.slides.get(1).textBoxes.map(b=>b.text))"`
+              ),
               {
                 output: buildCompleteTaskDecision({
                   summary: 'PPT 已更新并确认。',
@@ -142,11 +98,9 @@ describe('ai human mock-llm ppt backend', () => {
         const starts = filterAiRunEventsByType(result.events, 'tool_call_started')
         runtime.assertThat(
           result.output.status === 'completed' &&
-            starts.some((event) => event.toolName === 'ppt_read_slides') &&
+            starts.filter((event) => event.toolName === 'terminal_run').length === 2 &&
             result.readToolContent.includes('负责人：TBD') &&
-            result.readToolContent.includes('elementId=') &&
-            starts.filter((event) => event.toolName === 'ppt_search').length >= 2 &&
-            starts.filter((event) => event.toolName === 'ppt_edit').length >= 2 &&
+            result.readToolContent.includes('负责人：Alice') &&
             result.texts.some((text) => text.includes('负责人：Alice')) &&
             !result.texts.some((text) => text.includes('负责人：TBD')) &&
             result.output.artifacts.some(

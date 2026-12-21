@@ -49,6 +49,7 @@ export const createAiServiceTestRunner = async (
     embeddingService: runtime.embeddingService,
     ensureEmbeddingReady: () =>
       ensureEmbeddingReady({ embeddingService: runtime.embeddingService }),
+    resolveDocumentCli: context.resolveDocumentCli,
     docxApplyService: runtime.docxApplyService,
     saveFileChangeRecord: (record) => files.saveRecord(record),
     listFileChangeRecords: async (request) => (await files.listRecords(request)).items,
@@ -103,6 +104,7 @@ export const createChatServiceTestRunner = async (
     webSourceStore: runtime.storageService.webSource,
     ensureEmbeddingReady: () =>
       ensureEmbeddingReady({ embeddingService: runtime.embeddingService }),
+    resolveDocumentCli: context.resolveDocumentCli,
     docxApplyService: runtime.docxApplyService,
     aiFileChangeService: files,
     runResourceManager: new AiRunResourceManager(),

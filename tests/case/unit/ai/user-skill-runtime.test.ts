@@ -161,24 +161,24 @@ describe('user instruction skill runtime', () => {
   it('exposes separate strict string-array loader schemas and scopes the instruction catalog', () => {
     const f = fixture()
     expect(LOAD_SKILL_SCHEMA.parse({ skillNames: ['a'] })).toEqual({ skillNames: ['a'] })
-    expect(LOAD_TOOLSET_SCHEMA.parse({ toolsetNames: ['docx-read'] })).toEqual({
-      toolsetNames: ['docx-read']
+    expect(LOAD_TOOLSET_SCHEMA.parse({ toolsetNames: ['scheduled-tasks'] })).toEqual({
+      toolsetNames: ['scheduled-tasks']
     })
-    expect(LOAD_TOOLSET_SCHEMA.safeParse({ toolsetIds: ['docx-read'] }).success).toBe(false)
+    expect(LOAD_TOOLSET_SCHEMA.safeParse({ toolsetIds: ['scheduled-tasks'] }).success).toBe(false)
     expect(
-      LOAD_TOOLSET_SCHEMA.safeParse({ toolsetNames: ['docx-read'], toolsetIds: ['docx-read'] })
+      LOAD_TOOLSET_SCHEMA.safeParse({ toolsetNames: ['scheduled-tasks'], toolsetIds: ['scheduled-tasks'] })
         .success
     ).toBe(false)
     expect(LOAD_TOOLSET_SCHEMA.safeParse({ toolsetNames: [] }).success).toBe(false)
     expect(LOAD_TOOLSET_SCHEMA.safeParse({ toolsetNames: [''] }).success).toBe(false)
-    expect(LOAD_SKILL_SCHEMA.safeParse({ toolsetNames: ['docx-read'] }).success).toBe(false)
+    expect(LOAD_SKILL_SCHEMA.safeParse({ toolsetNames: ['scheduled-tasks'] }).success).toBe(false)
     expect(LOAD_TOOLSET_SCHEMA.safeParse({ skillNames: ['a'] }).success).toBe(false)
     expect(LOAD_SKILL_SCHEMA.safeParse({ skillNames: ['user:a'] }).success).toBe(false)
     expect(
-      LOAD_SKILL_SCHEMA.safeParse({ skillNames: ['a'], toolsetNames: ['docx-read'] }).success
+      LOAD_SKILL_SCHEMA.safeParse({ skillNames: ['a'], toolsetNames: ['scheduled-tasks'] }).success
     ).toBe(false)
     expect(
-      LOAD_TOOLSET_SCHEMA.safeParse({ toolsetNames: ['docx-read'], skillNames: ['a'] }).success
+      LOAD_TOOLSET_SCHEMA.safeParse({ toolsetNames: ['scheduled-tasks'], skillNames: ['a'] }).success
     ).toBe(false)
     const catalog = renderUserSkills(f.ctx)
     expect(catalog.indexOf('- a：')).toBeLessThan(catalog.indexOf('- b：'))
@@ -233,26 +233,26 @@ describe('user instruction skill runtime', () => {
 
   it('rejects cross-kind IDs while preserving independent state and tool budgets', async () => {
     const f = fixture()
-    let state = await f.loadSkills(['docx-read', 'a'])
+    let state = await f.loadSkills(['scheduled-tasks', 'a'])
     expect(state.toolsets.loadedToolsetIds).toEqual([])
     expect(state.skills.loadedSkillNames).toEqual(['a'])
     expect(state.execution.lastSkillLoadingOutcome).toMatchObject({
       loadedSkillNames: ['a'],
-      unavailableSkills: [{ name: 'docx-read', error: '技能不可用' }]
+      unavailableSkills: [{ name: 'scheduled-tasks', error: '技能不可用' }]
     })
     expect(f.cache.toolsetTools).toEqual({})
-    state = await f.loadToolsets(['b', 'docx-read'], state)
-    expect(state.toolsets.loadedToolsetIds).toEqual(['docx-read'])
+    state = await f.loadToolsets(['b', 'scheduled-tasks'], state)
+    expect(state.toolsets.loadedToolsetIds).toEqual(['scheduled-tasks'])
     expect(state.skills.loadedSkillNames).toEqual(['a'])
     expect(state.execution.lastToolsetLoadingOutcome).toMatchObject({
-      loadedToolsetIds: ['docx-read'],
+      loadedToolsetIds: ['scheduled-tasks'],
       skippedUnknownToolsetNames: ['b']
     })
-    expect(Object.keys(f.cache.toolsetTools)).toEqual(['docx-read'])
+    expect(Object.keys(f.cache.toolsetTools)).toEqual(['scheduled-tasks'])
     const projection = projectMessageLogRecords(
       f.log.map((entry, i) => ({ seq: i + 1, entry })) as ChatMessageLogRecord[]
     )
-    expect(projection.loadedToolsetIds).toEqual(['docx-read'])
+    expect(projection.loadedToolsetIds).toEqual(['scheduled-tasks'])
     expect(projection.loadedSkillNames).toEqual(['a'])
     expect(f.log).toContainEqual(
       expect.objectContaining({
@@ -265,17 +265,17 @@ describe('user instruction skill runtime', () => {
       expect.objectContaining({
         kind: 'annotation',
         eventType: 'toolset_state_updated',
-        payload: { loadedToolsetIds: ['docx-read'] }
+        payload: { loadedToolsetIds: ['scheduled-tasks'] }
       })
     )
   })
 
   it('does not resolve either loader as a fallback for cross-kind-only requests', async () => {
     const f = fixture()
-    const skillState = await f.loadSkills(['docx-read'])
+    const skillState = await f.loadSkills(['scheduled-tasks'])
     expect(skillState.execution.lastSkillLoadingOutcome).toMatchObject({
       loadedSkillNames: [],
-      unavailableSkills: [{ name: 'docx-read', error: '技能不可用' }]
+      unavailableSkills: [{ name: 'scheduled-tasks', error: '技能不可用' }]
     })
     const toolsetState = await f.loadToolsets(['a'], skillState)
     expect(toolsetState.execution.lastToolsetLoadingOutcome).toMatchObject({
@@ -290,7 +290,7 @@ describe('user instruction skill runtime', () => {
 
   it('revalidates edited, disabled and deleted instructions and persists only skill revocation', async () => {
     const f = fixture()
-    let state = await f.loadToolsets(['docx-read'])
+    let state = await f.loadToolsets(['scheduled-tasks'])
     state = await f.loadSkills(['a'], state)
     state = await refreshSystemContext({ ...f, state })
     f.enabled.set('a', 'UPDATED_BODY')
@@ -300,8 +300,8 @@ describe('user instruction skill runtime', () => {
     f.enabled.delete('a')
     state = await refreshSystemContext({ ...f, state })
     expect(state.skills.loadedSkillNames).toEqual([])
-    expect(state.toolsets.loadedToolsetIds).toEqual(['docx-read'])
-    expect(Object.keys(f.cache.toolsetTools)).toEqual(['docx-read'])
+    expect(state.toolsets.loadedToolsetIds).toEqual(['scheduled-tasks'])
+    expect(Object.keys(f.cache.toolsetTools)).toEqual(['scheduled-tasks'])
     expect(String(f.cache.messages![0].content)).not.toContain('UPDATED_BODY')
     expect(f.log.at(-1)).toMatchObject({
       eventType: 'skill_state_updated',
@@ -320,7 +320,7 @@ describe('user instruction skill runtime', () => {
         entry: {
           kind: 'annotation',
           eventType: 'skill_state_updated',
-          payload: { learnedSkillIds: ['docx-read', 'user:stale'] }
+          payload: { learnedSkillIds: ['scheduled-tasks', 'user:stale'] }
         }
       },
       {
@@ -351,7 +351,7 @@ describe('user instruction skill runtime', () => {
         entry: {
           kind: 'annotation',
           eventType: 'toolset_state_updated',
-          payload: { loadedToolsetIds: ['docx-read'] }
+          payload: { loadedToolsetIds: ['scheduled-tasks'] }
         }
       } as ChatMessageLogRecord,
       {
@@ -364,14 +364,14 @@ describe('user instruction skill runtime', () => {
       } as ChatMessageLogRecord
     )
     expect(projectMessageLogRecords(records)).toMatchObject({
-      loadedToolsetIds: ['docx-read'],
+      loadedToolsetIds: ['scheduled-tasks'],
       loadedSkillNames: ['a']
     })
   })
 
   it('restores IDs after compaction without stale bodies or another partner instructions', async () => {
     const f = fixture()
-    const toolsetState = await f.loadToolsets(['docx-read'])
+    const toolsetState = await f.loadToolsets(['scheduled-tasks'])
     await f.loadSkills(['a', 'b'], toolsetState)
     const records = f.log.map((entry, i) => ({ seq: i + 1, entry })) as ChatMessageLogRecord[]
     const projection = projectMessageLogRecords(records)
@@ -387,7 +387,7 @@ describe('user instruction skill runtime', () => {
       }
     })
     expect(restored.skills.loadedSkillNames).toEqual(['a'])
-    expect(restored.toolsets.loadedToolsetIds).toEqual(['docx-read'])
+    expect(restored.toolsets.loadedToolsetIds).toEqual(['scheduled-tasks'])
     expect(String(f.cache.messages![0].content)).toContain('CURRENT_BODY')
     expect(String(f.cache.messages![0].content)).not.toContain('BODY_B')
     expect(loadCurrentUserSkills({ ...f.ctx, partnerId: 'another-partner' }, ['a'])).toEqual([])
@@ -395,37 +395,37 @@ describe('user instruction skill runtime', () => {
 
   it('rejects legacy toolset arguments before loading and accepts a corrected name request', async () => {
     const { calls, records, run } = graphFixture([
-      { name: 'load_toolset', args: { toolsetIds: ['docx-read'] } },
-      { name: 'load_toolset', args: { toolsetNames: ['docx-read'] } }
+      { name: 'load_toolset', args: { toolsetIds: ['scheduled-tasks'] } },
+      { name: 'load_toolset', args: { toolsetNames: ['scheduled-tasks'] } }
     ])
 
     expect((await run(1)).status).toBe('completed')
     expect(calls).toHaveLength(3)
-    expect(calls[0].tools).not.toContain('docx_read_outline')
-    expect(calls[1].tools).not.toContain('docx_read_outline')
+    expect(calls[0].tools).not.toContain('scheduled_task_list')
+    expect(calls[1].tools).not.toContain('scheduled_task_list')
     expect(calls[1].text).toContain('toolsetNames')
-    expect(calls[2].tools).toContain('docx_read_outline')
+    expect(calls[2].tools).toContain('scheduled_task_list')
     const feedback = records.flatMap(({ entry }) =>
       entry.kind === 'tool' && entry.toolName === 'load_toolset' ? [entry] : []
     )
     expect(feedback).toHaveLength(2)
     expect(feedback[0].ok).toBe(false)
     expect(feedback[1].ok).toBe(true)
-    expect(projectMessageLogRecords(records).loadedToolsetIds).toEqual(['docx-read'])
+    expect(projectMessageLogRecords(records).loadedToolsetIds).toEqual(['scheduled-tasks'])
   })
 
   it('runs both real graph loaders, restore and compaction with independent tools and stable skill prompts', async () => {
     const { enabled, records, calls, compactionInputs, ctx, run } = graphFixture([
-      { name: 'load_toolset', args: { toolsetNames: ['docx-read'] } },
+      { name: 'load_toolset', args: { toolsetNames: ['scheduled-tasks'] } },
       { name: 'load_skill', args: { skillNames: ['a'] } },
       { name: 'load_skill', args: { skillNames: ['a'] } }
     ])
 
     expect((await run(1)).status).toBe('completed')
     expect(calls).toHaveLength(4)
-    expect(calls[0].system).toContain('docx-read')
-    expect(calls[0].tools).not.toContain('docx_read_outline')
-    expect(calls[1].tools).toContain('docx_read_outline')
+    expect(calls[0].system).toContain('scheduled-tasks')
+    expect(calls[0].tools).not.toContain('scheduled_task_list')
+    expect(calls[1].tools).toContain('scheduled_task_list')
     expect(calls[1].text).not.toContain('BODY_A')
     expect(calls[2].text.split('BODY_A')).toHaveLength(2)
     expect(calls[2].text).toContain('/skills/a')
@@ -439,7 +439,7 @@ describe('user instruction skill runtime', () => {
     ])
     const loadedTools = calls[1].tools
     expect(projectMessageLogRecords(records)).toMatchObject({
-      loadedToolsetIds: ['docx-read'],
+      loadedToolsetIds: ['scheduled-tasks'],
       loadedSkillNames: ['a']
     })
 
@@ -474,7 +474,7 @@ describe('user instruction skill runtime', () => {
     expect(calls.at(-1)!.text.split('EDITED_BODY')).toHaveLength(2)
     expect(calls.at(-1)!.tools).toEqual(loadedTools)
     expect(projectMessageLogRecords(records)).toMatchObject({
-      loadedToolsetIds: ['docx-read'],
+      loadedToolsetIds: ['scheduled-tasks'],
       loadedSkillNames: ['a']
     })
 
@@ -486,12 +486,12 @@ describe('user instruction skill runtime', () => {
     expect(calls.at(-1)!.tools).toEqual(loadedTools)
     expect(JSON.stringify(records)).not.toContain('EDITED_BODY')
     expect(projectMessageLogRecords(records)).toMatchObject({
-      loadedToolsetIds: ['docx-read'],
+      loadedToolsetIds: ['scheduled-tasks'],
       loadedSkillNames: []
     })
   })
 
-  it('counts only callable tools on child loads, duplicate requests and step events', async () => {
+  it('excludes parent-only toolsets and emits no successful load event for children', async () => {
     const { ctx, loadToolsets, cache } = fixture()
     ctx.isSubagent = true
     const stepTools: string[][] = []
@@ -500,27 +500,17 @@ describe('user instruction skill runtime', () => {
     }
     const loaded = await loadToolsets([...EXTERNAL_RUNTIME_TOOLSET_IDS])
     expect(loaded.execution.lastToolsetLoadingOutcome).toMatchObject({
-      activeToolCount: 31,
+      activeToolCount: 14,
       evictedToolsetIds: [],
       skippedUnknownToolsetNames: ['scheduled-tasks', 'skill-management']
     })
-    expect(loaded.toolsets.loadedToolsetIds).toContain('docx-read')
+    expect(loaded.toolsets.loadedToolsetIds).toEqual([])
     expect(cache.toolsetTools['skill-management']).toBeUndefined()
     expect(cache.toolsetTools['scheduled-tasks']).toBeUndefined()
-    const names = stepTools.at(-1)!
-    expect(names).toHaveLength(31)
-    expect(names).toEqual(expect.arrayContaining(['terminal_run', 'terminal_write_stdin']))
-    for (const name of ['list_agent', 'ask_user_question', 'delegate_to_subagent', 'memory'])
-      expect(names).not.toContain(name)
-    const duplicate = await loadToolsets(['docx-read', 'skill-management'], loaded)
-    expect(duplicate.execution.lastToolsetLoadingOutcome).toMatchObject({
-      activeToolCount: names.length,
-      skippedDuplicateToolsetIds: ['docx-read'],
-      skippedUnknownToolsetNames: ['skill-management']
-    })
+    expect(stepTools).toEqual([])
   })
 
-  it('restores all allowed child toolsets without evicting Word or restoring denied tools', async () => {
+  it('filters restored parent-only tools from child runs', async () => {
     const { records, calls, ctx, run } = graphFixture()
     ctx.isSubagent = true
     await ctx.appendMessageLog([
@@ -531,8 +521,8 @@ describe('user instruction skill runtime', () => {
       }
     ])
     expect((await run(1)).status).toBe('completed')
-    expect(calls[0].tools).toHaveLength(31)
-    expect(calls[0].tools).toContain('docx_read_outline')
+    expect(calls[0].tools).toHaveLength(14)
+    expect(calls[0].tools).toEqual(expect.arrayContaining(['terminal_run', 'terminal_write_stdin']))
     expect(calls[0].tools).not.toContain('skill_config')
     expect(calls[0].tools).not.toContain('scheduled_task_list')
     expect(calls[0].tools).not.toContain('memory')
@@ -550,7 +540,7 @@ describe('user instruction skill runtime', () => {
     ).toHaveLength(2)
   })
 
-  it('prunes restored registered tools in FIFO order without touching instructions or repeating snapshots', async () => {
+  it('keeps registered tools under budget without repeating snapshots', async () => {
     const { records, calls, ctx, run } = graphFixture()
     const ordered = [
       'skill-management',
@@ -571,20 +561,19 @@ describe('user instruction skill runtime', () => {
     expect((await run(1)).status).toBe('completed')
     const projection = projectMessageLogRecords(records)
     expect(calls[0].tools.length).toBeLessThanOrEqual(HUMAN_MAX_ACTIVE_TOOLS)
-    expect(projection.loadedToolsetIds.length).toBeLessThan(EXTERNAL_RUNTIME_TOOLSET_IDS.length)
-    expect(projection.loadedToolsetIds).toEqual(ordered.slice(-projection.loadedToolsetIds.length))
-    expect(calls[0].tools).not.toContain('skill_config')
+    expect(projection.loadedToolsetIds).toEqual(ordered)
+    expect(calls[0].tools).toContain('skill_config')
     expect(projection.loadedSkillNames).toEqual(['a'])
     expect(calls[0].system.split('BODY_A')).toHaveLength(2)
     const snapshotCount = () =>
       records.filter(
         ({ entry }) => entry.kind === 'annotation' && entry.eventType === 'toolset_state_updated'
       ).length
-    expect(snapshotCount()).toBe(2)
+    expect(snapshotCount()).toBe(1)
     expect((await run(2)).status).toBe('completed')
     expect(calls[1].tools).toEqual(calls[0].tools)
     expect(projectMessageLogRecords(records).loadedSkillNames).toEqual(['a'])
-    expect(snapshotCount()).toBe(2)
+    expect(snapshotCount()).toBe(1)
     await ctx.appendMessageLog([
       {
         kind: 'annotation',

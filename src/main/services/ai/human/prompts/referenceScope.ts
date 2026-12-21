@@ -40,6 +40,7 @@ const renderSelection = (node: DocumentSelectionNode): string => {
   const anchor = node.anchor
   const locatorOnly = anchor?.kind === 'ppt' || anchor?.kind === 'excel'
   const positioning = [renderSelectionPosition(node)]
+  if (node.engineRef) positioning.push('ref=' + node.engineRef)
   if (!locatorOnly) {
     if (anchor?.kind === 'text' && anchor.sourceText !== node.selectedText) {
       positioning.push(renderUserBlock('源文件片段', anchor.sourceText))

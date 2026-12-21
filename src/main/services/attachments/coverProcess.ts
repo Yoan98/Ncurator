@@ -6,10 +6,8 @@ import { COVER_FILE_LIMIT } from '../../../shared/attachmentCover'
 import { checkOfficeArchive, COVER_EDGE, renderOfficeCover } from './officeCover'
 
 async function pdfCover(data: Uint8Array): Promise<Buffer> {
-  const pdf = await import('pdfjs-dist/legacy/build/pdf.mjs')
-  const task = pdf.getDocument({
-    data,
-    isEvalSupported: false,
+  const { openPdfReader } = await import('../documentEngines/pdf/reader')
+  const task = openPdfReader(data, {
     maxImageSize: 8_000_000,
     canvasMaxAreaInBytes: 32 * 1024 * 1024
   })

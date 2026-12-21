@@ -6,7 +6,7 @@ import type {
   BrowserUseService
 } from '../../../src/main/services/ai/types'
 import type { HumanTaskRunner } from '../../../src/main/services/ai/types'
-import type { DocxApplyService } from '../../../src/main/services/ai/human/tools/docx/review/DocxApplyService'
+import type { DocxApplyService } from '../../../src/main/services/ai/fileChanges/word/DocxApplyService'
 import type { PartnerStore } from '../../../src/main/services/storage/domains/PartnerStore'
 import type { DocumentsStore } from '../../../src/main/services/storage/domains/DocumentsStore'
 import type { DocxApplyStore } from '../../../src/main/services/storage/domains/DocxApplyStore'
@@ -54,7 +54,7 @@ export type QuestionResolver = (request: {
   { accepted: true; result: AskUserQuestionResult } | { accepted: false; error: string }
 >
 
-export type BackendHarnessMode = 'tool-real' | 'mock-llm' | 'live'
+export type BackendHarnessMode = 'tool-real' | 'engine-real' | 'mock-llm' | 'live'
 
 export type ScriptedLlmCall = {
   caller: string
@@ -169,7 +169,7 @@ export type SeedChatHistoryInput = {
   sessionId?: string
   title?: string
   createdAt?: number
-  messages: readonly Array<{
+  messages: ReadonlyArray<{
     id: string
     role: ChatMessage['role']
     content: string
@@ -195,7 +195,7 @@ export type CreateAiRunContextInput = {
   mainModel?: WorkbenchSelectedModel
   approvalPolicy?: ApprovalPolicy | ApprovalResolver
   questionResolver?: QuestionResolver
-  checkCancelledOverride?: () => void
+  checkCancelledOverride?: () => boolean
   hasPendingUserMessages?: () => boolean
   waitForPendingUserMessageSubmissions?: () => Promise<void>
   observeEvent?: (event: AiRunEvent) => void

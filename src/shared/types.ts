@@ -668,6 +668,8 @@ export type DocumentSelectionNode = {
   selectedText: string
   contextBefore: string
   contextAfter: string
+  /** Recomputed by Main from the selected file at submission. */
+  engineRef?: string
   /** Absent for existing DOCX excerpts, located by their text and context. */
   anchor?: DocumentSelectionAnchor
   children: ChatInlineContentNode[]
@@ -1021,10 +1023,18 @@ export interface WriteTextFileResponse {
 }
 
 export type AiFileChangeStatus = 'applied' | 'reverted' | 'failed'
-export type AiFileChangeCapability = 'docx' | 'text_file' | 'ppt' | 'excel' | 'image' | 'video'
+export type AiFileChangeCapability =
+  | 'pdf'
+  | 'docx'
+  | 'text_file'
+  | 'ppt'
+  | 'excel'
+  | 'image'
+  | 'video'
 export type AiFileChangeOperation = 'created' | 'updated' | 'deleted' | 'renamed'
 export type AiFileChangeSource =
   | 'text_tool'
+  | 'document_engine'
   | 'docx_tool'
   | 'ppt_tool'
   | 'excel_tool'
@@ -1388,7 +1398,7 @@ export type AppSettings = {
   serviceRoute: ServiceRoute
 }
 
-export type AiFileArtifactCapability = 'docx' | 'ppt' | 'excel' | 'text_file' | 'image' | 'video'
+export type AiFileArtifactCapability = AiFileChangeCapability
 export type AiFileArtifactOperation = AiFileChangeOperation
 export type AiFileArtifactRef = {
   kind: 'file'

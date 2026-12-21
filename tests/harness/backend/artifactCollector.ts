@@ -4,7 +4,7 @@ import type { AiRunEvent, AiFileChangeRecord } from '../../../src/shared/types'
 import type { TestArtifact } from '../core/run-log-contract'
 import { iterateJsonLines } from '../core/read-run-log'
 import { resolveRunArtifactsDir } from './write-run-log'
-import type { PptDiffManifest } from '../../../src/main/services/ai/human/tools/ppt/types'
+import type { PptDiffManifest } from '../../../src/main/services/ai/fileChanges/ppt/types'
 
 const ASCII_SAFE_EXTENSION = /^\.[A-Za-z0-9_-]+$/
 

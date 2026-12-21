@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import ExcelJS from 'exceljs'
 import { describe, it, expect } from 'vitest'
 import { runE2ECase, type E2ETestRuntime } from '../../../../harness/e2e/run-e2e-case'
@@ -92,7 +93,7 @@ describe('workbench result e2e', () => {
           const startedAtMs = Date.now()
           await sendWorkbenchMessage(
             page,
-            `请读取并直接修改工作区的“${FILE_NAME}”：这次只使用 excel_read、excel_edit，无需备份，也不要调用终端。先把 Data!B2 改为 20；确认第一次修改后，再清空 Data!A3:C3 的明细内容（包括 C3 的公式），保留该行位置，不要移动第4行的汇总。然后在 Data!D1 写入“Checked”，只给汇总区域 A4:D4 设置红字、浅黄底、加粗和 0.00 数字格式。保留其他内容、公式与格式，最后核对 Data 和 Notes 两个工作表。`
+            `请读取并直接修改工作区的“${FILE_NAME}”：无需备份。先把 Data!B2 改为 20；保存并确认第一次修改后，再清空 Data!A3:C3 的明细内容（包括 C3 的公式），保留该行位置，不要移动第4行的汇总。然后在 Data!D1 写入“Checked”，只给汇总区域 A4:D4 设置红字、浅黄底、加粗和 0.00 数字格式。保留其他内容、公式与格式，最后核对 Data 和 Notes 两个工作表。`
           )
           const evidence = await waitForWorkbenchAiRunCompletion(
             runtime,
@@ -134,17 +135,13 @@ describe('workbench result e2e', () => {
             newData.getCell('A2').value === oldData.getCell('A2').value &&
             actual.getWorksheet('Notes')!.getCell('A1').value ===
               baseline.getWorksheet('Notes')!.getCell('A1').value &&
-            JSON.stringify(newData.getCell('A2').style) ===
-              JSON.stringify(oldData.getCell('A2').style) &&
-            JSON.stringify(newData.getCell('A3').style) ===
-              JSON.stringify(oldData.getCell('A3').style) &&
-            Array.from({ length: 42 }, (_, i) => i + 5).every(
-              (row) =>
-                JSON.stringify(newData.getCell(row, 1).style) ===
-                JSON.stringify(oldData.getCell(row, 1).style)
+            [2, 3, ...Array.from({ length: 42 }, (_, i) => i + 5)].every((row) =>
+              isDeepStrictEqual(newData.getCell(row, 1).style, oldData.getCell(row, 1).style)
             ) &&
-            JSON.stringify(actual.getWorksheet('Notes')!.getCell('A1').style) ===
-              JSON.stringify(baseline.getWorksheet('Notes')!.getCell('A1').style)
+            isDeepStrictEqual(
+              actual.getWorksheet('Notes')!.getCell('A1').style,
+              baseline.getWorksheet('Notes')!.getCell('A1').style
+            )
           const readChangedSheets = async (): Promise<string[]> => {
             const raw = await viewer.getAttribute('data-excel-changed-sheets')
             if (!raw) return []
@@ -220,10 +217,15 @@ describe('workbench result e2e', () => {
           external.getWorksheet('Data')!.name = 'External C'
           external.getWorksheet('External C')!.getCell('B2').value = 30
           const externalBytes = Buffer.from(await external.xlsx.writeBuffer())
+          const versionNotice = page.getByText('当前文件已变化。此处显示本次保存时的差异。', {
+            exact: true
+          })
           await fs.writeFile(filePath, externalBytes)
+          await versionNotice.waitFor({ state: 'visible', timeout: 10000 })
           const diffUri = await viewer.getAttribute('data-excel-uri')
           await documentModeToggle.click()
           await waitForExcelReady(diffUri)
+          expect(await versionNotice.count()).toBe(0)
           const previewExternalCSheetVisible = await viewer
             .getByText('External C', { exact: true })
             .last()
@@ -257,6 +259,7 @@ describe('workbench result e2e', () => {
           const restoredToggleLabel = await documentModeToggle.getAttribute('aria-label')
           const restoredModeTag = (await documentModeTag.textContent())?.trim()
           const restoredReviewFormula = await copyExcelCell(runtime, 'D4')
+          await versionNotice.waitFor({ state: 'visible', timeout: 10000 })
           const reviewRetainsBSheet =
             (await viewer.getByText('Data', { exact: true }).last().isVisible()) &&
             (await viewer.getByText('External C', { exact: true }).count()) === 0
@@ -323,6 +326,13 @@ describe('workbench result e2e', () => {
             fileModeNotesVisible,
             pptBeforeAfterVisible,
             revertedToBaseline: revertedBytes.equals(baselineBytes),
+            reviewedFiles: evidence.events.filter(
+              (e) =>
+                e.type === 'file_artifact' &&
+                e.capability === 'excel' &&
+                e.fileName === FILE_NAME &&
+                e.applyId
+            ).length,
             toolNames: evidence.events
               .filter((event) => event.type === 'tool_call_started')
               .map((event) => event.toolName)
@@ -358,8 +368,8 @@ describe('workbench result e2e', () => {
               result.fileModeNotesVisible &&
               result.pptBeforeAfterVisible === false &&
               result.revertedToBaseline &&
-              result.toolNames.includes('excel_read') &&
-              result.toolNames.filter((name) => name === 'excel_edit').length >= 2,
+              result.toolNames.includes('terminal_run') &&
+              result.reviewedFiles === 1,
             {
               name: 'workbench-excel-update-diff-and-revert-real',
               message:

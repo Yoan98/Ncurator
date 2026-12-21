@@ -374,8 +374,14 @@ describe('ai human mock-llm backend', () => {
       },
       assert: async (result, runtime) => {
         const selections = result.contentNodes.filter((node) => node.kind === 'document_selection')
+        const firstRef = selections.find((n) => n.id === 'selection-1')?.engineRef
+        const secondRef = selections.find((n) => n.id === 'selection-2')?.engineRef
         runtime.assertThat(
-          result.rejected.every(Boolean) &&
+          !!firstRef &&
+            /^[a-f0-9]{20}:p1@0-5$/.test(firstRef) &&
+            secondRef === firstRef.split(':')[0] + ':p1@11-18' &&
+            selections.filter((n) => n.engineRef).length === 2 &&
+            result.rejected.every(Boolean) &&
             result.completed &&
             result.frozen &&
             result.userCount === 1 &&
@@ -399,7 +405,9 @@ describe('ai human mock-llm backend', () => {
             result.body.includes('<用户选中片段1>\n<选中内容>\nHello\n</选中内容>') &&
             result.body.includes('<选中内容>\n' + result.literalText + '\n</选中内容>') &&
             result.body.includes(
-              '<定位信息>\n<选中内容的后文>\n from fixture\n</选中内容的后文>\n</定位信息>'
+              '<定位信息>\nref=' +
+                firstRef +
+                '\n<选中内容的后文>\n from fixture\n</选中内容的后文>\n</定位信息>'
             ) &&
             result.body.includes('<选中内容的前文>\nHello from \n</选中内容的前文>') &&
             result.body.includes('<定位信息>\n行号：第 1–7 行\n') &&
@@ -446,7 +454,9 @@ describe('ai human mock-llm backend', () => {
             result.originalUnchanged &&
             result.restoredBody.includes('<用户选中片段2>\n<选中内容>\nfixture\n</选中内容>') &&
             result.restoredBody.includes(
-              '<定位信息>\n<选中内容的前文>\nHello from \n</选中内容的前文>\n</定位信息>'
+              '<定位信息>\nref=' +
+                secondRef +
+                '\n<选中内容的前文>\nHello from \n</选中内容的前文>\n</定位信息>'
             ) &&
             result.restoredBody.includes('工作表：Data\n选中单元格范围：B2:C3') &&
             !result.restoredBody.includes(result.excelSnapshot) &&

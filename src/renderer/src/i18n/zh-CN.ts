@@ -590,8 +590,6 @@ export const zh = {
     attemptedFiles: '已尝试处理文件',
     browserMethods: { click: '正在点击', hover: '正在悬停', fill: '正在填写' },
     browserInstruction: '正在{{instruction}}',
-    workbooks: '已读取 {{count}} 个 Excel 文件',
-    workbooks_one: '已读取 {{count}} 个 Excel 文件',
     terminal_run: {
       running: '正在执行',
       done: '已执行 {{count}} 条终端命令',
@@ -657,96 +655,6 @@ export const zh = {
       done: '已操作电脑 {{count}} 次',
       done_one: '已操作电脑 {{count}} 次',
       error: '电脑操作失败'
-    },
-    docx_read_outline: {
-      running: '正在查看 Word 文档结构',
-      done: '已查看 Word 文档结构',
-      error: '查看文档结构失败'
-    },
-    docx_search: {
-      running: '正在搜索 Word 文档',
-      done: '已搜索 Word 文档',
-      error: '搜索 Word 文档失败'
-    },
-    docx_read_annotations: {
-      running: '正在查看批注和修订',
-      done: '已查看批注和修订',
-      error: '查看批注和修订失败'
-    },
-    docx_read_nodes: {
-      running: '正在读取 Word 文档',
-      done: '已读取 {{count}} 个 Word 文档',
-      done_one: '已读取 {{count}} 个 Word 文档',
-      error: '读取 Word 文档失败'
-    },
-    docx_content_edit: {
-      running: '正在编辑 Word 文档',
-      done: '已编辑 {{count}} 个 Word 文档',
-      done_one: '已编辑 {{count}} 个 Word 文档',
-      error: '编辑正文失败'
-    },
-    docx_format: { running: '正在设置 Word 格式', done: '已设置 Word 格式', error: '设置格式失败' },
-    docx_table_edit: {
-      running: '正在编辑 Word 表格',
-      done: '已编辑 Word 表格',
-      error: '编辑表格失败'
-    },
-    docx_comments_revisions: {
-      running: '正在处理批注和修订',
-      done: '已处理批注和修订',
-      error: '处理批注和修订失败'
-    },
-    pdf_outline: {
-      running: '正在查看 PDF 目录',
-      done: '已查看 PDF 目录',
-      error: '查看 PDF 目录失败'
-    },
-    pdf_search: { running: '正在搜索 PDF', done: '已搜索 PDF', error: '搜索 PDF 失败' },
-    pdf_read_pages: {
-      running: '正在读取 PDF 页面',
-      done: '已读取 {{count}} 个 PDF 文件',
-      done_one: '已读取 {{count}} 个 PDF 文件',
-      error: '读取 PDF 页面失败'
-    },
-    ppt_read_outline: {
-      running: '正在查看 PPT 结构',
-      done: '已查看 PPT 结构',
-      error: '查看 PPT 结构失败'
-    },
-    ppt_search: { running: '正在搜索 PPT', done: '已搜索 PPT', error: '搜索 PPT 失败' },
-    ppt_read_slides: {
-      running: '正在读取 PPT 页面',
-      done: '已读取 {{count}} 个 PPT 文件',
-      done_one: '已读取 {{count}} 个 PPT 文件',
-      error: '读取 PPT 页面失败'
-    },
-    ppt_edit: {
-      running: '正在编辑 PPT',
-      done: '已编辑 {{count}} 个 PPT 文件',
-      done_one: '已编辑 {{count}} 个 PPT 文件',
-      error: '编辑 PPT 失败'
-    },
-    excel_read: {
-      running: '正在查看 Excel 结构',
-      done: '已查看 Excel 结构',
-      error: '查看 Excel 结构失败'
-    },
-    excel_search: { running: '正在搜索 Excel', done: '已搜索 Excel', error: '搜索 Excel 失败' },
-    excel_range: {
-      running: '正在读取单元格范围',
-      done: '已读取单元格范围',
-      error: '读取单元格失败'
-    },
-    excel_style: {
-      running: '正在读取 Excel 样式',
-      done: '已读取 Excel 样式',
-      error: '读取样式失败'
-    },
-    excel_edit: {
-      running: '正在编辑 Excel',
-      done: '已编辑 {{count}} 个 Excel 文件',
-      done_one: '已编辑 {{count}} 个 Excel 文件',
-      error: '编辑 Excel 失败'
     },
     delegate_to_subagent: {
       running: '正在派发小伙伴',
@@ -1016,6 +924,9 @@ export const zh = {
     closeImagePreview: '关闭图片预览',
     dismiss: '关闭提示',
     selectADateIn: '选择{{value1}}内的日期',
+    reviewFileChanged: '当前文件已变化。此处显示本次保存时的差异。',
+    reviewFileMissing: '原路径下未找到文件。此处显示本次保存时的差异。',
+    reviewFileUnknown: '无法核实当前文件版本。此处显示本次保存时的差异。',
     couldNotConfirmTheDefaultApplicationChangeNavigationIs:
       '暂时无法确认打开应用，不能定位修改位置',
     locatedTheRelevantContent: '已定位到相关内容范围',

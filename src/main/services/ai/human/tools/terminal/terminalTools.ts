@@ -6,7 +6,6 @@ import type { TerminalToolContext } from '../../../types'
 import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
 import type { CapabilityActivityInput } from '../types'
-import { isTerminalExcelMutationCommand } from './commandPolicy'
 import {
   formatTerminalUnusableError,
   inspectTerminalOutputQuality,
@@ -161,8 +160,6 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
         execute: async (session) => {
           ctx.checkCancelled()
           const { command, description, tty = false, maxWaitSeconds } = args
-          if (isTerminalExcelMutationCommand(command))
-            return fail(session, '禁止使用终端命令创建或修改 Excel 文件。请使用 excel_edit。')
           const cwd = resolveTerminalWorkdir(args.workdir, input.defaultDirectory)
           const step = {
             ctx,
@@ -183,7 +180,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
           let runtime
           try {
             const timing = currentAiLog()?.terminal(session.toolCallId, tty ? 'pty' : 'pipe')
-            runtime = await ctx.openCommandRuntime?.()
+            runtime = await ctx.openCommandRuntime?.(cwd)
             timing?.prepared()
             const result = await sessionManager.run({
               ...scope,

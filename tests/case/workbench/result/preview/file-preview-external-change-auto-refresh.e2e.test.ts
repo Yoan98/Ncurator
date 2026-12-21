@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import ExcelJS from 'exceljs'
-import { addBlankSlide, addSlideTextBox, createPresentation, savePresentation } from 'pptx-kit'
+import { addBlankSlide, addSlideTextBox, createPresentation, savePresentation } from '@office-kit/pptx'
 import { describe, it } from 'vitest'
 import { writeRichTestDocxFile } from '../../../../harness/backend/aiToolHarness'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'

@@ -616,8 +616,6 @@ export const en = {
     attemptedFiles: 'Attempted file operations',
     browserMethods: { click: 'Clicking', hover: 'Hovering over', fill: 'Filling in' },
     browserInstruction: 'In progress · {{instruction}}',
-    workbooks: 'Read {{count}} Excel workbooks',
-    workbooks_one: 'Read {{count}} Excel workbook',
     terminal_run: {
       running: 'Running',
       done: 'Ran {{count}} terminal commands',
@@ -703,104 +701,6 @@ export const en = {
       done: 'Used the computer {{count}} times',
       done_one: 'Used the computer {{count}} time',
       error: 'Computer action failed'
-    },
-    docx_read_outline: {
-      running: 'Inspecting Word structure',
-      done: 'Inspected Word structure',
-      error: 'Could not inspect Word structure'
-    },
-    docx_search: { running: 'Searching Word', done: 'Searched Word', error: 'Word search failed' },
-    docx_read_annotations: {
-      running: 'Reading comments and revisions',
-      done: 'Read comments and revisions',
-      error: 'Could not read revisions'
-    },
-    docx_read_nodes: {
-      running: 'Reading a Word document',
-      done: 'Read {{count}} Word documents',
-      done_one: 'Read {{count}} Word document',
-      error: 'Could not read Word document'
-    },
-    docx_content_edit: {
-      running: 'Editing a Word document',
-      done: 'Edited {{count}} Word documents',
-      done_one: 'Edited {{count}} Word document',
-      error: 'Could not edit Word document'
-    },
-    docx_format: {
-      running: 'Formatting a Word document',
-      done: 'Formatted a Word document',
-      error: 'Formatting failed'
-    },
-    docx_table_edit: {
-      running: 'Editing a Word table',
-      done: 'Edited a Word table',
-      error: 'Table edit failed'
-    },
-    docx_comments_revisions: {
-      running: 'Updating comments and revisions',
-      done: 'Updated comments and revisions',
-      error: 'Could not update revisions'
-    },
-    pdf_outline: {
-      running: 'Reading a PDF outline',
-      done: 'Read a PDF outline',
-      error: 'Could not read PDF outline'
-    },
-    pdf_search: { running: 'Searching a PDF', done: 'Searched a PDF', error: 'PDF search failed' },
-    pdf_read_pages: {
-      running: 'Reading PDF pages',
-      done: 'Read {{count}} PDF files',
-      done_one: 'Read {{count}} PDF file',
-      error: 'Could not read PDF pages'
-    },
-    ppt_read_outline: {
-      running: 'Inspecting slides',
-      done: 'Inspected slides',
-      error: 'Could not inspect slides'
-    },
-    ppt_search: {
-      running: 'Searching slides',
-      done: 'Searched slides',
-      error: 'Slide search failed'
-    },
-    ppt_read_slides: {
-      running: 'Reading slides',
-      done: 'Read {{count}} presentations',
-      done_one: 'Read {{count}} presentation',
-      error: 'Could not read slides'
-    },
-    ppt_edit: {
-      running: 'Editing slides',
-      done: 'Edited {{count}} presentations',
-      done_one: 'Edited {{count}} presentation',
-      error: 'Could not edit slides'
-    },
-    excel_read: {
-      running: 'Inspecting a workbook',
-      done: 'Inspected a workbook',
-      error: 'Could not inspect workbook'
-    },
-    excel_search: {
-      running: 'Searching Excel',
-      done: 'Searched Excel',
-      error: 'Excel search failed'
-    },
-    excel_range: {
-      running: 'Reading cells',
-      done: 'Read a range of cells',
-      error: 'Could not read cells'
-    },
-    excel_style: {
-      running: 'Reading cell styles',
-      done: 'Read cell styles',
-      error: 'Could not read styles'
-    },
-    excel_edit: {
-      running: 'Editing a workbook',
-      done: 'Edited {{count}} workbooks',
-      done_one: 'Edited {{count}} workbook',
-      error: 'Could not edit workbook'
     },
     delegate_to_subagent: {
       running: 'Delegating work',
@@ -1090,6 +990,9 @@ export const en = {
     closeImagePreview: 'Close image preview',
     dismiss: 'Dismiss',
     selectADateIn: 'Select a date in {{value1}}',
+    reviewFileChanged: 'The file has changed. This review shows the changes as saved.',
+    reviewFileMissing: 'The file is missing at its original path. This review shows the changes as saved.',
+    reviewFileUnknown: 'Could not verify the current file. This review shows the changes as saved.',
     couldNotConfirmTheDefaultApplicationChangeNavigationIs:
       'Could not confirm the default application. Change navigation is unavailable.',
     locatedTheRelevantContent: 'Located the relevant content',

@@ -1,59 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { getSlides, getSlideText, loadPresentation } from 'pptx-kit'
+import { getSlides, getSlideText, loadPresentation } from '@office-kit/pptx'
 import { describe, it } from 'vitest'
 import { createAiServiceTestRunner } from '../../../../harness/backend/aiServiceHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import {
-  buildCompleteTaskDecision,
-  buildLoadToolsetsDecision,
-  buildToolDecision,
-  filterAiRunEventsByType
-} from '../testUtils'
-
-const coverSlide = {
-  type: 'insert_slide' as const,
-  background: '#F4F0E8',
-  elements: [
-    {
-      type: 'shape' as const,
-      shape: 'roundRect' as const,
-      bounds: { x: 50, y: 45, width: 860, height: 110 },
-      style: { fill: '#17324D' }
-    },
-    {
-      type: 'text' as const,
-      text: '季度业务复盘',
-      bounds: { x: 85, y: 68, width: 790, height: 60 },
-      style: { color: '#FFFFFF', fontSize: 36, bold: true }
-    },
-    {
-      type: 'text' as const,
-      text: '增长引擎与下一步行动',
-      bounds: { x: 85, y: 210, width: 790, height: 60 },
-      style: { color: '#DCE8F1', fontSize: 18 }
-    }
-  ]
-}
-
-const detailSlide = {
-  type: 'insert_slide' as const,
-  background: '#FFFFFF',
-  elements: [
-    {
-      type: 'text' as const,
-      text: '下一步行动',
-      bounds: { x: 70, y: 50, width: 820, height: 55 },
-      style: { color: '#17324D', fontSize: 36, bold: true }
-    },
-    {
-      type: 'text' as const,
-      text: '缩短反馈周期，集中投入增长引擎。',
-      bounds: { x: 80, y: 150, width: 800, height: 60 },
-      style: { color: '#333333', fontSize: 18 }
-    }
-  ]
-}
+import { buildCompleteTaskDecision, buildToolDecision, filterAiRunEventsByType } from '../testUtils'
 
 describe('ai human mock-llm backend', () => {
   it('create-ppt-deck', async () => {
@@ -67,41 +18,25 @@ describe('ai human mock-llm backend', () => {
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
+        const step = (command: string) => ({
+          output: buildToolDecision({
+            toolName: 'terminal_run',
+            args: { command, workdir: runtime.workspaceRoot, maxWaitSeconds: 30 },
+            summary: '处理演示文稿'
+          })
+        })
         const sourcePath = path.join(runtime.workspaceRoot, 'mock-quarterly-review.pptx')
         const runner = await createAiServiceTestRunner(runtime, {
           userInput: '创建两页季度业务复盘 PPT，并确认最终页面数量。',
           llmScript: {
             'human.brain': [
-              {
-                output: buildLoadToolsetsDecision({
-                  toolsetNames: ['ppt-read', 'ppt-write'],
-                  summary: '学习 PPT 读写能力'
-                })
-              },
-              {
-                output: buildToolDecision({
-                  toolName: 'ppt_edit',
-                  args: { sourcePath, ...coverSlide },
-                  summary: '创建封面页'
-                })
-              },
-              {
-                output: buildToolDecision({
-                  toolName: 'ppt_edit',
-                  args: { sourcePath, ...detailSlide },
-                  summary: '新增行动页'
-                })
-              },
-              {
-                output: buildToolDecision({
-                  toolName: 'ppt_read_outline',
-                  args: {
-                    sourcePath,
-                    ranges: [{ type: 'percent', fromPercent: 0, toPercent: 100 }]
-                  },
-                  summary: '确认页面数量'
-                })
-              },
+              step(
+                `ncurator-ppt run -e "import {Presentation} from '@ncurator/ppt';const deck=Presentation.create(),slide=deck.slides.add();slide.addTextBox('季度业务复盘',{x:85,y:68,width:790,height:60}).fontSize=36;slide.addTextBox('增长引擎与下一步行动',{x:85,y:210,width:790,height:60});await deck.saveAs('mock-quarterly-review.pptx')"`
+              ),
+              step(
+                `ncurator-ppt run -e "import {Presentation} from '@ncurator/ppt';const deck=await Presentation.open('mock-quarterly-review.pptx');deck.slides.add().addTextBox('下一步行动',{x:70,y:50,width:820,height:55});await deck.save()"`
+              ),
+              step('ncurator-ppt inspect mock-quarterly-review.pptx'),
               {
                 output: buildCompleteTaskDecision({
                   summary: 'PPT 已创建并检查。',
@@ -132,8 +67,7 @@ describe('ai human mock-llm backend', () => {
 
         runtime.assertThat(
           result.output.status === 'completed' &&
-            startedTools.filter((event) => event.toolName === 'ppt_edit').length === 2 &&
-            startedTools.some((event) => event.toolName === 'ppt_read_outline') &&
+            startedTools.filter((event) => event.toolName === 'terminal_run').length === 3 &&
             pptArtifacts.length === 1 &&
             Boolean(pptArtifacts[0]!.applyId) &&
             fileEvents.length === 1 &&
@@ -141,9 +75,9 @@ describe('ai human mock-llm backend', () => {
             result.texts.some((text) => text.includes('增长引擎')) &&
             result.texts.some((text) => text.includes('下一步行动')),
           {
-            name: 'human-ppt-run-uses-two-tools-and-commits-once',
+            name: 'human-ppt-multiple-saves-one-review',
             message:
-              'human 应通过 ppt_edit 创建页面、ppt_read_outline 回读，并在 run 结束时只交付一个 PPT 文件记录。',
+              'human 应通过 ncurator-ppt 创建页面并回读，并在 run 结束时只交付一个 PPT 文件记录。',
             data: {
               tools: startedTools.map((event) => event.toolName),
               pptArtifacts,

@@ -10,7 +10,6 @@ import {
 import { writeTestDocxFile } from '../../../../harness/backend/aiToolHarness'
 import {
   buildCompleteTaskDecision,
-  buildLoadToolsetsDecision,
   buildToolDecision,
   readLatestToolResultDataFromEvents
 } from '../testUtils'
@@ -53,21 +52,16 @@ describe('AI runs independent of knowledge configuration', () => {
             }
             parentCalls += 1
             if (parentCalls === 1)
-              return buildLoadToolsetsDecision({
-                toolsetNames: ['docx-read'],
-                summary: '学习原文读取能力'
-              })
-            if (parentCalls === 2)
               return buildToolDecision({
-                toolName: 'docx_search',
+                toolName: 'terminal_run',
                 args: {
-                  sourcePath: path.join(runtime.workspaceRoot, 'literal.docx'),
-                  query: '锯齿现象',
-                  mode: 'literal'
+                  workdir: runtime.workspaceRoot,
+                  command: 'ncurator-word inspect literal.docx',
+                  maxWaitSeconds: 30
                 },
                 summary: '读取 DOCX 原文'
               })
-            if (parentCalls === 3)
+            if (parentCalls === 2)
               return buildToolDecision({
                 toolName: 'delegate_to_subagent',
                 args: {
@@ -85,11 +79,8 @@ describe('AI runs independent of knowledge configuration', () => {
           const output = await runner.run()
           expect(output.status).toBe('completed')
           expect(
-            readLatestToolResultDataFromEvents<{ totalMatchCount: number }>(
-              runner.events,
-              'docx_search'
-            ).totalMatchCount
-          ).toBeGreaterThan(0)
+            JSON.stringify(readLatestToolResultDataFromEvents(runner.events, 'terminal_run'))
+          ).toContain('锯齿现象')
           await expect
             .poll(
               () =>

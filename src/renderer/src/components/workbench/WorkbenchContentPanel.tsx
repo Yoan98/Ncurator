@@ -1,5 +1,5 @@
 import { PiFolderOpen } from 'react-icons/pi'
-import type { ReviewLocation } from '../../../../shared/fileReview'
+import type { ReviewFileVersion, ReviewLocation } from '../../../../shared/fileReview'
 import { t, getManualUrl } from '../../i18n'
 import { BsFolder, BsFolder2Open } from 'react-icons/bs'
 import React, { useEffect, useMemo, useState } from 'react'
@@ -105,6 +105,7 @@ const canSwitchDocumentDisplayMode = (record: AiFileChangeRecord | null): boolea
     record.operation !== 'renamed' &&
     record.operation !== 'deleted' &&
     (record.capability === 'docx' ||
+      record.capability === 'pdf' ||
       record.capability === 'ppt' ||
       record.capability === 'excel' ||
       record.capability === 'text_file') &&
@@ -205,6 +206,7 @@ const getParentPath = (filePath: string): string => {
 
 type WorkbenchDocumentPreviewPanelProps = {
   filePath: string
+  reviewVersion?: ReviewFileVersion
   documents: FileRenderDocument[]
   content?:
     | React.ReactNode
@@ -236,6 +238,7 @@ type WorkbenchDocumentPreviewPanelProps = {
 
 export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPreviewPanelProps> = ({
   filePath,
+  reviewVersion,
   documents,
   content,
   mode,
@@ -554,6 +557,15 @@ export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPrevie
           <div className="ml-auto">{revert}</div>
         </div>
       )}
+      {reviewVersion && reviewVersion !== 'same' && (
+        <div role="status" className="shrink-0 bg-[var(--notion-surface)] px-4 py-1.5 text-xs text-[var(--notion-text-soft)]">
+          {reviewVersion === 'changed'
+            ? t(($) => $.workbench.reviewFileChanged)
+            : reviewVersion === 'missing'
+              ? t(($) => $.workbench.reviewFileMissing)
+              : t(($) => $.workbench.reviewFileUnknown)}
+        </div>
+      )}
       {errorMessage ? (
         <div className="shrink-0 border-b border-[var(--notion-red)] bg-[var(--notion-page)] px-4 py-2.5 text-xs text-[var(--notion-red)]">
           {errorMessage}
@@ -601,6 +613,7 @@ const arePreviewPanelPropsEqual = (
   next: WorkbenchDocumentPreviewPanelProps
 ): boolean =>
   previous.filePath === next.filePath &&
+  previous.reviewVersion === next.reviewVersion &&
   previous.documents === next.documents &&
   previous.content === next.content &&
   previous.mode === next.mode &&
@@ -781,14 +794,35 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
       cancelled = true
     }
   }, [activeEditableFile?.path, activeEditableFile?.fileName])
-  // 文本和 DOCX 编辑器自行协调外部文件变更。
-  const previewWatchPath =
+  const reviewedFile =
+    state.kind === 'apply_workspace' && documentDisplayMode === 'review' &&
+    activeApplyRecord?.status === 'applied' && activeApplyRecord.previewPath &&
+    ['docx', 'ppt', 'excel', 'pdf'].includes(activeApplyRecord.capability)
+      ? activeApplyRecord : null
+  const [version, setVersion] = useState<{ id: string; value: ReviewFileVersion }>()
+  const reviewId = reviewedFile?.id
+  useEffect(() => {
+    if (!reviewId) {
+      setVersion(undefined)
+      return
+    }
+    let cancelled = false
+    void window.api.getFileReviewVersion({changeRecordId: reviewId})
+      .catch(() => 'unknown' as const)
+      .then((value) => {
+        if (!cancelled) setVersion({ id: reviewId, value })
+      })
+    return () => { cancelled = true }
+  }, [reviewId, previewRevision])
+  // In review mode only the version notice follows the live file. The review
+  // itself keeps its saved snapshot, scroll position and navigation targets.
+  const previewWatchPath = reviewedFile?.afterPath || reviewedFile?.path || (
     activeEditableFile &&
     editableKind === null &&
     !/\.(docx|xlsx)$/i.test(activeEditableFile.path) &&
     !/^https:\/\//iu.test(activeEditableFile.path)
       ? activeEditableFile.path
-      : null
+      : null)
   useEffect(() => {
     if (state.kind === 'file_launcher') {
       setExplorerOpen(true)
@@ -852,6 +886,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
     const refreshPreview = (): void => {
       if (disposed) return
       setPreviewRevision((current) => current + 1)
+      if (reviewId) return
       const noticeSuppressed =
         aiRunActiveRef.current || Date.now() <= suppressExternalNoticeUntilRef.current
       if (!noticeSuppressed) {
@@ -877,6 +912,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
       watchId = response.watchId
     }
     const checkOnFocus = (): void => {
+      if (reviewId && !watchId) return refreshPreview()
       if (!watchId) return
       void window.api.fileWatchCheck({ watchId }).then((response) => {
         if (response.success && response.changed) refreshPreview()
@@ -896,7 +932,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
       document.removeEventListener('visibilitychange', checkOnVisibility)
       if (watchId) void window.api.fileWatchStop({ watchId }).catch(() => undefined)
     }
-  }, [onSuccessMessage, previewWatchPath])
+  }, [onSuccessMessage, previewWatchPath, reviewId])
   useEffect(() => {
     if (!explorerOpen || !floatingExplorer) return () => undefined
     const closeOnEscape = (event: KeyboardEvent): void => {
@@ -1159,6 +1195,7 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
               activeApplyRecord ? (
                 <WorkbenchDocumentPreviewPanel
                   filePath={activeApplyRecord.path}
+                  reviewVersion={reviewId && version?.id === reviewId ? version.value : undefined}
                   documents={applyDocuments}
                   content={fallbackChangeContent || applyContent}
                   mode="edit"

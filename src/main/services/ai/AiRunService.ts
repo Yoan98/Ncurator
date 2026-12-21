@@ -3,8 +3,6 @@ import { appendFileChangeArtifactsAndEmitEvents } from './utils/artifacts'
 import { SubagentBlockedError } from './run/toolPolicy'
 import { createSubagentDispatcher } from './run/subagents'
 import { releaseRunFiles } from './run/fileLease'
-import { releaseDocxRunSession } from './human/tools/docx/worker/docxWorkerClient'
-import { releasePdfRunSession } from '../pdf/worker/pdfWorkerClient'
 import { terminalSessionManager } from './human/tools/terminal/TerminalSessionManager'
 import { createHumanGraphRunner } from './human/graph/humanGraph'
 import { createAiRunContext } from './runtime'
@@ -35,7 +33,9 @@ export class AiRunService {
   }
 
   private async execute(payload: AiRunStartPayload, deps: AiRunDeps): Promise<AiRunState> {
+    let activeContext: ReturnType<typeof createAiRunContext> | undefined
     const finalizeFiles = async (allowContinuation = false) => {
+      activeContext?.documentScope.seal()
       if (payload.parentToolCallId) return []
       if (
         allowContinuation &&
@@ -49,6 +49,8 @@ export class AiRunService {
       )
         return []
       try {
+        if (!deps.prepareFileChangeFinalization)
+          await activeContext?.backgroundTasks.waitForWriters(payload.partnerId, payload.ownerRunId || payload.runId)
         const records = await deps.docxApplyService.fileChanges.sessions.finalize(
           payload.partnerId,
           payload.ownerRunId || payload.runId
@@ -83,6 +85,7 @@ export class AiRunService {
         ...deps,
         startSubagents: (agents, toolCallId) => dispatch.start(agents, toolCallId)
       })
+      activeContext = ctx
       const dispatch = createSubagentDispatcher(
         payload,
         deps,
@@ -178,14 +181,11 @@ export class AiRunService {
         failureCode: failure.failureCode
       })
     } finally {
+      activeContext?.documentScope.seal()
       await Promise.allSettled([
         deps.releaseRun
           ? deps.releaseRun(payload.runId)
-          : Promise.all([
-              releaseDocxRunSession(payload.runId),
-              releasePdfRunSession(payload.runId),
-              deps.browserUseService?.releaseRun?.(payload.runId)
-            ]),
+          : deps.browserUseService?.releaseRun?.(payload.runId),
         ...(payload.parentToolCallId
           ? [terminalSessionManager.closeByChatSession(payload.runId)]
           : [])

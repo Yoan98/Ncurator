@@ -3,18 +3,20 @@ import { buildTerminalEnvironment } from '../../../../src/main/services/ai/human
 import { getTerminalPlatformAdapter } from '../../../../src/main/services/ai/human/tools/terminal/platform'
 
 describe('terminal platform adapters', () => {
-  it('does not leak an outer media runtime to ordinary programs', () => {
+  it('does not leak an outer engine runtime to ordinary programs', () => {
     try {
-      vi.stubEnv('NCURATOR_DRAWING_REQUEST', 'outer')
-      vi.stubEnv('NCURATOR_VIDEO_REQUEST', 'outer')
-      vi.stubEnv('NCURATOR_NODE', 'outer')
-      vi.stubEnv('NCURATOR_FFMPEG', 'outer')
+      const keys = [
+        ...['DRAWING', 'VIDEO', 'WORD', 'EXCEL', 'PPT', 'PDF'].map(
+          (name) => 'NCURATOR_' + name + '_REQUEST'
+        ),
+        'NCURATOR_NODE',
+        'NCURATOR_FFMPEG',
+        'ELECTRON_RUN_AS_NODE'
+      ]
+      for (const key of keys) vi.stubEnv(key, 'outer')
       for (const platform of ['macos', 'windows'] as const) {
         const env = buildTerminalEnvironment({ platform })
-        expect(env.NCURATOR_DRAWING_REQUEST).toBeUndefined()
-        expect(env.NCURATOR_VIDEO_REQUEST).toBeUndefined()
-        expect(env.NCURATOR_NODE).toBeUndefined()
-        expect(env.NCURATOR_FFMPEG).toBeUndefined()
+        for (const key of keys) expect(env[key]).toBeUndefined()
       }
     } finally {
       vi.unstubAllEnvs()

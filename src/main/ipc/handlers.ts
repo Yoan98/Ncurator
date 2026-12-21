@@ -54,9 +54,7 @@ import { AiRunResourceManager } from '../services/ai/run/AiRunResourceManager'
 import { AiFileChangeService } from '../services/ai/fileChanges/AiFileChangeService'
 import { getAiContextUsage } from '../services/ai/contextUsage'
 import { lookupCatalogModelContextTokens } from '../services/ai/modelContextWindow'
-import { DocxApplyService } from '../services/ai/human/tools/docx/review/DocxApplyService'
-import { releaseDocxRunSession } from '../services/ai/human/tools/docx/worker/docxWorkerClient'
-import { releasePdfRunSession } from '../services/pdf/worker/pdfWorkerClient'
+import { DocxApplyService } from '../services/ai/fileChanges/word/DocxApplyService'
 import { createEmptyPartnerUiState } from '../services/storage/domains/WorkbenchUiStore'
 import type {
   AiLlmIoRecord,
@@ -406,6 +404,9 @@ export function registerHandlers(services: {
   ipcMain.handle('file-review-get', (_event, request: { changeRecordId: string }) =>
     fileReviewService.read(request.changeRecordId)
   )
+  ipcMain.handle('file-review-version', (_event, request: { changeRecordId: string }) =>
+    aiFileChangeService.reviewVersion(request.changeRecordId)
+  )
   ipcMain.handle('file-review-open-location', (_event, request: OpenFileReviewLocationRequest) =>
     fileReviewService.openLocation(request)
   )
@@ -417,8 +418,6 @@ export function registerHandlers(services: {
   const docxApplyService = new DocxApplyService(aiFileChangeService)
   const attachmentService = new AttachmentService()
   const runResourceManager = new AiRunResourceManager([
-    { id: 'docx', releaseRun: releaseDocxRunSession },
-    { id: 'pdf', releaseRun: releasePdfRunSession },
     {
       id: 'browser',
       releaseRun: (runId) => browserEmbedService?.releaseRun(runId) ?? Promise.resolve()

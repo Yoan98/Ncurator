@@ -9,6 +9,7 @@
 - [architecture.md](doc/architecture.md) 说明系统分层、模块关系、主要数据流和设计取舍。
 - [ai-harness/human-harness.md](doc/ai-harness/human-harness.md) 说明 human graph、消息与投影、工作区指令、资料范围、Brain 上下文、压缩与恢复机制。
 - [ai-harness/tool-design.md](doc/ai-harness/tool-design.md) 定义工具 schema、参数校验、modelResult、结果投递和执行边界。
+- [ai-harness/engines.md](doc/ai-harness/engines.md) 规定面向模型的引擎设计原则、能力发现、绘画与剪辑及四种文档的原生语义、交付与对照验收。
 - `ai-tool-prompt-audit.md` 展示实际工具契约和输入输出示例。由 `pnpm doc:ai-tool-prompt-audit` 按需生成，不手改、不入库。
 - [storage/design.md](doc/storage/design.md) 说明数据库、索引、文件资源的布局、关联与生命周期。
 - [storage/tables.md](doc/storage/tables.md) 记录 SQLite 和 LanceDB 各表的用途、字段与约束。
@@ -24,7 +25,7 @@
 ### 测试
 
 - [test.md](doc/test.md) 定义测试分层、用例登记、执行规则、runner 和日志规范。
-- [test-plan/ai-test.md](doc/test-plan/ai-test.md) 记录工具与 Human Harness 的回归场景、真实模型和模拟模型的验证边界。
+- [test-plan/ai-test.md](doc/test-plan/ai-test.md) 记录工具、面向模型的引擎与 Human Harness 的回归场景、真实模型和模拟模型的验证边界。
 - [test-plan/knowledge-test.md](doc/test-plan/knowledge-test.md) 记录知识库功能、索引与检索效果的验证范围。
 - [test-plan/account-test.md](doc/test-plan/account-test.md) 记录账号、授权、余额、官网跳转和免登录路径的回归用例。
 - [test-plan/settings-test.md](doc/test-plan/settings-test.md) 记录设置页回归用例与发布前系统级检查。
@@ -68,4 +69,5 @@
 - 公开仓库只保留客户端必需的公开接口信息。源码、文档、配置和资源不得包含私有服务端仓库名、地址、路径、内部文档或实现信息。
 - 代码变更必须检查相关 PRD 和测试文档是否需要同步。工具契约变更须用本地生成的契约示例核对。
 - 新增或修改文档前阅读文档准则。只维护当前有效内容，不累积历史记录。修改后运行 `pnpm doc:check`。
+- 面向模型的设计必须精简、通用，禁止针对特定测试用例、业务场景或模型行为编写特殊逻辑和提示词。
 - 禁止直接修改任何提示词，要改动前必须经过确认才能改。

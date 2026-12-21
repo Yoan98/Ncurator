@@ -9,8 +9,7 @@ The following DLLs are redistributed unmodified from the official
 - `vcruntime140.dll`
 - `vcruntime140_1.dll`
 
-They are deployed app-locally next to the `onnxruntime-node` and
-`@node-rs/jieba-win32-x64-msvc` native binaries so that ONNX Runtime and Jieba can
+They are deployed app-locally next to the `onnxruntime-node` native binary so that ONNX Runtime can
 load without requiring a separate system-wide VC++ Redistributable installation.
 
 These files are Microsoft's "Visual C++ Redistributable" redistributable code

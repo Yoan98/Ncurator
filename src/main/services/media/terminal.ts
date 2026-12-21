@@ -1,3 +1,4 @@
+import { writeLauncher } from '../ai/human/tools/terminal/launcher'
 import os from 'node:os'
 import { app } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -13,34 +14,6 @@ import { acquireMediaRender } from './RenderQueue'
 import { ElectronDrawingHost } from './engine/ElectronDrawingHost'
 import { parseDrawingArgs } from './engine/protocol'
 import { failure } from './video/protocol'
-
-// Each command has its own endpoint. Only an explicit invocation of a bundled launcher
-// passes the corresponding request variable to the CLI, never to arbitrary child programs.
-const writeLauncher = async (bin: string, kind: 'drawing' | 'video', cli: string, url: string) => {
-  const key = 'NCURATOR_' + kind.toUpperCase() + '_REQUEST'
-  const windows = process.platform === 'win32'
-  const file = path.join(bin, 'ncurator-' + kind + (windows ? '.cmd' : ''))
-  const quote = (value: string) =>
-    windows ? '"' + value.replaceAll('%', '%%') + '"' : "'" + value.replaceAll("'", "'\\''") + "'"
-  const command = quote(process.execPath) + ' ' + quote(cli)
-  const script = windows
-    ? [
-        '@echo off',
-        'setlocal DisableDelayedExpansion',
-        'set "ELECTRON_RUN_AS_NODE=1"',
-        'set "' + key + '=' + url + '"',
-        command + ' %*',
-        ''
-      ].join('\r\n')
-    : [
-        '#!/bin/sh',
-        'export ELECTRON_RUN_AS_NODE=1',
-        'export ' + key + '=' + quote(url),
-        'exec ' + command + ' "$@"',
-        ''
-      ].join('\n')
-  await fs.writeFile(file, script, { mode: 0o700 })
-}
 
 const execute = async (ctx: AiRunContext, cli: string, argv: string[], signal: AbortSignal) => {
   const { operation, out, media, movie } = parseDrawingArgs(argv)

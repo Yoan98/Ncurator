@@ -1,4 +1,4 @@
-import type { AiLlmIoRecord } from '../../../src/shared/types'
+import type { AiLlmIoRecord, JsonObject } from '../../../src/shared/types'
 import { diffChatToolsRequestWire } from '../../../src/main/services/ai/utils/llmRequestWire'
 
 /**
@@ -115,23 +115,23 @@ export const collectBrainPrefixCacheReuse = (input: {
 
 export const continuationPrefixCacheAssertionData = (
   reuse: ContinuationPrefixCacheReuse
-): Record<string, unknown> => ({
+): JsonObject => ({
   minRatio: reuse.minRatio,
-  previousRunId: reuse.previousLastBrain?.runId,
-  nextRunId: reuse.nextFirstBrain?.runId,
-  previousCallId: reuse.previousLastBrain?.callId,
-  nextCallId: reuse.nextFirstBrain?.callId,
+  previousRunId: reuse.previousLastBrain?.runId ?? null,
+  nextRunId: reuse.nextFirstBrain?.runId ?? null,
+  previousCallId: reuse.previousLastBrain?.callId ?? null,
+  nextCallId: reuse.nextFirstBrain?.callId ?? null,
   prefixPreserved: reuse.prefixPreserved,
-  previousLastInputTokens: reuse.previousLastInputTokens,
-  nextFirstCachedInputTokens: reuse.nextFirstCachedInputTokens,
-  nextFirstInputTokens: reuse.nextFirstInputTokens,
-  nextFirstCacheHitRate: reuse.nextFirstCacheHitRate,
-  reuseRatio: reuse.reuseRatio,
-  previousLastBrainUsage: reuse.previousLastBrain?.usage,
-  nextFirstBrainUsage: reuse.nextFirstBrain?.usage,
+  previousLastInputTokens: reuse.previousLastInputTokens ?? null,
+  nextFirstCachedInputTokens: reuse.nextFirstCachedInputTokens ?? null,
+  nextFirstInputTokens: reuse.nextFirstInputTokens ?? null,
+  nextFirstCacheHitRate: reuse.nextFirstCacheHitRate ?? null,
+  reuseRatio: reuse.reuseRatio ?? null,
+  previousLastBrainUsage: reuse.previousLastBrain?.usage ?? null,
+  nextFirstBrainUsage: reuse.nextFirstBrain?.usage ?? null,
   requestWireDiff: reuse.requestWireDiff,
-  previousToolsHash: reuse.previousLastBrain?.requestWire?.toolsHash,
-  nextToolsHash: reuse.nextFirstBrain?.requestWire?.toolsHash,
-  previousMessagesHash: reuse.previousLastBrain?.requestWire?.messagesHash,
-  nextMessagesHash: reuse.nextFirstBrain?.requestWire?.messagesHash
+  previousToolsHash: reuse.previousLastBrain?.requestWire?.toolsHash ?? null,
+  nextToolsHash: reuse.nextFirstBrain?.requestWire?.toolsHash ?? null,
+  previousMessagesHash: reuse.previousLastBrain?.requestWire?.messagesHash ?? null,
+  nextMessagesHash: reuse.nextFirstBrain?.requestWire?.messagesHash ?? null
 })

@@ -93,6 +93,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     deps.chatToolsWrapper ? deps.chatToolsWrapper(llmExecutor.chatTools) : llmExecutor.chatTools
 
   const ownerRunId = payload.ownerRunId || payload.runId
+  const backgroundTasks = deps.backgroundTasks ?? new BackgroundTasks()
   const touchedPaths = new Set<string>()
   const transcript = createSqliteTranscript(
     deps.chatMessageLogStore,
@@ -112,7 +113,9 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
   const loadMessageLog = transcript.load
 
   return {
-    backgroundTasks: deps.backgroundTasks ?? new BackgroundTasks(),
+    backgroundTasks,
+    resolveDocumentCli: deps.resolveDocumentCli,
+    documentScope: backgroundTasks.documentScope(payload.partnerId, ownerRunId),
     waitForToolReceipt: (toolCallId, signal) => new Promise<void>((resolve) => {
       if (signal.aborted) return resolve()
       const awaiting = receipts.get(toolCallId) ?? new Set<() => void>()
@@ -193,8 +196,6 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     userSkillService: deps.userSkillService,
     appendMessageLog,
     loadMessageLog,
-    resolveDocxOpenTarget: async (sourcePath) =>
-      await deps.docxApplyService.resolveDocxOpenTarget(sourcePath),
     writeFileChange: async (input) => {
       const result = await deps.docxApplyService.fileChanges.sessions.write(
         payload.partnerId,

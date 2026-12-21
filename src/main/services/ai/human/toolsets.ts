@@ -57,55 +57,6 @@ export const RUNTIME_TOOLSET_CATALOG = {
     title: 'web-browsing',
     description: '搜索公开网页、抓取网页正文，或操作内置浏览器。'
   },
-  'docx-read': {
-    familyId: 'docx',
-    source: 'external',
-    countsTowardToolBudget: true,
-    title: 'docx-read',
-    description: '读取 Word 文档（.docx、.doc）时优先使用此工具组。'
-  },
-  'docx-write': {
-    familyId: 'docx',
-    source: 'external',
-    countsTowardToolBudget: true,
-    title: 'docx-write',
-    description: '创建或编辑 Word 文档（.docx）时必须使用此工具组。'
-  },
-  'pdf-read': {
-    familyId: 'pdf',
-    source: 'external',
-    countsTowardToolBudget: true,
-    title: 'pdf-read',
-    description: '读取 PDF 文件内容。'
-  },
-  'ppt-read': {
-    familyId: 'ppt',
-    source: 'external',
-    countsTowardToolBudget: true,
-    title: 'ppt-read',
-    description: '读取 PPT 演示文稿（.pptx）时优先使用此工具组。'
-  },
-  'ppt-write': {
-    familyId: 'ppt',
-    source: 'external',
-    countsTowardToolBudget: true,
-    title: 'ppt-write',
-    description: '创建或编辑 PPT 演示文稿（.pptx）时必须使用此工具组。'
-  },
-  'excel-read': {
-    familyId: 'excel',
-    source: 'external',
-    countsTowardToolBudget: true,
-    title: 'excel-read',
-    description: '读取 Excel 工作簿时优先使用此工具组。'
-  },
-  'excel-write': {
-    familyId: 'excel',
-    source: 'external',
-    countsTowardToolBudget: true,
-    title: 'excel-write',
-    description: '创建或编辑 Excel 工作簿（.xlsx）时必须使用此工具组。'
-  },
   /* Restore this builtin entry to re-enable model image generation.
   'image-generation': {
     familyId: 'image-generation',

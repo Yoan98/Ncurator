@@ -216,8 +216,8 @@ append-only 伙伴消息转录；模型上下文、UI、resume 均由此投影�
   "toolCalls": [
     {
       "id": "call_01",
-      "name": "load_toolset",
-      "args": { "toolsetNames": ["docx-read"] }
+      "name": "terminal_run",
+      "args": { "command": "ncurator-word inspect 周报模板.docx", "workdir": "/Users/me/workspace" }
     }
   ]
 }
@@ -246,9 +246,9 @@ append-only 伙伴消息转录；模型上下文、UI、resume 均由此投影�
 {
   "kind": "tool",
   "toolCallId": "call_02",
-  "toolName": "docx_read_nodes",
+  "toolName": "read_image",
   "ok": true,
-  "content": "<file path=\"/Users/me/workspace/周报模板.docx\">…</file>",
+  "content": "<file path=\"/Users/me/workspace/周报.png\">…</file>",
   "images": [
     {
       "path": "userData/partners/{id}/runtime/assets/read_image-cache/abc…-v1.webp",
@@ -267,7 +267,7 @@ append-only 伙伴消息转录；模型上下文、UI、resume 均由此投影�
 {
   "kind": "annotation",
   "eventType": "toolset_state_updated",
-  "payload": { "loadedToolsetIds": ["docx-read", "docx-write"] }
+  "payload": { "loadedToolsetIds": ["scheduled-tasks", "skill-management"] }
 }
 ```
 

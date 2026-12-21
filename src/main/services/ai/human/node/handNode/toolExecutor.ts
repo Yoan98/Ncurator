@@ -1,5 +1,4 @@
 import { releaseRunFiles } from '../../../run/fileLease'
-import { releaseDocxRunSession } from '../../tools/docx/worker/docxWorkerClient'
 import { assertToolAllowed, SubagentBlockedError } from '../../../run/toolPolicy'
 import type { StructuredToolInterface } from '@langchain/core/tools'
 import type { JsonObject, JsonValue } from '../../../../../../shared/types'
@@ -10,7 +9,6 @@ import { resolveToolResultErrorText } from '../../shared/toolResultRenderers'
 import {
   findEffectiveToolsetIdByToolName,
   getEffectiveLoadedToolsetIds,
-  getToolsetDefinition
 } from '../../toolsets'
 import type { HumanRuntimeCache, RuntimeToolsetId, ToolCallResult } from '../../types'
 import { withToolLifecycle } from '../../tools/utils/lifecycle'
@@ -144,23 +142,7 @@ export const executeToolCall = async (input: {
   args: Record<string, JsonValue>
 }): Promise<ToolCallResult> => {
   assertToolAllowed(input.ctx, input.toolName)
-  if (input.toolName === 'delegate_to_subagent') {
-    // The parent pauses here. Relinquish its committed document sessions so children can
-    // use those files and the parent reloads their latest contents after the handoff.
-    await releaseDocxRunSession(input.ctx.runId)
-
-    input.cache.docxRuntime = undefined
-    input.cache.excelRuntime = undefined
-    input.cache.pptRuntime = undefined
-    for (const family of ['docx', 'excel', 'ppt'] as const)
-      delete input.cache.familyToolsets[family]
-    for (const toolsetId of getEffectiveLoadedToolsetIds(input.loadedToolsetIds)) {
-      if (['docx', 'excel', 'ppt'].includes(getToolsetDefinition(toolsetId).familyId)) {
-        delete input.cache.toolsetTools[toolsetId]
-      }
-    }
-    releaseRunFiles(input.ctx.runId)
-  }
+  if (input.toolName === 'delegate_to_subagent') releaseRunFiles(input.ctx.runId)
   const toolEvents = createToolEventEmitter({
     ctx: input.ctx,
     runId: input.ctx.runId,
@@ -185,7 +167,7 @@ export const executeToolCall = async (input: {
     })
   }
 
-  if (/^(docx_|ppt_|excel_|file_(read|edit)|video_)/.test(input.toolName)) {
+  if (/^(file_(read|edit)|video_)/.test(input.toolName)) {
     try {
       for (const key of ['sourcePath', 'outputPath']) {
         const sourcePath = input.args[key]

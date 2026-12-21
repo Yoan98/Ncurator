@@ -72,8 +72,8 @@ describe('ai human mock-llm backend', () => {
               'human.brain': [
                 {
                   output: buildLoadToolsetsDecision({
-                    toolsetNames: ['docx-read'],
-                    summary: '先学习 docx-read'
+                    toolsetNames: ['scheduled-tasks'],
+                    summary: '先学习 scheduled-tasks'
                   })
                 },
                 {
@@ -222,7 +222,7 @@ describe('ai human mock-llm backend', () => {
             thinkingStartedEvents.length === thinkingCompletedEvents.length &&
             thinkingCompletedEvents.length >= processThoughtEvents.length &&
             thoughtsHaveClosedThinking &&
-            processThoughtEvents.some((event) => event.text.includes('先学习 docx-read')) &&
+            processThoughtEvents.some((event) => event.text.includes('先学习 scheduled-tasks')) &&
             processItemStartedEvents.every((event) => event.display.kind === 'tool'),
           {
             name: 'assistant-process-events-follow-human-lifecycle',

@@ -19,11 +19,13 @@ import type { SelectionAdapter } from './selection/types'
 import type { LoadedFileRenderDocument } from './types'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DocRendererProps } from 'react-doc-viewer'
-import ExcelJS from 'exceljs'
+import type ExcelJS from 'exceljs'
+import { loadExcelPreview } from '../../../../shared/excelPreview'
 import { LocaleType, type IWorkbookData } from '@univerjs/core'
 import {
   excelColor as color,
   excelSheetId as sheetPreviewId,
+  excelStoredRows,
   hasExcelFormulas,
   toExcelWorkbookData
 } from '../../../../shared/excelWorkbook'
@@ -74,14 +76,9 @@ const cellHasDiffMarkerBorder = (cell: ExcelJS.Cell): boolean => {
 
 const sheetHasDiffMarker = (sheet: ExcelJS.Worksheet): boolean => {
   if (isDiffMarkerColor(sheet.properties.tabColor)) return true
-  let found = false
-  sheet.eachRow({ includeEmpty: true }, (row) => {
-    if (found) return
-    row.eachCell({ includeEmpty: true }, (cell) => {
-      if (!found && cellHasDiffMarkerBorder(cell)) found = true
-    })
-  })
-  return found
+  for (const { cells } of excelStoredRows(sheet))
+    if (cells.some(cellHasDiffMarkerBorder)) return true
+  return false
 }
 
 const escapeCssIdent = (value: string): string => {
@@ -107,8 +104,7 @@ type ExcelPreviewWorkbook = {
 }
 
 const toWorkbookData = async (bytes: ArrayBuffer, name: string): Promise<ExcelPreviewWorkbook> => {
-  const workbook = new ExcelJS.Workbook()
-  await workbook.xlsx.load(bytes as never)
+  const workbook = await loadExcelPreview(bytes)
   const changedSheets = workbook.worksheets.filter(sheetHasDiffMarker)
   return {
     data: toExcelWorkbookData(workbook, name),

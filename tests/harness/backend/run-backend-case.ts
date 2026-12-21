@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { getModelsPath } from '../../../src/main/utils/paths'
 import path from 'node:path'
 import { readdir } from 'node:fs/promises'
 import { collectBackendRunArtifacts } from './artifactCollector'
@@ -130,8 +131,29 @@ const buildStats = (
 export const runBackendCase = async <TResult>(
   definition: TestCaseDefinition<TResult>
 ): Promise<void> => {
-  const originalCacheEnabled = process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE
-  process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE = definition.knowledge === 'cached' ? '1' : '0'
+  // Recovery scans the entire partner directory. Distinct databases must never
+  // share that directory, even if two workers use the same partner identifier.
+  const userData = await createIsolatedWorkspace('user-data')
+  const previous = {
+    NCURATOR_USER_DATA_PATH: process.env.NCURATOR_USER_DATA_PATH,
+    NCURATOR_MODELS_PATH: process.env.NCURATOR_MODELS_PATH,
+    NCURATOR_WORKSPACE_KNOWLEDGE_CACHE: process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE
+  }
+  try {
+    process.env.NCURATOR_MODELS_PATH = getModelsPath()
+    process.env.NCURATOR_USER_DATA_PATH = userData
+    process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE = definition.knowledge === 'cached' ? '1' : '0'
+    await executeCase(definition)
+  } finally {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+    await cleanupWorkspace(userData)
+  }
+}
+
+const executeCase = async <TResult>(definition: TestCaseDefinition<TResult>): Promise<void> => {
   const liveConfig = definition.harnessMode === 'live' ? loadLiveLlmConfigFromEnv() : null
   const runtimeModelName = liveConfig?.model_name || definition.runtimeModelName || null
   const startedAtMs = Date.now()
@@ -348,7 +370,5 @@ export const runBackendCase = async <TResult>(
     if (workspaceRoot) {
       await cleanupWorkspace(workspaceRoot)
     }
-    if (originalCacheEnabled === undefined) delete process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE
-    else process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE = originalCacheEnabled
   }
 }

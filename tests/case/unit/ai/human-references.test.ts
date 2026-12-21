@@ -37,9 +37,8 @@ describe('ai unit markdown link access', () => {
 
   it('decodes percent-encoded file hrefs for classification and sidecar keys', () => {
     const encoded =
-      '/Users/test/work-space/workspace-test/workspace/PPT%E7%BE%8E%E5%8C%96%E6%96%B9%E6%A1%88_%E8%AE%A8%E8%AE%BA%E7%A8%BF.md'
-    const decoded =
-      '/Users/test/work-space/workspace-test/workspace/PPT美化方案_讨论稿.md'
+      '/Users/demo/projects/fixture/PPT%E7%BE%8E%E5%8C%96%E6%96%B9%E6%A1%88_%E8%AE%A8%E8%AE%BA%E7%A8%BF.md'
+    const decoded = '/Users/demo/projects/fixture/PPT美化方案_讨论稿.md'
     expect(classifyMarkdownHref(encoded)).toEqual({
       type: 'file',
       href: decoded,

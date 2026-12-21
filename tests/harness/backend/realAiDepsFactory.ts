@@ -1,8 +1,9 @@
+import { documentRuntime } from './documentRuntime'
 import path from 'node:path'
 import { v4 as uuidv4 } from 'uuid'
 import { createHumanGraphRunner } from '../../../src/main/services/ai/human/graph/humanGraph'
 import { AiFileChangeService } from '../../../src/main/services/ai/fileChanges/AiFileChangeService'
-import { DocxApplyService } from '../../../src/main/services/ai/human/tools/docx/review/DocxApplyService'
+import { DocxApplyService } from '../../../src/main/services/ai/fileChanges/word/DocxApplyService'
 import { terminalSessionManager } from '../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
 import { createAiRunContext } from '../../../src/main/services/ai/runtime'
 import type {
@@ -55,7 +56,7 @@ const resolveRuntimeModelName = (input: {
 const resolveRuntimeConfigId = (mode: BackendHarnessMode): string => {
   if (mode === 'live') return loadLiveLlmConfigFromEnv().id
   if (mode === 'mock-llm') return SCRIPTED_LLM_CONFIG.id
-  return TOOL_REAL_LLM_CONFIG_ID
+  return mode === 'engine-real' ? 'engine-real-local' : TOOL_REAL_LLM_CONFIG_ID
 }
 
 const buildApprovalResolver = (
@@ -140,6 +141,7 @@ export const createRealAiDepsFactory = async (input: {
   const aiFileChangeService = new AiFileChangeService(storageService.aiFileChange)
   const docxApplyService = new DocxApplyService(aiFileChangeService)
   const terminalSessionIds = new Set<string>()
+  const resolveDocumentCli = documentRuntime(input.workspaceRoot)
 
   const seedLlmConfig = async (config: LiveLlmConfig): Promise<void> => {
     const { model_name, ...persistedConfig } = config
@@ -293,7 +295,7 @@ export const createRealAiDepsFactory = async (input: {
               taskId: request.taskId,
               interactionId: request.interactionId,
               kind: 'question',
-              result: result.result as unknown as Record<string, unknown>,
+              result: { answers: result.result.answers },
               resolvedAt: Date.now(),
               stage: request.stage
             })
@@ -309,6 +311,7 @@ export const createRealAiDepsFactory = async (input: {
       }
     )
 
+    if (!process.versions.electron) ctx.resolveDocumentCli = resolveDocumentCli
     return contextInput.humanRuntimeOverrides
       ? {
           ...ctx,

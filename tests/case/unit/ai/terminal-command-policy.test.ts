@@ -5,7 +5,6 @@ import path from 'node:path'
 import {
   analyzeTerminalCommandPolicy,
   isPathInsideRoot,
-  isTerminalExcelMutationCommand,
   resolveToolPath
 } from '../../../../src/main/services/ai/human/tools/terminal/commandPolicy'
 import { createTerminalRunToolSpec } from '../../../../src/main/services/ai/human/tools/terminal/toolSpecs'
@@ -300,26 +299,17 @@ describe('ai unit terminal dangerous-command policy', () => {
     expect(isPathInsideRoot('c:\\users\\foo\\other\\a.docx', root)).toBe(false)
   })
 
-  it('blocks terminal Excel mutations but allows inspection', () => {
-    ;[
-      'echo data > report.xlsx',
-      'touch REPORT.XLSX',
-      'rm report.xlsx',
-      'mv old.xlsx new.xlsx',
-      'rsync source.xlsx report.xlsx',
-      'node update.js report.xlsx',
-      'Set-Content -Path report.xlsx -Value data',
-      'Copy-Item source.xlsx report.xlsx',
-      'python3 -c "import openpyxl; wb=openpyxl.Workbook(); wb.save(\'report.xlsx\')"',
-      'python3 -c "import pandas as pd; pd.to_excel(\'report.xlsx\')"'
-    ].forEach((command) => expect(isTerminalExcelMutationCommand(command)).toBe(true))
-    ;[
-      'ls -la report.xlsx',
-      'stat report.xlsx',
-      'Get-Item report.xlsx',
-      'unzip -l report.xlsx',
-      'python3 -c "import openpyxl; wb=openpyxl.load_workbook(\'report.xlsx\'); print(wb.sheetnames)"',
-      "python3 <<'EOF'\nimport openpyxl\nwb = openpyxl.load_workbook('report.xlsx')\nprint(wb.sheetnames)\nEOF"
-    ].forEach((command) => expect(isTerminalExcelMutationCommand(command)).toBe(false))
+  it('applies script approval to document runs without restricting Excel file paths', () => {
+    for (const name of ['word', 'excel', 'ppt', 'pdf']) {
+      const cli = 'ncurator-' + name
+      approve(cli + ' run report.mjs -- --help', 'macos', 'inline_code_execution')
+      approve(cli + ' run -e "console.log(1)"', 'windows', 'inline_code_execution')
+      approve(cli + '.cmd run report.mjs', 'windows')
+      allow(cli + ' api', 'macos')
+      allow(cli + ' --help', 'windows')
+    }
+    allow('ncurator-excel inspect report.xlsx', 'macos')
+    approve('node update.js report.xlsx', 'macos')
+    approve('ncurator-ppt api && rm report.xlsx', 'macos')
   })
 })

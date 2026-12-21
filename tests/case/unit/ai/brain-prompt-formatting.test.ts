@@ -95,15 +95,15 @@ describe('ai unit brain prompt formatting', () => {
     expect(system.match(/<skill目录>/g)).toHaveLength(1)
   })
 
-  it('describes Office file types in the read and write toolset entries', () => {
+  it('discovers engines once in the terminal instructions and keeps them out of the toolset catalog', () => {
     const system = buildBrainSystemPrompt({ ctx: createFakeCtx() })
-    const catalog = titledSection(system, '工具组目录').split('\n')
-    for (const [family, format] of Object.entries({ docx: 'Word', excel: 'Excel', ppt: 'PPT' })) {
-      for (const action of ['read', 'write']) {
-        const entry = catalog.find((line) => line.startsWith(`- ${family}-${action}（`))
-        expect(entry).toContain(format)
-      }
+    const catalog = titledSection(system,'工具组目录')
+    for (const name of ['word','excel','ppt','pdf']) {
+      expect(system.split('ncurator-'+name)).toHaveLength(2)
+      expect(catalog).not.toContain('ncurator-'+name)
     }
+    expect(catalog).not.toMatch(/(?:docx|ppt|excel|pdf)-(?:read|write)/)
+    expect(system).not.toContain('excel_edit')
   })
 
   it('refreshes only enabled confirmed memories before the next inference in the same run', async () => {
@@ -288,11 +288,11 @@ describe('ai unit brain prompt formatting', () => {
       userInput: '继续处理任务'
     })
     state.memory.plan = [{ title: '整理资料', status: 'done' }]
-    state.toolsets.loadedToolsetIds = ['docx-read']
+    state.toolsets.loadedToolsetIds = ['scheduled-tasks']
     const user = buildBrainUserMessage({ state, ctx: createFakeCtx() })
     expect(user).not.toContain('<active_state>')
     expect(user).not.toContain('<memory>')
     expect(user).not.toContain('整理资料')
-    expect(user).not.toContain('docx-read')
+    expect(user).not.toContain('scheduled-tasks')
   })
 })

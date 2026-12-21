@@ -3,7 +3,6 @@ import type { BaseMessage } from '@langchain/core/messages'
 import { AiRunService } from '../../../../../src/main/services/ai/AiRunService'
 import type { AiRunDeps } from '../../../../../src/main/services/ai/types'
 import { AiFileChangeService } from '../../../../../src/main/services/ai/fileChanges/AiFileChangeService'
-import type { AiRunEvent } from '../../../../../src/shared/types'
 import { loadLiveLlmConfigFromEnv } from '../../../../harness/backend/llmConfig'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import type { BackendTestRuntime } from '../../../../harness/backend/test-types'
@@ -17,30 +16,13 @@ import {
   continuationPrefixCacheAssertionData,
   type ContinuationPrefixCacheReuse
 } from '../../../../harness/core/continuation-prefix-cache'
-import { runWithStructuredOutputRetry } from '../testUtils'
+import { runWithStructuredOutputRetry, runUsedSelectedFile } from '../testUtils'
 
 const PARTNER_ID = 'live-partner-continuation'
 const RUN1_INPUT =
   '我想做一个复习对比小结。请先只看深度学习课件，整理“过拟合/过度拟合”的概念定义、出现原因、处理方式；资料没写某一项就标成未写。'
 const RUN2_INPUT =
   '这次我新选了图形学课件。请保留刚才已经整理到的过拟合信息，再补充这份资料里的反走样信息，最后输出一个对比小结。资料没写的地方要直接说明未写。'
-
-const eventText = (event: AiRunEvent): string => JSON.stringify(event)
-
-const DOCX_READ_TOOL_NAMES = new Set(['docx_read_outline', 'docx_search', 'docx_read_nodes'])
-
-const runUsedSelectedFile = (
-  events: readonly AiRunEvent[],
-  runId: string,
-  fileName: string
-): boolean =>
-  events.some(
-    (event) =>
-      event.runId === runId &&
-      ['tool_call_started', 'tool_call_result'].includes(event.type) &&
-      DOCX_READ_TOOL_NAMES.has(String(event.toolName || '')) &&
-      eventText(event).includes(fileName)
-  )
 
 const normalizeText = (text: string): string => text.normalize('NFKC')
 

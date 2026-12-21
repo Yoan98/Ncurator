@@ -163,21 +163,14 @@ describe('ai unit runtime toolset contract', () => {
       'agent-control'
     ])
     expect(listExternalToolsetDefinitions().map((definition) => definition.toolsetId)).toEqual([
-      'docx-read',
-      'docx-write',
-      'pdf-read',
-      'ppt-read',
-      'ppt-write',
-      'excel-read',
-      'excel-write',
       'scheduled-tasks',
       'skill-management'
     ])
   })
 
-  it('binds excel toolsets to their tool names', () => {
-    expect(getToolsetDefinition('excel-read').toolNames).toEqual(['excel_read'])
-    expect(getToolsetDefinition('excel-write').toolNames).toEqual(['excel_edit'])
+  it('does not restore removed toolsets or register terminal engines as tools', () => {
+    const tools = [...listBuiltinToolsetDefinitions(),...listExternalToolsetDefinitions()].flatMap(group=>group.toolNames)
+    expect(tools.filter(name => /^(?:docx_|ppt_|excel_|pdf_|ncurator-)/.test(name))).toEqual([])
   })
 
   it('binds scheduled task toolset to one read tool and one action tool', () => {

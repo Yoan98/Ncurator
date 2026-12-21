@@ -8,7 +8,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
-import { getSlides, getSlideText, loadPresentation } from 'pptx-kit'
+import { getSlides, getSlideText, loadPresentation } from '@office-kit/pptx'
 import type { Locator, Page } from 'playwright'
 import type {
   AiLlmIoRecord,
@@ -20,7 +20,7 @@ import type {
 import {
   buildDocumentNodeIndex,
   loadDocxBundle
-} from '../../../src/main/services/ai/human/tools/docx/adapters/ooxml/nodeIndex'
+} from '../../../src/main/services/documentEngines/word/adapters/ooxml/nodeIndex'
 import {
   chatSelectors,
   importSelectors,

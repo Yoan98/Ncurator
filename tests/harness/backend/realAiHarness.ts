@@ -110,8 +110,8 @@ export const createRealAiHarness = async (input: {
           absolutePath: result.absolutePath,
           summary: `workspace KB indexed: ${result.name}`,
           metadata: {
-            documentId: result.documentId,
-            chunkCount: result.chunkCount,
+            documentId: result.documentId ?? null,
+            chunkCount: result.chunkCount ?? null,
             cache: result.cache
           }
         })
@@ -123,7 +123,6 @@ export const createRealAiHarness = async (input: {
       await seedChatHistory({
         partnerStore: depsFactory.storageService.partner,
         chatMessageLogStore: depsFactory.storageService.chatMessageLog,
-        subagentStore: depsFactory.storageService.subagent,
         payload: {
           ...payload,
           partnerId: payload.partnerId || payload.sessionId

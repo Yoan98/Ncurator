@@ -56,6 +56,7 @@ await build({
     }
   }
 })
+await copyFile(path.join(dist, 'style.css'), path.join(outDir, 'style.css'))
 await copyFile(path.join(dist, '..', 'LICENSE'), path.join(outDir, 'LICENSE'))
 
 await copyFile(path.join(dist, '..', 'NOTICE'), path.join(outDir, 'NOTICE'))

@@ -10,18 +10,13 @@ import { hasEffectiveImageContextInMessageLog } from '../../../../../src/shared/
 import { messagesFromLogEntries } from '../../../../../src/main/services/ai/human/memory/conversationLogMessages'
 import { projectMessagesForMainModel } from '../../../../../src/main/services/ai/human/memory/multimodal'
 import { getAppRuntime } from '../../../../../src/main/services/app/AppRuntime'
-import { createPdfToolHarness } from '../../../../harness/backend/aiToolHarness'
 import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
   buildSelectedPdfFixtureReference,
   PDF_READING_FIXTURE_PATH
 } from '../../../../harness/backend/aiLiveTestData'
-import {
-  buildCompleteTaskDecision,
-  buildLoadToolsetsDecision,
-  filterAiRunEventsByType
-} from '../testUtils'
+import { buildCompleteTaskDecision, buildToolDecision, filterAiRunEventsByType } from '../testUtils'
 
 describe('ai human mock-llm backend', () => {
   it('human-read-image-free-model-without-vision-tag', async () => {
@@ -160,19 +155,11 @@ describe('ai human mock-llm backend', () => {
       runMode: 'single',
       execute: async (runtime) => {
         const reference = buildSelectedPdfFixtureReference(runtime)
-        const pdfHarness = createPdfToolHarness(runtime)
-        const prepared = await pdfHarness.invoke<{
-          pages: Array<{ pageImagePath: string }>
-        }>('pdf_read_pages', {
-          sourcePath: reference.absolutePath,
-          selection: { type: 'page_numbers', pageNumbers: [9] }
-        })
-        await pdfHarness.release()
-        const pageImagePath = prepared.pages[0]!.pageImagePath
-
+        let pageImagePath = ''
         let imageBatchMessages: BaseMessage[] = []
         const runner = createHumanTestRunner(runtime, {
           selectedReferences: [reference],
+          executionPermission: 'full_access',
           chatToolsWrapper: (chatTools) => async (request) => {
             if (request.caller === 'human.brain') {
               const index = request.messages.findIndex(
@@ -188,36 +175,26 @@ describe('ai human mock-llm backend', () => {
           structuredOutputScript: {
             'human.brain': [
               {
-                output: buildLoadToolsetsDecision({
-                  toolsetNames: ['pdf-read'],
-                  summary: '补齐 PDF 阅读能力。'
+                output: buildToolDecision({
+                  toolName: 'terminal_run',
+                  summary: '读取正文并渲染第九页',
+                  args: {
+                    workdir: runtime.workspaceRoot,
+                    maxWaitSeconds: 30,
+                    command: `ncurator-pdf run -e "import {PDF} from '@ncurator/pdf';const d=await PDF.open(process.argv[2]);const image=await d.pages.get(9).render();console.log('PREVIEW='+image.path+'::',(await d.pages.get(1).text()).slice(0,80));await d.close()" -- "${reference.absolutePath}"`
+                  }
                 })
               },
-              {
-                output: {
-                  thought: { next: '先读取目标页面，取得正文和页面图片路径。' },
-                  nextAction: {
-                    action: 'hand',
-                    calls: [
-                      {
-                        toolName: 'pdf_read_pages',
-                        args: {
-                          sourcePath: reference.absolutePath,
-                          selection: { type: 'page_numbers', pageNumbers: [1, 9] }
-                        }
-                      }
-                    ]
-                  }
-                }
-              },
-              {
-                output: {
+              (call) => {
+                pageImagePath = call.user.match(/PREVIEW=([^\n]+?\.png)::/)?.[1] || ''
+                if (!pageImagePath) throw Error('missing page image: ' + call.user.slice(-900))
+                return {
                   thought: { next: '使用上一轮返回的页面图片路径读取图片。' },
                   nextAction: {
                     action: 'hand',
                     calls: [
                       { toolName: 'read_image', args: { paths: [pageImagePath] } },
-                      { toolName: 'load_toolset', args: { toolsetNames: ['ppt-read'] } },
+                      { toolName: 'load_toolset', args: { toolsetNames: ['skill-management'] } },
                       { toolName: 'read_image', args: { paths: [pageImagePath] } }
                     ]
                   }
@@ -267,12 +244,12 @@ describe('ai human mock-llm backend', () => {
           result.output.status === 'completed' &&
             result.cacheMatchesLog &&
             result.imageBatchRoles.join(',') === 'ai,tool,tool,tool,human' &&
-            starts.some((event) => event.toolName === 'pdf_read_pages') &&
+            starts.some((event) => event.toolName === 'terminal_run') &&
             starts.some((event) => event.toolName === 'read_image') &&
             toolResults.some(
               (event) => event.toolName === 'read_image' && event.result?.ok === true
             ) &&
-            starts.findIndex((event) => event.toolName === 'pdf_read_pages') <
+            starts.findIndex((event) => event.toolName === 'terminal_run') <
               starts.findIndex((event) => event.toolName === 'read_image'),
           {
             name: 'pdf-page-image-is-added-through-read-image',

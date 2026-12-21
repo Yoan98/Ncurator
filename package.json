@@ -20,6 +20,7 @@
     "test:ai:backend": "node scripts/test/workflow.mjs --domain ai --type backend",
     "test:ai:non-live": "node scripts/test/workflow.mjs --domain ai --type backend --exclude-group live",
     "test:ai:tool": "node scripts/test/workflow.mjs --domain ai --suite tool --type backend",
+    "test:ai:engine": "node scripts/test/workflow.mjs --domain ai --suite engine --type backend",
     "test:ai:human:mock-llm": "node scripts/test/workflow.mjs --domain ai --suite human --group mock-llm --type backend",
     "test:ai:human:live": "node scripts/test/workflow.mjs --domain ai --suite human --group live --type backend",
     "test:ai:computer-use": "node scripts/test/workflow.mjs --domain ai --suite human --type backend --case human-computer-use-wechat-delivery-live",
@@ -86,7 +87,10 @@
     "@langchain/textsplitters": "^1.0.1",
     "@modelcontextprotocol/client": "2.2.0",
     "@napi-rs/canvas": "0.1.80",
-    "@node-rs/jieba": "^2.0.1",
+    "@office-kit/docx": "0.2.2",
+    "@office-kit/pptx": "0.30.1",
+    "@office-kit/pptx-preview": "0.23.0",
+    "@office-kit/xlsx": "0.28.0",
     "@react-pdf/renderer": "^4.1.0",
     "@resvg/resvg-js": "2.6.2",
     "@univerjs/core": "0.25.1",
@@ -113,7 +117,6 @@
     "jszip": "^3.10.1",
     "katex": "^0.16.28",
     "mammoth": "^1.11.0",
-    "mathjax-full": "^3.2.2",
     "mdast-util-from-markdown": "^2.0.2",
     "mdast-util-gfm-footnote": "^2.1.0",
     "mdast-util-gfm-strikethrough": "^2.0.0",
@@ -125,12 +128,11 @@
     "micromark-extension-gfm-task-list-item": "^2.1.0",
     "micromark-util-combine-extensions": "^2.0.1",
     "monaco-editor": "0.57.0",
+    "mupdf": "1.28.6",
     "node-pty": "1.2.0-beta.15",
     "pdf-parse": "^1.1.1",
     "pdfjs-dist": "5.4.296",
     "playwright": "^1.58.2",
-    "pptx-kit": "0.11.1",
-    "pptx-kit-preview": "0.6.2",
     "react-doc-viewer": "^0.1.15",
     "react-i18next": "^17.1.0",
     "react-icons": "^5.5.0",
@@ -173,8 +175,8 @@
     "jiti": "2.7.0",
     "jsdom": "^26.1.0",
     "knip": "^6.33.0",
-    "node-abi": "4.43.0",
     "less": "^4.5.1",
+    "node-abi": "4.43.0",
     "prettier": "^3.7.4",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
@@ -186,9 +188,11 @@
   "packageManager": "pnpm@9.12.2+sha512.22721b3a11f81661ae1ec68ce1a7b879425a1ca5b991c975b074ac220b187ce56c708fe5db69f4c962c989452eee76c82877f4ee80f474cebd61ee13461b6228",
   "pnpm": {
     "patchedDependencies": {
-      "pptx-kit-preview@0.6.2": "patches/pptx-kit-preview@0.6.2.patch",
       "@js-preview/docx@1.6.4": "patches/@js-preview__docx@1.6.4.patch",
-      "monaco-editor@0.57.0": "patches/monaco-editor@0.57.0.patch"
+      "monaco-editor@0.57.0": "patches/monaco-editor@0.57.0.patch",
+      "@office-kit/docx@0.2.2": "patches/@office-kit__docx@0.2.2.patch",
+      "@office-kit/pptx@0.30.1": "patches/@office-kit__pptx@0.30.1.patch",
+      "@office-kit/xlsx@0.28.0": "patches/@office-kit__xlsx@0.28.0.patch"
     }
   }
 }

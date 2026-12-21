@@ -1,0 +1,69 @@
+diff --git a/dist/shared-strings-Btyn4ne5.mjs b/dist/shared-strings-Btyn4ne5.mjs
+index 9759c9cc51c75a9ba6748a0952cbfe89f3f12d1a..7749beeaed7e84d8ebb235cd614495785ae446ff 100644
+--- a/dist/shared-strings-Btyn4ne5.mjs
++++ b/dist/shared-strings-Btyn4ne5.mjs
+@@ -223,9 +223,12 @@ function serializeSharedStrings(table) {
+ 	parts.push("</sst>");
+ 	return parts.join("");
+ }
++// Excel, ExcelJS and openpyxl must agree on real line breaks and literal _x000A_.
++// Remove when upstream passes the multiline and literal-token round-trip test.
++const escapeCellText = (text) => escapeXmlText(/[\n\t]/.test(text) ? text.replace(/[^\n\t]+/g, escapeCellString) : escapeCellString(text));
+ /** The common body of a shared `<si>` or inline `<is>` string. */
+ const serializeRichString = (value) => {
+-	if (typeof value === "string") return `<t${value.length > 0 && (value[0] === " " || value[value.length - 1] === " " || /[\t\n]/.test(value)) ? " xml:space=\"preserve\"" : ""}>${escapeXmlText(escapeCellString(value))}</t>`;
++	if (typeof value === "string") return `<t${value.length > 0 && (value[0] === " " || value[value.length - 1] === " " || /[\t\n]/.test(value)) ? " xml:space=\"preserve\"" : ""}>${escapeCellText(value)}</t>`;
+ 	return serializeRichTextRuns(value.runs);
+ };
+ /** Serialise a sequence of `<r>…</r>` runs into an `<si>` / `<is>` body. */
+@@ -236,7 +239,7 @@ function serializeRichTextRuns(runs) {
+ 		if (run.font) parts.push(serializeInlineFont(run.font));
+ 		const text = run.text;
+ 		const tAttr = text.length > 0 && (text[0] === " " || text[text.length - 1] === " " || /[\t\n]/.test(text)) ? " xml:space=\"preserve\"" : "";
+-		parts.push(`<t${tAttr}>${escapeXmlText(escapeCellString(text))}</t>`);
++		parts.push(`<t${tAttr}>${escapeCellText(text)}</t>`);
+ 		parts.push("</r>");
+ 	}
+ 	return parts.join("");
+diff --git a/dist/load-CLav3PoP.mjs b/dist/load-CLav3PoP.mjs
+--- a/dist/load-CLav3PoP.mjs
++++ b/dist/load-CLav3PoP.mjs
+@@ -903,6 +903,18 @@
+ 	captureWorkbookXmlExtras(wbRoot, wb);
+ 	captureWorkbookXmlRoot(wbDoc, wb);
+ 	captureWorkbookRelsExtras(wbRels, wb);
++	// Preserve the relationship closure for WPS DISPIMG cells, including their image parts.
++	for (const r of wbRels.rels) if (r.targetMode !== "External" && r.type === "http://www.wps.cn/officeDocument/2020/cellImage")
++		passthroughRoots.push(resolveRelTarget(workbookPath, r.target));
++	// Preserve classification labels through the same archive path as other opaque parts.
++	// Remove once upstream retains the part, content type and package relationship on save.
++	for (const rel of rootRels.rels) {
++		if (rel.targetMode === "External" || rel.type !== "http://schemas.microsoft.com/office/2020/02/relationships/classificationlabels") continue;
++		const path = resolveRelTarget("", rel.target);
++		if (!archive.has(path) || !manifest.overrides.some(o => o.partName === "/" + path && o.contentType === "application/vnd.ms-office.classificationlabels+xml")) continue;
++		(wb.packageRelsExtras ??= []).push(rel);
++		passthroughRoots.push(path);
++	}
+ 	capturePassthrough(archive, manifest, wb, passthroughRoots, vml);
+ 	liftPivotTables(wb);
+ 	return wb;
+diff --git a/dist/save-BgihxIVD.mjs b/dist/save-BgihxIVD.mjs
+--- a/dist/save-BgihxIVD.mjs
++++ b/dist/save-BgihxIVD.mjs
+@@ -773,6 +773,7 @@
+ 			} else if (item.content.kind === "picture" && item.content.picture.image) {
+ 				const img = item.content.picture.image;
+ 				const ext = IMAGE_FORMAT_EXTENSION[img.format];
++				while (wb.passthrough?.has(`xl/media/image${nextImageId}.${ext}`)) nextImageId++;
+ 				const imageId = nextImageId++;
+ 				const picRId = allocateDrawingRId();
+ 				drawingRels.rels.push({
+@@ -960,6 +961,8 @@
+ 		type: CUSTOM_PROPS_REL,
+ 		target: "docProps/custom.xml"
+ 	});
++	for (const rel of wb.packageRelsExtras ?? [])
++		rootRels.rels.push({ ...rel, id: `rId${rootRels.rels.length + 1}` });
+ 	await writer.addEntry(ARC_ROOT_RELS, relsToBytes(rootRels));
+ 	const manifest = makeManifest();
+ 	addDefault(manifest, "rels", "application/vnd.openxmlformats-package.relationships+xml");

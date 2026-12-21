@@ -16,7 +16,7 @@ export const materializeFileReview = async (input: {
   const { before, after, session, reviewDir } = input
   switch (session.record.capability) {
     case 'docx': {
-      const { materializeDocxReview } = await import('../human/tools/docx/review/reviewSerializer')
+      const { materializeDocxReview } = await import('./word/reviewSerializer')
       const previewPath = path.join(reviewDir, 'review.docx')
       const result = await materializeDocxReview({
         sourceBuffer: before || after,
@@ -27,7 +27,7 @@ export const materializeFileReview = async (input: {
       return { changed: result.stats.changeCount > 0, ...result.stats, previewPath }
     }
     case 'excel': {
-      const { materializeExcelReview } = await import('../human/tools/excel/runtime')
+      const { materializeExcelReview } = await import('./excel/review')
       return await materializeExcelReview({
         before,
         after,
@@ -36,8 +36,12 @@ export const materializeFileReview = async (input: {
       })
     }
     case 'ppt': {
-      const { materializePptReview } = await import('../human/tools/ppt/runtime')
+      const { materializePptReview } = await import('./ppt/review')
       return await materializePptReview({ before, after, reviewDir, identity: session.identity })
+    }
+    case 'pdf': {
+      const { materializePdfReview } = await import('./pdf/review')
+      return materializePdfReview({ before, after, reviewDir })
     }
     case 'image':
     case 'video':

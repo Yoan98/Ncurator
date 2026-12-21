@@ -55,6 +55,10 @@ const UNUSED_DISTRIBUTIONS = [
   { packageName: 'js-tiktoken', paths: ['dist/index.js', 'dist/index.cjs', 'dist/ranks'] },
   { packageName: 'ffmpeg-static', paths: ['install.js'] },
   {
+    packageName: 'mupdf',
+    paths: ['dist/mupdf.js.br', 'dist/mupdf-wasm.js.br', 'dist/mupdf-wasm.wasm.br']
+  },
+  {
     packageName: 'pdfjs-dist',
     paths: [
       'build',
@@ -146,14 +150,6 @@ const unusedDistributionTargets = (runtimeTrace) => {
 
 export const assertRuntimePruningTrace = (runtimeTrace, platform = process.platform) => {
   unusedDistributionTargets(runtimeTrace)
-  const mathJaxPaths = assertTracedPackage(runtimeTrace, 'mathjax-full')
-  const unsafeMathJaxPath = mathJaxPaths.find(
-    (relativePath) => relativePath !== 'package.json' && !relativePath.startsWith('js/')
-  )
-  if (unsafeMathJaxPath) {
-    throw new Error(`mathjax-full trace reaches a removable path: ${unsafeMathJaxPath}`)
-  }
-
   const pdfParsePaths = assertTracedPackage(runtimeTrace, 'pdf-parse')
   const unsafePdfVersion = pdfParsePaths.find((relativePath) => {
     const match = relativePath.match(/^lib\/pdf\.js\/(v[^/]+)(?:\/|$)/u)
@@ -199,9 +195,6 @@ export const pruneRuntimePackages = ({
   assertRuntimePruningTrace(runtimeTrace, platform)
 
   const targets = [
-    ['mathjax-full/es5', path.join(nodeModulesDirectory, 'mathjax-full', 'es5')],
-    ['mathjax-full/components', path.join(nodeModulesDirectory, 'mathjax-full', 'components')],
-    ['mathjax-full/ts', path.join(nodeModulesDirectory, 'mathjax-full', 'ts')],
     [
       'pdf-parse PDF.js v1.9.426',
       path.join(nodeModulesDirectory, 'pdf-parse', 'lib', 'pdf.js', 'v1.9.426')

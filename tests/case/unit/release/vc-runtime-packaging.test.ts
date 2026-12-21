@@ -34,13 +34,6 @@ const stageNativeBinaries = (stageDir: string) => [
     'win32',
     'x64',
     'onnxruntime_binding.node'
-  ),
-  path.join(
-    stageDir,
-    'node_modules',
-    '@node-rs',
-    'jieba-win32-x64-msvc',
-    'jieba.win32-x64-msvc.node'
   )
 ]
 
@@ -63,7 +56,7 @@ const writePackagedRuntime = async (appRoot: string) => {
 }
 
 describe('VC++ redistributable packaging', () => {
-  it('installs the redistributable DLLs next to both ONNX Runtime and Jieba binaries', async () => {
+  it('installs the redistributable DLLs next to the ONNX Runtime binary', async () => {
     temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-vc-runtime-'))
     const stageDir = path.join(temporaryDirectory, 'stage')
     const vcRedistDir = path.join(temporaryDirectory, 'vc-redist')
@@ -96,16 +89,15 @@ describe('VC++ redistributable packaging', () => {
     ).toThrow('VC++ redistributable DLL missing')
   })
 
-  it('rejects a stage missing the Windows Jieba optional binary package', async () => {
+  it('rejects a stage missing the Windows ONNX Runtime binding', async () => {
     temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-vc-runtime-'))
     const stageDir = path.join(temporaryDirectory, 'stage')
     const vcRedistDir = path.join(temporaryDirectory, 'vc-redist')
-    await writeNativeBinaries(stageNativeBinaries(stageDir).slice(0, 1))
     for (const filename of VC_REDIST_DLL_NAMES) await writeDummyDll(vcRedistDir, filename)
 
     expect(() =>
       installWindowsVcRuntime({ stageDir, vcRedistDir, platform: 'win32', arch: 'x64' })
-    ).toThrow('jieba.win32-x64-msvc.node')
+    ).toThrow('onnxruntime_binding.node')
   })
 
   it('skips installation on non-Windows x64 platforms', async () => {
@@ -132,11 +124,11 @@ describe('VC++ redistributable packaging', () => {
     ).not.toThrow()
   })
 
-  it.each([0, 1])('rejects a missing DLL in packaged native target %i', async (index) => {
+  it.each(VC_REDIST_DLL_NAMES)('rejects a missing %s in the packaged runtime', async (name) => {
     temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-vc-runtime-'))
     const appRoot = path.join(temporaryDirectory, 'win-unpacked')
     const binaries = await writePackagedRuntime(appRoot)
-    const omittedDll = path.join(path.dirname(binaries[index]!), 'vcruntime140.dll')
+    const omittedDll = path.join(path.dirname(binaries[0]!), name)
     await rm(omittedDll)
 
     expect(() => assertVcRuntimeDllsPackaged(appRoot, { platform: 'win32', arch: 'x64' })).toThrow(
@@ -144,11 +136,11 @@ describe('VC++ redistributable packaging', () => {
     )
   })
 
-  it('rejects a packaged Jieba binary that is absent from app.asar.unpacked', async () => {
+  it('rejects an ONNX Runtime binary that is absent from app.asar.unpacked', async () => {
     temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-vc-runtime-'))
     const appRoot = path.join(temporaryDirectory, 'win-unpacked')
     const binaries = await writePackagedRuntime(appRoot)
-    await rm(binaries[1]!)
+    await rm(binaries[0]!)
 
     expect(() => assertVcRuntimeDllsPackaged(appRoot, { platform: 'win32', arch: 'x64' })).toThrow(
       'packaged Windows native binary missing'
@@ -162,7 +154,7 @@ describe('VC++ redistributable packaging', () => {
   })
 
   it.skipIf(process.platform !== 'win32' || process.arch !== 'x64')(
-    'audit-app rejects a Windows package with ONNX DLLs but missing Jieba runtime',
+    'audit-app rejects a Windows package missing a required ONNX Runtime DLL',
     async () => {
       temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-vc-runtime-'))
       const appSource = path.join(temporaryDirectory, 'app-source')
@@ -187,7 +179,7 @@ describe('VC++ redistributable packaging', () => {
       await createPackage(appSource, archivePath)
       const appRoot = path.join(packageDirectory, 'win-unpacked')
       const binaries = await writePackagedRuntime(appRoot)
-      await rm(path.join(path.dirname(binaries[1]!), 'vcruntime140.dll'))
+      await rm(path.join(path.dirname(binaries[0]!), 'vcruntime140.dll'))
 
       let stderr = ''
       try {
@@ -199,7 +191,7 @@ describe('VC++ redistributable packaging', () => {
         stderr = String((error as { stderr?: string }).stderr || error)
       }
       expect(stderr).toContain('packaged VC++ redistributable DLL missing')
-      expect(stderr).toContain('jieba-win32-x64-msvc')
+      expect(stderr).toContain('onnxruntime-node')
     }
   )
 })

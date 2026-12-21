@@ -2,6 +2,8 @@
 
 ## 1. 设计原则
 
+本文约束注册给模型的工具。绘画、剪辑与文档通过普通终端调用，命令、场景、批量操作和对象 SDK 遵循[引擎设计规范](engines.md)。
+
 1. **定位与操作**。用 nodeId、路径或行号等稳定锚点表达意图，避免要求模型重建深层结构。读写分离，同一领域用少量工具与 `operation` 区分动作。一次调用一个操作，整体成功或失败。
 2. **可理解的契约**。按领域概念命名。描述只说明能力和限制，组合顺序由模型决定。参数扁平、语义必填、字段有 describe。统一规范化后再校验，失败返回可修复的错误，不猜测业务语义。
 3. **结构与展示分离**。ID 和锚点从结构化结果读取。面向模型的文本仅供决策。工具成败由返回值是否含 `error` 推导，只写 `ToolCallResult.ok`，领域 payload 不另带 `ok` 或 `success`。
@@ -21,7 +23,7 @@
 
 | 入口 | 名称来源 | 状态与权限 |
 | --- | --- | --- |
-| `load_toolset({ toolsetNames: string[] })` | System 预注册目录键，如 `docx-read`，与内部 ID 同值，不用 UI 显示名 | 按 ID 恢复，受工具数量和 FIFO 淘汰约束 |
+| `load_toolset({ toolsetNames: string[] })` | System 预注册目录键，如 `scheduled-tasks`，与内部 ID 同值，不用 UI 显示名 | 按 ID 恢复，受工具数量和 FIFO 淘汰约束 |
 | `load_skill({ skillNames: string[] })` | 当前伙伴有效绑定的唯一名称，System 目录只展示名称与简介 | 伙伴配置使用内部身份，加载状态按名称保存。内部身份不进入模型提示词。说明文件不注册工具、不自动运行脚本、加载依赖或扩大权限 |
 
 Skill 正文携带 `name` 和 `resourceBase`，按独立块排在 System 末尾的工具组之后。历史 tool 消息只保存名称和状态，避免压缩或恢复时重新启用失效说明。每轮重建、绑定校验与预算见 [Human Harness](human-harness.md#用户共享说明技能)。
@@ -64,7 +66,7 @@ HumanToolSpec = {
 
 **registry 完整性**：`ALL_TOOL_SPECS` 须覆盖全部 `RuntimeToolName`；编译期 `MissingToolSpecName extends never` 断言。每个工具必须提供 `modelResult.renderSuccess`。
 
-**family 组织**：docx / pdf / ppt / excel / text-file / kb / web / terminal / agent-control 等；`getToolSpec(name, platform?)` 为唯一查表入口（terminal_run 可按平台变体）。
+**family 组织**：text-file / kb / web / terminal / agent-control 等。文档引擎由终端提供。`getToolSpec(name, platform?)` 为唯一查表入口（terminal_run 可按平台变体）。
 
 单工具完整输入、输出与渲染例子由契约源码维护，使用 `pnpm doc:ai-tool-prompt-audit` 按需生成对照，生成产物不入库。
 
@@ -118,7 +120,7 @@ boolean 并重新校验。修复成功后按正常工具调用执行，不产生
 | 族                    | 典型工具                                        | 格式要点                                              |
 | --------------------- | ----------------------------------------------- | ----------------------------------------------------- |
 | **A** 纯 prose        | 各类 edit / mutation           | 单行确认，如文件已更新                   |
-| **B** XML envelope    | `file_read`、`pdf_read_pages`、`read_image`     | `<file path="…">` + 行号或正文                        |
+| **B** XML envelope    | `file_read`、`read_image`     | `<file path="…">` + 行号或正文                        |
 | **C** 终端流 + marker | `terminal_run`、`terminal_write_stdin`                 | 输出正文 + `[status: …]` 等方括号标记                 |
 | **D** 分组纯文本      | search / list / outline；`web_search`（search） | 标题 + 分组列表；SERP 用 rank / title / url / snippet |
 | **E** Markdown/Web    | `web_search`（fetch）、`browser_use`（extract） | 不可信内容前缀 + Markdown 正文                        |
@@ -171,7 +173,7 @@ hand 收到 call batch
 
 审核模式使用本轮主模型。根据消息日志的有效窗口优先保留用户输入、问题回复与实际人工决定，另取可见助手回复和近期工具调用与结果，再按原顺序排列。消息和工具预算分别约 6,000 和 4,000 token，单条上限约 3,000 和 500，非授权记录合计最多 40 条。缺失和截断显式标记。压缩摘要只作背景，排除思考、系统提示、后台回执、终端状态和图片。当前任务与待审动作单独提供。命令说明只供展示。审核输出不合法时修复一次。单次调用超时 30 秒或发生网络异常时直接转人工。AI 明确拒绝时将原因作为失败的工具结果交给主模型。
 
-启动审核包含平台、工作区列表、启动目录、模式、风险原因和原命令。输入审核另含启动命令、启动目录、近期输入输出和本次原文的 JSON 表示，当前目录视为未知。发送前复核会话归属、权限、工作区、调用 ID、输入内容和会话版本，审批期间发生变化即放弃发送。完全访问免 AI 与人工审核，仍校验参数、归属、权限变化及 Excel 写入限制。
+启动审核包含平台、工作区列表、启动目录、模式、风险原因和原命令。输入审核另含启动命令、启动目录、近期输入输出和本次原文的 JSON 表示，当前目录视为未知。发送前复核会话归属、权限、工作区、调用 ID、输入内容和会话版本，审批期间发生变化即放弃发送。完全访问免 AI 与人工审核，仍校验参数、归属和权限变化。
 
 ### 7.1 子任务与审批
 

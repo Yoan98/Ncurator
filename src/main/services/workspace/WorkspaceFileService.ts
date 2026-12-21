@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { Document, Packer, Paragraph } from 'docx'
 import ExcelJS from 'exceljs'
-import { addBlankSlide, createPresentation, savePresentation } from 'pptx-kit'
+import { addBlankSlide, createPresentation, savePresentation } from '@office-kit/pptx'
 import type { WorkspaceTreeEntry } from '../../../shared/types'
 import { isSupportedLocalFilePath } from '../ingestion/loader'
 

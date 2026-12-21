@@ -19,7 +19,7 @@ import { validateSelectedReferencesForRun } from '../sourceScope/validation'
 import { deletePartnerRootDir } from '../assets/WorkspaceAssetService'
 import type { AiFileChangeService } from './fileChanges/AiFileChangeService'
 import type { PartnerCacheService } from '../assets/PartnerCacheService'
-import type { DocxApplyService } from './human/tools/docx/review/DocxApplyService'
+import type { DocxApplyService } from './fileChanges/word/DocxApplyService'
 import type { DocumentsStore } from '../storage/domains/DocumentsStore'
 import type { PartnerStore } from '../storage/domains/PartnerStore'
 import type { AiRunStore } from '../storage/domains/AiRunStore'
@@ -66,7 +66,7 @@ import { projectAiConversationMessages } from '../../../shared/workbench/convers
 import { buildBrainUserMessageForInput } from './human/prompts/brain'
 import { currentDomesticDesktopAccount } from '../officialApi/desktopAccount'
 import { isManagedModelConfigId, resolveManagedRuntimeConfig } from '../officialApi/managedModel'
-import { BackgroundTasks } from './run/BackgroundTasks'
+import { BackgroundTasks, type FileChangeOwner } from './run/BackgroundTasks'
 import {
   isTaskReceipt,
   isUserAuthoredMessage,
@@ -131,6 +131,7 @@ type ChatRunServiceDeps = {
   workspaceIndexJobStore: WorkspaceIndexJobStore
   webSourceStore: WebSourceStore
   ensureEmbeddingReady: () => Promise<void>
+  resolveDocumentCli?: () => Promise<string>
   docxApplyService: DocxApplyService
   aiFileChangeService: AiFileChangeService
   runResourceManager: AiRunResourceManager
@@ -216,23 +217,11 @@ export class ChatRunService {
       type: 'background_task_updated', runId: task.runId, task: this.backgroundTasks.withStream(task)
     })
     if (result) this.scheduleBackgroundDelivery(task.partnerId)
-    if (task.finishedAt && task.kind !== 'terminal' && this.canFinalizeBackgroundFiles(task)) {
-      const work = this.finalizeBackgroundFileChanges(task)
-        .catch(error => console.error('[FILE-REVIEW-BACKGROUND]', error))
-        .finally(() => {
-          this.backgroundFinalizations.delete(task.ownerRunId)
-          if (!this.stopping && !this.deletingPartners.has(task.partnerId)) {
-            this.broadcastEvent({
-              type: 'file_changes_finalized', partnerId: task.partnerId, runId: task.ownerRunId
-            })
-          }
-        })
-      this.backgroundFinalizations.set(task.ownerRunId, { partnerId: task.partnerId, work })
-    }
+    if (task.finishedAt && task.kind !== 'terminal') this.finishBackgroundFiles(task)
     if (task.finishedAt) this.pruneBackgroundBinding(task.runId)
   }, ({ id, partnerId, runId, stream }) => {
     this.broadcastEvent({ type: 'background_task_stream', taskId: id, partnerId, runId, stream })
-  })
+  }, owner => this.finishBackgroundFiles(owner))
 
   private readonly backgroundFinalizations = new Map<string, { partnerId: string; work: Promise<void> }>()
   private readonly deliveryTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -323,7 +312,22 @@ export class ChatRunService {
       }))
   }
 
-  private canFinalizeBackgroundFiles(task: BackgroundTask): boolean {
+  private finishBackgroundFiles(task: FileChangeOwner): void {
+    if (!this.canFinalizeBackgroundFiles(task)) return
+    const work = this.finalizeBackgroundFileChanges(task)
+      .catch(error => console.error('[FILE-REVIEW-BACKGROUND]', error))
+      .finally(() => {
+        this.backgroundFinalizations.delete(task.ownerRunId)
+        if (!this.stopping && !this.deletingPartners.has(task.partnerId)) {
+          this.broadcastEvent({
+            type: 'file_changes_finalized', partnerId: task.partnerId, runId: task.ownerRunId
+          })
+        }
+      })
+    this.backgroundFinalizations.set(task.ownerRunId, { partnerId: task.partnerId, work })
+  }
+
+  private canFinalizeBackgroundFiles(task: FileChangeOwner): boolean {
     return !this.deletingPartners.has(task.partnerId) &&
       !this.backgroundFinalizations.has(task.ownerRunId) &&
       !this.backgroundTasks.hasWork(task.partnerId, task.ownerRunId, false) &&
@@ -332,7 +336,7 @@ export class ChatRunService {
         isActiveRunRecord(entry.run) && !entry.deferredFileReview)
   }
 
-  private async finalizeBackgroundFileChanges(task: BackgroundTask): Promise<void> {
+  private async finalizeBackgroundFileChanges(task: FileChangeOwner): Promise<void> {
     const records = await this.deps.aiFileChangeService.sessions.finalize(task.partnerId, task.ownerRunId)
     if (!records.length) return
     await this.queueRunOperation(task.ownerRunId, async () => {
@@ -1823,6 +1827,7 @@ export class ChatRunService {
           ensureEmbeddingReady: this.deps.ensureEmbeddingReady,
           hasRunningKnowledgeIndexJob: async () =>
             await this.deps.workspaceIndexJobStore.hasRunningPrepareJob(),
+          resolveDocumentCli: this.deps.resolveDocumentCli,
           docxApplyService: this.deps.docxApplyService,
           saveFileChangeRecord: async (record) => {
             await this.deps.aiFileChangeService.saveRecord(record)
