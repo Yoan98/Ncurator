@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import { Workbook } from '../../../../../src/main/services/documentEngines/excel'
 import path from 'node:path'
 import JSZip from 'jszip'
 import type { Locator, Page } from 'playwright'
@@ -685,7 +686,9 @@ describe('workbench conversation e2e', () => {
               message: '悬停显示单元格值，隐藏内部快照。'
             }
           )
+          const workbook = await Workbook.open(path.join(setup.workspace.rootPath, names[3]))
           const expectedExcel = {
+            ref: workbook.rangeRef(excelLocation[1] + '!' + excelLocation[2]),
             sheetName: excelLocation[1],
             range: excelLocation[2],
             values: excelText.split(/[\n\t]/).filter(Boolean)
@@ -1134,34 +1137,64 @@ describe('workbench conversation e2e', () => {
           recordWorkbenchAiEvidence(runtime, evidence, 1)
           const events = await collectWorkbenchAiRunEvents(runtime)
           const records = await collectWorkbenchLlmIoRecords(runtime)
+          const root = records.find(
+            (record) =>
+              record.caller === 'human.brain' && record.startedAt >= startedAt && !record.ownerRunId
+          )
+          if (!root) throw new Error('缺少本次对话的模型请求')
+          const delegated = new Set(
+            events.flatMap((event) =>
+              event.type === 'tool_call_result' &&
+              event.runId === root.runId &&
+              event.toolName === 'delegate_to_subagent' &&
+              event.result?.ok
+                ? [event.toolCallId]
+                : []
+            )
+          )
           const readCallIds = new Set(
             events
               .filter(
                 (event) =>
                   event.type === 'tool_call_result' &&
+                  event.runId === root.runId &&
                   ['terminal_run', 'terminal_write_stdin'].includes(event.toolName) &&
                   event.result?.ok
               )
               .map((event) => event.toolCallId)
           )
+          // The parent event stream contains the delegation, while the child wire
+          // carries its own terminal call and the output actually sent to its model.
           const modelReadContent = records
-            .filter((record) => record.caller === 'human.brain' && record.startedAt >= startedAt)
-            .flatMap(
-              (record) =>
-                record.requestWire?.messages
-                  .filter(
-                    (message) =>
-                      message.role === 'tool' && readCallIds.has(message.toolCallId || '')
+            .flatMap((record) => {
+              if (record.caller !== 'human.brain' || record.startedAt < startedAt) return []
+              const messages = record.requestWire?.messages ?? []
+              const isChild =
+                record.ownerRunId === root.runId && delegated.has(record.parentToolCallId ?? '')
+              if (!isChild && record.runId !== root.runId) return []
+              const reads = isChild
+                ? new Set(
+                    messages.flatMap((m) =>
+                      m.role === 'ai'
+                        ? (m.toolCalls ?? [])
+                            .filter((c) =>
+                              ['terminal_run', 'terminal_write_stdin'].includes(c.name)
+                            )
+                            .map((c) => c.id)
+                        : []
+                    )
                   )
-                  .map((message) => message.content) || []
-            )
+                : readCallIds
+              return messages
+                .filter((m) => m.role === 'tool' && reads.has(m.toolCallId ?? ''))
+                .map((m) => m.content)
+            })
             .join('\n')
           const brain =
-            records
-              .find((record) => record.caller === 'human.brain' && record.startedAt >= startedAt)
-              ?.requestWire?.messages.filter((message) => message.role === 'human')
-              .map((message) => message.content)
-              .join('\n') || ''
+            root.requestWire?.messages
+              .filter((m) => m.role === 'human')
+              .map((m) => m.content)
+              .join('\n') ?? ''
           const userRequest = brain.match(/<用户诉求>\n([\s\S]*?)\n<\/用户诉求>/)?.[1] || ''
           await runtime.assertThat(
             userRequest.match(/^\s*/)?.[0] === expectedLeadingWhitespace &&
@@ -1196,7 +1229,7 @@ describe('workbench conversation e2e', () => {
           }
         },
         assert: async (result, runtime) => {
-          runtime.assertThat(
+          await runtime.assertThat(
             result.unchanged &&
               result.expectedElementIds.length > 0 &&
               result.modelReadContent.includes(result.expectedSlideId) &&
@@ -1217,7 +1250,7 @@ describe('workbench conversation e2e', () => {
               result.brain.includes('知识库文档ID：无\n<用户选中片段1>') &&
               !result.brain.includes('知识库文档ID：无\n\n<用户选中片段') &&
               result.brain.includes(
-                `<定位信息>\n工作表：${result.expectedExcel.sheetName}\n选中单元格范围：${result.expectedExcel.range}\n</定位信息>`
+                `<定位信息>\n工作表：${result.expectedExcel.sheetName}\n选中单元格范围：${result.expectedExcel.range}\nref=${result.expectedExcel.ref}\n</定位信息>`
               ) &&
               !result.brain.includes('"display":[') &&
               !result.brain.includes('"cells":[') &&
