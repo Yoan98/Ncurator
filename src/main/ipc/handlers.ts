@@ -54,7 +54,6 @@ import { AiRunResourceManager } from '../services/ai/run/AiRunResourceManager'
 import { AiFileChangeService } from '../services/ai/fileChanges/AiFileChangeService'
 import { getAiContextUsage } from '../services/ai/contextUsage'
 import { lookupCatalogModelContextTokens } from '../services/ai/modelContextWindow'
-import { DocxApplyService } from '../services/ai/fileChanges/word/DocxApplyService'
 import { createEmptyPartnerUiState } from '../services/storage/domains/WorkbenchUiStore'
 import type {
   AiLlmIoRecord,
@@ -148,8 +147,6 @@ import type {
   WorkbenchUiStateSaveRequest,
   BrowserTabMutationRequest,
   BrowserTabNavigateRequest,
-  GetDocxApplyRecordRequest,
-  GetDocxApplyRecordResponse,
   GetAiFileChangeRecordRequest,
   GetAiFileChangeRecordResponse,
   ListAiFileChangeRecordsRequest,
@@ -415,7 +412,6 @@ export function registerHandlers(services: {
     (_event, request: { filePath: string; applicationId: string | null }) =>
       openWithService.setPreferred(request.filePath, request.applicationId)
   )
-  const docxApplyService = new DocxApplyService(aiFileChangeService)
   const attachmentService = new AttachmentService()
   const runResourceManager = new AiRunResourceManager([
     {
@@ -498,7 +494,6 @@ export function registerHandlers(services: {
         modelService
       })
     },
-    docxApplyService,
     aiFileChangeService,
     runResourceManager,
     browserUseService: browserEmbedService,
@@ -3276,18 +3271,6 @@ export function registerHandlers(services: {
     chatRunService.terminateBackgroundTask(request))
 
   ipcMain.handle(
-    'docx-apply-get',
-    async (_event, payload: GetDocxApplyRecordRequest): Promise<GetDocxApplyRecordResponse> => {
-      try {
-        return await docxApplyService.getRecord(payload)
-      } catch (e: unknown) {
-        console.error('[DOCX-APPLY-GET] Error:', e)
-        return { error: getErrorMessage(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
     'ai-file-change-list',
     async (
       _event,
@@ -3325,45 +3308,6 @@ export function registerHandlers(services: {
     'ai-file-change-revert',
     async (_event, payload: RevertAiFileChangeRequest): Promise<RevertAiFileChangeResponse> => {
       try {
-        const current = await aiFileChangeService.getRecord({ changeId: payload.changeId })
-        if (current.record?.capability === 'docx') {
-          const docxResponse = await docxApplyService.revertRecord({
-            applyId: payload.changeId,
-            force: payload.force
-          })
-          if (!docxResponse.record && docxResponse.error === 'docx apply record not found') {
-            return await aiFileChangeService.revertRecord(payload)
-          }
-          return {
-            success: docxResponse.success,
-            record: docxResponse.record
-              ? {
-                  id: docxResponse.record.id,
-                  partnerId: docxResponse.record.partner_id,
-                  runId: docxResponse.record.run_id,
-                  status: docxResponse.record.status,
-                  capability: 'docx',
-                  path: docxResponse.record.source_path,
-                  fileName: docxResponse.record.source_name,
-                  operation: docxResponse.record.operation,
-                  changeCount: docxResponse.record.change_count,
-                  insertCount: docxResponse.record.insert_count,
-                  deleteCount: docxResponse.record.delete_count,
-                  beforeSnapshotPath: docxResponse.record.before_snapshot_path,
-                  beforeChecksum: docxResponse.record.before_checksum,
-                  afterChecksum: docxResponse.record.after_checksum,
-                  previewPath: docxResponse.record.preview_diff_artifact_path,
-                  createdAt: docxResponse.record.created_at,
-                  updatedAt: docxResponse.record.updated_at,
-                  revertedAt: docxResponse.record.reverted_at,
-                  error: docxResponse.record.error
-                }
-              : undefined,
-            requiresForce: docxResponse.requiresForce,
-            warning: docxResponse.warning,
-            error: docxResponse.error
-          }
-        }
         return await aiFileChangeService.revertRecord(payload)
       } catch (e: unknown) {
         console.error('[AI-FILE-CHANGE-REVERT] Error:', e)

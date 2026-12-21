@@ -28,10 +28,10 @@ describe('renderMessagesForCompaction', () => {
     const rendered = renderMessagesForCompaction([
       new AIMessage({
         content: '',
-        tool_calls: [toolCall('1', 'docx_read_outline', { sourcePath: '工作/上周周报.docx' })]
+        tool_calls: [toolCall('1', 'file_read', { sourcePath: '工作/上周周报.md' })]
       })
     ])
-    expect(rendered).toBe('[tool_call] docx_read_outline(sourcePath="工作/上周周报.docx")')
+    expect(rendered).toBe('[tool_call] file_read(sourcePath="工作/上周周报.md")')
   })
 
   it('groups each AI message with its tool results and blanks between user and process blocks', () => {
@@ -69,7 +69,7 @@ describe('renderMessagesForCompaction', () => {
       new HumanMessage('<user_context>\n  <task_goal>\n填周报\n  </task_goal>\n</user_context>'),
       new AIMessage({
         content: '先读',
-        tool_calls: [toolCall('1', 'docx_read_nodes', { sourcePath: 'a.docx' })]
+        tool_calls: [toolCall('1', 'file_read', { sourcePath: 'a.md' })]
       }),
       new ToolMessage({ content: 'ok', tool_call_id: '1' })
     ])
@@ -78,7 +78,7 @@ describe('renderMessagesForCompaction', () => {
         '[user]',
         '<user_context>\n  <task_goal>\n填周报\n  </task_goal>\n</user_context>',
         '[ai] 先读',
-        '[tool_call] docx_read_nodes(sourcePath="a.docx")',
+        '[tool_call] file_read(sourcePath="a.md")',
         '[tool] ok'
       ].join('\n')
     )
@@ -116,11 +116,11 @@ describe('renderMessagesForCompaction', () => {
   it('inserts a blank line only between turns', () => {
     const rendered = renderMessagesForCompaction([
       new HumanMessage('上周周报叫什么？'),
-      new AIMessage({ content: '工作/上周周报-已发版.docx' }),
+      new AIMessage({ content: '工作/上周周报-已发版.md' }),
       new HumanMessage('按上周风格写本周周报'),
       new AIMessage({
         content: '先读上周',
-        tool_calls: [toolCall('1', 'docx_read_outline', { sourcePath: '工作/上周周报-已发版.docx' })]
+        tool_calls: [toolCall('1', 'file_read', { sourcePath: '工作/上周周报-已发版.md' })]
       }),
       new ToolMessage({ content: '标题、整体判断', tool_call_id: '1' })
     ])
@@ -128,12 +128,12 @@ describe('renderMessagesForCompaction', () => {
       [
         '[user]',
         '上周周报叫什么？',
-        '[ai] 工作/上周周报-已发版.docx',
+        '[ai] 工作/上周周报-已发版.md',
         '',
         '[user]',
         '按上周风格写本周周报',
         '[ai] 先读上周',
-        '[tool_call] docx_read_outline(sourcePath="工作/上周周报-已发版.docx")',
+        '[tool_call] file_read(sourcePath="工作/上周周报-已发版.md")',
         '[tool] 标题、整体判断'
       ].join('\n')
     )

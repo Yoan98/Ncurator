@@ -150,8 +150,6 @@ import type {
   WorkspaceIndexPrepareSessionBeginRequest,
   WebIngestPayload,
   SetWorkspaceRootPathRequest,
-  GetDocxApplyRecordRequest,
-  GetDocxApplyRecordResponse,
   GetAiFileChangeRecordRequest,
   GetAiFileChangeRecordResponse,
   ListAiFileChangeRecordsRequest,
@@ -436,7 +434,6 @@ export type DesktopApi = {
   browserPanelZoomOut: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelStateResponse>
   browserPanelZoomReset: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelStateResponse>
   onBrowserPanelStateChange: (cb: (state: BrowserTabState) => void) => () => void
-  docxApplyGet: (payload: GetDocxApplyRecordRequest) => Promise<GetDocxApplyRecordResponse>
   aiFileChangeList: (
     payload?: ListAiFileChangeRecordsRequest
   ) => Promise<ListAiFileChangeRecordsResponse>

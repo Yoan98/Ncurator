@@ -105,7 +105,7 @@ await book.save()`)
         expect(review.getCell('B3').border.top?.color?.argb).toBe('FF22A06B')
         expect(review.getCell('B5').border.top?.color?.argb).toBe('FFD14343')
         expect(review.getCell('B6').value).toBe(44)
-        const reverted = await runtime.docxApplyService.fileChanges.revertRecord({
+        const reverted = await runtime.aiFileChangeService.revertRecord({
           changeId: records[0].id
         })
         expect(reverted.success).toBe(true)

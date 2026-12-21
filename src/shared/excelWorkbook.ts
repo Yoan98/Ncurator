@@ -21,7 +21,7 @@ export const excelColor = (input?: Partial<ExcelJS.Color>): { rgb: string } | un
 export const excelSheetId = (sheet: ExcelJS.Worksheet): string => `sheet-${String(sheet.id)}`
 
 /** ExcelJS's value getter omits falsy formula results; its result getter preserves them. */
-export const excelCellValue = (cell: ExcelJS.Cell): ExcelJS.CellValue => {
+const excelCellValue = (cell: ExcelJS.Cell): ExcelJS.CellValue => {
   const value = cell.value
   return value && typeof value === 'object' && ('formula' in value || 'sharedFormula' in value)
     ? { ...value, result: cell.result }

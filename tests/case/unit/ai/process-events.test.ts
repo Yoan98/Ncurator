@@ -18,21 +18,21 @@ describe('ai process events', () => {
       sendEvent,
       runId: 'run-1',
       toolCallId: 'tool-a',
-      toolName: 'docx_read_outline',
-      args: { sourcePath: '/tmp/report.docx' }
+      toolName: 'file_read',
+      args: { sourcePath: '/tmp/report.md' }
     })
     emitToolProcessStarted({
       sendEvent,
       runId: 'run-1',
       toolCallId: 'tool-b',
-      toolName: 'docx_read_outline',
-      args: { sourcePath: '/tmp/notes.docx' }
+      toolName: 'file_read',
+      args: { sourcePath: '/tmp/notes.md' }
     })
     emitToolProcessCompleted({
       sendEvent,
       runId: 'run-1',
       toolCallId: 'tool-a',
-      toolName: 'docx_read_outline',
+      toolName: 'file_read',
       ok: true
     })
 

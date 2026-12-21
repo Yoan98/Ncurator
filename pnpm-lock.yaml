@@ -5,9 +5,6 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@js-preview/docx@1.6.4':
-    hash: ct5vr5jhsv3bucursjwzv64g4a
-    path: patches/@js-preview__docx@1.6.4.patch
   '@office-kit/docx@0.2.2':
     hash: vgme53omzaiyhgh7x7m2ljzwbu
     path: patches/@office-kit__docx@0.2.2.patch
@@ -43,9 +40,6 @@ importers:
       '@huggingface/transformers':
         specifier: ^3.8.1
         version: 3.8.1
-      '@js-preview/docx':
-        specifier: ^1.6.4
-        version: 1.6.4(patch_hash=ct5vr5jhsv3bucursjwzv64g4a)(core-js@3.48.0)
       '@lancedb/lancedb':
         specifier: 0.22.3
         version: 0.22.3(apache-arrow@17.0.0)
@@ -1516,11 +1510,6 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
-
-  '@js-preview/docx@1.6.4':
-    resolution: {integrity: sha512-F6Yzac5NWnXp7cKzcUYGSLQHdp5ELgpdgTzrj5i4QZkZHv4ASGHhVY0MZF4YRjpY/MwirD8C1W14CIRUcdvL7g==}
-    peerDependencies:
-      core-js: ^3.0.0
 
   '@js-sdsl/ordered-map@4.4.2':
     resolution: {integrity: sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw==}
@@ -4524,9 +4513,6 @@ packages:
 
   copy-to-clipboard@3.3.3:
     resolution: {integrity: sha512-2KV8NhB5JqC3ky0r9PMCAZKbUHSwtEo4CwCs0KXgruG43gX5PMqDEBbVU4OUzw2MuAWUfsuFmWvEKG5QRfSnJA==}
-
-  core-js@3.48.0:
-    resolution: {integrity: sha512-zpEHTy1fjTMZCKLHUZoVeylt9XrzaIN2rbPXEt0k+q7JE5CkCZdo6bNq55bn24a69CH7ErAVLKijxJja4fw+UQ==}
 
   core-util-is@1.0.2:
     resolution: {integrity: sha512-3lqz5YjWTYnW6dlDa5TLaTCcShfar1e40rmcJVwCBJC6mWlFuj0eCHIElmG1g5kyuJ/GD+8Wn4FFCcz4gJPfaQ==}
@@ -10094,10 +10080,6 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.5.5
 
-  '@js-preview/docx@1.6.4(patch_hash=ct5vr5jhsv3bucursjwzv64g4a)(core-js@3.48.0)':
-    dependencies:
-      core-js: 3.48.0
-
   '@js-sdsl/ordered-map@4.4.2': {}
 
   '@lancedb/lancedb-darwin-arm64@0.22.3':
@@ -12969,8 +12951,6 @@ snapshots:
   copy-to-clipboard@3.3.3:
     dependencies:
       toggle-selection: 1.0.6
-
-  core-js@3.48.0: {}
 
   core-util-is@1.0.2:
     optional: true

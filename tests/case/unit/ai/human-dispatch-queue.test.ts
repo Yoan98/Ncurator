@@ -16,13 +16,13 @@ describe('human dispatch queue', () => {
       { id: 'plan-1', name: 'update_plan', args: { plan: [] } },
       {
         id: 'search-1',
-        name: 'docx_search',
-        args: { sourcePath: '/tmp/a.docx', query: '目标' }
+        name: 'kb_search',
+        args: { query: '目标', strategy: 'keyword' }
       },
       {
         id: 'read-1',
-        name: 'docx_read_nodes',
-        args: { sourcePath: '/tmp/a.docx', range: { type: 'node_ids', nodeIds: ['node-1'] } }
+        name: 'file_read',
+        args: { sourcePath: '/tmp/a.md', startLine: 1, lineCount: 10 }
       }
     ])
 
@@ -58,8 +58,8 @@ describe('human dispatch queue', () => {
       userInput: '加载两个工具组'
     })
     const queue = buildDispatchQueue([
-      { id: 'learn-1', name: 'load_toolset', args: { toolsetNames: ['docx-read'] } },
-      { id: 'learn-2', name: 'load_toolset', args: { toolsetNames: ['excel-read'] } }
+      { id: 'learn-1', name: 'load_toolset', args: { toolsetNames: ['scheduled-tasks'] } },
+      { id: 'learn-2', name: 'load_toolset', args: { toolsetNames: ['skill-management'] } }
     ])
     const first = advanceDispatchState({
       ...baseState,
@@ -86,7 +86,7 @@ describe('human dispatch queue', () => {
     })
     const queue = buildDispatchQueue([
       { id: 'skill-1', name: 'load_skill', args: { skillNames: ['a'] } },
-      { id: 'toolset-1', name: 'load_toolset', args: { toolsetNames: ['docx-read'] } },
+      { id: 'toolset-1', name: 'load_toolset', args: { toolsetNames: ['scheduled-tasks'] } },
       { id: 'skill-2', name: 'load_skill', args: { skillNames: ['b'] } }
     ])
     let state = advanceDispatchState({
@@ -103,7 +103,7 @@ describe('human dispatch queue', () => {
     expect(state.execution.stage).toBe('toolset_loading')
     expect(state.execution.pendingRound?.nextAction).toEqual({
       action: 'toolset_loading',
-      wantLoadToolsetNames: ['docx-read'],
+      wantLoadToolsetNames: ['scheduled-tasks'],
       toolCallId: 'toolset-1'
     })
     state = advanceDispatchState(returnToDispatch(state))

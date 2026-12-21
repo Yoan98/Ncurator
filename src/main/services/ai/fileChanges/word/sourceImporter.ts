@@ -2,7 +2,7 @@ import path from 'node:path'
 import { XMLSerializer } from '@xmldom/xmldom'
 import { childElements, firstChildElement, getAttr } from '../../../documentEngines/word/adapters/ooxml/dom'
 import { resolveDocxRelationshipTarget } from '../../../documentEngines/word/adapters/ooxml/relationshipPath'
-import type { DocxStoryPart, ParsedDocxBundle } from '../../../documentEngines/word/adapters/ooxml/types'
+import type { DocxStoryPart, ParsedDocxBundle } from '../../../documentEngines/word/adapters/ooxml/bundle'
 import {
   canonical,
   effectivePropertyElements,

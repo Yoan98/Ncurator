@@ -2,7 +2,6 @@ import path from 'node:path'
 import fs from 'node:fs/promises'
 import { describe, it } from 'vitest'
 import { ChatRunService } from '../../../../../src/main/services/ai/ChatRunService'
-import { AiFileChangeService } from '../../../../../src/main/services/ai/fileChanges/AiFileChangeService'
 import { AiRunResourceManager } from '../../../../../src/main/services/ai/run/AiRunResourceManager'
 import type {
   ChatMessageContentNode,
@@ -242,8 +241,7 @@ describe('ai human mock-llm backend', () => {
             workspaceIndexJobStore: storage.workspaceIndexJob,
             webSourceStore: storage.webSource,
             ensureEmbeddingReady: runtime.ensureEmbeddingReady,
-            docxApplyService: runtime.docxApplyService,
-            aiFileChangeService: new AiFileChangeService(storage.aiFileChange),
+            aiFileChangeService: runtime.aiFileChangeService,
             runResourceManager: new AiRunResourceManager(),
             autoStartRuns: false
           })

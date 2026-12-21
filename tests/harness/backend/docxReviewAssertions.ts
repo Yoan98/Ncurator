@@ -1,3 +1,14 @@
+import type { ParsedDocxBundle } from '../../../src/main/services/documentEngines/word/adapters/ooxml/bundle'
+import {
+  getAttr,
+  isElementNode
+} from '../../../src/main/services/documentEngines/word/adapters/ooxml/dom'
+import {
+  effectivePropertyElements,
+  enabled,
+  fontScript,
+  type DocxStyleContext
+} from '../../../src/main/services/documentEngines/word/adapters/ooxml/styleResolver'
 import JSZip from 'jszip'
 import { DOMParser } from '@xmldom/xmldom'
 
@@ -14,9 +25,9 @@ export const readReviewPart = async (
 }
 export const elementChildren = (element: Element): Element[] =>
   Array.from(element.childNodes).filter((n) => n.nodeType === 1) as Element[]
-export const reviewKind = (element: Element): string =>
+const reviewKind = (element: Element): string =>
   element.getAttributeNS(REVIEW, 'change') || ''
-export const visibleText = (element: Element): string => {
+const visibleText = (element: Element): string => {
   if (['t', 'delText'].includes(element.localName)) return element.textContent || ''
   if (element.localName === 'tab') return '\t'
   if (['br', 'cr'].includes(element.localName)) return '\n'
@@ -79,23 +90,79 @@ export const reviewBuffer = async (
 export const paragraphXml = (text: string, rPr = '', pPr = ''): string =>
   `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}<w:r>${rPr ? `<w:rPr>${rPr}</w:rPr>` : ''}<w:t xml:space="preserve">${text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</w:t></w:r></w:p>`
 
-export const storyStructure = (document: Document, accept?: boolean): string => {
-  const body = document.getElementsByTagNameNS(W, 'body')[0] || document.documentElement
-  const shape = (node: Element): object =>
-    node.localName === 'p'
-      ? { kind: 'p', text: visibleText(node) }
-      : {
-          kind: node.localName,
-          children: elementChildren(node)
-            .filter(
-              (e) => !['tblPr', 'tblGrid', 'trPr', 'tcPr', 'sdtPr', 'sectPr'].includes(e.localName)
-            )
-            .map(shape)
-        }
-  const projected = accept === undefined ? body : projectReview(body, accept)!
-  return JSON.stringify(
-    elementChildren(projected)
-      .filter((e) => e.localName !== 'sectPr')
-      .map(shape)
+// Read each story once. AlternateContent contains two representations of the same text.
+export function wordBlocks(bundle: ParsedDocxBundle, paragraphsOnly = false) {
+  function content(node: Element): string {
+    if (['del', 'moveFrom', 'instrText'].includes(node.localName)) return ''
+    if (node.localName === 't' && node.namespaceURI === W) return node.textContent ?? ''
+    const children = elementChildren(node)
+    if (node.localName === 'AlternateContent') {
+      const choice =
+        children.find((n) => n.localName === 'Choice') ??
+        children.find((n) => n.localName === 'Fallback')
+      return choice ? content(choice) : ''
+    }
+    return children.map(content).join('')
+  }
+  function blocks(node: Element): string[] {
+    if (node.localName === 'p') return [content(node)]
+    if (node.localName === 'tbl' || node.localName === 'sdt')
+      return paragraphsOnly ? [] : [content(node)]
+    if (['del', 'moveFrom', 'drawing', 'pict', 'object'].includes(node.localName)) return []
+    return elementChildren(node).flatMap(blocks)
+  }
+  return bundle.stories.flatMap(({ root }) => blocks(root))
+}
+
+const numberAttr = (node: Element | null | undefined, name: string): number | undefined => {
+  if (!node) return undefined
+  const raw = getAttr(node, name).trim()
+  if (!raw) return undefined
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
+
+const halfPointsToPt = (value: number | undefined): number | undefined =>
+  value === undefined ? undefined : value / 2
+
+const compact = <T extends object>(value: T): T | undefined => {
+  const entries = Object.entries(value).filter(([, entry]) => entry !== undefined)
+  return entries.length > 0 ? (Object.fromEntries(entries) as T) : undefined
+}
+
+const hexColor = (value: string): string | undefined =>
+  /^[0-9a-f]{6}$/i.test(value) ? value.toUpperCase() : undefined
+
+export const readRunStyle = (run: Element, context: DocxStyleContext) => {
+  let paragraph = run.parentNode
+  while (paragraph && (!isElementNode(paragraph) || paragraph.localName !== 'p')) {
+    paragraph = paragraph.parentNode
+  }
+  const properties = effectivePropertyElements(
+    context,
+    isElementNode(paragraph) ? paragraph : run,
+    run
   )
+  const bool = (name: string): boolean | undefined => {
+    const property = properties.get(name)
+    return property ? enabled(property) : undefined
+  }
+  const color = properties.get('color')
+  const highlight = properties.get('shd')
+  const fonts = properties.get('rFonts')
+  const size = properties.get('sz')
+  const underline = properties.get('u')
+  const script = fontScript(run.textContent || '')
+  return compact({
+    bold: bool('b'),
+    italic: bool('i'),
+    underline: underline ? getAttr(underline, 'val') !== 'none' && enabled(underline) : undefined,
+    strike: bool('strike'),
+    color: color ? hexColor(getAttr(color, 'val')) : undefined,
+    highlight: highlight ? hexColor(getAttr(highlight, 'fill')) : undefined,
+    fontFamily: fonts
+      ? getAttr(fonts, script) || getAttr(fonts, 'ascii') || getAttr(fonts, 'eastAsia') || undefined
+      : undefined,
+    fontSize: halfPointsToPt(numberAttr(size, 'val'))
+  })
 }

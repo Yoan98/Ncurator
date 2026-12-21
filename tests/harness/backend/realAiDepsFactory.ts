@@ -3,7 +3,6 @@ import path from 'node:path'
 import { v4 as uuidv4 } from 'uuid'
 import { createHumanGraphRunner } from '../../../src/main/services/ai/human/graph/humanGraph'
 import { AiFileChangeService } from '../../../src/main/services/ai/fileChanges/AiFileChangeService'
-import { DocxApplyService } from '../../../src/main/services/ai/fileChanges/word/DocxApplyService'
 import { terminalSessionManager } from '../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
 import { createAiRunContext } from '../../../src/main/services/ai/runtime'
 import type {
@@ -102,7 +101,7 @@ export type RealAiDepsFactory = {
   embeddingService: EmbeddingService
   workspaceSourceService: WorkspaceSourceService
   workspaceKnowledgePrepareService: WorkspaceKnowledgePrepareService
-  docxApplyService: DocxApplyService
+  aiFileChangeService: AiFileChangeService
   ensureEmbeddingReady: () => Promise<void>
   prepareEmbeddingModel: () => Promise<void>
   createAiRunContext: (input?: CreateAiRunContextInput) => AiRunContext
@@ -139,7 +138,6 @@ export const createRealAiDepsFactory = async (input: {
   })
 
   const aiFileChangeService = new AiFileChangeService(storageService.aiFileChange)
-  const docxApplyService = new DocxApplyService(aiFileChangeService)
   const terminalSessionIds = new Set<string>()
   const resolveDocumentCli = documentRuntime(input.workspaceRoot)
 
@@ -228,12 +226,7 @@ export const createRealAiDepsFactory = async (input: {
         ensureEmbeddingReady: ensureReady,
         hasRunningKnowledgeIndexJob: async () =>
           await storageService.workspaceIndexJob.hasRunningPrepareJob(),
-        docxApplyService,
-        saveFileChangeRecord: async (record) => {
-          await aiFileChangeService.saveRecord(record)
-        },
-        listFileChangeRecords: async (request) =>
-          (await aiFileChangeService.listRecords(request)).items,
+        aiFileChangeService,
         isCancelled: contextInput.checkCancelledOverride || (() => false),
         hasPendingUserMessages: contextInput.hasPendingUserMessages,
         waitForPendingUserMessageSubmissions: contextInput.waitForPendingUserMessageSubmissions,
@@ -325,7 +318,7 @@ export const createRealAiDepsFactory = async (input: {
     embeddingService,
     workspaceSourceService,
     workspaceKnowledgePrepareService,
-    docxApplyService,
+    aiFileChangeService,
     ensureEmbeddingReady: ensureReady,
     prepareEmbeddingModel: async () => {
       const modelName = embeddingService.getModelName()

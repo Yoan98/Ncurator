@@ -13,29 +13,6 @@ export const childElements = (node: Element, localName?: string): Element[] => {
   return out
 }
 
-export const descendantElements = (node: Element, localName: string): Element[] => {
-  const out: Element[] = []
-  const stack: Node[] = []
-  const children = node.childNodes
-  for (let index = children.length - 1; index >= 0; index -= 1) {
-    const child = children.item(index)
-    if (child) stack.push(child)
-  }
-
-  while (stack.length > 0) {
-    const current = stack.pop()
-    if (!current || !isElementNode(current)) continue
-    if (current.localName === localName) out.push(current)
-    const currentChildren = current.childNodes
-    for (let index = currentChildren.length - 1; index >= 0; index -= 1) {
-      const child = currentChildren.item(index)
-      if (child) stack.push(child)
-    }
-  }
-
-  return out
-}
-
 export const firstChildElement = (node: Element, localName: string): Element | null => {
   const children = node.childNodes
   for (let index = 0; index < children.length; index += 1) {
@@ -53,33 +30,4 @@ export const getAttr = (node: Element, localName: string): string => {
     if (value) return value
   }
   return ''
-}
-
-export const collectText = (node: Element): string => {
-  let text = ''
-  const stack: Node[] = [node]
-  while (stack.length > 0) {
-    const current = stack.pop()
-    if (!current) continue
-    if (current.nodeType === 3) {
-      text += current.nodeValue || ''
-      continue
-    }
-    if (!isElementNode(current)) continue
-    const name = current.localName
-    if (name === 'tab') {
-      text += '\t'
-      continue
-    }
-    if (name === 'br' || name === 'cr') {
-      text += '\n'
-      continue
-    }
-    const children = current.childNodes
-    for (let index = children.length - 1; index >= 0; index -= 1) {
-      const child = children.item(index)
-      if (child) stack.push(child)
-    }
-  }
-  return text
 }

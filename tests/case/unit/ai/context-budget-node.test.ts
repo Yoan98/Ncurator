@@ -59,14 +59,6 @@ const createBaseContext = (events: AiRunEvent[]): AiRunContext =>
     requestApprovalBatch: async () => ({ accepted: true, decisions: [] }),
     loadMessageLog: async () => [],
     appendMessageLog: async () => undefined,
-    trackDocxOpen: async () => undefined,
-    trackDocxChanges: () => undefined,
-    resolveDocxOpenTarget: async () => {
-      throw new Error('not used in context budget test')
-    },
-    beginDocxApplyRun: () => undefined,
-    applyDocxRunEdits: async () => [],
-    discardDocxApplyRun: () => undefined,
     documentsStore: {} as AiRunContext['documentsStore'],
     embeddingService: {} as AiRunContext['embeddingService']
   }) satisfies AiRunContext
@@ -265,12 +257,12 @@ describe('ai unit context budget node', () => {
       budgetLogRecord(index * 2 + 1, {
         kind: 'assistant',
         content: `long message ${index} ${'x'.repeat(400)}`,
-        toolCalls: [{ id: `call-${index}`, name: 'docx_read_nodes', args: {} }]
+        toolCalls: [{ id: `call-${index}`, name: 'file_read', args: {} }]
       }),
       budgetLogRecord(index * 2 + 2, {
         kind: 'tool',
         toolCallId: `call-${index}`,
-        toolName: 'docx_read_nodes',
+        toolName: 'file_read',
         ok: true,
         content: `tool result ${index} ${'x'.repeat(400)}`
       })
@@ -388,7 +380,7 @@ describe('ai unit context budget node', () => {
           budgetLogRecord(3, {
             kind: 'tool',
             toolCallId: 'call-1',
-            toolName: 'docx_read_nodes',
+            toolName: 'file_read',
             ok: true,
             content: 'ok'
           })

@@ -547,7 +547,6 @@ const api: DesktopApi = {
   browserPanelZoomIn: (payload) => ipcRenderer.invoke('browser-panel-zoom-in', payload),
   browserPanelZoomOut: (payload) => ipcRenderer.invoke('browser-panel-zoom-out', payload),
   browserPanelZoomReset: (payload) => ipcRenderer.invoke('browser-panel-zoom-reset', payload),
-  docxApplyGet: (payload) => ipcRenderer.invoke('docx-apply-get', payload),
   aiFileChangeList: (payload) => ipcRenderer.invoke('ai-file-change-list', payload),
   aiFileChangeGet: (payload) => ipcRenderer.invoke('ai-file-change-get', payload),
   aiFileChangeRevert: (payload) => {

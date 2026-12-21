@@ -31,15 +31,6 @@ type ToolLike = {
   invoke: (input: ToolArgs) => Promise<ToolOutput>
 }
 
-export const docxParagraphNode = (text: string): JsonObject => ({ text })
-
-export const docxHeadingNode = (level: number, text: string): JsonObject => ({
-  text,
-  style: { styleName: `Heading${level}` }
-})
-
-export const docxTableNode = (rows: string[][]): JsonObject => ({ rows })
-
 export type CapturedToolActivity = {
   actionType: string
   status: 'started' | 'completed' | 'failed'
@@ -241,9 +232,9 @@ export const createSkillConfigToolHarness = (
   return { ...createToolInvoker(tools as readonly ToolLike[]), ctx }
 }
 
-export type TestDocxHeadingLevel = 1 | 2 | 3
+type TestDocxHeadingLevel = 1 | 2 | 3
 
-export type TestDocxRun = {
+type TestDocxRun = {
   text: string
   bold?: boolean
   italic?: boolean
@@ -251,12 +242,12 @@ export type TestDocxRun = {
   color?: string
 }
 
-export type TestDocxParagraph = {
+type TestDocxParagraph = {
   style?: string
   runs: TestDocxRun[]
 }
 
-export type TestDocxCell = {
+type TestDocxCell = {
   paragraphs: TestDocxParagraph[]
 }
 

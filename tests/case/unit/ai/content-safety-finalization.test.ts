@@ -28,7 +28,6 @@ const createBrainContext = (error: Error): AiRunContext =>
     },
     loadMessageLog: async () => [],
     appendMessageLog: async () => undefined,
-    applyDocxRunEdits: async () => [],
     listFileChangeRecords: async () => [],
     sendEvent: () => undefined
   }) as AiRunContext

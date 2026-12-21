@@ -63,7 +63,7 @@ await doc.save()`)
         const review = await JSZip.loadAsync(await fs.readFile(records[0].previewPath!))
         expect(await review.file('word/document.xml')!.async('text')).toContain('ncr:region')
         expect(
-          (await runtime.docxApplyService.fileChanges.revertRecord({ changeId: records[0].id }))
+          (await runtime.aiFileChangeService.revertRecord({ changeId: records[0].id }))
             .success
         ).toBe(true)
         expect((await fs.readFile(file)).equals(original)).toBe(true)

@@ -1110,69 +1110,6 @@ export interface RevertAiFileChangeResponse {
   error?: string
 }
 
-export type DocxApplyStatus = AiFileChangeStatus
-
-export interface DocxApplyRecord {
-  id: string
-  partner_id: string
-  run_id: string
-  status: DocxApplyStatus
-  source_path: string
-  source_name: string
-  operation: AiFileChangeOperation
-  final_revision_ref: string
-  change_count: number
-  insert_count: number
-  delete_count: number
-  before_exists: boolean
-  before_snapshot_path?: string
-  before_checksum?: string
-  before_byte_size?: number
-  before_modified_at?: number
-  preview_diff_artifact_path: string
-  preview_diff_checksum: string
-  preview_diff_byte_size: number
-  after_checksum?: string
-  after_byte_size?: number
-  after_modified_at?: number
-  created_at: number
-  updated_at: number
-  reverted_at?: number
-  error?: string
-}
-
-export interface ListDocxApplyRecordsRequest {
-  partnerId?: string
-  status?: DocxApplyStatus
-}
-
-export interface ListDocxApplyRecordsResponse {
-  items: DocxApplyRecord[]
-  total: number
-}
-
-export interface GetDocxApplyRecordRequest {
-  applyId: string
-}
-
-export interface GetDocxApplyRecordResponse {
-  record?: DocxApplyRecord
-  error?: string
-}
-
-export interface RevertDocxApplyRequest {
-  applyId: string
-  force?: boolean
-}
-
-export interface RevertDocxApplyResponse {
-  success: boolean
-  record?: DocxApplyRecord
-  requiresForce?: boolean
-  warning?: string
-  error?: string
-}
-
 export interface FileChangeSummaryItem {
   id: string
   fileName: string

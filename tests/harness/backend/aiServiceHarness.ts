@@ -2,7 +2,6 @@ import type { AiRunEvent, AiLlmIoRecord } from '../../../src/shared/types'
 import { ChatRunService } from '../../../src/main/services/ai/ChatRunService'
 import { AiRunResourceManager } from '../../../src/main/services/ai/run/AiRunResourceManager'
 import { AiRunService } from '../../../src/main/services/ai/AiRunService'
-import { AiFileChangeService } from '../../../src/main/services/ai/fileChanges/AiFileChangeService'
 import { createScriptedStructuredOutputDriver } from './scriptedStructuredOutputDriver'
 import type { BackendTestRuntime, CreateAiRunContextInput } from './test-types'
 import { ensureEmbeddingReady } from '../../../src/main/services/vector/ensureEmbeddingReady'
@@ -19,7 +18,6 @@ export const createAiServiceTestRunner = async (
   const executionRunId = options.runId || runtime.runId
   const context = runtime.createAiRunContext({ ...options, runId: executionRunId })
   const config = await context.getLlmConfig()
-  const files = new AiFileChangeService(runtime.storageService.aiFileChange)
   const payload: AiRunStartPayload = {
     runId: executionRunId,
     ownerRunId: options.ownerRunId,
@@ -50,9 +48,7 @@ export const createAiServiceTestRunner = async (
     ensureEmbeddingReady: () =>
       ensureEmbeddingReady({ embeddingService: runtime.embeddingService }),
     resolveDocumentCli: context.resolveDocumentCli,
-    docxApplyService: runtime.docxApplyService,
-    saveFileChangeRecord: (record) => files.saveRecord(record),
-    listFileChangeRecords: async (request) => (await files.listRecords(request)).items,
+    aiFileChangeService: runtime.aiFileChangeService,
     abortSignal: options.abortSignal,
     isCancelled: () => options.abortSignal?.aborted === true,
     hasPendingUserMessages: options.hasPendingUserMessages,
@@ -88,7 +84,6 @@ export const createChatServiceTestRunner = async (
   const config = await context.getLlmConfig()
   const events: AiRunEvent[] = []
   const io: AiLlmIoRecord[] = []
-  const files = new AiFileChangeService(runtime.storageService.aiFileChange)
   const service = new ChatRunService({
     userSkillService: options.userSkillService,
     partnerStore: runtime.partnerStore,
@@ -105,8 +100,7 @@ export const createChatServiceTestRunner = async (
     ensureEmbeddingReady: () =>
       ensureEmbeddingReady({ embeddingService: runtime.embeddingService }),
     resolveDocumentCli: context.resolveDocumentCli,
-    docxApplyService: runtime.docxApplyService,
-    aiFileChangeService: files,
+    aiFileChangeService: runtime.aiFileChangeService,
     runResourceManager: new AiRunResourceManager(),
     llmDriver: options.llmScript
       ? createScriptedStructuredOutputDriver(options.llmScript)
@@ -145,5 +139,5 @@ export const createChatServiceTestRunner = async (
       }
     }
   }
-  return { service, submit, events, io, files, partnerId: context.partnerId }
+  return { service, submit, events, io, files: runtime.aiFileChangeService, partnerId: context.partnerId }
 }

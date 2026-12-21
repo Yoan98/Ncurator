@@ -22,7 +22,7 @@ export type InlineToken = {
   format: string
   annotation?: boolean
 }
-export const markRun = (run: Element, kind: ReviewKind, border = false): void => {
+const markRun = (run: Element, kind: ReviewKind, border = false): void => {
   if (
     kind === 'formatted' &&
     ['inserted', 'deleted'].includes(run.getAttributeNS(REVIEW, 'change') || '')
@@ -92,7 +92,7 @@ export const markElement = (element: Element, kind: ReviewKind, border = false):
 }
 
 /** Tokenize visible characters independently of the document's arbitrary run boundaries. */
-export const paragraphTokens = (paragraph: Element, context: DocumentContext): InlineToken[] => {
+const paragraphTokens = (paragraph: Element, context: DocumentContext): InlineToken[] => {
   const tokens: InlineToken[] = []
   let pending: Fragment[] = []
   const formats = new Map<Element, Map<string, string>>()

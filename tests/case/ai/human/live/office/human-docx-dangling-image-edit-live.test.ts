@@ -3,10 +3,8 @@ import fs from 'node:fs/promises'
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import JSZip from 'jszip'
 import { describe, it } from 'vitest'
-import {
-  buildDocumentNodeIndex,
-  loadDocxBundle
-} from '../../../../../../src/main/services/documentEngines/word/adapters/ooxml/nodeIndex'
+import { wordBlocks } from '../../../../../harness/backend/docxReviewAssertions'
+import { loadDocxBundle } from '../../../../../../src/main/services/documentEngines/word/adapters/ooxml/bundle'
 import { loadLiveLlmConfigFromEnv } from '../../../../../harness/backend/llmConfig'
 import { createAiServiceTestRunner } from '../../../../../harness/backend/aiServiceHarness'
 import { buildSelectedDocxFixtureReferences } from '../../../../../harness/backend/aiLiveTestData'
@@ -23,9 +21,7 @@ const REQUIREMENTS = ['用户登录', '主题引导', '条件预检', '材料上
 
 const readDocxContents = async (filePath: string) => {
   const bundle = await loadDocxBundle(await fs.readFile(filePath))
-  const paragraphs = buildDocumentNodeIndex(bundle)
-    .outline.filter((node) => node.type === 'paragraph' && node.text.trim())
-    .map((node) => node.text)
+  const paragraphs = wordBlocks(bundle, true).filter((text) => text.trim())
   const rows = Array.from(bundle.documentDom.getElementsByTagNameNS(WORD_NS, 'tr')).map((row) =>
     Array.from(row.getElementsByTagNameNS(WORD_NS, 't'))
       .map((text) => text.textContent || '')

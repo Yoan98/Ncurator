@@ -6,7 +6,7 @@ import {
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { XMLSerializer } from '@xmldom/xmldom'
-import { loadDocxBundle } from '../../../documentEngines/word/adapters/ooxml/nodeIndex'
+import { loadDocxBundle } from '../../../documentEngines/word/adapters/ooxml/bundle'
 import { findNewDocxValidationProblems, validateDocxBuffer } from '../../../documentEngines/word/adapters/ooxml/validator'
 import { buildDocxNetReview } from './netReview'
 import type { DocxNetReview } from './netReview'

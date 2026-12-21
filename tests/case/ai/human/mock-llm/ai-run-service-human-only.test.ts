@@ -1,6 +1,5 @@
 import { describe, it } from 'vitest'
 import { AiRunService } from '../../../../../src/main/services/ai/AiRunService'
-import { AiFileChangeService } from '../../../../../src/main/services/ai/fileChanges/AiFileChangeService'
 import { terminalSessionManager } from '../../../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import { createScriptedStructuredOutputDriver } from '../../../../harness/backend/scriptedStructuredOutputDriver'
@@ -24,7 +23,6 @@ describe('ai human mock-llm backend', () => {
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
-        const aiFileChangeService = new AiFileChangeService(runtime.storageService.aiFileChange)
         await runtime.chatStore.savePartner({
           id: 'human-only-session',
           name: 'human only session',
@@ -58,12 +56,7 @@ describe('ai human mock-llm backend', () => {
             ensureEmbeddingReady: async () => {
               await runtime.ensureEmbeddingReady()
             },
-            docxApplyService: runtime.docxApplyService,
-            saveFileChangeRecord: async (record) => {
-              await aiFileChangeService.saveRecord(record)
-            },
-            listFileChangeRecords: async (request) =>
-              (await aiFileChangeService.listRecords(request)).items,
+            aiFileChangeService: runtime.aiFileChangeService,
             isCancelled: () => false,
             sendEvent: (event) => runtime.eventCollector.add(event),
             recordLlmIo: (record) => runtime.eventCollector.addLlmIo(record),

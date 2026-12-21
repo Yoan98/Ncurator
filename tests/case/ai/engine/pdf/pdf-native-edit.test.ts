@@ -143,7 +143,7 @@ await saved.close()`
         expect(records).toHaveLength(4)
         const change = records.find((r) => r.path === file)!
         expect(change.capability).toBe('pdf')
-        expect(await runtime.docxApplyService.fileChanges.reviewVersion(change.id)).toBe('same')
+        expect(await runtime.aiFileChangeService.reviewVersion(change.id)).toBe('same')
         expect(change.changeCount).toBe(1)
         const readPage = async (name: string) => {
           const pdf = new PDFDocument(await fs.readFile(path.join(cwd, name)))
@@ -185,7 +185,7 @@ await saved.close()`
         expect(review.countPages()).toBe(1)
         expect(review.loadPage(0).toStructuredText('').asText()).toContain('修改前')
         review.destroy()
-        const reverted = await runtime.docxApplyService.fileChanges.revertRecord({
+        const reverted = await runtime.aiFileChangeService.revertRecord({
           changeId: change.id
         })
         expect(reverted.success).toBe(true)

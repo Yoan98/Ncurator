@@ -22,7 +22,7 @@ import type {
   AiLlmToolCallResult
 } from './llmExecutor'
 import type { WebCrawlerService } from '../webCrawler/types'
-import type { DocxApplyService } from './fileChanges/word/DocxApplyService'
+import type { AiFileChangeService } from './fileChanges/AiFileChangeService'
 import type { z } from 'zod/v4'
 import type {
   AiApprovalBatchDecision,
@@ -336,12 +336,7 @@ export type AiRunDeps = {
   ensureEmbeddingReady: () => Promise<void>
   hasRunningKnowledgeIndexJob?: () => Promise<boolean>
   resolveDocumentCli?: () => Promise<string>
-  docxApplyService: DocxApplyService
-  saveFileChangeRecord: (record: AiFileChangeRecord) => Promise<void>
-  listFileChangeRecords: (input: {
-    runId: string
-    participatingOnly?: boolean
-  }) => Promise<AiFileChangeRecord[]>
+  aiFileChangeService: AiFileChangeService
   isCancelled: () => boolean
   hasPendingUserMessages?: () => boolean
   prepareFileChangeFinalization?: (allowContinuation: boolean) => Promise<boolean>

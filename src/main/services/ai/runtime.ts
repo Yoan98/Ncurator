@@ -197,7 +197,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     appendMessageLog,
     loadMessageLog,
     writeFileChange: async (input) => {
-      const result = await deps.docxApplyService.fileChanges.sessions.write(
+      const result = await deps.aiFileChangeService.sessions.write(
         payload.partnerId,
         ownerRunId,
         input
@@ -206,21 +206,21 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
       return result
     },
     getFileChangeSession: async (sourcePath) =>
-      await deps.docxApplyService.fileChanges.sessions.read(
+      await deps.aiFileChangeService.sessions.read(
         payload.partnerId,
         ownerRunId,
         sourcePath
       ),
     finalizeRunFileChanges: async () =>
-      await deps.docxApplyService.fileChanges.sessions.finalize(payload.partnerId, ownerRunId),
+      await deps.aiFileChangeService.sessions.finalize(payload.partnerId, ownerRunId),
     saveFileChangeRecord: async (record) => {
       touchedPaths.add(record.path)
       record.runId = ownerRunId
       record.partnerId = payload.partnerId
-      await deps.saveFileChangeRecord(record)
+      await deps.aiFileChangeService.saveRecord(record)
     },
     listFileChangeRecords: async (input) => {
-      const records = await deps.listFileChangeRecords({ runId: ownerRunId })
+      const records = (await deps.aiFileChangeService.listRecords({ runId: ownerRunId })).items
       return payload.parentToolCallId && input.participatingOnly
         ? records.filter((record) => touchedPaths.has(record.path))
         : records

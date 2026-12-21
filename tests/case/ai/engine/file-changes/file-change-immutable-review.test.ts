@@ -201,7 +201,7 @@ describe('owner file review', () => {
           expect(await fs.readFile(paths[index], 'utf8')).toBe('external C')
         }
         const wordRecord = records.find((record) => record.path === wordPath)!
-        const changes = runtime.docxApplyService.fileChanges
+        const changes = runtime.aiFileChangeService
         for (const record of records.filter((r) => r.capability !== 'text_file'))
           expect(await changes.reviewVersion(record.id)).toBe('changed')
         await fs.rename(wordPath, wordPath + '.moved')
@@ -304,7 +304,7 @@ describe('owner file review', () => {
         await fs.rename(backup, backup + '.intact')
         try {
           await fs.writeFile(backup, 'damaged snapshot', { flag: 'wx' })
-          const rejected = await runtime.docxApplyService.fileChanges.revertRecord({
+          const rejected = await runtime.aiFileChangeService.revertRecord({
             changeId: wordRecord.id,
             force: true
           })
@@ -317,12 +317,12 @@ describe('owner file review', () => {
         }
         for (const record of records) {
           expect(
-            (await runtime.docxApplyService.fileChanges.revertRecord({ changeId: record.id }))
+            (await runtime.aiFileChangeService.revertRecord({ changeId: record.id }))
               .requiresForce
           ).toBe(true)
           expect(
             (
-              await runtime.docxApplyService.fileChanges.revertRecord({
+              await runtime.aiFileChangeService.revertRecord({
                 changeId: record.id,
                 force: true
               })

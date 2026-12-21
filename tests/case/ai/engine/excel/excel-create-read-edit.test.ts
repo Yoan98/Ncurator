@@ -114,7 +114,7 @@ try{await file.saveAs('unsupported.xlsx')}catch(e){console.log(e.code)}`)
         expect(records).toHaveLength(1)
         expect(records[0].operation).toBe('created')
         expect(
-          (await runtime.docxApplyService.fileChanges.revertRecord({ changeId: records[0].id }))
+          (await runtime.aiFileChangeService.revertRecord({ changeId: records[0].id }))
             .success
         ).toBe(true)
         await expect(fs.access(file)).rejects.toThrow()

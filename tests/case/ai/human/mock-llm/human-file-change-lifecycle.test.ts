@@ -43,7 +43,7 @@ describe('owner run file review lifecycle', () => {
         })
         expect((await first.run()).status).toBe('continued')
         expect(await fs.readFile(source, 'utf8')).toBe('B\nprotected\n')
-        const pending = await runtime.docxApplyService.fileChanges.sessions.read(
+        const pending = await runtime.aiFileChangeService.sessions.read(
           first.payload.partnerId,
           owner,
           source
@@ -108,7 +108,7 @@ describe('owner run file review lifecycle', () => {
         ) as TextFileDiffArtifact
         expect(failedReview).toEqual({ version: 4, before: 'A', after: 'B' })
         expect(
-          await runtime.docxApplyService.fileChanges.sessions.read(
+          await runtime.aiFileChangeService.sessions.read(
             failed.payload.partnerId,
             failed.payload.runId,
             failedSource

@@ -140,7 +140,7 @@ await saved.close()`
         const main = changes.find((c) => c.fileName === 'fields.pdf')!
         expect(main.changeCount).toBeGreaterThanOrEqual(2)
         const history = await fs.readFile(main.previewPath!)
-        const result = await runtime.docxApplyService.fileChanges.revertRecord({
+        const result = await runtime.aiFileChangeService.revertRecord({
           changeId: main.id
         })
         expect(result.success).toBe(true)

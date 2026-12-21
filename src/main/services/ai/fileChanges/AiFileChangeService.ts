@@ -11,7 +11,6 @@ import type {
   RevertAiFileChangeRequest,
   RevertAiFileChangeResponse
 } from '../../../../shared/types'
-import { fileExists } from './word/utils'
 import { hashFile } from '../../../utils/hashFile'
 import { FileChangeSessions } from './FileChangeSession'
 import {
@@ -19,6 +18,15 @@ import {
   notifyOfficeFileWritten,
   withOfficeFileWrite
 } from '../../wps/officeFileWriteNotify'
+
+const fileExists = async (filePath: string): Promise<boolean> => {
+  try {
+    await fs.access(filePath)
+    return true
+  } catch {
+    return false
+  }
+}
 
 const FORCE_REVERT_WARNING =
   '当前文件在这次 AI 修改后又发生了变化。继续操作会恢复到这次修改前的版本，并丢失之后的修改。'

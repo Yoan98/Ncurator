@@ -2,7 +2,6 @@ import { describe, it } from 'vitest'
 import type { BaseMessage } from '@langchain/core/messages'
 import { AiRunService } from '../../../../../src/main/services/ai/AiRunService'
 import type { AiRunDeps } from '../../../../../src/main/services/ai/types'
-import { AiFileChangeService } from '../../../../../src/main/services/ai/fileChanges/AiFileChangeService'
 import { loadLiveLlmConfigFromEnv } from '../../../../harness/backend/llmConfig'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import type { BackendTestRuntime } from '../../../../harness/backend/test-types'
@@ -37,7 +36,6 @@ const buildAiRunDeps = async (input: {
   chatToolsWrapper?: AiRunDeps['chatToolsWrapper']
 }): Promise<AiRunDeps> => {
   const controller = new AbortController()
-  const aiFileChangeService = new AiFileChangeService(input.runtime.storageService.aiFileChange)
   return {
     llmStore: input.runtime.llmStore,
     chatStore: input.runtime.chatStore,
@@ -46,12 +44,7 @@ const buildAiRunDeps = async (input: {
     ensureEmbeddingReady: async () => {
       await input.runtime.ensureEmbeddingReady()
     },
-    docxApplyService: input.runtime.docxApplyService,
-    saveFileChangeRecord: async (record) => {
-      await aiFileChangeService.saveRecord(record, input.runtime.workspaceRoot)
-    },
-    listFileChangeRecords: async (request) =>
-      (await aiFileChangeService.listRecords(request)).items,
+    aiFileChangeService: input.runtime.aiFileChangeService,
     chatMessageLogStore: input.runtime.storageService.chatMessageLog,
     subagentStore: input.runtime.storageService.subagent,
     isCancelled: () => controller.signal.aborted,

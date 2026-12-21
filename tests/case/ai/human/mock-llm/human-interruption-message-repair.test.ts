@@ -1,7 +1,6 @@
 import { describe, it } from 'vitest'
 import type { BaseMessage, ToolMessage } from '@langchain/core/messages'
 import { AiRunService } from '../../../../../src/main/services/ai/AiRunService'
-import { AiFileChangeService } from '../../../../../src/main/services/ai/fileChanges/AiFileChangeService'
 import type { BackendTestRuntime } from '../../../../harness/backend/test-types'
 import { createScriptedStructuredOutputDriver } from '../../../../harness/backend/scriptedStructuredOutputDriver'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
@@ -17,7 +16,6 @@ const buildDeps = async (input: {
   controller: AbortController
   chatToolsWrapper?: AiRunDeps['chatToolsWrapper']
 }): Promise<AiRunDeps> => {
-  const aiFileChangeService = new AiFileChangeService(input.runtime.storageService.aiFileChange)
   return {
     llmStore: input.runtime.llmStore,
     chatStore: input.runtime.chatStore,
@@ -28,12 +26,7 @@ const buildDeps = async (input: {
     ensureEmbeddingReady: async () => {
       await input.runtime.ensureEmbeddingReady()
     },
-    docxApplyService: input.runtime.docxApplyService,
-    saveFileChangeRecord: async (record) => {
-      await aiFileChangeService.saveRecord(record, input.runtime.workspaceRoot)
-    },
-    listFileChangeRecords: async (request) =>
-      (await aiFileChangeService.listRecords(request)).items,
+    aiFileChangeService: input.runtime.aiFileChangeService,
     isCancelled: () => input.controller.signal.aborted,
     abortSignal: input.controller.signal,
     sendEvent: (event) => input.runtime.eventCollector.add(event),

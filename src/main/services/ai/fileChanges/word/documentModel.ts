@@ -3,7 +3,7 @@ import path from 'node:path'
 import { DOMParser } from '@xmldom/xmldom'
 import { childElements, firstChildElement, getAttr, isElementNode } from '../../../documentEngines/word/adapters/ooxml/dom'
 import { resolveDocxRelationshipTarget } from '../../../documentEngines/word/adapters/ooxml/relationshipPath'
-import type { DocxStoryPart, ParsedDocxBundle } from '../../../documentEngines/word/adapters/ooxml/types'
+import type { DocxStoryPart, ParsedDocxBundle } from '../../../documentEngines/word/adapters/ooxml/bundle'
 import {
   effectivePropertyElements as resolveStyleProperties,
   enabled,

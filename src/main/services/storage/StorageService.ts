@@ -9,7 +9,6 @@ import { AppSettingsStore } from './domains/AppSettingsStore'
 import { LanceDbCore } from './core/LanceDbCore'
 import { SqliteCore } from './sqlite/SqliteCore'
 import { PartnerStore } from './domains/PartnerStore'
-import { DocxApplyStore } from './domains/DocxApplyStore'
 import { DocumentsStore } from './domains/DocumentsStore'
 import { LlmConfigStore } from './domains/LlmConfigStore'
 import { WebSourceStore } from './domains/WebSourceStore'
@@ -35,7 +34,6 @@ export class StorageService {
   public readonly partner: PartnerStore
   public readonly aiFileChange: AiFileChangeStore
   public readonly aiRun: AiRunStore
-  public readonly docxApply: DocxApplyStore
   public readonly llm: LlmConfigStore
   public readonly openWithPreferences: OpenWithPreferenceStore
   public readonly appSettings: AppSettingsStore
@@ -72,7 +70,6 @@ export class StorageService {
     this.partner = new PartnerStore(this.sqlite)
     this.aiFileChange = new AiFileChangeStore(this.sqlite)
     this.aiRun = new AiRunStore(this.sqlite)
-    this.docxApply = new DocxApplyStore(this.sqlite)
     this.llm = new LlmConfigStore(this.sqlite)
     this.openWithPreferences = new OpenWithPreferenceStore(this.sqlite)
     this.appSettings = new AppSettingsStore(this.sqlite)

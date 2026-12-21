@@ -349,7 +349,7 @@ describe('sqlite storage core and stores', () => {
         {
           kind: 'annotation',
           eventType: 'toolset_state_updated',
-          payload: { loadedToolsetIds: ['docx-read'] }
+          payload: { loadedToolsetIds: ['scheduled-tasks'] }
         },
         {
           kind: 'annotation',
@@ -383,7 +383,7 @@ describe('sqlite storage core and stores', () => {
     expect(restoredRecords[3].entry).toEqual(JSON.parse(legacyEntry))
     expect(() => projectMessageLogRecords(restoredRecords)).not.toThrow()
     expect(projectMessageLogRecords(restoredRecords)).toMatchObject({
-      loadedToolsetIds: ['docx-read'],
+      loadedToolsetIds: ['scheduled-tasks'],
       loadedSkillNames: ['user:current']
     })
   })

@@ -53,10 +53,9 @@ export const createRealAiHarness = async (input: {
     documentsStore: depsFactory.storageService.documents,
     chatStore: depsFactory.storageService.partner,
     partnerStore: depsFactory.storageService.partner,
-    docxApplyStore: depsFactory.storageService.docxApply,
     llmStore: depsFactory.storageService.llm,
     embeddingService: depsFactory.embeddingService,
-    docxApplyService: depsFactory.docxApplyService,
+    aiFileChangeService: depsFactory.aiFileChangeService,
     recordEvent: input.recordEvent,
     assertThat: (condition, assertion) => {
       input.recordEvent({

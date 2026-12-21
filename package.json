@@ -77,7 +77,6 @@
     "@electron-toolkit/utils": "^4.0.0",
     "@ffprobe-installer/ffprobe": "2.1.2",
     "@huggingface/transformers": "^3.8.1",
-    "@js-preview/docx": "^1.6.4",
     "@lancedb/lancedb": "0.22.3",
     "@langchain/community": "^1.1.1",
     "@langchain/core": "^1.1.44",
@@ -188,7 +187,6 @@
   "packageManager": "pnpm@9.12.2+sha512.22721b3a11f81661ae1ec68ce1a7b879425a1ca5b991c975b074ac220b187ce56c708fe5db69f4c962c989452eee76c82877f4ee80f474cebd61ee13461b6228",
   "pnpm": {
     "patchedDependencies": {
-      "@js-preview/docx@1.6.4": "patches/@js-preview__docx@1.6.4.patch",
       "monaco-editor@0.57.0": "patches/monaco-editor@0.57.0.patch",
       "@office-kit/docx@0.2.2": "patches/@office-kit__docx@0.2.2.patch",
       "@office-kit/pptx@0.30.1": "patches/@office-kit__pptx@0.30.1.patch",

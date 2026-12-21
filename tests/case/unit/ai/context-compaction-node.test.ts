@@ -125,13 +125,13 @@ const userEntry = (content: string): ChatMessageLogEntry => ({
 const assistantEntry = (id: string, content: string): ChatMessageLogEntry => ({
   kind: 'assistant',
   content,
-  toolCalls: [{ id, name: 'docx_read_nodes', args: {} }]
+  toolCalls: [{ id, name: 'file_read', args: {} }]
 })
 
 const toolEntry = (id: string, content: string): ChatMessageLogEntry => ({
   kind: 'tool',
   toolCallId: id,
-  toolName: 'docx_read_nodes',
+  toolName: 'file_read',
   ok: true,
   content
 })

@@ -32,14 +32,6 @@ const createStubAiRunContext = (): AiRunContext =>
     requestApprovalBatch: async () => ({ accepted: true, decisions: [] }),
     loadMessageLog: async () => [],
     appendMessageLog: async () => undefined,
-    trackDocxOpen: async () => {},
-    trackDocxChanges: () => {},
-    resolveDocxOpenTarget: async () => {
-      throw new Error('resolveDocxOpenTarget should not be called in tool executor unit tests')
-    },
-    beginDocxApplyRun: () => {},
-    applyDocxRunEdits: async () => [],
-    discardDocxApplyRun: () => {},
     documentsStore: undefined as never,
     embeddingService: undefined as never
   }) as AiRunContext

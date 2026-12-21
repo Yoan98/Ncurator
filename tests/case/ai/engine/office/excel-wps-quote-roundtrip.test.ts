@@ -62,7 +62,7 @@ assert.ok(tab.cell('I3').formula.includes('DISPIMG'))
       const view = new ExcelJS.Workbook()
       await view.xlsx.readFile(records[0].previewPath!)
       expect(view.getWorksheet('厨房设备报价清单')!.getCell('G3').value).toBe(1460)
-      const reverted = await runtime.docxApplyService.fileChanges.revertRecord({
+      const reverted = await runtime.aiFileChangeService.revertRecord({
         changeId: records[0].id
       })
       expect(reverted.success).toBe(true)

@@ -19,7 +19,6 @@ import { validateSelectedReferencesForRun } from '../sourceScope/validation'
 import { deletePartnerRootDir } from '../assets/WorkspaceAssetService'
 import type { AiFileChangeService } from './fileChanges/AiFileChangeService'
 import type { PartnerCacheService } from '../assets/PartnerCacheService'
-import type { DocxApplyService } from './fileChanges/word/DocxApplyService'
 import type { DocumentsStore } from '../storage/domains/DocumentsStore'
 import type { PartnerStore } from '../storage/domains/PartnerStore'
 import type { AiRunStore } from '../storage/domains/AiRunStore'
@@ -132,7 +131,6 @@ type ChatRunServiceDeps = {
   webSourceStore: WebSourceStore
   ensureEmbeddingReady: () => Promise<void>
   resolveDocumentCli?: () => Promise<string>
-  docxApplyService: DocxApplyService
   aiFileChangeService: AiFileChangeService
   runResourceManager: AiRunResourceManager
   browserUseService?: BrowserEmbedService
@@ -1828,12 +1826,7 @@ export class ChatRunService {
           hasRunningKnowledgeIndexJob: async () =>
             await this.deps.workspaceIndexJobStore.hasRunningPrepareJob(),
           resolveDocumentCli: this.deps.resolveDocumentCli,
-          docxApplyService: this.deps.docxApplyService,
-          saveFileChangeRecord: async (record) => {
-            await this.deps.aiFileChangeService.saveRecord(record)
-          },
-          listFileChangeRecords: async (request) =>
-            (await this.deps.aiFileChangeService.listRecords(request)).items,
+          aiFileChangeService: this.deps.aiFileChangeService,
           isCancelled: () => this.stopping || Boolean(this.activeRuns.get(runId)?.cancelled),
           prepareFileChangeFinalization: (allowContinuation) =>
             this.prepareFileChangeFinalization(runId, allowContinuation),

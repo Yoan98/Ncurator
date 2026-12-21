@@ -1,6 +1,5 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { createHash } from 'node:crypto'
 import JSZip from 'jszip'
 import { DOMParser } from '@xmldom/xmldom'
 import type { BackendTestRuntime } from '../test-types'
@@ -8,9 +7,9 @@ import { createAiServiceTestRunner } from '../aiServiceHarness'
 import { assertRunFileReviews } from '../fileReviewAssertions'
 import { buildSelectedDocxFixtureReferences } from '../aiLiveTestData'
 
-export const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 export const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
-export const hashDocx = (buffer: Buffer) => createHash('sha256').update(buffer).digest('hex')
+
 export async function runDocxLiveRound(
   runtime: BackendTestRuntime,
   fixture: string,

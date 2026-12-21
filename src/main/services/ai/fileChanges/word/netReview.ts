@@ -15,9 +15,9 @@ import { SourceImporter } from './sourceImporter'
 import type { DocumentContext } from './documentModel'
 import { markElement, paragraphContentKey, renderParagraphDiff } from './inlineDiff'
 import { resolveDocxRelationshipTarget } from '../../../documentEngines/word/adapters/ooxml/relationshipPath'
-import type { ParsedDocxBundle } from '../../../documentEngines/word/adapters/ooxml/types'
+import type { ParsedDocxBundle } from '../../../documentEngines/word/adapters/ooxml/bundle'
 
-export type DocxNetStats = { changeCount: number; insertCount: number; deleteCount: number }
+type DocxNetStats = { changeCount: number; insertCount: number; deleteCount: number }
 export type DocxNetReview = { stats: DocxNetStats; summaries: string[] }
 const emptyStats = (): DocxNetStats => ({ changeCount: 0, insertCount: 0, deleteCount: 0 })
 const accumulate = (target: DocxNetStats, delta: DocxNetStats): void => {
@@ -254,7 +254,7 @@ const renderPair = (
   return replacement(before, after)
 }
 
-export const compareBlocks = (
+const compareBlocks = (
   before: Element[],
   after: Element[],
   oldContext: DocumentContext,

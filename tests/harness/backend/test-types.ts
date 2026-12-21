@@ -1,3 +1,4 @@
+import type { AiFileChangeService } from '../../../src/main/services/ai/fileChanges/AiFileChangeService'
 import type {
   AiApprovalBatchRequest,
   AiApprovalBatchResult,
@@ -6,10 +7,8 @@ import type {
   BrowserUseService
 } from '../../../src/main/services/ai/types'
 import type { HumanTaskRunner } from '../../../src/main/services/ai/types'
-import type { DocxApplyService } from '../../../src/main/services/ai/fileChanges/word/DocxApplyService'
 import type { PartnerStore } from '../../../src/main/services/storage/domains/PartnerStore'
 import type { DocumentsStore } from '../../../src/main/services/storage/domains/DocumentsStore'
-import type { DocxApplyStore } from '../../../src/main/services/storage/domains/DocxApplyStore'
 import type { LlmConfigStore } from '../../../src/main/services/storage/domains/LlmConfigStore'
 import type { StorageService } from '../../../src/main/services/storage/StorageService'
 import type { EmbeddingService } from '../../../src/main/services/vector/EmbeddingService'
@@ -227,10 +226,9 @@ export type BackendTestRuntime = {
   documentsStore: DocumentsStore
   chatStore: PartnerStore
   partnerStore: PartnerStore
-  docxApplyStore: DocxApplyStore
   llmStore: LlmConfigStore
   embeddingService: EmbeddingService
-  docxApplyService: DocxApplyService
+  aiFileChangeService: AiFileChangeService
   recordEvent: (input: Omit<TestLogEvent, 'ts'>) => void
   assertThat: (
     condition: boolean,

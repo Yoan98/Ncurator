@@ -44,18 +44,17 @@ export const applyDeliverySideEffects = async (input: {
     ])
   }
 
-  const docxArtifacts = mergeArtifactRefs(input.state.execution.artifacts)
-  const deliveryRecords = fileChangeRecords
+  const existingArtifacts = mergeArtifactRefs(input.state.execution.artifacts)
   const artifacts =
-    deliveryRecords.length > 0
+    fileChangeRecords.length > 0
       ? appendFileChangeArtifactsAndEmitEvents({
-          existingArtifacts: docxArtifacts,
-          records: deliveryRecords,
+          existingArtifacts,
+          records: fileChangeRecords,
           sendEvent: () => undefined,
           runId: input.ctx.runId,
           taskId: input.state.task.taskId
         })
-      : docxArtifacts
+      : existingArtifacts
 
   return {
     ...input.state,

@@ -26,12 +26,12 @@ export const HUMAN_PDF_VISUAL_READING_USER_INPUT =
 // 中文公开原件：体育总局课程标准、潼南区教委发布的数学教师培训标准。
 // https://www.sport.gov.cn/hgzx/n15154/c25322907/content.html
 // https://www.cqtn.gov.cn/bm/qjw/zwgk_25192/zfxxgkml_bm/jczwgk/ywjyly/jsgl/jszyfz/202111/t20211128_10042970.html
-export const DOCX_MULTI_EDIT_FIXTURE_PATHS = [
+const DOCX_MULTI_EDIT_FIXTURE_PATHS = [
   `${SHARED_WORKSPACE_FIXTURE_PATH}/航空航天模型课程标准（试行版）.docx`,
   `${SHARED_WORKSPACE_FIXTURE_PATH}/中小学幼儿园教师培训课程指导标准(数学).docx`
 ] as const
 
-export const DOCX_ALL_FIXTURE_PATHS = [
+const DOCX_ALL_FIXTURE_PATHS = [
   ...DOCX_READING_FIXTURE_PATHS,
   ...DOCX_MULTI_EDIT_FIXTURE_PATHS,
   `${SHARED_WORKSPACE_FIXTURE_PATH}/sample-edit.docx`
@@ -85,7 +85,7 @@ export const resolveSelectedDocxFixtures = (
     }
   })
 
-export const buildSelectedDocxReferences = (
+const buildSelectedDocxReferences = (
   fixtures: readonly SelectedDocxFixture[],
   indexedFiles: readonly WorkspaceKbSeedResult[] = []
 ): FileReference[] => {
@@ -132,7 +132,7 @@ export const buildSelectedPdfFixtureReference = (
   }
 }
 
-export const captureDocxFixtureBytes = async (
+const captureDocxFixtureBytes = async (
   runtime: BackendTestRuntime,
   fixturePaths: readonly string[]
 ): Promise<TrackedDocxFixtureBytes[]> =>

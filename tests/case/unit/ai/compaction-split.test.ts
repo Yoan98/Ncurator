@@ -31,7 +31,7 @@ const assistant = (id: string, content: string, extraCalls = 0): ChatMessageLogE
   kind: 'assistant',
   content,
   toolCalls: [
-    { id, name: 'docx_read_nodes', args: { sourcePath: `${id}.docx` } },
+    { id, name: 'file_read', args: { sourcePath: `${id}.md` } },
     ...Array.from({ length: extraCalls }, (_, index) => ({
       id: `${id}-${index + 2}`,
       name: 'file_read',
@@ -43,7 +43,7 @@ const assistant = (id: string, content: string, extraCalls = 0): ChatMessageLogE
 const tool = (id: string, content: string, images?: ChatMessageImageRef[]): ChatMessageLogEntry => ({
   kind: 'tool',
   toolCallId: id,
-  toolName: 'docx_read_nodes',
+  toolName: 'file_read',
   ok: true,
   content,
   ...(images ? { images } : {})

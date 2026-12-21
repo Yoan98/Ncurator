@@ -86,7 +86,7 @@ export const assertRunFileReviews = async (
         )
       }
     }
-    const pending = await runtime.docxApplyService.fileChanges.sessions.read(
+    const pending = await runtime.aiFileChangeService.sessions.read(
       record.partnerId,
       record.runId,
       record.path

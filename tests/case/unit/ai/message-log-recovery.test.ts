@@ -141,7 +141,7 @@ describe('ai human message-log recovery', () => {
         entry: {
           kind: 'tool',
           toolCallId: '1',
-          toolName: 'docx_read_nodes',
+          toolName: 'file_read',
           ok: true,
           content: 'last week'
         }
@@ -155,7 +155,7 @@ describe('ai human message-log recovery', () => {
         entry: {
           kind: 'tool',
           toolCallId: '2',
-          toolName: 'docx_content_edit',
+          toolName: 'file_edit',
           ok: true,
           content: 'draft'
         }
@@ -179,7 +179,7 @@ describe('ai human message-log recovery', () => {
         entry: {
           kind: 'tool',
           toolCallId: '1',
-          toolName: 'docx_read_nodes',
+          toolName: 'file_read',
           ok: true,
           content: 'last week'
         }
@@ -194,7 +194,7 @@ describe('ai human message-log recovery', () => {
         entry: {
           kind: 'tool',
           toolCallId: '2',
-          toolName: 'docx_content_edit',
+          toolName: 'file_edit',
           ok: true,
           content: 'draft'
         }
@@ -217,7 +217,7 @@ describe('ai human message-log recovery', () => {
         entry: {
           kind: 'tool',
           toolCallId: '1',
-          toolName: 'docx_read_nodes',
+          toolName: 'file_read',
           ok: true,
           content: 'last week'
         }
@@ -231,7 +231,7 @@ describe('ai human message-log recovery', () => {
         entry: {
           kind: 'tool',
           toolCallId: '2',
-          toolName: 'docx_content_edit',
+          toolName: 'file_edit',
           ok: true,
           content: 'draft'
         }

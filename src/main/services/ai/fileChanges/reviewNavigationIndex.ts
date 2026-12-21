@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import JSZip from 'jszip'
 import { DOMParser } from '@xmldom/xmldom'
 import type { OfficeReviewIndex, ReviewRegion } from '../../../../shared/fileReview'
-import type { ParsedDocxBundle } from '../../documentEngines/word/adapters/ooxml/types'
+import type { ParsedDocxBundle } from '../../documentEngines/word/adapters/ooxml/bundle'
 import { REVIEW, W } from './word/documentModel'
 
 export const writeReviewIndex = async (

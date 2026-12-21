@@ -7,7 +7,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import ExcelJS from 'exceljs'
-import JSZip from 'jszip'
 import { getSlides, getSlideText, loadPresentation } from '@office-kit/pptx'
 import type { Locator, Page } from 'playwright'
 import type {
@@ -17,10 +16,8 @@ import type {
   WorkspaceIndexJobAction,
   WorkspaceIndexJobRecord
 } from '../../../src/shared/types'
-import {
-  buildDocumentNodeIndex,
-  loadDocxBundle
-} from '../../../src/main/services/documentEngines/word/adapters/ooxml/nodeIndex'
+import { wordBlocks } from '../backend/docxReviewAssertions'
+import { loadDocxBundle } from '../../../src/main/services/documentEngines/word/adapters/ooxml/bundle'
 import {
   chatSelectors,
   importSelectors,
@@ -2626,25 +2623,9 @@ export const assertNoWorkbenchFakeSignals = async (
   )
 }
 
-export const mutateDocxExternally = async (filePath: string, marker: string): Promise<void> => {
-  const zip = await JSZip.loadAsync(await readFile(filePath))
-  zip.file(
-    'customXml/ncurator-e2e-external-mutation.xml',
-    `<ncurator-e2e-marker>${marker}</ncurator-e2e-marker>`
-  )
-  const nextBytes = await zip.generateAsync({
-    type: 'nodebuffer',
-    compression: 'DEFLATE'
-  })
-  await writeFile(filePath, nextBytes)
-}
-
 export const readDocxPlainText = async (filePath: string): Promise<string> => {
   const bundle = await loadDocxBundle(await readFile(filePath))
-  return buildDocumentNodeIndex(bundle)
-    .outline.filter((node) => node.type !== 'table_cell')
-    .map((node) => node.text)
-    .join('\n')
+  return wordBlocks(bundle).join('\n')
 }
 
 export const readXlsxPlainText = async (filePath: string): Promise<string> => {
@@ -2662,7 +2643,7 @@ export const readXlsxPlainText = async (filePath: string): Promise<string> => {
   return chunks.join('\n')
 }
 
-export const readPptxPlainText = async (filePath: string): Promise<string> => {
+const readPptxPlainText = async (filePath: string): Promise<string> => {
   const presentation = await loadPresentation(new Uint8Array(await readFile(filePath)))
   return getSlides(presentation)
     .map((slide) => getSlideText(slide).trim())

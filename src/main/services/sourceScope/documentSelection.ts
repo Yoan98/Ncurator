@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { FileBinding } from '../documentEngines/runtime/file'
 import fs from 'node:fs/promises'
-import { loadDocxBundle } from '../documentEngines/word/adapters/ooxml/nodeIndex'
+import { loadDocxBundle } from '../documentEngines/word/adapters/ooxml/bundle'
 import path from 'node:path'
 import type { DocumentSelectionNode } from '../../../shared/types'
 import { MAX_EXCEL_SELECTION_CELLS } from '../../../shared/documentSelection'
@@ -137,7 +137,7 @@ async function wordSelections(bytes: Buffer) {
   }
 }
 
-export function verifySavedDocxSelection(node: DocumentSelectionNode, stories: string[]) {
+function verifySavedDocxSelection(node: DocumentSelectionNode, stories: string[]) {
   const quote = compactText(node.selectedText)
   const before = compactText(node.contextBefore),
     after = compactText(node.contextAfter)

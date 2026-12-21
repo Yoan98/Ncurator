@@ -61,7 +61,7 @@ await book.save()`
         expect(result.getCell('XFD1048576').numFmt).toBe('0.00%')
         expect(result.getCell('XFD1048576').border?.top).toBeUndefined()
         expect(result.getCell('A1').border?.top).toBeUndefined()
-        const reverted = await runtime.docxApplyService.fileChanges.revertRecord({
+        const reverted = await runtime.aiFileChangeService.revertRecord({
           changeId: records[0].id
         })
         expect(reverted.success).toBe(true)

@@ -387,10 +387,10 @@ export async function verifyDocuments(
     const pdf = records.find((record) => path.basename(record.path) === contract)
     checks.pdfRollback =
       !!pdf &&
-      (await runtime.docxApplyService.fileChanges.revertRecord({ changeId: pdf.id })).success &&
+      (await runtime.aiFileChangeService.revertRecord({ changeId: pdf.id })).success &&
       (await fs.readFile(file(contract))).equals(await fs.readFile(path.join(directory, contract)))
     if (ppt) {
-      const reverted = await runtime.docxApplyService.fileChanges.revertRecord({ changeId: ppt.id })
+      const reverted = await runtime.aiFileChangeService.revertRecord({ changeId: ppt.id })
       checks.rollback =
         reverted.success &&
         (await fs.readFile(file(presentation))).equals(

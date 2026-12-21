@@ -2,7 +2,7 @@ import type {
   HumanRoundThought,
   RuntimeToolsetId
 } from '../../../../src/main/services/ai/human/types'
-import type { AiArtifactRef, AiRunEvent, JsonObject, JsonValue } from '../../../../src/shared/types'
+import type { AiArtifactRef, AiRunEvent, JsonObject } from '../../../../src/shared/types'
 
 export const filterAiRunEventsByType = <TType extends AiRunEvent['type']>(
   events: readonly AiRunEvent[],
@@ -63,13 +63,13 @@ export const buildCompleteTaskDecision = (input: {
   }
 })
 
-export const filterToolCallResultEventsByName = (
+const filterToolCallResultEventsByName = (
   events: readonly AiRunEvent[],
   toolName: string
 ): Extract<AiRunEvent, { type: 'tool_call_result' }>[] =>
   filterAiRunEventsByType(events, 'tool_call_result').filter((event) => event.toolName === toolName)
 
-export const filterToolCallStartedEventsByName = (
+const filterToolCallStartedEventsByName = (
   events: readonly AiRunEvent[],
   toolName: string
 ): Extract<AiRunEvent, { type: 'tool_call_started' }>[] =>
@@ -81,15 +81,6 @@ export const collectStartedToolInputs = (
   events: readonly AiRunEvent[],
   toolName: string
 ): JsonObject[] => filterToolCallStartedEventsByName(events, toolName).map((event) => event.input as JsonObject)
-
-export const collectStartedToolStringArgs = (
-  events: readonly AiRunEvent[],
-  toolName: string,
-  argName: string
-): string[] =>
-  collectStartedToolInputs(events, toolName)
-    .map((input) => input[argName])
-    .filter((value): value is string => typeof value === 'string')
 
 // Any SDK can be imported by any of the four commands. A single script may
 // read the source, edit multiple files and verify them before exiting.
@@ -135,7 +126,7 @@ export const hasKbToolCall = (events: readonly AiRunEvent[]): boolean =>
     event.toolName.startsWith('kb_')
   )
 
-export const hasDocxApplyArtifact = (artifacts: readonly AiArtifactRef[] | undefined): boolean =>
+const hasDocxApplyArtifact = (artifacts: readonly AiArtifactRef[] | undefined): boolean =>
   Array.isArray(artifacts) &&
   artifacts.some(
     (artifact) =>
@@ -156,11 +147,11 @@ export const countDocxApplyArtifacts = (artifacts: readonly AiArtifactRef[] | un
       ).length
     : 0
 
-export const hasDocxFileArtifact = (artifacts: readonly AiArtifactRef[] | undefined): boolean =>
+const hasDocxFileArtifact = (artifacts: readonly AiArtifactRef[] | undefined): boolean =>
   Array.isArray(artifacts) &&
   artifacts.some((artifact) => artifact.kind === 'file' && artifact.capability === 'docx')
 
-export const hasDocxApplyArtifactEvent = (events: readonly AiRunEvent[]): boolean =>
+const hasDocxApplyArtifactEvent = (events: readonly AiRunEvent[]): boolean =>
   filterAiRunEventsByType(events, 'file_artifact').some(
     (event) =>
       event.capability === 'docx' && typeof event.applyId === 'string' && event.applyId.length > 0
@@ -201,23 +192,6 @@ export const runWithStructuredOutputRetry = async (
   throw lastError
 }
 
-export const readToolCallResultData = <TValue extends JsonValue>(
-  events: readonly AiRunEvent[],
-  toolName: string,
-  index = -1
-): TValue => {
-  const matches = filterToolCallResultEventsByName(events, toolName)
-  const resolvedIndex = index < 0 ? matches.length + index : index
-  const event = matches[resolvedIndex]
-  if (!event) {
-    throw new Error(`tool_call_result not found for ${toolName} at index ${String(index)}`)
-  }
-  if (event.result?.data === undefined) {
-    throw new Error(`tool_call_result data missing for ${toolName} at index ${String(index)}`)
-  }
-  return event.result.data as TValue
-}
-
 export const readLatestToolResultDataFromEvents = <TValue>(
   events: readonly AiRunEvent[],
   toolName: string
@@ -228,18 +202,6 @@ export const readLatestToolResultDataFromEvents = <TValue>(
   }
   return event.result.data as TValue
 }
-
-export const collectToolErrorMessages = (
-  events: readonly AiRunEvent[],
-  toolName?: string
-): string[] =>
-  filterAiRunEventsByType(events, 'tool_call_result')
-    .filter((event) => (toolName ? event.toolName === toolName : true))
-    .map((event) => {
-      const data = event.result?.data
-      return data && typeof data === 'object' && !Array.isArray(data) ? data.error : undefined
-    })
-    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
 
 export function runUsedSelectedFile(
   events: readonly AiRunEvent[],

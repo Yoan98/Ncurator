@@ -17,7 +17,6 @@ import { AiRunService } from '../../../../../src/main/services/ai/AiRunService'
 import { AiRunResourceManager } from '../../../../../src/main/services/ai/run/AiRunResourceManager'
 import { createCompletedAiRunState, createContinuedAiRunState } from '../../../../../src/main/services/ai/run/state'
 import { AiFileChangeService } from '../../../../../src/main/services/ai/fileChanges/AiFileChangeService'
-import { DocxApplyService } from '../../../../../src/main/services/ai/fileChanges/word/DocxApplyService'
 import { StorageService } from '../../../../../src/main/services/storage/StorageService'
 import { PartnerCacheService } from '../../../../../src/main/services/assets/PartnerCacheService'
 import { EmbeddingService } from '../../../../../src/main/services/vector/EmbeddingService'
@@ -98,7 +97,6 @@ const createTestService = async (options?: {
   await storage.initialize()
   activeStorages.push(storage)
   const aiFileChangeService = new AiFileChangeService(storage.aiFileChange)
-  const docxApplyService = new DocxApplyService(aiFileChangeService)
   const embeddingService = new EmbeddingService({
     executor: {
       initialize: async () => {},
@@ -138,7 +136,6 @@ const createTestService = async (options?: {
     workspaceIndexJobStore: storage.workspaceIndexJob,
     webSourceStore: storage.webSource,
     ensureEmbeddingReady: async () => await new Promise<never>(() => {}),
-    docxApplyService,
     aiFileChangeService,
     runResourceManager: new AiRunResourceManager(),
     broadcastEvent: (event) => {

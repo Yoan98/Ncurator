@@ -8,10 +8,6 @@ import react from '@vitejs/plugin-react'
 import { createKnowledgeCacheIdentity } from './scripts/build/runtime/knowledge-cache-identity.mjs'
 
 export default defineConfig(async (): Promise<UserConfig> => {
-  execFileSync(process.execPath, [resolve('scripts/build/vditor-assets.mjs')], { stdio: 'inherit' })
-  execFileSync(process.execPath, [resolve('scripts/build/superdoc-assets.mjs')], {
-    stdio: 'inherit'
-  })
   const knowledgeIdentity = await createKnowledgeCacheIdentity()
 
   return {
@@ -75,7 +71,21 @@ export default defineConfig(async (): Promise<UserConfig> => {
           'monaco-local': resolve('node_modules/monaco-editor/esm/vs')
         }
       },
-      plugins: [react(), tailwindcss()],
+      plugins: [
+        {
+          name: 'editor-assets',
+          // Static analysis also loads this file. Only a renderer needs to write public assets.
+          config() {
+            for (const script of ['vditor-assets', 'superdoc-assets']) {
+              execFileSync(process.execPath, [resolve(`scripts/build/${script}.mjs`)], {
+                stdio: 'inherit'
+              })
+            }
+          }
+        },
+        react(),
+        tailwindcss()
+      ],
       build: {
         minify: 'esbuild',
         sourcemap: false

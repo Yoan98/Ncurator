@@ -114,21 +114,21 @@ describe('ai unit conversation log messages', () => {
   it('keeps original assistant tool call args and order when projecting', () => {
     const entry: ChatMessageLogEntry = {
       kind: 'assistant',
-      content: '读取节点',
+      content: '读取文本',
       toolCalls: [
         {
           id: 'call-schema-invalid',
-          name: 'docx_read_nodes',
+          name: 'file_read',
           args: {
-            range: { fromNodeIndex: 0, toNodeIndex: 15 },
-            sourcePath: '/tmp/本周周报.docx',
-            type: 'node_index'
+            range: { fromLine: 0, toLine: 15 },
+            sourcePath: '/tmp/本周周报.md',
+            type: 'lines'
           }
         },
         {
           id: 'call-ok',
           name: 'load_toolset',
-          args: { toolsetNames: ['docx-read'] }
+          args: { toolsetNames: ['scheduled-tasks'] }
         }
       ]
     }
@@ -139,18 +139,18 @@ describe('ai unit conversation log messages', () => {
     expect(toolCalls).toEqual([
       {
         id: 'call-schema-invalid',
-        name: 'docx_read_nodes',
+        name: 'file_read',
         args: {
-          range: { fromNodeIndex: 0, toNodeIndex: 15 },
-          sourcePath: '/tmp/本周周报.docx',
-          type: 'node_index'
+          range: { fromLine: 0, toLine: 15 },
+          sourcePath: '/tmp/本周周报.md',
+          type: 'lines'
         },
         type: 'tool_call'
       },
       {
         id: 'call-ok',
         name: 'load_toolset',
-        args: { toolsetNames: ['docx-read'] },
+        args: { toolsetNames: ['scheduled-tasks'] },
         type: 'tool_call'
       }
     ])

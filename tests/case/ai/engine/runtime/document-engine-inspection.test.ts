@@ -232,7 +232,7 @@ await pdf.close()`
         expect(changes.map((c) => c.capability).sort()).toEqual(['docx', 'excel', 'pdf', 'ppt'])
         expect(changes.every((c) => c.status === 'applied' && c.previewPath)).toBe(true)
         for (const change of changes) {
-          const reverted = await runtime.docxApplyService.fileChanges.revertRecord({
+          const reverted = await runtime.aiFileChangeService.revertRecord({
             changeId: change.id
           })
           expect(reverted.success).toBe(true)

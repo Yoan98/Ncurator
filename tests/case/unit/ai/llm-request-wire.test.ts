@@ -16,8 +16,8 @@ describe('ai unit llm request wire', () => {
           tool_calls: [
             {
               id: 'call_1',
-              name: 'docx_content_edit',
-              args: { type: 'replace_text', nodeId: 'n1' },
+              name: 'terminal_run',
+              args: { command: 'pwd', workdir: '/tmp' },
               type: 'tool_call'
             }
           ]
@@ -30,8 +30,8 @@ describe('ai unit llm request wire', () => {
     expect(wire.messages[2]?.toolCalls).toEqual([
       {
         id: 'call_1',
-        name: 'docx_content_edit',
-        arguments: '{"type":"replace_text","nodeId":"n1"}'
+        name: 'terminal_run',
+        arguments: '{"command":"pwd","workdir":"/tmp"}'
       }
     ])
     expect(wire.messages[3]?.toolCallId).toBe('call_1')
@@ -47,8 +47,8 @@ describe('ai unit llm request wire', () => {
           tool_calls: [
             {
               id: 'call_1',
-              name: 'docx_content_edit',
-              args: { nodeId: 'n1', type: 'replace_text' },
+              name: 'terminal_run',
+              args: { workdir: '/tmp', command: 'pwd' },
               type: 'tool_call'
             }
           ]
@@ -63,8 +63,8 @@ describe('ai unit llm request wire', () => {
           tool_calls: [
             {
               id: 'call_1',
-              name: 'docx_content_edit',
-              args: { type: 'replace_text', nodeId: 'n1' },
+              name: 'terminal_run',
+              args: { command: 'pwd', workdir: '/tmp' },
               type: 'tool_call'
             }
           ]

@@ -19,7 +19,7 @@ const userEntry = (content: string): ChatMessageLogEntry => ({
 const assistantWithCalls = (ids: string[]): AIMessage =>
   new AIMessage({
     content: '调用工具',
-    tool_calls: ids.map((id) => ({ id, name: 'docx_search', args: {}, type: 'tool_call' as const }))
+    tool_calls: ids.map((id) => ({ id, name: 'kb_search', args: {}, type: 'tool_call' as const }))
   })
 
 const toolResult = (id: string): ToolMessage =>
@@ -32,14 +32,14 @@ describe('ai unit message transcript repair', () => {
       {
         kind: 'assistant',
         content: '先学习技能',
-        toolCalls: [{ id: 'call-1', name: 'load_toolset', args: { toolsetNames: ['docx-read'] } }]
+        toolCalls: [{ id: 'call-1', name: 'load_toolset', args: { toolsetNames: ['scheduled-tasks'] } }]
       },
       {
         kind: 'tool',
         toolCallId: 'call-1',
         toolName: 'load_toolset',
         ok: true,
-        content: '工具组加载成功：docx-read。'
+        content: '工具组加载成功：scheduled-tasks。'
       },
       userEntry('第二个诉求')
     ]
@@ -50,7 +50,7 @@ describe('ai unit message transcript repair', () => {
     expect(String(skipped[0].content)).toBe('第一个诉求')
     expect(String(skipped[0].content)).not.toContain('<historical_user_turn>')
     expect(String(skipped[0].content)).not.toContain('workspace-1')
-    expect(skipped[2].content).toBe('工具组加载成功：docx-read。')
+    expect(skipped[2].content).toBe('工具组加载成功：scheduled-tasks。')
     expect(skipped.some((message) => String(message.content).includes('第二个诉求'))).toBe(false)
 
     const all = deriveMessageLogMessages({ entries, skipLastUserEntry: false })

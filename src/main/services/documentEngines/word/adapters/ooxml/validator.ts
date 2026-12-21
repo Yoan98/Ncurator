@@ -1,7 +1,8 @@
 import JSZip from 'jszip'
 import { DOMParser } from '@xmldom/xmldom'
-import type { DocxValidationProblem } from '../../types'
 import { resolveDocxRelationshipTarget } from './relationshipPath'
+
+type DocxValidationProblem = { code: string; message: string }
 
 const REQUIRED_ENTRIES = ['[Content_Types].xml', '_rels/.rels', 'word/document.xml']
 

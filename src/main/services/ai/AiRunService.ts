@@ -51,7 +51,7 @@ export class AiRunService {
       try {
         if (!deps.prepareFileChangeFinalization)
           await activeContext?.backgroundTasks.waitForWriters(payload.partnerId, payload.ownerRunId || payload.runId)
-        const records = await deps.docxApplyService.fileChanges.sessions.finalize(
+        const records = await deps.aiFileChangeService.sessions.finalize(
           payload.partnerId,
           payload.ownerRunId || payload.runId
         )
@@ -68,7 +68,7 @@ export class AiRunService {
           error
         })
         const records = (
-          await deps.docxApplyService.fileChanges
+          await deps.aiFileChangeService
             .listRecords({ runId: payload.ownerRunId || payload.runId })
             .catch(() => ({ items: [] }))
         ).items
