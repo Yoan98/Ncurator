@@ -364,6 +364,8 @@ export const workbenchSelectors = {
   docxOverviewMarker: 'workbench-docx-overview-marker',
   docxOverviewThumb: 'workbench-docx-overview-thumb',
   docxOverviewFocus: 'workbench-docx-overview-focus',
+  pdfDiffViewer: 'workbench-pdf-diff-viewer',
+  pdfDiffThumbnails: 'workbench-pdf-diff-thumbnails',
   pptDiffViewer: 'workbench-ppt-diff-viewer',
   pptDiffBefore: 'workbench-ppt-diff-before',
   pptDiffAfter: 'workbench-ppt-diff-after',

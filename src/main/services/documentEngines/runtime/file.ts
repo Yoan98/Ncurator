@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import path from 'node:path'
 import { z } from 'zod'
+import { hashFile } from '../../../utils/hashFile'
 import type { FileChangeIdentity } from '../../ai/fileChanges/FileChangeSession'
 
 type IndexDetails = { parameter: string; actual: number | string; min: number; max: number }
@@ -212,14 +213,24 @@ export class FileBinding {
       throw new DocumentError('UNSUPPORTED_WRITE', target)
     this.#saving = true
     try {
+      // Pin the destination before serialization. Saving back to an open document
+      // must never accept a newer disk version as its own baseline.
+      const same = this.current?.target === target
+      const version = same
+        ? this.current!.version
+        : await hashFile(target).catch((error: Error) => {
+            if ('code' in error && error.code === 'ENOENT') return 'new'
+            throw error
+          })
       const bytes = await serialize()
-      const metadata = identity ? Buffer.from(JSON.stringify(identity)) : undefined
+      const metadata = same && identity ? Buffer.from(JSON.stringify(identity)) : undefined
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'x-document-path': encodeURIComponent(target),
           ...(metadata && { 'x-document-metadata-length': String(metadata.length) }),
-          'x-document-version': file === undefined ? this.current!.version : 'new'
+          'x-document-version': version,
+          ...(!same && { 'x-document-save-as': '1' })
         },
         body: metadata ? new Blob([metadata, new Uint8Array(bytes)]) : new Uint8Array(bytes)
       }).catch(() => {

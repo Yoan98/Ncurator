@@ -72,6 +72,8 @@ other.addParagraph('edit')
 await writeFile('conflict.docx','external')
 let conflict
 try { await other.save() } catch(error) { conflict = [error.code,error.state] }
+try { await other.saveAs('conflict.docx'); throw Error('stale overwrite') }
+catch(error) { if(error.code !== 'FILE_CHANGED') throw error }
 console.log(JSON.stringify({before,after,original,large,small,introduced,baseline,fixed,image,layout,cells,pages,text:text.length,conflict,scope,outside}))
 throw Error('after-save-test')`
 
@@ -256,6 +258,40 @@ export async function verifyDocuments(
     checks.examples = ['进展.docx', '数据.xlsx', '进展.pptx', '进展.pdf'].every((name) =>
       exampleResult.includes(name)
     )
+    const originals = new Map<string, Buffer>()
+    for (const source of ['进展.docx', '数据.xlsx', '进展.pptx', '进展.pdf']) {
+      const name = 'overwrite' + path.extname(source)
+      const bytes = await fs.readFile(file(source))
+      originals.set(name, bytes)
+      await fs.writeFile(file(name), bytes)
+    }
+    await fs.writeFile(
+      file('overwrite.mjs'),
+      `
+      import { Document } from '@ncurator/word'
+      import { Workbook } from '@ncurator/excel'
+      import { Presentation } from '@ncurator/ppt'
+      import { PDF } from '@ncurator/pdf'
+      for (const label of ['v2', 'v3']) {
+        const word = Document.create()
+        word.addParagraph(label)
+        await word.saveAs('overwrite.docx')
+        const excel = Workbook.create()
+        excel.sheets.add('数据').cell('A1').value = label
+        await excel.saveAs('overwrite.xlsx')
+        const ppt = Presentation.create()
+        ppt.slides.add().addTextBox(label, { x: 36, y: 36, width: 320, height: 48 })
+        await ppt.saveAs('overwrite.pptx')
+        const pdf = PDF.create()
+        pdf.pages.add({size:'A4'}).drawText(label, {x:36,y:36,fontSize:18})
+        await pdf.saveAs('overwrite.pdf')
+        pdf.pages.add({size:'A4'})
+        await pdf.save()
+        await pdf.close()
+      }
+    `
+    )
+    await cli('ncurator-word run overwrite.mjs')
     checks.inline = (await cli('ncurator-word run -e "console.log(6*7)"')).includes('42')
     const invalid = await cli(
       `ncurator-ppt run -e "import {Presentation} from '@ncurator/ppt'; Presentation.create().slides.add().addTable([['A','B']],{x:20,y:20,width:400,height:50}).setColumnWidth(0,100)"`,
@@ -387,7 +423,20 @@ export async function verifyDocuments(
     const records = await ctx.finalizeRunFileChanges()
     const ppt = records.find((record) => path.basename(record.path) === presentation)
     checks.netChanges =
-      records.length === 8 && !!ppt && records.filter((r) => r.operation === 'created').length === 6
+      records.length === 8 + originals.size &&
+      !!ppt &&
+      records.filter((r) => r.operation === 'created').length === 6
+    for (const [name, original] of originals) {
+      const changes = records.filter((record) => record.fileName === name)
+      const [change] = changes
+      checks[name] =
+        changes.length === 1 &&
+        change.operation === 'updated' &&
+        !!change.previewPath &&
+        !(await fs.readFile(file(name))).equals(original) &&
+        (await runtime.aiFileChangeService.revertRecord({ changeId: change.id })).success &&
+        (await fs.readFile(file(name))).equals(original)
+    }
     const pdf = records.find((record) => path.basename(record.path) === contract)
     checks.pdfRollback =
       !!pdf &&

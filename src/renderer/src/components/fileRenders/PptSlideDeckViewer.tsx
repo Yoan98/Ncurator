@@ -57,6 +57,14 @@ export type PptSlideDeckViewerProps = {
   selectionFilePath?: string
   contentRevision?: string
   emptyText?: string
+  pageView?: {
+    render: (id: string, side: 'before' | 'after') => React.ReactNode
+    detail: (id: string, side: 'before' | 'after') => React.ReactNode
+    thumbnail: (id: string) => React.ReactNode
+    toolbar: (id: string, select: (id: string) => boolean) => React.ReactNode
+    label: (id: string, side: 'before' | 'after') => string
+    onSelect: (id: string) => void
+  }
 }
 
 const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
@@ -72,6 +80,7 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
   hintTestId,
   selectionFilePath,
   contentRevision = '',
+  pageView,
   emptyText = t(($) => $.editors.presentationPreviewUnavailable)
 }) => {
   const reviewNavigation = useOfficeReviewNavigation()
@@ -110,10 +119,11 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
     [reviewNavigation?.index, activeSlide?.id]
   )
   // Viewport and cursor updates must preserve SVG nodes used by the current pointer gesture.
-  const isReview = reviewNavigation !== null
+  const isSlideReview = reviewNavigation !== null
+  const isReview = isSlideReview || !!pageView
   const [reviewMarkup, setReviewMarkup] = useState<{ before?: string; after?: string }>({})
   useEffect(() => {
-    if (!isReview) return
+    if (!isSlideReview) return
     let cancelled = false
     setReviewMarkup({})
     const load = async (url?: string) =>
@@ -128,7 +138,7 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
     return () => {
       cancelled = true
     }
-  }, [isReview, activeSlide?.primaryUrl, activeSlide?.secondaryUrl])
+  }, [isSlideReview, activeSlide?.primaryUrl, activeSlide?.secondaryUrl])
   const interactiveMarkup = useMemo(() => ({ __html: activeSlide?.svg || '' }), [activeSlide?.svg])
 
   React.useEffect(() => {
@@ -136,14 +146,23 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
     if (!visibleSlides.some((slide) => slide.id === activeId)) setActiveId(visibleSlides[0]!.id)
   }, [activeId, visibleSlides])
 
+  const onSelect = pageView?.onSelect
+  const thumbnails = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (isReview)
+      thumbnails.current
+        ?.querySelector('[aria-current="page"]')
+        ?.scrollIntoView({ block: 'nearest' })
+  }, [activeSlide?.id, filter?.changedOnly, isReview])
   const selectSlide = React.useCallback(
     (id: string): boolean => {
       if (!slides.some((slide) => slide.id === id)) return false
+      onSelect?.(id)
       setActiveId(id)
       setViewport({ scale: 1, x: 0, y: 0 })
       return true
     },
-    [slides]
+    [slides, onSelect]
   )
   const slideContent = useRef<HTMLDivElement>(null)
   useFindTarget(
@@ -266,6 +285,7 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0 && event.button !== 1) return
     panGesture.current = spaceRef.current || event.button === 1
+    if (pageView && (event.target as Element).closest('[data-review-detail]')) return
     // Native SVG text/image dragging must never compete with canvas navigation.
     event.preventDefault()
     selectionContainer?.focus({ preventScroll: true })
@@ -334,13 +354,24 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
       </div>
     )
 
-  const surface = (url: string | undefined, label?: string, testId?: string) => (
+  const surface = (
+    url: string | undefined,
+    label?: string,
+    testId?: string,
+    side: 'before' | 'after' = 'after'
+  ) => (
     <div
       className="relative flex min-h-0 min-w-0 flex-1 select-none items-center justify-center overflow-hidden bg-[var(--notion-surface)] p-3"
       style={{
         cursor: dragging ? 'grabbing' : hoveringElement && !spacePressed ? 'pointer' : 'grab'
       }}
       data-testid={testId}
+      onClickCapture={(event) => {
+        if (pageView && panGesture.current && event.detail) {
+          event.stopPropagation()
+          event.preventDefault()
+        }
+      }}
       onWheel={onWheel}
       onPointerDownCapture={onPointerDown}
       onPointerMoveCapture={onPointerMove}
@@ -354,10 +385,10 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
     >
       {label ? (
         <span className="pointer-events-none absolute left-3 top-2 z-10 rounded-[3px] bg-[var(--notion-page)]/90 px-1.5 py-0.5 text-[10px] text-[var(--notion-text-soft)]">
-          {label}
+          {pageView ? pageView.label(activeSlide.id, side) : label}
         </span>
       ) : null}
-      {url ? (
+      {url || pageView ? (
         <div
           className="flex h-full w-full items-center justify-center"
           style={{
@@ -366,10 +397,12 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
             willChange: 'transform'
           }}
         >
-          {reviewNavigation &&
-          (label === t(($) => $.editors.before)
-            ? reviewMarkup.before
-            : reviewMarkup.after || reviewMarkup.before) ? (
+          {pageView ? (
+            pageView.render(activeSlide.id, side)
+          ) : reviewNavigation &&
+            (label === t(($) => $.editors.before)
+              ? reviewMarkup.before
+              : reviewMarkup.after || reviewMarkup.before) ? (
             <div
               className="h-full w-full [&>svg]:h-full [&>svg]:w-full"
               dangerouslySetInnerHTML={{
@@ -398,6 +431,7 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
       ) : (
         <div className="aspect-video w-full max-w-[960px] border border-dashed border-[var(--notion-line-strong)] bg-[var(--notion-page)]" />
       )}
+      {pageView?.detail(activeSlide.id, side)}
     </div>
   )
 
@@ -444,6 +478,7 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-[36px] shrink-0 items-center justify-end gap-1 border-b border-[var(--notion-line)] bg-[var(--notion-page)] px-2">
+          {pageView?.toolbar(activeSlide.id, selectSlide)}
           {selectionFilePath && activeSlide && (
             <Tooltip
               placement="bottomLeft"
@@ -501,7 +536,8 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
               {surface(
                 activeSlide?.primaryUrl,
                 t(($) => $.editors.before),
-                beforeTestId
+                beforeTestId,
+                'before'
               )}
               {surface(
                 activeSlide?.secondaryUrl,
@@ -551,11 +587,16 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
             </button>
           </div>
         ) : null}
-        <div className="min-h-0 flex-1 overflow-y-auto p-2" data-testid={thumbnailsTestId}>
+        <div
+          className="min-h-0 flex-1 overflow-y-auto p-2"
+          ref={thumbnails}
+          data-testid={thumbnailsTestId}
+        >
           <div className="space-y-2">
             {visibleSlides.map((slide) => (
               <button
                 key={slide.id}
+                aria-current={slide.id === activeSlide.id ? 'page' : undefined}
                 type="button"
                 aria-label={t(($) => $.editors.slide, {
                   value1: slide.index,
@@ -564,7 +605,9 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
                 className={`relative block box-border w-full overflow-hidden rounded border-2 bg-[var(--notion-page)] ${slide.id === activeSlide?.id ? 'border-[var(--notion-accent)]' : 'border-transparent'}`}
                 onClick={() => selectSlide(slide.id)}
               >
-                {slide.primaryUrl || slide.secondaryUrl ? (
+                {pageView ? (
+                  pageView.thumbnail(slide.id)
+                ) : slide.primaryUrl || slide.secondaryUrl ? (
                   <img
                     src={slide.secondaryUrl || slide.primaryUrl}
                     className="aspect-video w-full object-cover"
@@ -574,7 +617,7 @@ const PptSlideDeckViewer: React.FC<PptSlideDeckViewerProps> = ({
                   <span className="block aspect-video w-full bg-[var(--notion-page)]" />
                 )}
                 <span className="absolute bottom-0.5 left-1 rounded bg-black/60 px-1 text-[9px] text-[var(--notion-accent-contrast)]">
-                  {slide.index}
+                  {slide.index || '···'}
                 </span>
                 {slide.marker ? (
                   <span

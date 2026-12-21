@@ -1385,7 +1385,7 @@ export class Workbook {
   async #publish(file?: string) {
     const { edits } = this.#state
     const end = edits.length
-    const axes = file === undefined ? edits.slice(this.#published) : []
+    const axes = edits.slice(this.#published)
     await this.#binding.save(
       () => this.#serialize(),
       file,

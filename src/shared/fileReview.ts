@@ -1,3 +1,4 @@
+import type { PdfReview } from './pdfReview'
 import { z } from 'zod'
 import type { WpsIntegrationIssue } from './wpsIntegration'
 
@@ -51,6 +52,7 @@ export const textReviewSchema = z.object({
 })
 export type ReviewFileVersion = 'same' | 'changed' | 'missing' | 'unknown'
 export type FileReviewContent =
+  | { kind: 'pdf'; review: PdfReview }
   | { kind: 'text'; before: string; after: string }
   | { kind: 'office'; previewPath: string; index: OfficeReviewIndex }
 export type GetFileReviewResponse =

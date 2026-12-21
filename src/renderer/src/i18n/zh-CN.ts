@@ -933,6 +933,18 @@ export const zh = {
     couldNotLocateTheContent: '定位失败',
     fileOpened: '已打开文件',
     openingWpsAndLocatingContent: '正在打开 WPS 并定位…',
+    pdfReview: {
+      property: '文档信息',
+      bookmark: '书签',
+      attachment: '附件',
+      field: '表单',
+      annotation: '批注',
+      link: '链接',
+      page: '页面',
+      text: '文字',
+      visual: '画面',
+      changed: '内容已变化，无法定位到原位置。'
+    },
     newSlide: '新增页',
     contentChangedAndMoved: '内容已修改，位置已移动',
     positionChanged: '位置已移动',

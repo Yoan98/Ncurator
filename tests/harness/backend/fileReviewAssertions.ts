@@ -5,6 +5,7 @@ import JSZip from 'jszip'
 import ExcelJS from 'exceljs'
 import type { AiRunState } from '../../../src/main/services/ai/types'
 import type { PptDiffManifest } from '../../../src/main/services/ai/fileChanges/ppt/types'
+import { pdfReviewSchema } from '../../../src/shared/pdfReview'
 import { textReviewSchema } from '../../../src/shared/fileReview'
 import { decodeTextFile } from '../../../src/main/services/ai/human/tools/textFile/textFileUtils'
 import type { BackendTestRuntime } from './test-types'
@@ -66,7 +67,50 @@ export const assertRunFileReviews = async (
     } else if (record.capability === 'pdf') {
       const { validatePdf } =
         await import('../../../src/main/services/documentEngines/pdf/validate')
-      await validatePdf(review)
+      await validatePdf(formal)
+      const index = pdfReviewSchema.parse(JSON.parse(review.toString('utf8')))
+      runtime.assertThat(
+        index.afterChecksum === record.afterChecksum &&
+          index.created === (record.operation === 'created'),
+        {
+          name: 'live-pdf-review-version',
+          message: 'PDF 审核版本与保存记录一致。'
+        }
+      )
+      const { Image } = await import('mupdf')
+      const checked = new Set<string>()
+      for (const pair of index.pages) {
+        for (const side of [pair.before, pair.after]) {
+          if (!side || checked.has(side.image)) continue
+          checked.add(side.image)
+          for (const prefix of ['', 'thumb-']) {
+            const data = await fs.readFile(
+              path.join(path.dirname(record.previewPath!), prefix + side.image)
+            )
+            const image = new Image(data)
+            try {
+              const pixels = image.toPixmap()
+              try {
+                runtime.assertThat(
+                  prefix
+                    ? pixels.getWidth() > 0 && pixels.getHeight() > 0
+                    : side.image === checksum(data) + '.png' &&
+                        pixels.getWidth() === side.width &&
+                        pixels.getHeight() === side.height,
+                  {
+                    name: 'live-pdf-review-image',
+                    message: '独立解码 PDF 审核页面及缩略图，确认画面完整。'
+                  }
+                )
+              } finally {
+                pixels.destroy()
+              }
+            } finally {
+              image.destroy()
+            }
+          }
+        }
+      }
     } else {
       const parsed = textReviewSchema.safeParse(JSON.parse(review.toString('utf8')))
       runtime.assertThat(parsed.success, {

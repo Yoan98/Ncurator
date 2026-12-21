@@ -1,3 +1,4 @@
+import { pdfReviewSchema } from '../../../../../src/shared/pdfReview'
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -74,6 +75,8 @@ const held=doc.pages.get(1)
 const rotated=doc.pages.get(2)
 assert.throws(()=>target.pages.copy(held),e=>['UNSUPPORTED_FORM_COPY','UNSUPPORTED_ANNOTATION_COPY'].includes(e.code))
 assert.equal(target.pages.length,0)
+target.pages.add({size:'A4'})
+await assert.rejects(target.saveAs('signed.pdf'),{code:'UNSUPPORTED_WRITE'})
 await target.close()
 rotated.setCrop({x:10,y:20,width:270,height:300})
 rotated.setRotation(90)
@@ -140,6 +143,11 @@ await saved.close()`
         const main = changes.find((c) => c.fileName === 'fields.pdf')!
         expect(main.changeCount).toBeGreaterThanOrEqual(2)
         const history = await fs.readFile(main.previewPath!)
+        const review = pdfReviewSchema.parse(JSON.parse(history.toString()))
+        expect(review.pages.flatMap((p) => p.regions)).toContainEqual(
+          expect.objectContaining({ kind: 'field', from: 'Draft', to: 'Friday' })
+        )
+        expect(review.properties.find((p) => p.kind === 'bookmark')?.to).toContain('Review')
         const result = await runtime.aiFileChangeService.revertRecord({
           changeId: main.id
         })

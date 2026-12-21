@@ -48,7 +48,7 @@ async function physicalPath(file: string): Promise<string> {
   }
 }
 
-async function destination(ctx: AiRunContext, cwd: string, target: string, created: boolean) {
+async function destination(ctx: AiRunContext, cwd: string, target: string, saveAs: boolean) {
   const sourcePath = await physicalPath(target)
   const format = formatFor(sourcePath)
   if (format !== formatFor(target)) throw Error('UNSUPPORTED_WRITE')
@@ -68,7 +68,7 @@ async function destination(ctx: AiRunContext, cwd: string, target: string, creat
     if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep))
       return { sourcePath, ...format }
   }
-  if (!created) {
+  if (!saveAs) {
     for (const file of files) {
       if (sourcePath === (await physicalPath(file))) return { sourcePath, ...format }
     }
@@ -135,12 +135,27 @@ async function publish(
   )
     throw Error('INVALID_REQUEST')
   const created = version === 'new'
+  const saveAs = created || req.headers['x-document-save-as'] === '1'
   const target = decodeURIComponent(file)
   const encodedFile = path.join(scratch, randomUUID())
   try {
     const identity = await receive(req, encodedFile, signal)
-    const { sourcePath, capability, part } = await destination(ctx, cwd, target, created)
-    if (identity && (created || capability !== identity.kind)) throw Error('INVALID_METADATA')
+    const { sourcePath, capability, part } = await destination(ctx, cwd, target, saveAs)
+    if (identity && (saveAs || capability !== identity.kind)) throw Error('INVALID_METADATA')
+    // A newly built document has never opened the target. Check the old
+    // format and PDF edit permissions before replacing it.
+    if (saveAs && !created) {
+      if (part === null) {
+        const { backend, prepare, writable } = await import('../pdf/native')
+        await prepare()
+        const original = new (backend().PDFDocument)(await fs.readFile(sourcePath, { signal }))
+        try {
+          if (!writable(original)) throw Error('UNSUPPORTED_WRITE')
+        } finally {
+          original.destroy()
+        }
+      } else await validateOfficePackage(sourcePath, part, signal)
+    }
     if (part === null) {
       const { validatePdf } = await import('../pdf/validate')
       await validatePdf(await fs.readFile(encodedFile, { signal }))
@@ -153,6 +168,7 @@ async function publish(
       capability,
       identity,
       encodedFile,
+      resetIdentity: saveAs,
       created,
       expectedChecksum: created ? undefined : version
     })

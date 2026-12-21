@@ -35,6 +35,7 @@ export type FileChangeWrite = {
   sourcePath: string
   capability: AiFileChangeCapability
   identity?: FileChangeIdentity
+  resetIdentity?: boolean
   expectedChecksum?: string
   created?: boolean
 } & (
@@ -266,7 +267,10 @@ export class FileChangeSessions {
           version: 1,
           record: nextRecord,
           workingPath,
-          identity: accumulatedIdentity(restored ? undefined : previous?.identity, input.identity)
+          identity: accumulatedIdentity(
+            restored || input.resetIdentity ? undefined : previous?.identity,
+            input.identity
+          )
         })
       }
       if (previous?.workingPath)

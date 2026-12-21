@@ -40,6 +40,8 @@ import './document-toolbar.css'
 const TextFileDiffViewer = React.lazy(() =>
   import('./TextFileDiffViewer').then((m) => ({ default: m.TextFileDiffViewer }))
 )
+import { PdfDiffViewer } from './PdfDiffViewer'
+import type { PdfBox } from '../../../../shared/pdfReview'
 import { OfficeFileReview } from './OfficeReviewNavigation'
 import { openWithExtension } from '../../../../shared/fileReview'
 import { flushReferencedTextFiles } from '../fileRenders/pendingTextSaves'
@@ -725,6 +727,21 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
     [savingFilePath]
   )
 
+  const [pdfLocation, setPdfLocation] = useState<{
+    recordId: string
+    page: number
+    box?: PdfBox
+  }>()
+  const locatePdfChange = React.useCallback(
+    (page: number, box?: PdfBox) => {
+      if (!activeReviewId) return
+      afterSave(() => {
+        setPdfLocation({ recordId: activeReviewId, page, box })
+        setDocumentDisplayMode('preview')
+      })
+    },
+    [activeReviewId, afterSave, setDocumentDisplayMode]
+  )
   const [officeLocation, setOfficeLocation] = useState<{
     recordId: string
     id: number
@@ -1012,6 +1029,11 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
         editable,
         metadata: {
           viewKey: `${activeTabId}:preview`,
+          pdfLocation:
+            documentDisplayMode === 'preview' && activeApplyRecord.status === 'applied' &&
+            pdfLocation?.recordId === activeApplyRecord.id && activeApplyRecord.afterChecksum
+              ? { ...pdfLocation, checksum: activeApplyRecord.afterChecksum }
+              : undefined,
           location: officeLocation?.recordId === activeApplyRecord.id ? officeLocation : undefined,
           onExternalReload: notifyExternalReload,
           docxOverview: documentDisplayMode === 'preview' ? 'references' : 'changes',
@@ -1028,7 +1050,8 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
     previewRevision,
     notifyExternalReload,
     activeTabId,
-    officeLocation
+    officeLocation,
+    pdfLocation
   ])
   const applyContent = useMemo(
     () =>
@@ -1048,6 +1071,14 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
           viewKey={`${activeTabId}:review:${activeApplyRecord.id}`}
           onInternalNavigate={locateOfficeChange}
         />
+      ) : activeApplyRecord?.capability === 'pdf' &&
+        documentDisplayMode === 'review' &&
+        activeApplyRecord.previewPath?.endsWith('.json') ? (
+        <PdfDiffViewer
+          key={activeApplyRecord.id}
+          record={activeApplyRecord}
+          onNavigate={locatePdfChange}
+        />
       ) : activeApplyRecord?.capability === 'text_file' && documentDisplayMode === 'review' ? (
         (summary: React.ReactNode, revert: React.ReactNode) => (
           <React.Suspense fallback={<Spin />}>
@@ -1066,7 +1097,8 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
       documentDisplayMode,
       updateTextReviewCounts,
       activeTabId,
-      locateOfficeChange
+      locateOfficeChange,
+      locatePdfChange
     ]
   )
   const applyEmptyText =
@@ -1230,11 +1262,12 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
                   onSwitchDisplayMode={
                     canSwitchDocumentDisplayMode(activeApplyRecord)
                       ? () =>
-                          afterSave(() =>
+                          afterSave(() => {
+                            setPdfLocation(undefined)
                             setDocumentDisplayMode(
                               documentDisplayMode === 'review' ? 'preview' : 'review'
                             )
-                          )
+                          })
                       : undefined
                   }
                   explorerOpen={explorerOpen}

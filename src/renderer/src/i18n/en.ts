@@ -999,6 +999,18 @@ export const en = {
     couldNotLocateTheContent: 'Could not locate the content',
     fileOpened: 'File opened',
     openingWpsAndLocatingContent: 'Opening WPS and locating content…',
+    pdfReview: {
+      property: 'Document information',
+      bookmark: 'Bookmarks',
+      attachment: 'Attachment',
+      field: 'Form field',
+      annotation: 'Annotation',
+      link: 'Link',
+      page: 'Page',
+      text: 'Text',
+      visual: 'Appearance',
+      changed: 'The current file cannot be matched to this review.'
+    },
     newSlide: 'New slide',
     contentChangedAndMoved: 'Content changed and moved',
     positionChanged: 'Position changed',

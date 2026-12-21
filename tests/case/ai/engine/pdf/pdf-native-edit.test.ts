@@ -1,3 +1,5 @@
+import { pdfReviewSchema } from '../../../../../src/shared/pdfReview'
+import { alignPages } from '../../../../../src/main/services/ai/fileChanges/pdf/matching'
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -144,7 +146,7 @@ await saved.close()`
         const change = records.find((r) => r.path === file)!
         expect(change.capability).toBe('pdf')
         expect(await runtime.aiFileChangeService.reviewVersion(change.id)).toBe('same')
-        expect(change.changeCount).toBe(1)
+        expect(change.changeCount).toBeGreaterThanOrEqual(2)
         const readPage = async (name: string) => {
           const pdf = new PDFDocument(await fs.readFile(path.join(cwd, name)))
           const page = pdf.loadPage(0)
@@ -181,10 +183,36 @@ await saved.close()`
         image.destroy()
         batch.destroy()
         joined.destroy()
-        const review = new PDFDocument(await fs.readFile(change.previewPath!))
-        expect(review.countPages()).toBe(1)
-        expect(review.loadPage(0).toStructuredText('').asText()).toContain('修改前')
-        review.destroy()
+        const review = pdfReviewSchema.parse(
+          JSON.parse(await fs.readFile(change.previewPath!, 'utf8'))
+        )
+        const [edited, untouched] = review.pages
+        expect(edited.regions.length).toBeGreaterThanOrEqual(2)
+        expect(edited.regions.some((d) => d.kind === 'text' && d.to?.includes('杭州'))).toBe(true)
+        expect(untouched.regions).toEqual([])
+        expect(untouched.moved).toBe(false)
+        expect(untouched.before!.image).toBe(untouched.after!.image)
+        for (const side of [edited.before!, edited.after!]) {
+          const img = await fs.readFile(path.join(path.dirname(change.previewPath!), side.image))
+          expect(img.subarray(1, 4).toString()).toBe('PNG')
+        }
+        const ids = (keys: string) =>
+          [...keys].map((key, i) => ({ key, text: key, page: i + 1, object: i + 5 }))
+        const inserted = alignPages(ids('ABC'), ids('XABC'))
+        expect(inserted.map((p) => p.before?.key)).toEqual([undefined, 'A', 'B', 'C'])
+        expect(inserted.some((p) => p.moved)).toBe(false)
+        const shifted = alignPages(ids('ABCD'), ids('CAB'))
+        expect(shifted.filter((p) => p.moved).map((p) => p.after?.key)).toEqual(['C'])
+        expect(shifted.find((p) => !p.after)?.before?.key).toBe('D')
+        const rebuilt = (keys: string, amount: number) =>
+          ids(keys).map((page) => ({
+            ...page,
+            key: page.key + amount,
+            text: '章节编号 000' + page.key + '\n金额 ' + amount
+          }))
+        const reorder = alignPages(rebuilt('ABC', 10), rebuilt('CAB', 20))
+        expect(reorder.map((pair) => pair.before?.page)).toEqual([3, 1, 2])
+        expect(reorder.filter((pair) => pair.moved)).toHaveLength(1)
         const reverted = await runtime.aiFileChangeService.revertRecord({
           changeId: change.id
         })

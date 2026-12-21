@@ -1,3 +1,4 @@
+import { pdfReviewSchema } from '../../../../shared/pdfReview'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -22,6 +23,14 @@ export class FileReviewService {
     try {
       const { record } = await this.changes.getRecord({ changeId: changeRecordId })
       if (!record?.previewPath) throw new Error('审核产物不存在')
+      if (record.capability === 'pdf') {
+        const review = pdfReviewSchema.parse(
+          JSON.parse(await fs.readFile(record.previewPath, 'utf8'))
+        )
+        if (review.afterChecksum !== record.afterChecksum)
+          throw new Error('审核定位索引与本次修改不一致')
+        return { success: true, content: { kind: 'pdf', review } }
+      }
       if (record.capability === 'text_file') {
         const value = textReviewSchema.parse(
           JSON.parse(await fs.readFile(record.previewPath, 'utf8'))

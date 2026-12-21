@@ -26,6 +26,7 @@ const CustomPDFRenderer: DocRenderer = ({ mainState }: DocRendererProps) => {
   const [numPages, setNumPages] = useState(0)
   const [pageNumber, setPageNumber] = useState(1)
   const [selectionContainer, setSelectionContainer] = useState<HTMLDivElement | null>(null)
+  const location = currentDocument?.metadata?.pdfLocation
   const filePath = currentDocument?.filePath
   const fileData = currentDocument?.fileData
   const documentUri = currentDocument?.uri
@@ -47,9 +48,9 @@ const CustomPDFRenderer: DocRenderer = ({ mainState }: DocRendererProps) => {
 
   useEffect(() => {
     setNumPages(0)
-    setPageNumber(currentDocument?.metadata?.pageNumber || 1)
+    setPageNumber(location?.page || currentDocument?.metadata?.pageNumber || 1)
     pageRefs.current = {}
-  }, [currentDocument])
+  }, [currentDocument, location])
 
   useEffect(() => {
     if (numPages <= 0) return
@@ -107,14 +108,36 @@ const CustomPDFRenderer: DocRenderer = ({ mainState }: DocRendererProps) => {
               pageRefs.current[page] = element
             }}
             data-pdf-page={page}
-            className="shadow-none"
+            className="relative shadow-none"
           >
             <Page
               pageNumber={page}
               renderTextLayer={true}
               renderAnnotationLayer={true}
               scale={1.0}
+              onRenderSuccess={() => {
+                if (location?.page === page && page === pageNumber) {
+                  const el = pageRefs.current[page]
+                  ;(el?.querySelector('[data-pdf-location]') ?? el)?.scrollIntoView({
+                    block: 'center',
+                    inline: 'center'
+                  })
+                }
+              }}
             />
+            {location?.page === page && location.box && (
+              <div
+                data-pdf-location
+                data-selection-ignore
+                className="pointer-events-none absolute z-10 rounded-sm border border-[var(--notion-blue)] bg-blue-400/20"
+                style={{
+                  left: location.box.x * 100 + '%',
+                  top: location.box.y * 100 + '%',
+                  width: location.box.width * 100 + '%',
+                  height: location.box.height * 100 + '%'
+                }}
+              />
+            )}
           </div>
         ))}
         {numPages > 1 && (

@@ -821,6 +821,14 @@ pnpm test:update:e2e
 - How：创建空临时 workspace，经真实 Settings 和 Workbench UI 请求 AI 创建两页 PPT，第一页含中文负责人和全角括号的风险表，并通过文本文件工具在系统提供的运行时脚本目录创建仅用于检查页数和标记的 Python 脚本。通过只读伙伴信息和隔离用户数据目录定位并读取脚本，确认文件及真实修改事件确实存在；打开修改记录，在审核区读取增删页数，操作审核/预览、缩放、拖拽和回退；从审核图片 URL 和预览内联 SVG 的实际显示内容收集浏览器字形边界。
 - Oracle：真实 PPT 创建、原子写入和 run 级修改记录对齐 `WB-PPT-001`、`WB-APPLY-002`；pptx 可解析，真实临时校验脚本存在于伙伴 `runtime/scripts` 目录；修改文件与右侧“本次运行改动”只显示一个用户 PPT，不显示伙伴 `runtime/assets` 生成资源或临时脚本，对齐 `WB-APPLY-005-AC1`，数量文案允许空白差异。审核模式显示两页和 `+2/-0`，预览模式显示正式 PPT；两种模式都完整保留负责人姓名及全角括号，浏览器实际字形不越出表格单元格；现有缩放拖拽可用；回撤后新建文件被删除，对齐 `WB-APPLY-003`。
 
+#### `pdf-update-diff-and-revert`
+
+- 测试类型：`e2e / live`
+- What：从工作台审核 PDF 合同签订地变更，定位并回退。
+- Why：防止普通预览代替前后审核、定位失效或回退损坏原件。
+- How：将工作区星河项目服务合同复制到隔离工作区，复用归档首轮题面，通过实际模型修改。打开修改记录，检查共用审核工具栏、前后画面、缩放、筛选和差异标记，点击跳转预览，再回退。
+- Oracle：`WB-PDF-001-AC1/AC2/AC3` 审核统计和回退保持在共用栏，两侧画面可读且缩放同步、变化页和全部页可切换、修改后高亮定位在正式文件的第一页，回退后字节与原件一致。
+
 #### `ppt-update-diff-interactions`
 
 - 测试类型：`e2e / live`
@@ -1173,6 +1181,7 @@ pnpm test:update:e2e
 | `WB-TERMINAL-001-AC9/AC10/AC11` | 待补：分页器不挂起（AC9）、并发上限时返回可回收清单并可中断后续执行（AC10）、遗留会话不阻塞新一轮且只回收最久未使用（AC11）依赖终端会话管理器的真实进程行为，现有用例只覆盖命令等待时间与审批边界；需在 AI tool 域补真实 git 多屏输出与并发/回收场景，未补前按未证实覆盖处理。 |
 | `WB-APPLY-005-AC1/AC2/AC3` | 部分覆盖：`multi-file-apply-tabs` 检查四个文件、逐项点击后的对应内容和列表保留；全部格式/历史记录组合没有逐项 UI 证据。 |
 | `WB-PPT-001-AC1/AC2/AC3/AC4/AC5/AC9/AC10` | 部分覆盖：`ppt-create-diff-and-revert` 和 `ppt-update-diff-interactions` 验证真实创建/编辑；AI `ppt-create-read-edit-commit`、`ppt-native-resources` 和 `document-engine-contract` 补充原生元素、资源独立性、布局诊断和保存冲突。公式内部只读与所有非法输入的 UI 证据未全覆盖。 |
+| `WB-PDF-001-AC1/AC2/AC3` | 部分覆盖：`pdf-update-diff-and-revert` 检查双栏、筛选、标记、定位和回退，`pdf-native-edit` 补充页面匹配。密集区域、滚动和超长文档保留人工复验。 |
 | `WB-PPT-002-AC1/AC2/AC3/AC4/AC5/AC6/AC7/AC8/AC9/AC10/AC11` | 部分覆盖：`ppt-update-diff-interactions` 验证前后页、变化/全部缩略图、红绿标记、缩放平移和回退；AI `file-change-immutable-review` 补充审核快照，`document-engine-contract` 验证连续保存合并为一条记录。逐页滚动同步和元素级净变化统计仍需独立复验。 |
 | `WB-EXCEL-001-AC3/AC4/AC6/AC7` | 部分覆盖。AI `excel-create-read-edit` 验证创建、公式保存和回退，`human-excel-read-edit` 验证选区读写、重算和合并单元格保留。`excel-row-edits` 补充插删行后的引用和审核定位。工作台样式、结构调整及跨表导航需独立复验。 |
 | `WB-EXCEL-002-AC2/AC3/AC5/AC6/AC7/AC8` | 部分覆盖。AI `excel-create-read-edit` 验证创建、公式保存和回退，`human-excel-read-edit` 验证选区读写、重算和合并单元格保留。`excel-row-edits` 补充插删行后的引用和审核定位。工作台样式、结构调整及跨表导航需独立复验。 |

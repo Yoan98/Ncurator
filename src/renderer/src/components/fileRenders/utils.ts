@@ -161,6 +161,16 @@ export const prepareFileRenderDocument = async (
     const bufferArray = copyBytesToArrayBuffer(buffer)
     const resolvedFileType = resolveFileType(bufferArray)
     if (!resolvedFileType) return unsupported()
+    // Navigation belongs to the exact bytes in this preview. The review
+    // panel has already unmounted and external editors may have written again.
+    let metadata = document.metadata
+    if (resolvedFileType === 'pdf' && metadata?.pdfLocation) {
+      const digest = await crypto.subtle.digest('SHA-256', bufferArray)
+      const hex = Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, '0')
+      ).join('')
+      if (hex !== metadata.pdfLocation.checksum) metadata = { ...metadata, pdfLocation: undefined }
+    }
     const previewFileData = resolvedFileType === 'pdf' ? bufferArray : fileData
     const file = new File([previewFileData || bufferArray], fileName, {
       type: resolvedFileType === 'txt' ? 'text/plain' : getMimeType(fileName)
@@ -174,7 +184,7 @@ export const prepareFileRenderDocument = async (
         fileName,
         fileType: resolvedFileType,
         file,
-        metadata: document.metadata
+        metadata
       }
     }
   }
