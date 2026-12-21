@@ -84,14 +84,14 @@ describe('workbench result e2e', () => {
           )
           externalZip.file('word/document.xml', new XMLSerializer().serializeToString(externalDoc))
           await fs.writeFile(targetPath, await externalZip.generateAsync({ type: 'nodebuffer' }))
-          await page.waitForTimeout(800)
+          const versionNotice = page
+            .getByRole('status')
+            .filter({ hasText: '当前文件已变化。此处显示本次保存时的差异。' })
+          await versionNotice.waitFor({ state: 'visible', timeout: 10_000 })
+          const versionNoticeVisible = await versionNotice.isVisible()
           const reviewExternalRefreshNoticeCount = await page
             .getByText('检测到当前文件被外部修改，已自动刷新', { exact: true })
             .count()
-          const signalsAfterExternalMutation = await runtime.collectSignals()
-          const reviewWatchStartCalls = signalsAfterExternalMutation.ipcInvokeEntries.filter(
-            (entry) => entry.name === 'fileWatchStart'
-          ).length
           const modeToggle = getWorkbenchLocator(page, workbenchSelectors.documentModeToggle)
           await modeToggle.click()
           await getWorkbenchLocator(page, workbenchSelectors.docxViewer)
@@ -139,7 +139,7 @@ describe('workbench result e2e', () => {
             modeTagText,
             revertButtonCount,
             reviewExternalRefreshNoticeCount,
-            reviewWatchStartCalls
+            versionNoticeVisible
           }
         },
         assert: async (result, runtime) => {
@@ -153,7 +153,7 @@ describe('workbench result e2e', () => {
               result.modeTagText === '预览' &&
               result.revertButtonCount === 0 &&
               result.reviewExternalRefreshNoticeCount === 0 &&
-              result.reviewWatchStartCalls === 0 &&
+              result.versionNoticeVisible &&
               !result.panelText.includes('已回退') &&
               !result.panelText.includes('已删除'),
             {

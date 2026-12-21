@@ -122,6 +122,20 @@ describe('workbench conversation e2e', () => {
             workbenchSelectors.mentionPanel,
             { timeout: WORKBENCH_RESULT_E2E_TIMEOUT_MS }
           )
+          // File candidates can fill several pages before the web group appears.
+          const webCandidate = mentionPanel
+            .getByRole('button')
+            .filter({ hasText: 'Workbench Web Fixture' })
+          await expect
+            .poll(
+              async () => {
+                if (await webCandidate.isVisible()) return true
+                await mentionPanel.getByRole('button').last().scrollIntoViewIfNeeded()
+                return webCandidate.isVisible()
+              },
+              { timeout: 15_000 }
+            )
+            .toBe(true)
           const mentionPanelText = ((await mentionPanel.textContent()) || '').trim()
           const workspaceGroupVisible = await mentionPanel
             .getByRole('group', { name: path.basename(setup.workspace.rootPath), exact: true })
@@ -203,10 +217,7 @@ describe('workbench conversation e2e', () => {
             .first()
             .isVisible()
             .catch(() => false)
-          await mentionPanel
-            .getByRole('button')
-            .filter({ hasText: 'Workbench Web Fixture' })
-            .click()
+          await webCandidate.click()
           const afterWeb = await getWorkbenchReferenceTokenTexts(page)
           const tokensBeforeSubmit = await getWorkbenchReferenceTokenTexts(page)
           const tabsBeforeNonFiles = await page

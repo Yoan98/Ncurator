@@ -481,6 +481,10 @@ describe('workbench conversation e2e', () => {
             .getByRole('option', { name: liveEnv.modelName, exact: true })
             .click()
           await waitForManualModelLabel()
+          // Selecting an existing custom model dismisses the list on the next frame.
+          await page
+            .getByTestId(workbenchSelectors.modelListRefreshIcon)
+            .waitFor({ state: 'hidden' })
           await openManualInput()
           await page.getByTestId(workbenchSelectors.modelManualName).fill('other-partner-model')
           await page.getByTestId(workbenchSelectors.modelManualUse).click()
