@@ -290,10 +290,15 @@ export const waitForWpsDispatch = async (options: {
   const minCount = options.minCount ?? 1
   const timeoutMs = options.timeoutMs ?? 20_000
   const deadline = Date.now() + timeoutMs
+  // Dispatch is recorded by our loopback server. Avoid reading another app's
+  // private directory when the server is already on the standard port.
+  const fallbackAt = Date.now() + Math.min(3000, timeoutMs / 2)
+  let port = WPS_PREFERRED_SYNC_PORT
   let lastError: unknown
   while (Date.now() < deadline) {
     try {
-      const port = await resolveInstalledWpsSyncPort()
+      if (port === WPS_PREFERRED_SYNC_PORT && Date.now() >= fallbackAt)
+        port = await resolveInstalledWpsSyncPort()
       const status = await fetchWpsSyncStatus(port)
       const count = countWpsDispatchesForPath(
         status.lastDispatches,
