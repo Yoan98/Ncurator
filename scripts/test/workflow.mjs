@@ -41,6 +41,7 @@ const ROOT = process.cwd()
 const require = createRequire(import.meta.url)
 const TESTS_ROOT = path.join(ROOT, 'tests')
 const TEST_CASES_ROOT = path.join(TESTS_ROOT, 'case')
+const OFFICE_HOLDOUT = path.join(TEST_CASES_ROOT, 'ai', 'human', 'live', 'office', 'holdout')
 const WECHAT_LIVE = 'human-computer-use-wechat-delivery-live'
 const COMPUTER_USE_E2E = path.join(TEST_CASES_ROOT, 'workbench', 'run', 'computer-use')
 const PROVIDER_MATRIX_ROOT = path.join(
@@ -285,8 +286,7 @@ const resolveScopeDir = (input) => {
 const isE2EFile = (filePath) => path.basename(filePath).endsWith('.e2e.test.ts')
 const isLiveBackendFile = (filePath) =>
   filePath.includes(`${path.sep}live${path.sep}`) && !isE2EFile(filePath)
-const toCaseId = (filePath) =>
-  path.basename(filePath).replace(/\.e2e\.test\.ts$|\.test\.ts$/u, '')
+const toCaseId = (filePath) => path.basename(filePath).replace(/\.e2e\.test\.ts$|\.test\.ts$/u, '')
 
 const readE2EExecutionClass = async (filePath) => {
   const source = await readFile(filePath, 'utf8')
@@ -347,6 +347,13 @@ export const findTestFiles = async (input) => {
   const allFiles = await walk(scopeDir)
   const candidates = allFiles
     .filter((filePath) => filePath.endsWith('.test.ts'))
+    // A regular suite or Office run must not consume the evaluation set.
+    .filter(
+      (file) =>
+        path.dirname(file) !== OFFICE_HOLDOUT ||
+        scopeDir === OFFICE_HOLDOUT ||
+        input.caseIds.includes(toCaseId(file))
+    )
     // These cases interact with the signed-in desktop. Only exact case IDs opt in.
     .filter((filePath) => {
       const id = toCaseId(filePath)
@@ -769,10 +776,7 @@ const validateTestArchitecture = () => {
 }
 
 const formatScope = (input) =>
-  [
-    [input.domain, input.suite, ...input.groups].filter(Boolean).join('/'),
-    input.type
-  ]
+  [[input.domain, input.suite, ...input.groups].filter(Boolean).join('/'), input.type]
     .filter(Boolean)
     .join(' ')
 
@@ -1142,6 +1146,8 @@ const runTypeWorkflow = async (input) => {
     ? input.caseIds.map((caseId) => caseId.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')).join('|')
     : ''
   let runtimeEnv = input.e2eEnv || {}
+  if (testFiles.some((file) => path.dirname(file) === OFFICE_HOLDOUT))
+    runtimeEnv.NCURATOR_OFFICE_HOLDOUT_RUN = '1'
   if (sendingWechat) runtimeEnv.NCURATOR_WECHAT_LIVE_RUN = WECHAT_LIVE
   let e2eTargets = input.e2eTargets || []
   if (input.type === 'e2e') {

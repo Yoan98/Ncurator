@@ -74,13 +74,14 @@ Account / Settings / Workbench 每项 PRD 验收必须通过完整 AC 编号登�
 - observer、只读 IPC 和截图只能收集证据，不能触发被测行为或改变运行结果。
 - 产品缺少必要 testability 入口时，应记录缺口，不能改用模拟路径绕过。不为 E2E 增加生产环境变量、故障开关、全局探针或其他生产代码入口；确需修改生产代码时，必须先取得用户确认。
 
-### 2.5 真实 AI / live 断言规则
+### 2.5 真实模型实验
 
-- backend AI 与 Workbench AI E2E 共用 live 环境配置（第 3.2 节）；各域维护其 opt-in 命令与真实前置。
-- 涉及真实 AI 调用的测试，硬断言只验证完成态、关键事实、关键工具或事件、关键 artifact，以及用户诉求是否落地；最终自然语言回答不得作为主要正确性证据。
-- 不对最终文案做逐字断言，不断言固定工具顺序，不断言固定 prompt 原文，不因表达差异判失败。
-- 如果用户诉求已落地但断言过严，应先调整 `Oracle` 和测试代码，再根据 raw logs 记录完成度评分。
-- 完成度评分由执行者或 agent 写入运行结论；测试代码不得在执行过程中修改文档。
+一次 Live 对应一件用户任务。一个任务可以有多轮请求，轮次、调用次数和重跑次数都不计作新用例。Backend 研究生产 Harness 的实际效果，工作台 E2E 验证真实界面链路。领域分组、前置条件和单独执行的用例见各自测试计划。
+
+1. 从用户目标写题面。除非请求本身要求指定方式，否则不透露工具、引擎、操作顺序或标准答案。验收读取原始资料与实际成品，不向模型发送判定结果。
+2. 硬断言核对完成态、关键事实、可回读产物和必要事件。只在测试对象就是工具行为时约束调用。自然语言允许等价表达，不以最终回复替代文件检查。
+3. 逐轮留存证据。分别记录任务完成、错误恢复、误改、交付质量、耗时和用量。人工复核原始结果，区分模型失误、工程故障、资料歧义与断言错误。更正判据后重新验证，不改写旧日志。
+4. 对比时固定题面、输入、权限和预算，记录代码版本、模型、思考强度及实际运行范围。报告首次成功、重试、未执行与缺失数据。保留题只在常规调优完成后独立运行，若用其结果调优，下一次泛化评估应更换保留题。
 
 ## 3. 测试执行闭环
 
@@ -95,14 +96,14 @@ Account / Settings / Workbench 每项 PRD 验收必须通过完整 AC 编号登�
 
 ### 3.2 runner 与常用命令
 
-backend `ai/human/live` 与 Workbench AI E2E 共用：
+Backend Live 和 Workbench AI E2E 共用根目录 `.env`。进程中已有的非空值优先。`.env-example` 只提供占位地址和空密钥。
 
-- Key 池：`AI_LIVE_KEY_<PROVIDER>`，服务商为 `DEEPSEEK`／`DASHSCOPE`／`MIMO`／`ZHIPU`。
-- `AI_LIVE_PROVIDER` 可选，默认 `dashscope`。
-- `AI_LIVE_MODEL` 可选。
-- 内置服务商的 baseUrl 和 providerKind 由产品 registry 推导。自定义 OpenAI 兼容入口使用 `AI_LIVE_PROVIDER=custom`，同时填写 `AI_LIVE_MODEL`、`AI_LIVE_BASE_URL` 和 `AI_LIVE_API_KEY`，不读取内置服务商的 Key。
+| 连接方式 | 配置 |
+| --- | --- |
+| 自定义 OpenAI 兼容连接 | `AI_LIVE_PROVIDER=custom` 只声明一次。每次启用一组相邻的 `AI_LIVE_MODEL`、`AI_LIVE_BASE_URL`、`AI_LIVE_API_KEY`，其他组整组注释 |
+| 内置服务商 | `AI_LIVE_PROVIDER` 选 deepseek、dashscope、mimo 或 zhipu，未指定时默认 dashscope。填写 `AI_LIVE_KEY_<服务商大写名>`，地址和协议来自产品注册表。模型名留空时用该服务商的默认测试模型 |
 
-仅 backend Live 可用 `AI_LIVE_EFFORT` 指定本次主模型的思考强度。留空时不指定，非空值由产品模型适配层传递，不改变工作台配置。运行前设置 `LANGSMITH_TRACING=false` 可关闭该次外部追踪，本地运行日志照常写入。
+`AI_LIVE_EFFORT` 只用于 Backend Live 主模型，留空时不指定。设置 `LANGSMITH_TRACING=false` 可关闭外部追踪，本地日志照常写入。
 
 统一入口默认是 `scripts/test/workflow.mjs`。
 
@@ -161,7 +162,7 @@ runner 不负责：
   - `pnpm test:ai:tool`
   - `pnpm test:ai:engine`
   - `pnpm test:ai:human:mock-llm`
-  - `pnpm test:ai:human:live`
+  - `pnpm test:ai:human:live`，按[实验室分组](test-plan/ai-test.md#live-实验室)筛选。
   - `pnpm test:ai:computer-use`，独占执行微信文件传输助手真实发送与回读，单次运行，不随常规 Live 批量执行。
 - Knowledge
   - `pnpm test:knowledge:backend`

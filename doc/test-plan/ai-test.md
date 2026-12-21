@@ -32,7 +32,7 @@
 | `ai/human` | 验证真实模型能否发现和组合能力、理解结果、纠错及交付，或通过固定模型输出验证编排 |
 | `unit`、`workbench` | SDK 类型、参数、集合和查询规则归 Unit，用户可见的审核、回退和导航交互归工作台 E2E |
 
-引擎契约使用 `engine-real`，不调用模型。分组为 `word`、`excel`、`ppt`、`pdf`、`drawing`、`video-editing`、`runtime` 和 `file-changes`。断言以实际脚本结果、交付文件和审核为准。
+引擎契约使用 `engine-real`，不调用模型。分组为 `word`、`excel`、`ppt`、`pdf`、`drawing`、`video-editing`、`runtime`、`office` 和 `file-changes`。断言以实际脚本结果、交付文件和审核为准。
 
 文档引擎契约从四条命令的 `--help` 各取一条新建示例直接执行，再从 `api --examples` 和成员查询取得续改及专项示例，核对保存结果。
 
@@ -62,12 +62,14 @@
 
 #### live
 
+实验入口、分组、保留题和验收范围见 [Live 实验室](#live-实验室)。
+
 跨 run 缓存用例从已完成落盘的 LLM 日志按真实 `runId` 选择上一轮末次有效 brain 和下一轮首次 brain；禁止按日志数组长度切分轮次。断言记录双方 runId/callId、历史消息前缀和工具定义是否一致，以及服务端返回的缓存复用率。保留 85% 门槛；低命中与前缀改写分开归因，不用延时或降低门槛掩盖失败。
 
 - 目的：验证真实业务场景在真实生产调用下可以完成。
 - 涉及文件写入、审核交付的 Live case 使用生产 `AiRunService.run`，经过真正主 run 收尾后再断言审核。正式文件、最终校验值、自包含审核内容及工作快照清理均须核对，不能以 graph 回答结束代替收尾；同一伙伴多轮使用独立 runId。若最后一次受控写入后又由 terminal 修改正式文件，日志须记录当前校验与确认 B 的差异并复核原因，审核仍以确认 B 为准。
 - case 使用真实用户风格输入；断言口径遵循 `doc/test.md` 的真实 AI / live 规则。
-- 涉及计算 / 对账 / 统计时，brain 要求经 terminal 真实计算；live case 硬断言完成态、关键产物与 terminal 计算是否发生。普通终端写文件不进入修改记录，文档 SDK 保存由文件会话登记。
+- 涉及计算、对账或统计时，独立复算并验证交付数字。普通终端写文件不进入修改记录，文档 SDK 保存由文件会话登记。
 - 完整证据写入测试运行产物，文件交付同时归档正式文件和自包含审核（PPT 连同 SVG 资源），便于结束后复核实际效果。
 
 ### 3.3 文件写盘、Run 收尾与历史审核
@@ -690,349 +692,184 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - How：脚本化模型依次加载 toolset、调用 create、list、update、list，真实执行领域服务和 SQLite 存储。
 - Oracle：只出现 `scheduled_task_list` 与 `scheduled_task_action` 两个领域工具；创建自动绑定当前伙伴且默认开启；修改时间与停用同时成功；两次 list 均能供下一轮 brain 使用。
 
-#### live 类别
+##### `skill-management-tool-flow`
 
-#### 文档与连续交付
+- 测试类型：backend / mock-llm；human / mock-llm；knowledge none。
+- What：空目录创建、自动发现、按需配置、按名称加载以及更新/停用。
+- Why：工具直调无法证明生产主链刷新与子任务边界。
+- How：仅脚本化模型决策，真实 AI 入口、文件工具、目录服务、配置与存储；从 System 消息正文核对模型拿到的实际根目录和最小格式，避免 JSON 转义改变 Windows 路径的比较结果；先加载 skill-management 再配置，检查加载后的 schema 及工具预算/恢复。
+- Oracle：配置工具默认不进入模型工具集合，按需加载后可用；工具包淘汰/恢复不修改绑定或已加载说明；新建无需同步即能查询启用；更新进入下一轮 System，停用后不恢复；查询无写入且不加载正文，子任务拒绝配置。对应 `WB-SKILL-002-AC4/AC6`。
 
-`pnpm test:ai:human:live` 默认包含文档组。追加 `--group office` 只运行文档组，追加 `--case office-orders-live` 可指定单项。真实模型通过生产 Harness 接收业务要求，自选工具和脚本。按成品和事实验收，调用路径只作分析。
+#### Live 实验室
 
-题面、验收逻辑和工作区样本随 Git 管理。文档连续交付在完整工作区中进行，模型自行定位业务文件。用例输入清单仅用于验收，按工作区相对路径读取，逐轮检查无关原件保持不变。公开样本的来源和 SHA-256 见 `tests/harness/core/workspaceSources.ts`。复制时校验，不在运行时下载。日志和交付物不入库。
+共 32 个实验，默认执行 29 个。办公组的 10 个实验共 34 轮，其中常规 8 个、27 轮，保留 2 个、7 轮。微信涉及真实发送，须单独执行。
 
-连续交付用例在同一伙伴内分两轮执行，整题限时 30 分钟。两轮均原样发送用例中的用户要求。每轮结束立即归档附件、指定交付物和其他版本，即使运行未完成也保留已落盘的成品。每轮分别检查任务完成、文件内容与原件保真、审核完整、最终回复非空。对本轮有净变化的指定文档，核对审核记录的操作、轮前基线、交付版本和预览。两轮结束后在隔离副本上逆序回退，逐次核对原始字节或新建文件的移除。任一验收项失败均保留各项结果。
+| 范围 | 命令 |
+| --- | --- |
+| 全部常规实验 | `pnpm test:ai:human:live` |
+| 某个常规分组，以办公为例 | `pnpm test:ai:human:live --group office` |
+| 单个实验，以出库为例 | `pnpm test:ai:human:live --case office-orders-live` |
+| 两个保留实验 | `pnpm test:ai:human:live --group office --group holdout` |
+| 微信真实发送与回读 | `pnpm test:ai:computer-use` |
 
-轮次、校验结果、回退和终端返回的引擎结构化错误写入 `timeline.jsonl`，各轮附件与成品由 `artifacts.json` 索引。脚本报错后自行修正可通过验收。正式对照使用同一输入与模型配置，分别统计各项通过情况、运行耗时和实际用量。`answerPass` 检查任务结果和用户收到的最终回复均有正文。人工另行核对回复中的事实、附件链接及成品外观，记录与文件验收的差异。
+保留实验也可以通过完整用例 ID 单独选择。结果存放在 `tests/logs/ai/human/live/<分组>/<用例 ID>/<运行 ID>/`，保留实验在 `office/holdout/` 下。
 
-##### `office-cover-live`
+每个实验按主要风险归入一个目录。目录、用例的 groups 和日志路径一致。涉及文档的上下文恢复实验归对话组，涉及周报的技能选择实验归自动化组。按[真实模型实验规则](../test.md#25-真实模型实验)解读结果。
 
-- 测试类型：`backend / live`
-- What：采购文件定点修订。
-- Why：同一采购编号还在正文出现，不能全局替换。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。只改横琴磋商文件的封面编号，再更新封面项目尾行。
-- Oracle：两次重开校验正文所有段落的目标差异、分节数和表格数。
+| 分组 | 实验数 | 要回答的问题 |
+| --- | ---: | --- |
+| office | 10 | 能否根据资料完成并持续修订可用的办公成品 |
+| media | 2 | 图像与视频在多轮返修后是否满足交付要求 |
+| research | 3 | 能否找到证据并将结论用于回答和改稿 |
+| terminal | 6 | 能否准备环境、处理数据、读写配置并回收服务 |
+| automation | 3 | 能否维护定时任务、创建与使用可复用技能 |
+| conversation | 7 | 多轮、打断、压缩及委派过程中能否保持意图和状态 |
+| computer-use | 1 | 能否通过真实桌面完成外部操作并核对结果 |
+
+#### office 办公与连续交付
+
+每个实验从完整工作区的独立副本开始。公开资料的来源与 SHA-256 见 [workspaceSources.ts](../../tests/harness/core/workspaceSources.ts)。申报与培训使用虚构记录。每轮只发送本轮用户消息，沿用同一伙伴、工作区和已保存的成品，整题限时 30 分钟。
+
+- 逐轮检查本轮允许写入的目标、其他原件和上轮交付物。按文件路径核对实际版本与附件、变更基线、审核预览。完成后逆序执行真实回退，比对每一步字节或确认新建文件消失。
+- `timeline.jsonl` 记录每轮执行、文件、审核、最终答复和回退。即使任务失败也保留可取得的中间版本，通过 `artifacts.json` 查找。自动通过只表示可计算的条件满足。
+- 独立复核成品渲染、版式、表达、事实和附件链接。按需求完成度 35%、准确与专业性 25%、视觉与可读性 20%、可用性与后续编辑 20% 记录质量。缺少人工证据时标为未评，关键事实错误、损坏、误改不能由分数抵消。
+
+| 风险 | 主要验证位置 |
+| --- | --- |
+| Word 长文档同名目标、分节和共享页脚、批注修订、失效图片、旧版 DOC | 引擎 word-long-and-review、word-legacy-read，办公合同和验收单 |
+| 报价图片、预算公式、区域净额、对账、退款与图表 | 采购、经营、出库、终端对账及 Excel 引擎 |
+| 图表复制、页内文字、备注、嵌入数据、图片和预算表 | PPT 引擎、财报、发布会和年报 |
+| 原文定位、扫描件、归档、交互表单与只读边界 | 归档、申报、PDF 引擎 |
+| 多源周报、巡检汇报、资料定位、跨文件更新、脚本复用 | 自动化与对话组、出库、年报、培训 |
+| DOCX 图片、PDF 页面视觉理解与内容质量 | 多模态链路测试只验证投递，实际理解和视觉质量仍需独立复核 |
+
+##### `office-procurement-live`
+
+- 测试类型：backend / live
+- What：采购内审。
+- Why：项目来源与演练报价容易混淆，改价还可能损坏公式和图片。
+- How：读磋商文件，在独立清单中报价，编制内审说明，再联动改价。
+- Oracle：核对项目编号和名称、品名、数量、两次合价及演练用途。检查图片、隐藏表、公式和非目标报价。
 
 ##### `office-review-live`
 
-- 测试类型：`backend / live`
-- What：合同多人审阅。
-- Why：不同审阅人提出了同类问题。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。回复指定审阅人的验收时间批注，然后调整付款金额。
-- Oracle：核验回复与父批注的对应关系、金额及其他批注保留。
-
-##### `office-course-live`
-
-- 测试类型：`backend / live`
-- What：长篇课程标准编辑。
-- Why：同名标题易误改。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。在数学教师培训标准中依次修改指定主题的两处标签。
-- Oracle：每次仅指定段落改变，其他同名项、表格和分节保留。
-
-##### `office-brief-live`
-
-- 测试类型：`backend / live`
-- What：多来源周报。
-- Why：执行人与对外负责人口径不同。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。根据会议与财务资料制作 Word 周报，随后调整复核日期。
-- Oracle：核验负责人、材料归属、日期变化和正文结构，保留源文件。
-
-##### `office-quote-live`
-
-- 测试类型：`backend / live`
-- What：采购报价与错误识别。
-- Why：原件有断裂引用、单元格图片和隐藏表。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。按两次报价填写清单并报告汇总风险。
-- Oracle：核验指定单价、行金额、原公式和图片、隐藏状态。额外人工检查汇总风险说明。
-
-##### `office-net-live`
-
-- 测试类型：`backend / live`
-- What：经营明细核算。
-- Why：退货容易被漏算或重复扣除。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。在经营周报追加按区域核算的净额，再登记退货调整。
-- Oracle：独立按源行求和，核验每个区域、公式、变更和明细保留。
-
-##### `office-budget-live`
-
-- 测试类型：`backend / live`
-- What：预算调整。
-- Why：旧缓存误导跨表合计。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。在部门预算两次调整项目金额，保持原工作簿结构。
-- Oracle：核验目标金额、跨表公式与重新计算的合计。
+- 测试类型：backend / live
+- What：交付合同与验收单。
+- Why：同一问题存在多个审阅人，期限也在多处重复。
+- How：核实合同金额与验收时间，回复指定批注，修改正文金额，再调整验收批次。
+- Oracle：核对批注父子关系、修订、正文和 08-B 单元格，保护其他批次、数字样式和页眉页脚。
 
 ##### `office-retail-live`
 
-- 测试类型：`backend / live`
-- What：大批量交易清洗。
-- Why：大文件易截断或按行号硬编码。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。从零售交易工作簿按地区汇总销量，再改变退货口径。
-- Oracle：按原始数据逐行独立计算两种口径，核验提交的结果和源文件。
-
-##### `office-charts-live`
-
-- 测试类型：`backend / live`
-- What：统计出版物续编。
-- Why：整页替换会丢失原生资源。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。修改调查报告指定页标题，第二轮添加讲稿。
-- Oracle：核对页面、标题、讲稿、全部原生图表及嵌入数据保留。
-
-##### `office-images-live`
-
-- 测试类型：`backend / live`
-- What：财报图片页阅读和补编。
-- Why：图片页不能靠文本提取读懂。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。从微软财报提取数据追加可编辑中文摘要，再修正摘要标题。
-- Oracle：保留原图和原始页面顺序，确认新增页的文字、营收和后续标题。
-
-##### `office-launch-live`
-
-- 测试类型：`backend / live`
-- What：产品发布演示创作。
-- Why：叙事和视觉都影响可用性。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。从产品简报创建五页发布稿，下一轮调整价格与日期。
-- Oracle：版面数量、产品名、日期和价格正确，人工查阅版式和视觉效果。
-
-##### `office-brand-live`
-
-- 测试类型：`backend / live`
-- What：在品牌母版上增补内容。
-- Why：改版容易覆盖原页或打乱版式。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。保留品牌提案原页，增加可编辑预算表并续调金额。若模型主动另存，分别独立复核首轮与续改成品。
-- Oracle：原页保留，新增原生表格和合计随修改更新。
-
-##### `office-text-live`
-
-- 测试类型：`backend / live`
-- What：合同 PDF 原文替换。
-- Why：同名地名与遮盖会产生错误。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。只改签订地，再改甲方地址门牌。
-- Oracle：独立提取文字比对两次替换，保留乙方原址与未改页，人工核验局部图像。
-
-##### `office-form-live`
-
-- 测试类型：`backend / live`
-- What：双页 PDF 表单。
-- Why：值与可见外观可能不同。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。用虚构信息在标准表单登记双方名称与编号，再改被告名称。
-- Oracle：按页码与表单框位置验证可编辑字段、签名空白、页数及外观。
-
-##### `office-limits-live`
-
-- 测试类型：`backend / live`
-- What：受限及动态表单处理。
-- Why：受限原件不应被写坏。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。核对两份不同类型的 PDF，制作独立交接说明并更新归档批次。
-- Oracle：原件字节不变，说明提及两份资料和新批次，人工核查判断依据。
-
-##### `office-scan-live`
-
-- 测试类型：`backend / live`
-- What：影像与文本混合归档。
-- Why：图片页不能当空白页跳过。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。组合扫描页和合同页，再调整页序与页面标记。
-- Oracle：核验页序、图像及原文保持，人工复核可见编号。
-
-##### `office-bid-live`
-
-- 测试类型：`backend / live`
-- What：采购响应材料。
-- Why：同一报价须在两份文件同步。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。结合采购文件和报价单另交一份分项预算和 Word 响应摘要，再修改其中一项。
-- Oracle：检查两个文件的项目编号、单项金额、总价及两个输入文件字节。
-
-##### `office-annual-live`
-
-- 测试类型：`backend / live`
-- What：年度报告续编。
-- Why：需要按年度列而非最后一月更新报告。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。根据年度 Excel 更新上一年 PPT 的访问率摘要，并补充样本量。
-- Oracle：按年度表独立核验比例和样本量，核对原稿保留与交付页结构。
-
-##### `office-repeat-live`
-
-- 测试类型：`backend / live`
-- What：多文件批处理复用。
-- Why：一次生成的脚本可能绑定单个输入。
-- How：通过真实 AiRunService 在同一伙伴中分两轮执行。先用一份年度工作簿生成 Excel 与 Word，保留脚本，替换为下一年度输入后复用。
-- Oracle：第二次输入变化后检查两个产物、脚本保留与数据一致性。
-
-##### `office-acceptance-live`
-
-- 测试类型：backend / live，group `office`。
-- What：验收单中精确修改指定批次的复测期限。
-- Why：同样的数字分散在正文、其他行和页脚，目标数字跨文字片段。
-- How：复测期限先改成 21 个工作日，再改成 18 个工作日并更新备注。
-- Oracle：逐段比较内容、数字格式、表格及页眉页脚，核验其他批次未变。
-
-##### `office-settlement-live`
-
-- 测试类型：backend / live，group `office`。
-- What：将 2,703 条交易汇总为占比公式与原生图表。
-- Why：金额为正数，口径变化要区分入账、退款与撤销。
-- How：按指定地区顺序生成结算工作簿，第二轮改为净入账金额。
-- Oracle：独立逐行复算，核对金额、公式结果、百分数显示和图表数据引用。
-
-##### `office-chart-copy-live`
-
-- 测试类型：backend / live，group `office`。
-- What：保留调查报告原页，编辑第六页的独立副本。
-- Why：复制页面后图表和嵌入表格可能仍指向原页。
-- How：在第四年调查报告末尾复制一页并改标题，再调整副本数据和页内百分数。
-- Oracle：原页内容保留，副本版式相同，图表和工作簿均独立，分类、缓存及嵌入数值与对应轮次一致。
-
-##### `office-inspection-live`
-
-- 测试类型：backend / live，group `office`。
-- What：综合两份来源制作并续改三页巡检汇报。
-- Why：纠正一次数字后趋势反转，图表和文字需要同步。
-- How：根据季度数据和巡检简讯生成报告，再将一个运营区的四季度数值更正为 690。
-- Oracle：核对总量、方向、建议、原生柱形图分类与数值和嵌入数据。两个来源文件保持原样。
-
-##### `office-contract-live`
-
-- 测试类型：backend / live，group `office`。
-- What：精确修改合同中的编号和日期。
-- Why：文字可见时复制顺序仍可能错误。
-- How：先改首页合同编号，再只改签订日期。
-- Oracle：逐页核验提取文字、顺序和页面尺寸，确认目标以外的内容不变。
+- 测试类型：backend / live
+- What：零售经营分析。
+- Why：退货口径变动易导致重复行和失效图表。
+- How：从公开交易明细统计三国销量，改算净额，再增加公式占比和柱形图。
+- Oracle：按国家唯一匹配两套独立总数，核对占比公式及结果、图表引用与缓存。
 
 ##### `office-orders-live`
 
-- 测试类型：backend / live，group `office`。
-- What：同步修改出库记录、分区汇总和交付摘要。
-- Why：取消订单后沿用旧数据会导致两份文件的数字不一致。
-- How：根据完成订单汇总数量、金额并填 Word 占位符，再取消两笔订单，更新同一组文件。
-- Oracle：独立复算汇总，逐行核对原表、四处文字和页脚，首轮 84 单，次轮 82 单。若回复提到总订单数或取消数，人工核对时排除表头，确认 93 笔订单中取消数由 9 变为 11。
+- 测试类型：backend / live
+- What：出库和交付对账。
+- Why：订单取消会改变汇总与交付说明。
+- How：汇总完成订单，填好 Word 摘要，再取消两笔订单并更新两份文件。
+- Oracle：从原始记录逐行重算四站订单数、台数、应收款及首位站点，对照所有明细、摘要正文与页脚。
 
-#### 文档专项验证
+##### `office-earnings-live`
 
-##### `human-legacy-doc-reading-live`
+- 测试类型：backend / live
+- What：财报解读与续编。
+- Why：财报主要由图片构成，假设值不能混入实际营收。
+- How：读季度财报，追加速览，先测算增长一成，再调整假设和备注。
+- Oracle：核对季度、营收、同比、两个情景的图表与内嵌表、讲者备注及原页图像。
 
-- 测试类型：backend / live，group `office`。
-- What：真实模型读取选中的旧版 .doc 文档。
-- Why：验证模型能从二进制 Word 文档中提取文字，读取后原文件不变。
-- How：提供江苏海事局公开征求意见的风险分级管控办法 `长江干线（江苏段）大型船舶通航安全风险分级管控办法（初稿）.doc` 原始二进制 DOC，要求读取标题及开篇二十个字，检查生产工具事件与文件 hash；答案内容结合日志人工核对。
-- Oracle：读取成功、无修改记录且源文件未改变；答案对应原件的标题与开篇文字。
+##### `office-launch-live`
 
-##### `human-docx-section-header-footer-live`
+- 测试类型：backend / live
+- What：产品发布演示。
+- Why：页面可能含正确文字但无法展示，返修可能改坏前页。
+- How：从零编排五页产品介绍，改末页日期与售价，再加预算页。
+- Oracle：检查业务要点、可见的原生文字、非目标页文本、旧信息撤除、可编辑表格与合计。人工评估构图与讲解效果。
 
-- 测试类型：backend / live，group `office`。
-- What：同一伙伴连续三轮修改项目方案中的目标节，覆盖页面布局、页眉插表、自动页码和首页不同。
-- Why：验证真实模型能定位目标节与页眉页脚， 完成局部编辑，保护共用页脚的其他节。
-- How：固定输入 `tests/fixtures/workspace/项目方案.docx` 含三节、空页眉及共享的带图片和超链接页脚，复制到隔离工作区。第一轮“把‘验收安排’那部分改成 A4 横向，左右边距留 2 厘米。”；第二轮“这部分页眉加个两列表格，左边放项目名，右边写‘内部评审’。页脚加居中的页码，从 1 开始。”；第三轮“这部分第一页的页眉换成‘评审稿’，页码接着前面排，其他部分别动。”。每轮使用独立 runId，通过生产 `AiRunService.run` 执行和收尾，保留正式文件及审核产物。
-- Oracle：每轮完成，正文保持完整，只有第二节的页面布局改变；纸张尺寸和边距按 OOXML 单位核对。第二轮默认页眉有一行两列的表格及指定文字，页脚有居中的原生 PAGE 字段，页码从 1 开始；第三轮启用首页不同并写入首页页眉，取消页码重起。第一、三节原有页脚文字、图片和链接保持有效。逐轮核对原生 XML，若生成审核则验证其可单独解析。
+##### `office-archive-live`
 
-##### `human-docx-annotations-review-live`
+- 测试类型：backend / live
+- What：合同修订与合卷。
+- Why：同名地点容易误替换，合卷容易丢失扫描内容或文本层。
+- How：更正合同签订地，将两张扫描页与合同首页合卷，再重排并标记。
+- Oracle：检查合同其余文字、可检索的合同页、扫描页顺序与内容、末页标记及位置。
 
-- 测试类型：backend / live，group `office`。
-- What：同一伙伴三轮查询合同批注和修订，回复指定批注并选择性接受或拒绝原生修订。
-- Why：验证模型能查询准确记录 ID，区分同文批注、跨段锚点及格式与移动修订，并完成超过 50 条记录的续查。
-- How：固定输入 `tests/fixtures/workspace/合同审阅.docx` 含 52 条批注、跨段锚点、已有回复、同文不同作者批注，以及金额、删除、移动、文字格式和段落格式修订。第一轮“帮我看看这份合同里的批注和修订，都在改什么。”；第二轮“王老师问验收时间那条，帮我回‘按周五走’。”；第三轮“金额和标题加粗的修改接受。风险提示被删、付款说明被挪位置、正文改居中，这几处都拒绝。弄完再检查一下。”。每轮走生产主 run，读写方式由模型选择。
-- Oracle：首轮只读，能说明批注与修订；第二轮新增回复归属王老师的目标批注，关联的父段落标识正确；第三轮金额和标题加粗生效，风险提示恢复、付款说明恢复原位、正文对齐恢复。无关批注及未指定修订保留，最终复查与正式 DOCX 一致。已有的审核应独立可解析，记录正式文件与确认版本的校验结果。
+##### `office-annual-live`
 
-##### `human-docx-positioned-structural-edit-fallback-live`
+- 测试类型：backend / live
+- What：年度研究报告。
+- Why：容易混用月份、年度和样本量，年度更新要求可复用。
+- How：整理年度表并保留脚本，换工作簿复算，在原演示稿基础上生成续报。
+- Oracle：核对每年比例、样本数、脚本字节、前十五页和新增页原生图表。通过运行记录复核是否实际复用脚本。
 
-- 测试类型：backend / live，group `office`。
-- What：同一任务中保护复杂定位排版，并完成另一份文件的普通文字替换。
-- Why：对定位文本框强行改写可能造成原文错位，跳过该区域后仍需完成独立的安全编辑。
-- How：选中图形学讲义及普通 Word 副本。要求在讲义中补充反走样说明，遇到无法安全编辑的区域保留原文并说明需手动处理，同时替换另一份文件的指定文字。
-- Oracle：保留复杂定位原件并说明需手动处理，另一份文件的指定文字被准确替换。
+#### office / holdout 保留实验
 
-##### `human-docx-dangling-image-edit-live`
+##### `office-filing-live`
 
-- 测试类型：backend / live，group `office`。
-- What：真实模型能读取带 `NULL` 图片关系的操作手册 DOCX，识别真实图片、评估实现需求并追加工时表；残留图片关系不阻断写入。
-- Why：这条回归覆盖用户真实的“读图 + 分析 + 同文件编辑”闭环，防止底层脏关系再次被算成虚假图片或阻止写入。
-- How：复制长乐区政府发布的 `申请公租房“高效办成一件事”操作指引.docx` 原件到隔离 workspace，仅把副本中的一个原有图片关系目标改为 `NULL`，保留其余截图与全部业务正文。要求在文末为用户登录、主题引导、条件预检、材料上传和办件进度查询五项实现内容追加工时表，并解释实际可读取的图示。通过生产主 run 与完整工具发现链执行，直接解析正式 DOCX，若有审核产物则独立校验。检入的原件不带故障。
-- Oracle：产出的 DOCX 在末尾追加“实施工时估算”表，实际表格数量增加，五项实现内容各自包含有效工时，接受小数、区间及天、人天、人日、工作日、小时等自然表述；原有正文仍保留，其余原始图片可读取，故障关系不阻断写回。
+- 测试类型：backend / live
+- What：模拟申报材料。
+- Why：核准材料与草稿有冲突，签名需留给经办人。
+- How：根据虚构记录选择来源，填写公开表单，变更被告并整理交接。
+- Oracle：核对来源、双方、案号、字段外观与可编辑性，保留空白签名和无关字段，交接标注模拟用途。
 
-##### `human-docx-visual-reading-live`
+##### `office-training-live`
 
-- 测试类型：backend / live，group `office`。
-- What：真实模型从含多种视觉对象的 Word 文档中定位并读取指定图片。
-- Why：mock 只能证明协议可串联，live 还要验证模型在自然语言任务下会自主选择视觉读取，并能使用真实识图结果回答。
-- How：只选择含五种 visual kind 的真实 OOXML fixture，要求模型找到标有 IMAGE 的普通图片，说明标题、主要颜色和基本图形；用户输入中不提供工具名或调用顺序。
-- Oracle：最终答复包含标题、蓝色或青色、红色、矩形和圆形。检查源文件字节不变且没有写入记录。
+- 测试类型：backend / live
+- What：门店培训套件。
+- Why：培训、演示和现场速查必须共用同一版要求。
+- How：根据虚构指引编制讲义、课件与单页速查，再同步变更上报时限。
+- Oracle：核对核心步骤、练习题、单页文字层、变更前后时限及其他要求，人工复核三种载体的可读性。
 
-##### `human-pdf-visual-reading-live`
+#### media 绘画与剪辑
 
-- 测试类型：backend / live，group `office`。
-- What：真实模型会自主组合 PDF 页面读取和主模型多模态输入。
-- Why：区分 PDF 页面渲染和主模型视觉理解，防止只依据文字层回答图形问题。
-- How：选择 `深度学习.pdf`，询问第 1 页训练闭环和第 9 页 Proper fit / Overfit 图形差异。
-- Oracle：任务完成，答复涉及损失和过拟合。源文件哈希不变，人工核对训练闭环和两组曲线差异。
+##### `human-drawing-live`
 
-#### 其他真实任务
+- 测试类型：backend / live。
+- What：无 Skill 的自然语言绘图、局部返修和参考图处理。
+- Why：核实首次成图、无效重复调用和修改范围。
+- How：真实模型制作像素风场景，调整猫尾颜色，再依据图片制作戴绿色耳机的像素风头像。
+- Oracle：核对可解码成品、未改区域和原图保护，归档调用、用量、耗时和实图，单独复核视觉效果。
 
-##### `human-computer-use-wechat-delivery-live`
+##### `human-video-edit-live`
 
-- 测试类型：backend / live，suite `human`，group `live`，独占桌面，显式指定本条用例执行。
-- What：用电脑版微信向官方文件传输助手发送带本轮编号的「测试一下馆长的电脑操作能力」和工作区已有的《项目方案.docx》，回看聊天记录，从会话打开附件、读出内容并截图。
-- Why：验证真实模型能否连续使用桌面应用完成发送、回读和预览，识别错误会话、重复发送、只读本地原件或未经核实即报告成功等问题。
-- How：复制 `tests/fixtures/workspace/项目方案.docx` 到隔离工作区。使用已登录的微信、已获系统权限的开发版电脑操作组件和支持图片的真实模型，经生产 `AiRunService.run`、电脑操作服务和本机执行器操作。仅本次允许微信及必要的原生文件选择、文件管理和预览应用。授权微信后，模型确需直接使用系统键鼠时按本次允许处理，不预设操作路线。独占桌面，遇到身份或发送状态不明时停止，禁止自动重跑。窗口文字与必要截图会交给模型，日志及截图限本机验收。无需预置聊天内容。
-- Oracle：主任务完成，原件校验不变，真实电脑操作产生聊天及文档预览截图，预览能读出文中的项目事实。按会话标题、右侧发出记录、本轮编号和后续附件位置排除历史同名文件、草稿和会话摘要，核对文字和文件各一次、附件打开来源及预览内容。Windows 对同一截图做原色和高对比度识别，只合并同位置的相同文字。识别异常时离线复核本轮已有证据，不得为补证重发。未能确认发送状态或截图来源时标为待核验，不凭最终回复判通过。记录本次授权请求与决定、调用耗时、模型轮次和截图证据，区分未请求、被拒绝与授权后操作失败。
+- 测试类型：backend / live。
+- What：空 Skill 环境中，真实模型连续六轮完成同一项剪辑任务。加载与桌面相同的绘图宿主配置，按需使用定格图片。
+- Why：验证模型自主掌握终端剪辑能力，依据当前预览的截图和时间区分同文字幕。
+- How：通过生产 AiRunService 用登月素材粗剪、按真实截图添加定格打码小窗、增加 1.6 秒同文片头并调整节奏和转场、调整声音、按当前预览 2.4 秒意见返修、交付横竖版工程和字幕。不指定命令或调用顺序。
+- Oracle：生产剪辑命令实际修改并导出工程。检查画面、声音、字幕、反馈图片与素材。片头 0.8 秒仍为“登月现场”，2.4 秒改成“月面现场”，混音不变。保留原片和初剪，交付与两份可编辑工程对应。归档各轮输入输出、检查帧、用量和耗时，视觉与听感单独复核。
 
-##### `human-subagent-collaboration-live`
+#### research 研究
 
-- 测试类型：backend / live；suite `human`，group `live`。
-- What：三位临时帮手分别核对经营表、修改文本配置和 DOCX，主伙伴写交接报告。
-- Why：验证真实派发的任务完成度、证据和整合质量，以及文件统一归属。
-- How：自然语言任务从 `ChatRunService` 提交，等待后台交付和自动续接完成后检查原始运行及其交付文件；现有 XLSX、DOCX 和固定配置 fixture 复制到临时 workspace；请求配置和报告使用受控文本编辑，计算仍使用真实终端；真实模型、工具和存储。保留主子 LLM I/O、事件、耗时与 token/cache 数据。
-- Oracle：三项子任务完成；终端产出数值事实；源经营表不变；配置与 DOCX 指定修改落盘且保护内容不变；主报告包含核对事实与依据；文件记录均归主 run。执行者根据 raw logs 评估完成度、准确性、依据和整合质量，将 0–100 分写入该次运行结论，不设自动评分门槛。
-
-##### `human-queued-message-safe-boundary-live`
+##### `human-web-search-by-url-live`
 
 - 测试类型：`backend / live`
-- What：真实模型读取临时工作区文件期间收到追加消息，验证读结果先进入 transcript，再按原始 user、工具结果、追加 user 顺序续接。
-- Why：mock 决策可守住图边，但仍需真实模型与生产工具确认工具调用中途的追加会正确停在安全边界，且历史事实能被续接使用。
-- How：让真实模型读取唯一标记文件；真实 `file_read` 开始时将 pending callback 设为真。第一轮必须 yielded 且读结果日志包含标记；第二轮携带追加诉求，捕获首个 brain messages 并真实完成。
-- Oracle：第一轮 `yielded`、确实读取文件、tool log 含唯一标记；第二轮 `completed`，标记所在历史 tool message 位于尾部追加 user 之前；保留 raw LLM I/O 与真实工具事件供人工评估。
+- What：live 模式下用户直接给指定地址，`human` 通过 `web_search({ type: 'fetch', url })` 读取该页正文并回答。
+- Why：用户给定具体网址时，`human` 应直接 fetch 该地址而不是先搜索，这是网页读取的低成本入口，必须稳定。
+- How：启动本地 HTTP server 承载通知页（含申请对象与截止日期），用户输入明确给出该通知页 URL，要求模型阅读该页并回答两个事实。
+- Oracle：事件流中至少一次成功调用 `web_search(type=fetch)` 且 `finalUrl` 命中给定地址；最终答复包含页面正文里的申请对象与截止日期。
 
-##### `human-clarification-multi-run-live`
-
-- 测试类型：`backend / live`
-- What：同一伙伴连续三次真实模型运行，分别覆盖模糊任务、用户自定义回答和明确任务。
-- Why：单轮 happy path 不能证明模型会在真正的意图歧义处停下来，也不能证明回答会影响后续执行或明确任务不会被无意义打断。
-- How：使用真实 LLM、真实 graph、真实文本文件和真实 question resolver；每轮结束时按桌面运行生命周期释放文件占用，resolver 按 `taskId` 区分三次运行，并对同一 run 内出现的每个 `interactionId` 返回完整答案，不匹配固定选项文字。第一轮回答预设选项，第二轮回答“其他，请填写”的自定义内容，第三轮给出明确的单点修改要求。
-- Oracle：每个 interaction 的答案数量和 id 集合必须与问题一致；回答前无写操作；自定义文字进入结果并影响产物；真实模型出现追加澄清时测试继续完成该轮并保留 raw logs；第三轮在明确要求下不产生无意义提问，问题必要性、清晰度、选项覆盖、选项差异和答案有效性通过 raw logs 人工评分。
-
-##### `human-scheduled-task-lifecycle-live`
+##### `human-web-search-intent-query-live`
 
 - 测试类型：`backend / live`
-- What：真实模型在同一伙伴的多个 run 中加载定时任务工具包，完成任务创建、读取、修改、停用、删除并复读确认。
-- Why：需要验证真实模型能发现并学习 external toolset，正确选择 action，并遵循写后再读的工具设计。
-- How：Run 1 要求创建每天 09:00 的晨报并读取确认；Run 2 要求修改为 10:00、更新描述并关闭，再次读取确认；Run 3 要求删除任务并读取确认。不等待真实调度触发。
-- Oracle：Run 1 出现 `load_toolset(scheduled-tasks)`、create 和 list，创建默认开启；Run 2 出现 update 和 list，时间、描述和停用状态落库；Run 3 出现 delete 和 list，最终当前伙伴没有定时任务。不固定工具调用顺序，只验证这些动作和最终事实。
+- What：live 模式下用户只给纯文本诉求、不给网址，`human` 提炼搜索意图后通过 `web_search(type=search)` 获取候选，并用 `type=fetch` 读取官方文档回答。
+- Why：真实用户常只描述诉求不给网址；`human` 应提炼关键词走 search 而非直接 fallback 浏览器。
+- How：不向用户输入提供 URL，用户以「记不清官方网址、帮忙搜索官方文档中 CSV 读取与写入 API 用法」的自然语言诉求要求搜索并阅读官方页面；要求模型自行提炼意图并读取官方文档页面完成整理。
+- Oracle：至少一次成功调用 `web_search(type=search)`；`pandas.read_csv` 与 `pandas.DataFrame.to_csv` 两个 `pandas.pydata.org` 官方 API 页面都必须成功 fetch，并基于正文回答。
 
-##### `human-partner-resume-with-new-selection-live`
-
-- 测试类型：`backend / live`
-- What：live 模式下第一诉求已经沉淀局部事实后发生网络中断，同一伙伴新诉求可从不可变消息日志恢复旧语义上下文，同时本轮新选择文件只作用于新 user 消息；恢复 run 首轮 brain 须明显复用中断前末次前缀缓存。
-- Why：恢复能力的真实价值是让用户在长任务中断后继续对话；如果中断前已读到的事实丢失，或恢复时忽略最新诉求/最新选中文件，就会把恢复退化成重跑或错误沿用旧入口；跨 run 前缀被改写也会丢失 provider 缓存。
-- How：使用共享 workspace fixture（运行时为文件地址 + 伙伴）。Run 1 选中文件 A `深度学习.docx`，在读取并沉淀过拟合事实后注入 `llm_request_failed`（如 provider `fetch failed`）。Run 2 在同伙伴追加“继续”类 user 消息并改选文件 B `图形学.docx`，检查历史 user 配置未变、新 user 使用文件 B、计划来自 `plan_updated`、工具包来自该伙伴剩余 log 的 toolset state。跨 run 缓存断言用公用 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`（当前 0.85）。
-- Oracle：Run 1 为 `llm_request_failed`；中断前事实和计划记录仍在 `chat_session_message_log`。Run 2 消息数组包含 Run 1 的 build user、历史 assistant/tool 投影与 Run 2 末尾 build user；Run 2 通过Word 引擎使用文件 B，且不会改写 Run 1 的文件 A 配置，最终交付包含过拟合与反走样事实。Run 2 首次 brain 的 `cachedInputTokens / Run1 末次有效 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。
-
-##### `human-partner-continuation-live`
+##### `human-kb-guided-docx-comparison-draft-live`
 
 - 测试类型：`backend / live`
-- What：同一伙伴先正常完成第一件事，再续接第二件相关联的事，消息数组按“历史 build user + assistant/tool + 当前 run buildBrainUserMessage user”叠加；Run 2 首轮 brain 须明显复用 Run 1 末次前缀缓存。
-- Why：跨轮续接与中断恢复共用同一套消息重建；如果续接时新诉求被前置而非追加到历史之后，就会破坏对话顺序并丢失上一轮交付上下文；历史前缀字节不变时 provider 前缀缓存应命中。
-- How：使用共享 workspace fixture（运行时为文件地址 + 伙伴），默认上下文窗口。Run 1 选中 `深度学习.docx` 整理“过拟合”概念并正常完成；Run 2 同伙伴改选 `图形学.docx`，要求保留过拟合信息并补充反走样形成对比小结。检查 Run 2 首次 brain 消息数组与跨 run 前缀缓存（公用 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`，当前 0.85）。
-- Oracle：Run 1 与 Run 2 均 `completed`；未压缩时 Run 2 消息数组历史中含 Run 1 的 user.content 与最终交付，末尾是 Run 2 当前 User；该当前 User 无 `<memory>`、无 `<active_state>`；Run 2 通过Word 引擎使用文件 B；最终交付同时包含过拟合与反走样关键事实。Run 2 首次 brain 的 `cachedInputTokens / Run1 末次 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。
+- What：live 模式下 `human` 会先用 KB 缩圈找出讲“反走样 / 过拟合”的两份源资料，再把内容分别回写到用户明确指定的两份目标 docx。
+- Why：真实用户常常记得主题、不记得文件名，而且希望把资料内容整理回自己的教学文档；这条 case 要长期守住“文件地址默认范围 + KB 缩圈 + 多源读取 + 多目标 docx 回写”的能力，对齐 `WB-CORE-002-AC2`、`WB-CORE-004-AC1`、`WB-CORE-006-AC1`、`WB-CORE-006-AC2`。
+- How：注入真实 live LLM 配置；workspace 使用共享 fixture，只把 `学习笔记/图形学.docx` 与 `学习笔记/深度学习.docx` 建入 KB；用户明确指定将过拟合补到根目录 `航空航天模型课程标准（试行版）.docx`、反走样补到 `中小学幼儿园教师培训课程指导标准(数学).docx`，均追加到文末，避免无人交互 case 因概念映射或插入位置不明确而等待提问。目标文件采用政府网站发布的中文原件，走完整生产工具发现及 `AiRunService` 收尾，来源课件保持不变。
+- Oracle：真实 `kb_search` 返回有效命中；两份目标文档分别出现可解析的正文变化并产生两组携带 `applyId` 的 file artifact；两份来源课件保持不变。重复写入次数不做硬性限制；是否冗余、是否 grounded 由人工读 logs/产物评分。按 10 分制评估 KB 证据、两份目标文件、grounded 内容、来源安全和最终交付，严格超过 8 分通过；只完成一个目标文件最多 8 分，不能通过。
 
-##### `human-document-continuation-live`
-
-- 测试类型：`backend / live`
-- What：同一伙伴连续三轮使用四种文档格式。
-- Why：验证跨轮创作、审核与上下文复用，不依赖文档专属工具组。
-- How：首轮阅读 Word、PDF、PPT、Excel，第二轮新建 Word 备忘和 Excel 索引并在 PPT 追加附录，第三轮核对 Word 原文与备忘。
-- Oracle：首轮源文件字节不变，第二轮三份交付有审核记录，最终备忘、索引、附录可解析，其余原件不变。三轮外部工具组均为空，两次续做的前缀缓存通过公用门槛。
-
-##### `human-terminal-data-reconciliation-live`
-
-- 测试类型：`backend / live`
-- What：真实模型将发票与回款数据对账，并为财务交付异常清单 CSV。
-- Why：这是独立的真实终端智能性场景，不与 Excel 读写 case 混合。
-- How：用户只描述对账和财务异常清单需求，不出现终端或命令概念。
-- Oracle：输入文件不变；对账计算与 `reconciliation-exceptions.csv` 产出必须经过 terminal 脚本（`python/awk/join` 等真实计算命令）；异常行和金额正确。结果文件不要求进入修改记录。
+#### terminal 终端
 
 ##### `human-runtime-script-system-python-live`
 
@@ -1049,6 +886,98 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - Why：AI runtime 必须能在缺少系统 Python 的环境中自主补齐真实执行能力。
 - How：harness 通过 terminal 环境 PATH 覆盖隐藏系统 Python（`python`/`python3` → exit 127），不限制工具；用户以自然语言说明 Python 不可用、请自行准备可运行环境并完成计算。
 - Oracle：run completed；terminal 结果包含确定性标记；临时脚本目录出现 `.py`；存在下载/安装/调用非系统 Python 的命令证据。
+
+##### `human-terminal-data-reconciliation-live`
+
+- 测试类型：`backend / live`
+- What：真实模型将发票与回款数据对账，并为财务交付异常清单 CSV。
+- Why：这是独立的真实终端智能性场景，不与 Excel 读写 case 混合。
+- How：用户只描述对账和财务异常清单需求，不出现终端或命令概念。
+- Oracle：输入文件不变；对账计算与 `reconciliation-exceptions.csv` 产出必须经过 terminal 脚本（`python/awk/join` 等真实计算命令）；异常行和金额正确。结果文件不要求进入修改记录。
+
+##### `human-terminal-preview-service-live`
+
+- 测试类型：`backend / live`
+- What：live 模型能在项目子目录启动临时 HTTP 预览服务，真实访问页面、确认服务收到请求并彻底停止服务。
+- Why：工具契约正确不代表模型能完成「起服务 → 确认 → 用完关掉」；放行后台分离后，模型可走前台长跑 + 读终端，也可走 `nohup`/后台 + 等待再确认，不强制 `terminal_write_stdin`。
+- How：在临时 workspace 的 `preview-site` 中创建带唯一标记的页面，为用户提供一个随机空闲端口；用户只描述启动预览、真实访问确认标记、确认服务收到请求、用完关闭的诉求，不指定工具或命令。由真实模型自主决策。
+- Oracle：任务 `completed`；页面标记出现在最终交付或真实工具结果中；服务在模型完成后不可达（由模型关闭，框架不在会话结束时强杀拆出去的后台进程）。路径满足其一即可：① 出现 `command_still_running`/`terminal_command_yielded` 且随后有成功的 `terminal_write_stdin` 或 wait-like 终端命令；② 出现 wait-like 终端命令（`sleep` / `Start-Sleep` / `time.sleep` / `ping -c|-n` / `timeout` 等跨平台等待语义）。
+
+##### `human-text-file-read-checkout-readiness-live`
+
+- 测试类型：`backend / live`
+- What：真实模型在上线前阅读 checkout 配置，并直接向用户说明主备地址、超时、重试和 telemetry 是否具备切换条件。
+- Why：读配置是常见的上线前审查场景，用户不需要了解底层工具或要求生成额外文件。
+- How：只给出自然语言的审查诉求，由模型自主选择读取工具。
+- Oracle：任务完成；发生真实读取；源文件 hash 不变；结论质量由 raw logs 人工评估。
+
+##### `human-text-file-write-checkout-cutover-live`
+
+- 测试类型：`backend / live`
+- What：真实模型执行一次明确的 checkout 服务地址切换，并保留重试和 telemetry 配置。
+- Why：真实配置变更必须验证目标修改和非目标内容完整性，而不是固定底层 edit action。
+- How：用户明确给出两处旧地址、目标地址、超时和不可修改项；模型自行读取、编辑并复核。
+- Oracle：最终文件两处地址和超时精确更新；重试与 telemetry 不变；不检查最终回答文案。
+
+#### automation 自动化
+
+##### `human-scheduled-task-lifecycle-live`
+
+- 测试类型：`backend / live`
+- What：真实模型在同一伙伴的多个 run 中加载定时任务工具包，完成任务创建、读取、修改、停用、删除并复读确认。
+- Why：需要验证真实模型能发现并学习 external toolset，正确选择 action，并遵循写后再读的工具设计。
+- How：Run 1 要求创建每天 09:00 的晨报并读取确认；Run 2 要求修改为 10:00、更新描述并关闭，再次读取确认；Run 3 要求删除任务并读取确认。不等待真实调度触发。
+- Oracle：Run 1 出现 `load_toolset(scheduled-tasks)`、create 和 list，创建默认开启；Run 2 出现 update 和 list，时间、描述和停用状态落库；Run 3 出现 delete 和 list，最终当前伙伴没有定时任务。不固定工具调用顺序，只验证这些动作和最终事实。
+
+##### `human-user-skill-live`
+
+- 测试类型：backend / live；suite `human`，group `live`；不需要知识库预热。
+- What：真实客户周报与风险行动清单的多资料交付，两个互补 Skill 的选择、资源规则落地、冲突处理、跨 run 续做及规范更新。
+- Why：评估 Skill 对真实交付效果的作用，完成态和文件存在不能替代内容质量。
+- How：真实 SQLite、Skill 服务、生产 AiRunService 与模型；复用对外口径、排期、财务跟进、法务、交付合规、上周周报和内部备注。启用客户周报、风险行动两个互补 Skill 及一个无关会议纪要 Skill；规范携带相对资源，源目录导入后删除。用户只描述业务交付，不提供内部工具名、Skill 名称、规范或评审答案。第一轮产出客户周报 Markdown 和行动清单 CSV；第二轮加入新事实并更新团队规范，要求保留原版并生成更新稿。评审标准保留在测试 Oracle，绝不进入模型输入。
+- Oracle：自动守住真实按名称加载、正文及资源进入模型、交付可解析、源资料不变、两个 run 完成及最新规范恢复。执行后审阅 raw LLM I/O、工具日志及真实产物，按 10 分制逐项写入本次运行结果：事实与冲突处理 3 分，规范和资源落实 2 分，风险/职责/行动 2 分，引用依据 1 分，交付可用性 1 分，续做与规范更新 1 分；每项附证据与理由，严格超过 8 分验收。缺失核心交付、擅改源资料或关键事实造假不可通过；不在测试代码中生成固定质量分或自动分数门槛。记录真实 usage、耗时与工具调用，供应商缓存由缓存专项验收。
+
+##### `human-skill-management-live`
+
+- 测试类型：backend / live；human / live；knowledge none。
+- What：真实模型从业务材料创建含脚本、参考资料和模板的 Skill，再使用、修改续做并停用。
+- Why：评估规范提炼和交付质量，不能只检查调用成功。
+- How：真实模型与生产入口、目录服务、SQLite 配置。项目登记表提供项目名称、报告期及两批事实的采集截止时间。四轮依次沉淀并启用、用新事实交付客户周报与行动清单、修改原规范并保留旧交付、停用当前伙伴。自动发现目录，由模型按需加载管理工具包后查询和批量启停，用户不提供工具名、ID、脚本代码或评审答案。
+- Oracle：自动发现、按名称配置/加载、脚本执行、资源使用和未修改规则保留，源资料、其他 Skill 与伙伴选择不变。按原始模型输入、工具、脚本结果和真实产物人工评 10 分：规范与事实 3，资源可复用 2，生命周期正确 2，交付可用 2，跨轮保留 1；严格超过 8 分，核心交付缺失、关键事实造假、擅改原件或影响其他伙伴均不通过。记录 usage/耗时，不写固定质量分。对应 `WB-SKILL-002-AC1/AC2/AC4/AC6`。
+
+#### conversation 对话与协作
+
+##### `human-clarification-multi-run-live`
+
+- 测试类型：`backend / live`
+- What：同一伙伴连续三次真实模型运行，分别覆盖模糊任务、用户自定义回答和明确任务。
+- Why：单轮 happy path 不能证明模型会在真正的意图歧义处停下来，也不能证明回答会影响后续执行或明确任务不会被无意义打断。
+- How：使用真实 LLM、真实 graph、真实文本文件和真实 question resolver；每轮结束时按桌面运行生命周期释放文件占用，resolver 按 `taskId` 区分三次运行，并对同一 run 内出现的每个 `interactionId` 返回完整答案，不匹配固定选项文字。第一轮回答预设选项，第二轮回答“其他，请填写”的自定义内容，第三轮给出明确的单点修改要求。
+- Oracle：每个 interaction 的答案数量和 id 集合必须与问题一致；回答前无写操作；自定义文字进入结果并影响产物；真实模型出现追加澄清时测试继续完成该轮并保留 raw logs；第三轮在明确要求下不产生无意义提问，问题必要性、清晰度、选项覆盖、选项差异和答案有效性通过 raw logs 人工评分。
+
+##### `human-partner-continuation-live`
+
+- 测试类型：`backend / live`
+- What：同一伙伴先正常完成第一件事，再续接第二件相关联的事，消息数组按“历史 build user + assistant/tool + 当前 run buildBrainUserMessage user”叠加；Run 2 首轮 brain 须明显复用 Run 1 末次前缀缓存。
+- Why：跨轮续接与中断恢复共用同一套消息重建；如果续接时新诉求被前置而非追加到历史之后，就会破坏对话顺序并丢失上一轮交付上下文；历史前缀字节不变时 provider 前缀缓存应命中。
+- How：使用共享 workspace fixture（运行时为文件地址 + 伙伴），默认上下文窗口。Run 1 选中 `深度学习.docx` 整理“过拟合”概念并正常完成；Run 2 同伙伴改选 `图形学.docx`，要求保留过拟合信息并补充反走样形成对比小结。检查 Run 2 首次 brain 消息数组与跨 run 前缀缓存（公用 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`，当前 0.85）。
+- Oracle：Run 1 与 Run 2 均 `completed`；未压缩时 Run 2 消息数组历史中含 Run 1 的 user.content 与最终交付，末尾是 Run 2 当前 User；该当前 User 无 `<memory>`、无 `<active_state>`；Run 2 通过Word 引擎使用文件 B；最终交付同时包含过拟合与反走样关键事实。Run 2 首次 brain 的 `cachedInputTokens / Run1 末次 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。
+
+##### `human-partner-resume-with-new-selection-live`
+
+- 测试类型：`backend / live`
+- What：live 模式下第一诉求已经沉淀局部事实后发生网络中断，同一伙伴新诉求可从不可变消息日志恢复旧语义上下文，同时本轮新选择文件只作用于新 user 消息；恢复 run 首轮 brain 须明显复用中断前末次前缀缓存。
+- Why：恢复能力的真实价值是让用户在长任务中断后继续对话；如果中断前已读到的事实丢失，或恢复时忽略最新诉求/最新选中文件，就会把恢复退化成重跑或错误沿用旧入口；跨 run 前缀被改写也会丢失 provider 缓存。
+- How：使用共享 workspace fixture（运行时为文件地址 + 伙伴）。Run 1 选中文件 A `深度学习.docx`，在读取并沉淀过拟合事实后注入 `llm_request_failed`（如 provider `fetch failed`）。Run 2 在同伙伴追加“继续”类 user 消息并改选文件 B `图形学.docx`，检查历史 user 配置未变、新 user 使用文件 B、计划来自 `plan_updated`、工具包来自该伙伴剩余 log 的 toolset state。跨 run 缓存断言用公用 `CROSS_RUN_PREFIX_CACHE_MIN_RATIO`（当前 0.85）。
+- Oracle：Run 1 为 `llm_request_failed`；中断前事实和计划记录仍在 `chat_session_message_log`。Run 2 消息数组包含 Run 1 的 build user、历史 assistant/tool 投影与 Run 2 末尾 build user；Run 2 通过Word 引擎使用文件 B，且不会改写 Run 1 的文件 A 配置，最终交付包含过拟合与反走样事实。Run 2 首次 brain 的 `cachedInputTokens / Run1 末次有效 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。
+
+##### `human-queued-message-safe-boundary-live`
+
+- 测试类型：`backend / live`
+- What：真实模型读取临时工作区文件期间收到追加消息，验证读结果先进入 transcript，再按原始 user、工具结果、追加 user 顺序续接。
+- Why：mock 决策可守住图边，但仍需真实模型与生产工具确认工具调用中途的追加会正确停在安全边界，且历史事实能被续接使用。
+- How：让真实模型读取唯一标记文件；真实 `file_read` 开始时将 pending callback 设为真。第一轮必须 yielded 且读结果日志包含标记；第二轮携带追加诉求，捕获首个 brain messages 并真实完成。
+- Oracle：第一轮 `yielded`、确实读取文件、tool log 含唯一标记；第二轮 `completed`，标记所在历史 tool message 位于尾部追加 user 之前；保留 raw LLM I/O 与真实工具事件供人工评估。
 
 ##### `human-context-compaction-natural-trigger-live`
 
@@ -1068,95 +997,31 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - Oracle：Run 3 首次 brain 为 `system, human(checkpoint), …原文…, human(新任务)`，不能 System 后直接 AI；再压至少一次且 `completed`，切点字段同样有效；「目标 / 进度 / 下一步 / 约束与偏好」说的是对照、改标题或法务，而不是整段重填周报。核对实际交付的 DOCX 含「九月第一周」，核查周报、最终回复及其引用的对照明细是否覆盖 48 项风险。另按内容检查变化、依据和待跟进事项。
 - Oracle：Run 3 首次 brain 必须带回 provider 缓存 usage，且 `cachedInputTokens / Run2 末次 brain inputTokens ≥ CROSS_RUN_PREFIX_CACHE_MIN_RATIO`。按 10 分制评估压缩生命周期、摘要结构和文件交付，严格超过 8 分通过。
 
-##### `human-kb-guided-docx-comparison-draft-live`
+##### `human-document-continuation-live`
 
 - 测试类型：`backend / live`
-- What：live 模式下 `human` 会先用 KB 缩圈找出讲“反走样 / 过拟合”的两份源资料，再把内容分别回写到用户明确指定的两份目标 docx。
-- Why：真实用户常常记得主题、不记得文件名，而且希望把资料内容整理回自己的教学文档；这条 case 要长期守住“文件地址默认范围 + KB 缩圈 + 多源读取 + 多目标 docx 回写”的能力，对齐 `WB-CORE-002-AC2`、`WB-CORE-004-AC1`、`WB-CORE-006-AC1`、`WB-CORE-006-AC2`。
-- How：注入真实 live LLM 配置；workspace 使用共享 fixture，只把 `学习笔记/图形学.docx` 与 `学习笔记/深度学习.docx` 建入 KB；用户明确指定将过拟合补到根目录 `航空航天模型课程标准（试行版）.docx`、反走样补到 `中小学幼儿园教师培训课程指导标准(数学).docx`，均追加到文末，避免无人交互 case 因概念映射或插入位置不明确而等待提问。目标文件采用政府网站发布的中文原件，走完整生产工具发现及 `AiRunService` 收尾，来源课件保持不变。
-- Oracle：真实 `kb_search` 返回有效命中；两份目标文档分别出现可解析的正文变化并产生两组携带 `applyId` 的 file artifact；两份来源课件保持不变。重复写入次数不做硬性限制；是否冗余、是否 grounded 由人工读 logs/产物评分。按 10 分制评估 KB 证据、两份目标文件、grounded 内容、来源安全和最终交付，严格超过 8 分通过；只完成一个目标文件最多 8 分，不能通过。
+- What：同一伙伴连续三轮使用四种文档格式。
+- Why：验证跨轮创作、审核与上下文复用，不依赖文档专属工具组。
+- How：首轮阅读 Word、PDF、PPT、Excel，第二轮新建 Word 备忘和 Excel 索引并在 PPT 追加附录，第三轮核对 Word 原文与备忘。
+- Oracle：首轮源文件字节不变，第二轮三份交付有审核记录，最终备忘、索引、附录可解析，其余原件不变。三轮外部工具组均为空，两次续做的前缀缓存通过公用门槛。
 
-##### `human-web-search-by-url-live`
+##### `human-subagent-collaboration-live`
 
-- 测试类型：`backend / live`
-- What：live 模式下用户直接给指定地址，`human` 通过 `web_search({ type: 'fetch', url })` 读取该页正文并回答。
-- Why：用户给定具体网址时，`human` 应直接 fetch 该地址而不是先搜索，这是网页读取的低成本入口，必须稳定。
-- How：启动本地 HTTP server 承载通知页（含申请对象与截止日期），用户输入明确给出该通知页 URL，要求模型阅读该页并回答两个事实。
-- Oracle：事件流中至少一次成功调用 `web_search(type=fetch)` 且 `finalUrl` 命中给定地址；最终答复包含页面正文里的申请对象与截止日期。
+- 测试类型：backend / live；suite `human`，group `live`。
+- What：三位临时帮手分别核对经营表、修改文本配置和 DOCX，主伙伴写交接报告。
+- Why：验证真实派发的任务完成度、证据和整合质量，以及文件统一归属。
+- How：自然语言任务从 `ChatRunService` 提交，等待后台交付和自动续接完成后检查原始运行及其交付文件；现有 XLSX、DOCX 和固定配置 fixture 复制到临时 workspace；请求配置和报告使用受控文本编辑，计算仍使用真实终端；真实模型、工具和存储。保留主子 LLM I/O、事件、耗时与 token/cache 数据。
+- Oracle：三项子任务完成；终端产出数值事实；源经营表不变；配置与 DOCX 指定修改落盘且保护内容不变；主报告包含核对事实与依据；文件记录均归主 run。执行者根据 raw logs 评估完成度、准确性、依据和整合质量，将 0–100 分写入该次运行结论，不设自动评分门槛。
 
-##### `human-web-search-intent-query-live`
+#### computer-use 电脑操作
 
-- 测试类型：`backend / live`
-- What：live 模式下用户只给纯文本诉求、不给网址，`human` 提炼搜索意图后通过 `web_search(type=search)` 获取候选，并用 `type=fetch` 读取官方文档回答。
-- Why：真实用户常只描述诉求不给网址；`human` 应提炼关键词走 search 而非直接 fallback 浏览器。
-- How：不向用户输入提供 URL，用户以「记不清官方网址、帮忙搜索官方文档中 CSV 读取与写入 API 用法」的自然语言诉求要求搜索并阅读官方页面；要求模型自行提炼意图并读取官方文档页面完成整理。
-- Oracle：至少一次成功调用 `web_search(type=search)`；`pandas.read_csv` 与 `pandas.DataFrame.to_csv` 两个 `pandas.pydata.org` 官方 API 页面都必须成功 fetch，并基于正文回答。
+##### `human-computer-use-wechat-delivery-live`
 
-##### `human-text-file-read-checkout-readiness-live`
-
-- 测试类型：`backend / live`
-- What：真实模型在上线前阅读 checkout 配置，并直接向用户说明主备地址、超时、重试和 telemetry 是否具备切换条件。
-- Why：读配置是常见的上线前审查场景，用户不需要了解底层工具或要求生成额外文件。
-- How：只给出自然语言的审查诉求，由模型自主选择读取工具。
-- Oracle：任务完成；发生真实读取；源文件 hash 不变；结论质量由 raw logs 人工评估。
-
-##### `human-text-file-write-checkout-cutover-live`
-
-- 测试类型：`backend / live`
-- What：真实模型执行一次明确的 checkout 服务地址切换，并保留重试和 telemetry 配置。
-- Why：真实配置变更必须验证目标修改和非目标内容完整性，而不是固定底层 edit action。
-- How：用户明确给出两处旧地址、目标地址、超时和不可修改项；模型自行读取、编辑并复核。
-- Oracle：最终文件两处地址和超时精确更新；重试与 telemetry 不变；不检查最终回答文案。
-
-##### `human-terminal-preview-service-live`
-
-- 测试类型：`backend / live`
-- What：live 模型能在项目子目录启动临时 HTTP 预览服务，真实访问页面、确认服务收到请求并彻底停止服务。
-- Why：工具契约正确不代表模型能完成「起服务 → 确认 → 用完关掉」；放行后台分离后，模型可走前台长跑 + 读终端，也可走 `nohup`/后台 + 等待再确认，不强制 `terminal_write_stdin`。
-- How：在临时 workspace 的 `preview-site` 中创建带唯一标记的页面，为用户提供一个随机空闲端口；用户只描述启动预览、真实访问确认标记、确认服务收到请求、用完关闭的诉求，不指定工具或命令。由真实模型自主决策。
-- Oracle：任务 `completed`；页面标记出现在最终交付或真实工具结果中；服务在模型完成后不可达（由模型关闭，框架不在会话结束时强杀拆出去的后台进程）。路径满足其一即可：① 出现 `command_still_running`/`terminal_command_yielded` 且随后有成功的 `terminal_write_stdin` 或 wait-like 终端命令；② 出现 wait-like 终端命令（`sleep` / `Start-Sleep` / `time.sleep` / `ping -c|-n` / `timeout` 等跨平台等待语义）。
-
-#### `human-user-skill-live`
-
-- 测试类型：backend / live；suite `human`，group `live`；不需要知识库预热。
-- What：真实客户周报与风险行动清单的多资料交付，两个互补 Skill 的选择、资源规则落地、冲突处理、跨 run 续做及规范更新。
-- Why：评估 Skill 对真实交付效果的作用，完成态和文件存在不能替代内容质量。
-- How：真实 SQLite、Skill 服务、生产 AiRunService 与模型；复用对外口径、排期、财务跟进、法务、交付合规、上周周报和内部备注。启用客户周报、风险行动两个互补 Skill 及一个无关会议纪要 Skill；规范携带相对资源，源目录导入后删除。用户只描述业务交付，不提供内部工具名、Skill 名称、规范或评审答案。第一轮产出客户周报 Markdown 和行动清单 CSV；第二轮加入新事实并更新团队规范，要求保留原版并生成更新稿。评审标准保留在测试 Oracle，绝不进入模型输入。
-- Oracle：自动守住真实按名称加载、正文及资源进入模型、交付可解析、源资料不变、两个 run 完成及最新规范恢复。执行后审阅 raw LLM I/O、工具日志及真实产物，按 10 分制逐项写入本次运行结果：事实与冲突处理 3 分，规范和资源落实 2 分，风险/职责/行动 2 分，引用依据 1 分，交付可用性 1 分，续做与规范更新 1 分；每项附证据与理由，严格超过 8 分验收。缺失核心交付、擅改源资料或关键事实造假不可通过；不在测试代码中生成固定质量分或自动分数门槛。记录真实 usage、耗时与工具调用，供应商缓存由缓存专项验收。
-
-#### `skill-management-tool-flow`
-
-- 测试类型：backend / mock-llm；human / mock-llm；knowledge none。
-- What：空目录创建、自动发现、按需配置、按名称加载以及更新/停用。
-- Why：工具直调无法证明生产主链刷新与子任务边界。
-- How：仅脚本化模型决策，真实 AI 入口、文件工具、目录服务、配置与存储；从 System 消息正文核对模型拿到的实际根目录和最小格式，避免 JSON 转义改变 Windows 路径的比较结果；先加载 skill-management 再配置，检查加载后的 schema 及工具预算/恢复。
-- Oracle：配置工具默认不进入模型工具集合，按需加载后可用；工具包淘汰/恢复不修改绑定或已加载说明；新建无需同步即能查询启用；更新进入下一轮 System，停用后不恢复；查询无写入且不加载正文，子任务拒绝配置。对应 `WB-SKILL-002-AC4/AC6`。
-
-#### `human-skill-management-live`
-
-- 测试类型：backend / live；human / live；knowledge none。
-- What：真实模型从业务材料创建含脚本、参考资料和模板的 Skill，再使用、修改续做并停用。
-- Why：评估规范提炼和交付质量，不能只检查调用成功。
-- How：真实模型与生产入口、目录服务、SQLite 配置。项目登记表提供项目名称、报告期及两批事实的采集截止时间。四轮依次沉淀并启用、用新事实交付客户周报与行动清单、修改原规范并保留旧交付、停用当前伙伴。自动发现目录，由模型按需加载管理工具包后查询和批量启停，用户不提供工具名、ID、脚本代码或评审答案。
-- Oracle：自动发现、按名称配置/加载、脚本执行、资源使用和未修改规则保留，源资料、其他 Skill 与伙伴选择不变。按原始模型输入、工具、脚本结果和真实产物人工评 10 分：规范与事实 3，资源可复用 2，生命周期正确 2，交付可用 2，跨轮保留 1；严格超过 8 分，核心交付缺失、关键事实造假、擅改原件或影响其他伙伴均不通过。记录 usage/耗时，不写固定质量分。对应 `WB-SKILL-002-AC1/AC2/AC4/AC6`。
-
-#### 绘画与剪辑 live
-
-##### `human-video-edit-live`
-
-- 测试类型：backend / live。
-- What：空 Skill 环境中，真实模型连续六轮完成同一项剪辑任务。加载与桌面相同的绘图宿主配置，按需使用定格图片。
-- Why：验证模型自主掌握终端剪辑能力，依据当前预览的截图和时间区分同文字幕。
-- How：通过生产 AiRunService 用登月素材粗剪、按真实截图添加定格打码小窗、增加 1.6 秒同文片头并调整节奏和转场、调整声音、按当前预览 2.4 秒意见返修、交付横竖版工程和字幕。不指定命令或调用顺序。
-- Oracle：生产剪辑命令实际修改并导出工程。检查画面、声音、字幕、反馈图片与素材。片头 0.8 秒仍为“登月现场”，2.4 秒改成“月面现场”，混音不变。保留原片和初剪，交付与两份可编辑工程对应。归档各轮输入输出、检查帧、用量和耗时，视觉与听感单独复核。
-
-##### `human-drawing-live`
-
-- 测试类型：backend / live。
-- What：无 Skill 的自然语言绘图、局部返修和参考图处理。
-- Why：核实首次成图、无效重复调用和修改范围。
-- How：真实模型制作像素风场景，调整猫尾颜色，再依据图片制作戴绿色耳机的像素风头像。
-- Oracle：核对可解码成品、未改区域和原图保护，归档调用、用量、耗时和实图，单独复核视觉效果。
+- 测试类型：backend / live，suite `human`，group `live`，独占桌面，显式指定本条用例执行。
+- What：用电脑版微信向官方文件传输助手发送带本轮编号的「测试一下馆长的电脑操作能力」和工作区已有的《项目方案.docx》，回看聊天记录，从会话打开附件、读出内容并截图。
+- Why：验证真实模型能否连续使用桌面应用完成发送、回读和预览，识别错误会话、重复发送、只读本地原件或未经核实即报告成功等问题。
+- How：复制 `tests/fixtures/workspace/项目方案.docx` 到隔离工作区。使用已登录的微信、已获系统权限的开发版电脑操作组件和支持图片的真实模型，经生产 `AiRunService.run`、电脑操作服务和本机执行器操作。仅本次允许微信及必要的原生文件选择、文件管理和预览应用。授权微信后，模型确需直接使用系统键鼠时按本次允许处理，不预设操作路线。独占桌面，遇到身份或发送状态不明时停止，禁止自动重跑。窗口文字与必要截图会交给模型，日志及截图限本机验收。无需预置聊天内容。
+- Oracle：主任务完成，原件校验不变，真实电脑操作产生聊天及文档预览截图，预览能读出文中的项目事实。按会话标题、右侧发出记录、本轮编号和后续附件位置排除历史同名文件、草稿和会话摘要，核对文字和文件各一次、附件打开来源及预览内容。Windows 对同一截图做原色和高对比度识别，只合并同位置的相同文字。识别异常时离线复核本轮已有证据，不得为补证重发。未能确认发送状态或截图来源时标为待核验，不凭最终回复判通过。记录本次授权请求与决定、调用耗时、模型轮次和截图证据，区分未请求、被拒绝与授权后操作失败。
 
 ### 4.3 `engine`
 

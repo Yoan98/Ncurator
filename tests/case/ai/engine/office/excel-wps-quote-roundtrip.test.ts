@@ -4,7 +4,7 @@ import ExcelJS from 'exceljs'
 import { Workbook } from '../../../../../src/main/services/documentEngines/excel'
 import { runDocumentScript } from '../../../../harness/backend/documentRuntime'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import { checkQuote } from '../../../../harness/backend/officeStudy'
+import { checkQuote } from '../../../../harness/backend/officeFiles'
 
 it('excel-wps-quote-roundtrip', async () => {
   const name = 'quote.xlsx',
@@ -32,7 +32,7 @@ it('excel-wps-quote-roundtrip', async () => {
       expect(area.cells[3][1].value).toBe('挂墙电热开水器')
       expect(area.cells[2][7].calculationState).toBe('pending')
       expect(area.cells[2][8].formula).toContain('DISPIMG')
-      for (const [i, price] of [1280, 1460].entries()) {
+      for (const price of [1280, 1460]) {
         await runDocumentScript(
           ctx,
           runtime.workspaceRoot,
@@ -49,7 +49,7 @@ assert.ok(tab.cell('I3').formula.includes('DISPIMG'))
         )
         await checkQuote(
           new Map([[name, await fs.readFile(file)]]),
-          i + 1,
+          price,
           new Map([[name, bytes]])
         )
       }

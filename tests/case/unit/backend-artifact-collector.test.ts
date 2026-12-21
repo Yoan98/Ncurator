@@ -2,6 +2,10 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
+import { checkRetail } from '../../harness/backend/officeRetail'
+import { slideTextOnCanvas } from '../../harness/backend/officeCharts'
 import type { AiRunEvent } from '../../../src/shared/types'
 import {
   archiveBackendFileArtifact,
@@ -27,6 +31,33 @@ describe('backend artifact collector', () => {
     createdDirs.length = 0
   })
 
+  it('rejects duplicate countries even when a later row contains the right total', async () => {
+    const book = new ExcelJS.Workbook()
+    const tab = book.addWorksheet('销量')
+    tab.addRows([
+      ['国家', '销量'],
+      ['France', 112104],
+      ['Portugal', 16258],
+      ['Germany', 119263]
+    ])
+    const check = async () =>
+      checkRetail(new Map([['销量.xlsx', Buffer.from(await book.xlsx.writeBuffer())]]), 1)
+    await check()
+    tab.addRow(['France', 112104])
+    await expect(check()).rejects.toThrow()
+  })
+  it('counts editable text only inside the displayed slide, including translated groups', async () => {
+    const zip = new JSZip()
+    const page = 'ppt/slides/slide1.xml'
+    zip.file('ppt/presentation.xml', '<presentation><sldSz cx="100" cy="100"/></presentation>')
+    const shape = (x: number, value: string, hidden = 0) =>
+      `<sp><cNvPr hidden="${hidden}"/><xfrm><off x="${x}" y="1"/><ext cx="10" cy="10"/></xfrm><t>${value}</t></sp>`
+    zip.file(
+      page,
+      `<sld>${shape(0, 'visible')}${shape(105, 'off')}${shape(-20, 'left')}${shape(12, 'hidden', 1)}<grpSp><xfrm><off x="100" y="0"/><ext cx="10" cy="10"/><chOff x="0" y="0"/><chExt cx="10" cy="10"/></xfrm>${shape(2, 'group')}</grpSp></sld>`
+    )
+    expect(await slideTextOnCanvas(zip, page)).toBe('visible')
+  })
   it('checks all sources and finds unique deliveries in nested workspace folders', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'office-evidence-'))
     createdDirs.push(root)

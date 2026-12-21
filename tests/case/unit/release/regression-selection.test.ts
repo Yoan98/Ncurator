@@ -144,6 +144,7 @@ describe('release regression selection', () => {
         domain,
         suite,
         group,
+        ...(type === 'backend' ? ['computer-use'] : []),
         id + (type === 'e2e' ? '.e2e' : '') + '.test.ts'
       )
       expect(await findTestFiles({ ...defaultScope, type })).not.toContain(file)
@@ -153,6 +154,27 @@ describe('release regression selection', () => {
     }
   )
 
+  it('selects only regular office tasks unless a holdout group or exact case is requested', async () => {
+    const scope = {
+      ...defaultScope,
+      type: 'backend',
+      domain: 'ai',
+      suite: 'human',
+      groups: ['live', 'office']
+    }
+    const holdout = await findTestFiles({ ...scope, groups: [...scope.groups, 'holdout'] })
+    expect(holdout.map((file) => path.basename(file))).toEqual([
+      'office-filing-live.test.ts',
+      'office-training-live.test.ts'
+    ])
+    expect(await findTestFiles(scope)).toHaveLength(8)
+    for (const file of holdout) {
+      const id = path.basename(file, '.test.ts')
+      expect(await findTestFiles({ ...scope, groups: ['live'] })).not.toContain(file)
+      expect(await findTestFiles({ ...scope, caseIds: [id.slice(0, -2)] })).not.toContain(file)
+      expect(await findTestFiles({ ...scope, caseIds: [id] })).toEqual([file])
+    }
+  })
   it('rejects backend evidence for narrowed or E2E selections before execution', () => {
     for (const args of [
       ['--type', 'e2e'],

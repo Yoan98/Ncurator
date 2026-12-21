@@ -163,7 +163,8 @@ describe('fixed official service regions', () => {
     process.env.NCURATOR_APP_SECRET_DESKTOP = 'unit-test-secret'
     const { seedFreeModelToken } =
       await import('../../../../src/main/services/officialApi/freeModelToken')
-    seedFreeModelToken(jwt('domestic'), 'https://www.guanzhangai.cn')
+    const domestic = jwt('domestic')
+    seedFreeModelToken(domestic, 'https://www.guanzhangai.cn')
     seedFreeModelToken(jwt('international'), 'https://www.ncurator.com')
     const requests: Array<{ url: string; authorization: string | null }> = []
     vi.stubGlobal(
@@ -183,7 +184,7 @@ describe('fixed official service regions', () => {
       'https://www.guanzhangai.cn/api/v1/free/chat/completions',
       { method: 'POST', body: '{}' }
     )
-    expect(requests.map((request) => request.authorization)).toEqual([`Bearer ${jwt('domestic')}`])
+    expect(requests.map((request) => request.authorization)).toEqual([`Bearer ${domestic}`])
     expect(requests[0].url).toContain('www.guanzhangai.cn')
   })
 
