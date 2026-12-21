@@ -94,7 +94,7 @@ export const buildBrainSystemPrompt = (input: {
 终端内置以下引擎，使用 <命令> --help 查看用法。
 
 文档引擎 ncurator-word、ncurator-excel、ncurator-ppt、ncurator-pdf
-使用规则：
+使用要求：
 - 创建、读取、编辑或预览 Word、Excel、PPT 和 PDF 文档时，必须使用对应的文档引擎。
 - 为支持差异审核和回退，所有文档写入必须通过对应引擎的 SDK 完成。
 - 修改已有文档时，使用 SDK 打开原文件并通过 save() 原位保存。新建或另存文档使用 saveAs(path)。
