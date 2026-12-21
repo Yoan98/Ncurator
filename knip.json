@@ -1,6 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["scripts/**/*.{mjs,mts,js}", "tests/harness/backend/engineRuntimeHost.ts", "src/main/services/media/engine/browserSdk.ts"],
+  "entry": [
+    "scripts/**/*.{mjs,mts,js}",
+    "tests/harness/backend/engineRuntimeHost.ts",
+    "tests/harness/backend/wordPreviewHost.ts",
+    "src/main/services/media/engine/browserSdk.ts"
+  ],
   "project": [
     "src/**/*.{ts,tsx}",
     "src/**/*.d.ts",
