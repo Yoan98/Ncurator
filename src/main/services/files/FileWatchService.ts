@@ -100,6 +100,9 @@ export class FileWatchService {
     }
     watcher.on('error', () => this.stop(watchId))
     this.records.set(watchId, record)
+    // macOS may miss a rename between the initial read and FSEvents becoming active.
+    // Coalesce one post-registration check with any events already on their way.
+    this.scheduleCheck(watchId)
     return { watchId, filePath }
   }
 
