@@ -25,6 +25,9 @@ export const readPdf = async (data: Buffer, render: number[] = []) => {
       rect: number[]
       readOnly: boolean
       kind: string
+      checkbox: boolean
+      combo: boolean
+      options: string[]
     }[] = []
     for (let i = 1; i <= doc.numPages; i++) {
       const page = await doc.getPage(i)
@@ -53,7 +56,10 @@ export const readPdf = async (data: Buffer, render: number[] = []) => {
             rect: a.rect,
             readOnly: !!a.readOnly,
             kind: a.fieldType,
-            value: a.fieldValue,
+            checkbox: !!a.checkBox,
+            combo: !!a.combo,
+            options: (a.options ?? []).map((item: { displayValue: string }) => item.displayValue),
+            value: Array.isArray(a.fieldValue) ? a.fieldValue.join(',') : (a.fieldValue ?? ''),
             appearance: !!a.hasAppearance
           })
       }
@@ -65,7 +71,10 @@ export const readPdf = async (data: Buffer, render: number[] = []) => {
       )
     }
 
-    return { pages, fields, scans, marks }
+    const attachments = Object.values<{ content: Uint8Array }>(
+      (await doc.getAttachments()) ?? {}
+    ).map((item) => Buffer.from(item.content))
+    return { pages, fields, scans, marks, attachments }
   } finally {
     await task.destroy()
   }

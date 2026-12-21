@@ -115,6 +115,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
   return {
     backgroundTasks,
     resolveDocumentCli: deps.resolveDocumentCli,
+    renderWordPreview: deps.renderWordPreview,
     documentScope: backgroundTasks.documentScope(payload.partnerId, ownerRunId),
     waitForToolReceipt: (toolCallId, signal) => new Promise<void>((resolve) => {
       if (signal.aborted) return resolve()

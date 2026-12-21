@@ -1,4 +1,4 @@
-import { documentRuntime } from './documentRuntime'
+import { documentRuntime, wordRenderer } from './documentRuntime'
 import { v4 as uuidv4 } from 'uuid'
 import { createHumanGraphRunner } from '../../../src/main/services/ai/human/graph/humanGraph'
 import { AiFileChangeService } from '../../../src/main/services/ai/fileChanges/AiFileChangeService'
@@ -138,6 +138,7 @@ export const createRealAiDepsFactory = async (input: {
   const aiFileChangeService = new AiFileChangeService(storageService.aiFileChange)
   const terminalSessionIds = new Set<string>()
   const resolveDocumentCli = documentRuntime(input.runtimeRoot)
+  const renderWordPreview = wordRenderer(input.runtimeRoot)
 
   const seedLlmConfig = async (config: LiveLlmConfig): Promise<void> => {
     const { model_name, ...persistedConfig } = config
@@ -303,7 +304,10 @@ export const createRealAiDepsFactory = async (input: {
       }
     )
 
-    if (!process.versions.electron) ctx.resolveDocumentCli = resolveDocumentCli
+    if (!process.versions.electron) {
+      ctx.resolveDocumentCli = resolveDocumentCli
+      ctx.renderWordPreview = renderWordPreview
+    }
     return contextInput.humanRuntimeOverrides
       ? {
           ...ctx,

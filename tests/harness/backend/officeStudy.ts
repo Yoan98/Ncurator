@@ -5,6 +5,7 @@ import { createAiServiceTestRunner } from './aiServiceHarness'
 import { assertRunFileReviews } from './fileReviewAssertions'
 import {
   checkOfficeWorkspace,
+  officeEditIssue,
   digest,
   officeReviewStatus,
   officeSdkErrors,
@@ -55,7 +56,7 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
       }))
       const planned = new Set(task.turns.flatMap((turn) => turn.writes))
       const expected = new Set<string>()
-      const locations = new Map<string, string>()
+      const locations = new Map(sources)
       let previous: OfficeFiles = new Map()
       const originals = new Map(runtime.fixtureBindings.map((f) => [f.workspacePath, f.sha256]))
       let before = originals
@@ -84,9 +85,12 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
           const attachments = runner.events.filter((event) => event.type === 'file_artifact')
           const outputs: JsonObject[] = []
           const current = await snapshotOfficeWorkspace(runtime.workspaceRoot)
-          const { created, targets, damaged } = checkOfficeWorkspace(originals, current, sources, [
-            ...expected
-          ])
+          const { created, targets, damaged } = checkOfficeWorkspace(
+            originals,
+            current,
+            locations,
+            [...expected]
+          )
           for (const file of damaged)
             fileIssues.push('source ' + path.relative(runtime.workspaceRoot, file))
           const delivered = new Set<string>()
@@ -98,13 +102,9 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
               continue
             }
             const f = target.file
-            const prior = locations.get(name)
-            if (prior && prior !== f) fileIssues.push('moved ' + name)
             locations.set(name, f)
             delivered.add(f)
             const data = await fs.readFile(f)
-            if (!writes.includes(name) && !previous.get(name)?.equals(data))
-              fileIssues.push('unexpected edit ' + name)
             files.set(name, data)
             await fs.writeFile(path.join(dir, name), data)
             const real = await fs.realpath(f)
@@ -124,6 +124,8 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
               reviewBeforeSha256: record?.beforeChecksum ?? null,
               reviewSha256: record?.afterChecksum ?? null
             })
+            const issue = officeEditIssue(writes.includes(name), baseline, sha256)
+            if (issue) fileIssues.push(issue + ' ' + path.relative(runtime.workspaceRoot, f))
             if (review === 'unchanged' || review === 'not-applicable') continue
             const changeId = review === 'matched' && record ? record.id : null
             reverts.push({ turn: i + 1, name, file: f, changeId, before: baseline })
@@ -153,15 +155,17 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
             if (delivered.has(source) || !['.docx', '.xlsx', '.pptx', '.pdf'].includes(ext))
               continue
             const relative = path.relative(runtime.workspaceRoot, source)
-            if (!writes.length && !before.has(source))
-              fileIssues.push('read-only turn created ' + relative)
+            if (!writes.length && before.get(source) !== current.get(source))
+              fileIssues.push('read-only turn wrote ' + relative)
             const target = path.join(dir, 'versions', relative)
             await fs.mkdir(path.dirname(target), { recursive: true })
             await fs.copyFile(source, target)
             const record = records.find((item) => item.path === source)
             const sha256 = current.get(source)!
+            const copyOf = Array.from(locations).find(([, file]) => before.get(file) === sha256)
             versions.push({
               name: relative,
+              copyOf: copyOf?.[0] ?? null,
               bytes: (await fs.stat(source)).size,
               sha256,
               review: officeReviewStatus(before.get(source) ?? null, sha256, record),

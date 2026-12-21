@@ -1,3 +1,5 @@
+import { transfer } from './report'
+import { z } from 'zod'
 import { loadWorkbook, workbookToBytes } from '@office-kit/xlsx/io'
 import {
   getCellDisplayText,
@@ -10,6 +12,7 @@ import { axisEdit, track, sheetId, type AxisEdit } from './axes'
 import { restructure, quoted } from './structure'
 import {
   isCellImage,
+  cellImageNames,
   validation,
   highlight,
   addChart,
@@ -19,10 +22,19 @@ import {
   refreshCharts,
   absolute
 } from './objects'
-import { addImageAt, listImagesOnSheet, listChartsOnSheet } from '@office-kit/xlsx/drawing'
+import {
+  loadImage,
+  addImageAt,
+  listImagesOnSheet,
+  listChartsOnSheet
+} from '@office-kit/xlsx/drawing'
 import { formatter } from './format'
 import { fromBuffer } from '@office-kit/xlsx/node'
 import {
+  removeSheet,
+  setSheetState,
+  getSheetState,
+  setActiveSheet,
   addWorksheet,
   addDefinedName,
   removeDefinedName,
@@ -33,6 +45,14 @@ import {
   type Workbook as Book
 } from '@office-kit/xlsx/workbook'
 import {
+  addPivotTable,
+  refreshPivotTable,
+  removePivotTable,
+  getPivotSourceFields,
+  setComment,
+  setHyperlink,
+  removeHyperlink,
+  makeFilterColumn,
   getCell,
   addExcelTable,
   removeTable,
@@ -70,7 +90,7 @@ import {
   rangeBoundaries
 } from '@office-kit/xlsx/utils'
 import path from 'node:path'
-import { DocumentError, FileBinding, openFile, sdkObject } from '../runtime/file'
+import { opened, DocumentError, FileBinding, openFile, sdkObject } from '../runtime/file'
 
 export type CellValue = string | number | boolean | Date | null
 export type CalculationState = 'value' | 'pending' | 'calculated' | 'error' | 'unsupported'
@@ -109,9 +129,9 @@ export type ChartInfo = {
 }
 export type ChartLabels = { title?: string; seriesNames?: readonly string[] }
 export type SheetChart = {
-  kind: 'column' | 'bar' | 'line'
+  kind: 'column' | 'bar' | 'line' | 'pie' | 'doughnut' | 'area' | 'scatter'
   categories: string
-  series: readonly { name: string; values: string }[]
+  series: readonly { name: string; values: string; kind?: 'line' | 'column' }[]
   title?: string
   at: string
   widthPx?: number
@@ -178,8 +198,18 @@ function valid(value: CellValue) {
   throw new DocumentError('INVALID_CELL_VALUE')
 }
 
+function invalidAddress(address: string, relatedApi: 'Worksheet.cell' | 'Worksheet.range') {
+  return new DocumentError('INVALID_ADDRESS', {
+    parameter: 'address',
+    actual: typeof address === 'number' || typeof address === 'string' ? address : typeof address,
+    expected: relatedApi === 'Worksheet.cell' ? 'A1' : 'A1:B2',
+    relatedApi
+  })
+}
+
 function position(sheet: Sheet, state: State, address: string) {
-  if (!isValidCellRef(address)) throw new DocumentError('INVALID_ADDRESS', address)
+  if (typeof address !== 'string' || !isValidCellRef(address))
+    throw invalidAddress(address, 'Worksheet.cell')
   const box = rangeBoundaries(address)
   const current = track(box, sheetId(state.book, sheet), state.edits)
   return {
@@ -241,7 +271,9 @@ function readValue(state: State, sheet: Sheet, cell: NativeCell | undefined): Ce
         sheet: sheet.title,
         address: tupleToCoordinate(cell.col, cell.row),
         calculationState: outcome,
-        ...(outcome === 'pending' ? { relatedApi: 'Workbook.recalculate' } : {})
+        ...(outcome === 'pending'
+          ? { relatedApi: 'Workbook.recalculate', snapshotApi: 'Range.cells' }
+          : { relatedApi: 'Range.cells', formula: readFormula(cell) ?? undefined })
       })
     return raw.cachedValue ?? null
   }
@@ -265,6 +297,35 @@ const readFormat = (state: State, cell: NativeCell | undefined) =>
  * @apiFor value text calculationState
  */
 export class Cell {
+  get comment(): { author: string; text: string } | null {
+    const item = this.#p.sheet.legacyComments.find((v) => v.ref === this.address)
+    return item ? { author: item.author, text: item.text } : null
+  }
+  set comment(value: { author: string; text: string } | null) {
+    writable(this.#p.state)
+    const sheet = this.#p.sheet,
+      ref = this.address
+    if (value === null) sheet.legacyComments = sheet.legacyComments.filter((v) => v.ref !== ref)
+    else if (typeof value.text === 'string' && typeof value.author === 'string')
+      setComment(sheet, { ref, author: value.author, text: value.text })
+    else throw new DocumentError('INVALID_COMMENT')
+  }
+  get hyperlink(): string | null {
+    const link = this.#p.sheet.hyperlinks.find((v) => v.ref === this.address)
+    return link?.target ?? (link?.location ? '#' + link.location : null)
+  }
+  set hyperlink(value: string | null) {
+    writable(this.#p.state)
+    if (value === null) removeHyperlink(this.#p.sheet, this.address)
+    else if (/^(https?:|mailto:|#).+/i.test(value))
+      setHyperlink(
+        this.#p.sheet,
+        this.address,
+        value.startsWith('#') ? { location: value.slice(1) } : { target: value }
+      )
+    else throw new DocumentError('INVALID_LINK')
+  }
+
   readonly #p: Position
   constructor(p: Position) {
     this.#p = p
@@ -313,6 +374,71 @@ export class Cell {
  * @apiFor values texts cells
  */
 export class Range {
+  copyTo(topLeft: string): void {
+    writable(this.#state)
+    transfer(this.#sheet, this.#box, topLeft)
+    this.#state.revision++
+  }
+  sort(column: number, direction: 'asc' | 'desc' = 'asc'): void {
+    writable(this.#state)
+    if (
+      !Number.isInteger(column) ||
+      column < 1 ||
+      column > this.columnCount ||
+      !['asc', 'desc'].includes(direction)
+    )
+      throw new DocumentError('INVALID_SORT')
+    const b = this.#box
+    const rows = Array.from({ length: this.rowCount }, (_, i) => {
+      const row = b.minRow + i
+      return {
+        row,
+        key: readValue(this.#state, this.#sheet, getCell(this.#sheet, row, b.minCol + column - 1))
+      }
+    })
+    const collator = new Intl.Collator('zh-CN', { numeric: true })
+    rows.sort(({ key: a }, { key: b }) => {
+      if (a === null || b === null) return Number(a === null) - Number(b === null)
+      return (
+        (direction === 'asc' ? 1 : -1) *
+        ((typeof a === 'number' && typeof b === 'number') ||
+        (a instanceof Date && b instanceof Date)
+          ? +a - +b
+          : collator.compare(String(a), String(b)))
+      )
+    })
+    transfer(
+      this.#sheet,
+      b,
+      tupleToCoordinate(b.minCol, b.minRow),
+      new Map(rows.map(({ row }, i) => [row, b.minRow + i]))
+    )
+    this.#state.revision++
+  }
+  autoFitColumns(maxWidth = 80): void {
+    writable(this.#state)
+    if (!Number.isFinite(maxWidth) || maxWidth < 1 || maxWidth > 255)
+      throw new DocumentError('INVALID_BOUNDS')
+    const b = this.#box,
+      widths = new Map<number, number>()
+    for (const [r, row] of this.#sheet.rows) {
+      if (r < b.minRow || r > b.maxRow) continue
+      for (const [c, cell] of row) {
+        if (c < b.minCol || c > b.maxCol) continue
+        const value = readValue(this.#state, this.#sheet, cell)
+        if (value === null) continue
+        for (const line of String(value).split('\n')) {
+          const width = Array.from(line).reduce(
+            (sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 2 : 1),
+            2
+          )
+          widths.set(c, Math.max(widths.get(c) ?? 0, Math.min(maxWidth, width)))
+        }
+      }
+    }
+    for (const [col, width] of widths) setColumnWidth(this.#sheet, col, width)
+  }
+
   readonly #sheet: Sheet
   readonly #state: State
   readonly #bounds: () => ReturnType<typeof rangeBoundaries>
@@ -320,7 +446,8 @@ export class Range {
     return this.#bounds()
   }
   constructor(sheet: Sheet, state: State, address: string) {
-    if (!isValidRangeRef(address)) throw new DocumentError('INVALID_ADDRESS', address)
+    if (typeof address !== 'string' || !isValidRangeRef(address))
+      throw invalidAddress(address, 'Worksheet.range')
     this.#bounds = track(rangeBoundaries(address), sheetId(state.book, sheet), state.edits)
     this.#sheet = sheet
     this.#state = state
@@ -460,7 +587,134 @@ export class Range {
   }
 }
 
+export type PivotOptions = {
+  name?: string
+  source: { sheet: string; ref: string }
+  anchor: string
+  rows?: readonly string[]
+  columns?: readonly string[]
+  values: readonly {
+    field: string
+    aggregate: 'sum' | 'count' | 'average' | 'max' | 'min'
+    name?: string
+  }[]
+  layout?: 'compact' | 'outline' | 'tabular'
+  subtotals?: 'top' | 'bottom' | 'off'
+}
+export type PrintLayout = {
+  orientation?: 'landscape' | 'portrait'
+  paperSize?: number
+  fitToWidth?: number
+  fitToHeight?: number
+}
 export class Worksheet {
+  #scope() {
+    sheetId(this.#state.book, this.#sheet)
+    return this.#state.book.sheets.findIndex((s) => s.sheet === this.#sheet)
+  }
+  get printArea(): string | null {
+    const scope = this.#scope()
+    const ref = this.#state.book.definedNames.find(
+      (n) => n.scope === scope && n.name === '_xlnm.Print_Area'
+    )?.value
+    return ref ? ref.slice(ref.lastIndexOf('!') + 1).replaceAll('$', '') : null
+  }
+  set printArea(value: string | null) {
+    writable(this.#state)
+    const scope = this.#scope(),
+      name = '_xlnm.Print_Area',
+      book = this.#state.book
+    if (value !== null && !isValidRangeRef(value)) throw new DocumentError('INVALID_ADDRESS')
+    removeDefinedName(book, name, scope)
+    if (value !== null)
+      addDefinedName(book, { name, scope, value: quoted(this.name) + absolute(value) })
+  }
+  setPrintLayout(options: PrintLayout): void {
+    writable(this.#state)
+    const count = z.number().int().min(0).max(32767)
+    const patch = z
+      .strictObject({
+        orientation: z.enum(['landscape', 'portrait']).optional(),
+        paperSize: count.optional(),
+        fitToWidth: count.optional(),
+        fitToHeight: count.optional()
+      })
+      .safeParse(options).data
+    if (!patch) throw new DocumentError('INVALID_PRINT_LAYOUT')
+    this.#sheet.pageSetup = { ...this.#sheet.pageSetup, ...patch }
+    if (patch.fitToHeight !== undefined || patch.fitToWidth !== undefined) {
+      const props = (this.#sheet.sheetProperties ??= {})
+      props.pageSetUpPr = { ...props.pageSetUpPr, fitToPage: true }
+      delete this.#sheet.pageSetup.scale
+    }
+  }
+  get hidden(): boolean {
+    return getSheetState(this.#state.book, this.name) !== 'visible'
+  }
+  #ensureVisible() {
+    const book = this.#state.book
+    const other = book.sheets.find(
+      (s) => s.sheet !== this.#sheet && getSheetState(book, s.sheet.title) === 'visible'
+    )
+    if (!other) throw new DocumentError('LAST_VISIBLE_SHEET')
+    if (this.#scope() === book.activeSheetIndex) setActiveSheet(book, other.sheet.title)
+  }
+  set hidden(value: boolean) {
+    writable(this.#state)
+    if (value) this.#ensureVisible()
+    setSheetState(this.#state.book, this.name, value ? 'hidden' : 'visible')
+  }
+  duplicate(name: string): Worksheet {
+    writable(this.#state)
+    const s = this.#sheet
+    if (
+      s.tables.length ||
+      s.pivotTables?.length ||
+      s.oleObjects.length ||
+      s.controls.length ||
+      s.threadedComments?.length
+    )
+      throw new DocumentError('UNSUPPORTED_SHEET_COPY')
+    const entry = this.#state.book.sheets[this.#scope()]
+    if (entry.kind !== 'worksheet') throw new DocumentError('UNSUPPORTED_SHEET_COPY')
+    const clone = structuredClone(s)
+    const isolated = {
+      ...this.#state.book,
+      sheets: [{ ...entry, sheet: clone }],
+      definedNames: [],
+      activeSheetIndex: 0,
+      passthrough: undefined,
+      pivotCaches: undefined
+    }
+    restructure(isolated, clone, { title: name })
+    const target = addWorksheet(this.#state.book, name)
+    Object.assign(target, clone, { title: name })
+    const copy = new Worksheet(target, this.#state)
+    if (this.printArea) copy.printArea = this.printArea
+    this.#state.revision++
+    return copy
+  }
+  delete(): void {
+    writable(this.#state)
+    this.#scope()
+    restructure(this.#state.book, this.#sheet, { remove: true })
+    this.#ensureVisible()
+    removeSheet(this.#state.book, this.name)
+    this.#state.revision++
+  }
+  setFilter(column: number, values: readonly string[] | null): void {
+    writable(this.#state)
+    const filter = this.#sheet.autoFilter
+    if (!filter) throw new DocumentError('MISSING_FILTER')
+    const box = rangeBoundaries(filter.ref)
+    if (!Number.isInteger(column) || column < 1 || column > box.maxCol - box.minCol + 1)
+      throw new DocumentError('INVALID_COLUMN')
+    const colId = column - 1,
+      others = filter.filterColumns.filter((c) => c.colId !== colId)
+    if (values) others.push(makeFilterColumn({ colId, values }))
+    filter.filterColumns = others
+  }
+
   readonly #sheet: Sheet
   readonly #state: State
   constructor(sheet: Sheet, state: State) {
@@ -485,6 +739,78 @@ export class Worksheet {
     return extent ? boundariesToRangeString(extent) : null
   }
 
+  get pivotTables(): readonly {
+    name: string
+    source: { sheet: string; ref: string }
+    anchor: string
+    output?: string
+  }[] {
+    return (this.#sheet.pivotTables ?? []).map((p) => ({
+      name: p.name,
+      source: { ...p.source },
+      anchor: p.anchor,
+      output: p.renderedRef
+    }))
+  }
+  addPivot(options: PivotOptions): string {
+    writable(this.#state)
+    const { source, anchor, rows, columns, values } = options
+    if (!isValidCellRef(anchor) || !isValidRangeRef(source.ref) || !values?.length)
+      throw new DocumentError('INVALID_PIVOT')
+    const book = this.#state.book,
+      fields = getPivotSourceFields(book, source)
+    const lookup = (name: string) => {
+      const i = fields.indexOf(name)
+      if (i < 0 || fields.lastIndexOf(name) !== i)
+        throw new DocumentError('INVALID_PIVOT_FIELD', { target: name, candidates: fields })
+      return i
+    }
+    const item = addPivotTable(book, this.#sheet, {
+      ...options,
+      rows: rows?.map(lookup),
+      columns: columns?.map(lookup),
+      values: values.map((v) => ({ ...v, field: lookup(v.field) }))
+    })
+    this.#state.revision++
+    return item.name
+  }
+  #pivot(name: string) {
+    const pivot = this.#sheet.pivotTables?.find((p) => p.name === name)
+    if (!pivot) throw new DocumentError('MISSING_PIVOT')
+    return pivot
+  }
+  refreshPivot(name: string): void {
+    writable(this.#state)
+    refreshPivotTable(this.#state.book, this.#sheet, this.#pivot(name))
+    this.#state.revision++
+  }
+  removePivot(name: string): void {
+    writable(this.#state)
+    removePivotTable(this.#sheet, this.#pivot(name))
+    this.#state.revision++
+  }
+  get validations(): readonly {
+    ranges: string[]
+    type: string
+    formula1?: string
+    formula2?: string
+  }[] {
+    return this.#sheet.dataValidations.map((v) => ({
+      ranges: v.sqref.ranges.map((r) => boundariesToRangeString(r)),
+      type: v.type,
+      formula1: v.formula1,
+      formula2: v.formula2
+    }))
+  }
+  get conditionalFormats(): readonly { ranges: string[]; type: string; formulas: string[] }[] {
+    return this.#sheet.conditionalFormatting.flatMap((item) =>
+      item.rules.map((rule) => ({
+        ranges: item.sqref.ranges.map((r) => boundariesToRangeString(r)),
+        type: rule.type,
+        formulas: [...(rule.formulas ?? [])]
+      }))
+    )
+  }
   get tables(): readonly { name: string; address: string }[] {
     return this.#sheet.tables.map((t) => ({ name: t.displayName, address: t.ref }))
   }
@@ -533,6 +859,42 @@ export class Worksheet {
     writable(this.#state)
     addChart(this.#state.book, this.#sheet, options)
     this.#state.revision++
+  }
+  #picture(index: number) {
+    const images = listImagesOnSheet(this.#sheet)
+    const item = images[index - 1]
+    if (!item || item.content.kind !== 'picture')
+      throw new DocumentError('INVALID_INDEX', {
+        parameter: 'index',
+        actual: index,
+        min: 1,
+        max: images.length
+      })
+    return item.content.picture
+  }
+  imageBytes(index: number): Uint8Array {
+    const image = this.#picture(index).image
+    if (!image) throw new DocumentError('MISSING_IMAGE')
+    return new Uint8Array(image.bytes)
+  }
+  replaceImage(index: number, bytes: Uint8Array): void {
+    writable(this.#state)
+    this.#picture(index).image = loadImage(new Uint8Array(bytes))
+  }
+  deleteDrawing(kind: 'chart' | 'image', index: number): void {
+    writable(this.#state)
+    if (kind !== 'chart' && kind !== 'image') throw new DocumentError('INVALID_DRAWING')
+    const items = kind === 'chart' ? listChartsOnSheet(this.#sheet) : listImagesOnSheet(this.#sheet)
+    const target = items[index - 1],
+      drawing = this.#sheet.drawing
+    if (!target || !drawing)
+      throw new DocumentError('INVALID_INDEX', {
+        parameter: 'index',
+        actual: index,
+        min: 1,
+        max: items.length
+      })
+    drawing.items = drawing.items.filter((item) => item !== target)
   }
   get imageCount(): number {
     return listImagesOnSheet(this.#sheet).length
@@ -736,7 +1098,10 @@ export class Workbook {
     yield* scanRows(file, options)
   }
 
-  static async open(file: string): Promise<Workbook> {
+  static open(file: string): Promise<Workbook> {
+    return opened(Workbook.prototype, Workbook.#load(file))
+  }
+  static async #load(file: string): Promise<Workbook> {
     const extension = path.extname(file).toLowerCase()
     if (!['.xlsx', '.xlsm', '.xltx', '.xltm'].includes(extension))
       throw new DocumentError('UNSUPPORTED_FORMAT')
@@ -906,6 +1271,7 @@ export class Workbook {
   async check(ref?: string): Promise<{
     scope: string
     formulas: number
+    cellImages?: { checked: number; unchecked: number }
     chartSeries?: { checked: number; unchecked: number }
     issues: {
       sheet: string
@@ -922,6 +1288,8 @@ export class Workbook {
     const box = obj instanceof Range ? rangeBoundaries(obj.address) : undefined
     const issues: { sheet: string; address: string; code: string; value?: string }[] = []
     let formulas = 0
+    let imageNames: Set<string> | undefined
+    const cellImages = { checked: 0, unchecked: 0 }
     const chartSeries = { checked: 0, unchecked: 0 }
     if (this.#state.calculated !== this.#state.revision) await calculate(this.#state)
     for (const entry of this.#state.book.sheets) {
@@ -944,6 +1312,24 @@ export class Workbook {
           )
             continue
           formulas++
+          if (isCellImage(cell.value.formula)) {
+            const key = /^(?:_xlfn\.)?DISPIMG\s*\(\s*"([^"]+)"\s*(?:,\s*\d+\s*)?\)$/iu.exec(
+              cell.value.formula
+            )?.[1]
+            if (!key) cellImages.unchecked++
+            else {
+              imageNames ??= cellImageNames(this.#state.book)
+              cellImages.checked++
+              if (!imageNames.has(key))
+                issues.push({
+                  sheet: entry.sheet.title,
+                  address: tupleToCoordinate(cell.col, cell.row),
+                  code: 'MISSING_CELL_IMAGE',
+                  value: key
+                })
+              continue
+            }
+          }
           const result = status(this.#state, cell.value)
           if (result !== 'calculated')
             issues.push({
@@ -958,6 +1344,7 @@ export class Workbook {
       scope: box ? 'formulas' : 'formulas,chartSources',
       ...(box ? {} : { chartSeries }),
       formulas,
+      ...(cellImages.checked || cellImages.unchecked ? { cellImages } : {}),
       issues,
       unchecked: ['layout', 'drawings', 'externalLinks']
     }

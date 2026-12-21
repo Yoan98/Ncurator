@@ -221,8 +221,10 @@ export async function openDocumentCommands(initial: AiRunContext, cwd: string, c
         const chunks: Buffer[] = []
         for await (const chunk of req) chunks.push(chunk)
         signal.throwIfAborted()
-        if (!process.versions.electron) throw Error('RENDERER_UNAVAILABLE')
-        const { renderWord } = await import('../word/render')
+        const renderWord =
+          ctx.renderWordPreview ??
+          (process.versions.electron ? (await import('../word/render')).renderWord : undefined)
+        if (!renderWord) throw Error('RENDERER_UNAVAILABLE')
         const preview = await renderWord(
           Buffer.concat(chunks),
           ctx.partnerId,

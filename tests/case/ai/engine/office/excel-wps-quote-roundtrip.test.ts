@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import { it, expect } from 'vitest'
 import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
 import { Workbook } from '../../../../../src/main/services/documentEngines/excel'
 import { runDocumentScript } from '../../../../harness/backend/documentRuntime'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
@@ -32,6 +33,10 @@ it('excel-wps-quote-roundtrip', async () => {
       expect(area.cells[3][1].value).toBe('挂墙电热开水器')
       expect(area.cells[2][7].calculationState).toBe('pending')
       expect(area.cells[2][8].formula).toContain('DISPIMG')
+      const originalImages = (await JSZip.loadAsync(bytes))
+        .file(/^xl\/media\/.+/u)
+        .map((p) => p.name)
+        .sort()
       for (const price of [1280, 1460]) {
         await runDocumentScript(
           ctx,
@@ -45,8 +50,23 @@ await book.save()
 assert.equal(tab.cell('H3').value,${2 * price})
 assert.equal(tab.cell('H4').value,0)
 assert.ok(tab.cell('I3').formula.includes('DISPIMG'))
+const check=await book.check()
+assert.deepEqual(check.cellImages,{checked:33,unchecked:0})
+assert.ok(check.issues.every(i=>i.code!=='MISSING_CELL_IMAGE'))
+assert.throws(()=>tab.range('A3:I3').values,e=>e.details.relatedApi==='Range.cells')
+tab.cell('I3').formula='=DISPIMG("missing",1)'
+assert.ok((await book.check()).issues.some(i=>i.code==='MISSING_CELL_IMAGE' && i.address==='I3'))
 `
         )
+        const after = await JSZip.loadAsync(await fs.readFile(file))
+        expect(
+          after
+            .file(/^xl\/media\/.+/u)
+            .map((p) => p.name)
+            .sort()
+        ).toEqual(originalImages)
+        const rels = await after.file('xl/drawings/_rels/drawing1.xml.rels')!.async('text')
+        expect(rels.match(/Target="[^"]*image1.png"/gu)).toHaveLength(1)
         await checkQuote(
           new Map([[name, await fs.readFile(file)]]),
           price,
@@ -63,6 +83,28 @@ assert.ok(tab.cell('I3').formula.includes('DISPIMG'))
         changeId: records[0].id
       })
       expect(reverted.success).toBe(true)
+      expect((await fs.readFile(file)).equals(bytes)).toBe(true)
+      const edit = runtime.createAiRunContext({ runId: runtime.runId + '-picture' })
+      await runDocumentScript(
+        edit,
+        runtime.workspaceRoot,
+        `import {Workbook} from '@ncurator/excel'
+import assert from 'node:assert/strict'
+const book=await Workbook.open('采购/quote.xlsx')
+const tab=book.sheets.get('厨房设备报价清单')
+const original=tab.imageBytes(2),replacement=book.sheets.get('厨房清单列表').imageBytes(1)
+assert.deepEqual(tab.imageBytes(1),original)
+assert.notDeepEqual(original,replacement)
+tab.replaceImage(1,replacement)
+await book.save()
+const result=(await Workbook.open('采购/quote.xlsx')).sheets.get('厨房设备报价清单')
+assert.deepEqual(result.imageBytes(1),replacement)
+assert.deepEqual(result.imageBytes(2),original)`
+      )
+      const [picture] = await edit.finalizeRunFileChanges()
+      expect(
+        (await runtime.aiFileChangeService.revertRecord({ changeId: picture.id })).success
+      ).toBe(true)
       expect((await fs.readFile(file)).equals(bytes)).toBe(true)
       const scan = await runDocumentScript(
         ctx,

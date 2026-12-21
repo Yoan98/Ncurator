@@ -327,3 +327,30 @@ function decideRevision(change: Change, accept: boolean) {
   }
   for (const marker of change.markers) marker.parentNode?.removeChild(marker)
 }
+
+export function addNote(doc: WordPackage, p: Element, kind: 'footnote' | 'endnote', text: string) {
+  if (!['footnote', 'endnote'].includes(kind) || !text) throw new DocumentError('INVALID_NOTE')
+  const tag = kind + 's',
+    file = 'word/' + tag + '.xml'
+  doc.editNode(p)
+  if (!doc.has(file)) doc.register(file, wordType(tag), R + '/' + tag)
+  const root = doc.root(file, '<w:' + tag + ' xmlns:w="' + W + '"/>')
+  doc.edit(file)
+  if (!children(root, kind).length) {
+    for (const [id, type] of [
+      [-1, 'separator'],
+      [0, 'continuationSeparator']
+    ] as const)
+      add(add(add(add(root, kind, { id, type }), 'p'), 'r'), type)
+  }
+  const id = children(root, kind).reduce((n, e) => Math.max(n, Number(attr(e, 'id')) || 0), 0) + 1
+  const note = add(add(root, kind, { id }), 'p')
+  for (const block of [p, note]) {
+    const run = add(block, 'r')
+    add(add(run, 'rPr'), 'vertAlign', { val: 'superscript' })
+    if (block === p) add(run, kind + 'Reference', { id })
+    else add(run, kind + 'Ref')
+  }
+  appendText(note, ' ' + text)
+  return id
+}

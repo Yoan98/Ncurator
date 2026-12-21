@@ -105,7 +105,7 @@ function selected(p: Element, start: number, end: number) {
     throw new DocumentError('INVALID_RANGE')
   return pieces.filter((v) => v.end > start && v.start < end)
 }
-function editable(p: Element, start: number, end: number) {
+export function editable(p: Element, start: number, end: number) {
   const items = selected(p, start, end)
   const fields = new Set<Element>()
   let depth = 0
@@ -206,6 +206,29 @@ export function isolate(p: Element, start: number, end: number) {
 
 const schema = z.strictObject({
   bold: z.boolean().optional(),
+  strike: z.boolean().optional(),
+  vertical: z.enum(['baseline', 'superscript', 'subscript']).optional(),
+  highlight: z
+    .enum([
+      'yellow',
+      'green',
+      'red',
+      'cyan',
+      'magenta',
+      'blue',
+      'darkBlue',
+      'darkCyan',
+      'darkGreen',
+      'darkMagenta',
+      'darkRed',
+      'darkYellow',
+      'darkGray',
+      'lightGray',
+      'black',
+      'white',
+      'none'
+    ])
+    .optional(),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
   color: rgb.optional(),
@@ -216,22 +239,29 @@ export function format(p: Element, start: number, end: number, style: TextStyle)
   const input = schema.safeParse(style)
   if (!input.success || !Object.keys(input.data).length)
     throw invalidOptions('INVALID_TEXT_STYLE', 'TextStyle', input.error)
-  const v = input.data
-  for (const run of isolate(p, start, end)) {
-    const r = prop(run, 'rPr', true)
-    if (v.fontFamily)
-      for (const k of ['ascii', 'hAnsi', 'eastAsia', 'cs']) put(prop(r, 'rFonts'), k, v.fontFamily)
-    if (v.bold !== undefined) put(prop(r, 'b'), 'val', v.bold ? 1 : 0)
-    if (v.italic !== undefined) put(prop(r, 'i'), 'val', v.italic ? 1 : 0)
-    if (v.color) {
-      const color = prop(r, 'color')
-      color.removeAttributeNS(W, 'themeColor')
-      put(color, 'val', v.color.slice(1))
-    }
-    if (v.fontSize)
-      for (const key of ['sz', 'szCs']) put(prop(r, key), 'val', Math.round(v.fontSize * 2))
-    if (v.underline !== undefined) put(prop(r, 'u'), 'val', v.underline ? 'single' : 'none')
+  for (const run of isolate(p, start, end)) writeProperties(prop(run, 'rPr', true), input.data)
+}
+export function formatProperties(r: Element, style: TextStyle) {
+  const input = schema.safeParse(style)
+  if (!input.success) throw invalidOptions('INVALID_TEXT_STYLE', 'TextStyle', input.error)
+  writeProperties(r, input.data)
+}
+function writeProperties(r: Element, v: z.output<typeof schema>) {
+  if (v.fontFamily)
+    for (const k of ['ascii', 'hAnsi', 'eastAsia', 'cs']) put(prop(r, 'rFonts'), k, v.fontFamily)
+  if (v.bold !== undefined) put(prop(r, 'b'), 'val', v.bold ? 1 : 0)
+  if (v.italic !== undefined) put(prop(r, 'i'), 'val', v.italic ? 1 : 0)
+  if (v.strike !== undefined) put(prop(r, 'strike'), 'val', +v.strike)
+  if (v.vertical) put(prop(r, 'vertAlign'), 'val', v.vertical)
+  if (v.highlight) put(prop(r, 'highlight'), 'val', v.highlight)
+  if (v.color) {
+    const color = prop(r, 'color')
+    color.removeAttributeNS(W, 'themeColor')
+    put(color, 'val', v.color.slice(1))
   }
+  if (v.fontSize)
+    for (const key of ['sz', 'szCs']) put(prop(r, key), 'val', Math.round(v.fontSize * 2))
+  if (v.underline !== undefined) put(prop(r, 'u'), 'val', v.underline ? 'single' : 'none')
 }
 function properties(r?: Element) {
   const result: TextStyle = {}
@@ -239,6 +269,9 @@ function properties(r?: Element) {
   const val = (key: string) => attr(first(r, key), 'val')
   if (first(r, 'b')) result.bold = !['0', 'false', 'off'].includes(val('b'))
   if (first(r, 'i')) result.italic = !['0', 'false', 'off'].includes(val('i'))
+  if (first(r, 'strike')) result.strike = !['0', 'false', 'off'].includes(val('strike'))
+  if (val('vertAlign')) result.vertical = schema.shape.vertical.safeParse(val('vertAlign')).data
+  if (val('highlight')) result.highlight = schema.shape.highlight.safeParse(val('highlight')).data
   if (first(r, 'u')) result.underline = val('u') !== 'none'
   if (/^[0-9a-f]{6}$/i.test(val('color'))) result.color = '#' + val('color')
   if (val('sz')) result.fontSize = Number(val('sz')) / 2

@@ -5,7 +5,14 @@ import { chartSpec, readChart, updateChart } from './chartData'
 import { vectorPath } from './paths'
 import { savePresentation } from './properties'
 import { dimension, inheritedElements, nativeBounds, pageBounds, points } from './geometry'
-import { DocumentError, FileBinding, openFile, previewPath, sdkObject } from '../runtime/file'
+import {
+  opened,
+  DocumentError,
+  FileBinding,
+  openFile,
+  previewPath,
+  sdkObject
+} from '../runtime/file'
 
 export type Bounds = { x: number; y: number; width: number; height: number }
 export type ChartData = {
@@ -117,7 +124,11 @@ export type TextMeasurement = {
   fontFallback: string[]
 }
 
-function assertIndex(parameter: 'row' | 'column' | 'slide', value: number, max: number) {
+function assertIndex(
+  parameter: 'row' | 'column' | 'slide' | 'paragraph',
+  value: number,
+  max: number
+) {
   if (!Number.isSafeInteger(value) || value < 1 || value > max) {
     const actual = Number.isFinite(value) ? value : String(value)
     throw new DocumentError('INVALID_INDEX', { parameter, actual, min: 1, max })
@@ -188,7 +199,37 @@ function retire(slide: ppt.SlideData, id: number) {
 }
 // Third-party shape wrappers hold snapshots. Resolve the native ID again for
 // every access, so a change through one handle is visible through all others.
+export type CellBorder = { color: string; width: number } | null
+export type CellBorders = {
+  left?: CellBorder
+  right?: CellBorder
+  top?: CellBorder
+  bottom?: CellBorder
+}
+export type Bullet = { kind: 'none' | 'number' | 'bullet'; level?: number }
+export type ParagraphSpacing = { beforePt?: number; afterPt?: number; linePt?: number }
 export class Element {
+  setShadow(
+    options: {
+      color: string
+      blurPt: number
+      offsetPt: number
+      angle: number
+      opacity?: number
+    } | null
+  ): void {
+    ppt.setShapeShadow(
+      this[native].shape,
+      options && {
+        color: color(options.color),
+        blurEmu: dimension(options.blurPt),
+        offsetEmu: dimension(options.offsetPt),
+        angleDeg: options.angle,
+        opacity: options.opacity
+      }
+    )
+  }
+
   readonly #origin: Canvas
   readonly #id: number
   readonly #generation: symbol | undefined
@@ -322,6 +363,43 @@ function element(canvas: Canvas, shape: ppt.SlideShapeData) {
 }
 
 export class TextBox extends Element {
+  get hyperlink(): string | null {
+    return ppt.getShapeHyperlink(this[native].shape)
+  }
+  set hyperlink(value: string | null) {
+    if (value !== null && !/^(https?:|mailto:)/i.test(value))
+      throw new DocumentError('INVALID_LINK')
+    ppt.setShapeHyperlink(this[native].shape, value)
+  }
+
+  get paragraphCount(): number {
+    return ppt.getShapeParagraphCount(this[native].shape)
+  }
+  setBullet(options: Bullet, paragraph = 1): void {
+    const shape = this[native].shape,
+      index = assertIndex('paragraph', paragraph, this.paragraphCount)
+    if (
+      !['bullet', 'number', 'none'].includes(options.kind) ||
+      (options.level !== undefined &&
+        (!Number.isInteger(options.level) || options.level < 0 || options.level > 8))
+    )
+      throw new DocumentError('INVALID_BULLET')
+    ppt.setParagraphBullet(shape, index, options.kind)
+    if (options.level !== undefined) ppt.setParagraphLevel(shape, index, options.level)
+  }
+  setParagraphSpacing(paragraph: number, spacing: ParagraphSpacing): void {
+    const index = assertIndex('paragraph', paragraph, this.paragraphCount),
+      shape = this[native].shape
+    if (!Object.values(spacing).every((n) => Number.isFinite(n) && n >= 0))
+      throw new DocumentError('INVALID_SPACING')
+    ppt.setParagraphSpacing(shape, index, {
+      beforePts: spacing.beforePt,
+      afterPts: spacing.afterPt
+    })
+    if (spacing.linePt !== undefined)
+      ppt.setParagraphLineSpacing(shape, index, { kind: 'pts', value: spacing.linePt })
+  }
+
   get text(): string {
     return ppt.getShapeText(this[native].shape)
   }
@@ -375,6 +453,14 @@ export class TextBox extends Element {
 }
 
 export class Shape extends TextBox {
+  setGradient(colors: readonly string[], angle = 90): void {
+    if (colors.length < 2 || !Number.isFinite(angle)) throw new DocumentError('INVALID_GRADIENT')
+    ppt.setShapeGradientFill(this[native].shape, {
+      angleDeg: angle,
+      stops: colors.map((v, i) => ({ offset: i / (colors.length - 1), color: color(v) }))
+    })
+  }
+
   get preset(): string | null {
     return ppt.getShapePreset(this[native].shape)
   }
@@ -465,6 +551,19 @@ export class Chart extends Element {
 }
 
 export class TableCell {
+  setBorders(options: CellBorders): void {
+    const sides: Parameters<typeof ppt.setTableCellBorders>[1] = {}
+    for (const key of ['top', 'right', 'bottom', 'left'] as const) {
+      const side = options[key]
+      if (side !== undefined)
+        sides[key] = side && { color: color(side.color), widthEmu: dimension(side.width, true) }
+    }
+    ppt.setTableCellBorders(this.#cell, sides)
+  }
+  split(): void {
+    ppt.splitTableCell(this.#cell)
+  }
+
   readonly #canvas: Canvas & { shape: ppt.SlideShapeData }
   readonly #row: number
   readonly #column: number
@@ -543,6 +642,31 @@ export class TableCell {
  * @apiFor cell setColumnWidth setRowHeight
  */
 export class Table extends Element {
+  merge(top: number, left: number, bottom: number, right: number): void {
+    this.cell(top, left)
+    this.cell(bottom, right)
+    if (bottom < top || right < left) throw new DocumentError('INVALID_RANGE')
+    ppt.mergeTableCells(
+      this[native].shape,
+      { row: top - 1, col: left - 1, rowSpan: bottom - top + 1, colSpan: right - left + 1 },
+      { coveredText: 'append' }
+    )
+  }
+  insertRow(row: number): void {
+    ppt.insertTableRow(this[native].shape, assertIndex('row', row, this.rowCount + 1))
+  }
+  insertColumn(column: number): void {
+    ppt.insertTableColumn(this[native].shape, assertIndex('column', column, this.columnCount + 1))
+  }
+  deleteRow(row: number): void {
+    if (this.rowCount === 1) throw new DocumentError('EMPTY_TABLE')
+    ppt.removeTableRow(this[native].shape, assertIndex('row', row, this.rowCount))
+  }
+  deleteColumn(column: number): void {
+    if (this.columnCount === 1) throw new DocumentError('EMPTY_TABLE')
+    ppt.removeTableColumn(this[native].shape, assertIndex('column', column, this.columnCount))
+  }
+
   get rowCount(): number {
     return ppt.getTableDimensions(this[native].shape).rows
   }
@@ -620,6 +744,25 @@ export class TextMatches {
 }
 
 export class Slide {
+  /** @internal */
+  get [native]() {
+    return this.#canvas
+  }
+  addMedia(
+    kind: 'audio' | 'video',
+    bytes: Uint8Array,
+    bounds: Bounds,
+    poster?: Uint8Array
+  ): Element {
+    if (!['audio', 'video'].includes(kind) || !bytes.length)
+      throw new DocumentError('INVALID_MEDIA')
+    const canvas = this.#canvas
+    return new Element(
+      canvas,
+      ppt.addSlideMedia(canvas.slide, { kind, data: bytes, poster, ...nativeBounds(bounds) })
+    )
+  }
+
   readonly #origin: Canvas
   constructor(file: ppt.PresentationData, slide: ppt.SlideData) {
     this.#origin = { file, slide }
@@ -827,6 +970,13 @@ export class Slide {
 }
 
 export class SlideCollection {
+  copy(source: Slide): Slide {
+    const { file, slide } = source[native]
+    const target =
+      file === this.#file ? ppt.duplicateSlide(file, slide) : ppt.importSlide(this.#file, slide)
+    return new Slide(this.#file, target)
+  }
+
   readonly #file: ppt.PresentationData
   constructor(file: ppt.PresentationData) {
     this.#file = file
@@ -883,7 +1033,10 @@ export class Presentation {
     return new Presentation(file, new FileBinding('.pptx'))
   }
 
-  static async open(path: string): Promise<Presentation> {
+  static open(path: string): Promise<Presentation> {
+    return opened(Presentation.prototype, Presentation.#load(path))
+  }
+  static async #load(path: string): Promise<Presentation> {
     const { data, binding } = await openFile(path, '.pptx', (bytes) => ppt.loadPresentation(bytes))
     return new Presentation(data, binding)
   }

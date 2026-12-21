@@ -1,3 +1,5 @@
+import { posix } from 'node:path'
+import { DOMParser } from '@xmldom/xmldom'
 import { createHash } from 'node:crypto'
 import { expect } from 'vitest'
 import JSZip from 'jszip'
@@ -102,4 +104,46 @@ export const checkQuote = async (f: OfficeFiles, price: number, a: OfficeFiles) 
         .sort()
     expect(await ranges(out)).toEqual(await ranges(src))
   }
+}
+
+// Follow package relationships. Detached charts or obsolete workbooks are not evidence.
+export const elements = (parent: Document | Element, name: string) =>
+  Array.from(parent.getElementsByTagNameNS('*', name))
+export const root = async (zip: JSZip, part: string) =>
+  new DOMParser().parseFromString(await xml(zip, part), 'text/xml').documentElement
+export const reference = (e: Element) =>
+  e.getAttributeNS(
+    'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+    'embed'
+  ) || e.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')
+
+export async function relations(zip: JSZip, part: string) {
+  const folder = posix.dirname(part)
+  const rels = await root(zip, posix.join(folder, '_rels', posix.basename(part) + '.rels'))
+  const items = elements(rels, 'Relationship')
+  return (type: string, id?: string) => {
+    const rel = items.find(
+      (item) =>
+        item.getAttribute('Type')?.endsWith('/' + type) && (!id || item.getAttribute('Id') === id)
+    )
+    const target = rel?.getAttribute('Target')
+    if (!target || rel?.getAttribute('TargetMode') === 'External')
+      throw Error('Missing ' + type + ' for ' + part)
+    return posix.resolve('/', folder, decodeURIComponent(target)).slice(1)
+  }
+}
+
+export async function children(zip: JSZip, part: string, name: string, type: string) {
+  const doc = await root(zip, part)
+  // Section extensions also contain sldId nodes, without presentation relationships.
+  const items = elements(doc, name).filter(
+    (item) => name !== 'sldId' || item.namespaceURI === doc.namespaceURI
+  )
+  if (!items.length) return []
+  const resolve = await relations(zip, part)
+  return items.map((item) => {
+    const id = reference(item)
+    if (!id) throw Error('Missing ' + name + ' id in ' + part)
+    return resolve(type, id)
+  })
 }

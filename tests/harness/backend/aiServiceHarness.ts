@@ -48,6 +48,7 @@ export const createAiServiceTestRunner = async (
     ensureEmbeddingReady: () =>
       ensureEmbeddingReady({ embeddingService: runtime.embeddingService }),
     resolveDocumentCli: context.resolveDocumentCli,
+    renderWordPreview: context.renderWordPreview,
     aiFileChangeService: runtime.aiFileChangeService,
     abortSignal: options.abortSignal,
     isCancelled: () => options.abortSignal?.aborted === true,
@@ -100,6 +101,7 @@ export const createChatServiceTestRunner = async (
     ensureEmbeddingReady: () =>
       ensureEmbeddingReady({ embeddingService: runtime.embeddingService }),
     resolveDocumentCli: context.resolveDocumentCli,
+    renderWordPreview: context.renderWordPreview,
     aiFileChangeService: runtime.aiFileChangeService,
     runResourceManager: new AiRunResourceManager(),
     llmDriver: options.llmScript

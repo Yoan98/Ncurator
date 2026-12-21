@@ -6,7 +6,10 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { build } from 'vite'
 import { documentApiAssets, documentInputs } from '../../../scripts/build/runtime/document-api.mjs'
-import { mediaBrowserAssets } from '../../../scripts/build/runtime/media-assets.mjs'
+import {
+  mediaBrowserAssets,
+  mediaFontAssets
+} from '../../../scripts/build/runtime/media-assets.mjs'
 import { obfuscateMainJavaScript } from '../../../scripts/build/package/obfuscation.mjs'
 import type { BackendTestRuntime } from './test-types'
 import type { AiRunEvent } from '../../../src/shared/types'
@@ -53,7 +56,7 @@ export const runElectronEngineScenario = async (
   await build({
     configFile: false,
     logLevel: 'error',
-    plugins: documents ? [documentApiAssets()] : [mediaBrowserAssets()],
+    plugins: [mediaFontAssets(), documents ? documentApiAssets() : mediaBrowserAssets()],
     build: {
       ssr: true,
       outDir: path.join(directory, 'out/main'),

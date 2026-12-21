@@ -57,11 +57,13 @@ summary.cell('A2').value='=1+2'
 summary.cell('A3').value=0.386
 summary.cell('A3').numberFormat='0.00%'
 assert.equal(summary.cell('A3').text,'38.60%')
+assert.throws(()=>summary.cell(1,2),{code:'INVALID_ADDRESS',details:{parameter:'address',actual:1,expected:'A1',relatedApi:'Worksheet.cell'}})
+assert.throws(()=>summary.range('not-a-range'),{code:'INVALID_ADDRESS',details:{parameter:'address',actual:'not-a-range',expected:'A1:B2',relatedApi:'Worksheet.range'}})
 const area=summary.range('B2:C3')
 area.fillFormula("='费用 计划'!A2*$A$1")
 assert.equal(area.formulas[1][1],"='费用 计划'!B3*$A$1")
 assert.throws(()=>area.texts,{code:'FORMULA_PENDING'})
-assert.throws(()=>area.values,{code:'FORMULA_PENDING',details:{sheet:'汇总',address:'B2',calculationState:'pending',relatedApi:'Workbook.recalculate'}})
+assert.throws(()=>area.values,{code:'FORMULA_PENDING',details:{sheet:'汇总',address:'B2',calculationState:'pending',relatedApi:'Workbook.recalculate',snapshotApi:'Range.cells'}})
 const snapshot=summary.range('A2:C3').cells
 assert.ok(Object.isFrozen(snapshot)&&Object.isFrozen(snapshot[0])&&Object.isFrozen(snapshot[0][1]))
 assert.deepEqual(snapshot[0][1],{address:'B2',value:null,formula:"='费用 计划'!A2*$A$1",numberFormat:'General',calculationState:'pending'})

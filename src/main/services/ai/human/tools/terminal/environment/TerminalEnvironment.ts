@@ -12,7 +12,7 @@ export type TerminalEnvironmentInput = {
 
 // Only a launcher for the current session may supply an engine endpoint.
 const privateRuntimeKey =
-  /^(?:ELECTRON_RUN_AS_NODE|NCURATOR_(?:NODE|FFMPEG|FFPROBE|(?:DRAWING|VIDEO|WORD|EXCEL|PPT|PDF)_(?:CLI|REQUEST|TEMP)))$/i
+  /^(?:ELECTRON_RUN_AS_NODE|AI_LIVE_(?:API_KEY|KEY_.+)|NCURATOR_(?:NODE|FFMPEG|FFPROBE|(?:DRAWING|VIDEO|WORD|EXCEL|PPT|PDF)_(?:CLI|REQUEST|TEMP)))$/i
 
 const inheritedEnvironment = (): Record<string, string> =>
   Object.fromEntries(

@@ -8,6 +8,14 @@ import { snapshot, writable } from './native'
 const normalized = (s: string) => s.normalize('NFKC').replace(/\s+/gu, '')
 export class State {
   private readonly expected = new Map<number, string>()
+  recheckText(id: number) {
+    const text = this.load(id).toStructuredText('')
+    try {
+      this.expected.set(id, normalized(text.asText()))
+    } finally {
+      text.destroy()
+    }
+  }
   copyVerification(source: State, sourceId: number, id: number) {
     const expected = source.expected.get(sourceId)
     if (expected !== undefined) this.expected.set(id, expected)

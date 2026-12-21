@@ -336,6 +336,7 @@ export type AiRunDeps = {
   ensureEmbeddingReady: () => Promise<void>
   hasRunningKnowledgeIndexJob?: () => Promise<boolean>
   resolveDocumentCli?: () => Promise<string>
+  renderWordPreview?: typeof import('../documentEngines/word/render').renderWord
   aiFileChangeService: AiFileChangeService
   isCancelled: () => boolean
   hasPendingUserMessages?: () => boolean
@@ -376,6 +377,7 @@ export type AiRunDeps = {
 
 export type AiRunContext = {
   resolveDocumentCli?: () => Promise<string>
+  renderWordPreview?: typeof import('../documentEngines/word/render').renderWord
   documentScope: ReturnType<import('./run/BackgroundTasks').BackgroundTasks['documentScope']>
   backgroundTasks: import('./run/BackgroundTasks').BackgroundTasks
   waitForToolReceipt: (toolCallId: string, signal: AbortSignal) => Promise<void>

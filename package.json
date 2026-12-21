@@ -101,6 +101,7 @@
     "antd": "5.22.1",
     "apache-arrow": "^17.0.0",
     "better-sqlite3": "13.2.0",
+    "cfb": "1.2.2",
     "cheerio": "^1.2.0",
     "dayjs": "^1.11.19",
     "diff": "^9.0.0",

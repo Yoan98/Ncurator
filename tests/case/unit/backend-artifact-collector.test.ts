@@ -14,6 +14,7 @@ import {
 import { resolveRunArtifactsDir, resolveRunLogDir } from '../../harness/backend/write-run-log'
 import {
   checkOfficeWorkspace,
+  officeEditIssue,
   officeReviewStatus,
   officeSdkErrors,
   snapshotOfficeWorkspace
@@ -82,8 +83,20 @@ describe('backend artifact collector', () => {
     expect(expected.damaged).toEqual([])
     expect(expected.created).toEqual([report])
     expect(expected.targets.map((target) => target.file)).toEqual([original, report])
-    await fs.rename(original, path.join(nested, '合同.docx'))
-    await fs.copyFile(report, path.join(root, '分析.xlsx'))
+    const backup = path.join(nested, '合同.docx')
+    const extra = path.join(root, '分析.xlsx')
+    await fs.writeFile(backup, 'before')
+    await fs.copyFile(report, extra)
+    const locations = new Map(inputs).set('分析.xlsx', report)
+    const copies = await snapshotOfficeWorkspace(root)
+    const checked = checkOfficeWorkspace(before, copies, locations, outputs)
+    expect(checked.targets.map((t) => t.file)).toEqual([original, report])
+    expect(checked.created).toContain(backup)
+    copies.delete(report)
+    expect(checkOfficeWorkspace(before, copies, locations, outputs).targets[1].issue).toBe(
+      'missing 分析.xlsx'
+    )
+    await fs.rm(original)
     await fs.writeFile(untouched, 'wrong edit')
     await fs.rm(missing)
     const damaged = checkOfficeWorkspace(
@@ -97,6 +110,29 @@ describe('backend artifact collector', () => {
       'missing 合同.docx',
       'ambiguous 分析.xlsx'
     ])
+  })
+
+  it('distinguishes backing up the original from editing only a copy', () => {
+    const original = path.resolve('采购', 'quote.xlsx')
+    const copy = path.resolve('备份', 'quote.xlsx')
+    const inputs = new Map([['quote.xlsx', original]])
+    const before = new Map([[original, 'first']])
+    for (const [oldHash, copyHash, issue] of [
+      ['first', 'second', 'unchanged'],
+      ['second', 'first', null]
+    ] as const) {
+      const current = new Map([
+        [original, oldHash],
+        [copy, copyHash]
+      ])
+      const { targets } = checkOfficeWorkspace(before, current, inputs, ['quote.xlsx'])
+      const target = targets[0].file!
+      expect(target).toBe(original)
+      expect(officeEditIssue(true, before.get(target)!, current.get(target)!)).toBe(issue)
+      expect(officeEditIssue(false, before.get(target)!, current.get(target)!)).toBe(
+        issue ? null : 'unexpected edit'
+      )
+    }
   })
 
   it('requires the review to start and end at the actual versions of the turn', () => {

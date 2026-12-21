@@ -58,7 +58,15 @@ export const runBackendCase = async <TResult>(
   // share that directory, even if two workers use the same partner identifier.
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'ncurator-ai-')))
   const userData = path.join(root, 'user-data')
+  const isolateHome = definition.harnessMode === 'live' && definition.groups?.includes('office')
+  const home = path.join(root, 'home')
+  const tmp = path.join(root, 'tmp')
   const previous = {
+    HOME: process.env.HOME,
+    USERPROFILE: process.env.USERPROFILE,
+    TMPDIR: process.env.TMPDIR,
+    TEMP: process.env.TEMP,
+    TMP: process.env.TMP,
     NCURATOR_USER_DATA_PATH: process.env.NCURATOR_USER_DATA_PATH,
     NCURATOR_MODELS_PATH: process.env.NCURATOR_MODELS_PATH,
     NCURATOR_WORKSPACE_KNOWLEDGE_CACHE: process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE
@@ -68,6 +76,16 @@ export const runBackendCase = async <TResult>(
     process.env.NCURATOR_MODELS_PATH = getModelsPath()
     process.env.NCURATOR_USER_DATA_PATH = userData
     process.env.NCURATOR_WORKSPACE_KNOWLEDGE_CACHE = definition.knowledge === 'cached' ? '1' : '0'
+    if (isolateHome) {
+      await Promise.all([mkdir(home), mkdir(tmp)])
+      Object.assign(process.env, {
+        HOME: home,
+        USERPROFILE: home,
+        TMPDIR: tmp,
+        TEMP: tmp,
+        TMP: tmp
+      })
+    }
     await executeCase(definition, root)
   } finally {
     for (const [name, value] of Object.entries(previous)) {

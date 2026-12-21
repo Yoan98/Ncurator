@@ -171,7 +171,46 @@ export class WordPackage {
     while (node?.parentNode) node = node.parentNode
     if (node !== el.ownerDocument) throw new DocumentError('DELETED_OBJECT')
   }
+  // A header, footer or another shape can still use the same image part.
+  removeUnusedMedia(part: string) {
+    if (!part.startsWith('word/media/') || !this.entries[part]) return
+    try {
+      for (const path of Object.keys(this.entries)) {
+        if (!path.endsWith('.rels')) continue
+        const base = posix.dirname(posix.dirname('/' + path))
+        for (const rel of children(this.root(path))) {
+          if (rel.getAttribute('TargetMode') === 'External') continue
+          const target = rel.getAttribute('Target')
+          if (!target) continue
+          if (posix.resolve(base, decodeURIComponent(target)).slice(1) === part) return
+        }
+      }
+    } catch {
+      // If another part is unreadable, keep the asset rather than risk a dangling reference.
+      return
+    }
+    this.edit('[Content_Types].xml')
+    remove(
+      children(this.root('[Content_Types].xml')).find(
+        (e) => e.getAttribute('PartName') === '/' + part
+      )
+    )
+    delete this.entries[part]
+  }
   register(part: string, contentType: string, relation: string) {
+    const id = this.link(posix.relative('word', part), relation)
+    this.edit('[Content_Types].xml')
+
+    const types = this.root('[Content_Types].xml')
+    if (!children(types).some((n) => n.getAttribute('PartName') === '/' + part)) {
+      const t = types.ownerDocument!.createElementNS(CT, 'Override')
+      t.setAttribute('PartName', '/' + part)
+      t.setAttribute('ContentType', contentType)
+      types.appendChild(t)
+    }
+    return id
+  }
+  link(target: string, relation?: string) {
     const path = relPath(main)
     this.edit(path)
     const rels = this.root(path, '<Relationships xmlns="' + REL + '"/>')
@@ -181,17 +220,10 @@ export class WordPackage {
     while (ids.has('rId' + i)) i++
     const id = 'rId' + i
     link.setAttribute('Id', id)
-    link.setAttribute('Type', relation)
-    link.setAttribute('Target', posix.relative('word', part))
+    link.setAttribute('Type', relation ?? R + '/hyperlink')
+    link.setAttribute('Target', target)
+    if (!relation) link.setAttribute('TargetMode', 'External')
     rels.appendChild(link)
-    this.edit('[Content_Types].xml')
-    const types = this.root('[Content_Types].xml')
-    if (!children(types).some((n) => n.getAttribute('PartName') === '/' + part)) {
-      const t = types.ownerDocument!.createElementNS(CT, 'Override')
-      t.setAttribute('PartName', '/' + part)
-      t.setAttribute('ContentType', contentType)
-      types.appendChild(t)
-    }
     return id
   }
   openingVersion() {

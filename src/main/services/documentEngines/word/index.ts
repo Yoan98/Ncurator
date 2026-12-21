@@ -1,10 +1,19 @@
 import { extname } from 'node:path'
 import { extractLegacyDocBody, splitLegacyDocParagraphs } from '../../ingestion/legacyDocReader'
-import { DocumentError, FileBinding, openFile, renderWordPreview, sdkObject } from '../runtime/file'
+import {
+  opened,
+  DocumentError,
+  FileBinding,
+  openFile,
+  renderWordPreview,
+  sdkObject
+} from '../runtime/file'
 import {
   WordPackage,
+  wordType,
   W,
   W14,
+  R,
   add,
   appendText,
   appendTable,
@@ -20,7 +29,9 @@ import {
 import {
   appendParagraphText,
   content,
+  editable,
   format,
+  formatProperties,
   isolate,
   paragraphNodes,
   replace,
@@ -29,9 +40,61 @@ import {
 } from './text'
 import * as annotations from './annotations'
 import * as pictures from './images'
+import * as forms from './forms'
+import * as embedded from './attachments'
+import * as design from './layout'
 import * as layout from './sections'
 
+export type ControlOptions = {
+  tag: string
+  kind: 'text' | 'date' | 'checkbox' | 'dropdown'
+  choices?: string[]
+  value?: string | boolean
+}
+export type ParagraphLayout = {
+  align?: 'left' | 'center' | 'right' | 'both'
+  beforePt?: number
+  afterPt?: number
+  lineSpacing?: number
+  leftPt?: number
+  rightPt?: number
+  firstLinePt?: number
+  hangingPt?: number
+  keepLines?: boolean
+  keepNext?: boolean
+  pageBreakBefore?: boolean
+}
+export type Border =
+  | false
+  | { color?: string; widthPt?: number; style?: 'single' | 'double' | 'dotted' | 'dashed' }
+export type CellLayout = {
+  fill?: string
+  vertical?: 'top' | 'center' | 'bottom'
+  paddingPt?: number
+  borders?: { top?: Border; left?: Border; bottom?: Border; right?: Border }
+}
+export type RowLayout = { heightPt?: number; repeatHeader?: boolean; keepTogether?: boolean }
 export type TextStyle = {
+  strike?: boolean
+  vertical?: 'baseline' | 'superscript' | 'subscript'
+  highlight?:
+    | 'yellow'
+    | 'green'
+    | 'red'
+    | 'cyan'
+    | 'magenta'
+    | 'blue'
+    | 'darkBlue'
+    | 'darkCyan'
+    | 'darkGreen'
+    | 'darkMagenta'
+    | 'darkRed'
+    | 'darkYellow'
+    | 'darkGray'
+    | 'lightGray'
+    | 'black'
+    | 'white'
+    | 'none'
   bold?: boolean
   italic?: boolean
   underline?: boolean
@@ -63,6 +126,9 @@ export type PageOptions = {
   right?: Length
   top?: Length
   bottom?: Length
+  columns?: number
+  columnGapPt?: number
+  pageNumberFormat?: 'decimal' | 'upperRoman' | 'lowerRoman' | 'upperLetter' | 'lowerLetter'
   pageNumberStart?: number | null
   differentFirstPage?: boolean
 }
@@ -73,6 +139,9 @@ export type PageSetup = {
   right?: number
   top?: number
   bottom?: number
+  columns?: number
+  columnGapPt?: number
+  pageNumberFormat?: 'decimal' | 'upperRoman' | 'lowerRoman' | 'upperLetter' | 'lowerLetter'
   pageNumberStart?: number | null
   differentFirstPage?: boolean
 }
@@ -147,6 +216,12 @@ export class TextRange {
   get text(): string {
     this.#check()
     return this.#snapshot.slice(this.#start, this.#end)
+  }
+  get start(): number {
+    return this.#start
+  }
+  get end(): number {
+    return this.#end
   }
   get paragraph(): Paragraph {
     this.#check()
@@ -244,6 +319,18 @@ export class Image {
     this.#node = node
     return sdkObject(this)
   }
+  setCrop(fractions: { left?: number; right?: number; top?: number; bottom?: number }): void {
+    pictures.crop(this.#doc, this.#node, fractions)
+  }
+  setWrap(type: 'inline' | 'square' | 'topAndBottom' | 'behind' | 'front', xPt = 0, yPt = 0): void {
+    pictures.wrap(this.#doc, this.#node, type, xPt, yPt)
+  }
+  resize(widthPt: number, heightPt: number): void {
+    pictures.resize(this.#doc, this.#node, widthPt, heightPt)
+  }
+  delete(): void {
+    pictures.erase(this.#doc, this.#node)
+  }
   get name(): string | null {
     return pictures.media(this.#doc, this.#node)?.name ?? null
   }
@@ -266,7 +353,136 @@ export class Image {
   }
 }
 
+export class ContentControl {
+  readonly #doc: WordPackage
+  readonly #node: Element
+  constructor(doc: WordPackage, node: Element) {
+    this.#doc = doc
+    this.#node = node
+    return sdkObject(this)
+  }
+  #info() {
+    this.#doc.require(this.#node)
+    return forms.readControl(this.#node)
+  }
+  get tag(): string {
+    return this.#info().tag
+  }
+  get kind(): string {
+    return this.#info().kind
+  }
+  get choices(): readonly string[] {
+    return this.#info().choices
+  }
+  get value(): string | boolean {
+    return this.#info().value
+  }
+  set value(value: string | boolean) {
+    this.#doc.editNode(this.#node)
+    forms.fill(this.#node, value)
+  }
+}
+export class Attachment {
+  readonly #doc: WordPackage
+  readonly #node: Element
+  constructor(doc: WordPackage, node: Element) {
+    this.#doc = doc
+    this.#node = node
+    return sdkObject(this)
+  }
+  get name(): string {
+    return embedded.resolve(this.#doc, this.#node).name
+  }
+  bytes(): Uint8Array {
+    return embedded.read(this.#doc, this.#node)
+  }
+  replace(bytes: Uint8Array): void {
+    embedded.change(this.#doc, this.#node, bytes)
+  }
+  delete(): void {
+    embedded.change(this.#doc, this.#node)
+  }
+}
 export class Paragraph extends Block {
+  setLayout(options: ParagraphLayout): void {
+    const { doc, node } = this[native]
+    doc.editNode(node)
+    design.setParagraph(node, options)
+  }
+  setList(id: number | null, level = 0): void {
+    const { doc, node } = this[native]
+    doc.editNode(node)
+    if (
+      !Number.isInteger(level) ||
+      level < 0 ||
+      level > 8 ||
+      (id !== null &&
+        (!doc.has('word/numbering.xml') ||
+          !children(doc.root('word/numbering.xml'), 'num').some(
+            (e) => attr(e, 'numId') === String(id)
+          )))
+    )
+      throw new DocumentError('INVALID_LIST')
+    const pr = prop(node, 'pPr', true)
+    remove(first(pr, 'numPr'))
+    if (id === null) return
+    const num = add(pr, 'numPr')
+    add(num, 'ilvl', { val: level })
+    add(num, 'numId', { val: id })
+  }
+  addBreak(type: 'line' | 'page' | 'column' = 'page'): void {
+    const { doc, node } = this[native]
+    doc.editNode(node)
+    if (!['line', 'page', 'column'].includes(type)) throw new DocumentError('INVALID_BREAK')
+    add(add(node, 'r'), 'br', { type: type === 'line' ? 'textWrapping' : type })
+  }
+  endSection(type: 'nextPage' | 'continuous' | 'evenPage' | 'oddPage' = 'nextPage'): Section {
+    const { doc, node } = this[native]
+    return new Section(doc, layout.split(doc, node, type))
+  }
+  addNote(kind: 'footnote' | 'endnote', text: string): number {
+    const { doc, node } = this[native]
+    return annotations.addNote(doc, node, kind, text)
+  }
+  addBookmark(name: string): void {
+    const { doc, node } = this[native]
+    doc.editNode(node)
+    design.bookmark(doc, node, name)
+  }
+  addField(instruction: string, displayText = ''): void {
+    const { doc, node } = this[native]
+    if (
+      !/^(?:TOC|SEQ|REF|PAGEREF|NUMPAGES|PAGE|DATE|STYLEREF|SECTIONPAGES)(?:\s|$)/i.test(
+        instruction
+      )
+    )
+      throw new DocumentError('INVALID_FIELD')
+    doc.editNode(node)
+    design.field(node, instruction, displayText)
+  }
+  addHyperlink(text: string, target: string): void {
+    const { doc, node } = this[native]
+    if (!/^(https?:\/\/|mailto:|#).+/i.test(target)) throw new DocumentError('INVALID_LINK')
+    doc.editNode(node)
+    const link = add(node, 'hyperlink')
+    if (target.startsWith('#')) put(link, 'anchor', target.slice(1))
+    else link.setAttributeNS(R, 'r:id', doc.link(target))
+    const r = appendText(link, text),
+      style = prop(r, 'rPr', true)
+    add(style, 'color', { val: '0563C1' })
+    add(style, 'u', { val: 'single' })
+  }
+  addControl(options: ControlOptions): ContentControl {
+    const { doc, node } = this[native]
+    doc.editNode(node)
+    return new ContentControl(doc, forms.createControl(doc, node, options))
+  }
+  async addAttachment(name: string, bytes: Uint8Array): Promise<Attachment> {
+    const { doc, node } = this[native]
+    doc.editNode(node)
+    return new Attachment(doc, await embedded.insert(doc, node, name, bytes))
+  }
+
   /** @api 按原生片段划分，修改文字后须重新读取。 */
   get runs(): readonly TextRange[] {
     const { doc, node } = this[native]
@@ -347,6 +563,45 @@ export class Paragraph extends Block {
   }
 }
 export class Table extends Block {
+  setColumnWidths(widthsPt: readonly number[]): void {
+    const { doc, node } = this[native]
+    doc.editNode(node)
+    design.widths(node, widthsPt)
+  }
+  setRowLayout(row: number, options: RowLayout): void {
+    const { doc, node } = this[native]
+    doc.editNode(node)
+    design.setRow(at(children(node, 'tr'), row, 'row'), options)
+  }
+  merge(top: number, left: number, bottom: number, right: number): void {
+    const { doc, node } = this[native]
+    doc.editNode(node)
+    design.merge(node, top, left, bottom, right)
+  }
+  split(row: number, column: number): void {
+    const { node, doc } = this[native]
+    doc.editNode(node)
+    const tr = at(children(node, 'tr'), row, 'row')
+    design.splitCell(node, tr, at(children(tr, 'tc'), column, 'column'))
+  }
+  insertColumn(column: number, values: readonly string[]): void {
+    const { node, doc } = this[native]
+    doc.editNode(node)
+    if (!Array.isArray(values)) throw new DocumentError('INVALID_COLUMN')
+    design.column(node, column, values)
+  }
+  deleteColumn(column: number): void {
+    const { node, doc } = this[native]
+    doc.editNode(node)
+    design.column(node, column)
+  }
+  deleteRow(row: number): void {
+    const { doc, node } = this[native]
+    doc.editNode(node)
+    if (this.rowCount === 1 || all(node, 'vMerge').length) throw new DocumentError('INVALID_ROW')
+    remove(at(children(node, 'tr'), row, 'row'))
+  }
+
   get rowCount(): number {
     return children(this[native].node, 'tr').length
   }
@@ -363,7 +618,18 @@ export class Table extends Block {
     return new Cell(doc, at(children(tr, 'tc'), column, 'column'))
   }
   addRow(values: readonly string[]): void {
+    this.insertRow(this.rowCount + 1, values)
+  }
+  insertRow(row: number, values: readonly string[]): void {
     const { node, doc } = this[native]
+    if (
+      !Number.isInteger(row) ||
+      row < 1 ||
+      row > this.rowCount + 1 ||
+      (row <= this.rowCount && all(node, 'vMerge').length)
+    )
+      throw new DocumentError('INVALID_ROW')
+
     if (
       !Array.isArray(values) ||
       values.length !== this.columnCount ||
@@ -371,11 +637,21 @@ export class Table extends Block {
     )
       throw new DocumentError('INVALID_ROW')
     doc.editNode(node)
-    const tr = add(node, 'tr')
-    for (const text of values) appendText(add(add(tr, 'tc'), 'p'), text)
+    const tr = add(node, 'tr', {}, children(node, 'tr')[row - 1] ?? null)
+    const columns = children(first(node, 'tblGrid') ?? node, 'gridCol')
+    for (const [i, text] of values.entries()) {
+      const cell = add(tr, 'tc')
+      if (columns[i]) add(add(cell, 'tcPr'), 'tcW', { type: 'dxa', w: attr(columns[i], 'w') || 0 })
+      appendText(add(cell, 'p'), text)
+    }
   }
 }
 export class Cell {
+  setLayout(options: CellLayout): void {
+    this.#doc.editNode(this.#el)
+    design.setCell(this.#el, options)
+  }
+
   readonly #doc: WordPackage
   readonly #el: Element
   constructor(doc: WordPackage, el: Element) {
@@ -584,7 +860,10 @@ export class Document {
   static create(): Document {
     return new Document(new WordPackage(), new FileBinding('.docx'))
   }
-  static async open(path: string): Promise<Document> {
+  static open(path: string): Promise<Document> {
+    return opened(Document.prototype, Document.#load(path))
+  }
+  static async #load(path: string): Promise<Document> {
     const legacy = extname(path).toLowerCase() === '.doc'
     const { binding, data } = await openFile(path, legacy ? '.doc' : '.docx', async (bytes) => {
       if (!legacy) return new WordPackage(bytes)
@@ -609,6 +888,74 @@ export class Document {
   }
   get tables(): readonly Table[] {
     return Object.freeze(all(this.#doc.body, 'tbl').map((n) => new Table(this.#doc, n)))
+  }
+  get controls(): readonly ContentControl[] {
+    return all(this.#doc.body, 'sdt').map((n) => new ContentControl(this.#doc, n))
+  }
+  get attachments(): readonly Attachment[] {
+    return embedded.objects(this.#doc).map((n) => new Attachment(this.#doc, n))
+  }
+  get paragraphStyles(): readonly { id: string; name: string }[] {
+    if (!this.#doc.has('word/styles.xml')) return []
+    return children(this.#doc.root('word/styles.xml'), 'style')
+      .filter((n) => attr(n, 'type') === 'paragraph')
+      .map((n) => ({ id: attr(n, 'styleId'), name: attr(first(n, 'name'), 'val') }))
+  }
+  setParagraphStyle(
+    id: string,
+    options: { name?: string; text?: TextStyle; layout?: ParagraphLayout }
+  ): void {
+    if (!id.trim() || (!options.name && !options.text && !options.layout))
+      throw new DocumentError('INVALID_STYLE')
+    const doc = this.#doc,
+      part = 'word/styles.xml'
+    doc.edit(part)
+    if (!doc.has(part)) doc.register(part, wordType('styles'), R + '/styles')
+    const root = doc.root(part, '<w:styles xmlns:w="' + W + '"/>')
+    const current = children(root, 'style').find((e) => attr(e, 'styleId') === id)
+    if (current && attr(current, 'type') !== 'paragraph') throw new DocumentError('INVALID_STYLE')
+    const style = current
+      ? (current.cloneNode(true) as Element)
+      : root.ownerDocument!.createElementNS(W, 'w:style')
+    put(style, 'styleId', id)
+    put(style, 'type', 'paragraph')
+    if (options.name || !current) put(prop(style, 'name', true), 'val', options.name || id)
+    if (options.layout) design.setParagraph(style, options.layout)
+    if (options.text) formatProperties(prop(style, 'rPr'), options.text)
+    if (current) root.replaceChild(style, current)
+    else root.appendChild(style)
+  }
+  get differentOddEvenHeaders(): boolean {
+    const s = 'word/settings.xml'
+    const prop = this.#doc.has(s) ? first(this.#doc.root(s), 'evenAndOddHeaders') : undefined
+    return !!prop && !['0', 'false', 'off'].includes(attr(prop, 'val'))
+  }
+  set differentOddEvenHeaders(enabled: boolean) {
+    const doc = this.#doc,
+      path = 'word/settings.xml'
+    doc.edit(path)
+    if (!doc.has(path)) doc.register(path, wordType('settings'), R + '/settings')
+    const root = doc.root(path, '<w:settings xmlns:w="' + W + '"/>')
+    put(prop(root, 'evenAndOddHeaders'), 'val', enabled ? 1 : 0)
+  }
+  createList(kind: 'decimal' | 'bullet'): number {
+    this.#doc.edit()
+    return design.list(this.#doc, kind)
+  }
+  addSection(type: 'nextPage' | 'continuous' | 'evenPage' | 'oddPage' = 'nextPage'): Section {
+    return this.addParagraph('').endSection(type)
+  }
+  replaceAll(text: string, replacement: string): number {
+    const matches = this.find(text)
+      .all()
+      .map(({ paragraph, start, end }) => {
+        const { node } = paragraph[native]
+        editable(node, start, end)
+        return { node, start, end }
+      })
+    this.#doc.edit()
+    for (const { node, start, end } of matches.reverse()) replace(node, start, end, replacement)
+    return matches.length
   }
   get sectionCount(): number {
     return layout.sections(this.#doc).length
@@ -719,6 +1066,8 @@ export class Document {
       tables: tables.length,
       images: this.images.length,
       sections: this.sectionCount,
+      controls: this.controls.length,
+      attachments: this.attachments.length,
       comments: this.comments.length,
       revisions: this.revisions.length,
       items

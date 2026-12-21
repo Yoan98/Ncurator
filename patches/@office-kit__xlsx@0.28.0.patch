@@ -28,7 +28,29 @@ index 9759c9cc51c75a9ba6748a0952cbfe89f3f12d1a..7749beeaed7e84d8ebb235cd61449578
 diff --git a/dist/load-CLav3PoP.mjs b/dist/load-CLav3PoP.mjs
 --- a/dist/load-CLav3PoP.mjs
 +++ b/dist/load-CLav3PoP.mjs
-@@ -903,6 +903,18 @@
+@@ -756,6 +756,7 @@
+ 	if (definedNamesFromXml.length > 0) wb.definedNames = definedNamesFromXml;
+ 	const seenTitles = /* @__PURE__ */ new Set();
+ 	const passthroughRoots = [];
++	const picturesByPath = new Map();
+ 	const vml = makeVmlPartCache(archive);
+ 	for (const entry of sheetEntries) {
+ 		if (seenTitles.has(entry.name)) throw new OpenXmlSchemaError(`loadWorkbook: duplicate sheet name "${entry.name}"`);
+@@ -824,7 +825,12 @@
+ 					if (!picRel) continue;
+ 					const imgPath = resolveRelTarget(dPath, picRel.target);
+ 					if (archive.has(imgPath)) try {
+-						item.content.picture.image = loadImage(archive.read(imgPath));
++						if (!picturesByPath.has(imgPath)) {
++							const image = loadImage(archive.read(imgPath));
++							image.packagePath = imgPath;
++							picturesByPath.set(imgPath, image);
++						}
++						item.content.picture.image = picturesByPath.get(imgPath);
+ 					} catch {}
+ 				}
+ 				const rawRelIds = collectRawRelIds(drawing);
+@@ -903,6 +909,18 @@
  	captureWorkbookXmlExtras(wbRoot, wb);
  	captureWorkbookXmlRoot(wbDoc, wb);
  	captureWorkbookRelsExtras(wbRels, wb);
@@ -50,15 +72,68 @@ diff --git a/dist/load-CLav3PoP.mjs b/dist/load-CLav3PoP.mjs
 diff --git a/dist/save-BgihxIVD.mjs b/dist/save-BgihxIVD.mjs
 --- a/dist/save-BgihxIVD.mjs
 +++ b/dist/save-BgihxIVD.mjs
-@@ -773,6 +773,7 @@
+@@ -555,7 +555,8 @@
+ 	let nextChartId = 1;
+ 	const userShapeEmits = [];
+ 	let nextUserShapesId = 1;
+-	const imageEmits = [];
++	const imageEmits = new Map();
++	const originalImages = new Set(wb.sheets.flatMap(({sheet}) => sheet.drawing?.items.map(i => i.content.picture?.image?.packagePath) ?? []));
+ 	const imageExts = /* @__PURE__ */ new Set();
+ 	let nextImageId = nextFreeIndex(wb, /^xl\/media\/image(\d+)\./);
+ 	let nextWorksheetId = 1;
+@@ -696,6 +697,7 @@
+ 				target: `../drawings/drawing${id}.xml`
+ 			});
+ 			const drawingRels = makeRelationships();
++			const pictureRels = new Map();
+ 			const usedDrawingRIds = /* @__PURE__ */ new Set();
+ 			for (const rel of drawing.rawRels?.rels ?? []) {
+ 				drawingRels.rels.push(rel);
+@@ -774,19 +776,20 @@
  			} else if (item.content.kind === "picture" && item.content.picture.image) {
  				const img = item.content.picture.image;
  				const ext = IMAGE_FORMAT_EXTENSION[img.format];
-+				while (wb.passthrough?.has(`xl/media/image${nextImageId}.${ext}`)) nextImageId++;
- 				const imageId = nextImageId++;
- 				const picRId = allocateDrawingRId();
- 				drawingRels.rels.push({
-@@ -960,6 +961,8 @@
+-				const imageId = nextImageId++;
+-				const picRId = allocateDrawingRId();
+-				drawingRels.rels.push({
+-					id: picRId,
+-					type: IMAGE_REL,
+-					target: `../media/image${imageId}.${ext}`
+-				});
+-				imageEmits.push({
+-					id: imageId,
+-					ext,
+-					bytes: img.bytes
+-				});
+-				imageExts.add(ext);
++				// Reuse a shared picture part and its relationship, not the shape/anchor.
++				let picRId = pictureRels.get(img);
++				if (!picRId) {
++					let target = img.packagePath;
++					if (!target || !/^xl\/media\/image\d+\.[a-zA-Z0-9]+$/.test(target) || !target.endsWith("." + ext) || wb.passthrough?.has(target) || imageEmits.has(target) && imageEmits.get(target) !== img.bytes) {
++						do target = `xl/media/image${nextImageId++}.${ext}`;
++						while (wb.passthrough?.has(target) || imageEmits.has(target) || originalImages.has(target));
++					}
++					picRId = allocateDrawingRId();
++					pictureRels.set(img, picRId);
++					drawingRels.rels.push({ id: picRId, type: IMAGE_REL, target: "../" + target.slice(3) });
++					imageEmits.set(target, img.bytes);
++					imageExts.add(ext);
++				}
+ 				itemsForXml.push({
+ 					anchor: item.anchor,
+ 					content: {
+@@ -909,7 +912,7 @@
+ 		}
+ 	}
+ 	for (const us of userShapeEmits) await writer.addEntry(`xl/drawings/chartDrawing${us.id}.xml`, us.bytes);
+-	for (const img of imageEmits) await writer.addEntry(`xl/media/image${img.id}.${img.ext}`, img.bytes);
++	for (const [path, bytes] of imageEmits) await writer.addEntry(path, bytes);
+ 	for (const e of pivotEmits) {
+ 		const tableRels = makeRelationships();
+ 		tableRels.rels.push({
+@@ -959,6 +962,8 @@
  		type: CUSTOM_PROPS_REL,
  		target: "docProps/custom.xml"
  	});

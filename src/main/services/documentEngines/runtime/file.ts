@@ -9,9 +9,16 @@ type IndexDetails = { parameter: string; actual: number | string; min: number; m
 type ApiMiss = { target: string; candidates: string[] }
 
 type ErrorDetails =
+  | { relatedApi: string; property: string; expected: 'await' }
   | IndexDetails
   | ApiMiss
-  | { parameter: string; expected: string; candidates?: string[] }
+  | {
+      parameter: string
+      expected: string
+      candidates?: string[]
+      actual?: string | number
+      relatedApi?: string
+    }
   | { parameter: 'path'; target: string; allowedDirectory: string }
   | {
       relatedApi: string
@@ -22,7 +29,14 @@ type ErrorDetails =
   | { object: string; property: string; members: string[]; relatedApi: string }
   | { count: number; relatedApi: string }
   | { reason: 'invalid_format' | 'file_or_version_changed' | 'unresolved_object' }
-  | { sheet: string; address: string; calculationState: string; relatedApi?: string }
+  | {
+      sheet: string
+      address: string
+      calculationState: string
+      relatedApi?: string
+      snapshotApi?: string
+      formula?: string
+    }
 
 export class DocumentError extends Error {
   readonly details?: ErrorDetails
@@ -52,6 +66,8 @@ function fileVersion(target: string, checksum: string) {
   return createHash('sha256').update(target).update(checksum).digest('hex').slice(0, 20)
 }
 
+// The launcher replaces argv[1] with the user script after acquiring its lease.
+export const runtimeDirectory = path.dirname(process.argv[1] ?? process.execPath)
 const saved = new Map<string, z.infer<typeof publication>>()
 let endpoint: string | undefined
 let root: string | undefined
@@ -235,6 +251,24 @@ export class FileBinding {
       this.#saving = false
     }
   }
+}
+
+// Retain a genuine Promise for Promise.all, chaining and await. Only access
+// to members of the eventual SDK object signals a missing await.
+export function opened<T extends object>(prototype: T, pending: Promise<T>): Promise<T> {
+  for (const property of Object.getOwnPropertyNames(prototype)) {
+    if (property in pending) continue
+    const fail = () => {
+      void pending.catch(() => {})
+      throw new DocumentError('MISSING_AWAIT', {
+        property,
+        relatedApi: prototype.constructor.name + '.open',
+        expected: 'await'
+      })
+    }
+    Object.defineProperty(pending, property, { get: fail, set: fail })
+  }
+  return pending
 }
 
 // Expose only the declared object surface. A typo must fail even in a script

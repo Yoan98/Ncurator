@@ -131,6 +131,7 @@ type ChatRunServiceDeps = {
   webSourceStore: WebSourceStore
   ensureEmbeddingReady: () => Promise<void>
   resolveDocumentCli?: () => Promise<string>
+  renderWordPreview?: typeof import('../documentEngines/word/render').renderWord
   aiFileChangeService: AiFileChangeService
   runResourceManager: AiRunResourceManager
   browserUseService?: BrowserEmbedService
@@ -1826,6 +1827,7 @@ export class ChatRunService {
           hasRunningKnowledgeIndexJob: async () =>
             await this.deps.workspaceIndexJobStore.hasRunningPrepareJob(),
           resolveDocumentCli: this.deps.resolveDocumentCli,
+          renderWordPreview: this.deps.renderWordPreview,
           aiFileChangeService: this.deps.aiFileChangeService,
           isCancelled: () => this.stopping || Boolean(this.activeRuns.get(runId)?.cancelled),
           prepareFileChangeFinalization: (allowContinuation) =>

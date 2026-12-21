@@ -70,6 +70,11 @@ const page = z.strictObject({
   top: margin.optional(),
   bottom: margin.optional(),
   right: margin.optional(),
+  columns: z.number().int().min(1).max(45).optional(),
+  columnGapPt: z.number().min(0).max(1584).optional(),
+  pageNumberFormat: z
+    .enum(['decimal', 'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLetter'])
+    .optional(),
   pageNumberStart: z.number().int().positive().nullable().optional(),
   differentFirstPage: z.boolean().optional()
 })
@@ -86,6 +91,13 @@ export function setup(doc: WordPackage, index: number): Readonly<PageSetup> {
   for (const key of ['left', 'right', 'top', 'bottom'] as const) {
     const value = attr(first(s, 'pgMar'), key)
     if (value) result[key] = Number(value) / 20
+  }
+  const format = page.shape.pageNumberFormat.safeParse(attr(first(s, 'pgNumType'), 'fmt')).data
+  if (format) result.pageNumberFormat = format
+  const cols = first(s, 'cols')
+  if (cols) {
+    result.columns = Number(attr(cols, 'num')) || 1
+    if (attr(cols, 'space')) result.columnGapPt = Number(attr(cols, 'space')) / 20
   }
   result.pageNumberStart = Number(attr(first(s, 'pgNumType'), 'start')) || null
   const title = first(s, 'titlePg')
@@ -110,6 +122,14 @@ export function setSetup(doc: WordPackage, index: number, options: PageOptions) 
   if (patch.pageNumberStart === null) first(s, 'pgNumType')?.removeAttributeNS(W, 'start')
   else if (patch.pageNumberStart !== undefined)
     put(prop(s, 'pgNumType'), 'start', patch.pageNumberStart)
+  if (patch.pageNumberFormat) put(prop(s, 'pgNumType'), 'fmt', patch.pageNumberFormat)
+  if (patch.columns !== undefined || patch.columnGapPt !== undefined) {
+    const cols = prop(s, 'cols')
+    children(cols, 'col').forEach(remove)
+    put(cols, 'equalWidth', 1)
+    if (patch.columns) put(cols, 'num', patch.columns)
+    if (patch.columnGapPt !== undefined) put(cols, 'space', Math.round(20 * patch.columnGapPt))
+  }
   if (patch.differentFirstPage) prop(s, 'titlePg')
   else if (patch.differentFirstPage === false) remove(first(s, 'titlePg'))
 }
@@ -241,4 +261,19 @@ export function pageNumber(root: Element, align: 'left' | 'center' | 'right') {
   const p = add(root, 'p')
   add(add(p, 'pPr'), 'jc', { val: align })
   appendText(add(p, 'fldSimple', { instr: ' PAGE ' }), '1')
+}
+
+export function split(doc: WordPackage, node: Element, type: string) {
+  if (
+    node.parentNode !== doc.body ||
+    !['nextPage', 'continuous', 'evenPage', 'oddPage'].includes(type) ||
+    first(first(node, 'pPr'), 'sectPr')
+  )
+    throw new DocumentError('INVALID_SECTION')
+  const index = sectionIndex(doc, node)
+  const next = section(doc, index, true)
+  prop(node, 'pPr', true).appendChild(next.cloneNode(true))
+  put(prop(next, 'type'), 'val', type)
+  first(next, 'pgNumType')?.removeAttributeNS(W, 'start')
+  return index + 1
 }

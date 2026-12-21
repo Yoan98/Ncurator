@@ -12,7 +12,7 @@ patchedDependencies:
     hash: w6r75efc4ywrjvqlaxdppantlq
     path: patches/@office-kit__pptx@0.30.1.patch
   '@office-kit/xlsx@0.28.0':
-    hash: 2jyzwrcjhbdubysyhv24qv32ze
+    hash: yswrekusofipzixe3d2ormdvbi
     path: patches/@office-kit__xlsx@0.28.0.patch
   monaco-editor@0.57.0:
     hash: picefr2elbd4zt7g46w7bc7rrq
@@ -78,7 +78,7 @@ importers:
         version: 0.23.0(@office-kit/pptx@0.30.1(patch_hash=w6r75efc4ywrjvqlaxdppantlq))
       '@office-kit/xlsx':
         specifier: 0.28.0
-        version: 0.28.0(patch_hash=2jyzwrcjhbdubysyhv24qv32ze)
+        version: 0.28.0(patch_hash=yswrekusofipzixe3d2ormdvbi)
       '@react-pdf/renderer':
         specifier: ^4.1.0
         version: 4.3.2(react@19.2.3)
@@ -115,6 +115,9 @@ importers:
       better-sqlite3:
         specifier: 13.2.0
         version: 13.2.0
+      cfb:
+        specifier: 1.2.2
+        version: 1.2.2
       cheerio:
         specifier: ^1.2.0
         version: 1.2.0
@@ -3883,6 +3886,10 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
+  adler-32@1.3.1:
+    resolution: {integrity: sha512-ynZ4w/nUUv5rrsR8UUGoe1VC9hZj6V5hU9Qw1HlMDJGEJw5S7TfTErWTjMys6M7vr0YWcPqs3qAr4ss0nDfP+A==}
+    engines: {node: '>=0.8'}
+
   agent-base@6.0.2:
     resolution: {integrity: sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==}
     engines: {node: '>= 6.0.0'}
@@ -4278,6 +4285,10 @@ packages:
 
   ccount@2.0.1:
     resolution: {integrity: sha512-eyrF0jiFpY+3drT6383f1qhkbGsLSifNAjA61IUjZjmLCWjItY6LB9ft9YhoDgwfmclB2zhu51Lc7+95b8NRAg==}
+
+  cfb@1.2.2:
+    resolution: {integrity: sha512-KfdUZsSOw19/ObEWasvBP/Ac4reZvAGauZhs6S/gqNhXhI7cKwvlH7ulj+dOEYnca4bm4SGo8C1bTAQvnTjgQA==}
+    engines: {node: '>=0.8'}
 
   chai@6.2.2:
     resolution: {integrity: sha512-NUPRluOfOiTKBKvWPtSD4PhFvWCqOi0BGStNWs57X9js7XGTprSmFoz5F0tWhR4WPjNeR9jXqdC7/UpSJTnlRg==}
@@ -10463,7 +10474,7 @@ snapshots:
     dependencies:
       fflate: 0.8.4
 
-  '@office-kit/xlsx@0.28.0(patch_hash=2jyzwrcjhbdubysyhv24qv32ze)':
+  '@office-kit/xlsx@0.28.0(patch_hash=yswrekusofipzixe3d2ormdvbi)':
     dependencies:
       fflate: 0.8.3
       saxes: 6.0.0
@@ -12147,6 +12158,8 @@ snapshots:
 
   acorn@8.15.0: {}
 
+  adler-32@1.3.1: {}
+
   agent-base@6.0.2:
     dependencies:
       debug: 4.4.3(supports-color@5.5.0)
@@ -12727,6 +12740,11 @@ snapshots:
   caseless@0.12.0: {}
 
   ccount@2.0.1: {}
+
+  cfb@1.2.2:
+    dependencies:
+      adler-32: 1.3.1
+      crc-32: 1.2.2
 
   chai@6.2.2: {}
 

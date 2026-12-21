@@ -410,6 +410,23 @@ export class FileChangeSessions {
       let saved = false
       try {
         const completed = (await this.store.getRecord({ changeId: session.record.id })).record
+        // An intermediate document created and removed in this run has no net output.
+        // Preserve existing reviews and updates, even when the path later disappears.
+        if (
+          session.record.source === 'document_engine' &&
+          session.record.operation === 'created' &&
+          !completed?.previewPath &&
+          !completed?.error &&
+          (!completed || completed.status === 'applied') &&
+          (await fs.lstat(session.record.path).then(
+            () => false,
+            (error: Error) => isMissing(error)
+          ))
+        ) {
+          await this.store.removeRecord(session.record.id)
+          await fs.rm(dir, { recursive: true, force: true })
+          continue
+        }
         if (completed?.previewPath && !completed.error) saved = true
         else {
           const before = session.record.beforeSnapshotPath

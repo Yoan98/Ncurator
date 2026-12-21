@@ -1,3 +1,4 @@
+import { createField, radio } from './forms'
 import { writeFile } from 'node:fs/promises'
 import type { Rect } from 'mupdf'
 import { arrange, copyPage, extract } from './pages'
@@ -21,7 +22,14 @@ export { prepare } from './native'
 import { buildPdfPageText } from './textNormalizer'
 import { buildOutline, buildMetadata, countPageImages } from './information'
 import { renderPdfPage } from './render'
-import { DocumentError, FileBinding, openFile, previewPath, sdkObject } from '../runtime/file'
+import {
+  opened,
+  DocumentError,
+  FileBinding,
+  openFile,
+  previewPath,
+  sdkObject
+} from '../runtime/file'
 
 export type PdfDocumentMetadata = {
   title?: string
@@ -64,6 +72,9 @@ export type PathCommand =
   | ['curve', number, number, number, number, number, number]
   | ['close']
 export type Replacement = { fontChanged: boolean; font: string }
+export type FieldKind = 'text' | 'multiline' | 'checkbox' | 'dropdown'
+export type MarkupKind = 'Highlight' | 'Underline' | 'StrikeOut' | 'Squiggly'
+export type AnnotationInfo = { index: number; type: string; text: string; bounds: Bounds }
 export type PdfField = {
   page: number
   name: string
@@ -337,6 +348,76 @@ export class Page {
   addLink(area: Bounds, uri: string): void {
     this.#state.mutate(() => this.#state.load(this.#id).createLink(bounds(area), uri))
   }
+  addField(name: string, kind: FieldKind, area: Bounds, choices?: readonly string[]): void {
+    this.#ensureName(name)
+    this.#state.mutate(() =>
+      createField(this.#state.doc, this.#state.load(this.#id), name, kind, area, choices)
+    )
+  }
+  addRadioGroup(name: string, options: readonly { value: string; bounds: Bounds }[]): void {
+    this.#ensureName(name)
+    this.#state.mutate(() => radio(this.#state.doc, this.#state.load(this.#id), name, options))
+  }
+  #ensureName(name: string) {
+    if (
+      this.#state.ids.some((id) =>
+        this.#state
+          .load(id)
+          .getWidgets()
+          .some((w) => w.getName() === name)
+      )
+    )
+      throw new DocumentError('DUPLICATE_FIELD')
+  }
+  get annotations(): readonly AnnotationInfo[] {
+    return this.#state
+      .load(this.#id)
+      .getAnnotations()
+      .map((item, i) => ({
+        index: i + 1,
+        type: item.getType(),
+        bounds: box(item.getBounds()),
+        text: item.getContents()
+      }))
+  }
+  addMarkup(kind: MarkupKind, area: Bounds, text = ''): void {
+    if (!['Highlight', 'Underline', 'StrikeOut', 'Squiggly'].includes(kind))
+      throw new DocumentError('INVALID_MARKUP')
+    const [x, y, r, b] = bounds(area)
+    this.#state.mutate(() => {
+      const mark = this.#state.load(this.#id).createAnnotation(kind)
+      mark.setQuadPoints([[x, y, r, y, x, b, r, b]])
+      mark.setContents(text)
+      mark.update()
+    })
+  }
+  deleteAnnotation(index: number): void {
+    const page = this.#state.load(this.#id),
+      items = page.getAnnotations()
+    if (!Number.isInteger(index) || !items[index - 1])
+      throw new DocumentError('INVALID_INDEX', {
+        parameter: 'index',
+        actual: index,
+        min: 1,
+        max: items.length
+      })
+    this.#state.mutate(() => page.deleteAnnotation(items[index - 1]))
+  }
+  redact(area: Bounds): void {
+    const rect = bounds(area)
+    this.#state.mutate(() => {
+      const page = this.#state.load(this.#id)
+      const annotation = page.createAnnotation('Redact')
+      annotation.setRect(rect)
+      annotation.applyRedaction(
+        1,
+        backend().PDFPage.REDACT_IMAGE_PIXELS,
+        backend().PDFPage.REDACT_LINE_ART_REMOVE_IF_COVERED,
+        backend().PDFPage.REDACT_TEXT_REMOVE
+      )
+      this.#state.recheckText(this.#id)
+    })
+  }
   addNote(area: Bounds, text: string): void {
     const rect = bounds(area)
     this.#state.mutate(() => {
@@ -425,7 +506,10 @@ export class PDF {
   static create(): PDF {
     return new PDF(new State(new (backend().PDFDocument)()), new FileBinding('.pdf'))
   }
-  static async open(path: string): Promise<PDF> {
+  static open(path: string): Promise<PDF> {
+    return opened(PDF.prototype, PDF.#load(path))
+  }
+  static async #load(path: string): Promise<PDF> {
     await prepare()
     const { data, binding } = await openFile(
       path,
@@ -476,6 +560,39 @@ export class PDF {
   get fields(): readonly PdfField[] {
     return this.#state.ids.flatMap((id) => new Page(this.#state, id).fields)
   }
+  get attachments(): readonly string[] {
+    this.#state.assertOpen()
+    return Object.keys(this.#state.doc.getEmbeddedFiles())
+  }
+  attachmentBytes(name: string): Uint8Array {
+    const files = this.#state.doc.getEmbeddedFiles()
+    const data = Object.hasOwn(files, name) && this.#state.doc.getEmbeddedFileContents(files[name])
+    if (!data) throw new DocumentError('MISSING_ATTACHMENT')
+    try {
+      return new Uint8Array(data.asUint8Array())
+    } finally {
+      data.destroy()
+    }
+  }
+  addAttachment(name: string, data: Uint8Array, mimeType = 'application/octet-stream'): void {
+    if (
+      !name ||
+      name.includes('/') ||
+      name.includes('\\') ||
+      !(data instanceof Uint8Array) ||
+      this.attachments.includes(name)
+    )
+      throw new DocumentError('INVALID_ATTACHMENT')
+    this.#state.mutate(() => {
+      const doc = this.#state.doc,
+        now = new Date()
+      doc.insertEmbeddedFile(name, doc.addEmbeddedFile(name, mimeType, data, now, now))
+    })
+  }
+  deleteAttachment(name: string): void {
+    if (!this.attachments.includes(name)) throw new DocumentError('MISSING_ATTACHMENT')
+    this.#state.mutate(() => this.#state.doc.deleteEmbeddedFile(name))
+  }
   setField(name: string, value: string | boolean): void {
     const matches = this.#state.ids.flatMap((id) => {
       const page = this.#state.load(id)
@@ -489,6 +606,11 @@ export class PDF {
     if (matches.some(({ w }) => w.isReadOnly())) throw new DocumentError('READ_ONLY_FIELD')
     this.#state.mutate(() => {
       let ok = false
+      if (typeof value === 'string' && first.isRadioButton() && value !== 'Off') {
+        const selected = matches.find(({ w }) => !w.getObject().get('AP', 'N', value).isNull())
+        if (selected)
+          ok = selected.w.getObject().get('AS').asName() === value || Boolean(selected.w.toggle())
+      }
       if (typeof value === 'boolean' && first.isCheckbox())
         ok = value !== (first.getValue() !== 'Off') ? Boolean(first.toggle()) : true
       if (

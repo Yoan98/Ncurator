@@ -194,7 +194,11 @@ function metadata(sheet: Worksheet) {
     threadedComments,
     tables,
     charts: listChartsOnSheet(sheet).length,
-    images: listImagesOnSheet(sheet).length
+    // Package paths and relationship IDs may change without a visual change.
+    images: listImagesOnSheet(sheet).map(({ anchor, content }) => ({
+      anchor,
+      bytes: content.kind === 'picture' ? content.picture.image?.bytes : undefined
+    }))
   }
 }
 function style(book: Workbook, c: Cell) {

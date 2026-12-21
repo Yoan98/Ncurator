@@ -20,25 +20,30 @@ export async function snapshotOfficeWorkspace(root: string) {
 export function checkOfficeWorkspace(
   originals: ReadonlyMap<string, string>,
   current: ReadonlyMap<string, string>,
-  sources: ReadonlyMap<string, string>,
+  locations: ReadonlyMap<string, string>,
   outputs: readonly string[]
 ) {
   const created = [...current.keys()].filter((file) => !originals.has(file))
   const targets = outputs.map((name) => {
-    const source = sources.get(name)
+    // A backup with the same basename never replaces an established delivery.
+    const source = locations.get(name)
+    if (source)
+      return current.has(source) ? { name, file: source } : { name, issue: 'missing ' + name }
     const matches = created.filter((file) => path.basename(file) === name)
-    // New reports may live in any folder. In-place edits must keep the original path.
-    if (source && !current.has(source)) return { name, issue: 'missing ' + name }
-    if (source) matches.push(source)
     if (matches.length !== 1)
       return { name, issue: (matches.length ? 'ambiguous ' : 'missing ') + name }
     return { name, file: matches[0] }
   })
-  const editable = new Set(outputs.map((name) => sources.get(name)))
+  const editable = new Set(outputs.map((name) => locations.get(name)))
   const damaged = [...originals.keys()].filter(
     (file) => !editable.has(file) && current.get(file) !== originals.get(file)
   )
   return { created, targets, damaged }
+}
+
+export function officeEditIssue(requested: boolean, before: string | null, after: string) {
+  if (requested) return before === after ? 'unchanged' : null
+  return before === after ? null : 'unexpected edit'
 }
 
 export const officeReviewStatus = (

@@ -1,5 +1,5 @@
 import { documentApiAssets, documentInputs } from './scripts/build/runtime/document-api.mjs'
-import { mediaBrowserAssets } from './scripts/build/runtime/media-assets.mjs'
+import { mediaBrowserAssets, mediaFontAssets } from './scripts/build/runtime/media-assets.mjs'
 import { resolve } from 'path'
 import { execFileSync } from 'node:child_process'
 import { defineConfig, type UserConfig } from 'electron-vite'
@@ -13,6 +13,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
   return {
     main: {
       plugins: [
+        mediaFontAssets(),
         mediaBrowserAssets(),
         documentApiAssets(),
         {

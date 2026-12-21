@@ -31,7 +31,7 @@ function columns(address: string, edit: AxisEdit) {
     .join(':')
 }
 
-type Change = { title: string } | { edit: AxisEdit }
+type Change = { title: string } | { edit: AxisEdit } | { remove: true }
 function rewrite(
   builder: InstanceType<typeof Engine.LexerTreeBuilder>,
   text: string,
@@ -51,6 +51,7 @@ function rewrite(
     const name = mark < 0 ? local : token.slice(0, mark).replace(/^'|'$/g, '').replaceAll("''", "'")
     if (name.includes(':') || name.includes('[')) return unsupported()
     if (name.toLowerCase() !== source.toLowerCase()) continue
+    if ('remove' in change) throw new DocumentError('SHEET_IN_USE')
     const address = token.slice(mark + 1)
     const next =
       'title' in change
@@ -184,7 +185,14 @@ export function restructure(book: Workbook, source: Worksheet, change: Change) {
   const commits: Array<() => void> = []
   try {
     for (const entry of book.sheets) {
-      if (entry.kind !== 'worksheet' || entry.sheet.pivotTables?.length) return unsupported()
+      if ('remove' in change && entry.sheet === source) continue
+      if (entry.kind !== 'worksheet') return unsupported()
+      if (
+        entry.sheet.pivotTables?.length &&
+        (!('remove' in change) ||
+          entry.sheet.pivotTables.some((p) => p.source.sheet === source.title))
+      )
+        return unsupported()
       const sheet = entry.sheet
       const replace = (s: string) => rewrite(builder, s, sheet.title, source.title, change)
       for (const row of sheet.rows.values())
@@ -215,35 +223,41 @@ export function restructure(book: Workbook, source: Worksheet, change: Change) {
       for (const item of sheet.drawing?.items ?? []) {
         if (item.content.kind !== 'chart') continue
         const plot = item.content.chart.space?.plotArea
-        if (
-          !plot ||
-          plot.additionalCharts?.length ||
-          !['bar', 'line', 'pie', 'area', 'doughnut'].includes(plot.chart.kind)
-        )
-          return unsupported()
-        for (const series of plot.chart.series) {
-          if (!('val' in series) || !('cat' in series)) return unsupported()
-          for (const data of [
-            series.cat,
-            series.val,
-            series.tx?.kind === 'ref' ? series.tx : undefined
-          ]) {
-            if (!data) continue
-            const ref = replace(data.ref)
-            if (ref.includes('#REF!')) return unsupported()
-            commits.push(() => {
-              data.ref = ref
-              if ('cache' in data) delete data.cache
-            })
+        if (!plot) return unsupported()
+        for (const chart of [plot.chart, ...(plot.additionalCharts ?? [])]) {
+          if (!['bar', 'line', 'pie', 'area', 'doughnut', 'scatter'].includes(chart.kind))
+            return unsupported()
+          for (const series of chart.series) {
+            const refs =
+              'val' in series && 'cat' in series
+                ? [series.cat, series.val]
+                : 'yVal' in series
+                  ? [series.xVal, series.yVal]
+                  : unsupported()
+            for (const data of [...refs, series.tx?.kind === 'ref' ? series.tx : undefined]) {
+              if (!data) continue
+              const ref = replace(data.ref)
+              if (ref.includes('#REF!')) return unsupported()
+              commits.push(() => {
+                data.ref = ref
+                if ('cache' in data) delete data.cache
+              })
+            }
           }
         }
       }
     }
     for (const name of book.definedNames) {
+      if (
+        'remove' in change &&
+        name.scope !== undefined &&
+        book.sheets[name.scope]?.sheet === source
+      )
+        continue
       const next = rewrite(
         builder,
         name.value,
-        book.sheets.find((s) => s.sheetId === name.scope)?.sheet.title ?? '',
+        name.scope === undefined ? '' : (book.sheets[name.scope]?.sheet.title ?? ''),
         source.title,
         change
       )
@@ -252,6 +266,7 @@ export function restructure(book: Workbook, source: Worksheet, change: Change) {
           name.value = next
         })
     }
+    if ('remove' in change) return
     if ('edit' in change) commits.push(updateColumns(source, change.edit))
     else renameSheet(book, source.title, change.title)
     for (const commit of commits) commit()
