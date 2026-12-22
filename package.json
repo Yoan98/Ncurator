@@ -1,6 +1,6 @@
 {
   "name": "ncurator",
-  "version": "2.1.5",
+  "version": "2.1.6",
   "description": "An AI assistant for office work, video editing, coding, and everyday computer tasks",
   "main": "./out/main/index.js",
   "author": "NCurator",
