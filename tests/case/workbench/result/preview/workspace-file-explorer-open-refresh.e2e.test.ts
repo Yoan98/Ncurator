@@ -133,6 +133,17 @@ describe('workbench result e2e', () => {
     async () => {
       const modelsPath = path.join(os.tmpdir(), `ncurator-empty-models-${randomUUID()}`)
       await runE2ECase({
+        acceptance: [
+          'WB-PANEL-003-AC13',
+          'WB-PANEL-003-AC23',
+          'WB-PANEL-003-AC24',
+          'WB-PANEL-003-AC25',
+          'WB-PANEL-003-AC26',
+          'WB-PANEL-003-AC27',
+          'WB-PANEL-003-AC28',
+          'WB-PANEL-003-AC30',
+          'WB-PANEL-003-AC31',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

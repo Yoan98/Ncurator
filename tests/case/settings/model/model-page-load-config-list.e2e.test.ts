@@ -13,6 +13,7 @@ describe('settings model e2e', () => {
     'model-page-load-config-list',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-MODEL-001-AC1', 'SET-MODEL-001-AC2', 'SET-MODEL-001-AC3'],
         caseId: 'model-page-load-config-list',
         domain: 'settings',
         suite: 'model',

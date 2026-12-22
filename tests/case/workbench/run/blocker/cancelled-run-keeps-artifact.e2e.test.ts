@@ -23,6 +23,7 @@ describe('workbench run e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-BLOCKER-001-AC10'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

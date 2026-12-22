@@ -24,6 +24,15 @@ it('managed-model-catalog', async () => {
       throw new Error('Configure the isolated managed catalog profile')
     await runE2ECase({
       ...setup,
+      // 模型选择的 UI 断言不证明实际调用和计费。
+      acceptance: [
+        'WB-COMPOSER-007-AC20',
+        'WB-COMPOSER-007-AC21',
+        'WB-COMPOSER-007-AC2',
+        'WB-COMPOSER-007-AC3',
+        'WB-COMPOSER-007-AC4',
+        'WB-COMPOSER-008-AC3',
+      ],
       caseId: 'managed-model-catalog',
       domain: 'workbench',
       suite: 'conversation',

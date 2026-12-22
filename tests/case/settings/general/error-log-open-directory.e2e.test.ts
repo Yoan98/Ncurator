@@ -12,6 +12,7 @@ describe('settings error log e2e', () => {
     'error-log-open-directory',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-GENERAL-003-AC3', 'SET-GENERAL-003-AC1', 'SET-GENERAL-003-AC2'],
         caseId: 'error-log-open-directory',
         domain: 'settings',
         suite: 'general',

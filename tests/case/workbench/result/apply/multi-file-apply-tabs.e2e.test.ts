@@ -93,6 +93,7 @@ describe('workbench result e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-PANEL-001-AC1', 'WB-APPLY-005-AC5'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

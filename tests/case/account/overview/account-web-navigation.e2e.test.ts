@@ -24,6 +24,7 @@ it('account-web-navigation', async () => {
   await withAccountFixture(async (setup, service) => {
     await runE2ECase({
       ...setup,
+      acceptance: ['ACC-WEB-001-AC1', 'ACC-WEB-001-AC2', 'ACC-WEB-001-AC3', 'ACC-WEB-001-AC4'],
       caseId: 'account-web-navigation',
       domain: 'account',
       suite: 'overview',

@@ -20,6 +20,7 @@ describe('published client free model', () => {
         throw new Error('Run this case against the published domestic package')
       }
       await runE2ECase({
+        acceptance: ['WB-COMPOSER-007-AC14'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',

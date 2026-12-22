@@ -15,6 +15,7 @@ describe('settings workspace e2e', () => {
     'workspace-prepare-file-failure-isolated',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-WORKSPACE-004-AC8', 'SET-WORKSPACE-004-AC2', 'SET-WORKSPACE-008-AC2'],
         caseId: 'workspace-prepare-file-failure-isolated',
         domain: 'settings',
         suite: 'workspace',

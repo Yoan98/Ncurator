@@ -12,6 +12,7 @@ import { copySettingsWorkspace } from '../workspace/files/realWorkspaceHelpers'
 
 it('remote-vector-rebuild-recovery', async () => {
   await runE2ECase({
+    acceptance: ['SET-VECTOR-007-AC5', 'SET-VECTOR-007-AC6'],
     caseId: 'remote-vector-rebuild-recovery',
     domain: 'settings',
     suite: 'vector',

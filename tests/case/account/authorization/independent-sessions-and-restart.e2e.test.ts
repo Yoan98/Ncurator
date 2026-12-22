@@ -19,6 +19,7 @@ it('independent-sessions-and-restart', async () => {
   await withAccountFixture(async (setup, service) => {
     await runE2ECase({
       ...setup,
+      acceptance: ['ACC-SESSION-001-AC1', 'ACC-SESSION-001-AC2', 'ACC-SESSION-001-AC3'],
       caseId: 'independent-sessions-and-restart',
       domain: 'account',
       suite: 'authorization',

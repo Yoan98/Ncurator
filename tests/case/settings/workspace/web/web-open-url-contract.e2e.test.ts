@@ -13,6 +13,7 @@ describe('settings workspace web e2e', () => {
     'web-open-url-contract',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-WEB-005-AC2'],
         caseId: 'web-open-url-contract',
         domain: 'settings',
         suite: 'workspace',

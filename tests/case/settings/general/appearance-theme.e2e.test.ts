@@ -102,6 +102,13 @@ describe('appearance theme', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'SET-GENERAL-007-AC1',
+          'SET-GENERAL-007-AC2',
+          'SET-GENERAL-007-AC3',
+          'SET-GENERAL-007-AC4',
+          'SET-GENERAL-007-AC5',
+        ],
         caseId: CASE_ID,
         domain: 'settings',
         suite: 'general',

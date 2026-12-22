@@ -101,7 +101,7 @@ macOS 更新：https://download.guanzhangai.cn/updates/latest/latest-mac.yml
 
 官网下载页写死上述清单地址，`fetch` 后导航到 artifacts；不要 `fetch` 整包。
 
-模拟更新回归及执行入口见 [Workbench 测试计划](../test-plan/workbench-test.md)。实际覆盖安装按下节验证。
+模拟更新回归运行 `pnpm test:update`。实际覆盖安装按下节验证。
 
 ## 4. Windows 真实覆盖升级测试
 

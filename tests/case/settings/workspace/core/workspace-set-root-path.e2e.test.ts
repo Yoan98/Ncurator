@@ -22,6 +22,13 @@ describe('settings workspace e2e', () => {
     'workspace-set-root-path',
     async () => {
       await runE2ECase({
+        acceptance: [
+          'SET-WORKSPACE-007-AC1',
+          'SET-WORKSPACE-006-AC1',
+          'SET-WORKSPACE-008-AC1',
+          'SET-WORKSPACE-006-AC5',
+          'SET-WORKSPACE-006-AC4',
+        ],
         caseId: 'workspace-set-root-path',
         domain: 'settings',
         suite: 'workspace',

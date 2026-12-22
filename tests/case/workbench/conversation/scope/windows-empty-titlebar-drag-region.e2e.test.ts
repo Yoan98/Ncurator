@@ -44,6 +44,7 @@ describe('workbench conversation e2e', () => {
     'windows-empty-titlebar-drag-region',
     async () => {
       await runE2ECase<EmptyTitlebarSnapshot>({
+        acceptance: ['WB-CORE-008-AC1', 'WB-CORE-008-AC2', 'WB-CORE-008-AC3'],
         caseId: 'windows-empty-titlebar-drag-region',
         domain: 'workbench',
         suite: 'conversation',

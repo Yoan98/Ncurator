@@ -16,6 +16,7 @@ describe('settings workspace e2e', () => {
     'workspace-prepare-failed-retry',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-WORKSPACE-004-AC1', 'SET-WORKSPACE-004-AC2'],
         caseId: 'workspace-prepare-failed-retry',
         domain: 'settings',
         suite: 'workspace',

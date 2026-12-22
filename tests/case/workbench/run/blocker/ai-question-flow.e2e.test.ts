@@ -34,6 +34,18 @@ describe('workbench AI question e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'WB-BLOCKER-001-AC9',
+          'WB-BLOCKER-001-AC11',
+          'WB-BLOCKER-001-AC12',
+          'WB-SESSION-014-AC2',
+          'WB-SESSION-017-AC1',
+          'WB-SESSION-017-AC2',
+          'WB-SESSION-017-AC3',
+          'WB-SESSION-016-AC1',
+          'WB-SESSION-016-AC3',
+          'WB-PANEL-006-AC2',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

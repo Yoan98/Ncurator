@@ -45,6 +45,12 @@ describe('Word editor', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'WB-PANEL-003-AC32',
+          'WB-PANEL-003-AC33',
+          'WB-PANEL-003-AC35',
+          'WB-PANEL-003-AC36',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

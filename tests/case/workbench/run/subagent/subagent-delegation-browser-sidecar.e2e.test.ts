@@ -331,6 +331,15 @@ describe('subagent browser and sidecar real UI', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'WB-SUBAGENT-001-AC1',
+          'WB-SUBAGENT-001-AC2',
+          'WB-SUBAGENT-001-AC3',
+          'WB-SUBAGENT-001-AC4',
+          'WB-SUBAGENT-001-AC5',
+          'WB-SUBAGENT-001-AC6',
+          'WB-SUBAGENT-001-AC7',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',
@@ -830,6 +839,7 @@ describe('subagent browser and sidecar real UI', () => {
   )
   it('subagent-delegation-display', async () => {
     await runE2ECase({
+      acceptance: ['WB-SUBAGENT-001-AC2'],
       caseId: 'subagent-delegation-display',
       domain: 'workbench',
       suite: 'run',

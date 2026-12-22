@@ -32,6 +32,7 @@ it('account-change-pending-child', async () => {
     if (!model) throw new Error('Configure the isolated managed model fixture')
     await runE2ECase({
       ...setup,
+      acceptance: ['ACC-SESSION-002-AC1', 'ACC-SESSION-002-AC2', 'ACC-SESSION-002-AC3'],
       caseId: 'account-change-pending-child',
       domain: 'account',
       suite: 'authorization',

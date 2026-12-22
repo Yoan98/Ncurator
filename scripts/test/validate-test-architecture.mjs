@@ -1,25 +1,24 @@
 import { readTestCaseIds, resolveString, stringConstants } from './case-ids.mjs'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
+import ts from 'typescript'
 
 const ROOT = process.cwd()
 const CASE_ROOT = path.join(ROOT, 'tests', 'case')
 const PLAN_ROOT = path.join(ROOT, 'doc', 'test-plan')
 const PRD_ROOT = path.join(ROOT, 'doc', 'prd')
 const DOMAIN_RULES = {
-  account: { type: 'e2e', plan: 'account-test.md', prd: 'account.md', acPrefixes: ['ACC'] },
+  account: { type: 'e2e', prd: 'account.md', acPrefixes: ['ACC'] },
   ai: { type: 'backend', plan: 'ai-test.md' },
   knowledge: { type: 'backend', plan: 'knowledge-test.md' },
-  settings: { type: 'e2e', plan: 'settings-test.md', prd: 'settings.md', acPrefixes: ['SET'] },
+  settings: { type: 'e2e', prd: 'settings.md', acPrefixes: ['SET'] },
   workbench: {
     type: 'e2e',
-    plan: 'workbench-test.md',
     prd: 'workbench.md',
     acPrefixes: ['WB', 'ST']
   },
-  unit: { type: 'backend', plan: '' }
+  unit: { type: 'backend' }
 }
-const PLAN_FIELDS = ['测试类型', 'What', 'Why', 'How', 'Oracle']
 
 // References register acceptance ownership; they do not prove assertion coverage.
 const acceptanceReferences = (source, prefixes) => {
@@ -105,18 +104,35 @@ const fixturePathConstants = (source) =>
     )
   )
 
-const planCases = async (planName) => {
-  const source = await readFile(path.join(PLAN_ROOT, planName), 'utf8')
-  const headings = [...source.matchAll(/^#{4,5} `([^`]+)`\s*$/gmu)]
-  return {
-    source,
-    cases: headings.map((heading, index) => ({
-      id: heading[1],
-      body: source
-        .slice(heading.index, headings[index + 1]?.index ?? source.length)
-        .split(/\n#{1,3} /u)[0]
-    }))
+// Read the literal metadata on each invocation. Never run the app or count IDs in comments.
+function readAcceptance(file, source, constants, failures) {
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  const byCase = new Map()
+  function visit(node) {
+    if (ts.isCallExpression(node) && node.expression.getText() === 'runE2ECase') {
+      const arg = node.arguments[0]
+      const properties = arg && ts.isObjectLiteralExpression(arg) ? arg.properties : []
+      const field = (key) =>
+        properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText() === key)?.initializer
+      const id = resolveString(field('caseId')?.getText() ?? '', constants)
+      const entries = field('acceptance')
+      if (
+        !id ||
+        !entries ||
+        !ts.isArrayLiteralExpression(entries) ||
+        !entries.elements.every(ts.isStringLiteral)
+      ) {
+        failures.push(`${file}: runE2ECase 需要明确的 caseId 和字面量 acceptance 数组`)
+      } else {
+        const refs = entries.elements.map((entry) => entry.text)
+        if (new Set(refs).size !== refs.length) failures.push(`${file}: ${id} 重复验收编号`)
+        byCase.set(id, new Set([...(byCase.get(id) ?? []), ...refs]))
+      }
+    }
+    ts.forEachChild(node, visit)
   }
+  visit(tree)
+  return byCase
 }
 
 const failures = []
@@ -129,6 +145,14 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
   const domainRoot = path.join(CASE_ROOT, domain)
   const files = await walk(domainRoot, domain === 'account')
   const actualCaseIds = []
+  const declared = rule.prd
+    ? validateAcceptanceDeclarations(
+        rule,
+        await readFile(path.join(PRD_ROOT, rule.prd), 'utf8'),
+        failures
+      )
+    : null
+  const linked = new Set()
 
   for (const filePath of files) {
     const source = await readFile(filePath, 'utf8')
@@ -151,6 +175,19 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     for (const match of source.matchAll(/\bknowledge\s*:\s*['"]([^'"]+)['"]/gu)) {
       if (!['none', 'cached', 'cold'].includes(match[1]))
         failures.push(`${relativePath}: unsupported knowledge policy ${match[1]}`)
+    }
+    if (declared && isE2E) {
+      const acceptance = readAcceptance(relativePath, source, constants, failures)
+      for (const id of caseIds) {
+        const refs = acceptance.get(id)
+        if (!refs || (!refs.size && domain === 'account'))
+          failures.push(`${relativePath}: ${id} 缺少验收关联`)
+        for (const ref of refs ?? []) {
+          if (!declared.has(ref)) failures.push(`${relativePath}: ${id} 引用了不存在的 ${ref}`)
+          linked.add(ref)
+          if (process.argv.includes('--links')) console.log(`${id} ${ref}`)
+        }
+      }
     }
     if (isE2E) {
       const executionValues = [...source.matchAll(/\bexecution\s*:\s*['"]([^'"]+)['"]/gu)].map(
@@ -314,72 +351,18 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     }
   }
 
-  if (rule.plan) {
+  if (domain !== 'unit') {
     const duplicates = actualCaseIds.filter(
       (caseId, index, values) => values.indexOf(caseId) !== index
     )
     for (const caseId of new Set(duplicates)) failures.push(`${domain}: 重复 caseId ${caseId}`)
 
-    const plan = await planCases(rule.plan)
-    commands.push([rule.plan, plan.source])
-    const plannedCaseIds = plan.cases.map((item) => item.id)
-    const planned = new Set(plannedCaseIds)
-    const actual = new Set(actualCaseIds)
-    for (const id of planned) {
-      if (plannedCaseIds.indexOf(id) !== plannedCaseIds.lastIndexOf(id)) {
-        failures.push(`${rule.plan}: 重复计划 caseId ${id}`)
-      }
-    }
-    const oracleLines = []
-    for (const item of plan.cases) {
-      for (const field of PLAN_FIELDS) {
-        if (!new RegExp(`^- ${field}：`, 'mu').test(item.body)) {
-          failures.push(`${rule.plan}: case ${item.id} 缺少 ${field}`)
-        }
-      }
-      const oracle = item.body.match(/^- Oracle：.*$/gmu)?.join('\n') || ''
-      if (actual.has(item.id)) oracleLines.push(oracle)
-      if (domain === 'account' && acceptanceReferences(oracle, rule.acPrefixes).size === 0) {
-        failures.push(`${rule.plan}: case ${item.id} 的 Oracle 未登记验收编号`)
-      }
-    }
-    const pending = new Set(
-      [...plan.source.matchAll(/^待实现用例：([^\n]+)/gmu)].flatMap((match) =>
-        [...match[1].matchAll(/`([^`]+)`/gu)].map((item) => item[1])
-      )
-    )
-    for (const caseId of pending) {
-      if (!planned.has(caseId) || actual.has(caseId))
-        failures.push(`${rule.plan}: 待实现声明与用例状态不符 ${caseId}`)
-    }
-    for (const caseId of planned) {
-      if (!actual.has(caseId) && !pending.has(caseId))
-        failures.push(`${rule.plan}: case ${caseId} 没有实际测试`)
-    }
-    for (const caseId of actual) {
-      if (!planned.has(caseId)) failures.push(`${domain}: case ${caseId} 未登记到 ${rule.plan}`)
-    }
-
-    let acceptanceSummary = ''
-    if (rule.prd) {
-      const prd = await readFile(path.join(PRD_ROOT, rule.prd), 'utf8')
-      const prdAcs = validateAcceptanceDeclarations(rule, prd, failures)
-      const planAcs = acceptanceReferences(plan.source, rule.acPrefixes)
-      const linked = acceptanceReferences(oracleLines.join('\n'), rule.acPrefixes)
-      const gaps = [...prdAcs].filter((ac) => !linked.has(ac))
-      acceptanceSummary = ` / 验收项 ${prdAcs.size}（未关联本域用例 ${gaps.length}）`
-      if (showGaps && gaps.length) {
-        process.stdout.write(`[${domain}] 未关联本域用例：${gaps.join(' ')}\n`)
-      }
-      for (const ac of planAcs) {
-        if (!prdAcs.has(ac)) failures.push(`${rule.plan}: 引用了不存在的 ${ac}`)
-      }
-    }
-    summaries.push(
-      `${domain} ${files.length} files / ${actual.size} cases${
-        pending.size ? ` / ${pending.size} pending` : ''
-      }${acceptanceSummary}`
-    )
+    if (rule.plan)
+      commands.push([rule.plan, await readFile(path.join(PLAN_ROOT, rule.plan), 'utf8')])
+    const gaps = declared ? [...declared].filter((id) => !linked.has(id)) : []
+    if (showGaps && gaps.length) console.log(`[${domain}] 未关联本域用例：${gaps.join(' ')}`)
+    const summary = declared ? ` / 验收项 ${declared.size}（未关联本域用例 ${gaps.length}）` : ''
+    summaries.push(`${domain} ${files.length} files / ${actualCaseIds.length} cases${summary}`)
   } else {
     summaries.push(`${domain} ${String(files.length)} files`)
   }

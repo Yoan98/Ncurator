@@ -16,6 +16,7 @@ describe('settings workspace e2e', () => {
     'workspace-detail-status-and-error',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-WORKSPACE-005-AC2', 'SET-WORKSPACE-008-AC2'],
         caseId: 'workspace-detail-status-and-error',
         domain: 'settings',
         suite: 'workspace',

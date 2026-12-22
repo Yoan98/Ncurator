@@ -52,6 +52,7 @@ describe('settings workspace recovery e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['SET-WORKSPACE-003-AC4', 'SET-WEB-003-AC4', 'SET-WEB-004-AC6'],
         caseId: CASE_ID,
         domain: 'settings',
         suite: 'workspace',

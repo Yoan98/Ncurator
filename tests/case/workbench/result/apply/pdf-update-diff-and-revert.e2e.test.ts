@@ -21,6 +21,7 @@ it(
   CASE_ID,
   async () => {
     await runE2ECase({
+      acceptance: ['WB-PDF-001-AC1', 'WB-PDF-001-AC2', 'WB-PDF-001-AC3', 'WB-PDF-001-AC4'],
       caseId: CASE_ID,
       domain: 'workbench',
       suite: 'result',

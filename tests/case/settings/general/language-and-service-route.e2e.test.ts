@@ -49,6 +49,17 @@ describe('application language and service region', () => {
     'language-and-service-route',
     async () => {
       await runE2ECase({
+        acceptance: [
+          'SET-GENERAL-006-AC1',
+          'SET-GENERAL-006-AC2',
+          'SET-GENERAL-006-AC3',
+          'SET-GENERAL-006-AC4',
+          'SET-GENERAL-002-AC3',
+          'SET-GENERAL-005-AC1',
+          'SET-GENERAL-005-AC2',
+          'SET-GENERAL-005-AC4',
+          'SET-GENERAL-005-AC3',
+        ],
         caseId: 'language-and-service-route',
         domain: 'settings',
         suite: 'general',

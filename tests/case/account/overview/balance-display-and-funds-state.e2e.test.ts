@@ -24,6 +24,7 @@ it('balance-display-and-funds-state', async () => {
       throw new Error('Configure the isolated managed catalog profile')
     await runE2ECase({
       ...setup,
+      acceptance: ['ACC-BALANCE-001-AC1', 'ACC-BALANCE-001-AC2', 'ACC-BALANCE-001-AC3'],
       caseId: 'balance-display-and-funds-state',
       domain: 'account',
       suite: 'overview',

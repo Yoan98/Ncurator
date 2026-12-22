@@ -185,6 +185,7 @@ describe('settings workspace e2e', () => {
     'workspace-index-speed',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-WORKSPACE-009-AC1', 'SET-WORKSPACE-009-AC4'],
         caseId: 'workspace-index-speed',
         domain: 'settings',
         suite: 'workspace',

@@ -21,6 +21,7 @@ describe('workbench skills', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-SKILL-001-AC1', 'WB-SKILL-001-AC3', 'WB-SKILL-001-AC6'],
         caseId: CASE_ID,
         execution: 'exclusive',
         domain: 'workbench',

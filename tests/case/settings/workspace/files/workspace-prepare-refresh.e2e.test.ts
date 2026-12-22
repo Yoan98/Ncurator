@@ -17,6 +17,13 @@ describe('settings workspace e2e', () => {
     'workspace-prepare-refresh',
     async () => {
       await runE2ECase({
+        acceptance: [
+          'SET-WORKSPACE-004-AC3',
+          'SET-WORKSPACE-004-AC12',
+          'SET-WORKSPACE-004-AC7',
+          'SET-WORKSPACE-004-AC1',
+          'SET-WORKSPACE-004-AC2',
+        ],
         caseId: 'workspace-prepare-refresh',
         domain: 'settings',
         suite: 'workspace',

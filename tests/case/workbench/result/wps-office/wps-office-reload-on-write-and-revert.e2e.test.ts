@@ -220,6 +220,7 @@ describe('workbench result e2e', () => {
       // 上一轮残留的 WPS 实例会连上本轮回环并冒充本轮客户端，进用例前必须归零。
       await resetWpsEnvironment()
       await runE2ECase({
+        acceptance: ['WB-WPS-001-AC1', 'WB-WPS-001-AC2', 'WB-WPS-001-AC3', 'WB-WPS-001-AC4'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',
@@ -434,6 +435,7 @@ describe('WPS audit navigation e2e', () => {
     async () => {
       await resetWpsEnvironment()
       await runE2ECase({
+        acceptance: ['WB-WPS-001-AC6', 'WB-WPS-001-AC7'],
         caseId: 'wps-office-review-navigation',
         domain: 'workbench',
         suite: 'result',

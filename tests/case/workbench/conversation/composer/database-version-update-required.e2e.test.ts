@@ -40,6 +40,7 @@ describe('database version update required e2e', () => {
     'database-version-update-required',
     async () => {
       await runE2ECase({
+        acceptance: ['WB-COMPOSER-012-AC4', 'WB-COMPOSER-012-AC5'],
         caseId: 'database-version-update-required',
         domain: 'workbench',
         suite: 'conversation',

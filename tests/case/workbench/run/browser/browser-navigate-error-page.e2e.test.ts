@@ -63,6 +63,15 @@ describe('workbench browser navigate e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'WB-PANEL-004-AC15',
+          'WB-PANEL-004-AC9',
+          'WB-PANEL-004-AC19',
+          'WB-PANEL-004-AC10',
+          'WB-PANEL-004-AC16',
+          'WB-PANEL-004-AC17',
+          'WB-PANEL-004-AC18',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

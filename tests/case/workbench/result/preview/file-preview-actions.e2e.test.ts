@@ -458,6 +458,24 @@ describe('workbench result e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        // 声音、倍速、全屏、HTTPS 直链、网络失败与退出中断依赖平台补验。
+        acceptance: [
+          'WB-EXCEL-002-AC1',
+          'WB-PANEL-003-AC22',
+          'WB-PANEL-001-AC1',
+          'WB-PANEL-003-AC36',
+          'WB-DOCUMENT-REFERENCE-002-AC1',
+          'WB-PANEL-003-AC11',
+          'WB-PANEL-003-AC15',
+          'WB-PANEL-003-AC16',
+          'WB-PANEL-005-AC1',
+          'WB-PANEL-005-AC2',
+          'WB-PANEL-006-AC1',
+          'WB-PANEL-006-AC3',
+          'WB-PANEL-006-AC4',
+          'WB-PANEL-006-AC8',
+          'WB-PANEL-001-AC3',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

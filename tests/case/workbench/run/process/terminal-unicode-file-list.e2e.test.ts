@@ -27,6 +27,7 @@ describe('workbench terminal unicode e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-COMPOSER-009-AC5', 'WB-COMPOSER-009-AC6'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

@@ -21,6 +21,7 @@ describe('Workbench background tasks', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-BACKGROUND-001-AC1', 'WB-BACKGROUND-001-AC2', 'WB-BACKGROUND-001-AC4'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

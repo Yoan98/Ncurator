@@ -15,6 +15,13 @@ describe('settings workspace web e2e', () => {
     'web-prepare-cancel',
     async () => {
       await runE2ECase({
+        // 停止后的页面状态由本用例验证，已完成项保留及旧失败状态由 Knowledge 补证。
+        acceptance: [
+          'SET-WEB-004-AC10',
+          'SET-WEB-004-AC11',
+          'SET-WEB-004-AC12',
+          'SET-WEB-004-AC13',
+        ],
         caseId: 'web-prepare-cancel',
         domain: 'settings',
         suite: 'workspace',

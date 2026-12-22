@@ -15,6 +15,7 @@ describe('settings model e2e', () => {
     'model-delete-config-feedback',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-MODEL-003-AC1', 'SET-MODEL-003-AC2'],
         caseId: 'model-delete-config-feedback',
         domain: 'settings',
         suite: 'model',

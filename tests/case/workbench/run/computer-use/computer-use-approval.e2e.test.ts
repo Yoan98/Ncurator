@@ -8,6 +8,7 @@ it(
   CASE_ID,
   async () => {
     await runE2ECase({
+      acceptance: ['WB-BLOCKER-004-AC2', 'WB-COMPOSER-009-AC5', 'WB-COMPOSER-009-AC9'],
       caseId: CASE_ID,
       domain: 'workbench',
       suite: 'run',

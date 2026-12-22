@@ -162,6 +162,13 @@ describe('workbench run e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'WB-COMPOSER-015-AC1',
+          'WB-COMPOSER-015-AC2',
+          'WB-COMPOSER-015-AC3',
+          'WB-COMPOSER-003-AC3',
+          'WB-COMPOSER-015-AC4',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

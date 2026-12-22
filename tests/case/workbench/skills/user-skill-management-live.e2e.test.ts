@@ -28,6 +28,13 @@ describe('skill management UI live', () => {
     CASE_ID,
     async () =>
       runE2ECase({
+        acceptance: [
+          'WB-SKILL-002-AC1',
+          'WB-SKILL-002-AC2',
+          'WB-SKILL-002-AC4',
+          'WB-SKILL-002-AC5',
+          'WB-SKILL-002-AC6',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'skills',

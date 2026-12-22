@@ -46,6 +46,7 @@ describe('subagent approvals through the shared execution chain', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-SUBAGENT-001-AC8', 'WB-SUBAGENT-001-AC9', 'WB-SUBAGENT-001-AC2'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

@@ -12,7 +12,7 @@ const documents = [
   ...readdirSync(root).filter((name) => name.endsWith('.md')),
   ...readdirSync(join(root, 'doc'), { recursive: true })
     .filter((name) => name.endsWith('.md') && name !== 'ai-tool-prompt-audit.md')
-    .map((name) => join('doc', name))
+    .map((name) => 'doc/' + name.replaceAll('\\', '/'))
 ]
 const headings = new Map()
 const links = []
@@ -64,7 +64,20 @@ function scan(file, node) {
 
 for (const file of documents) {
   headings.set(file, new Set())
-  scan(file, fromMarkdown(readFileSync(join(root, file), 'utf8')))
+  const tree = fromMarkdown(readFileSync(join(root, file), 'utf8'))
+  if (file.startsWith('doc/')) {
+    const titles = tree.children.filter((node) => node.type === 'heading' && node.depth === 1)
+    if (titles.length !== 1) errors.push(file + ' 应有一个一级标题')
+  }
+  scan(file, tree)
+}
+
+const indexed = new Set(
+  links.filter(({ file }) => file === 'AGENTS.md').map(({ url }) => url.split('#')[0])
+)
+for (const file of documents) {
+  if (file.startsWith('doc/') && !indexed.has(file))
+    errors.push(file + ' 未列入 AGENTS.md 的文档索引')
 }
 
 let localCount = 0
@@ -73,7 +86,10 @@ for (const { file, location, url } of links) {
   localCount++
   const [path, fragment] = url.split('#')
   const target = path
-    ? relative(root, resolve(root, dirname(file), decodeURIComponent(path.split('?')[0])))
+    ? relative(
+        root,
+        resolve(root, dirname(file), decodeURIComponent(path.split('?')[0]))
+      ).replaceAll('\\', '/')
     : file
   if (!existsSync(join(root, target))) errors.push(`${location} 路径不存在 ${url}`)
   else if (

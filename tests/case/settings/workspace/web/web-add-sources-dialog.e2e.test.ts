@@ -14,6 +14,14 @@ describe('settings workspace web e2e', () => {
     'web-add-sources-dialog',
     async () => {
       await runE2ECase({
+        acceptance: [
+          'SET-WORKSPACE-005-AC3',
+          'SET-WEB-001-AC3',
+          'SET-WEB-002-AC1',
+          'SET-WEB-002-AC4',
+          'SET-WEB-002-AC2',
+          'SET-WEB-002-AC3',
+        ],
         caseId: 'web-add-sources-dialog',
         domain: 'settings',
         suite: 'workspace',

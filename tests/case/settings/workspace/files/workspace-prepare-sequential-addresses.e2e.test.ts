@@ -25,6 +25,7 @@ describe('settings workspace e2e', () => {
     'workspace-prepare-sequential-addresses',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-WORKSPACE-004-AC11', 'SET-WORKSPACE-004-AC10'],
         caseId: 'workspace-prepare-sequential-addresses',
         domain: 'settings',
         suite: 'workspace',

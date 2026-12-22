@@ -38,6 +38,14 @@ describe('workbench scheduled-task e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'ST-RUN-001-AC3',
+          'ST-RUN-005-AC1',
+          'ST-RUN-005-AC2',
+          'ST-RUN-005-AC3',
+          'ST-RUN-004-AC2',
+          'ST-RUN-004-AC3',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'scheduled-task',

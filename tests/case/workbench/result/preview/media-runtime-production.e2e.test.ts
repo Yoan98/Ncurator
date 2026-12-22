@@ -22,6 +22,13 @@ describe('production media runtime', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'WB-IMAGE-001-AC1',
+          'WB-IMAGE-001-AC2',
+          'WB-IMAGE-001-AC4',
+          'WB-VIDEO-001-AC1',
+          'WB-VIDEO-001-AC3',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

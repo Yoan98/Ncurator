@@ -20,7 +20,7 @@ Include the app version, operating system, model provider, reproduction steps, a
 
 ## Development and validation
 
-Follow [AGENTS.md](./AGENTS.md) and the [documentation guidelines](./doc/doc-guidelines.md). See the [architecture documentation](./doc/architecture.md) for the system design. These engineering documents are currently in Chinese.
+Follow the collaboration and documentation rules in [AGENTS.md](./AGENTS.md). See the [architecture documentation](./doc/architecture.md) for the system design. These engineering documents are currently in Chinese.
 
 Use Node.js 22 with Node-API 10, pnpm 9.12.2, and Python 3.12. Install macOS Command Line Tools or Windows C++ Build Tools if native modules require compilation. The first launch needs a network connection to prepare native modules, the computer use helper, and the web crawling sidecar. The helper requires Swift 6 and the macOS SDK on Apple silicon, or Git and the .NET 10 SDK on Windows x64. Subsequent launches reuse the cached development helper. See the [build guide](./doc/deploy/design.md) for details. For desktop UI work, start with `pnpm dev:no-sidecar` if the sidecar is unnecessary.
 
