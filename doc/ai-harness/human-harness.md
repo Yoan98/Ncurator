@@ -290,16 +290,12 @@ UI **不读** `ai_run.partial_answer` 作历史；对话与过程均从 log 投�
 
 #### 读路径（发给主模型）
 
-`projectMessagesForMainModel(messages)` 在每次 brain 请求前执行：
+每次 brain 请求由 `projectMainModelRequest` 按出现顺序处理 HumanMessage 的图片。运行时、历史重建与压缩尾部共用以下规则。
 
-1. 扫描含 `ncurator-image-ref:` 的多模态 HumanMessage。
-2. 本地路径 → 临时读盘转 `data:` URL；`http(s)` 保留原 URL。
-3. **配额裁剪**（减少前缀抖动）：
-   - 最多保留 **600** 张 inline 图；
-   - 本地 data URL 估算体积最多 **20 MiB**；
-   - 数量超限：从最旧起按 ≥20 张批次 evict；
-   - 体积超限：一次至少释放 10 MiB。
-4. 被 evict 的位置保留文本占位，提示可再调 `read_image`。
+1. 每次请求合计最多 **48 张**图片，内联 `data:` URL 合计最多 **6 MiB**，包括前缀和 Base64 填充。HTTP(S) 图片保留原地址，只占张数。重复出现按实际发送次数计。
+2. 数量超限从最旧起按 **12 张**的整数倍移除。体积超限从最旧起至少释放 **2 MiB**，两种限制同时出现时同一批移除可同时抵扣。优先保留能放下的最新一组图，旧图不足一批时只移除旧图。最新一组本身超限时，按同一规则从组内最旧起移除，保留最近能放下的图。单张超限直接置换为占位。
+3. 上下文预估按引用大小和相同配额选择图片。发送前只核实最近 48 张候选图的本地文件大小，只读取保留图，文件缺失或读取时大小变化按不可用处理。实际请求估算只计保留图的视觉用量和投递文本，含占位，排除编码串及内部引用元数据。
+4. 仅本次投影替换移除图，保留可重读的路径和原始历史。占位不包含内联编码。保留图不再次缩放、重编码或调整截图坐标。
 
 log 投影 tail 时：`tool.images[]` 在对应 ToolMessage **之后** flush 为多模态 HumanMessage（与 runtime 一致）。
 
@@ -640,6 +636,7 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 
 - 与自定义 API 共用客户端的同一套重试决策、上限、固定等待和重试行 UI；分类器只判定是否可重试，不决定等待时间。分类信号按服务商事实输入，计费不参与判定；
 - 只对 `upstream_timeout`、`upstream_interrupted`、`upstream_error`、`upstream_rate_limited`、`incomplete`、`invalid_output`、`failed`、`unavailable` 且 `retryable=true` 的失败重试；瞬时传输失败（连接中断、后端短时不可用、恢复查询不可用）用**同一 requestId** 重试并采用固定 5 秒等待，仍为 5 次（约 25 秒），服务端按 requestId 去重，不会重复执行；已 settled 的失败才用新 requestId 作为新调用重试；已计费同样可重试，可能再次计费；
+- 新调用重试携带诊断字段 `retryOf`（本次调用的首个 requestId）与 `retry`（第几次换号，从 1 开始，协议范围 1–100）。首次请求不带这两个字段。同 ID 的传输重发、恢复和鉴权刷新不推进序号，独立调用重新起算。字段只由客户端调用状态生成，不接受外部透传，不参与鉴权、去重或计费决策。
 - 准入前明确未受理的 429 `model_concurrency_limited` 与 409 `settlement_in_progress` 不调用上游、不冻结或消费，按统一重试等待保留原 requestId 重试；
 - 已受理后返回的 `settlement_pending`、`settlement_in_progress`、`client_disconnected` 不重放；202/已受理且未结束时按原 requestId 查回或重试，不重新生成；已 settled 才用新 requestId；
 - 流正常结束且存在正文或 tool-call 分片时，客户端不判失败：tool call 交给 brain 的既有修复/回错逻辑；只有「没有任何可用内容」「传输在完成前中断」才进入统一重试；

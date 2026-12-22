@@ -2,11 +2,13 @@ import fs from 'node:fs/promises'
 import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { HumanMessage } from '@langchain/core/messages'
 import { createCanvas } from '@napi-rs/canvas'
 import { describe, expect, it, vi } from 'vitest'
 import {
   createImageReferenceMessage,
   estimateMessagesForContext,
+  projectMainModelRequest,
   projectMessagesForMainModel
 } from '../../../../src/main/services/ai/human/memory/multimodal'
 import { prepareImagesForMainModel } from '../../../../src/main/services/ai/human/tools/agentControl/readImage'
@@ -197,5 +199,129 @@ describe('ai unit read_image multimodal projection', () => {
 
     expect(JSON.stringify(projected?.content)).toContain('图片运行时文件已不可用')
     expect(retainedUrls(projected?.content)).toHaveLength(0)
+  })
+  it.each([
+    [48, 0],
+    [49, 12],
+    [61, 24],
+    [96, 48]
+  ])('evicts the oldest complete batches for %i images', async (count, first) => {
+    const refs = Array.from({ length: count }, (_, i) =>
+      ref(`https://example.test/${i}`, 20_000_000)
+    )
+    const history = [createImageReferenceMessage(refs)]
+    const { messages, tokenEstimate } = await projectMainModelRequest(history)
+    expect(retainedUrls(messages[0]?.content)).toEqual(refs.slice(first).map((image) => image.path))
+    expect(estimateMessagesForContext(history)).toBe(tokenEstimate)
+    expect(estimateMessagesForContext(messages)).toBe(tokenEstimate)
+  })
+
+  it('keeps the newest batch when the eviction quantum is larger than the old history', async () => {
+    const old = createImageReferenceMessage([ref('https://example.test/old')])
+    const latest = createImageReferenceMessage(
+      Array.from({ length: 48 }, (_, i) => ref(`https://example.test/${i}`))
+    )
+    const projected = await projectMessagesForMainModel([old, latest])
+    expect(retainedUrls(projected[0]?.content)).toHaveLength(0)
+    expect(retainedUrls(projected[1]?.content)).toHaveLength(48)
+    const again = await projectMessagesForMainModel([old])
+    expect(retainedUrls(again[0]?.content)).toEqual(['https://example.test/old'])
+  })
+
+  it('counts actual inline URL bytes including the prefix without leaking encoded images into text', async () => {
+    const prefix = 'data:image/png;base64,'
+    const maxBytes = 6 * 1024 * 1024
+    const url = prefix + 'A'.repeat(maxBytes - prefix.length)
+    const latest = new HumanMessage({ content: [{ type: 'image_url', image_url: { url } }] })
+    const old = createImageReferenceMessage([ref('data:image/png;base64,c2VjcmV0', 0)])
+    const { messages, tokenEstimate } = await projectMainModelRequest([old, latest])
+    expect(retainedUrls(messages[1]?.content)[0]?.length).toBe(maxBytes)
+    expect(JSON.stringify(messages[0]?.content)).not.toMatch(/data:|c2VjcmV0/)
+    expect(tokenEstimate).toBe(estimateMessagesForContext([old, latest]))
+    expect(tokenEstimate).toBeLessThan(500)
+    const [oversized] = await projectMessagesForMainModel([
+      createImageReferenceMessage([ref(url + 'A', 1)])
+    ])
+    expect(retainedUrls(oversized?.content)).toHaveLength(0)
+    expect(JSON.stringify(oversized?.content)).not.toMatch(/data:|AAAA/)
+  })
+
+  it('reserves the latest image group even when it leaves less than 2 MiB for old images', async () => {
+    const latestUrls = ['A', 'B'].map((letter) => 'data:image/png;base64,' + letter.repeat(2600000))
+    const old = createImageReferenceMessage([
+      ref('data:image/png;base64,' + 'C'.repeat(1200000), 1)
+    ])
+    const latest = createImageReferenceMessage(latestUrls.map((url) => ref(url, 1)))
+    const { messages, tokenEstimate } = await projectMainModelRequest([old, latest])
+    expect(retainedUrls(messages[0]?.content)).toHaveLength(0)
+    expect(retainedUrls(messages[1]?.content).map((url) => url.length)).toEqual(
+      latestUrls.map((url) => url.length)
+    )
+    expect(tokenEstimate).toBe(estimateMessagesForContext([old, latest]))
+  })
+
+  it('reads only retained files, even with stale sizes, and never opens an oversized file', async () => {
+    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-image-budget-'))
+    const oversized = path.join(workspace, 'oversized.png')
+    const small = path.join(workspace, 'small.png')
+    try {
+      await fs.writeFile(oversized, '')
+      await fs.truncate(oversized, 5 * 1024 * 1024)
+      await fs.writeFile(small, ONE_PIXEL_PNG)
+      const images = [ref(oversized, 1), ref(small, 10 * 1024 * 1024)]
+      const history = createImageReferenceMessage(images)
+      const open = vi.spyOn(fs, 'open')
+      try {
+        const { messages, tokenEstimate } = await projectMainModelRequest([history])
+        expect(open).toHaveBeenCalledExactlyOnceWith(small, 'r')
+        expect(retainedUrls(messages[0]?.content)).toEqual([
+          'data:image/webp;base64,' + ONE_PIXEL_PNG.toString('base64')
+        ])
+        expect(estimateMessagesForContext(messages)).toBe(tokenEstimate)
+      } finally {
+        open.mockRestore()
+      }
+    } finally {
+      await fs.rm(workspace, { recursive: true, force: true })
+    }
+  })
+
+  it('bounds a 96-image, 13.76 MiB history without re-encoding any retained image', async () => {
+    const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-image-history-'))
+    try {
+      const source = path.join(workspace, 'cached.webp')
+      const bytes = Buffer.alloc(112700, 7)
+      const url = 'data:image/webp;base64,' + bytes.toString('base64')
+      await fs.writeFile(source, bytes)
+      const history = Array.from({ length: 12 }, () =>
+        createImageReferenceMessage(Array.from({ length: 8 }, () => ref(source, bytes.length)))
+      )
+      const { messages, tokenEstimate } = await projectMainModelRequest(history)
+      const urls = messages.flatMap((message) => retainedUrls(message.content))
+      expect(((96 * url.length) / 1024 ** 2).toFixed(2)).toBe('13.76')
+      expect(urls).toHaveLength(41)
+      expect(urls.every((value) => value === url)).toBe(true)
+      expect(urls.length * url.length).toBeLessThanOrEqual(6 * 1024 ** 2)
+      expect(retainedUrls(messages.at(-1)?.content)).toHaveLength(8)
+      expect(estimateMessagesForContext(history)).toBe(tokenEstimate)
+    } finally {
+      await fs.rm(workspace, { recursive: true, force: true })
+    }
+  })
+
+  it('limits filesystem work for a long history and drops missing files from the final token count', async () => {
+    const history = createImageReferenceMessage(
+      Array.from({ length: 96 }, (_, i) => ref(path.join(os.tmpdir(), `missing-image-${i}.webp`)))
+    )
+    const stat = vi.spyOn(fs, 'stat')
+    try {
+      const { messages, tokenEstimate } = await projectMainModelRequest([history])
+      expect(stat).toHaveBeenCalledTimes(48)
+      expect(retainedUrls(messages[0]?.content)).toHaveLength(0)
+      expect(JSON.stringify(messages[0]?.content)).not.toContain('ncurator-image-ref:')
+      expect(tokenEstimate).toBe(estimateMessagesForContext(messages))
+    } finally {
+      stat.mockRestore()
+    }
   })
 })

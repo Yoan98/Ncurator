@@ -22,7 +22,7 @@ import { appendToolFeedback } from '../../shared/toolFeedback'
 import { appendLogEntriesToCache } from '../../memory/conversationLogMessages'
 import { formatZodErrorForTool, type ZodIssueLike } from '../../shared/schemaError'
 import { normalizeToolCallArgs, repairBooleanStringToolArgs } from '../../shared/toolArgsNormalize'
-import { estimateMessagesForContext, projectMessagesForMainModel } from '../../memory/multimodal'
+import { estimateMessagesForContext, projectMainModelRequest } from '../../memory/multimodal'
 import {
   emitAssistantProcessThought,
   emitThinkingCompleted,
@@ -138,8 +138,8 @@ export const createBrainNode = (input: {
         { kind: 'annotation', eventType: 'thinking_started', payload: {} }
       ])
 
-      const projectedMessages = await projectMessagesForMainModel(messages)
-      const requestMessageTokenEstimate = estimateMessagesForContext(messages)
+      const { messages: projectedMessages, tokenEstimate: requestMessageTokenEstimate } =
+        await projectMainModelRequest(messages)
       const roundId = randomUUID()
       let streamClassifiedAsThought = false
       input.ctx.sendEvent({
@@ -469,11 +469,7 @@ export const createBrainNode = (input: {
         ) {
           // A final answer is written to the transcript but never returns to the budget node.
           // Record it for display only: it was not part of the provider's measured input.
-          const deltaTokenEstimate = Math.max(
-            0,
-            estimateMessagesForContext([...messages, new AIMessage(deliveryMarkdown)]) -
-              requestMessageTokenEstimate
-          )
+          const deltaTokenEstimate = estimateMessagesForContext([new AIMessage(deliveryMarkdown)])
           input.ctx.recordContextBudget({
             ...budget,
             basis: 'usage_plus_delta',

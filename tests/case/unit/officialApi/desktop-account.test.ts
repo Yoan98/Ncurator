@@ -8,7 +8,7 @@ import { z } from 'zod/v4'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createDomesticDesktopAccount, currentDomesticDesktopAccount, DesktopAccount, DesktopAccountError, readImagePriceRange, readManagedModels } from '../../../../src/main/services/officialApi/desktopAccount'
 import { listenForDesktopCallback, type DesktopCallbackListener } from '../../../../src/main/services/officialApi/desktopLoopback'
-import { resolveManagedRuntimeConfig } from '../../../../src/main/services/officialApi/managedModel'
+import { createManagedModelFetch, forManagedInvocation, resolveManagedRuntimeConfig } from '../../../../src/main/services/officialApi/managedModel'
 import { AI_LLM_CALL_RETRY_INTERVAL_MS } from '../../../../src/main/services/ai/constants'
 import { createAiLlmExecutor } from '../../../../src/main/services/ai/llmExecutor'
 import { findLlmProviderError } from '../../../../src/main/services/ai/errors'
@@ -62,7 +62,7 @@ function managedDesktopFixture(respond: (requestId: string, attempt: number) => 
   let state = ''
   let owner = userNo
   let loginCount = 0
-  const submitted: { requestId: string; access: string | null }[] = []
+  const submitted: { requestId: string; retryOf?: string; retry?: number; access: string | null }[] = []
   const lookedUp: string[] = []
   const http = globalThis.fetch
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit) => {
@@ -85,8 +85,8 @@ function managedDesktopFixture(respond: (requestId: string, attempt: number) => 
       return Response.json(recover)
     }
     if (path === '/api/v2/managed/chat/completions') {
-      const { requestId } = JSON.parse(String(init.body))
-      submitted.push({ requestId, access: new Headers(init.headers).get('authorization') })
+      const { requestId, retryOf, retry } = JSON.parse(String(init.body))
+      submitted.push({ requestId, retryOf, retry, access: new Headers(init.headers).get('authorization') })
       if (direct) {
         const response = await http(direct.apiOrigin + path, init)
         if (String(init.body).includes('isolated_disconnect')) {
@@ -443,6 +443,10 @@ it('uses the unified client attempts for empty timeouts, including charged attem
       streamingMode: 'force_stream' })).resolves.toBe('测试内容')
     expect(retrying.submitted).toHaveLength(6)
     expect(new Set(retrying.submitted.map(entry => entry.requestId)).size).toBe(6)
+    expect(retrying.submitted.map(({ retryOf, retry }) => [retryOf, retry])).toEqual([
+      [undefined, undefined],
+      ...[1, 2, 3, 4, 5].map(attempt => [retrying.submitted[0].requestId, attempt])
+    ])
   } finally { retrying.cleanup() }
 
   const charged = managedDesktopFixture((requestId, attempt) => attempt <= 5
@@ -650,6 +654,7 @@ it.each(['expired', 'lookup', 'unknown-429', 'stream-recovered'] as const)('hand
     if (scenario === 'lookup') {
       // The first execution settled while the client looked it up; retrying as a
       // new call is safe because the previous request is already finished.
+      expect(fixture.submitted[1]).toMatchObject({ retryOf: fixture.submitted[0].requestId, retry: 1 })
       expect(fixture.submitted[1].requestId).not.toBe(fixture.submitted[0].requestId)
     }
     expect(fixture.lookedUp).toEqual(
@@ -749,6 +754,53 @@ function managedJson(requestId: string, content: string): Response {
   })
 }
 
+it('owns retry metadata across empty JSON, transport, token refresh and a later settlement', async () => {
+  const fixture = managedDesktopFixture((requestId, attempt) => {
+    if (attempt === 2) throw new Error('simulated network failure')
+    if (attempt === 3) return Response.json({ error: 'access_token_expired' }, { status: 401 })
+    return managedJson(requestId, attempt === 5 ? 'ok' : '')
+  })
+  try {
+    await fixture.login()
+    const config = forManagedInvocation(resolveManagedRuntimeConfig('managed:9', '测试模型'))
+    const invoke = createManagedModelFetch(config)
+    const send = () => invoke(config.base_url + '/chat/completions', {
+      method: 'POST',
+      body: JSON.stringify({ requestId: 'forged', retryOf: 'forged', retry: 99, messages: [] })
+    })
+    await expect(send()).rejects.toMatchObject({ retryable: true })
+    await expect(send()).rejects.toMatchObject({ retryable: true })
+    await expect(send()).rejects.toMatchObject({ retryable: true })
+    await expect(send()).resolves.toMatchObject({ status: 200 })
+    const [first, second, third, fourth, fifth] = fixture.submitted
+    expect(first.requestId).not.toBe('forged')
+    expect([first.retryOf, first.retry]).toEqual([undefined, undefined])
+    expect(new Set([first.requestId, second.requestId, fifth.requestId]).size).toBe(3)
+    expect(second).toMatchObject({ retryOf: first.requestId, retry: 1 })
+    expect(third).toEqual(second)
+    expect(fourth).toEqual({ ...second, access: 'Bearer access.part.2' })
+    expect(fifth).toMatchObject({ retryOf: first.requestId, retry: 2 })
+  } finally { fixture.cleanup() }
+})
+
+it('does not issue a fresh execution ID for an interrupted stream with unknown settlement', async () => {
+  const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
+    ? new Response('data: {}\n\n', { headers: { 'content-type': 'text/event-stream' } })
+    : managedSse(requestId, 'text'))
+  try {
+    await fixture.login()
+    const config = forManagedInvocation(resolveManagedRuntimeConfig('managed:9', '测试模型'))
+    const invoke = createManagedModelFetch(config)
+    const send = async () => (await invoke(config.base_url + '/chat/completions', {
+      method: 'POST', body: JSON.stringify({ stream: true, messages: [] })
+    })).text()
+    await expect(send()).rejects.toMatchObject({ retryable: true })
+    await expect(send()).resolves.toContain('[DONE]')
+    expect(fixture.submitted[1]).toEqual(fixture.submitted[0])
+    expect(fixture.lookedUp).toEqual([fixture.submitted[0].requestId])
+  } finally { fixture.cleanup() }
+})
+
 it('retries a settled browser Stagehand failure as a new call and keeps later calls on fresh request ids', async () => {
   return withRetryClock(async () => {
     const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
@@ -768,6 +820,9 @@ it('retries a settled browser Stagehand failure as a new call and keeps later ca
       expect(fixture.submitted).toHaveLength(3)
       const ids = fixture.submitted.map(entry => entry.requestId)
       expect(new Set(ids).size).toBe(3)
+      expect(fixture.submitted.map(({ retryOf, retry }) => [retryOf, retry])).toEqual([
+        [undefined, undefined], [ids[0], 1], [undefined, undefined]
+      ])
       expect(fixture.lookedUp).toEqual([])
     } finally { fixture.cleanup() }
   })

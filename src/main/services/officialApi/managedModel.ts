@@ -11,7 +11,13 @@ import { currentDomesticDesktopAccount } from './desktopAccount'
 const endpoint = '/api/v2/managed'
 const resultEvent = 'ncurator.result'
 const finishReasons = new Set(['stop', 'length', 'tool_calls', 'content_filter'])
-const invocations = new WeakMap<LlmRuntimeConfig, { requestId: string; retryRequestId?: string; scope: Scope }>()
+type Invocation = {
+  originalId: string
+  requestId: string
+  retry: number
+  scope: Scope
+}
+const invocations = new WeakMap<LlmRuntimeConfig, Invocation>()
 const modelScopes = new WeakMap<LlmRuntimeConfig, Scope>()
 
 export { isManagedModelConfigId } from '../../../shared/managedModels'
@@ -22,7 +28,8 @@ export function forManagedInvocation(config: LlmRuntimeConfig) {
   if (!scope) throw failure('unauthorized')
   scope.assertCurrent()
   const invocation = { ...config }
-  invocations.set(invocation, { requestId: randomUUID(), scope })
+  const requestId = randomUUID()
+  invocations.set(invocation, { originalId: requestId, requestId, retry: 0, scope })
   return invocation
 }
 
@@ -172,6 +179,7 @@ function managedStream(response: Response, requestId: string, scope: Scope, allo
   async function finishFromStatus(controller: ReadableStreamDefaultController<Uint8Array>, error?: string) {
     const status = await recover()
     const billing = billingFrom(status)
+    settled = status.status === 'settled'
     if (status.status !== 'settled' || status.executionStatus !== 'completed') {
       const code = error && isProviderFailureCode(error) ? error
         : status.status === 'settlement_pending' ? 'settlement_pending' : 'incomplete'
@@ -187,7 +195,6 @@ function managedStream(response: Response, requestId: string, scope: Scope, allo
         diagnostics: streamDiagnostics(billing)
       })
     }
-    settled = true
     assertCompleteOutput(billing)
     closeSuccess(controller)
   }
@@ -266,7 +273,7 @@ function managedStream(response: Response, requestId: string, scope: Scope, allo
       } catch (error) {
         if (!settled) void recover().catch(() => undefined)
         void reader.cancel().catch(() => undefined)
-        if (error instanceof LlmProviderError && error.retryable) onRetry()
+        if (settled && error instanceof LlmProviderError && error.retryable) onRetry()
         controller.error(error instanceof LlmProviderError ? error : failure('incomplete'))
       }
     },
@@ -289,10 +296,21 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
     const parsed: unknown = JSON.parse(await request.text())
     if (!record(parsed)) throw failure('incomplete')
     const allowToolCalls = Array.isArray(parsed.tools) && parsed.tools.length > 0
-    // Each upstream attempt is a separate managed execution. A retry must not
-    // reuse a request id that the server may already have admitted.
-    const requestId = invocation?.retryRequestId ?? invocation?.requestId ?? randomUUID()
-    const body = JSON.stringify({ ...parsed, model: id, requestId })
+    // Only a new execution advances the diagnostic chain. Recovery, transport
+    // retries and token refresh reuse the same identity and correlation fields.
+    const requestId = invocation?.requestId ?? randomUUID()
+    const nextExecution = () => {
+      if (!invocation || invocation.requestId !== requestId) return
+      invocation.requestId = randomUUID()
+      invocation.retry += 1
+    }
+    delete parsed.retryOf
+    delete parsed.retry
+    const body = JSON.stringify({
+      ...parsed, model: id, requestId,
+      ...(invocation && invocation.retry > 0 && invocation.retry <= 100 &&
+        { retryOf: invocation.originalId, retry: invocation.retry })
+    })
     const routeId = randomUUID()
     const scope = invocation?.scope ?? modelScopes.get(config)
     if (!scope) throw failure('unauthorized')
@@ -332,7 +350,7 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
         if (status?.status === 'settled') {
           // The previous execution is finished. A fresh request cannot duplicate
           // an in-flight call, so it is safe to retry as a new call.
-          if (invocation) invocation.retryRequestId = randomUUID()
+          nextExecution()
           const billing = billingFrom(status)
           throw failure('incomplete', {
             retryable: true,
@@ -381,9 +399,7 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
         })
       }
       if (parsed.stream === true && response.body && response.headers.get('content-type')?.startsWith('text/event-stream')) {
-        return managedStream(response, requestId, scope, allowToolCalls, recover, () => {
-          if (invocation) invocation.retryRequestId = randomUUID()
-        })
+        return managedStream(response, requestId, scope, allowToolCalls, recover, nextExecution)
       }
       const result: unknown = await response.json().catch(() => undefined)
       if (!record(result) || !record(result.ncurator) || result.ncurator.requestId !== requestId || !record(result.ncurator.billing)) {
@@ -421,7 +437,7 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
           }
         })
         // A retry of a settled failure is a new model call, never a replay.
-        if (error.retryable && invocation) invocation.retryRequestId = randomUUID()
+        if (error.retryable) nextExecution()
         throw error
       }
       const finishReason = typeof firstChoice.finish_reason === 'string' ? firstChoice.finish_reason : '无'
@@ -453,7 +469,7 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
           retryable: allowToolCalls || toolCallCount === 0,
           diagnostics
         })
-        if (error.retryable && invocation) invocation.retryRequestId = randomUUID()
+        if (error.retryable) nextExecution()
         throw error
       }
       return Response.json(completion, { headers: { 'cache-control': 'no-store' } })

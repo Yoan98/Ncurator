@@ -115,41 +115,53 @@ describe('ai tool agent-control backend', () => {
       description: '验证图片数量与本地 data URL 体积按稳定批次裁剪，且不修改持久消息。',
       fixtures: [],
       runMode: 'single',
-      execute: async () => {
+      execute: async (runtime) => {
         const countHistory = createImageReferenceMessage(
-          Array.from({ length: 601 }, (_, index) =>
+          Array.from({ length: 49 }, (_, index) =>
             imageRef(`https://example.com/${String(index)}.webp`, 100)
           )
         )
+        // Seven real cache entries are just over 6 MiB after encoding. Stale
+        // history metadata must not allow the full upload or change cache bytes.
+        const source = path.join(runtime.workspaceRoot, 'frame.webp')
+        const bytes = Buffer.alloc(700 * 1024, 7)
+        await fs.writeFile(source, bytes)
         const byteHistory = createImageReferenceMessage(
-          Array.from({ length: 25 }, (_, index) =>
-            imageRef(`data:image/webp;base64,AA${String(index)}`, 1024 * 1024)
-          )
+          Array.from({ length: 6 }, () => imageRef(source, 1))
         )
-        const countPersistent = JSON.stringify(countHistory.content)
-        const bytePersistent = JSON.stringify(byteHistory.content)
+        const latest = createImageReferenceMessage([imageRef(source, 1)])
+        const persistent = [countHistory, byteHistory, latest]
+        const before = JSON.stringify(persistent)
         const [countProjected] = await projectMessagesForMainModel([countHistory])
-        const [byteProjected] = await projectMessagesForMainModel([byteHistory])
+        const projected = await projectMessagesForMainModel([byteHistory, latest])
+        const urls = projected.flatMap((message) => imageUrls(message as HumanMessage))
+        const reread = await projectMessagesForMainModel([latest])
         return {
-          countPersistentUnchanged: JSON.stringify(countHistory.content) === countPersistent,
-          bytePersistentUnchanged: JSON.stringify(byteHistory.content) === bytePersistent,
+          unchanged: before === JSON.stringify(persistent),
           countUrls: imageUrls(countProjected as HumanMessage),
-          countProjectedContent: JSON.stringify(countProjected.content),
-          byteUrls: imageUrls(byteProjected as HumanMessage),
-          byteProjectedContent: JSON.stringify(byteProjected.content)
+          canReadAgain: JSON.stringify(countProjected.content).includes(
+            '如需再次查看，请调用 read_image'
+          ),
+          byteCount: urls.length,
+          inlineBytes: urls.reduce((sum, url) => sum + Buffer.byteLength(url), 0),
+          latestCount: imageUrls(projected[1] as HumanMessage).length,
+          unchangedBytes: urls.every(
+            (url) => url === 'data:image/webp;base64,' + bytes.toString('base64')
+          ),
+          rereadCount: imageUrls(reread[0] as HumanMessage).length
         }
       },
       assert: async (result, runtime) => {
         runtime.assertThat(
-          result.countPersistentUnchanged &&
-            result.bytePersistentUnchanged &&
-            result.countUrls.length === 581 &&
-            !result.countUrls.includes('https://example.com/19.webp') &&
-            result.countUrls.includes('https://example.com/20.webp') &&
-            result.countProjectedContent.includes('如需再次查看，请调用 read_image') &&
-            !result.byteUrls.includes('data:image/webp;base64,AA10') &&
-            result.byteUrls.includes('data:image/webp;base64,AA11') &&
-            result.byteProjectedContent.includes('如需再次查看，请调用 read_image'),
+          result.unchanged &&
+            result.countUrls.length === 37 &&
+            result.countUrls[0] === 'https://example.com/12.webp' &&
+            result.canReadAgain &&
+            result.byteCount === 4 &&
+            result.inlineBytes <= 6 * 1024 * 1024 &&
+            result.latestCount === 1 &&
+            result.unchangedBytes &&
+            result.rereadCount === 1,
           {
             name: 'multimodal-image-budget-evicts-stable-oldest-batches',
             message: '图片预算应一次裁剪足够多的最旧图片，并保持持久历史不变。',
