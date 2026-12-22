@@ -20,6 +20,12 @@ it('account-menu-and-page', async () => {
   await withAccountFixture(async (setup, service) => {
     await runE2ECase({
       ...setup,
+      acceptance: [
+        'ACC-ENTRY-001-AC1',
+        'ACC-ENTRY-001-AC2',
+        'ACC-ENTRY-001-AC3',
+        'ACC-BALANCE-001-AC4',
+      ],
       caseId: 'account-menu-and-page',
       domain: 'account',
       suite: 'overview',

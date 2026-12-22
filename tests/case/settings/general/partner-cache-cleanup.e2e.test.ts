@@ -67,6 +67,16 @@ describe('settings partner cache e2e', () => {
     'partner-cache-cleanup',
     async () => {
       await runE2ECase({
+        // 清理统计检查实际汇总和无候选项状态，不含统计失败、加载过程和日期排序。
+        acceptance: [
+          'SET-GENERAL-004-AC1',
+          'SET-GENERAL-004-AC2',
+          'SET-GENERAL-004-AC3',
+          'SET-GENERAL-004-AC4',
+          'SET-GENERAL-004-AC5',
+          'SET-GENERAL-004-AC6',
+          'SET-GENERAL-004-AC7',
+        ],
         caseId: 'partner-cache-cleanup',
         domain: 'settings',
         suite: 'general',

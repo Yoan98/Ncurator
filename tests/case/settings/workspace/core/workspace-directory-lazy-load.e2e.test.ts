@@ -16,6 +16,15 @@ describe('settings workspace e2e', () => {
     'workspace-directory-lazy-load',
     async () => {
       await runE2ECase({
+        acceptance: [
+          'SET-WORKSPACE-008-AC8',
+          'SET-WORKSPACE-008-AC1',
+          'SET-WORKSPACE-008-AC4',
+          'SET-WORKSPACE-008-AC5',
+          'SET-WORKSPACE-008-AC6',
+          'SET-WORKSPACE-008-AC7',
+          'SET-WORKSPACE-008-AC9',
+        ],
         caseId: 'workspace-directory-lazy-load',
         domain: 'settings',
         suite: 'workspace',

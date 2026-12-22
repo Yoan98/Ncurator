@@ -53,6 +53,7 @@ describe('workbench conversation e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [], // 真实模型前缀缓存发布门槛，无独立产品验收项。
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',

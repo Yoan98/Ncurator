@@ -15,6 +15,8 @@ describe('settings workspace web e2e', () => {
     'web-detail-and-delete',
     async () => {
       await runE2ECase({
+        // 列表检查 URL、更新时间标签和删除入口，未逐项核对标题、状态与抓取时间值。
+        acceptance: ['SET-WEB-005-AC1', 'SET-WEB-005-AC3'],
         caseId: 'web-detail-and-delete',
         domain: 'settings',
         suite: 'workspace',

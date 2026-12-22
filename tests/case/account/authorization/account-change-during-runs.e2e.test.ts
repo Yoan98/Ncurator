@@ -31,6 +31,12 @@ it('account-change-during-runs', async () => {
     if (!model) throw new Error('Configure the isolated managed model fixture')
     await runE2ECase({
       ...setup,
+      acceptance: [
+        'ACC-SESSION-002-AC1',
+        'ACC-SESSION-002-AC2',
+        'ACC-SESSION-002-AC3',
+        'ACC-SESSION-002-AC4',
+      ],
       caseId: 'account-change-during-runs',
       domain: 'account',
       suite: 'authorization',

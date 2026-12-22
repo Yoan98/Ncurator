@@ -21,6 +21,7 @@ describe('workbench find', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-PANEL-006-AC8'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

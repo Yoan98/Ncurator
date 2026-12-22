@@ -12,6 +12,16 @@ describe('settings system notification e2e', () => {
     'system-notification-settings',
     async () => {
       await runE2ECase({
+        acceptance: [
+          'SET-GENERAL-001-AC1',
+          'SET-GENERAL-001-AC3',
+          'SET-GENERAL-008-AC1',
+          'SET-GENERAL-010-AC1',
+          'SET-GENERAL-011-AC1',
+          'SET-GENERAL-009-AC1',
+          'SET-GENERAL-008-AC2',
+          'SET-GENERAL-008-AC3',
+        ],
         caseId: 'system-notification-settings',
         domain: 'settings',
         suite: 'general',

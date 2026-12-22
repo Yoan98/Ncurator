@@ -96,6 +96,13 @@ describe('settings vector download source switch e2e', () => {
 
       try {
         await runE2ECase({
+          acceptance: [
+            'SET-VECTOR-003-AC2',
+            'SET-VECTOR-003-AC3',
+            'SET-VECTOR-003-AC4',
+            'SET-VECTOR-003-AC5',
+            'SET-VECTOR-003-AC6',
+          ],
           caseId: CASE_ID,
           domain: 'settings',
           suite: 'vector',

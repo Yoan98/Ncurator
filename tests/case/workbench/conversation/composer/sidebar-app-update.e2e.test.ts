@@ -26,6 +26,7 @@ describe('sidebar app update e2e', () => {
     'sidebar-app-update',
     async () => {
       await runE2ECase({
+        acceptance: ['WB-COMPOSER-012-AC1', 'WB-COMPOSER-012-AC2', 'WB-COMPOSER-012-AC3'],
         caseId: 'sidebar-app-update',
         domain: 'workbench',
         suite: 'conversation',

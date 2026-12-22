@@ -14,6 +14,7 @@ describe('settings workspace web e2e', () => {
     'web-prepare-progress-restore',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-WEB-003-AC3', 'SET-WEB-004-AC5', 'SET-WEB-004-AC10'],
         caseId: 'web-prepare-progress-restore',
         domain: 'settings',
         suite: 'workspace',

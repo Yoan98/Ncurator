@@ -25,6 +25,7 @@ describe('workbench run persistence e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-COMPOSER-003-AC7', 'WB-COMPOSER-016-AC3'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

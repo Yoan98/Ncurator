@@ -19,6 +19,14 @@ describe('settings vector real download e2e', () => {
       const modelsPath = await mkdtemp(path.join(os.tmpdir(), 'ncurator-vector-download-'))
       try {
         await runE2ECase({
+          acceptance: [
+            'SET-VECTOR-002-AC2',
+            'SET-VECTOR-002-AC3',
+            'SET-VECTOR-003-AC1',
+            'SET-VECTOR-004-AC1',
+            'SET-VECTOR-004-AC3',
+            'SET-VECTOR-004-AC4',
+          ],
           caseId: CASE_ID,
           domain: 'settings',
           suite: 'vector',

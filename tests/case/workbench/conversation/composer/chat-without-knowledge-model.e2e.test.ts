@@ -27,6 +27,14 @@ describe('workbench conversation', () => {
       const modelsPath = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-chat-empty-models-'))
       try {
         await runE2ECase({
+          acceptance: [
+            'WB-COMPOSER-001-AC5',
+            'WB-MEMORY-002-AC3',
+            'WB-MEMORY-002-AC1',
+            'WB-MEMORY-002-AC2',
+            'WB-MEMORY-003-AC1',
+            'WB-MEMORY-003-AC2',
+          ],
           caseId: CASE_ID,
           domain: 'workbench',
           suite: 'conversation',

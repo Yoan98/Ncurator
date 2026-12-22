@@ -21,6 +21,8 @@ describe('workbench conversation e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        // 输入区关联只验证伙伴名称。
+        acceptance: ['WB-COMPOSER-001-AC4', 'WB-MEMORY-001-AC1', 'WB-MEMORY-002-AC1'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',

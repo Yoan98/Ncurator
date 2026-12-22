@@ -41,6 +41,7 @@ describe('workbench terminal e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-BACKGROUND-001-AC2', 'WB-BACKGROUND-001-AC3', 'WB-BACKGROUND-001-AC4'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

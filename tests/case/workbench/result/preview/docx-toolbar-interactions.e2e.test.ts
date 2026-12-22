@@ -20,6 +20,7 @@ describe('Word toolbar', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-PANEL-003-AC32', 'WB-PANEL-003-AC37'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

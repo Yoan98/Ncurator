@@ -18,6 +18,7 @@ describe('workbench browser cnipa e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-PANEL-004-AC15', 'WB-PANEL-004-AC16', 'WB-PANEL-004-AC19'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

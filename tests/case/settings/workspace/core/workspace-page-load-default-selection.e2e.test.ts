@@ -17,6 +17,7 @@ describe('settings workspace e2e', () => {
     'workspace-page-load-default-selection',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-WORKSPACE-001-AC1', 'SET-WORKSPACE-005-AC3'],
         caseId: 'workspace-page-load-default-selection',
         domain: 'settings',
         suite: 'workspace',

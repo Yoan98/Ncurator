@@ -921,6 +921,20 @@ describe('workbench run e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'WB-BLOCKER-001-AC9',
+          'WB-BLOCKER-001-AC1',
+          'WB-BLOCKER-001-AC2',
+          'WB-BLOCKER-001-AC3',
+          'WB-BLOCKER-001-AC4',
+          'WB-BLOCKER-001-AC6',
+          'WB-BLOCKER-001-AC7',
+          'WB-BLOCKER-001-AC13',
+          'WB-BLOCKER-001-AC5',
+          'WB-BLOCKER-001-AC14',
+          'WB-BLOCKER-001-AC15',
+          'WB-COMPOSER-009-AC16',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

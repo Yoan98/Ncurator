@@ -13,6 +13,14 @@ describe('settings model e2e', () => {
     'model-create-edit-segment-flow',
     async () => {
       await runE2ECase({
+        acceptance: [
+          'SET-MODEL-002-AC1',
+          'SET-MODEL-002-AC2',
+          'SET-MODEL-002-AC3',
+          'SET-MODEL-002-AC4',
+          'SET-MODEL-002-AC5',
+          'SET-MODEL-002-AC6',
+        ],
         caseId: 'model-create-edit-segment-flow',
         domain: 'settings',
         suite: 'model',

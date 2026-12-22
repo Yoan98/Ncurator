@@ -24,7 +24,7 @@ Windows x64（`windows-vX.Y.Z`）与 macOS arm64（`mac-vX.Y.Z`）独立递增�
 1. 校验双语更新日志，缺少有效内容时在网络操作和耗时检查前失败。
 2. 校验 `released-migrations.json` 中已锁定 migration 的版本、名称、文件名和 SHA-256。
 3. 并行执行 `typecheck:node`、`typecheck:web`，并准备网页抓取 sidecar。
-4. 执行完整非 live backend，自动在 `.codex-tmp/release-<tag>/` 创建清单并打印路径。中断后在原命令追加 `--backend-evidence <清单路径>`，只补跑失败、变更、新增和缺少可信证据的文件。校验规则见[测试体系](../test.md#常用命令与参数)。
+4. 执行完整非 live backend，自动在 `.codex-tmp/release-<tag>/` 创建清单并打印路径。中断后在原命令追加 `--backend-evidence <清单路径>`，只补跑失败、变更、新增和缺少可信证据的文件。校验规则见[测试体系](../test.md#执行与复验)。
 5. 全部通过后，把当前连续 migration 纳入发布锁，与 `package.json` 版本一并提交，创建含双语日志的 annotated Tag，并原子推送 `main` 和 Tag。
 
 第一个平台执行 `release:start` 时锁定本次新增 migration；另一平台使用同一份已锁源码。已锁 migration 不能合并、重排或修改，只能新增更高版本。
@@ -74,7 +74,7 @@ pnpm release:abort --tag windows-vX.Y.Z
 
 ### 2.2 影响评估
 
-用 `git diff <上一已发布同平台Tag>..<当前Tag>` 检查功能、数据迁移、安装更新、平台构建和跨模块影响。另一平台有新提交时也按实际差异判断。对照[用例关联与缺口](../test.md#22-测试-case-共享字段)检查遗漏。记录版本、评估依据、实际执行与沿用的用例、专项补验结果和剩余风险。
+用 `git diff <上一已发布同平台Tag>..<当前Tag>` 检查功能、数据迁移、安装更新、平台构建和跨模块影响。另一平台有新提交时也按实际差异判断。对照[用例关联与缺口](../test.md#产品验收与发布)检查遗漏。记录版本、评估依据、实际执行与沿用的用例、验证结果和剩余风险。
 
 | 实际影响 | 正式包回归选择 |
 | --- | --- |
@@ -82,7 +82,7 @@ pnpm release:abort --tag windows-vX.Y.Z
 | 范围广或无法可靠收敛 | 不加过滤参数，执行全部发版回归用例 |
 | 确认没有其他受影响用例 | `--gates-only --impact-reason '<评估依据>'` |
 
-固定门槛只有 `prefix-cache-retain-live` 和 `subagent-prefix-cache-retain-live`。先核验这两项真实模型缓存用例，再跑其余范围。两项均须在当前候选包上通过，Tag、构建提交、平台和安装包 SHA-256 必须一致。失败立即停止，按[中断与恢复](#4-中断与恢复)处理。账号、模型联调和 WPS 按影响选择，账号夹具见[账号回归](../test-plan/account-test.md#执行)。
+固定门槛只有 `prefix-cache-retain-live` 和 `subagent-prefix-cache-retain-live`。先核验这两项真实模型缓存用例，再跑其余范围。两项均须在当前候选包上通过，Tag、构建提交、平台和安装包 SHA-256 必须一致。失败立即停止，按[中断与恢复](#4-中断与恢复)处理。
 
 `--test-only` 复验 bundle、fragment 和文件哈希，安装 EXE 或 DMG 后通过真实入口运行。源码测试、单独 AI 测试、索引[计算缓存](../test.md#调度与缓存)均不能替代安装态通过证据。
 

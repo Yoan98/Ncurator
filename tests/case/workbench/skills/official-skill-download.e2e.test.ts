@@ -28,6 +28,12 @@ describe('official Skill', () => {
           'Source Skill updates require a loopback test API, test Skill ID and test admin cookie'
         )
       await runE2ECase({
+        acceptance: [
+          'WB-SKILL-003-AC1',
+          'WB-SKILL-003-AC2',
+          'WB-SKILL-003-AC3',
+          'WB-SKILL-003-AC4',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'skills',

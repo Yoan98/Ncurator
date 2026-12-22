@@ -159,6 +159,7 @@ type E2EServiceConfiguration =
 
 export type E2ETestCaseDefinition<TResult> = E2EServiceConfiguration & {
   caseId: string
+  acceptance: readonly string[]
   domain: Extract<TestDomain, 'account' | 'settings' | 'workbench'>
   suite: string
   groups?: readonly string[]

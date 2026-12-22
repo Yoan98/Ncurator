@@ -17,6 +17,7 @@ describe('settings workspace e2e', () => {
     'workspace-remove-from-list',
     async () => {
       await runE2ECase({
+        acceptance: ['SET-WORKSPACE-006-AC2'],
         caseId: 'workspace-remove-from-list',
         domain: 'settings',
         suite: 'workspace',

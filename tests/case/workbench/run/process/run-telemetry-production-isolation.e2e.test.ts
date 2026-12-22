@@ -24,6 +24,7 @@ const readOutbox = (directory: string) => Promise.all(
 describe('workbench telemetry production isolation', () => {
   it(CASE_ID, async () => {
     await runE2ECase({
+      acceptance: ['WB-TELEMETRY-001-AC4'],
       caseId: CASE_ID, domain: 'workbench', suite: 'run', groups: ['process'],
       description: '真实运行、追加及停止保持原流程，E2E 不产生生产埋点。',
       fixtures: [], serviceMode: 'real', execution: 'live', windowMode: 'visible', runMode: 'single',

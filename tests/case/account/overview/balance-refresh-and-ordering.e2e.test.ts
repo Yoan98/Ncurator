@@ -24,6 +24,13 @@ it('balance-refresh-and-ordering', async () => {
   await withAccountFixture(async (setup, service) => {
     await runE2ECase({
       ...setup,
+      acceptance: [
+        'ACC-BALANCE-002-AC1',
+        'ACC-BALANCE-002-AC2',
+        'ACC-BALANCE-002-AC3',
+        'ACC-BALANCE-002-AC4',
+        'ACC-BALANCE-002-AC5',
+      ],
       caseId: 'balance-refresh-and-ordering',
       domain: 'account',
       suite: 'overview',

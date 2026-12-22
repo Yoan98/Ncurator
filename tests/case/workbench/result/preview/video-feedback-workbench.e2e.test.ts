@@ -19,6 +19,15 @@ describe('video feedback workbench', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'WB-VIDEO-002-AC1',
+          'WB-VIDEO-002-AC2',
+          'WB-VIDEO-002-AC3',
+          'WB-VIDEO-002-AC4',
+          'WB-VIDEO-002-AC5',
+          'WB-VIDEO-002-AC6',
+          'WB-VIDEO-002-AC7',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

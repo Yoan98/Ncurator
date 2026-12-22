@@ -24,6 +24,7 @@ it('managed-image-generation', { skip: true, timeout: 300_000 }, async () => {
     if (!model) throw new Error('Configure the isolated chat model')
     await runE2ECase({
       ...setup,
+      acceptance: [], // 当前暂停的生图联调，不计入产品验收。
       caseId: 'managed-image-generation',
       domain: 'workbench',
       suite: 'conversation',

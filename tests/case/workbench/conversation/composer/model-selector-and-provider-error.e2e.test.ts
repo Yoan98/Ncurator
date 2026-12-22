@@ -187,6 +187,21 @@ describe('workbench conversation e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: [
+          'WB-SESSION-007-AC8',
+          'WB-COMPOSER-007-AC1',
+          'WB-COMPOSER-007-AC2',
+          'WB-COMPOSER-007-AC3',
+          'WB-COMPOSER-007-AC4',
+          'WB-COMPOSER-007-AC6',
+          'WB-COMPOSER-007-AC15',
+          'WB-COMPOSER-007-AC16',
+          'WB-COMPOSER-007-AC17',
+          'WB-COMPOSER-007-AC18',
+          'WB-COMPOSER-007-AC7',
+          'WB-COMPOSER-013-AC1',
+          'WB-COMPOSER-013-AC5',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',

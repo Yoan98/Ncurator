@@ -126,6 +126,8 @@ async function formalBilling(page: Page) {
   })
 }
 
+// 用 node-one-free-live 隔离服务。执行前核对免费型号的当前费率和自定义连接的授权。
+// 每条路径最多八次请求，不追加重试或探测。凭据表单不得进入 trace、HAR 或截图。
 it('anonymous-existing-usage', async () => {
   const family = process.env.NCURATOR_ACCOUNT_E2E_FAMILY
   if (family && !['custom', 'free'].includes(family))
@@ -144,6 +146,7 @@ it('anonymous-existing-usage', async () => {
       try {
         await runE2ECase({
           ...setup,
+          acceptance: ['ACC-ACCESS-001-AC1', 'ACC-ACCESS-001-AC2', 'ACC-ACCESS-001-AC3'],
           caseId: 'anonymous-existing-usage',
           domain: 'account',
           suite: 'access',

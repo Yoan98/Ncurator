@@ -15,6 +15,12 @@ describe('settings workspace e2e', () => {
     'workspace-prepare-cancel',
     async () => {
       await runE2ECase({
+        acceptance: [
+          'SET-WORKSPACE-004-AC12',
+          'SET-WORKSPACE-004-AC13',
+          'SET-WORKSPACE-004-AC3',
+          'SET-WORKSPACE-004-AC14',
+        ],
         caseId: 'workspace-prepare-cancel',
         domain: 'settings',
         suite: 'workspace',

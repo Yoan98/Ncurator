@@ -66,6 +66,7 @@ it('browser-login-outcomes', async () => {
     const api = requiredLoopback(process.env.NCURATOR_LOCAL_API_ORIGIN)
     const web = requiredLoopback(process.env.NCURATOR_LOCAL_WEB_ORIGIN)
     await runE2ECase({
+      acceptance: ['ACC-LOGIN-001-AC1', 'ACC-LOGIN-001-AC2'],
       caseId: 'browser-login-outcomes',
       domain: 'account',
       suite: 'authorization',
@@ -115,6 +116,13 @@ it('browser-login-outcomes', async () => {
   await withAccountFixture(async (setup, service) => {
     await runE2ECase({
       ...setup,
+      acceptance: [
+        'ACC-LOGIN-001-AC1',
+        'ACC-LOGIN-001-AC2',
+        'ACC-LOGIN-001-AC3',
+        'ACC-LOGIN-001-AC4',
+        'ACC-SESSION-002-AC4',
+      ],
       caseId: 'browser-login-outcomes',
       domain: 'account',
       suite: 'authorization',

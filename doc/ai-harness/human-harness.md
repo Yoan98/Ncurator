@@ -132,216 +132,25 @@ Conversation 行（`user` / `assistant` / `tool`）进 `cache.messages` 只经 `
 
 append-only 伙伴消息转录；模型上下文、UI、resume 均由此投影。Compaction 与 resume **只读、不改**已有行。
 
-日志由 partner_id／subagent_id 确定会话范围，由 run_id 关联执行；会话内 seq 单调递增，是压缩书签与投影的顺序依据。行内容使用 ChatMessageLogEntry，完整字段见 [表目录](../storage/tables.md#chat_session_message_log)。
+日志由 partner_id／subagent_id 确定会话范围，由 run_id 关联执行；会话内 seq 单调递增，是压缩书签与投影的顺序依据。行内容使用 ChatMessageLogEntry。
 
 **写入入口**：`ChatRunService` 直接调用 `ChatMessageLogStore.appendBatch`；graph 节点通过 `AiRunContext.appendMessageLog` 调用该入口。同 batch 内 `seq` 连续分配。
 
-#### 消息种类
+用户输入保存当时发送的正文和引用快照。模型作出工具决策后先保存调用，再为每个调用关联结果。计划、技能和工具组的状态变化单独保留，供界面与后续运行恢复。过程事件与状态快照不会自动变成模型历史。
 
-| `kind`       | 存什么                                        | 谁写                                                                                                              |
-| ------------ | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `user`       | 发给模型的 build 全文 + `context`             | **`ChatRunService`**（主运行启动前）或 **`context_budget`**（尚无当前 user 的内部运行）                           |
-| `assistant`  | 文本 + `toolCalls[]`（交付另含 `linkAccess`） | **brain**（过程决策 / 截断 / 内容安全 fallback）或 **`finalizeDelivery`**（正常交付）；**同一轮交付正文不叠写**   |
-| `tool`       | 工具反馈正文 + 可选 `images[]`                | **`brain`**（执行前拒绝）或 **`hand` / `plan` / `toolset_loading` / `skill_loading`**（执行结果；不写 assistant） |
-| `terminal_sessions` | 运行中和未读完的已退出终端 ID，或清空标记 | `context_budget` 在调用主模型前按需追加 |
-| `annotation` | 过程与状态事件                                | 见下表                                                                                                            |
-
-当前用户消息、同批工具结果和图片引用全部到齐后，按会话状态分组，每组按启动时间排列终端 ID，和保留窗口中最近的 `terminal_sessions` 比较。状态变化时按 `seq` 先写消息日志，再向当前缓存追加相同的 HumanMessage 并计入预算。没有会话时只在需要清除既有状态时追加一次 `none`。运行时和历史回放均保留原位置，不修改旧前缀。重启后按真实进程核对，压缩后按保留窗口重新判断。状态不携带命令、输出、目录或时间，不作为用户授权、聊天气泡、记忆或压缩轮次边界。
-
-#### `annotation` 事件
-
-| `eventType` | `payload` | 投影用途 |
-| --- | --- | --- |
-| `thinking_started` / `thinking_completed` | `{}` | UI 过程层 |
-| `toolset_loading_started` / `toolset_loading_completed` | `{ toolsetId }` | UI 过程层 |
-| `skill_loading_started` / `skill_loading_completed` | `{ skillName }` | 说明技能加载过程状态，不授予工具权限 |
-| `toolset_state_updated` | `{ loadedToolsetIds: string[] }` | 同 run 只驱动 bindTools；新 run 从图启动扫描该伙伴剩余 log 最新一条 |
-| `skill_state_updated` | `{ loadedSkillNames: string[] }` | 恢复用户说明名称；每次推理前仍校验当前伙伴绑定和文件，不保存正文 |
-| `plan_updated` | `{ plan: [{ title, status }] }` | UI 计划条；新 run 从图启动扫描该伙伴剩余 log 最新一条 |
-| `compaction_checkpoint` | `{ compactBlockId, throughSeq, sourceMessageCount, summary }` | 压缩书签 + 摘要正文；`seq <= historyFloorSeq` 的原文不再进 brain；发给主模型时再合成 Compact User |
-| `finalizing_started` | `{}` | 投影时**清空** plan |
-| `human_interaction_resolved` | `{ interactionId, kind, result }` | UI Activity：在对应工具行下按顺序展示问题与答案 |
-| `approval_requested` | `{ batchId, taskId, source?, items }` | 主日志内审批来源和原操作；不参与主模型上下文，不生成主工具项 |
-| `approval_decided` | `{ batchId, taskId, source?, decisions }` | 用户决定与下一批快照同事务提交；按批次关联原请求 |
-| `approval_cancelled` | `{ batchId, taskId, source?, reason }` | 停止或执行者取消记录，不伪造拒绝决定 |
-| `approval_batch_resolved` | `{ batchId, notExecutedToolCallIds?, items: [{ toolCallId, toolName, command, workdir, description?, action, message? }] }` | 人工审批的同意、拒绝或指导结果按 `toolCallId` 投影到原工具项下的内嵌审核结果区域 |
-| `terminal_review_started` | `{ reviewId, commandIds }` | 持久化 AI 终端审核开始；用 assistant toolCalls 中的同一 `toolCallId` 在 Activity 显示审核中 |
-| `terminal_review_resolved` | `{ reviewId, decisions: [{ commandId, decision, reason }] }` | 启动命令与后续输入的 AI 审核结论；按 `commandId` 投影到同一工具项下的内嵌审核结果区域；reason 记录逐项判断依据但不投影到 UI，命令编号对应 hand 批次中的 toolCallId |
-
-#### `entry_json` 示例
-
-**`user`** — `content` 是发给模型的 build 全文；`input` 是用户正文的可读文本。
-
-`context` 保存当次引用、附件与结构化正文，供 Workbench 还原用户消息；模型投影直接使用保存的 `content`。
-
-```json
-{
-  "kind": "user",
-  "content": "<用户诉求>\n按模板写本周周报，不要封面页。\n</用户诉求>",
-  "input": "按模板写本周周报，不要封面页。",
-  "context": {
-    "selectedReferences": [
-      {
-        "kind": "file",
-        "name": "周报模板.docx",
-        "absolutePath": "/Users/me/workspace/周报模板.docx",
-        "kbAvailability": "indexed",
-        "kbDocumentIds": ["doc-abc"]
-      }
-    ],
-    "attachments": [],
-    "contentNodes": [
-      { "kind": "text", "text": "按模板写本周周报，不要封面页。" },
-      {
-        "kind": "reference",
-        "reference": {
-          "kind": "file",
-          "name": "周报模板.docx",
-          "absolutePath": "/Users/me/workspace/周报模板.docx",
-          "kbAvailability": "indexed",
-          "kbDocumentIds": ["doc-abc"]
-        }
-      }
-    ]
-  }
-}
-```
-
-**`assistant`（过程）** — brain 在有 `toolCalls` 时写入；`toolCalls` 非空。按模型顺序写原始 `args`（schema 失败也不得写成 `{}`）。
-
-```json
-{
-  "kind": "assistant",
-  "content": "我先读取模板结构，再写入本周内容。",
-  "toolCalls": [
-    {
-      "id": "call_01",
-      "name": "terminal_run",
-      "args": { "command": "ncurator-word inspect 周报模板.docx", "workdir": "/Users/me/workspace" }
-    }
-  ]
-}
-```
-
-**`assistant`（交付）** — 仅 `finalizeDelivery`（或内容安全 fallback）写入；`toolCalls` 为空数组；正常交付含 `linkAccess` sidecar（不改写 `content`）。
-
-```json
-{
-  "kind": "assistant",
-  "content": "结论见 [周报模板](/Users/me/workspace/周报模板.docx)。",
-  "toolCalls": [],
-  "linkAccess": [
-    {
-      "href": "/Users/me/workspace/周报模板.docx",
-      "resourceType": "file",
-      "accessStatus": "accessible"
-    }
-  ]
-}
-```
-
-**`tool`** — 模型可见的工具结果文本；失败正文与可选 `error` 保留同一具体原因，正文可补充工具名和上下文；图片只存 ref，不存 Base64。可选 `displayInput` 保存解析后的展示名称、加载成功项和逐项失败原因，供实时事件与历史 UI 使用；不进入模型消息，不复制说明正文或完整领域结果。
-
-```json
-{
-  "kind": "tool",
-  "toolCallId": "call_02",
-  "toolName": "read_image",
-  "ok": true,
-  "content": "<file path=\"/Users/me/workspace/周报.png\">…</file>",
-  "images": [
-    {
-      "path": "userData/partners/{id}/runtime/assets/read_image-cache/abc…-v1.webp",
-      "mimeType": "image/webp",
-      "sizeBytes": 81920,
-      "width": 800,
-      "height": 600
-    }
-  ]
-}
-```
-
-**`annotation` 示例**
-
-```json
-{
-  "kind": "annotation",
-  "eventType": "toolset_state_updated",
-  "payload": { "loadedToolsetIds": ["scheduled-tasks", "skill-management"] }
-}
-```
-
-```json
-{
-  "kind": "annotation",
-  "eventType": "plan_updated",
-  "payload": {
-    "plan": [
-      { "title": "读取模板与上周周报", "status": "done" },
-      { "title": "写入本周周报并落盘", "status": "todo" }
-    ]
-  }
-}
-```
-
-```json
-{
-  "kind": "annotation",
-  "eventType": "compaction_checkpoint",
-  "payload": {
-    "compactBlockId": "550e8400-e29b-41d4-a716-446655440000",
-    "throughSeq": 42,
-    "sourceMessageCount": 18,
-    "summary": "## 目标\n…"
-  }
-}
-```
-
-#### 写入分工与闭环
-
-按「谁产出事实，谁写」落库；**禁止**为对称在多个节点重复写同一语义正文（尤其正常交付不得 brain + `finalizeDelivery` 各写一条空 `toolCalls` 的 `assistant`，否则续跑会出现连续重复 AI）。
-
-| 节点 / 步骤 | 写入 `kind` / `eventType` | 说明 |
-| --- | --- | --- |
-| `ChatRunService` | `user` | 主运行启动前保存 build 全文、可读正文与 context；普通提交在返回接受成功前保存 |
-| `context_budget` | `user` | 当前 user 尚未保存时补写；已保存则复用，不重复写入 |
-| `brain`（有 tool_calls） | `thinking_started` → `assistant`（含 `toolCalls`）→ `thinking_completed` | 固化主模型过程决策；须在 hand/plan/toolset_loading/skill_loading **之前**落库 |
-| `brain`（正常交付） | `thinking_started` → `thinking_completed` | **不**写 log `assistant`；Answer 草稿仅事件 / `partial_answer` |
-| `brain`（截断） | 半截 `assistant` | `finish_reason=length`：先写再失败，可 resume |
-| `brain`（内容安全） | `assistant`（`toolCalls: []`） | fallback 交付；走 `completeDelivery`，**不**再经 `finalizeDelivery` 叠写 |
-| `dispatch` → `toolset_loading` | `toolset_loading_started` → `tool`（`load_toolset`）→ `toolset_loading_completed` → **`toolset_state_updated`** | 成功写完整 `loadedToolsetIds`；重复加载 / 失败只写 `tool` |
-| `dispatch` → `skill_loading` | `skill_loading_started` → `tool`（`load_skill`）→ `skill_loading_completed` → `skill_state_updated` | 仅新加载项写开始和完成事件。名称列表变化时保存完整 `loadedSkillNames`，正文只进当前 System |
-| `dispatch` → `plan` | `tool`（`update_plan`）+ `plan_updated` | 参数合法时同批写；**不**写 assistant |
-| `dispatch` → `hand` | `tool`（+ 可选 `images[]`） | 每个 call 一条；审批拒绝写失败 `tool`；**不**写 assistant |
-| `context_compaction` | `compaction_checkpoint` | 书签 + 摘要正文；发给主模型时再合成 User |
-| `finalizeDelivery` | `finalizing_started` → `assistant`（`toolCalls: []` + `linkAccess`） | 正常交付正文的**唯一** writer（文件记录汇总与链接访问检查之后）；清空 plan 投影 |
-
-```text
-用户发送
-  → ChatRunService ──→ user（发送快照）
-  → context_budget（内部运行尚无 user 时补写）
-  → brain
-       ├─ 有 tool_calls ──→ thinking_* + assistant(toolCalls)
-       │     → dispatch → toolset_loading / skill_loading / plan / hand ──→ tool + annotation
-       │     → dispatch（队列清空）→ context_budget → brain（循环）
-       └─ 无 tool_calls ──→ thinking_*（不写 assistant）
-             → finalizeDelivery ──→ finalizing_started + assistant（交付）
-  → context_compaction ──→ compaction_checkpoint
-```
-
-同一次 `appendMessageLog([…])` 可 batch 多条（如 `plan` 的 `tool` + `plan_updated`），共享连续 `seq`。
+同一语义正文只写一次。正常交付由最终收尾写入，流式草稿仅供当次展示。截断时保存已产生的文字供续发，内容安全替代答复由触发分支完成交付。已写入的普通用户输入由预算节点复用，内部运行缺失时才补写。
 
 ### 2.3 Run 编排：`ai_run`
 
 保存单次运行生命周期、用户输入、流式草稿、等待交互、交付、错误和创建时的 Composer 快照。ChatRunService 负责写入，Renderer 消费运行状态；full_access 只自动通过审批，不自动回答问题。
 
-它不是 transcript，不参与 brain 上下文投影；partial_answer 不参与恢复。resume 新建 run，历史仍从绑定会话的日志投影。完整字段见 [表目录](../storage/tables.md#ai_run)。
+它不是 transcript，不参与 brain 上下文投影；partial_answer 不参与恢复。resume 新建 run，历史仍从绑定会话的日志投影。
 
 ### 2.4 文件域：`ai_file_change`
 
-工作台从这里读取受控写入的修改与审核记录，供预览和回退。模型读取消息日志中的工具结果。普通终端直接写盘不会自动生成记录。运行失败时保留已生效的修改，详见[文档的保存与回退](engines.md#文档的保存与回退)。
+工作台从这里读取受控写入的修改与审核记录，供预览和回退。模型读取消息日志中的工具结果。普通终端直接写盘不会自动生成记录。运行失败时保留已生效的修改，详见[文档的保存与回退](../storage/design.md#文件确认收尾与恢复)。
 
-目录、版本和保留清理见 [存储设计](../storage/design.md#5-生命周期与一致性)，完整字段见 [表目录](../storage/tables.md#ai_file_change)。
+目录、版本和保留清理见 [存储设计](../storage/design.md#5-生命周期与一致性)。
 
 ---
 
@@ -395,65 +204,7 @@ flowchart TD
 
 发给模型的消息由 **System + 可选 Workspace Instructions + 若干 User（log `content`）+ 过程（assistant/tool）** 组成。log 里每条 `user.content` 就是当时发给模型的全文；Workspace Instructions 是 runtime 合成的 User，不写 log。
 
-**同 run 内（稳态）**——System 后先接可选的 Workspace Instructions，再接单条 User，过程在其后：
-
-```text
-[System]
-[Workspace Instructions]?  ← 可选；工作区 AGENTS.md 渲染，runtime 合成，不写 log
-[User]                     ← 本 run 的 build 全文；同 run 内不改
-[Assistant / Tool …]       只许末尾 append
-```
-
-**跨 run resume**——在已有历史末尾再 append 一条新 User；不替换、不改写前面的 User 与过程（第 6 节）。
-
-```text
-[System]
-[Workspace Instructions]? ← 新 run 重新读取并插回 System 后
-[User]                ← run-1 的 build 全文（log content，保持不变）
-[Assistant / Tool …]  run-1 过程
-[User]                ← run-2 续发，append 在末尾
-```
-
-| 段                             | 含义                                                                              |
-| ------------------------------ | --------------------------------------------------------------------------------- |
-| System                         | 系统提示                                                                          |
-| User（Workspace Instructions） | 工作区根 `AGENTS.md` 的 runtime 投影；不写 log、不进 UI；压缩后重插               |
-| User（人说的）                 | log `user.content`；当时的 build 全文。图里叫 `[History User]` / `[Current User]` |
-| User（Compact User）           | 投影时由 `compaction_checkpoint.summary` 套 `<summary>` 外壳合成；不是 log user   |
-| 过程                           | assistant / tool / 多模态合成 HumanMessage                                        |
-| User（续发）                   | 新 run 末尾 append 的 build 全文                                                  |
-
-**build user 块**
-
-```text
-<用户诉求>
-…
-</用户诉求>
-
-<偏好>
-…          ← 仅非 default
-</偏好>
-
-<默认用户工作区>
-…          ← 仅有工作地址时
-</默认用户工作区>
-
-<用户引用的文档>
-…          ← 仅有 @ 或文档选区时
-</用户引用的文档>
-
-<用户添加的附件>
-…          ← 仅有附件时
-</用户添加的附件>
-
-<当前时间>
-…
-</当前时间>
-
-<视频修改意见>
-…          ← 每个视频文件一组，每处意见后紧跟该处截图
-</视频修改意见>
-```
+历史消息按当时的输入快照重放。续发追加新的用户消息，旧消息不随当前偏好或工作区重建。压缩摘要与工作区指令按需在投影阶段合成。用户显式附带的文件、选区和视频意见保留各自来源。
 
 视频意见独立于用户诉求和文档引用。仅发送视频意见时省略空的用户诉求块。日志保留文件路径、时间或区间、文字与截图引用。来源明确时附剪辑工程路径和必要的导出起点。当前轮和历史轮按相同顺序将截图引用投影成同一条 User 中的图片块，标注坐标仅用于编辑未发送的草稿。
 
@@ -662,88 +413,7 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 5. 写完 checkpoint 后整段重投影：`projectBrainMessagesFromLog({ appendCurrentUser: false })`，再 `[System, …projection]`。同 run 压完时本轮 user 已在 log：若它 `seq > throughSeq` 会出现在 tail；若半截把它折进摘要，则不会再投影出来，也不得再 append 一条当前 User。投影后 `context_budget` 会把本次 run 缓存的 Workspace Instructions 重插到 System 之后。
 6. `stage → context_budget`（与图边 `context_compaction → context_budget` 一致），再由 budget 进 brain。同 run 过程继续 `appendLogEntriesToCache`，不每次全量重投影。
 
-压缩 system：
-
-```text
-你是上下文摘要助手。阅读用户与 AI 助手之间的对话，按指定格式输出结构化摘要。
-
-不要继续对话。不要回答对话里的任何问题。只输出结构化摘要。
-```
-
-历史栏目（示意；实现侧每栏有更细填充说明。旧 checkpoint 作为 conversation 里的 `[user]` 一起压）：
-
-```text
-## 目标
-## 约束与偏好
-## 进度
-### 已完成
-### 进行中
-### 阻塞
-## 关键决策
-## 下一步
-## 关键上下文
-```
-
-半轮前缀栏目：
-
-```text
-## 原始请求
-## 前期进展
-## 后缀所需上下文
-```
-
-空栏目写「无」（部分栏提示词写明「若没有则写无」）。各栏简短；保留精确路径、函数名和报错原文。
-
-半轮落库的 `summary`：
-
-```text
-（历史摘要或「无更早历史」）
-
----
-
-**本轮上下文（本轮已拆分）**
-
-（前半轮摘要）
-```
-
-Compact User 外壳（发给主模型时套上，不入库）：
-
-```text
-此前的对话历史已压缩为以下摘要：
-
-<summary>
-…
-</summary>
-```
-
-### 5.4 示例
-
-**整轮保留在 tail**（常见；允许并排）：
-
-```text
-压缩前：
-[System]
-[User1][AI][Tool]
-[User2][AI][Tool]…   从末尾按组累加到 keep
-
-压缩后：
-[System]
-[Compact User]   外壳 + 摘要
-[User2][AI][Tool]…  tail（可含边界 User）
-```
-
-**半轮切点**（该轮 User 进摘要；checkpoint 后直接过程）：
-
-```text
-压缩后：
-[System]
-[Compact User]   含历史六栏 + 本轮上下文
-[AI][Tool]…         该轮后缀（无该轮原始 User）
-```
-
-log 行 append-only 保留；`seq <= compaction_checkpoint.throughSeq` 的行不再进入下次 brain 投影。新 run 再发时走第 3 节「新 run」路径：Compact User + retained 原文 + 末尾新 User。
-
----
+压缩后保留早期历史与被切开轮次的区别。摘要应支持继续原始任务，保留约束、待办、关键决策与必要的精确引用。摘要外层的说明在投影时生成。
 
 ## 6. Resume 机制
 
@@ -759,17 +429,6 @@ log 行 append-only 保留；`seq <= compaction_checkpoint.throughSeq` 的行不
 - 按第 2.2 节保存新输入，使用第 3.3 节的标准投影与中断工具修复；历史 User、配置和过程不改写。
 - 新诉求只出现在末尾的新 User 中。连续恢复不递归包装原始任务。
 - 按会话剩余日志最新 loadedToolsetIds 重新 bindTools，不恢复进程内旧工具对象；前缀稳定性见第 4 节。
-
-### 6.3 示例
-
-```text
-[System]                 与历史请求一致
-[History User]           原发送快照
-[Assistant / Tool …]     保留已返回结果，补齐悬空调用
-[Current User]           新诉求及本次发送快照，追加一次
-```
-
-已有 checkpoint 时，用第 3 节的 Compact User + retained tail 代替历史段；本次输入仍在末尾。
 
 ### 6.4 构建步骤
 
@@ -804,7 +463,7 @@ log 行 append-only 保留；`seq <= compaction_checkpoint.throughSeq` 的行不
 
 `skill-management` 是按需加载的外部工具包，仅提供主伙伴的 `skill_config` 列表查询及批量启停；工具包加载/淘汰与 Skill 绑定、正文加载状态独立。
 
-工具与工具包的说明遵循[命名与描述规范](tool-design.md#2-命名与描述)。
+工具与工具包的说明遵循[命名与描述规范](tool-design.md#描述与校验)。
 
 ### 7.2 load_toolset 流程
 
@@ -891,6 +550,8 @@ brain 返回 update_plan
 
 ### 7.7 终端会话与执行资源
 
+文档脚本在执行用户代码前登记写入能力。跨任务复用终端时，新输入启动的脚本归当前任务，在途脚本保留启动时的权限、取消信号和审核归属。普通终端、帮助与只读查询不延长审核等待。主运行停止接收新脚本后等待已登记的写入收尾。
+
 普通管道收集标准输出与错误输出，两者读完才结束。交互式 PTY 可跨轮保留 Shell、目录和前台程序，失败不会切换模式自动重试。直接启动的交互式 Windows PowerShell 关闭历史建议，避免回显旧输入。审批和执行共用启动目录。等待与中断行为见 [WB-TERMINAL-001](../prd/workbench.md#wb-terminal-001-终端执行)。
 
 仅 PTY 接受非空输入，不裁剪或追加回车。macOS 原样发送，Windows 在审批前将换行规范化为 CR、退格转为 DEL。跨两次输入的 CRLF 只发送一次回车。仅成功写入更新末尾 CR 状态，中断重置，轮询和拒绝不影响状态。
@@ -899,7 +560,7 @@ brain 返回 update_plan
 
 - 浏览器标签发现与操作限定当前执行范围，以真实 Target ID 定位；控制释放后标签归主伙伴。导航、检查响应取消，恢复与清理有时限，避免后续调用无限排队。
 - sidecar 搜索与抓取共用 FIFO 串行队列；排队可取消且不计入执行超时。已提交请求取消后仍占位到完成或超时，不关闭共享进程。
-- 终端并行不授予同一文件的并发写权限。文档宿主按脚本和实际路径检查占用，文件修改归属主运行。见[保存与回退](engines.md#文档的保存与回退)及[存储生命周期](../storage/design.md#5-生命周期与一致性)。
+- 终端并行不授予同一文件的并发写权限。文档宿主按脚本和实际路径检查占用，文件修改归属主运行。见[保存与回退](../storage/design.md#文件确认收尾与恢复)及[存储生命周期](../storage/design.md#5-生命周期与一致性)。
 
 ## 8. 交付与失败
 
@@ -1012,20 +673,6 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 | brain 无 usage、资料校验等 | `run_warning`；**不改** `ai_run.status`，不结束 run |
 | 审批拒绝                   | hand 写失败 `tool`；继续 dispatch / brain           |
 
-#### 场景对照
-
-| 场景                     | `failure_code` / 行为          | log / brain                          |
-| ------------------------ | ------------------------------ | ------------------------------------ |
-| 用户停止                 | `user_cancelled` / `cancelled` | 已写段保留；repair 悬空 tool_calls   |
-| 应用重启                 | `process_interrupted`          | 活动 run 标记 failed；不自动调模型   |
-| 系统休眠/唤醒            | `process_interrupted`          | 中断活跃调用；不重试；文案带休眠时长 |
-| 输出截断                 | `output_truncated`             | 写半截 `assistant` 后失败；可 resume |
-| 图递归上限               | `runtime_limit`                | 可 resume                            |
-| 当前 user 超窗           | `input_too_long`               | 不调 brain；日志边界见第 6.5 节      |
-| 模型请求失败             | `llm_request_failed`           | 可 resume；详情保留原文              |
-| compaction bookmark 丢失 | `internal_error`               | **硬停**，禁止回 budget 空转         |
-| 审批拒绝                 | hand 写失败 `tool`             | 继续 dispatch / brain                |
-
 ### 8.5 与存储的关系
 
 | 数据                          | run 失败后                                               |
@@ -1034,23 +681,3 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 | `ai_file_change`（`applied`） | 保留，Workbench 可预览/回退                              |
 | `ai_run.partial_answer`       | 仅 UI 草稿，丢弃不参与恢复                               |
 | 文件会话与审核                | 失败或取消仍触发主运行收尾；版本保留与恢复约束见[存储设计](../storage/design.md#文件确认收尾与恢复) |
-
----
-
-## 附录：关键代码索引
-
-| Concern        | 路径                                                                                     |
-| -------------- | ---------------------------------------------------------------------------------------- |
-| Graph          | `src/main/services/ai/human/graph/humanGraph.ts`                                         |
-| Log 投影       | `src/main/services/ai/human/memory/brainMessageProjection.ts`                            |
-| Log → 消息     | `src/main/services/ai/human/memory/conversationLogMessages.ts`                           |
-| 过程 tail 投影 | `src/main/services/ai/human/memory/transcript.ts`                                        |
-| 多模态         | `src/main/services/ai/human/memory/multimodal.ts`                                        |
-| Build user     | `src/main/services/ai/human/prompts/brain.ts`                                            |
-| 工作区指令     | `src/main/services/ai/human/workspaceInstructions.ts` + `workspaceInstructionContext.ts` |
-| Compaction     | `src/main/services/ai/human/node/contextCompactionNode/`                                 |
-| Log 存储       | `src/main/services/storage/domains/ChatMessageLogStore.ts`                               |
-| Resume         | `src/main/services/ai/ChatRunService.ts`                                                 |
-| 交付           | `src/main/services/ai/human/node/brainNode/finalizeDelivery.ts`                          |
-| UI 过程投影    | `src/renderer/src/components/workbench/messageLogProjection.ts`                          |
-| 工具 registry  | `src/main/services/ai/human/tools/registry.ts`                                           |

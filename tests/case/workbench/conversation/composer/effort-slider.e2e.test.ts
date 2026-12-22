@@ -41,6 +41,18 @@ describe('workbench conversation e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase<EffortResult>({
+        acceptance: [
+          'WB-COMPOSER-018-AC1',
+          'WB-COMPOSER-018-AC2',
+          'WB-COMPOSER-018-AC3',
+          'WB-COMPOSER-018-AC4',
+          'WB-COMPOSER-018-AC5',
+          'WB-COMPOSER-018-AC6',
+          'WB-COMPOSER-018-AC8',
+          'WB-COMPOSER-018-AC7',
+          'WB-COMPOSER-018-AC9',
+          'WB-COMPOSER-018-AC10',
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',

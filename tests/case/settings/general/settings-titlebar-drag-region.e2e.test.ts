@@ -63,6 +63,7 @@ describe('settings general e2e', () => {
     'settings-titlebar-drag-region',
     async () => {
       await runE2ECase<DragRegionSnapshot>({
+        acceptance: ['SET-GENERAL-002-AC1', 'SET-GENERAL-002-AC2'],
         caseId: 'settings-titlebar-drag-region',
         domain: 'settings',
         suite: 'general',

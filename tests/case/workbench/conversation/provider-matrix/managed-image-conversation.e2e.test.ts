@@ -50,6 +50,12 @@ it(
           throw new Error('Configure the isolated managed vision live profile')
         await runE2ECase({
           ...setup,
+          acceptance: [
+            'WB-COMPOSER-013-AC2',
+            'WB-COMPOSER-013-AC3',
+            'WB-COMPOSER-013-AC4',
+            'WB-COMPOSER-015-AC5',
+          ],
           caseId: 'managed-image-conversation',
           domain: 'workbench',
           suite: 'conversation',

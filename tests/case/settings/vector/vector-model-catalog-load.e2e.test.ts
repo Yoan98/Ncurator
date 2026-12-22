@@ -16,6 +16,17 @@ describe('settings vector e2e', () => {
     'vector-model-catalog-load',
     async () => {
       await runE2ECase({
+        acceptance: [
+          'SET-VECTOR-001-AC1',
+          'SET-VECTOR-001-AC3',
+          'SET-VECTOR-005-AC1',
+          'SET-VECTOR-005-AC3',
+          'SET-VECTOR-005-AC4',
+          'SET-VECTOR-005-AC5',
+          'SET-VECTOR-006-AC1',
+          'SET-VECTOR-007-AC1',
+          'SET-VECTOR-007-AC4',
+        ],
         caseId: 'vector-model-catalog-load',
         domain: 'settings',
         suite: 'vector',

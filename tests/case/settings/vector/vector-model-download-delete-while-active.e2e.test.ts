@@ -19,6 +19,7 @@ describe('settings vector real download e2e', () => {
       const modelsPath = await mkdtemp(path.join(os.tmpdir(), 'ncurator-vector-delete-active-'))
       try {
         await runE2ECase({
+          acceptance: ['SET-VECTOR-002-AC2', 'SET-VECTOR-004-AC5', 'SET-VECTOR-004-AC6'],
           caseId: CASE_ID,
           domain: 'settings',
           suite: 'vector',

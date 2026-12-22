@@ -49,6 +49,7 @@ describe('workbench subagent prefix cache e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
+        acceptance: ['WB-SUBAGENT-001-AC10'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

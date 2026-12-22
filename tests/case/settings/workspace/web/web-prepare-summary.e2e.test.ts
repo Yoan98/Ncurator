@@ -35,6 +35,18 @@ describe('settings workspace web e2e', () => {
     'web-prepare-summary',
     async () => {
       await runE2ECase({
+        // 验证页面成功与抓取失败的组合，抓取时间同步和实际索引失败需分别验证。
+        acceptance: [
+          'SET-WEB-001-AC1',
+          'SET-WEB-001-AC2',
+          'SET-WEB-003-AC1',
+          'SET-WEB-003-AC2',
+          'SET-WEB-004-AC1',
+          'SET-WEB-004-AC2',
+          'SET-WEB-004-AC3',
+          'SET-WEB-004-AC4',
+          'SET-WEB-004-AC10',
+        ],
         caseId: 'web-prepare-summary',
         domain: 'settings',
         suite: 'workspace',

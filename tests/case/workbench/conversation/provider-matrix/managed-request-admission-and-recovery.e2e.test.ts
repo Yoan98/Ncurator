@@ -26,6 +26,7 @@ it('managed-request-admission-and-recovery', async () => {
     if (!model || model.visionLive) throw new Error('Configure the isolated managed account profile')
     await runE2ECase({
       ...setup,
+      acceptance: ['WB-COMPOSER-015-AC5', 'WB-COMPOSER-015-AC6'],
       caseId: 'managed-request-admission-and-recovery',
       domain: 'workbench',
       suite: 'conversation',
