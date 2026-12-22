@@ -62,7 +62,7 @@ function managedDesktopFixture(respond: (requestId: string, attempt: number) => 
   let state = ''
   let owner = userNo
   let loginCount = 0
-  const submitted: { requestId: string; access: string | null }[] = []
+  const submitted: { requestId: string; retryOf?: string; retry?: number; access: string | null }[] = []
   const lookedUp: string[] = []
   const http = globalThis.fetch
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit) => {
@@ -85,8 +85,8 @@ function managedDesktopFixture(respond: (requestId: string, attempt: number) => 
       return Response.json(recover)
     }
     if (path === '/api/v2/managed/chat/completions') {
-      const { requestId } = JSON.parse(String(init.body))
-      submitted.push({ requestId, access: new Headers(init.headers).get('authorization') })
+      const { requestId, retryOf, retry } = JSON.parse(String(init.body))
+      submitted.push({ requestId, retryOf, retry, access: new Headers(init.headers).get('authorization') })
       if (direct) {
         const response = await http(direct.apiOrigin + path, init)
         if (String(init.body).includes('isolated_disconnect')) {
@@ -318,7 +318,9 @@ it.each([
         } else {
           expect(await observed).toEqual({ output: '测试内容' })
           expect(fixture.submitted).toHaveLength(2)
-          expect(fixture.submitted[1]).toEqual(fixture.submitted[0])
+          expect(fixture.submitted[1]).toEqual({
+            ...fixture.submitted[0], retryOf: fixture.submitted[0].requestId, retry: 1
+          })
         }
         expect(fixture.submitted[0].access).toBe('Bearer access.part.1')
         expect(fixture.lookedUp).toEqual([])
@@ -533,6 +535,11 @@ it.each([['timeout', 'upstream_timeout'], ['interrupted', 'upstream_interrupted'
       expect(provider).toMatchObject({ providerCode: code, billing: 'waived' })
       expect(provider?.message).not.toMatch(/计费|费用/)
       expect(fixture.submitted).toHaveLength(6)
+      const [first, ...retries] = fixture.submitted
+      expect(first.retryOf).toBeUndefined()
+      expect(retries.map(({ retryOf, retry }) => [retryOf, retry])).toEqual(
+        [1, 2, 3, 4, 5].map((n) => [first.requestId, n])
+      )
       expect(fixture.lookedUp).toEqual([])
     } finally { fixture.cleanup() }
     })}

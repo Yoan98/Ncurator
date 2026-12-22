@@ -1,3 +1,4 @@
+import { isAudioFileExtension } from './audioFiles'
 import { fileExtensionOf, isImageFileExtension } from './imageFiles'
 
 /**
@@ -43,9 +44,7 @@ export const getFileIconKind = (name: string, extension?: string): FileIconKind 
   if (fileExt === 'doc' || fileExt === 'docx') return 'docx'
   if (['xls', 'xlsx', 'xlsm', 'xltx', 'xltm'].includes(fileExt)) return 'xlsx'
   if (fileExt === 'ppt' || fileExt === 'pptx') return 'ppt'
-  if (['aac', 'flac', 'm4a', 'mp3', 'oga', 'ogg', 'opus', 'wav', 'weba'].includes(fileExt)) {
-    return 'audio'
-  }
+  if (isAudioFileExtension(fileExt)) return 'audio'
   if (['avi', 'm4v', 'mkv', 'mov', 'mp4', 'mpeg', 'mpg', 'ogv', 'webm', 'wmv'].includes(fileExt)) {
     return 'video'
   }

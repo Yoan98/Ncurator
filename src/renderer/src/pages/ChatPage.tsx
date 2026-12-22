@@ -10,6 +10,9 @@ import { t, getProductName, getContactUrl, getRendererRuntime } from '../i18n'
 import { useDesktopAccount } from '../contexts/DesktopAccountContext'
 import FileIcon from '../components/FileIcon'
 import { isVideoPreviewSource } from '../../../shared/preview'
+import { isAudioPreviewSource } from '../../../shared/audioFiles'
+import { audioDisplayName } from '../components/media/audioPlayback'
+import { AudioPanelContext } from '../components/media/audioPanelContext'
 import { decodeMarkdownHref } from '../../../shared/markdownLink'
 import {
   flushAllTextFiles,
@@ -3538,7 +3541,10 @@ const ChatPage: React.FC = () => {
 
   const openMarkdownReference = useCallback(
     async (reference: OpenableMarkdownReference): Promise<void> => {
-      if (reference.resourceType === 'web' && isVideoPreviewSource(reference.path)) {
+      if (
+        reference.resourceType === 'web' &&
+        (isVideoPreviewSource(reference.path) || isAudioPreviewSource(reference.path))
+      ) {
         await openFile({
           path: reference.path,
           fileName: decodeMarkdownHref(
@@ -3672,6 +3678,29 @@ const ChatPage: React.FC = () => {
       }
     },
     [collapseContentPanel, presentResourceTab, tabWorkspaceKey, updateCurrentTabWorkspace]
+  )
+
+  const openAudioInPanel = useCallback(
+    (source: string): void => {
+      void openFile({ path: source, fileName: audioDisplayName(source), origin: 'preview' })
+    },
+    [openFile]
+  )
+
+  const takeAudioBack = useCallback(
+    (source: string): void => {
+      const workspace = tabWorkspacesRef.current[tabWorkspaceKey]
+      const tab = workspace?.tabs.find(
+        (item) => item.id === getFileTabId(source, detectRendererPlatform())
+      )
+      if (tab) closeResourceTabs([tab])
+    },
+    [closeResourceTabs, tabWorkspaceKey]
+  )
+
+  const audioPanelActions = useMemo(
+    () => ({ open: openAudioInPanel, takeBack: takeAudioBack }),
+    [openAudioInPanel, takeAudioBack]
   )
 
   const addTab = useCallback(() => openResourceTab(createNewResourceTab()), [openResourceTab])
@@ -6351,7 +6380,9 @@ const ChatPage: React.FC = () => {
   )
   return (
     <DocumentSelectionContext.Provider value={selectionState}>
-      <VideoFeedbackContext.Provider value={videoState}>{workbench}</VideoFeedbackContext.Provider>
+      <VideoFeedbackContext.Provider value={videoState}>
+        <AudioPanelContext.Provider value={audioPanelActions}>{workbench}</AudioPanelContext.Provider>
+      </VideoFeedbackContext.Provider>
     </DocumentSelectionContext.Provider>
   )
 }

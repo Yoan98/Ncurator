@@ -11,7 +11,8 @@ import { currentDomesticDesktopAccount } from './desktopAccount'
 const endpoint = '/api/v2/managed'
 const resultEvent = 'ncurator.result'
 const finishReasons = new Set(['stop', 'length', 'tool_calls', 'content_filter'])
-const invocations = new WeakMap<LlmRuntimeConfig, { requestId: string; retryRequestId?: string; scope: Scope }>()
+type ManagedInvocation = { requestId: string; retryRequestId?: string; attempts: number; scope: Scope }
+const invocations = new WeakMap<LlmRuntimeConfig, ManagedInvocation>()
 const modelScopes = new WeakMap<LlmRuntimeConfig, Scope>()
 
 export { isManagedModelConfigId } from '../../../shared/managedModels'
@@ -22,7 +23,7 @@ export function forManagedInvocation(config: LlmRuntimeConfig) {
   if (!scope) throw failure('unauthorized')
   scope.assertCurrent()
   const invocation = { ...config }
-  invocations.set(invocation, { requestId: randomUUID(), scope })
+  invocations.set(invocation, { requestId: randomUUID(), attempts: 0, scope })
   return invocation
 }
 
@@ -292,7 +293,14 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
     // Each upstream attempt is a separate managed execution. A retry must not
     // reuse a request id that the server may already have admitted.
     const requestId = invocation?.retryRequestId ?? invocation?.requestId ?? randomUUID()
-    const body = JSON.stringify({ ...parsed, model: id, requestId })
+    // Diagnostic correlation only. Retries keep their existing billing and deduplication IDs.
+    const retry = invocation ? invocation.attempts++ : 0
+    const body = JSON.stringify({
+      ...parsed,
+      model: id,
+      requestId,
+      ...(invocation && retry > 0 ? { retryOf: invocation.requestId, retry } : {})
+    })
     const routeId = randomUUID()
     const scope = invocation?.scope ?? modelScopes.get(config)
     if (!scope) throw failure('unauthorized')

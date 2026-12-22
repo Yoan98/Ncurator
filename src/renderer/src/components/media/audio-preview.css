@@ -1,0 +1,1009 @@
+/* Audio preview: right-hand card (AudioPreview) and the compact in-conversation bar.
+   Both surfaces render the same AudioSession; colours come from --notion-* tokens only. */
+
+/* ------------------------------ right card ------------------------------ */
+
+.nc-audio-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 20px;
+  overflow: auto;
+  background: var(--notion-surface);
+}
+
+.nc-audio-card {
+  container: nc-audio-card / inline-size;
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  border: 1px solid var(--notion-line);
+  border-radius: 8px;
+  background: var(--notion-page);
+  color: var(--notion-text);
+  font-size: 13px;
+}
+
+.nc-ap-inner {
+  padding: 16px 18px;
+}
+
+.nc-ap-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 20px;
+}
+
+.nc-ap-file {
+  display: inline-flex;
+  flex: none;
+}
+
+.nc-ap-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nc-ap-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 108px;
+  margin-top: 14px;
+}
+
+.nc-ap-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.nc-ap-play {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--notion-accent);
+  color: var(--notion-accent-contrast);
+  cursor: pointer;
+}
+
+.nc-ap-play:hover {
+  opacity: 0.9;
+}
+
+.nc-ap-play:active {
+  opacity: 0.8;
+}
+
+.nc-ap-play svg {
+  width: 20px;
+  height: 20px;
+}
+
+.nc-ap-rail {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 20px;
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.nc-ap-track {
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--notion-line-strong);
+}
+
+.nc-ap-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--notion-accent-blue);
+}
+
+.nc-ap-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: var(--notion-accent-blue);
+  box-shadow: 0 0 0 2px var(--notion-page);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.nc-ap-times {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.nc-ap-cur {
+  color: var(--notion-text);
+  font-weight: 500;
+}
+
+.nc-ap-tot {
+  color: var(--notion-text-soft);
+}
+
+.nc-ap-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  margin-top: 12px;
+}
+
+.nc-ap-vol {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nc-ap-ibtn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--notion-text-soft);
+  cursor: pointer;
+}
+
+.nc-ap-ibtn:hover {
+  background: var(--notion-surface-hover);
+  color: var(--notion-text);
+}
+
+.nc-ap-ibtn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.nc-ap-vrail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 88px;
+  height: 20px;
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.nc-ap-vtrack {
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--notion-line-strong);
+}
+
+.nc-ap-vfill {
+  height: 100%;
+  width: 65%;
+  border-radius: 999px;
+  background: var(--notion-text-soft);
+}
+
+.nc-ap-vthumb {
+  position: absolute;
+  top: 50%;
+  left: 65%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--notion-text-soft);
+  box-shadow: 0 0 0 2px var(--notion-page);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.nc-ap-rate-wrap {
+  position: relative;
+  flex: none;
+}
+
+.nc-ap-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 6px 0 8px;
+  border-radius: 6px;
+  color: var(--notion-text-soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.nc-ap-rate:hover {
+  background: var(--notion-surface-hover);
+  color: var(--notion-text);
+}
+
+.nc-ap-rate svg {
+  width: 12px;
+  height: 12px;
+}
+
+.nc-ap-rate-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  display: none;
+  width: 108px;
+  padding: 4px;
+  border: 1px solid var(--notion-line-strong);
+  border-radius: 8px;
+  background: var(--notion-page);
+  box-shadow: var(--shadow-md);
+}
+
+.nc-ap-rate-menu[data-open='true'] {
+  display: block;
+}
+
+.nc-ap-rate-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--notion-text);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nc-ap-rate-item:hover {
+  background: var(--notion-surface-hover);
+}
+
+.nc-ap-rate-item[aria-checked='true'] {
+  background: var(--notion-accent-selection);
+  font-weight: 600;
+}
+
+.nc-ap-rate-item svg {
+  width: 14px;
+  height: 14px;
+  color: var(--notion-accent-blue);
+}
+
+.nc-ap-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 0;
+  text-align: center;
+}
+
+.nc-ap-spin {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--notion-line-strong);
+  border-top-color: var(--notion-accent-blue);
+  border-radius: 50%;
+  animation: nc-audio-spin 0.8s linear infinite;
+}
+
+@keyframes nc-audio-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.nc-ap-hint {
+  color: var(--notion-text-soft);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.nc-ap-prep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.nc-ap-ptrack {
+  width: 180px;
+  max-width: 60%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--notion-line-strong);
+}
+
+.nc-ap-pfill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--notion-accent-blue);
+}
+
+.nc-ap-pct {
+  min-width: 32px;
+  color: var(--notion-text-soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: left;
+}
+
+.nc-ap-alert {
+  width: 20px;
+  height: 20px;
+  color: var(--notion-red);
+}
+
+.nc-ap-status strong {
+  color: var(--notion-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.nc-ap-subtext {
+  color: var(--notion-text-soft);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.nc-ap-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.nc-ap-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nc-ap-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.nc-ap-btn.primary {
+  border: 1px solid var(--notion-accent);
+  background: var(--notion-accent);
+  color: var(--notion-accent-contrast);
+}
+
+.nc-ap-btn.primary:hover {
+  opacity: 0.9;
+}
+
+.nc-ap-btn.secondary {
+  border: 1px solid var(--notion-line-strong);
+  background: var(--notion-page);
+  color: var(--notion-text);
+}
+
+.nc-ap-btn.secondary:hover {
+  background: var(--notion-surface-hover);
+}
+
+@container nc-audio-card (max-width: 378px) {
+  .nc-ap-inner {
+    padding: 12px 14px;
+  }
+  .nc-ap-body {
+    min-height: 104px;
+  }
+  .nc-ap-main {
+    gap: 10px;
+  }
+  .nc-ap-play {
+    width: 40px;
+    height: 40px;
+  }
+  .nc-ap-vrail {
+    display: none;
+  }
+}
+
+/* --------------------------- in-conversation bar --------------------------- */
+
+.nc-audio-inline-host {
+  container: nc-audio-bar / inline-size;
+  width: 100%;
+  max-width: 440px;
+  margin: 10px 0;
+}
+
+/* 40px single row: circular play button, one clickable progress band, two quiet tools. */
+.nc-ab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--notion-surface);
+  color: var(--notion-text);
+  font-size: 13px;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.nc-ab:hover {
+  background: var(--notion-surface-hover);
+}
+
+.nc-ab[data-playing='true'] {
+  border-color: var(--notion-line-strong);
+  background: var(--notion-page);
+}
+
+.nc-ab-play {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--notion-accent);
+  color: var(--notion-accent-contrast);
+  cursor: pointer;
+}
+
+.nc-ab-play svg {
+  width: 13px;
+  height: 13px;
+}
+
+.nc-ab-play:hover {
+  opacity: 0.88;
+}
+
+.nc-ab[data-busy='true'] .nc-ab-play {
+  background: transparent;
+  color: var(--notion-text-soft);
+}
+
+.nc-ab[data-failed='true'] .nc-ab-play {
+  background: transparent;
+  color: var(--notion-red);
+}
+
+.nc-ab[data-failed='true'] .nc-ab-play:hover {
+  background: var(--notion-surface-hover);
+  opacity: 1;
+}
+
+/* Progress band: file name + time on top, 3px rail underneath. No thumb handle. */
+.nc-ab-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  min-width: 84px;
+  height: 34px;
+  padding: 0 2px;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.nc-ab-rail {
+  position: relative;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--notion-line-strong);
+}
+
+/* Keyboard focus lands on the rail itself; the whole band still takes pointer seeking. */
+.nc-ab-rail:focus-visible {
+  outline: 2px solid var(--notion-accent-blue);
+  outline-offset: 2px;
+}
+
+.nc-ab-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--notion-accent-blue);
+}
+
+.nc-ab[data-dragging='true'] .nc-ab-fill,
+.nc-ab-main:hover .nc-ab-fill {
+  filter: brightness(0.96);
+}
+
+.nc-ab[data-busy='true'] .nc-ab-rail,
+.nc-ab[data-failed='true'] .nc-ab-rail {
+  display: none;
+}
+
+.nc-ab-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  height: 15px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.nc-ab-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  color: var(--notion-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 15px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nc-ab-name:hover {
+  color: var(--notion-accent-blue);
+}
+
+.nc-ab-name:focus-visible {
+  outline: 2px solid var(--notion-accent-blue);
+  outline-offset: 1px;
+}
+
+.nc-ab[data-handed='true'] .nc-ab-name,
+.nc-ab[data-failed='true'] .nc-ab-name {
+  pointer-events: none;
+  cursor: default;
+}
+
+.nc-ab[data-handed='true'] .nc-ab-name:hover,
+.nc-ab[data-failed='true'] .nc-ab-name:hover {
+  color: inherit;
+}
+
+.nc-ab-time {
+  flex: none;
+  color: var(--notion-text-soft);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nc-ab-cur {
+  color: var(--notion-text-soft);
+  font-weight: 400;
+}
+
+.nc-ab[data-failed='true'] .nc-ab-time {
+  display: none;
+}
+
+.nc-ab[data-failed='true'] .nc-ab-name {
+  color: var(--notion-text);
+  font-weight: 400;
+}
+
+/* Busy overlay: loading, preparing with percentage. */
+.nc-ab-state {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  right: 2px;
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  transform: translateY(-50%);
+}
+
+.nc-ab[data-busy='true'] .nc-ab-state {
+  display: flex;
+}
+
+.nc-ab[data-busy='true'] .nc-ab-meta {
+  visibility: hidden;
+}
+
+.nc-ab-msg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 15px;
+  color: var(--notion-text-soft);
+  font-size: 12px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.nc-ab-msg-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nc-ab-spin {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--notion-line-strong);
+  border-top-color: var(--notion-accent-blue);
+  border-radius: 50%;
+  animation: nc-audio-spin 0.8s linear infinite;
+}
+
+.nc-ab-prog {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--notion-line-strong);
+}
+
+.nc-ab-prog i {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--notion-accent-blue);
+}
+
+/* Quiet tool group: rate and volume, 26px high, muted until used. */
+.nc-ab-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+}
+
+.nc-ab-tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 4px;
+  border-radius: 6px;
+  color: var(--notion-text-soft);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nc-ab-tool:hover {
+  background: var(--notion-surface-hover);
+  color: var(--notion-text);
+}
+
+.nc-ab[data-playing='true'] .nc-ab-tool:hover {
+  background: var(--notion-surface-hover);
+}
+
+.nc-ab-tool[aria-expanded='true'] {
+  background: var(--notion-accent-selection);
+  color: var(--notion-accent-blue);
+}
+
+.nc-ab-tool-rate {
+  padding: 0 2px 0 6px;
+}
+
+.nc-ab-tool-rate svg {
+  width: 11px;
+  height: 11px;
+  margin-left: 1px;
+  opacity: 0.7;
+}
+
+.nc-ab-tool-mute {
+  width: 26px;
+  padding: 0;
+}
+
+.nc-ab-tool-mute svg {
+  width: 15px;
+  height: 15px;
+}
+
+.nc-ab-fail-tools {
+  display: none;
+}
+
+.nc-ab[data-failed='true'] .nc-ab-main-tools {
+  display: none;
+}
+
+.nc-ab[data-failed='true'] .nc-ab-fail-tools {
+  display: flex;
+}
+
+.nc-ab-tool-retry {
+  gap: 4px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--notion-line-strong);
+  background: var(--notion-page);
+  color: var(--notion-text);
+}
+
+.nc-ab-tool-retry:hover {
+  background: var(--notion-surface-hover);
+  color: var(--notion-text);
+}
+
+.nc-ab-tool-retry svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Volume: tap opens a 72px rail + value; tap again or outside closes. */
+.nc-ab-vol-wrap {
+  position: relative;
+  display: flex;
+}
+
+.nc-ab-vol-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: -42px;
+  z-index: 45;
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--notion-line-strong);
+  border-radius: 8px;
+  background: var(--notion-page);
+  box-shadow: var(--shadow-md);
+}
+
+.nc-ab-vol-pop[data-open='true'] {
+  display: flex;
+}
+
+.nc-ab-vrail {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 72px;
+  height: 20px;
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.nc-ab-vrail:focus-visible {
+  outline: 2px solid var(--notion-accent-blue);
+  outline-offset: 2px;
+}
+
+.nc-ab-vtrack {
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--notion-line-strong);
+}
+
+.nc-ab-vfill {
+  width: 65%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--notion-text-soft);
+}
+
+.nc-ab-vthumb {
+  position: absolute;
+  top: 50%;
+  left: 65%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--notion-text-soft);
+  box-shadow: 0 0 0 2px var(--notion-page);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.nc-ab-vol-val {
+  flex: none;
+  width: 24px;
+  color: var(--notion-text-soft);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Rate: tap `1×` opens a small menu; the active rate uses the accent colour + check. */
+.nc-ab-rate-wrap {
+  position: relative;
+  display: flex;
+}
+
+.nc-ab-rate-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: -2px;
+  z-index: 45;
+  display: none;
+  width: 86px;
+  padding: 4px;
+  border: 1px solid var(--notion-line-strong);
+  border-radius: 8px;
+  background: var(--notion-page);
+  box-shadow: var(--shadow-md);
+}
+
+.nc-ab-rate-menu[data-open='true'] {
+  display: block;
+}
+
+.nc-ab-rate-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 5px;
+  color: var(--notion-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.nc-ab-rate-item:hover {
+  background: var(--notion-surface-hover);
+}
+
+.nc-ab-rate-item[aria-checked='true'] {
+  color: var(--notion-accent-blue);
+  font-weight: 600;
+}
+
+.nc-ab-rate-item svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Handed to the right panel: the bar becomes one quiet status line to take playback back. */
+.nc-ab[data-handed='true'] {
+  border-color: transparent;
+  background: transparent;
+  cursor: pointer;
+}
+
+.nc-ab[data-handed='true']:hover {
+  background: var(--notion-surface);
+}
+
+.nc-ab[data-handed='true'] .nc-ab-state {
+  display: flex;
+}
+
+.nc-ab[data-handed='true'] .nc-ab-meta {
+  visibility: hidden;
+}
+
+.nc-ab[data-handed='true'] .nc-ab-spin,
+.nc-ab[data-handed='true'] .nc-ab-prog {
+  display: none;
+}
+
+.nc-ab[data-handed='true'] .nc-ab-rail {
+  display: none;
+}
+
+.nc-ab[data-handed='true'] .nc-ab-main {
+  justify-content: center;
+  cursor: pointer;
+}
+
+.nc-ab[data-handed='true'] .nc-ab-msg-text {
+  color: var(--notion-text-soft);
+  font-size: 12px;
+}
+
+.nc-ab[data-handed='true'] .nc-ab-play {
+  background: transparent;
+  color: var(--notion-text-soft);
+}
+
+.nc-ab[data-handed='true'] .nc-ab-play:hover {
+  background: var(--notion-surface-hover);
+  opacity: 1;
+}
+
+.nc-ab[data-handed='true'] .nc-ab-main-tools,
+.nc-ab[data-handed='true'] .nc-ab-fail-tools {
+  display: none;
+}
+
+/* Narrower message columns drop rate first, then volume; the right card keeps both. */
+@container nc-audio-bar (max-width: 392px) {
+  .nc-ab-tools .nc-ab-rate-wrap {
+    display: none;
+  }
+}
+
+@container nc-audio-bar (max-width: 280px) {
+  .nc-ab-tools .nc-ab-vol-wrap {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nc-ap-spin,
+  .nc-ab-spin {
+    animation-duration: 2.6s;
+  }
+  .nc-ab {
+    transition: none;
+  }
+}

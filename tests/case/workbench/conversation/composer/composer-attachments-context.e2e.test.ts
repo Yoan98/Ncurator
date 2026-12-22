@@ -76,12 +76,27 @@ const createAttachmentFixtures = async (): Promise<{
     writeFile(xlsmPath, workbookBytes),
     writeFile(xltxPath, workbookBytes),
     writeFile(xltmPath, workbookBytes),
-    writeFile(audioPath, 'audio attachment fixture'),
+    writeFile(audioPath, Buffer.alloc(0)),
     writeFile(zipPath, 'unknown extension attachment fixture'),
     writeFile(largePath, Buffer.alloc(11 * 1024 * 1024, 65)),
     writeFile(droppedFilePath, '# Dropped path attachment')
   ])
   if (!ffmpeg) throw new Error('FFmpeg is unavailable')
+  await promisify(execFile)(ffmpeg, [
+    '-nostdin',
+    '-y',
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=440:duration=2',
+    '-c:a',
+    'libmp3lame',
+    '-b:a',
+    '64k',
+    audioPath
+  ])
   await promisify(execFile)(ffmpeg, [
     '-nostdin',
     '-y',
@@ -155,6 +170,7 @@ describe('workbench conversation e2e', () => {
       await runE2ECase({
         acceptance: [
           'WB-PANEL-006-AC1',
+          'WB-PANEL-007-AC1',
           'WB-COMPOSER-013-AC2',
           'WB-COMPOSER-013-AC3',
           'WB-COMPOSER-013-AC4',
@@ -246,9 +262,24 @@ describe('workbench conversation e2e', () => {
             (await videoCard.locator('[data-reference-icon-kind="video"]').count()) > 0
           await page.bringToFront()
           await audioCard.click()
-          const mediaRevealCalls = (await runtime.collectSignals()).ipcInvokeEntries.filter(
-            (entry) => entry.name === 'revealPath'
+          const audioPreview = page.getByTestId('workbench-audio-preview')
+          await audioPreview.locator('.nc-ap-play').waitFor({ timeout: 30_000 })
+          await audioPreview.getByRole('button', { name: '播放', exact: true }).click()
+          await page.waitForFunction(() => {
+            const card = document.querySelector('[data-testid="workbench-audio-preview"]')
+            const fill = card?.querySelector<HTMLElement>('.nc-ap-fill')
+            return Boolean(fill && Number.parseFloat(fill.style.width) > 5)
+          })
+          await audioPreview.getByRole('button', { name: '暂停', exact: true }).click()
+          const audioPlayback = await audioPreview
+            .locator('.nc-ap-cur, .nc-ap-tot')
+            .allTextContents()
+          const activeAudioTab = await getWorkbenchPrefixLocator(
+            page,
+            workbenchSelectors.resourceTabPrefix
           )
+            .filter({ hasText: 'sample-audio.mp3' })
+            .count()
           await page.bringToFront()
           await videoCard.click()
           const videoPreview = page.getByTestId('workbench-video-preview')
@@ -572,7 +603,8 @@ describe('workbench conversation e2e', () => {
             videoIconVisible,
             audioPath: attachments.audioPath,
             videoPath: attachments.videoPath,
-            mediaRevealPaths: mediaRevealCalls.map((entry) => entry.payload),
+            audioPlayback,
+            activeAudioTab,
             videoPlayback,
             folderCardText,
             submittedAttachmentKinds: submittedAttachments.map((attachment) => attachment.kind),
@@ -619,7 +651,8 @@ describe('workbench conversation e2e', () => {
               result.zipCardText.includes('unknown-bundle.zip') &&
               result.audioIconVisible &&
               result.videoIconVisible &&
-              result.mediaRevealPaths.includes(result.audioPath) &&
+              result.audioPlayback[1]?.includes('00:02') &&
+              result.activeAudioTab === 1 &&
               result.videoPlayback.duration > 1 &&
               result.videoPlayback.width === 160 &&
               result.videoPlayback.currentTime > 0.2 &&
