@@ -9,7 +9,7 @@ export const readPdf = async (data: Buffer, render: number[] = []) => {
     cMapPacked: true,
     cMapUrl:
       path.dirname(createRequire(import.meta.url).resolve('pdfjs-dist/cmaps/UniGB-UTF16-H.bcmap')) +
-      path.sep,
+      '/',
     useSystemFonts: true,
     isEvalSupported: false
   })

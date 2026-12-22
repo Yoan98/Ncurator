@@ -13,7 +13,8 @@ type ReaderOptions = Pick<
 export function openPdfReader(data: Uint8Array, options?: ReaderOptions) {
   return getDocument({
     data,
-    cMapUrl: path.join(root, 'cmaps') + path.sep,
+    // PDF.js requires a trailing forward slash even for local Windows paths.
+    cMapUrl: `${root}/cmaps/`,
     cMapPacked: true,
     isEvalSupported: false,
     verbosity: 0,
