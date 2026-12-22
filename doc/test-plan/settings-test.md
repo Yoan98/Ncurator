@@ -67,7 +67,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - What：文件 tab 可以直接添加目录作为工作地址，并立即刷新目录树；顶层节点就是各地址。
 - Why：文件地址已从“具名容器再绑目录”改为直接丢入路径。
 - How：进入无地址页面检查空态，再通过目录选择器添加一条真实目录；再尝试添加已包含的子路径，确认弹出「目录已包含」并拒绝；再验证父路径自动替换子根。检查子文件前先正常点击展开默认折叠的地址根节点，再展开子目录。包含关系判定另由 unit `workspace-root-containment-contract` 覆盖。
-- Oracle：空态提示还没有文件地址，对齐 `SET-WORKSPACE-007-AC1`；成功添加后写入地址并刷新真实目录树，顶层即该地址，对齐 `SET-WORKSPACE-006-AC1`、`SET-WORKSPACE-008-AC1`；添加子路径弹窗拒绝、添加父路径自动替换对齐 `SET-WORKSPACE-006-AC5`；添加后启动扫描且结束后可索引数更新，对齐 `SET-WORKSPACE-006-AC4`。`SET-WORKSPACE-007-AC2`（地址内无可显示文件的树空态）不测。
+- Oracle：空态提示还没有文件地址，对齐 `SET-WORKSPACE-007-AC1`；成功添加后写入地址并刷新真实目录树，顶层即该地址，对齐 `SET-WORKSPACE-006-AC1`、`SET-WORKSPACE-008-AC1`；添加子路径弹窗拒绝、添加父路径自动替换对齐 `SET-WORKSPACE-006-AC5`；添加后启动扫描且结束后可索引数更新，对齐 `SET-WORKSPACE-006-AC4`。
 
 #### `workspace-directory-lazy-load`
 
@@ -94,10 +94,11 @@ Settings 顶层 suite 对齐 PRD 模块：
 - Why：后台任务若在进程退出后永久保持 running，会残留执行中状态并给用户错误进度。
 - How：通过 Settings UI 对 200,000 个真实文件启动检查，在进度可见时强制结束隔离测试进程，避免等待正常退出时扫描已经完成。再对延迟响应的本地真实网页分别启动检查和更新索引，在进度可见时正常关闭。每次都复用同一用户目录重启应用。关闭时确定的失败终态须抵御晚到的扫描进度和完成回调。
 - Oracle：文件检查退出执行中状态、「检查更新」按钮恢复可点且 job 为失败，对齐 `SET-WORKSPACE-003-AC4`（「更新索引」可因无向量模型或无文件地址保持禁用，不纳入本断言）；网页检查 job 为失败，对齐 `SET-WEB-003-AC4`；网页索引 job 与执行中的网页均收敛为失败，对齐 `SET-WEB-004-AC6`。
+- [`workspace-interrupted-job-recovery-contract`](knowledge-test.md#workspace-interrupted-job-recovery-contract) 与 [`workspace-index-job-store-contract`](knowledge-test.md#workspace-index-job-store-contract) 验证启动恢复后的 job / 文件失败收敛；文件索引中途关闭再重启的 UI 闭环未覆盖。
 
 ### 3.3 `workspace / files`
 
-索引 job 运行期间目录树 IPC 必须为 0，终态只刷新一次，不清空或折叠旧节点；扫描无可计算总数时显示活动状态，左侧待索引与失败待重试分别对全部文件地址合计，无失败时隐藏整行失败提示。多地址顺序、索引速度及取消交互见对应 case；中断恢复、检索拦截、取消状态机等底层证据与手动 / 不测 / 暂缓范围见 §5。
+索引 job 运行期间目录树 IPC 必须为 0，终态只刷新一次，不清空或折叠旧节点；扫描无可计算总数时显示活动状态，左侧待索引与失败待重试分别对全部文件地址合计，无失败时隐藏整行失败提示。多地址顺序、索引速度及取消交互见对应 case；系统行为按第 4 节给出的环境条件补验。
 
 #### `workspace-scan-progress-refresh`
 
@@ -114,6 +115,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - Why：“索引已经可用”的核心用户反馈链路。作为独立 UI 回归执行，声明 `knowledge: cached`；缓存与按需预热遵循 [测试规范](../test.md)。
 - How：复制共享 workspace 输入的隔离副本，通过 Settings UI 添加为文件地址并点击更新索引，读取刷新后的文件树和全部支持文件状态。共享 fixture 含 `.doc`、`docx`、`pdf`、`md`、`txt`、`xlsx`、`xlsm` 等全部受支持类型，其中旧版 DOC 使用政府网站发布的中文原件 `长江干线（江苏段）大型船舶通航安全风险分级管控办法（初稿）.doc`，excel 只以元数据方式索引进库。不切换、不断言索引速度。点击后等待进度块出现，再等到目标总数算出后读取进度文案。
 - Oracle：更新索引过程中出现持久化进度条和进度条下方的当前处理文件文案，「检查更新」可用，「更新索引」文案变为「取消」且可点，对齐 `SET-WORKSPACE-004-AC3`、`SET-WORKSPACE-004-AC12`；未知总数时进度条保持活动状态，目标数确定后按已处理目标数 / 目标总数计算比例，每个目标（包括失败目标）只计一次，进度块标题右侧不显示百分比或 `已处理/总数`；运行期间目录读取次数为 0，终态只刷新一次且不因逐文件完成而闪烁或折叠，对齐 `SET-WORKSPACE-004-AC7`；共享 fixture 中全部支持文件真实进入处理范围，对齐 `SET-WORKSPACE-004-AC1`；更新后所有支持文件收敛为 `indexed / failed`，摘要和节点状态同步刷新，对齐 `SET-WORKSPACE-004-AC2`。
+- [`kb-indexing-blocks-search`](knowledge-test.md#kb-indexing-blocks-search) 验证索引拦截、检查不拦截及终态恢复，[`workspace-index-cancel-contract`](knowledge-test.md#workspace-index-cancel-contract) 补充取消后的检索恢复。
 
 #### `workspace-index-speed`
 
@@ -170,7 +172,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - Why：用户需要能停掉长时间索引并关掉应用，不能把没做完的文件标成失败。
 - How：复制 `tests/fixtures/settings/workspace-prepare-cancel` 的固定文件到隔离目录，不加入每轮随机正文；进度可见且 `processed_count < total_count` 后点「取消」；先选「继续更新」检查进度仍可见，再点「取消」并「停止」。
 - Oracle：进行中按钮文案为「取消」且可点，悬浮按钮不出现 Tooltip，对齐 `SET-WORKSPACE-004-AC12`；弹框不展示已完成/剩余数量，并说明尚未完成的将不会继续索引，继续后进度仍可见，对齐 `SET-WORKSPACE-004-AC13`；停止后按钮回到「更新索引」，仍有可索引或失败文件且未全部变成失败，部分覆盖 `SET-WORKSPACE-004-AC3/AC14`。
-- Oracle：已完成保留和未完成状态回退由 Knowledge `workspace-index-cancel-contract` 补充；地址顺序停止和当前批之后停由 `tests/case/unit/workspace/files/workspace-index-worker-contract.test.ts` 补充 `SET-WORKSPACE-004-AC15/AC16`，完整取消链路未逐项验证。
+- Oracle：已完成保留和未完成状态回退由 Knowledge [`workspace-index-cancel-contract`](knowledge-test.md#workspace-index-cancel-contract) 补充；地址顺序停止和当前批之后停由 [`workspace-index-worker-contract.test.ts`](../../tests/case/unit/workspace/files/workspace-index-worker-contract.test.ts) 补充 `SET-WORKSPACE-004-AC15/AC16`，完整取消链路未逐项验证。
 
 #### `workspace-prepare-cancel-after-complete`
 
@@ -178,7 +180,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - What：运行中打开取消确认框，任务自然成功后确认框自动关闭，原任务和文件保持完成状态。
 - Why：避免任务已经完成后仍残留取消入口，或把已完成结果回退为取消。
 - How：复制 `tests/fixtures/settings/workspace-prepare-cancel-after-complete` 的固定文件到隔离目录，不通过时间或随机盐绕开缓存；通过 Settings UI 启动索引并记录 running prepare job ID；必须在运行中打开确认框，再等待任务自然完成和确认框关闭。只读查询同一 job 的 SQLite 终态，核对预期文件集合与索引状态；未打开确认框即失败，不跳过场景或吞掉操作错误。
-- Oracle：确认框实际在 running 期间可见；自然完成后确认框和进度隐藏，按钮恢复「更新索引」；同一 job 为 `succeeded`、目标数和处理数等于输入文件数、失败数为 0，预期文件集合非空且全部 `indexed`。这是 `SET-WORKSPACE-004-AC17` 的成功终态 UI 补充；终态状态判断由 `tests/case/unit/workspace/files/workspace-index-job-progress.test.ts` 补充，完整任务收口、失败终态和 UI 点击竞态未全覆盖。
+- Oracle：确认框实际在 running 期间可见；自然完成后确认框和进度隐藏，按钮恢复「更新索引」；同一 job 为 `succeeded`、目标数和处理数等于输入文件数、失败数为 0，预期文件集合非空且全部 `indexed`。这是 `SET-WORKSPACE-004-AC17` 的成功终态 UI 补充；终态状态判断由 [`workspace-index-job-progress.test.ts`](../../tests/case/unit/workspace/files/workspace-index-job-progress.test.ts) 补充，完整任务收口、失败终态和 UI 点击竞态未全覆盖。
 
 ### 3.4 `workspace / web`
 
@@ -212,7 +214,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - What：网页更新索引进行中点「取消」，确认框说明尚未完成的不再继续，停止后未完成网页不落成已索引。
 - Why：网页抓取可能很慢，用户需要和文件 tab 同一套停法。
 - How：添加延迟响应的本地真实网页，进度可见后点「取消」；覆盖继续与停止。
-- Oracle：进行中按钮为「取消」且可点，悬浮按钮不出现 Tooltip，弹框不展示数量并说明尚未完成的将不会继续索引，继续后进度仍可见，对齐 `SET-WEB-004-AC10`、`SET-WEB-004-AC11`；停止后没有 `crawling / indexing`、至少一项未索引、没有新失败，按钮回到「更新索引」，部分覆盖 `SET-WEB-004-AC12/AC13`。已完成保留与旧失败状态回退由 Knowledge `workspace-index-cancel-contract` 补充；共用嵌入函数的当前批取消由 `tests/case/unit/workspace/files/workspace-index-worker-contract.test.ts` 补充，不能算作本 UI case 的逐项证据。
+- Oracle：进行中按钮为「取消」且可点，悬浮按钮不出现 Tooltip，弹框不展示数量并说明尚未完成的将不会继续索引，继续后进度仍可见，对齐 `SET-WEB-004-AC10`、`SET-WEB-004-AC11`；停止后没有 `crawling / indexing`、至少一项未索引、没有新失败，按钮回到「更新索引」，部分覆盖 `SET-WEB-004-AC12/AC13`。已完成保留与旧失败状态回退由 Knowledge [`workspace-index-cancel-contract`](knowledge-test.md#workspace-index-cancel-contract) 补充；共用嵌入函数的当前批取消由 [`workspace-index-worker-contract.test.ts`](../../tests/case/unit/workspace/files/workspace-index-worker-contract.test.ts) 补充，不能算作本 UI case 的逐项证据。
 
 #### `web-detail-and-delete`
 
@@ -243,6 +245,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - Oracle：保留原同页分类、新增／编辑／删除、Key 不回显和留空保留、保存不自动选择、默认 512／显式 8192／非法值及清空回填验证，对齐 `SET-VECTOR-001-AC1/AC3`、`SET-VECTOR-005-AC1/AC3/AC4/AC5`。
 - Oracle：新增 `SET-VECTOR-006-AC1`、`SET-VECTOR-007-AC1/AC4`：切换后持续失效提示和待重建数量正确；快捷切回能恢复；前往更新索引只导航；工作空间按钮可点且显示重新建立索引；不显示固定说明、迁移进度或暂停／继续／重试操作。当前选择位于模型名称旁，不重复摘要卡；已安装状态位于辅助信息行，删除为直接可见按钮，没有更多菜单；窄窗口控件换行且页面无横向溢出。分组标题位于卡片顶栏，「新增配置」使用深色按钮及加号。
 - Oracle：表单 placeholder 为直接示例或输入提示；名称、地址、模型名及新增密钥必填并标红星，编辑密钥可留空。只保留长度问号，悬浮／聚焦说明超出自动分段和模型上限，不显示内部预留或可用预算；模型名和密钥无问号。
+- 目录加载、连接测试和实际重建分开验证。鉴权失败、网络异常或响应维度错误时检查错误反馈，并确认测试连接没有保存配置。
 
 #### `vector-model-download-delete-flow`
 
@@ -251,6 +254,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - Why：模型下载是索引前置能力，必须验证应用现有下载逻辑、真实网络传输、真实落盘和用户操作形成完整闭环。
 - How：关闭代理软件 TUN 模式，使用 runner 隔离的 Electron userData 和独立临时模型目录启动真实应用，避免复用本机已有模型；保留系统用户主目录，防止输入法等系统进程在测试目录创建占用文件。从 Settings 点击产品列表中的模型下载，离开并返回页面，等待下载完成，再分别取消和确认删除。
 - Oracle：下载中展示文件、完成数和进度，离开后继续且返回恢复，对齐 `SET-VECTOR-002-AC2/AC3`；完成后显示已安装，对齐 `SET-VECTOR-003-AC1`；删除先确认，取消保留安装，确认后恢复下载入口，对齐 `SET-VECTOR-004-AC1/AC3/AC4`。临时模型目录不与其他安装共享；网络失败则 case 失败并保留 raw logs。
+- [下载服务单测](../../tests/case/unit/knowledge/vector/vector-download-service-contract.test.ts)验证下载互斥、启动续传和非默认源保留。重启后的进度展示、并发时其他模型的禁用态需在界面核对。
 
 #### `vector-model-download-delete-while-active`
 
@@ -292,8 +296,8 @@ Settings 顶层 suite 对齐 PRD 模块：
 - What：通用设置按伙伴、目录和截止日期清理真实缓存，保留聊天及其他伙伴。
 - Why：永久删除必须核对候选、确认取消、隔离范围和实际磁盘结果。
 - How：通过 Workbench UI 创建两个伙伴、配置真实模型与完全放行权限；第一轮真实 AI 使用文件工具修改临时工作目录的正式文件并生成 runtime/assets 中的运行资源，第二个伙伴用真实 AI 生成独立运行资源。通过设置 UI 打开清理弹框，核对默认当天及仅有 7/30 天前快捷选项，检查筛选前后总占用保持不变、今天/明天截止日期的待清理汇总与空选择禁用；核对伙伴选中项/候选项的对应头像及动画标记，收集正常窗口与小高度窗口截图；点击文件夹入口观察真实打开 IPC；操作真实原生确认子窗口，取消后检查文件仍在，再确认清理第一个伙伴的 assets 和 file-changes。只读 IPC 和磁盘读取补充消息、源文件与隔离证据，不注入业务状态、不改文件日期。
-- Oracle：入口/文案对齐 `SET-GENERAL-004-AC1`；四类目录、伙伴头像动画标记和无逐文件列表对齐 `SET-GENERAL-004-AC2`；默认当天、仅有 7/30 天前快捷入口、日期筛选和真实删除对齐 `SET-GENERAL-004-AC3`；分类总占用不随日期变化、真实文件大小与待清理汇总一致、无候选时禁用清理，部分覆盖 `SET-GENERAL-004-AC4`，统计读取失败及加载中表现、日期排序列为人工检查；打开目录调用与全部伙伴禁用对齐 `SET-GENERAL-004-AC5`（Finder/Explorer 展示发布前人工检查）；取消不删除、确认后清理并禁用空候选，部分覆盖 `SET-GENERAL-004-AC6`，释放空间报告未断言；伙伴/聊天/其他伙伴和外部文件保留对齐 `SET-GENERAL-004-AC7`。
-- Oracle：Unit `partner-cache-service` 补充 `SET-GENERAL-004-AC3/AC8/AC9/AC10` 的严格时间边界、完整历史清理、保留备份回退、运行互斥、草稿保护、符号链接和失败恢复；缺失目录提示由 Unit 和人工检查覆盖 `SET-GENERAL-004-AC5`。
+- Oracle：入口/文案对齐 `SET-GENERAL-004-AC1`；四类目录、伙伴头像动画标记和无逐文件列表对齐 `SET-GENERAL-004-AC2`；默认当天、仅有 7/30 天前快捷入口、日期筛选和真实删除对齐 `SET-GENERAL-004-AC3`；分类总占用不随日期变化、真实文件大小与待清理汇总一致、无候选时禁用清理，部分覆盖 `SET-GENERAL-004-AC4`，统计失败、加载状态与日期排序未断言；打开目录调用与全部伙伴禁用对齐 `SET-GENERAL-004-AC5`；取消不删除、确认后清理并禁用空候选，部分覆盖 `SET-GENERAL-004-AC6`，释放空间报告未断言；伙伴/聊天/其他伙伴和外部文件保留对齐 `SET-GENERAL-004-AC7`。
+- `SET-GENERAL-004-AC3/AC5/AC8/AC9/AC10` 的时间边界、完整历史清理、备份回退、运行互斥、草稿保护、符号链接、缺失目录和失败恢复见[缓存服务单测](../../tests/case/unit/ai/partner-cache-service.test.ts)。系统文件管理器的实际展示和缺失目录提示仍需补验。
 
 #### `settings-titlebar-drag-region`
 
@@ -310,6 +314,7 @@ Settings 顶层 suite 对齐 PRD 模块：
 - Why：开关必须由主进程独立保存，更新一项不能重置其他偏好。
 - How：通过通用页分别切换四项设置。开启任务常亮后切换 WPS 和通知，再关闭任务常亮。通过只读 `app-settings-get` 核对保存结果。
 - Oracle：通知默认开启，关闭后 UI 与主进程一致，覆盖 `SET-GENERAL-001-AC1` 与 `SET-GENERAL-001-AC3` 的开关持久化前提。WPS 差异与任务常亮默认关闭，开关双向保存，覆盖 `SET-GENERAL-008-AC1`、`SET-GENERAL-010-AC1` 的默认和切换。电脑操作默认关闭，切换后 UI 与主进程一致，覆盖 `SET-GENERAL-011-AC1` 的默认和切换。模型生图开关不可见，覆盖 `SET-GENERAL-009-AC1`。重启、WPS 实际导航和不可用回退由人工检查补充 `SET-GENERAL-008-AC1/AC2/AC3`。通知发送限制由 `tests/case/unit/system-notification-service.test.ts` 补充。
+- 系统投递和点击跳转见[候选包检查](#按影响补验的系统行为)。[通知服务单测](../../tests/case/unit/system-notification-service.test.ts)检查终态与去重。
 
 #### `error-log-open-directory`
 
@@ -327,7 +332,11 @@ Settings 顶层 suite 对齐 PRD 模块：
 - How：通过 Settings UI 打开通用页，确认「视觉风格」分组置顶且主题以三张缩略图卡片呈现；依次点选深色与浅色卡片，逐次读取 `document.documentElement.dataset.theme`、`app-settings-get` 与该行说明文案；切换后回工作台核对外壳、侧栏、输入区与浮层背景色（按 WCAG 相对亮度判定无白底），再点选「跟随系统」并读取主进程 `nativeTheme.themeSource`。悬浮卡片读取气泡文案，验证其与选项名一致。
 - Oracle：「视觉风格」分组位于通用页最上方且主题为卡片式选择器；三个选项可选且默认「跟随系统」，选择后 `data-theme` 立即变化并与主进程设置一致，对齐 `SET-GENERAL-007-AC1`；「跟随系统」时 `themeSource` 为 `system`，对齐 `SET-GENERAL-007-AC2`；深色下工作台与设置页主要表面均非白色，对齐 `SET-GENERAL-007-AC3`。冷启动首帧（`SET-GENERAL-007-AC4`）与文档版面保持原样（`SET-GENERAL-007-AC5`）由截图与人工检查补证。
 
-## 4. 发布前真实检查
+## 4. 执行条件
+
+### 按影响补验的系统行为
+
+以下场景依赖系统权限、设备或远程服务。按[影响评估](../deploy/release.md#22-影响评估)选择，分别记录自动化和真机证据。
 
 - 电脑操作（`SET-GENERAL-011-AC1/AC2`）在新装和旧库副本升级后检查默认关闭。打开并重启后确认偏好保留、无进程常驻、无授权请求。在授权卡等待和测试窗口输入期间分别关闭，检查卡片消失、停止输入、组件退出。重新开启后不重放旧操作，已记住的应用许可有效。
 
@@ -337,33 +346,4 @@ Settings 顶层 suite 对齐 PRD 模块：
 
 - `SET-GENERAL-001`：通知开关由 Settings E2E 验证，通知服务行为由 Unit 验证。候选包上尽可能补充检查四类真实终态及每批待回答问题通知、应用图标由系统展示、标题为伙伴名称（名称为空或不可用时使用原有通用状态文案）且不展示 AI 输出正文、点击返回对应伙伴或定位问题卡片（`SET-GENERAL-001-AC7/AC8`）及系统通知不可用时的稳定性；受系统权限或工具能力限制的部分如实记录为未验证，不阻塞发布，也不要求用户介入。不伪造通知对象或点击事件，不将 Unit 结果记为真实 OS 检查通过。
 
-## 5. 自动化覆盖边界
-
-- `SET-GENERAL-010-AC1` 的升级与重开数据库由 `sqlite-migration.test.ts`、`app-preferences.test.ts` 补证。系统实际息屏和恢复行为按 §4 真机检查。
-
-以下是当前证据边界，引用 AC 仅完成验收登记，不代表 UI 已自动验证。
-
-| 验收                                                                       | 当前证据与缺口                                                                                                                                                                                      |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SET-VECTOR-001-AC3`、`SET-VECTOR-005`、`SET-VECTOR-006`、`SET-VECTOR-007` | `vector-model-catalog-load` 覆盖配置、预算和切换后待重建状态。`remote-vector-rebuild-recovery` 以回环向量服务覆盖实际文件重建、失败、取消与进程重启。生产远程服务及网页重建另按发布前真实检查验证。 |
-| `SET-VECTOR-005-AC2`                                                       | UI 待补：连接测试的成功维度、鉴权／网络／响应错误，以及测试不保存不选择。Unit `embedding-service` 仅提供执行器和配置边界证据，不能计为真实服务或 UI 验收。                                          |
-| `SET-VECTOR-001-AC2`、`SET-VECTOR-004-AC2/AC7`                             | 待补：目录加载失败、删除失败、删除后再次完整下载没有对应 E2E。                                                                                                                                      |
-| `SET-VECTOR-002-AC1`                                                       | 部分覆盖：`tests/case/unit/knowledge/vector/vector-download-service-contract.test.ts` 检验下载互斥；其他模型按钮禁用缺少 UI 断言。                                                                  |
-| `SET-VECTOR-002-AC4`                                                       | 部分覆盖：同一 Unit 文件检验启动续传与非默认源保留；重启后的进度恢复 UI 待补。                                                                                                                      |
-
-### 底层证据与 UI 边界
-
-以下区分已存在的底层断言、未验证的 UI 子项及手动 / 不测 / 暂缓范围；不能把底层证据算作完整 UI 验收。
-
-| 验收                                       | 现有相关 case / 证据状态                                                                                                                                                                      |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SET-GENERAL-001-AC2/AC4/AC5/AC6`          | 真实 OS 补充检查见 §4；`tests/case/unit/system-notification-service.test.ts` 覆盖终态去重、禁用、不可用和通知点击，未自动验证 OS 展示与启动中断通知。                                         |
-| `SET-WORKSPACE-004-AC5`                    | backend 已覆盖：Knowledge `workspace-interrupted-job-recovery-contract` 与 `workspace-index-job-store-contract` 验证启动恢复后的 job / 文件失败收敛；文件索引中途关闭再重启的 UI 闭环未覆盖。 |
-| `SET-WORKSPACE-004-AC9`、`SET-WEB-004-AC8` | backend 已覆盖：Knowledge `kb-indexing-blocks-search` 验证索引拦截、检查不拦截及终态恢复，`workspace-index-cancel-contract` 补充取消后的检索恢复。                                            |
-| `SET-WORKSPACE-004-AC6`                    | 手动 / 待补：当前本地模型缺失时的按钮禁用与说明、安装后恢复，以及无本地安装时选择远程仍可更新，均缺少独立 UI 验证。                                                                           |
-| `SET-WORKSPACE-004-AC10`                   | 部分覆盖：有地址但无待索引文件见多地址顺序用例。空地址禁用不单独建立用例。                                                                                                                          |
-| `SET-WORKSPACE-009-AC2/AC3`                | UI 待补：索引速度问号文案、文件与网页 tab 共用全局档位没有逐项断言。                                                                                                                          |
-| `SET-WEB-003-AC5`                          | 不测：网页空列表及可索引为 0 时的检查按钮门禁，不单独建立自动化 case。                                                                                                                        |
-| `SET-WEB-004-AC7`                          | 手动 / 待补：当前本地模型缺失时网页索引按钮禁用与说明、安装后恢复，以及无本地安装时选择远程仍可更新，均缺少独立 UI 验证。                                                                     |
-| `SET-WEB-004-AC9`                          | 手动：有网页且可索引为 0 时可更新，确认无重复抓取。空列表时禁用。                                                                                                                                |
-| `SET-WEB-004-AC14`                         | 暂缓独立 UI 自动化；文件侧的自然完成 UI 与取消终态判断 Unit 仅作相关证据，不能代替网页成功 / 失败终态的确认竞态。                                                                             |
+- `SET-GENERAL-010-AC1` 的升级与重开数据库由 [`sqlite-migration.test.ts`](../../tests/case/unit/storage/sqlite-migration.test.ts)、[`app-preferences.test.ts`](../../tests/case/unit/app/app-preferences.test.ts) 补证。

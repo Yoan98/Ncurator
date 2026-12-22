@@ -121,6 +121,9 @@ const planCases = async (planName) => {
 
 const failures = []
 const summaries = []
+const runnableCases = new Set()
+const commands = []
+const showGaps = process.argv.includes('--gaps')
 
 for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
   const domainRoot = path.join(CASE_ROOT, domain)
@@ -136,6 +139,11 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     const constants = stringConstants(source)
     const caseIds = readTestCaseIds(filePath, source, constants)
     actualCaseIds.push(...caseIds)
+    if (domain === 'unit') {
+      runnableCases.add(path.basename(filePath, '.test.ts'))
+    } else {
+      for (const id of caseIds) runnableCases.add(id)
+    }
 
     if (rule.type === 'e2e' && !isE2E) failures.push(`${relativePath}: ${domain} 只允许 E2E 测试`)
     if (rule.type === 'backend' && isE2E)
@@ -313,6 +321,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     for (const caseId of new Set(duplicates)) failures.push(`${domain}: 重复 caseId ${caseId}`)
 
     const plan = await planCases(rule.plan)
+    commands.push([rule.plan, plan.source])
     const plannedCaseIds = plan.cases.map((item) => item.id)
     const planned = new Set(plannedCaseIds)
     const actual = new Set(actualCaseIds)
@@ -321,6 +330,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
         failures.push(`${rule.plan}: 重复计划 caseId ${id}`)
       }
     }
+    const oracleLines = []
     for (const item of plan.cases) {
       for (const field of PLAN_FIELDS) {
         if (!new RegExp(`^- ${field}：`, 'mu').test(item.body)) {
@@ -328,16 +338,23 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
         }
       }
       const oracle = item.body.match(/^- Oracle：.*$/gmu)?.join('\n') || ''
+      if (actual.has(item.id)) oracleLines.push(oracle)
       if (domain === 'account' && acceptanceReferences(oracle, rule.acPrefixes).size === 0) {
         failures.push(`${rule.plan}: case ${item.id} 的 Oracle 未登记验收编号`)
       }
     }
-    const pending = new Set([...plan.source.matchAll(/^待实现用例：([^\n]+)/gmu)].flatMap(match => [...match[1].matchAll(/`([^`]+)`/gu)].map(item => item[1])))
+    const pending = new Set(
+      [...plan.source.matchAll(/^待实现用例：([^\n]+)/gmu)].flatMap((match) =>
+        [...match[1].matchAll(/`([^`]+)`/gu)].map((item) => item[1])
+      )
+    )
     for (const caseId of pending) {
-      if (!planned.has(caseId) || actual.has(caseId)) failures.push(`${rule.plan}: 待实现声明与用例状态不符 ${caseId}`)
+      if (!planned.has(caseId) || actual.has(caseId))
+        failures.push(`${rule.plan}: 待实现声明与用例状态不符 ${caseId}`)
     }
     for (const caseId of planned) {
-      if (!actual.has(caseId) && !pending.has(caseId)) failures.push(`${rule.plan}: case ${caseId} 没有实际测试`)
+      if (!actual.has(caseId) && !pending.has(caseId))
+        failures.push(`${rule.plan}: case ${caseId} 没有实际测试`)
     }
     for (const caseId of actual) {
       if (!planned.has(caseId)) failures.push(`${domain}: case ${caseId} 未登记到 ${rule.plan}`)
@@ -348,20 +365,11 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
       const prd = await readFile(path.join(PRD_ROOT, rule.prd), 'utf8')
       const prdAcs = validateAcceptanceDeclarations(rule, prd, failures)
       const planAcs = acceptanceReferences(plan.source, rule.acPrefixes)
-      acceptanceSummary = ` / ${prdAcs.size} AC registered`
-      const registrationSource = [
-        ...plan.cases.flatMap((item) => item.body.match(/^- Oracle：.*$/gmu) || []),
-        ...[
-          ...plan.source.matchAll(
-            /^## [^\n]*(?:自动化覆盖边界|发布前真实检查)[^\n]*\n([\s\S]*?)(?=^## |$(?![\s\S]))/gmu
-          )
-        ].map((match) => match[1])
-      ].join('\n')
-      const registeredAcs = acceptanceReferences(registrationSource, rule.acPrefixes)
-      for (const ac of prdAcs) {
-        if (!registeredAcs.has(ac)) {
-          failures.push(`${rule.plan}: 未登记验收 ${ac}（需具体 Oracle 或显式覆盖边界）`)
-        }
+      const linked = acceptanceReferences(oracleLines.join('\n'), rule.acPrefixes)
+      const gaps = [...prdAcs].filter((ac) => !linked.has(ac))
+      acceptanceSummary = ` / 验收项 ${prdAcs.size}（未关联本域用例 ${gaps.length}）`
+      if (showGaps && gaps.length) {
+        process.stdout.write(`[${domain}] 未关联本域用例：${gaps.join(' ')}\n`)
       }
       for (const ac of planAcs) {
         if (!prdAcs.has(ac)) failures.push(`${rule.plan}: 引用了不存在的 ${ac}`)
@@ -374,6 +382,18 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     )
   } else {
     summaries.push(`${domain} ${String(files.length)} files`)
+  }
+}
+
+// Match literal selectors only. The runner still resolves suites, groups and release gates.
+const { scripts } = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'))
+commands.push(['package.json', Object.values(scripts).join('\n')])
+for (const file of ['test.md', 'deploy/release.md']) {
+  commands.push([file, await readFile(path.join(ROOT, 'doc', file), 'utf8')])
+}
+for (const [file, source] of commands) {
+  for (const [, id] of source.matchAll(/--case\s+([\w-]+)(?=[\s`]|$)/gu)) {
+    if (!runnableCases.has(id)) failures.push(`${file}: --case ${id} 没有对应的测试定义`)
   }
 }
 

@@ -28,10 +28,6 @@ export type WorkspaceKnowledgeVectorSnapshot = {
   vectors: number[][]
 }
 
-export type WorkspaceKnowledgeVectorBatchInput = {
-  chunks: WorkspaceKnowledgeChunkSnapshot[]
-}
-
 export type WorkspaceKnowledgeVectorBuildResult = {
   vectors: number[][]
 }

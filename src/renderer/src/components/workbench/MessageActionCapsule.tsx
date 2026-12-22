@@ -3,7 +3,7 @@ import React from 'react'
 import { Tooltip } from 'antd'
 import { HiXMark } from 'react-icons/hi2'
 
-export type MessageActionCapsuleProps = {
+type MessageActionCapsuleProps = {
   icon: React.ReactNode
   label: string
   tooltip: string

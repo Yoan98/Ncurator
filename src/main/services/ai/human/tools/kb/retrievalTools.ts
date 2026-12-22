@@ -185,7 +185,6 @@ export const buildKbCapabilityTools = (input: {
           ) {
             const empty = { items: [] as SearchResult[], total: 0 }
             session.succeed(
-              undefined,
               buildKbResult({
                 toolName: KB_SEARCH_TOOL_SPEC.name,
                 data: empty
@@ -248,7 +247,6 @@ export const buildKbCapabilityTools = (input: {
             total: normalized.length
           }
           session.succeed(
-            undefined,
             buildKbResult({
               toolName: KB_SEARCH_TOOL_SPEC.name,
               data: payload
@@ -259,7 +257,6 @@ export const buildKbCapabilityTools = (input: {
         onError: (error, session) => {
           session.fail(
             error.message,
-            undefined,
             buildKbResult({
               toolName: KB_SEARCH_TOOL_SPEC.name,
               ok: false,
@@ -297,7 +294,6 @@ export const buildKbCapabilityTools = (input: {
           if (Array.isArray(requestedDocumentIds) && requestedDocumentIds.length === 0) {
             const empty = { items: [], total: 0 }
             session.succeed(
-              undefined,
               buildKbResult({
                 toolName: KB_LIST_DOCUMENTS_TOOL_SPEC.name,
                 data: empty
@@ -321,7 +317,6 @@ export const buildKbCapabilityTools = (input: {
             total: normalized.total
           }
           session.succeed(
-            undefined,
             buildKbResult({
               toolName: KB_LIST_DOCUMENTS_TOOL_SPEC.name,
               data: payload
@@ -332,7 +327,6 @@ export const buildKbCapabilityTools = (input: {
         onError: (error, session) => {
           session.fail(
             error.message,
-            undefined,
             buildKbResult({
               toolName: KB_LIST_DOCUMENTS_TOOL_SPEC.name,
               ok: false,

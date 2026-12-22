@@ -14,7 +14,7 @@ import {
   mixSchema,
   transitionType
 } from './schema'
-export { sourceTime, localTime, cropRate, playTime, rateAt } from './timeMap'
+export { sourceTime, localTime, cropRate, playTime } from './timeMap'
 
 const effectFields = { effectId: z.string(), range: rangeSchema.optional() }
 const effects = {

@@ -38,7 +38,6 @@ import VideoPreview from './media/VideoPreview'
 import { isVideoPreviewSource } from '../../../shared/preview'
 import { resolveMarkdownImageLocalPath } from '../../../shared/markdownImagePath'
 import remarkGfmNoAutolink from './remarkGfmNoAutolink'
-import { useStreamingMarkdownAnimation } from '../utils/renderPreferences'
 import { useAppearance } from '../contexts/AppearanceContext'
 import { useTypewriterText } from '../utils/streamingTypewriter'
 
@@ -428,14 +427,13 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     [content]
   )
 
-  const animateStream = useStreamingMarkdownAnimation()
   const codeTheme = useAppearance().resolved
   const split = useMemo(
     () =>
       streaming ? splitStableMarkdown(normalizedContent) : { stable: normalizedContent, tail: '' },
     [normalizedContent, streaming]
   )
-  const displayedTail = useTypewriterText(split.tail, streaming && animateStream)
+  const displayedTail = useTypewriterText(split.tail, streaming)
 
   // Component identity must stay stable across renders: react-markdown turns this
   // map into element types, so a new map remounts the whole subtree (and re-reads

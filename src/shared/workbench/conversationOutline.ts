@@ -9,7 +9,7 @@ import type { ChatMessage } from '../types'
 import { isTaskReceipt, isUserAuthoredMessage } from './backgroundTasks'
 import { startOfLocalDay } from './messageTimeline'
 
-export type ConversationOutlineItemKind = 'user' | 'assistant'
+type ConversationOutlineItemKind = 'user' | 'assistant'
 
 export type ConversationOutlineItem = {
   id: string

@@ -6,7 +6,7 @@ import { t } from '../../i18n'
 type Category = 'passwords' | 'sessions'
 
 // The dialog only receives display metadata and category-level results.
-export type BrowserImportSource = {
+type BrowserImportSource = {
   id: string
   label: string
   categories: readonly Category[]

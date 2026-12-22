@@ -32,7 +32,7 @@ pnpm test:e2e:source --domain account \
   --case account-change-during-runs --case account-change-pending-child
 ```
 
-**免登录真实模型。** 用 `NCURATOR_ACCOUNT_E2E_PROFILE=node-one-free-live` 启动隔离账号服务，再将对应描述文件传给 `NCURATOR_ACCOUNT_E2E_FIXTURE`，执行 `pnpm test:e2e:source --case anonymous-existing-usage`。模型和授权要求见[真实模型与自动化覆盖边界](#4-真实模型与自动化覆盖边界)。
+**免登录真实模型。** 用 `NCURATOR_ACCOUNT_E2E_PROFILE=node-one-free-live` 启动隔离账号服务，再将对应描述文件传给 `NCURATOR_ACCOUNT_E2E_FIXTURE`，执行 `pnpm test:e2e:source --case anonymous-existing-usage`。模型和授权要求见[真实模型与外部服务](#4-真实模型与外部服务)。
 
 **馆长图文（独立联调，不阻断桌面发版）。** 将 `NCURATOR_ACCOUNT_VISION_E2E_FIXTURE` 指向允许调用真实馆长模型的隔离服务描述文件，执行 `pnpm test:e2e:source --case managed-image-conversation`。验证范围见 [Workbench 馆长图文用例](workbench-test.md#managed-image-conversation)。
 
@@ -40,7 +40,7 @@ pnpm test:e2e:source --domain account \
 
 **本地服务联调。** 按[环境变量示例](../../.env-example)将本地客户端配置同步到桌面项目的 `.env`，桌面与网页分别选择 `local` 并重启。执行 `NCURATOR_E2E_LOCAL_BACKEND=1 pnpm test:e2e:source --domain account --case browser-login-outcomes`，核对授权网页和浏览器会话请求均指向选中的本地服务。本分支仅验证真实授权入口和未登录会话请求，不代替完整登录、余额及模型调用验收。隔离源码账号 fixture 将自己的签名 Key 写入私有临时 `.env`，与开发机的 `.env` 隔离；正式包仍使用包内 Key。
 
-Main 与 runner 对 `.env` 行尾注释的解析、两组 Key 的切换及隔离、同步失败时清除旧本地 Key、保留生产配置及正式包固定走生产，由 `tests/case/unit/app/service-environment.test.ts` 验证。源码本地与生产联调目录按现有规则隔离；环境选择不进入产品设置。
+Main 与 runner 对 `.env` 行尾注释的解析、两组 Key 的切换及隔离、同步失败时清除旧本地 Key、保留生产配置及正式包固定走生产，由 [`service-environment.test.ts`](../../tests/case/unit/app/service-environment.test.ts) 验证。源码本地与生产联调目录按现有规则隔离；环境选择不进入产品设置。
 
 ## 3. 回归清单
 
@@ -124,7 +124,7 @@ Main 与 runner 对 `.env` 行尾注释的解析、两组 Key 的切换及隔离
 - How：从菜单打开账户概览、充值及账单，在系统浏览器调用边界核对公开地址。从菜单打开帮助，核对当前语言的联系页。无网页会话时分别登录并检查原页面回跳，验证网页可使用不同于桌面的账号。打开充值后返回桌面，核对一次即时余额读取。检查桌面无退款入口、与网页会话 API 的用户编号一致，并用海外发行配置确认无国内账号及资金入口。海外入口使用现有源码发行配置验证，安装包发行标记另按包验收。
 - Oracle：目标和打开方式正确，不带桌面凭证、不假定网页登录，覆盖 `ACC-WEB-001-AC1/AC2`；桌面无退款入口、编号与官网一致，海外不展示国内资金能力，覆盖 `ACC-WEB-001-AC3/AC4`。
 
-## 4. 真实模型与自动化覆盖边界
+## 4. 真实模型与外部服务
 
 - 余额快照校验聊天与生图预占之和等于模型预占总额。跨账号或过期响应不得覆盖当前余额。生图工具的登录引导和按伙伴选模见 [Workbench 测试计划](workbench-test.md)。
 
@@ -140,19 +140,9 @@ Main 与 runner 对 `.env` 行尾注释的解析、两组 Key 的切换及隔离
 
 `independent-sessions-and-restart` 当前自动化覆盖两个独立桌面、网页、重启恢复与各自退出；到期刷新响应丢失、长期停机恢复和全设备撤销仍由主进程 Unit、跨端回归及签名包验收补证。`balance-refresh-and-ordering` 当前覆盖短期复用、真实结算先于延迟余额响应、完成确认丢失后按原请求查回及退出后迟到余额；30 秒边界与多窗口并发另由主进程 Unit 补证，不将其计为该 E2E 已覆盖。
 
-下列 [Unit 用例](../../tests/case/unit/officialApi/desktop-account.test.ts) 补证主进程边界，桌面操作与系统实际行为由各 E2E 和人工验收覆盖。
+[账号服务单测](../../tests/case/unit/officialApi/desktop-account.test.ts)验证回跳与本地监听器的绑定和释放、重复授权合并、凭据写入失败、取消及过期响应隔离、并发刷新和余额快照先后顺序。系统实际唤起与跨端行为在安装包中核对。
 
-| 验收 | 已有用例与断言范围 |
-| --- | --- |
-| `ACC-LOGIN-001-AC1/AC2/AC4` | `keeps the verifier in Main and coalesces matching callbacks until secure storage succeeds` 检查授权地址、回跳校验、合并兑换和保存 |
-| `ACC-LOGIN-001-AC3` | `does not replay an uncertain exchange or publish success on storage failure` 检查兑换结果不明及保存失败 |
-| `ACC-LOGIN-001-AC5` | `binds development callbacks to the active loopback listener`、`closes the development listener on cancellation, expiry and start failure` 通过实际回环 HTTP 验证地址绑定、回跳和清理；原生协议仍由已安装应用接收 |
-| `ACC-SESSION-001-AC1` | `coalesces refresh, preserves the previous protected credential on failure, and rejects stale results after logout` 检查换新及退出时的迟到结果 |
-| `ACC-BALANCE-001-AC4`、`ACC-BALANCE-002-AC2/AC5` | `shares wallet reads, retains the last good amount offline, and ignores results from an older context` 检查读取合并、短时间复用、失败保留及旧响应 |
-| `ACC-BALANCE-002-AC4` | `looks up the original managed call without a wallet round trip and applies only a newer snapshot` 检查按原请求读取及更新钱包 |
-| `ACC-SESSION-002-AC4` | `discards an exchange response after cancellation and after a newer authorization` 检查过时兑换不写入凭据 |
-
-人工待验收：用 macOS、Windows 安装包验证浏览器唤起、默认协议关联和回跳。Windows 核对安装器注册及回跳交给正在运行的实例。通过系统入口直接打开已安装应用，分别验证未登录启动、授权成功后完全退出再启动、账号退出后再启动。三个场景均无系统凭据授权弹窗，已登录时正常恢复，退出账号后保持未登录。凭据写入失败时应显示错误。同一本地目录运行不同发行包时账号隔离且个人数据保留。上述检查补证 `ACC-LOGIN-001-AC1/AC3/AC4`、`ACC-SESSION-001-AC1/AC2`、`ACC-ACCESS-001-AC2`、`ACC-WEB-001-AC4`。
+涉及登录回跳或协议注册变更时，用 macOS、Windows 安装包补验浏览器唤起、默认协议关联和回跳。Windows 核对安装器注册及回跳交给正在运行的实例。通过系统入口直接打开已安装应用，分别验证未登录启动、授权成功后完全退出再启动、账号退出后再启动。三个场景均无系统凭据授权弹窗，已登录时正常恢复，退出账号后保持未登录。凭据写入失败时应显示错误。同一本地目录运行不同发行包时账号隔离且个人数据保留。上述检查补证 `ACC-LOGIN-001-AC1/AC3/AC4`、`ACC-SESSION-001-AC1/AC2`、`ACC-ACCESS-001-AC2`、`ACC-WEB-001-AC4`。
 
 开发联调使用 `pnpm dev` 和支持本机回跳的国内授权服务，从系统浏览器完成登录。在同一台机器上保留安装包并分别发起授权，检查各自登录状态和退出范围，以及开发版重复授权、取消或退出后旧端口释放，补证 `ACC-LOGIN-001-AC5`。
 

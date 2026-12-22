@@ -128,7 +128,7 @@ const getPathFileName = (value?: string): string => {
   return normalized.split('/').filter(Boolean).pop() || normalized
 }
 
-export const FileChangeNotice: React.FC<{ record: AiFileChangeRecord }> = ({ record }) => {
+const FileChangeNotice: React.FC<{ record: AiFileChangeRecord }> = ({ record }) => {
   let title: string = t(($) => $.workbench.fileModified)
   let description: string = t(($) => $.workbench.inAppReviewIsNotSupportedForThisFile)
 
@@ -238,7 +238,7 @@ type WorkbenchDocumentPreviewPanelProps = {
   onInfoMessage: (content: string) => void
 }
 
-export const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPreviewPanelProps> = ({
+const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPreviewPanelProps> = ({
   filePath,
   reviewVersion,
   documents,

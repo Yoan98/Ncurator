@@ -6,6 +6,9 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const documents = [
+  '.github/pull_request_template.md',
+  'assets/brand/README.md',
+  'build/vc-redist/win-x64/NOTICE.md',
   ...readdirSync(root).filter((name) => name.endsWith('.md')),
   ...readdirSync(join(root, 'doc'), { recursive: true })
     .filter((name) => name.endsWith('.md') && name !== 'ai-tool-prompt-audit.md')
@@ -38,6 +41,15 @@ function scan(file, node) {
     for (const [, url] of node.value.matchAll(/\b(?:href|src)=["']([^"']+)["']/gi)) {
       links.push({ file, location, url })
     }
+  }
+  // Concrete repository files in code spans have no Markdown link to follow.
+  if (
+    node.type === 'inlineCode' &&
+    /^(?:src|scripts|tests\/(?:case|harness)|doc)\/[\w./-]+\.(?:[cm]?[jt]sx?|md|json)$/u.test(
+      node.value
+    )
+  ) {
+    links.push({ file, location, url: relative(join(root, dirname(file)), join(root, node.value)) })
   }
   if (node.type === 'inlineCode' || node.type === 'code') {
     for (const [, command] of node.value.matchAll(/(?:^|&&|\|\|)\s*pnpm (?:run )?([\w:.-]+)/gm)) {

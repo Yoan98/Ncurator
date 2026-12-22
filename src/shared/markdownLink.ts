@@ -101,7 +101,7 @@ export const decodeMarkdownHref = (value: string): string => {
  * Normalize a filesystem path for access checks and open actions.
  * Does not mutate markdown; only used for classification / sidecar keys matching.
  */
-export const normalizeLocalPath = (pathValue: string): string =>
+const normalizeLocalPath = (pathValue: string): string =>
   decodeMarkdownHref(pathValue.trim())
     .replace(/^file:\/\//i, '')
     .replace(/^\/([a-zA-Z]:[\\/])/, '$1')

@@ -17,7 +17,7 @@ import { captureSelection, locateSelection, rangeForLocation, readPreviewText } 
 import { newSelection, type SelectionAdapter } from './types'
 
 const lineAt = (text: string, offset: number) => text.slice(0, offset).split('\n').length
-export function sourceAnchor(
+function sourceAnchor(
   source: string,
   start: number,
   end: number

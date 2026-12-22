@@ -162,7 +162,7 @@ export const classifyManagedLlmRetry = (error: unknown): LlmRetryDecision => {
  * Single wait policy for every automatic LLM retry. The attempt loop and UI own
  * retry counts and presentation; classifiers only decide retryability.
  */
-export const waitForLlmRetry = async (signal?: AbortSignal): Promise<void> => {
+const waitForLlmRetry = async (signal?: AbortSignal): Promise<void> => {
   if (signal?.aborted) throw createCancelledError()
   await new Promise<void>((resolve, reject) => {
     const onAbort = (): void => {

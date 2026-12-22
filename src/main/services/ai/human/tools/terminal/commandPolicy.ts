@@ -1,32 +1,9 @@
 import path from 'node:path'
 import type { AiRuntimePlatform } from '../../../types'
 import { getAiRuntimePlatform } from '../../../utils/platform'
-import type { TerminalCommandSegment, TerminalRiskPolicyResult } from './types'
+import type { TerminalRiskPolicyResult } from './types'
 import { analyzeTerminalRiskPolicy } from './policy/riskPolicy'
-import {
-  parseTerminalCommandSegments as parsePolicyCommandSegments,
-  parseTerminalCommandTokens as parsePolicyCommandTokens
-} from './policy/shellSyntax'
 export { isPathInsideRoot } from '../utils/pathBoundary'
-
-const isWindowsPlatform = (platform?: AiRuntimePlatform): boolean =>
-  (platform || getAiRuntimePlatform()) === 'windows'
-
-export const parseTerminalCommandTokens = (
-  command: string,
-  options?: { windowsStyle?: boolean }
-): string[] =>
-  parsePolicyCommandTokens(command, {
-    windowsStyle: options?.windowsStyle ?? isWindowsPlatform()
-  })
-
-export const parseTerminalCommandSegments = (
-  command: string,
-  options?: { windowsStyle?: boolean }
-): TerminalCommandSegment[] =>
-  parsePolicyCommandSegments(command, {
-    windowsStyle: options?.windowsStyle ?? isWindowsPlatform()
-  })
 
 export const analyzeTerminalCommandPolicy = (
   command: string,

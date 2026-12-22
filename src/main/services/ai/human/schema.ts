@@ -1,5 +1,5 @@
 import { z } from 'zod/v4'
-import { CHAT_PLAN_STATUSES } from '../../../../shared/types'
+import { AI_FILE_CHANGE_CAPABILITIES, CHAT_PLAN_STATUSES } from '../../../../shared/types'
 import { aiArtifactRefSchema } from '../schema'
 import { jsonObjectSchema, jsonValueSchema, toolResourceContextSchema } from './toolSchemas'
 import {
@@ -149,7 +149,7 @@ export const fileChangeSummaryItemSchema = z.object({
   id: z.string().min(1),
   fileName: z.string().min(1),
   path: z.string().min(1),
-  capability: z.enum(['docx', 'text_file', 'ppt', 'excel', 'pdf', 'image', 'video']),
+  capability: z.enum(AI_FILE_CHANGE_CAPABILITIES),
   operation: z.enum(['created', 'updated', 'deleted', 'renamed']),
   changeCount: z.number().int().min(0),
   insertCount: z.number().int().min(0),

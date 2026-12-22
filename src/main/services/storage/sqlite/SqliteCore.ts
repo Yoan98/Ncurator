@@ -38,8 +38,6 @@ import { embeddingModelsMigration } from './migrations/021_embedding_models'
 import { llmManualModelsMigration } from './migrations/022_llm_manual_models'
 
 export type SqliteDatabase = Database.Database
-export type SqliteStatement = Database.Statement
-
 const MIGRATIONS: readonly Migration[] = [
   initialSchemaMigration,
   aiRuntimeSystemNotificationsMigration,

@@ -34,7 +34,6 @@ import type {
   AiLlmUsage,
   AiExecutionPermission,
   AiPreference,
-  AiRunFailureCode,
   AiRunEvent,
   AiRunEventStage,
   AiRunStatus,
@@ -49,11 +48,9 @@ import type {
 } from '../../../shared/types'
 import type { LlmRuntimeConfig } from '../../../shared/types'
 import type { HumanState, HumanTaskInput, HumanTaskOutput } from './human/types'
-import { aiRunStateContractSchema, aiRunStatusSchema } from './schema'
+import { aiRunStateContractSchema } from './schema'
 
 export type { AiRunStatus, HumanTaskInput, HumanTaskOutput }
-
-export type AiRunStateStatus = z.infer<typeof aiRunStatusSchema>
 
 export type HumanRunDispatchOptions = {
   emitAnswerEvents?: boolean
@@ -123,15 +120,6 @@ export type AiApprovalBatchResult =
       accepted: false
       error: string
     }
-
-export type AiTerminalApprovalFallback = {
-  runId: string
-  taskId: string
-  command: string
-  reason: string
-  internal?: boolean
-  stage?: AiRunEventStage
-}
 
 export type BrowserUseAction =
   | 'navigate'
@@ -472,10 +460,6 @@ export type AiRunContext = {
   documentsStore: DocumentsStore
   embeddingService: EmbeddingService
   assertKbAvailable: () => Promise<void>
-}
-
-export type AiRunFailureMetadata = {
-  failureCode?: AiRunFailureCode
 }
 
 export type AiEventDispatchContext = Pick<

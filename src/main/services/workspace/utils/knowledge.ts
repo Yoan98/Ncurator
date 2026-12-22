@@ -17,7 +17,7 @@ import type {
   WorkspaceKnowledgeVectorBuildResult
 } from '../types'
 
-export const buildWorkspaceKnowledgeChunkId = (input: {
+const buildWorkspaceKnowledgeChunkId = (input: {
   documentId: string
   contentHash: string
   index: number

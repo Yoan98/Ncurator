@@ -58,7 +58,7 @@ const buildKbLookup = (
 ): Map<string, WorkspaceKbSeedResult> =>
   new Map(indexedFiles.map((indexedFile) => [indexedFile.relativePath, indexedFile] as const))
 
-export const resolveSelectedDocxFixtures = (
+const resolveSelectedDocxFixtures = (
   runtime: BackendTestRuntime,
   fixturePaths: readonly string[] = DOCX_READING_FIXTURE_PATHS
 ): SelectedDocxFixture[] =>

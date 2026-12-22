@@ -1,6 +1,6 @@
 import type { Rate } from './schema'
 import type { Clip } from './recipe'
-export function rateAt(rate: Rate, x: number): number {
+function rateAt(rate: Rate, x: number): number {
   if (typeof rate === 'number') return rate
   const i = rate.findIndex((k) => k.sourceOffset > x)
   if (i < 1) return (i === 0 ? rate[0] : rate[rate.length - 1]).rate

@@ -1,17 +1,10 @@
 import type { ReactNode } from 'react'
 import type { ModelSource } from '../../../../shared/modelSources'
-import type {
-  LLMConfig,
-  WorkspaceIndexJobRecord,
-  WorkspaceTreeEntry
-} from '../../../../shared/types'
+import type { LLMConfig, WorkspaceIndexJobRecord } from '../../../../shared/types'
 
 export type SettingsSectionValue = 'general' | 'model' | 'workspace' | 'vector'
 
 export type LlmConfigFormValues = Pick<LLMConfig, 'name' | 'providerKind' | 'base_url' | 'api_key'>
-
-export type FlatModelOption = { value: string; label: string }
-export type GroupedModelOption = { label: string; options: FlatModelOption[] }
 
 export type WorkspaceTreeNode = {
   key: string
@@ -19,14 +12,7 @@ export type WorkspaceTreeNode = {
   children?: WorkspaceTreeNode[]
 }
 
-export type WorkspaceTreeMap = Record<string, WorkspaceTreeEntry[]>
 export type WorkspaceJobMap = Record<string, WorkspaceIndexJobRecord | undefined>
-export type WorkspaceTreeDisplayStrategy = {
-  defaultExpandDepth: number
-  isLargeTree: boolean
-  helperText: string
-}
-
 export type SettingsSectionMeta = {
   value: SettingsSectionValue
   label: string

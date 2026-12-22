@@ -7,7 +7,7 @@
  * session with many distinct images never blanks a visible picture.
  */
 
-export const DEFAULT_MAX_LOCAL_IMAGE_URLS = 48
+const DEFAULT_MAX_LOCAL_IMAGE_URLS = 48
 
 export type LocalImageReference = {
   url: string

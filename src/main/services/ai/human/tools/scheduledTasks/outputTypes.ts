@@ -7,11 +7,3 @@ export type ScheduledTaskListItemOutput = {
   weekday: number | null
   enabled: boolean
 }
-
-export type ScheduledTaskListOutput = {
-  tasks: ScheduledTaskListItemOutput[]
-}
-
-export type ScheduledTaskMutationOutput = {
-  id: string
-}

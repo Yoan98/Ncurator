@@ -3,8 +3,6 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 
-type WindowsCommonDialogKind = 'directory' | 'file'
-
 const WINDOWS_DIALOG_INTEROP = `
 using System;
 using System.Text;
@@ -84,9 +82,8 @@ if (-not $navigatedPath) { throw 'Windows directory dialog did not navigate to t
 $controls = $dialogElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, $trueCondition)
 `
 
-const selectPathInWindowsCommonDialog = async (
+export const selectDirectoryInWindowsDialog = async (
   targetPath: string,
-  kind: WindowsCommonDialogKind,
   electronProcessId?: number | null
 ): Promise<string> => {
   if (process.platform !== 'win32') {
@@ -99,7 +96,7 @@ const selectPathInWindowsCommonDialog = async (
     'Add-Type -AssemblyName UIAutomationClient',
     `Add-Type -TypeDefinition '${WINDOWS_DIALOG_INTEROP}'`,
     `$targetPath = '${escapedPath}'`,
-    `$mode = '${kind}'`,
+    "$mode = 'directory'",
     `$targetPid = ${String(electronProcessId || 0)}`,
     '$desktop = [System.Windows.Automation.AutomationElement]::RootElement',
     '$trueCondition = [System.Windows.Automation.Condition]::TrueCondition',
@@ -114,7 +111,7 @@ const selectPathInWindowsCommonDialog = async (
     "if (-not $dialog) { $top = @($desktop.FindAll([System.Windows.Automation.TreeScope]::Children, $trueCondition) | ForEach-Object { $current = $_.Current; $bounds = $current.BoundingRectangle; if ($bounds.Width -gt 0 -and $bounds.Height -gt 0) { ([string]$current.ClassName + '|' + [string]$current.Name + '|pid=' + [string]$current.ProcessId + '|' + [int]$bounds.Width + 'x' + [int]$bounds.Height) } } | Where-Object { $_ }) -join ' || '; throw ('failed to locate Windows common dialog; electronPid=' + $targetPid + '; windows=' + $top) }",
     '$dialogHandle = [NativeDialogWindow]::GetAncestor([IntPtr]$dialog.Handle, 2); $dialogElement = [System.Windows.Automation.AutomationElement]::FromHandle($dialogHandle); [void][NativeDialogWindow]::SetForegroundWindow($dialogHandle); try { $dialogElement.SetFocus() } catch {}',
     '$controls = $dialogElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, $trueCondition)',
-    `if ($mode -eq 'directory') { ${WINDOWS_DIRECTORY_NAVIGATION} } else { $fileNameControl = @($controls | Where-Object { $_.Current.ControlType -eq $editType -and [string]$_.Current.AutomationId -eq '1148' } | Select-Object -First 1); if (-not $fileNameControl) { $fileNameControl = @($controls | Where-Object { $bounds = $_.Current.BoundingRectangle; $_.Current.ControlType -eq $editType -and $bounds.Width -gt 220 -and $bounds.Height -ge 20 -and $bounds.Height -le 48 -and $bounds.Top -gt ($dialogElement.Current.BoundingRectangle.Bottom - 150) } | Sort-Object { $_.Current.BoundingRectangle.Top } | Select-Object -First 1) }; if (-not $fileNameControl) { throw ('failed to locate Windows file-name input; dialog=' + $dialog.Name + '; handle=' + $dialog.Handle) }; try { $valuePattern = [System.Windows.Automation.ValuePattern]$fileNameControl.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $valuePattern.SetValue($targetPath) } catch { throw ('failed to set Windows file-name input: ' + $_.Exception.Message) } }`,
+    WINDOWS_DIRECTORY_NAVIGATION,
     "$confirm = $null; for ($confirmationAttempt = 0; $confirmationAttempt -lt 40 -and -not $confirm; $confirmationAttempt++) { $freshDialog = Get-DialogCandidate; if ($freshDialog) { $dialogHandle = [NativeDialogWindow]::GetAncestor([IntPtr]$freshDialog.Handle, 2); $dialogElement = [System.Windows.Automation.AutomationElement]::FromHandle($dialogHandle); $controls = $dialogElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, $trueCondition); $dialogBounds = $dialogElement.Current.BoundingRectangle; $bottomButtons = @($controls | Where-Object { $bounds = $_.Current.BoundingRectangle; $_.Current.ControlType -eq $buttonType -and $bounds.Width -ge 60 -and $bounds.Height -ge 20 -and $bounds.Top -gt ($dialogBounds.Bottom - 100) -and $bounds.Width -gt 0 } | Sort-Object { $_.Current.BoundingRectangle.Left } -Descending); $nativeConfirm = [NativeDialogWindow]::FindConfirmButton($dialogHandle); if ($nativeConfirm -ne [IntPtr]::Zero) { $confirm = [System.Windows.Automation.AutomationElement]::FromHandle($nativeConfirm) }; if (-not $confirm) { $confirm = @($controls | Where-Object { $_.Current.ControlType -eq $buttonType -and [string]$_.Current.AutomationId -eq '1' -and -not $_.Current.IsOffscreen } | Select-Object -First 1) }; if (-not $confirm) { $confirm = @($bottomButtons | Where-Object { $cancelNames -notcontains [string]$_.Current.Name } | Select-Object -First 1) }; if (-not $confirm -and $bottomButtons.Count -ge 2) { $confirm = $bottomButtons[1] } }; if (-not $confirm) { Start-Sleep -Milliseconds 200 } }; if (-not $confirm) { $details = @($controls | Where-Object { $_.Current.ControlType -eq $buttonType } | ForEach-Object { $c = $_.Current; $b = $c.BoundingRectangle; ([string]$c.Name + '/id=' + [string]$c.AutomationId + '/off=' + [string]$c.IsOffscreen + '/bounds=' + [string]$b) }) -join '|'; throw ('failed to locate Windows dialog confirmation button; dialog=' + $dialog.Name + '; buttons=' + $details) }",
     '$confirmName = [string]$confirm.Current.Name',
     "try { if ($nativeConfirm -ne [IntPtr]::Zero) { [void][NativeDialogWindow]::SendMessage($nativeConfirm, 245, [IntPtr]::Zero, [IntPtr]::Zero) } else { $invokePattern = [System.Windows.Automation.InvokePattern]$confirm.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $invokePattern.Invoke() } } catch { throw ('failed to invoke Windows dialog confirmation button: ' + $_.Exception.Message) }",
@@ -129,14 +126,3 @@ const selectPathInWindowsCommonDialog = async (
   )
   return `${output.stdout}\n${output.stderr}`.trim()
 }
-
-export const selectDirectoryInWindowsDialog = async (
-  directoryPath: string,
-  electronProcessId?: number | null
-): Promise<string> =>
-  await selectPathInWindowsCommonDialog(directoryPath, 'directory', electronProcessId)
-
-export const selectFileInWindowsDialog = async (
-  filePath: string,
-  electronProcessId?: number | null
-): Promise<string> => await selectPathInWindowsCommonDialog(filePath, 'file', electronProcessId)

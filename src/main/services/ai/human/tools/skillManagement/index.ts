@@ -25,7 +25,7 @@ function buildSkillConfigTool({ ctx, runId, taskId }: ToolFamilyBuildInput) {
             service.configureForPartner(ctx.partnerId, args.skills)
             data = {}
           }
-          session.succeed(undefined, { toolName: 'skill_config', ok: true, data })
+          session.succeed({ toolName: 'skill_config', ok: true, data })
           return data
         },
         onError: (error, session) => {
@@ -34,7 +34,7 @@ function buildSkillConfigTool({ ctx, runId, taskId }: ToolFamilyBuildInput) {
             ok: false,
             data: { error: error.message }
           }
-          session.fail(error.message, undefined, result)
+          session.fail(error.message, result)
         }
       }),
     { ...SKILL_CONFIG_TOOL_SPEC.promptSpec, schema: SKILL_CONFIG_TOOL_SPEC.inputSchema }

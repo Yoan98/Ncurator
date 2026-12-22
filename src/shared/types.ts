@@ -1017,14 +1017,16 @@ export interface WriteTextFileResponse {
 }
 
 export type AiFileChangeStatus = 'applied' | 'reverted' | 'failed'
-export type AiFileChangeCapability =
-  | 'pdf'
-  | 'docx'
-  | 'text_file'
-  | 'ppt'
-  | 'excel'
-  | 'image'
-  | 'video'
+export const AI_FILE_CHANGE_CAPABILITIES = [
+  'pdf',
+  'docx',
+  'text_file',
+  'ppt',
+  'excel',
+  'image',
+  'video'
+] as const
+export type AiFileChangeCapability = (typeof AI_FILE_CHANGE_CAPABILITIES)[number]
 export type AiFileChangeOperation = 'created' | 'updated' | 'deleted' | 'renamed'
 export type AiFileChangeSource =
   | 'text_tool'
@@ -1182,7 +1184,6 @@ export type AiRunWarningCode =
   | 'scope_unavailable'
   | 'approval_denied'
   | 'llm_usage_unavailable'
-export type RuntimeIssueCode = AiRunWarningCode
 export type RuntimeToolsetId = RegisteredRuntimeToolsetId
 export type AiRunEventStage =
   | 'human_brain'
@@ -1338,11 +1339,6 @@ export type AiFileArtifactRef = {
   fileName: string
   operation: AiFileArtifactOperation
   applyId?: string
-}
-export type AiDraftSnapshotRef = {
-  draftSnapshotId: string
-  format?: 'docx' | 'pptx'
-  sourcePath?: string
 }
 export type AiArtifactRef = AiFileArtifactRef
 
@@ -1929,7 +1925,6 @@ type AiRunEventPayload =
       toolCallId: string
       toolName: string
       result?: AiToolCallResult
-      draftRef?: AiDraftSnapshotRef
       completedAt: number
       error?: string
     }
@@ -2024,7 +2019,6 @@ type AiRunEventPayload =
       availableToolNames: string[]
       resultStatus?: HumanStepResultStatus
       summary: string
-      draftRef?: AiDraftSnapshotRef
       createdAt: number
     }
   | {

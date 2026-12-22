@@ -4,7 +4,7 @@ import path from 'node:path'
 export const APP_ERROR_LOG_MAX_BYTES = 2 * 1024 * 1024
 const RETAINED_LOG_BYTES = Math.floor(APP_ERROR_LOG_MAX_BYTES * 0.75)
 
-export type AppErrorLogContext = Record<string, boolean | number | string | undefined>
+type AppErrorLogContext = Record<string, boolean | number | string | undefined>
 
 export type AppErrorLogEntry = {
   module: string

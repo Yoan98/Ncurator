@@ -53,7 +53,7 @@ export const isCancelledError = (error: unknown): boolean => {
   return code === 'CANCELLED' || name === 'AbortError' || name === 'ModelAbortError'
 }
 
-export const isGraphRuntimeLimitError = (error: unknown): boolean =>
+const isGraphRuntimeLimitError = (error: unknown): boolean =>
   Boolean(
     error &&
     typeof error === 'object' &&
@@ -71,7 +71,7 @@ export type AiRunFailure = Error & {
   lastHumanState?: HumanState
 }
 
-export const isAiRunFailure = (error: unknown): error is AiRunFailure =>
+const isAiRunFailure = (error: unknown): error is AiRunFailure =>
   Boolean(
     error &&
     typeof error === 'object' &&

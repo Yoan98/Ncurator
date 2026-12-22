@@ -63,20 +63,18 @@ export const scheduledTasksToolFamily: ToolFamilyDefinition = {
               const result = { error: '定时任务服务不可用' }
               session.fail(
                 result.error,
-                undefined,
                 failureResult(SCHEDULED_TASK_LIST_SPEC.name, result.error)
               )
               return result
             }
             const tasks = (await service.listForPartner(ctx.partnerId)).map(toListItem)
             const payload = { tasks }
-            session.succeed(undefined, successResult(SCHEDULED_TASK_LIST_SPEC.name, payload))
+            session.succeed(successResult(SCHEDULED_TASK_LIST_SPEC.name, payload))
             return payload
           },
           onError: (error, session) => {
             session.fail(
               error.message,
-              undefined,
               failureResult(SCHEDULED_TASK_LIST_SPEC.name, error.message)
             )
           }
@@ -99,7 +97,6 @@ export const scheduledTasksToolFamily: ToolFamilyDefinition = {
               const result = { error: '定时任务服务不可用' }
               session.fail(
                 result.error,
-                undefined,
                 failureResult(SCHEDULED_TASK_ACTION_SPEC.name, result.error)
               )
               return result
@@ -119,19 +116,18 @@ export const scheduledTasksToolFamily: ToolFamilyDefinition = {
                 const error = result.error || '创建定时任务失败'
                 session.fail(
                   error,
-                  undefined,
                   failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error)
                 )
                 return { error }
               }
               const payload = { id: result.task?.id || '' }
-              session.succeed(undefined, successResult(SCHEDULED_TASK_ACTION_SPEC.name, payload))
+              session.succeed(successResult(SCHEDULED_TASK_ACTION_SPEC.name, payload))
               return payload
             }
             const current = await service.getForPartner(input.id, ctx.partnerId)
             if (!current) {
               const error = '找不到定时任务'
-              session.fail(error, undefined, failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error))
+              session.fail(error, failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error))
               return { error }
             }
             if (input.action === 'delete') {
@@ -140,13 +136,12 @@ export const scheduledTasksToolFamily: ToolFamilyDefinition = {
                 const error = result.error || '删除定时任务失败'
                 session.fail(
                   error,
-                  undefined,
                   failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error)
                 )
                 return { error }
               }
               const payload = { id: input.id }
-              session.succeed(undefined, successResult(SCHEDULED_TASK_ACTION_SPEC.name, payload))
+              session.succeed(successResult(SCHEDULED_TASK_ACTION_SPEC.name, payload))
               return payload
             }
             const result = await service.saveForPartner(ctx.partnerId, {
@@ -165,17 +160,16 @@ export const scheduledTasksToolFamily: ToolFamilyDefinition = {
             })
             if (!result.success) {
               const error = result.error || '更新定时任务失败'
-              session.fail(error, undefined, failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error))
+              session.fail(error, failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error))
               return { error }
             }
             const payload = { id: current.id }
-            session.succeed(undefined, successResult(SCHEDULED_TASK_ACTION_SPEC.name, payload))
+            session.succeed(successResult(SCHEDULED_TASK_ACTION_SPEC.name, payload))
             return payload
           },
           onError: (error, session) => {
             session.fail(
               error.message,
-              undefined,
               failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error.message)
             )
           }

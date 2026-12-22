@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 // Coordinates refer to the visible, rotated page, independent of render scale.
 const coordinate = z.number().min(0).max(1)
-export const pdfBox = z.object({
+const pdfBox = z.object({
   x: coordinate,
   y: coordinate,
   width: coordinate,

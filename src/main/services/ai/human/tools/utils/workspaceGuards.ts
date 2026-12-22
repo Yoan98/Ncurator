@@ -10,7 +10,7 @@ import type {
   WorkspaceCapabilityBuildInput
 } from '../types'
 
-export const createWorkspaceCapabilityActivityEmitter = (input: {
+const createWorkspaceCapabilityActivityEmitter = (input: {
   ctx: AiEventDispatchContext
   runId: string
   taskId: string

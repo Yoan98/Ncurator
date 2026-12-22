@@ -1,7 +1,7 @@
 import { t, getProductName } from '../../../i18n'
 import type { ReferenceKind } from '../../../../../shared/types'
 
-export const resolvePartnerDisplayName = (partnerName?: string | null): string =>
+const resolvePartnerDisplayName = (partnerName?: string | null): string =>
   partnerName?.trim() || getProductName()
 
 export const buildComposerPlaceholder = (partnerName?: string | null): string =>

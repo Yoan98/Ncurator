@@ -6,7 +6,7 @@ import { getLanceDbPath } from '../../../utils/paths'
 import type { TableConfig } from '../../../types/store'
 import type { AppErrorLogService } from '../../logging/AppErrorLogService'
 
-export const LANCE_TABLES = {
+const LANCE_TABLES = {
   CHUNK: 'vector_chunk'
 } as const
 

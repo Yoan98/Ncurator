@@ -156,8 +156,6 @@ export const projectAiConversationMessages = (input: {
   return messages
 }
 
-export const PARTNER_LIST_EMPTY_PREVIEW = '做点啥呢？'
-
 const PARTNER_LIST_PREVIEW_MAX_CHARS = 40
 
 export const clipPartnerListPreview = (

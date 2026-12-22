@@ -7,12 +7,12 @@
 - 通过 UI 配置模型、创建伙伴、发送消息、选择 `@` 资料、预览、回退和操作右侧面板。普通发送无需文件地址。
 - 涉及 AI 的 Workbench UI E2E 使用真实模型，共享 live 配置见 [测试规范](../test.md)。内置目标通过 Settings 的自定义连接选择已知服务商模板准备；其他目标手动填写地址与 Key，均在 Composer 自定义模型列表选择指定型号；全内置服务商冒烟见 `live-preset-provider-smoke`。
 - case 因生产行为缺口失败时，不在测试中硬改业务行为，统一记录为产品或生产实现待决项。
-- 语言与固定官方入口验证见 [Settings](settings-test.md#36-general) 的 `language-and-service-route`。
+- 语言与固定官方入口验证见 [设置页语言与服务路由用例](settings-test.md#language-and-service-route)。
 
 ## 2. 测试边界
 
 - Workbench UI E2E 测试按 [测试规范](../test.md) 从用例声明准备隔离工作区，默认使用完整的 `tests/fixtures/workspace`；需要文件资料时通过 Settings UI 添加文件地址、检查更新和更新索引。文件地址按场景添加，不作为通用发送门禁。返回工作台后，文件预览直接从目录树打开目标；需要指定伙伴时单独创建或选择伙伴。新会话和定时任务都无需再选择命名工作区。
-- Workbench 正式 e2e 不允许直接调用 `workspacePrepare`、直接写模型配置、fake model、fake search、fake docx、fake AI event、fake attachment pick 或固定 document id。现有用例的执行缺口见第 6 节。
+- Workbench 正式 e2e 不允许直接调用 `workspacePrepare`、直接写模型配置、fake model、fake search、fake docx、fake AI event、fake attachment pick 或固定 document id。
 - Workbench e2e 按 `knowledge: none / cached / cold` 声明索引需求，默认 none。需要真实索引时复用生产 split/vector 计算缓存并隔离本用例统计；不自动追加 UI 预热用例，不复用存储和 UI 状态。缓存身份、按需预热与清理规则遵循 [测试规范](../test.md)。
 - Workbench 模型选择 helper 在 `custom` live 配置下直接进入「自定义模型」按名称搜索，等待异步返回的匹配选项可见后再判定是否存在，避免同名预设或免费模型改变测试入口；内置目标在同一自定义服务分组按公开内置型号的精确调用名选择；不因同名馆长或免费条目改变调用方式。
 - 文件索引在点击前订阅当前工作区的任务进度，任务成功后核对界面状态。未启动、取消或失败时报告对应步骤和可用错误。监听和查询只读取状态。
@@ -27,13 +27,13 @@
 - `browser-use-task-panel` 需要真实 AI run 触发 `browser_use` 并驱动内置浏览器完成本地内容输入与 hover-退出网页任务（observe→actionId act，支持 text 注入）；必须在无进程级远程调试口下完成。同时验证多个浏览器 Tab 独立历史、共享持久站点数据、切换文件后网页状态不销毁，以及同 URL 标签不会让 Stagehand 串页，不能用 fake browser 替代。
 - `web_search` 单独覆盖：搜索 case 验证 type=search 后 type=fetch 读取网页正文；直接 URL case 使用正文由 JavaScript 渲染的真实本地页面，验证冻结网页后台进程连接浏览器并取得正文，不设置本地地址绕过抓取的测试配置。两类 case 均验证结果只回模型、不自动展开右侧面板，对齐 `WB-CORE-007-AC4`；正式包从系统真实入口启动，规则见 `doc/test.md`。
 - Workbench 附件链路不限制文件扩展名、大小、数量或目录大小；点击 `+` 直接打开系统选择器，Windows 多选文件，macOS 可混选文件与目录，拖放接受文件与目录并保留源绝对路径，目录不递归扫描；附件卡片采用紧凑内边距，文件夹、音频和视频分别使用对应图标；图片保持灯箱预览，支持右侧文件预览的文档打开资源 Tab，文件夹打开系统文件管理器，音视频和其他不支持右侧预览的文件定位到系统文件所在位置；粘贴文件保存到 `userData/partners/{id}/runtime/assets/<assetBucketId>/`。`assetBucketId` 为输入草稿 UUID，发送给 AI 时只传附件名称与路径，本地缩略图不进入模型上下文，不做发送前内容提取；文件是否可被 AI 工具处理由 AI 工具层自行判断。无伙伴时空态 Composer 不接受附件。
-- Word、Excel、PPT 和 PDF 引擎的输入输出、保存状态、失败与审核语义由 AI engine 测试承担；Workbench apply case 只验证真实用户流程、预览入口、审核交互与回退，不重复枚举底层操作矩阵。其中 Excel 工具侧（`WB-EXCEL-001` / `WB-EXCEL-002`）覆盖 `WB-EXCEL-001-AC3/AC4/AC6/AC7`、`WB-EXCEL-002-AC2/AC3/AC5–AC8`（`WB-EXCEL-002-AC3` 记录/baseline **只在 ai-test 硬断言**）；Workbench e2e 覆盖 `WB-EXCEL-001-AC5`、`WB-EXCEL-002-AC1/AC4/AC9` 用户闭环（UI 可见单入口，不重复硬断言 AC3）。
+- Word、Excel、PPT 和 PDF 引擎的输入输出、保存状态、失败与审核语义由 AI engine 测试承担；Workbench apply case 只验证真实用户流程、预览入口、审核交互与回退，不重复枚举底层操作矩阵。其中 Excel 引擎侧（`WB-EXCEL-001` / `WB-EXCEL-002`）覆盖 `WB-EXCEL-001-AC3/AC4/AC6/AC7`、`WB-EXCEL-002-AC2/AC3/AC5–AC8`（`WB-EXCEL-002-AC3` 修改记录及其基线由 AI 测试直接断言）；Workbench e2e 覆盖 `WB-EXCEL-001-AC5`、`WB-EXCEL-002-AC1/AC4/AC9` 用户闭环（UI 可见单入口，不重复硬断言 AC3）。
 
 - 几何取证使用真实 DOM 与原生窗口 bounds；非整数 DPI 下，固定 CSS 尺寸只容许 0.05px 的布局量化误差。确认窗口须完整覆盖父内容区，不允许留缝，原生边界向外量化最多 2 DIP。原生菜单、确认窗口及桌面光标用例串行独占焦点。
 
 ### 文件审核共同验收
 
-`result/apply` E2E 验证正式文件预览、固定审核内容、模式切换与回退的用户闭环。临时工作快照清理、首次字节基线、净差异及文件结构由 AI 的 `file-change-immutable-review` 和 Excel / PPT 引擎用例补充；各层已验证子项与缺口见 §6。
+`result/apply` E2E 验证正式文件预览、固定审核内容、模式切换与回退的用户闭环。临时工作快照清理、首次字节基线、净差异及文件结构由 AI 的 [`file-change-immutable-review`](ai-test.md#file-change-immutable-review) 和 Excel / PPT 引擎用例补充。
 
 ## 3. Suite 设计
 
@@ -119,8 +119,8 @@ pnpm test:update:e2e
 - Why：伙伴名称和形象应可改，且不能误建成新伙伴或清掉对话。
 - How：通过真实右侧表单创建伙伴，检查空输入提示使用该伙伴名称；再悬停点击编辑，修改名称和外形后保存，检查空输入提示同步新名称；只读查询确认 id 和总数。
 - Oracle：抽屉为「编辑伙伴」并预填原值；保存后仍是同一伙伴 id，侧栏显示新名称，对齐 `WB-SESSION-012`；创建和改名后的 Composer 空输入提示均使用当前伙伴名称，对齐 `WB-COMPOSER-001-AC4` 的伙伴名称部分。
-
-- 记忆补充：真实 UI 检查单一 Switch 默认开启，文案旁仅一个问号且三者同行；关闭并保存后两类同时停用，重开表单回填关闭，重新开启后两类恢复。通过顶栏气泡编辑两类正文，等待真实保存后重新打开，验证撤销、全局作用范围说明和重新打开默认回到伙伴记忆；新建另一伙伴，检查其专属记忆为空且全局正文可见。空态分别提示这个伙伴与所有伙伴，短内容随内容增高，长内容达到最大高度后显示滚动条，删除内容后收回高度。底边线按设备像素量化后的实际宽度检查，仍须为实线且无左边框；非整数 DPI 不以 computed style 的 `1px` 字符串作为通过条件。对齐 `WB-MEMORY-001-AC1`、`WB-MEMORY-002-AC1`。AI 待确认 diff、滚动轨道和红点需真实 AI 修改后检查；存储、唯一替换、累计、版本冲突、确认后 System 刷新由 Unit 后端验证，不以 IPC 写入伪造 UI 审核通过。
+- Oracle：真实 UI 检查单一 Switch 默认开启，文案旁仅一个问号且三者同行；关闭并保存后两类同时停用，重开表单回填关闭，重新开启后两类恢复。通过顶栏气泡编辑两类正文，等待真实保存后重新打开，验证撤销、全局作用范围说明和重新打开默认回到伙伴记忆；新建另一伙伴，检查其专属记忆为空且全局正文可见。空态分别提示这个伙伴与所有伙伴，短内容随内容增高，长内容达到最大高度后显示滚动条，删除内容后收回高度。底边线按设备像素量化后的实际宽度检查，仍须为实线且无左边框；非整数 DPI 不以 computed style 的 `1px` 字符串作为通过条件。对齐 `WB-MEMORY-001-AC1`、`WB-MEMORY-002-AC1`。
+- 存储层验证伙伴隔离、全局共享、草稿累积、关闭与删除后的保留规则和过期保存拒绝。并发编辑时还需核对界面的合并结果。
 
 #### `workbench-help-entry`
 
@@ -173,7 +173,6 @@ pnpm test:update:e2e
 - How：在未登录且无个人连接时检查提示并关闭，重启同一测试档案后检查提示未再次出现，再通过 UI 配置真实模型、添加文件目录并创建伙伴。文件目录不准备知识库索引；本用例覆盖无伙伴空态、输入保留、模型选择、AI 推进偏好、执行权限菜单的两条说明与完全访问高危风险弹窗确认/取消门禁、切换伙伴后的独立恢复和真实发送（Composer 提交，含 Enter 发送路径）。
 - Oracle：首次打开工作台提示可配置个人连接或使用免费模型；关闭后保持无个人连接，重启不再提示，覆盖 `WB-COMPOSER-007-AC22` 的未登录路径；登录路径见 [Account 重启回归](account-test.md#independent-sessions-and-restart)。
 - Oracle：无伙伴时 Composer 空态且不出现发送按钮，对齐 `WB-CORE-001-AC2`、`WB-COMPOSER-001`（无伙伴空态 **只在本 case 硬断言**）；已有伙伴和可用主模型、未插 `@` 且有有效正文时可发送，对齐 `WB-CORE-001-AC1`；发送走 Composer 提交，运行中发送按钮切换为「终止本次运行」，随后完成真实 AI 运行，对齐 `WB-COMPOSER-002-AC1`、`WB-CORE-006-AC1`；权限菜单同时展示“审核 / 涉及到风险操作需要你审核”和“完全访问 / 不受限制的操作你的电脑”；切换“完全访问”触发风险二次确认弹窗（取消维持审核、确认切换成功，切回审核免二次确认），对齐 `WB-COMPOSER-007-AC13`；模型、推进偏好和执行权限按伙伴恢复，对齐 `WB-COMPOSER-007-AC5/AC9/AC12`、`WB-SESSION-008`。
-- Oracle：`WB-COMPOSER-002-AC2`、`WB-COMPOSER-002-AC3`（Shift+Enter 换行、中文输入法组词）不测。
 
 #### `partner-ui-state-isolation`
 
@@ -181,7 +180,7 @@ pnpm test:update:e2e
 - What：A/B 伙伴分别保存 Composer（包括执行权限）、资源标签、活动标签和展开状态，反复切换互不覆盖。
 - Why：伙伴状态串联会让用户把输入、模型或资料发到错误上下文。
 - How：切换后先等待目标草稿和面板展开状态同时稳定，再原子读取可选面板正文，避免 count 与 textContent 之间面板卸载的竞态。经 UI 创建 A/B 伙伴，分别输入草稿、选择资料偏好和执行权限；在 A 打开文件资源标签，在 B 收起/展开资源面板，展开前等待收起动画结束、真实展开按钮出现；来回切换后核对可见状态及只读持久化快照。
-- Oracle：草稿、偏好、执行权限及活动资源标签和展开状态各自恢复，对齐 `WB-SESSION-002`、`WB-SESSION-008-AC1/AC2`。本例不验证完整模型/引用/附件矩阵，也不验证 Brain 思考中切回的 `WB-SESSION-002-AC3`，这些属于覆盖边界。
+- Oracle：草稿、偏好、执行权限及活动资源标签和展开状态各自恢复，对齐 `WB-SESSION-002`、`WB-SESSION-008-AC1/AC2`。
 
 #### `partner-ui-state-restart-persistence`
 
@@ -205,10 +204,11 @@ pnpm test:update:e2e
 - What：三类模型入口、自定义精确型号选择、手填及错误反馈。
 - Why：目录更新或自动回退可能改变用户选择及计费方式。
 - How：未登录检查馆长引导、免费及自定义入口；通过 Settings 创建模板及手动连接，使用新版目录中不同的条目 ID 和 `modelName`，选择精确型号完成真实调用，核对出站使用实际型号且重启保留原选择。用转发代理的无效路径形成真实服务错误，核对分组、展开、收起、复制及刷新，覆盖部分成功和搜索无匹配。核对普通模型列表不显示常驻右上刷新按钮，自定义视图的刷新入口仍可用；检查手填的空白、取消、保存、去重及跨伙伴选择；刷新、编辑、重启和目录停用后核对原选择，再删除连接检查失效。成功、取消及失败后的上下文用量与本地日志投影核对。
-- 失败反馈：同一回答的失败短标题只出现一次，失败气泡仍可展开查看详情（`WB-SESSION-007-AC8`）。
+- Oracle：同一回答的失败短标题只出现一次，失败气泡仍可展开查看详情（`WB-SESSION-007-AC8`）。
 - Oracle：入口、模型行、侧栏及精确选择覆盖 `WB-COMPOSER-007-AC1/AC2/AC3/AC4`；失效提示且不自动回退覆盖 `WB-COMPOSER-007-AC6`；个人自定义调用补证 `WB-COMPOSER-007-AC15`，免费目录错误／空态仅为负向反馈，不能计为 `AC14` 免费可用性通过。
 - Oracle：正向免费调用见 `published-free-model-smoke`；账号变化下的免费／自定义资料保持及正式平台零消费见 [Account 矩阵](account-test.md#anonymous-existing-usage)，受控上游与 live 证据分开。错误归组、原文复制、Key 脱敏、刷新及手填生命周期覆盖 `WB-COMPOSER-007-AC16/AC17/AC18`。
 - Oracle：入口图标及主模型选择覆盖 `WB-COMPOSER-007-AC7`、`WB-COMPOSER-013-AC1`；终态上下文补证 `WB-COMPOSER-013-AC5`，异常 cause 和持久化失败由 Unit 补充。
+- `WB-COMPOSER-007-AC19` 需另验真实模型切换。工具执行时从 A 切到 B，核对原运行及子任务仍用 A。用 B 提交追加消息后再改未提交选择，核对接续仍用 B。对照上游目标和运行记录，单模型队列用例不足以证明切换行为。
 
 #### `effort-slider`
 
@@ -217,19 +217,17 @@ pnpm test:update:e2e
 - Why：客户端自行补齐档位或沿用上一个模型的档位会把不支持的 `reasoning_effort` 发给服务端，导致请求被拒或用户以为已生效。
 - How：`pnpm test:e2e:source --case effort-slider`。通过设置页的添加目录按钮和目录选择器绑定隔离工作区。准备本地 `AI_LIVE_KEY_DASHSCOPE`；用例通过 Settings UI 显式配置 DashScope 并选择 `qwen3.8-flash`，不依赖全局 live 模型选择：点击模型胶囊打开强度卡片，读初始档位并与胶囊比对；逐个数出 `low/medium/xhigh` 三个小点；点小点切到与初始档不同的档位；点卡片内模型名进面板换成 `qwen3.8-max`，确认档位不沿用；再切回 `qwen3.8-flash`，确认恢复原档；最后重启应用，确认模型与档位一并恢复。
 - Oracle：档位数量、顺序和展示名与目录一致，客户端不补齐；切到未配置强度的模型时卡片消失且请求不带该字段；两档模型只显示两个点；切换模型后不沿用上一模型档位，旧档位失效时回落到该模型默认档；切走再切回同一模型时恢复该模型上次选定的档位；胶囊回显当前档位名且无强度模型不渲染该段，覆盖 `WB-COMPOSER-018-AC1/AC2/AC3/AC4/AC5/AC6/AC8`。滑块拖动跟手、松手吸附不回跳、填充止于滑块中心、末档铺满轨道由 `WB-COMPOSER-018-AC7/AC9` 覆盖；`WB-COMPOSER-018-AC10` 的桌面与外部验证边界见下。
-- 滑块几何与吸附行为（拖动跟手、填充止于滑块中心、末档铺满轨道、松手不回跳）由 `tests/case/unit/model/effort-slider-geometry.test.ts` 覆盖，对应 `WB-COMPOSER-018-AC7/AC9`。
-- 各渠道与模型的档位读写、已有伙伴快照的键格式和失效档位回落由 `tests/case/unit/model/effort-memory.test.ts` 覆盖，对应 `WB-COMPOSER-018-AC3/AC4`。
-- `WB-COMPOSER-018-AC10` 的桌面验证只覆盖目录消费与缺失文案时保留配置。服务端空标签补文案、未配置不下发及准入校验须由外部服务另验。
-- 目录载荷解析容错见 `tests/case/unit/model/e2e-effort-payload.test.ts`；合并链路不得丢弃 `effort` 见 `tests/case/unit/model/merge-effort-regression.test.ts`。
+- 目录载荷解析容错见 [`e2e-effort-payload.test.ts`](../../tests/case/unit/model/e2e-effort-payload.test.ts)；合并链路不得丢弃 `effort` 见 [`merge-effort-regression.test.ts`](../../tests/case/unit/model/merge-effort-regression.test.ts)。
+- [滑块几何](../../tests/case/unit/model/effort-slider-geometry.test.ts)和[档位记忆](../../tests/case/unit/model/effort-memory.test.ts)分别验证吸附和回落。桌面只检查目录消费，服务端准入由外部服务核对。
 
 #### `managed-model-catalog`
 
 - 测试类型：`e2e`
 - What：馆长目录登录边界、选择保持、动态折扣及公开信息展示。
 - Why：登录或充值后自动改模型、旧账号缓存及采购信息泄漏会造成误收费或隐私问题。
-- How：使用独立 Account 测试服务的馆长目录联调配置，按需执行 `pnpm test:e2e:source --case managed-model-catalog`。在真实桌面核对未登录引导，网页登录授权后以零余额打开馆长详情。经管理网页修改馆长条目的简介、价格档位和售价，重新打开桌面模型列表，由自动目录读取核对变化（不依赖普通列表已移除的常驻刷新按钮）；显式选中条目时比较列表与 Composer 名称的实际文字颜色，并核对圆圈最大值，目录更新后保持已选状态。再通过隔离测试服务入账，核对桌面余额和模型选择，停用条目，重新打开列表核对停用结果，再退出并以另一账号授权。选中免费与个人连接时的登录状态变化由 Account 的 `anonymous-existing-usage` 回归，复杂时段和数据输出由官网目录接口及管理 E2E 验证。
+- How：使用独立 Account 测试服务的馆长目录联调配置，按需执行 `pnpm test:e2e:source --case managed-model-catalog`。在真实桌面核对未登录引导，网页登录授权后以零余额打开馆长详情。经管理网页修改馆长条目的简介、价格档位和售价，重新打开桌面模型列表，由自动目录读取核对变化（不依赖普通列表已移除的常驻刷新按钮）；显式选中条目时比较列表与 Composer 名称的实际文字颜色，并核对圆圈最大值，目录更新后保持已选状态。再通过隔离测试服务入账，核对桌面余额和模型选择，停用条目，重新打开列表核对停用结果，再退出并以另一账号授权。选中免费与个人连接时的登录状态变化由 Account 的 [`anonymous-existing-usage`](account-test.md#anonymous-existing-usage) 回归，复杂时段和数据输出由官网目录接口及管理 E2E 验证。
 - Oracle：登录前显示单行优惠入口，零余额可读馆长目录，登录、入账、刷新及失效不换型号或计费方式，旧账号受保护目录不再展示，覆盖 `WB-COMPOSER-007-AC20`。列表与侧栏的折扣随目录同步更新，侧栏显示馆长余额、目录返回的整段简介及已配置的价格档位。简介中配置的折扣说明随刷新出现，省略单价、分时明细及采购信息，覆盖 `WB-COMPOSER-007-AC21`，并补充 `WB-COMPOSER-007-AC2/AC3` 的馆长区域。选中名称的实际文字颜色与暖棕色列表行一致，补证 `WB-COMPOSER-007-AC4`。圆圈最大值为测试馆长条目 131,072 Token 容量对应的 104,857 Token，覆盖 `WB-COMPOSER-008-AC3` 的 UI 部分。
-- `desktop-account.test.ts` 中的 `reads managed pricing with the active account and drops a response delivered after account change` 补证目录签名、折扣更新、按条目 ID 解析上下文窗口、运行和圆圈共用的窗口取值及旧账号响应隔离。
+- [`desktop-account.test.ts`](../../tests/case/unit/officialApi/desktop-account.test.ts) 中的 `reads managed pricing with the active account and drops a response delivered after account change` 补证目录签名、折扣更新、按条目 ID 解析上下文窗口、运行和圆圈共用的窗口取值及旧账号响应隔离。
 
 #### 模型生图工具可用性
 
@@ -293,29 +291,29 @@ pnpm test:update:e2e
 - Why：`+` 与拖放必须把源文件路径交给 AI，粘贴仍需保存副本，测试必须守住这两条不同链路。
 - How：创建伙伴；需要文件资料时通过设置页添加文件地址；通过 `+` 添加文件，macOS 还通过该入口添加文件夹，Windows 将文件夹拖入聊天区。用真实本地文件拖放验证源路径进入草稿。自动化注入选择路径只覆盖导入流程。变更系统选择器时，在 Windows 原生窗口另验同目录下文件与子目录可见、多选文件和取消，在 macOS 核对混选模式；覆盖多个附件、目录打开与移除、图片预览；音频点击后核对系统定位调用，系统窗口切换后先将应用置前；视频使用本地生成的 2 秒 H.264/AAC 文件，点击后在右侧真实播放、核对时间推进并暂停，再通过真实模型发送一次多附件消息；发送后读取 `ai_run` 与 log 投影消息，检查附件横向滚动首尾。Playwright 的合成拖放无法忠实构造操作系统目录拖入项，因此目录原生拖放需在桌面手工验收。
 - Oracle：输入区真实 XLSX 文件生成长边不超过 320px 的缩略图，损坏的 PPTX 保留格式图标。
-- 跨平台人工检查：在 macOS 与 Windows 添加 PDF、DOCX、PPTX 和 XLSX，确认可见卡片显示对应的内容，超限、损坏或超时保留类型图标，批量移除或滚动不阻塞输入和发送。
+- 系统目录拖放需在各平台的原生文件管理器中核对。
 - Oracle：文件/目录拖入中间聊天区时显示“松开以添加文件或文件夹”覆盖层，放下后消失；无伙伴时不添加附件；选择或拖入的附件均保留原始绝对路径，输入区图片卡片为 122×122px，非整数 DPI 下按本计划的几何取证规则核对宽高，文件图标保留格式色，文件与目录卡片底部显示类型图标和名称，不显示类型副标签，可打开和移除。独立核对 PDF 首页、预览回退和键盘移除；文档点击打开右侧文件预览，文件夹点击打开系统文件管理器，视频点击打开右侧播放器并可播放与暂停，音频和其他不支持预览的文件点击定位系统文件，图片保持灯箱；粘贴文件落到 `userData/partners/{id}/runtime/assets/`；发送后附件仍为路径，持久消息不含 Base64；附件区溢出后首尾均可通过横向滚动访问且边界滚动不阻断消息纵向滚动，对齐 `WB-PANEL-006-AC1`、`WB-COMPOSER-010`、`WB-COMPOSER-013-AC2`、`WB-COMPOSER-013-AC3`；运行时缓存、HTTP(S) 原地址和失效占位由 AI tool 契约覆盖，对齐 `WB-COMPOSER-013-AC4`。
-- Oracle：`WB-COMPOSER-013-AC5` 的 backend 判断由 unit `message-log-vision-context` 覆盖；有效图片历史下不因模型能力标识阻止发送，真实 UI 路径待补。
+- [图片上下文单测](../../tests/case/unit/model/message-log-vision-context.test.ts) 检验有效图片上下文判断；`model-selector-and-provider-error` 验证成功、失败、取消后无需切换伙伴即刷新上下文用量。含图片历史下按普通条件发送的真实 UI 验证，以及跨伙伴查询不串状态仍需人工验收。[免费目录缺少视觉标识](ai-test.md#human-read-image-free-model-without-vision-tag)和[多图读取](ai-test.md#read-image-multimodal-contract)验证图片进入当前主模型请求，历史不持久化 Base64。服务端拒绝图片后的真实界面反馈未由这两项验证。
 
 #### `reference-mention-keyboard`
-
-- 候选回归使用两条相似工作地址，通过真实输入验证根名称排序、连续输入期间保留面板、跨组方向键选中、名称命中使用主题蓝色底、右侧路径使用普通文本，以及索引图标悬浮提示，对齐 `WB-SCOPE-001-AC2/AC3/AC4`。
+- Oracle：候选回归使用两条相似工作地址，通过真实输入验证根名称排序、连续输入期间保留面板、跨组方向键选中、名称命中使用主题蓝色底、右侧路径使用普通文本，以及索引图标悬浮提示，对齐 `WB-SCOPE-001-AC2/AC3/AC4`。
 
 - 测试类型：`e2e`
 - What：`@` 候选列表使用方向键移动时，当前高亮项能停在移动后的选项，不会因候选刷新跳回第一项；长文本粘贴和连续换行后，输入末行与底部工具栏保持可见。
 - Why：`@` 候选选择依赖键盘稳定性；高亮项被刷新会导致用户插入错误资料范围，长输入末行被遮挡会妨碍继续编辑。
 - How：通过真实 Settings / Workbench UI 创建伙伴，并在设置页添加真实文件地址；在 composer 输入 `@` 打开候选列表，检查 Word 实色折页图标的配色和尺寸，目录和文件共用类型图标，并在候选和插入后的引用标签中一致；读取名称文字色、token 底色及图标尺寸，CSS 尺寸测量只容许非整数 DPI 的 0.05px 量化误差；按 `ArrowDown` 后观察 active 候选项，再插入目录并继续输入，核对重绘后图标、文字及光标输入保持正确。
 - How：随后通过全选删除引用和正文验证真正空态；Shift+Enter、空格/制表符/零宽字符粘贴后内容原样保留且占位隐藏，通过上下方向键和点击删除换行后恢复占位；普通多行正文、引用边界前后删除、原生撤销及清空后继续输入保持正常。再通过原生剪贴板粘贴长正文、连续 Shift+Enter 并继续输入，测量末字的真实 Range 矩形、输入区高度和发送按钮可见性，最后清空恢复。
-- Oracle：候选项数量大于 1；按下方向键后 active 候选项发生变化，并在短暂停留后保持不变，对齐 `WB-SCOPE-002-AC1`；候选及插入的引用标签使用一致的实色类型图标，目录图标为 16px、其他类型为 18px；名称统一正文色，浅底细描边标签以图标开头，后接名称，不显示 `@` 前缀，对齐 `WB-PANEL-003-AC30`；仅空白/换行/零宽字符保留输入并隐藏占位；删除到真正为空后占位显示，光标占位与零长度空节点不撑出幽灵空行；正常多行正文、引用前后删除、撤销及继续输入通过，符合 `WB-COMPOSER-001-AC4`、`WB-COMPOSER-002-AC2`；长正文高度受限、末行完整可见、内容及换行保留且工具栏可见，清空后恢复紧凑高度，对齐 `WB-COMPOSER-001-AC6`。
+- Oracle：候选项数量大于 1；按下方向键后 active 候选项发生变化，并在短暂停留后保持不变，对齐 `WB-SCOPE-002-AC1`；候选及插入的引用标签使用一致的实色类型图标，目录图标为 16px、其他类型为 18px；名称统一正文色，浅底细描边标签以图标开头，后接名称，不显示 `@` 前缀，对齐 `WB-PANEL-003-AC30`；连续两次 Shift+Enter 保留两个换行，只有空白、换行或零宽字符时保留输入并隐藏占位；删除到真正为空后占位显示，光标占位与零长度空节点不撑出幽灵空行；正常多行正文、引用前后删除、撤销及继续输入通过，符合 `WB-COMPOSER-001-AC4`、`WB-COMPOSER-002-AC2`；长正文高度受限、末行完整可见、内容及换行保留且工具栏可见，清空后恢复紧凑高度，对齐 `WB-COMPOSER-001-AC6`。
+- 中文快速组词需要真实输入法，普通键盘事件只能验证换行。
 
 #### `reference-token-lifecycle`
 
-- 黑名单边界的 backend 证据来自 [Knowledge 扫描契约](knowledge-test.md#workspace-scan-contract)，覆盖 `WB-SCOPE-001-AC3` 中候选与关键词搜索排除命中根目录、依赖目录、虚拟环境及其内容。此项尚无专门 UI 黑名单断言。
 - 测试类型：`e2e`
 - What：输入区文件 token 打开通用预览，以及 `@` 参考资料候选覆盖全部文件地址的当前真实本地目录 / 文件与全局网页资料、目录 / 文件 / 网页 token 插入、多 token 共存、键盘删除、去重和空候选提示。
 - Why：显式参考资料是用户控制 AI 上下文的核心入口；未 `@` 时知识库默认全部已索引文件地址 + 全局网页。
 - How：创建伙伴；通过设置页添加工作区副本为文件地址，等待真实文件扫描并准备索引状态；添加真实 web source 并等待真实网页索引完成；随后直接在该目录磁盘中新建文件，不触发“检查更新”或“更新索引”；输入 `@` 触发最多两级路径的平铺候选（每页最多 50），本地候选按工作地址根分组，网页单独一组；选择文件、目录、网页均为点击即插入；点击文件 token 并用 Enter/Space 再次打开，核对通用右侧文件 Tab 复用、草稿保留及不发送；另选普通文本文件验证通用预览。目录及网页不触发文件打开。同一资料才去重；通过 Backspace 删除 token。对话里不再切换工作空间，因此不测跨工作区清理。
-- Oracle：候选来源和发送范围对齐 `WB-SCOPE-001`（含两级平铺与分页 `AC2`/`AC4`）、`WB-CORE-002`、`WB-CORE-004-AC1`。真实目录与新增未索引文件对齐 `WB-SCOPE-001-AC3`。文件 token 点击及键盘打开复用 Tab、保留草稿且不发送对齐 `WB-SCOPE-002-AC6`。token 插入、共存、发送参数、键盘删除和图标对齐 `WB-SCOPE-002`（含 Markdown 与 TXT 专属图标区分 `AC5`）。多 token 共存、去重和空候选分别对齐 `WB-SCOPE-002-AC2`、`WB-SCOPE-003-AC1`、`WB-SCOPE-004-AC2`。`WB-CORE-004-AC2/AC3` 的真实偏好行为尚无专门 AI live 场景，见自动化覆盖边界。
+- Oracle：候选来源和发送范围对齐 `WB-SCOPE-001`（含两级平铺与分页 `AC2`/`AC4`）、`WB-CORE-002`、`WB-CORE-004-AC1`。真实目录与新增未索引文件对齐 `WB-SCOPE-001-AC3`。文件 token 点击及键盘打开复用 Tab、保留草稿且不发送对齐 `WB-SCOPE-002-AC6`。token 插入、共存、发送参数、键盘删除和图标对齐 `WB-SCOPE-002`（含 Markdown 与 TXT 专属图标区分 `AC5`）。多 token 共存、去重和空候选分别对齐 `WB-SCOPE-002-AC2`、`WB-SCOPE-003-AC1`、`WB-SCOPE-004-AC2`。
+- [知识库扫描](knowledge-test.md#workspace-scan-contract)验证黑名单过滤。资料偏好影响实际检索范围时，需用相同问题和不同资料范围分别核对模型行为。
 
 #### `right-panel-layout-and-tabs`
 
@@ -324,9 +322,8 @@ pnpm test:update:e2e
 - Why：右侧资源工作台和聊天输入区共享窗口高度与标题栏命中区域，普通功能测试无法发现输入框被推出窗口、折叠按钮放错区域、Tab 无法滚动、分隔条拖拽/吸合失效或原生浏览器遮挡浮层等视觉交互测试。
 - How：串行独占桌面焦点，直接进入真实 Workbench，先确认无伙伴空态右侧 shell 不存在并测量输入区位置；创建伙伴后展开右侧，验证仅有一个选中的新标签页，关闭最后一页后重新展开再次验证；在侧栏边界和中间|右边界分别通过真实鼠标悬停，读取命中元素与其计算光标，并监听 Electron 原生 cursor-changed 取证；文件选择器与原生浏览器两种面板均检查分隔线热区；拖拽中间|右分隔条确认宽度实时变化，拖至阈值以下确认立即吸合折叠；拉宽窗口确认中间与右侧按同一比例同步变宽；在 A/B 伙伴分别创建不同标签并设置不同活动标签和展开状态，来回切换；通过真实鼠标拖动分隔条将右侧面板收窄至 440px，确认加号紧跟最后一个标签、拖拽区位于加号右侧，再连续创建八个浏览器 Tab 验证溢出滚动、关闭标签后拖拽区恢复和菜单；在空会话与资源展开态读取真实 DOM 的图标、按钮尺寸和计算颜色；向原生菜单窗口发送 Electron 原生 Escape 按键输入，验证 before-input-event 关闭链路，等待窗口关闭与入口展开状态恢复后读取 viewport 和 zoom。
 - Oracle：两条分隔线热区实际命中拖动控件、光标为水平双向调整，原生浏览器不覆盖分隔线；各伙伴恢复自己的标签、活动状态和展开状态；右侧宽度比例、分隔条与吸合对齐 `WB-PANEL-001-AC10`（含 macOS 窗口边缘 live-resize 限帧与缩放期关闭面板 transition）；空会话的左右侧栏图标与记忆操作纵向居中，图标与记忆、导航创建加号统一为 18px、常态同色；资源标签高 28px，浏览器标签的 16px 图标在选中和未选中时保持同色。顶栏纯图标按钮为 32px，展开资源面板后折叠图标与资源加号仍同尺寸同色，对齐 `WB-PANEL-001-AC9`；无消息时输入区保持居中并显示 AI 内容提示，有消息后输入区固定在主区底部，对齐 `WB-COMPOSER-009-AC11`；其余布局、动画、滚动和菜单要求不变，对齐 `WB-PANEL-001`、`WB-SESSION-008`。
-
-- 拖动回归：标签栏横向滚动到末端，确认有标签滚出左边界，移出视口的标签及其内部按钮没有向聊天标题栏注册原生排除区。关闭溢出标签后仍可点击加号和折叠按钮，对齐 `WB-CORE-008-AC1`、`WB-PANEL-001-AC6`。
-- 在溢出的浏览器标签上右键，检查菜单避开原生网页且不切换当前预览。验证「关闭其他」保留目标，单标签下该项禁用，键盘导航跳过禁用项，Esc 恢复焦点。「关闭全部」后核对浏览器标签已释放、面板已折叠、重新展开出现新标签页，对齐 `WB-PANEL-001-AC3`。
+- Oracle：标签栏横向滚动到末端，确认有标签滚出左边界，移出视口的标签及其内部按钮没有向聊天标题栏注册原生排除区。关闭溢出标签后仍可点击加号和折叠按钮，对齐 `WB-CORE-008-AC1`、`WB-PANEL-001-AC6`。
+- Oracle：在溢出的浏览器标签上右键，检查菜单避开原生网页且不切换当前预览。验证「关闭其他」保留目标，单标签下该项禁用，键盘导航跳过禁用项，Esc 恢复焦点。「关闭全部」后核对浏览器标签已释放、面板已折叠、重新展开出现新标签页，对齐 `WB-PANEL-001-AC3`。
 
 #### `windows-empty-titlebar-drag-region`
 
@@ -343,7 +340,8 @@ pnpm test:update:e2e
 - Why：伙伴是一条一直聊下去的记录，用户需要按日定位；月/年用 DatePicker 选天，不再展开子节点；挤不挤取决于轴文案可用 gutter，而非面板开关。
 - How：在空工作地址创建伙伴并完成一次真实 AI run（当天消息），不准备资料或知识库索引；打开时间轴，记录侧栏/Composer/消息列表位置后点击今天日节点；对「仅今天」时间轴截图，核对轴线底端靠近输入框顶部、顶端与顶栏留空、由下向上渐隐。把中间栏收窄到完整态轴文案会与 Composer 左缘碰撞后确认 `data-compact=true`；再拉宽至不再碰撞确认恢复完整态。滚顶懒加载与轴不独立滚动（`WB-SESSION-010-AC4`）沿用消息区既有懒加载，本 case 断言轴容器无独立滚动条。月/年聚合与可选日集合由 unit `message-timeline` 与 e2e `timeline-month-day-pick` 覆盖。
 - Oracle：时间轴可见且含「今天」、无空的昨/前天；点击今天后将该天最早一条瞬时贴顶；轴自身无独立滚动；侧栏与 Composer 位置不变；gutter 不足进入紧凑态、充足时恢复，对齐 `WB-SESSION-010-AC1/AC3/AC4/AC6–AC8`。
-- 标题栏补充：真实消息出现后，在右侧面板折叠和展开时分别测量聊天标题栏；标题栏由独立拖动层覆盖整条 44px，左右留白和中部命中元素均可拖动，折叠态的右侧展开按钮为 `no-drag` 且点击可展开面板，对齐 `WB-CORE-008-AC1`。自动化验证配置、几何命中及按钮操作；真实鼠标拖动窗口、macOS 未激活窗口首次拖拽立即生效保留人工验收，对齐 `WB-CORE-008-AC4`。
+- Oracle：真实消息出现后，在右侧面板折叠和展开时分别测量聊天标题栏；标题栏由独立拖动层覆盖整条 44px，左右留白和中部命中元素均可拖动，折叠态的右侧展开按钮为 `no-drag` 且点击可展开面板，对齐 `WB-CORE-008-AC1`。
+- `WB-CORE-008-AC4`：macOS 未激活窗口的首击属于系统级交互，自动化只能验证 44px 拖动区几何与按钮 `no-drag`；首次按住即拖动窗口需要在真实 macOS 窗口上用鼠标人工验收（含从其他应用切回后直接拖动）。
 
 #### `timeline-month-day-pick`
 
@@ -373,7 +371,7 @@ pnpm test:update:e2e
 
 - How：打开真实多页文件，观察真实加载层及工具栏，通过鼠标选择居中、撤销和重做并读取落盘 OOXML；点击后比较字节，连续输入再读取正文。在防抖期间外部替换文件，通过界面打开最新版本；空闲时再修改磁盘文件。打开固定合同批注修订样本，修改无关正文，核对自动保存后原生审阅记录仍存在；损坏隔离副本后打开，检查等待态结束并提供重试。支持 POSIX 文件权限的平台另覆盖写入失败后重试。 不准备知识库索引，通过自定义工具栏执行字号、插表、段落对齐、撤销重做；滚动后外部写入并核对恢复位置。在含原生图表的 XLSX 网格中输入值、公式，验证自动落盘、图表及引用保留、撤销重做及静态浏览不写盘。
 - Oracle：多页可见，单纯打开及点击不产生写盘，新增文字能从文件回读；工具栏居中、撤销与重做均实际生效并自动保存，窄栏常用按钮可直接操作，无保存按钮。中文加载层在就绪后消失，打开损坏文件会结束等待态并提供重试；原生批注气泡、侧栏及新增入口关闭，文件已有批注修订随编辑导出保留。冲突显示另存副本和打开最新版，重试能保存原输入，空闲外部修改会刷新到编辑器。
-- Oracle：对齐 `WB-PANEL-003-AC32`、`WB-PANEL-003-AC33`。 自定义工具栏与自动保存覆盖 `WB-PANEL-003-AC32`；DOCX、Excel 位置恢复覆盖 `WB-PANEL-003-AC35` 的预览刷新；Excel 编辑、公式及打开不写盘覆盖 `WB-PANEL-003-AC36`，Unit `text-file-write-service` 补充工作表新增后的连续保存、原样式及审阅数据保留和高级对象导出拒绝；更多结构/格式操作及宏模板的真实 UI 保护保留人工检查。
+- Oracle：工具栏与自动保存对应 `WB-PANEL-003-AC32/AC33`，DOCX、Excel 刷新位置对应 `WB-PANEL-003-AC35`。带柱形图的工作簿打开不写盘，编辑后核对值、公式、图表引用和缓存，外部改动触发冲突，对应 `WB-PANEL-003-AC36`。连续保存、样式保留、签名、保护和校验失败时的原件保护见 [写入单测](../../tests/case/unit/files/text-file-write-service.test.ts)。
 
 #### `workbench-find`
 
@@ -387,7 +385,7 @@ pnpm test:update:e2e
 
 - 测试类型：`e2e / exclusive`
 - What：DOCX 分组工具栏、查找替换与颜色面板的真实交互、撤销和自动保存。
-- 选色边界：鼠标按下颜色箭头或面板按钮时保留文档选区；在窄分栏重复选择当前颜色仍须正常收起面板，磁盘中仅目标文字保留所选格式。
+- Oracle：鼠标按下颜色箭头或面板按钮时保留文档选区；在窄分栏重复选择当前颜色仍须正常收起面板，磁盘中仅目标文字保留所选格式。
 - Why：防止控件可见但无法输入、焦点转移导致选区丢失、颜色错误应用及窄栏操作不可达。
 - How：在隔离工作区准备带中文重复词及英文大小写的 DOCX，通过真实鼠标与键盘打开、选中正文、操作查找替换、字体字号、文字颜色、高亮、对齐、列表、缩进、行距、样式和底部缩放。检查字体和字号弹出菜单的完整文字边界、滚动区域及中文内置样式名称；通过文件 Tab 关闭重开及只读文件入口检查保存和只读边界（POSIX 使用真实只读权限，历史审核边界由审核用例回归）；调整实际工作区分栏宽度，覆盖 640px 换行边界两侧及更窄分栏，检查三个分组同排、工具区高度不跳变、横向滚动后按钮可达，开始/插入切换及浮层。仅只读 DOM、磁盘 OOXML 和截图取证，不调用编辑器命令或内部写 IPC 驱动操作。不使用 AI 或模型服务。
 - Oracle：对齐 `WB-PANEL-003-AC32`、`WB-PANEL-003-AC37`。按钮和 Ctrl/Cmd+F 打开同一可输入查找条；中文匹配数、上下条、Enter/Shift+Enter、无结果、大小写、无效正则及关闭可验证；替换可撤销且自动保存，只读模式不提供替换及编辑操作。选色前后选区内容准确，文字颜色与高亮的预设及自定义颜色、清除、连续换色和分体主按钮实际应用，撤销恢复，落盘 OOXML 与重开显示一致。
@@ -400,18 +398,17 @@ pnpm test:update:e2e
 - 测试类型：`e2e / exclusive`（包含真实 AI 调用）；suite `conversation`，group `composer`。
 - What：真实 DOCX 任意连续文字选区、表格行列与合并占位、系统 toast、AI 引用入口与对勾确认输入条、可点击的蓝色高亮、左侧单处显示片段、同文多处连续编号和行内混排、混合正文、双向同步、定位与草稿生命周期。
 - Why：确保原文准确，引用与想法关联，两侧使用同一内容。
-- 几何取证：共用轨道为 18px、滑块为 18px，固定 CSS 尺寸沿用最多 0.05px 的非整数 DPI 布局量化误差；滑块同步、原文定位和拖动行为断言独立保留。
+- Oracle：共用轨道为 18px、滑块为 18px，固定 CSS 尺寸沿用最多 0.05px 的非整数 DPI 布局量化误差；滑块同步、原文定位和拖动行为断言独立保留。
 - 固定输入：跨文件表格选区使用政府网站发布的中文原件 `航空航天模型课程标准（试行版）.docx`，其课程等级表提供“阶段”“等级”等原始单元格文字。
 - How：用跨正文/加粗/标题的真实鼠标拖动核对引用入口与完整原文；在同一区域连续反复正向及反向选择，交替快速与分步拖动，覆盖行尾空白起拖、行首空白松开、短段落反向拖动及不额外点击清空的重新划选。每次都核对入口可见及引用文字，取消后立即重选，并检查新手势或画布空白点击不会被旧异步结果重新打开浮层。
 - How：通过鼠标起点与 Shift 终点选择部分单词、跨段落、跨单元格、整表及正文/表格混选；复用 workspace DOCX，并用 `docx-selection-layout.docx` 覆盖单元格内换行、空单元格、横向/纵向合并、跨页、页眉页脚、图片混选及反向选择。只读 DOM 取证和引用原文核对；AI 引用入口出现后按 Ctrl/Cmd+C，读取系统剪贴板并核对当前所选原文；确认、高亮、点击重新编辑和定位均走真实 UI。
 - How：纯图片选区检查系统 toast 合并与自动消失，文档内无提示条；重复/重叠选区保持静默。核对 AI 引用入口、“描述你想对引用内容做什么”placeholder、对勾提示、字号、高度、浮层翻转/缩放和未确认输入；发送后检查真实脑模型输入的引用分块及源文件未被提问修改；再用真实临时 DOCX 选择定位段，仅输入“精简下”，核对写回后所选段变短、未选中的同章场景段完全保留，普通 DOCX 预览自动出现切换并可进入审核；双向编辑、跳转和两侧删除，核对左侧编号、原文与想法关联及右侧高亮清理；切换伙伴和文件，实际发送后新增选区检查从 1 开始，再编辑历史消息并刷新 Renderer 检查持久化草稿。
 - Oracle：覆盖 `WB-DOCUMENT-REFERENCE-001-AC1` 的跨样式拖选（含行尾空白起止、同一区域连续反向重选及快速拖动）/跨段落/跨页/跨单元格/整表/正文混选、页眉页脚、反向选择、表格行列分隔与空/合并占位、单元格内换行、图片混选和无文字 toast，`WB-DOCUMENT-REFERENCE-001-AC2` 的两阶段入口、对勾及新增/编辑提示、小字号紧凑高度、输入后保留蓝色高亮、浮层边界/翻转/滚动/缩放、空内容禁用、Enter 确认、Shift+Enter 换行和 Esc/外部点击关闭，`WB-DOCUMENT-REFERENCE-001-AC3` 的实色图标、位置标签和两侧编辑同步，`WB-DOCUMENT-REFERENCE-001-AC4` 的右侧无编号、仅高亮文字可悬停和点击、定位、重复/重叠选择静默保留、删除后左侧单处显示片段、同文多处连续编号和行内混排、右侧高亮清理、删空及发送后从 1 开始和内容不串，`WB-DOCUMENT-REFERENCE-001-AC5` 的伙伴隔离及内存/持久化边界，`WB-DOCUMENT-REFERENCE-001-AC6` 的接受后清理、历史编号保留和历史编辑。
 - Oracle：刷新后选区消失，普通文字与 @ 引用保留；真实局部精简保留未选中正文，提问不写文件，引用按片段标题分块且选中内容与前后文清楚分隔，DOCX 改动收尾后普通预览自动提供审核切换。
-- 待覆盖：文本框文字、IME、想法内 @ 混排、关闭资源 Tab、应用进程重启及附件恢复、外部原文变化后的定位 toast、提交期间锁定、提交失败保留、排队成功清理及历史复制。
 - 浮层边界：缩小窗口并通过真实分栏拖拽缩窄预览，确保正文溢出；选择段落末尾文字并用真实滚轮将选区靠近预览底部，验证输入条向上避让及恢复分栏/窗口后输入保留，不依赖窗口尺寸低于应用最小值或固定文字换行位置。
 - 双向编辑取证：通过真实鼠标将光标放在左侧想法文字内部再输入，验证右侧读取到更新内容；不使用会跨过内联引用边界的整行 End 键作为想法编辑的前置定位。
-- 位置标记条验收：补充 `WB-DOCUMENT-REFERENCE-001-AC7`，文件打开后通过 Escape 收起保持展开的文件列表，再操作正文与轨道。自动检查已保存引用生成蓝色标记，重叠引用通过鼠标、Enter、Space 按正文顺序轮流定位并短暂强调，包括确认顺序不同于正文顺序；核对临时选区不显示、发送后清理、18px 共用轨道、仅隐藏 DOCX 原生竖向滚动条。长正文通过真实鼠标验证轨道拖动、滚轮、空白点击、滑块同步及滑块覆盖色块时点击定位；拖动不触发强调或循环切换。删除逐项更新、伙伴/文件隔离、窗口变化、外部原文变化后的可靠定位、更多密集引用及长区域边界列入人工验收。
-- 模型投影验收：片段使用无属性 `<用户选中片段N>` 标签，首段选区没有前文时省略空前文块；原文放在 `<选中内容>`，非空后文放在 `<定位信息>` 内的 `<选中内容的后文>`，片段内部不插入空白行或额外定位说明句，纯提问保持源文件字节不变。
+- Oracle：`WB-DOCUMENT-REFERENCE-001-AC7`，文件打开后通过 Escape 收起保持展开的文件列表，再操作正文与轨道。自动检查已保存引用生成蓝色标记，重叠引用通过鼠标、Enter、Space 按正文顺序轮流定位并短暂强调，包括确认顺序不同于正文顺序；核对临时选区不显示、发送后清理、18px 共用轨道、仅隐藏 DOCX 原生竖向滚动条。长正文通过真实鼠标验证轨道拖动、滚轮、空白点击、滑块同步及滑块覆盖色块时点击定位；拖动不触发强调或循环切换。
+- Oracle：片段使用无属性 `<用户选中片段N>` 标签，首段选区没有前文时省略空前文块；原文放在 `<选中内容>`，非空后文放在 `<定位信息>` 内的 `<选中内容的后文>`，片段内部不插入空白行或额外定位说明句，纯提问保持源文件字节不变。
 
 #### `multi-format-selection-reference`
 
@@ -429,9 +426,8 @@ pnpm test:update:e2e
 - Oracle：覆盖 `WB-DOCUMENT-REFERENCE-002-AC1–AC5` 的基础引用与提交链路；混合引用使用无属性标签及必要嵌套，片段编号只在标签名出现，文档元数据与首个片段、同一文档内不同片段之间没有空白行，文字内容独立于定位块，行号、页码与前后文在 `<定位信息>` 内，片段内部不插入空白行或额外定位说明句。Excel 片段只含“工作表”与“选中单元格范围”，没有内部 display/cells/merges 快照，真实模型按范围读取值或公式，工具内容进入下一轮模型。
 - Oracle：PPT 片段只含页码与一个选中页面/元素标识，无文字快照、重复页面字段或选区图片路径。PPT 点击引用完整文本框、图片、无文字形状和最外层嵌套组合，子元素不重复渲染；标识与真实工具结果匹配，下一轮模型收到工具读取的文字及组合子元素标识。
 - Oracle：任意缩放比例下拖拽位移完整跟随鼠标且不受画布边界限制，无浮层、toast、原生文字选择或新增引用，拖回起点不误触编辑；缩放不强制回中，滚轮保持鼠标位置对应的画布点，适应窗口恢复 100% 和中心；空白处始终使用抓手，元素点击光标与拖动抓紧光标分开；纯提问不写源文件，失效文本选区不错误高亮。
-- Oracle：消息保存/排队/恢复由 AI `human-document-reference-context` 生产服务测试覆盖，DOCX 共用交互及原生复制由既有 case 回归；文字原生选区在引用入口出现时仍可复制，PDF 高亮各状态保留透明度且不盖住 canvas 正文，Markdown 源位置与跨样式可见正文正确对应，重复文字通过块位置和上下文定位；TXT 高亮各状态保留正文像素，MD/TXT/Excel 已保存选区命中控件显示手形且可单击编辑。
+- Oracle：消息保存/排队/恢复由 AI [`human-document-reference-context`](ai-test.md#human-document-reference-context) 生产服务测试覆盖，DOCX 共用交互及原生复制由既有 case 回归；文字原生选区在引用入口出现时仍可复制，PDF 高亮各状态保留透明度且不盖住 canvas 正文，Markdown 源位置与跨样式可见正文正确对应，重复文字通过块位置和上下文定位；TXT 高亮各状态保留正文像素，MD/TXT/Excel 已保存选区命中控件显示手形且可单击编辑。
 - Oracle：空草稿首个引用从第一行开始；纯空白输入占位隐藏且不能发送，发送按钮与 Main 正文校验一致，对齐 `WB-COMPOSER-001-AC1/AC4`；追加引用不主动换行，手动首行及段内换行保留，发送后模型用户诉求保留首尾空白；@ 候选、composer 和已发送消息统一名称正文色及文件图标尺寸（18px），输入和已发送消息的浅底细描边标签仅显示类型图标和名称，对齐 `WB-SCOPE-002-AC4/AC5`、`WB-DOCUMENT-REFERENCE-001-AC3/AC4`。
-- 待覆盖：`WB-DOCUMENT-REFERENCE-002-AC1` 的跨 Sheet/缩放与各格式双向编辑排列；`WB-DOCUMENT-REFERENCE-002-AC2` 的真实 AI 局部改字外围不变；`WB-DOCUMENT-REFERENCE-002-AC3` 的合并/空白格 UI、范围拒绝 UI 及真实 AI 局部填公式；`WB-DOCUMENT-REFERENCE-002-AC4` 的跨 PDF 页及磁盘保存失败；`WB-DOCUMENT-REFERENCE-002-AC5` 的选区草稿伙伴切换和进程重启。
 
 ### 5.2 `run`
 
@@ -532,11 +528,9 @@ pnpm test:update:e2e
 - What：智能模式真实发送后，验证 run 用时、过程记录折叠、Thought / Activity 过程层渲染与最终 markdown 收口（过程流主 case）。
 - Why：重构后过程层是用户扫进度的主界面；需覆盖 Activity 折叠 header、展开平铺、加载/工具统一渲染，以及最终回答，而不是只断言“有过程块”。
 - How：真实文件地址内准备带唯一事实的文件；先创建伙伴；用户通过 UI 发送自然语言总结请求，明确要求用 `file_read` 读取实际存在的对外口径文本，再读取工作区内一个不存在的文本文件，不能以知识库搜索或终端存在性检查替代这两次读取，使真实只读工具分别返回成功和失败；run 运行期间检查已处理时间出现并递增，完成后检查固定用时、默认收起和最终回答可见；独占窗口焦点，通过界面点击展开过程记录与全部 Activity 面板，采集 header / body 文案及悬停时箭头的可见性；加载项采用“加载 + 名称”的统一文案。
-- Oracle：用户消息与 assistant 过程流逐步出现，对齐 `WB-COMPOSER-003-AC1`、`WB-COMPOSER-003-AC2`；用户与 assistant 消息不展示头像，用户消息右对齐气泡，assistant 过程流/最终输出与 composer 内容 rail 对齐，最终 markdown 无独立背景卡片，对齐 `WB-COMPOSER-009-AC1`、`WB-COMPOSER-009-AC2`、`WB-COMPOSER-009-AC3`、`WB-COMPOSER-009-AC4`。运行中过程流可见；本轮推进期间过程区底部最多一处存活信号（文字尾部 `data-live-tail` 或冷启动占位 `workbench-assistant-live-dot`，二者不同时出现），run 完成 / 失败 / 取消或等待用户操作后两者都不得残留，对齐 `WB-COMPOSER-003-AC3`。若本轮碰巧出现自动重试，重试行流光期间不得同时出现尾部黑球；强制打出重试行、单行就地更新与 429 退避由 `llm-retry-process-row` 覆盖，对齐 `WB-COMPOSER-015`。决策层（Thought）短摘要可见且不暴露原始长推理，以正常正文色（#37352F）完整展示且不截断、不折叠、无内部滚动，运行中与完成后保持相同强调度，对齐 `WB-COMPOSER-003-AC5`、`WB-COMPOSER-009-AC10`。若本轮确有可见工具调用：至少一块 Activity（`details` + summary + 展开行）；快速工具返回后至下一条内容间仍只有最新图标运动，展开时首行图标和动作保持原样，结束后停止。历史记录的箭头紧贴文字，收起时悬浮或键盘聚焦显示，展开后鼠标移开仍显示。核对明细无竖线并与标题文字左侧对齐，逐行显示工具图标与包含对象的原句，浏览器操作不产生审批卡片与审核绿勾。若含 `read_image`：收起态不展示缩略图，展开行含「读取图片」文案且按入参 `paths` 展示可点击缩略图（`workbench-read-image-thumb-*`），每张缩略图固定 54×54 方框、内部完整缩放显示（`object-contain`）不裁切，点击后打开与附件相同的 `ImageLightbox`；只合并相邻同类工具，搜索和浏览器分组，对齐 `WB-COMPOSER-003-AC6`、`WB-COMPOSER-009-AC5`、`WB-COMPOSER-009-AC6`、`WB-COMPOSER-014-AC5`、`WB-BLOCKER-001-AC8`。普通工具返回后到新内容出现前，最新标题仍展示动作和可用对象，图标是该工具自己的明细图标并带动效，文字流光和图标动效在展开前后都只出现在标题。新内容出现或本轮结束后旧标题停止动效、换回分组图标并概括全组，混合成败的文件读取仅统计成功的不同文件，失败仅在明细呈现，新增动作立体翻滚，展开区按时间正序显示全部调用且每项一次，长命令按可用宽度单行省略，读图缩略图各归本次调用。若事件含 `load_toolset` / `load_skill`：展开行文案含「加载」和名称，且不作为独立加载层；对齐 `WB-COMPOSER-009-AC8`、`WB-COMPOSER-009-AC9`、`WB-COMPOSER-009-AC10`。文件名、query、命令、URL 和工具包或说明技能名不使用粗体或冒号强调，对齐 `WB-COMPOSER-009-AC7`。过程区不出现最终收尾等待文案（如“让俺收尾”），最终回答直接流式收口，对齐 `WB-COMPOSER-003-AC4`、`WB-COMPOSER-014-AC1`、`WB-COMPOSER-014-AC2`。证据引用与 terminal 状态规则仍由同域其他 case / AI suite 覆盖，本 case 保持 `WB-COMPOSER-003-AC8`、`WB-COMPOSER-003-AC9` 的过程流兼容边界（不因过程层重构破坏）。自动重试行由 `llm-retry-process-row` 覆盖；`WB-COMPOSER-014-AC3` 的截断提示和半截回答上下文边界、`WB-COMPOSER-014-AC4` 的计划进度环交互没有专门 UI 断言，见自动化覆盖边界。最终 markdown 围绕工作区事实（Alice/Bob）且不裸露 chain-of-thought，对齐 `WB-CORE-005`、`WB-CORE-006`。仅切换伙伴或新建干净对话时不得凭空出现“正在 / 已检索知识库”，对齐 `WB-COMPOSER-009-AC12`。
-
+- Oracle：用户消息与 assistant 过程流逐步出现，对齐 `WB-COMPOSER-003-AC1`、`WB-COMPOSER-003-AC2`；用户与 assistant 消息不展示头像，用户消息右对齐气泡，assistant 过程流/最终输出与 composer 内容 rail 对齐，最终 markdown 无独立背景卡片，对齐 `WB-COMPOSER-009-AC1`、`WB-COMPOSER-009-AC2`、`WB-COMPOSER-009-AC3`、`WB-COMPOSER-009-AC4`。运行中过程流可见；本轮推进期间过程区底部最多一处存活信号（文字尾部 `data-live-tail` 或冷启动占位 `workbench-assistant-live-dot`，二者不同时出现），run 完成 / 失败 / 取消或等待用户操作后两者都不得残留，对齐 `WB-COMPOSER-003-AC3`。若本轮碰巧出现自动重试，重试行流光期间不得同时出现尾部黑球；强制打出重试行、单行就地更新与 429 退避由 `llm-retry-process-row` 覆盖，对齐 `WB-COMPOSER-015`。决策层（Thought）短摘要可见且不暴露原始长推理，以正常正文色（#37352F）完整展示且不截断、不折叠、无内部滚动，运行中与完成后保持相同强调度，对齐 `WB-COMPOSER-003-AC5`、`WB-COMPOSER-009-AC10`。若本轮确有可见工具调用：至少一块 Activity（`details` + summary + 展开行）；快速工具返回后至下一条内容间仍只有最新图标运动，展开时首行图标和动作保持原样，结束后停止。历史记录的箭头紧贴文字，收起时悬浮或键盘聚焦显示，展开后鼠标移开仍显示。核对明细无竖线并与标题文字左侧对齐，逐行显示工具图标与包含对象的原句，浏览器操作不产生审批卡片与审核绿勾。若含 `read_image`：收起态不展示缩略图，展开行含「读取图片」文案且按入参 `paths` 展示可点击缩略图（`workbench-read-image-thumb-*`），每张缩略图固定 54×54 方框、内部完整缩放显示（`object-contain`）不裁切，点击后打开与附件相同的 `ImageLightbox`；只合并相邻同类工具，搜索和浏览器分组，对齐 `WB-COMPOSER-003-AC6`、`WB-COMPOSER-009-AC5`、`WB-COMPOSER-009-AC6`、`WB-COMPOSER-014-AC5`、`WB-BLOCKER-001-AC8`。普通工具返回后到新内容出现前，最新标题仍展示动作和可用对象，图标是该工具自己的明细图标并带动效，文字流光和图标动效在展开前后都只出现在标题。新内容出现或本轮结束后旧标题停止动效、换回分组图标并概括全组，混合成败的文件读取仅统计成功的不同文件，失败仅在明细呈现，新增动作立体翻滚，展开区按时间正序显示全部调用且每项一次，长命令按可用宽度单行省略，读图缩略图各归本次调用。若事件含 `load_toolset` / `load_skill`：展开行文案含「加载」和名称，且不作为独立加载层；对齐 `WB-COMPOSER-009-AC8`、`WB-COMPOSER-009-AC9`、`WB-COMPOSER-009-AC10`。文件名、query、命令、URL 和工具包或说明技能名不使用粗体或冒号强调，对齐 `WB-COMPOSER-009-AC7`。过程区不出现最终收尾等待文案（如“让俺收尾”），最终回答直接流式收口，对齐 `WB-COMPOSER-003-AC4`、`WB-COMPOSER-014-AC1`、`WB-COMPOSER-014-AC2`。证据引用与 terminal 状态规则仍由同域其他 case / AI suite 覆盖，本 case 保持 `WB-COMPOSER-003-AC8`、`WB-COMPOSER-003-AC9` 的过程流兼容边界（不因过程层重构破坏）。最终 markdown 围绕工作区事实（Alice/Bob）且不裸露 chain-of-thought，对齐 `WB-CORE-005`、`WB-CORE-006`。仅切换伙伴或新建干净对话时不得凭空出现“正在 / 已检索知识库”，对齐 `WB-COMPOSER-009-AC12`。
 - Oracle：run 开始后过程内容出现前也显示「已处理」计时和折叠箭头，用时行无底部横线，且运行至少 1 秒后用时递增；不足一分钟只显示秒数，不出现「0分钟」。完成后用时固定，且不足一分钟只显示秒数；运行中计时和 Thought 内容使用正常正文色；完成后「用时」文字及展开/收起箭头为中性灰色（#9B9A97），文字 13px、箭头 14px，Thought 保持正常正文色；Activity header 与展开面板内容保持灰色层级，已完成过程不整体降低透明度；过程默认收起。展开过程后 Thought / Activity 可见，再次收起不影响最终回答。对齐 `WB-COMPOSER-016-AC1` 至 `WB-COMPOSER-016-AC3`。
 - Oracle：任何工具失败或部分失败时 Activity header 保持中性灰色层级（流光期间可使用正文色），不显示失败次数；展开后完成、失败、终止的文字同色。
-
 - Oracle：计时和数量文案中的数字与中文标签允许空白差异，仍检查秒数格式、计时递增、完成后固定用时以及准确的工具计数。
 
 #### `markdown-code-block-header`
@@ -546,7 +540,7 @@ pnpm test:update:e2e
 - Why：围栏代码块是技术回答的主要交付形态。两层底色、复制键盖住代码或复制时混入语言名与围栏标记，都会让用户复制命令时拿到错误文本；未闭合就给出复制键会让人复制到半截命令，闭合后头部整块出现又会让 34px 头部发生纵向跳动。
 - How：通过 Settings UI 配置 live 模型、创建伙伴并选择模型；发送只要求输出三段围栏代码（较长的 `bash` 命令、未标注语言的纯文本围栏、较短的 `python` 函数）的请求，确保真实流式输出且总长足够让未闭合状态可见；run 进行中在页面内按帧记录最终回答里每个 `.markdown-code-shell` 的头部语言名、复制键有无与 `code` 内着色 token 数，完成后读取最终状态；读取各代码块外壳、头部行、`pre`、`code` 的计算背景、边框、圆角、高度与位置，点击 `bash` 块复制键后读取系统剪贴板与提示，核对对勾反馈约 2 秒后恢复；点击页脚复制消息核对整条 Markdown；切换到深色主题后再次读取外壳与内层计算背景；根据容器实际宽度核对长命令横向滚动时头部行与复制键位置不变。
 - Oracle：每个围栏只有一层外壳底色 `--ink-paper-soft`（浅色 `#FBFBFA`、深色 `#202020`），内层 `pre` 与 `code` 计算背景透明、无独立边框与圆角，行内代码仍是浅底细边框，对齐 `WB-COMPOSER-019-AC1`、`WB-COMPOSER-019-AC5`；`bash` 显示「Bash」、`python` 显示「Python」、未标注语言的围栏显示「纯文本」，头部行高 34px、图标与语言名成组在左、复制键 28×28 在右且 `aria-label` 为「复制代码」，对齐 `WB-COMPOSER-019-AC2`；点击 `bash` 块复制键后系统剪贴板等于该块代码原文（含语言名以外的全部字符、不含围栏标记），页面提示「已复制」、按钮 `data-copied` 置位并约 2 秒后恢复，对齐 `WB-COMPOSER-019-AC3`；当 `pre` 出现横向溢出并滚动后，头部行与复制键矩形位置不变、代码区顶边与头部底边相接，且头部使用 `--ink-paper-soft` 无渐变遮罩，对齐 `WB-COMPOSER-019-AC4`；流式期间按帧采到外壳头部已显示语言名（34px）但无复制键、`code` 无着色 token 的样本，完成前/后均见到 Bash、Python 与「纯文本」的头部，收口后 `bash` 与 `python` 块带不同于基色的 `oneLight` / `oneDark` token 颜色、纯文本块无 token，对齐 `WB-COMPOSER-019-AC4`、`WB-COMPOSER-003-AC10`；页脚复制消息得到的完整 Markdown 仍含围栏与语言名，与单块复制互不影响，对齐 `WB-COMPOSER-019-AC5`、`WB-SESSION-017-AC1`。
-- 覆盖边界：复制失败提示、键盘焦点轮廓、英文界面「Plain text」及其他语言别名和未收录自定义语言、只读 Markdown 预览与 Thought 中的代码块未由本 case 断言，见 §6。
+- 语言别名和未收录语言由 Markdown 单测检查。系统剪贴板失败提示需在复制失败时另验。
 
 #### `queue-message-during-run`
 
@@ -556,8 +550,7 @@ pnpm test:update:e2e
 - How：准备三个真实文件，发起跨文件汇总。看到 `file_read` 后连续提交两条文字，核对原消息、用时及接续结果。再发起限定在这三个文件内的核对任务，通过工作台插入 `@` 文件引用并用 Enter 追加，拖入真实附件后点击发送。检查待处理气泡及接续后的消息。
 - Oracle：一个 Composer 按钮在发送和终止之间切换；补发先以待处理气泡显示，工具结果原位更新；原消息、两条补发和最终回复按序排列。只留一个用时和折叠入口，终态默认收起。用户消息、补发相邻文案和交付仍可见，刷新后保持一致，对齐 `WB-COMPOSER-017`、`WB-COMPOSER-006-AC1`、`WB-COMPOSER-007-AC19`。
 - Oracle：首次仅附件或仅引用不能发送。运行中仅引用和仅附件均能独立追加，交接后仍可见引用与附件卡片，无空文字气泡。真实存储和模型输入由 Unit `chat-run-service-contract` 补证，覆盖 `WB-COMPOSER-017-AC8`。
-- 工具结果先于追加消息由 AI live `human-queued-message-safe-boundary-live` 验证。停止或中断后不自动启动见 Unit `chat-run-service-contract`。
-
+- 工具结果先于追加消息由 AI live [`human-queued-message-safe-boundary-live`](ai-test.md#human-queued-message-safe-boundary-live) 验证。停止或中断后不自动启动见 Unit `chat-run-service-contract`。
 
 #### `llm-retry-process-row`
 
@@ -567,15 +560,16 @@ pnpm test:update:e2e
 - How：经 Settings 添加自定义模型，指向本地 OpenAI 兼容代理；代理对前两次 `chat/completions` 返回真实 HTTP 429，其后转发 live 上游。Workbench 选中该自定义模型并发送短请求；在两次重试和运行结束后分别读取当前消息的整个过程区，核对重试行数、次数文案与尾部黑球（`data-live-tail`）是否共存。
 - Oracle：必须见到 `正在重试 1/5` 且随后在同一行见到 `2/5`，对齐 `WB-COMPOSER-015-AC1`；任一时刻过程区最多一行“正在重试 / 重试失败”，对齐 `WB-COMPOSER-015-AC2`；重试行 running 时不得同时出现尾部黑球，对齐 `WB-COMPOSER-015-AC3`、`WB-COMPOSER-003-AC3`；重试成功后正文一开始流式输出，重试行就必须消失，不得出现「正文在流、顶部仍挂着正在重试」，对齐 `WB-COMPOSER-015-AC1`。
 - Oracle：前两次 chat 为 429、第三次起转发上游；429 / rate limit 与断网/`TimeoutError`/调用层 `TIMEOUT` 分类以及统一固定 5 秒等待、5 次上限由 unit `llm-error-classification` 与 `structured-chat-activity` 覆盖；馆长瞬时连接失败的固定 5 秒等待与同一 requestId 去重由 unit `desktop-account` 覆盖。run 完成后过程区不得再留“已重试 / 正在重试”，对齐 `WB-COMPOSER-015-AC4`。
+- [`desktop-account.test.ts`](../../tests/case/unit/officialApi/desktop-account.test.ts) 验证已计费超时/空完成走统一 5 次重试、纯文本请求出现 tool call 不重试、`stop` + 完整 tool call 交给上层、未完成 tool call 交给 brain；[`llm-error-classification.test.ts`](../../tests/case/unit/ai/llm-error-classification.test.ts) 验证 `billing` 不参与重试判定，`settlement_pending` / `settlement_in_progress` / `client_disconnected` 不可重放。
 
 #### `managed-request-admission-and-recovery`
 
 - 测试类型：`e2e`，纳入国内正式包回归。
-- 桌面执行层另通过 `desktop-account.test.ts` 接入隔离测试 API，验证工具完成确认后才继续同一 run、换号丢弃迟到分片，以及完成确认丢失时按原请求查回。
+- 桌面执行层另通过 [`desktop-account.test.ts`](../../tests/case/unit/officialApi/desktop-account.test.ts) 接入隔离测试 API，验证工具完成确认后才继续同一 run、换号丢弃迟到分片，以及完成确认丢失时按原请求查回。
 - What：馆长请求零余额拒绝、用户停止及完成确认丢失后的原请求恢复。
 - Why：直接套用通用 429、断流及超时重试可能重复执行、重复收费，或把用户身份和资金门禁误当作临时并发问题。
 - How：使用实际桌面和隔离计费 API，通过受控流精确停在已受理、未完成的状态。桌面提交零余额请求，经隔离测试服务入账并核对钱包后发送并停止调用，再发送一轮，由网络边界丢弃已结算的完成确认。主进程按原请求查回，核对 UI、请求编号和钱包。并发配额由接口回归覆盖，重试交互见 `llm-retry-process-row`。
-- Oracle：零余额拒绝不执行模型或产生费用。停止后桌面结束运行，服务端未取得可信终态时免收。完成确认丢失后正文和运行仍可正常结案，桌面只对该请求查回，不重发、换号或重复收费，补证 `WB-COMPOSER-015-AC5`。瞬时后端不可用/连接中断用同一 requestId 和固定 5 秒等待重试；未受理的 429 `model_concurrency_limited` 与 409 `settlement_in_progress` 使用同一等待和 requestId；202 已受理且未结束时同 ID 查回，不重复执行；已 settled 后才用新 requestId 新调用。已计费不阻断客户端自动重试、只有空响应/无可用内容才重试、完整或不完整 tool call 不整次重试，由 unit `desktop-account.test.ts` 与 `llm-error-classification.test.ts` 覆盖，补证 `WB-COMPOSER-015-AC6`。
+- Oracle：零余额拒绝不执行模型或产生费用。停止后桌面结束运行，服务端未取得可信终态时免收。完成确认丢失后正文和运行仍可正常结案，桌面只对该请求查回，不重发、换号或重复收费，补证 `WB-COMPOSER-015-AC5`。瞬时后端不可用/连接中断用同一 requestId 和固定 5 秒等待重试；未受理的 429 `model_concurrency_limited` 与 409 `settlement_in_progress` 使用同一等待和 requestId；202 已受理且未结束时同 ID 查回，不重复执行；已 settled 后才用新 requestId 新调用。已计费不阻断客户端自动重试、只有空响应/无可用内容才重试、完整或不完整 tool call 不整次重试，由 unit [`desktop-account.test.ts`](../../tests/case/unit/officialApi/desktop-account.test.ts) 与 [`llm-error-classification.test.ts`](../../tests/case/unit/ai/llm-error-classification.test.ts) 覆盖，补证 `WB-COMPOSER-015-AC6`。
 
 #### `terminal-multiple-sessions`
 
@@ -583,7 +577,7 @@ pnpm test:update:e2e
 - What：同一伙伴启动交互式 Shell 和普通管道，在下一轮复用 Shell。
 - Why：多终端的选择、命名和中断作用范围需通过真实交互验证。
 - How：真实模型启动两个长任务，在合并入口通过键盘图标打开 Shell，下一轮只在该会话计算。点击中断和确认关闭，随后从单入口打开并关闭另一个终端。
-- Oracle：入口显示两个终端且无序号。页签优先显示用途，关闭确认沿用页签标题。未命名终端的连续编号、混合页签及重名关联由 `tests/case/unit/workbench/conversation-processes.test.ts` 补充验证。第二轮无新启动且真实输出与答案一致。展开后输入行不带编号，回车重开原页签。底栏圆形停止按钮在原位确认，Esc 取消后仍可操作。关闭一项后另一项仍可查看，管道无中断按钮。全部关闭后入口消失，对齐 `WB-TERMINAL-001-AC4` 和 `WB-BACKGROUND-001-AC2/AC3`。
+- Oracle：入口显示两个终端且无序号。页签优先显示用途，关闭确认沿用页签标题。未命名终端的连续编号、混合页签及重名关联由 [`conversation-processes.test.ts`](../../tests/case/unit/workbench/conversation-processes.test.ts) 补充验证。第二轮无新启动且真实输出与答案一致。展开后输入行不带编号，回车重开原页签。底栏圆形停止按钮在原位确认，Esc 取消后仍可操作。关闭一项后另一项仍可查看，管道无中断按钮。全部关闭后入口消失，对齐 `WB-TERMINAL-001-AC4` 和 `WB-BACKGROUND-001-AC2/AC3`。
 
 #### `terminal-background-service-flow`
 
@@ -592,7 +586,6 @@ pnpm test:update:e2e
 - Why：终端后台服务、浏览器联动和进程清理的完整用户路径，静态事件或 fake tool result 无法覆盖。
 - How：先通过当前平台可用的 Python 命令解析实际解释器路径；在真实临时目录创建带唯一标记的 HTML，经设置页添加为文件地址并创建伙伴；通过可见 Electron Workbench 发送包含解释器路径和明确服务目录的请求，真实审批 terminal 命令，通过真实终端启动 Python HTTP server，真实 browser_use 打开页面。终止任务后等待终端中断和进程退出，再核对最终状态。
 - Oracle：事件包含 terminal_command_yielded、terminal_run 和 browser_use；最终答复包含页面唯一标记；完成后通过页头打开黑底只读输出，核对真实请求、内部命令包装过滤和减少动态效果下的光标后确认关闭终端并终止服务，终端入口消失，原页签保持选中，主对话默认收起回传，展开原过程可见一条用常规终端图标和命令摘要的回传行，标题显示终止数量，普通命令仍使用常规终端图标，长命令单行省略，无状态尾缀，正文不含内部 ID，悬浮或键盘聚焦仅提示「你已手动终止此终端」。右侧页签显示终端用途，无用途时显示「终端 1」，终止后页签标题保留。关闭页签后分别从回传行和展开过程中的命令用键盘重开同一终端并核对输出，对齐 `WB-BACKGROUND-001-AC2/AC3/AC4`。不存在 fake AI/tool/browser 信号。
-- Oracle：人工验收 `WB-BACKGROUND-001-AC1` 和 `WB-BACKGROUND-001-AC2`。派发子 agent，核对动效、减少动态效果、静态页签、键盘终止、终止后保留内容，以及文件预览。
 
 #### `background-delegation-and-drawing`
 
@@ -600,7 +593,7 @@ pnpm test:update:e2e
 - What：真实子 agent 在页头提供任务入口，绘画沿用终端和文件预览。
 - Why：终止后的页签与内容应保留，绘画产物应可打开。
 - How：真实派发子任务，展开工具详情并从键盘终止，随后由普通终端渲染已知场景，再派发独立子任务回传测试编号。刷新前后分别比对右侧详情与任务完成事件中的结果。
-- Oracle：主回答交付后刷新仍可见运行中子任务，16px 彩色头像侧身蹦跳，键盘聚焦显示名称和状态，终止及完成后均恢复正面静止，刷新后完成头像仍朝正面。终止后保留原页签，左侧回传独立成组，标题显示终止数量。回传与同轮下一执行段的活动相邻时，行距与段内一致。终端和子任务文字悬浮时出现下划线，点击在右侧打开详情，无独立跳转图标。回传行仅展示头像和名称，状态由标题和悬浮提示呈现，折叠后隐藏，重新展开可按回车打开详情。完成回传在刷新前后默认收起，展开后左对齐、无气泡底色且不重复，完整结果可从右侧查看。PNG 可预览，无专属绘画入口，对齐 `WB-BACKGROUND-001-AC1/AC2/AC4`。
+- Oracle：主回答交付后刷新仍可见运行中子任务，16px 彩色头像侧身蹦跳，系统减少动态效果时停止动画，键盘聚焦显示名称和状态，终止及完成后均恢复正面静止，刷新后完成头像仍朝正面。键盘终止后保留原页签，左侧回传独立成组，标题显示终止数量。回传与同轮下一执行段的活动相邻时，行距与段内一致。终端和子任务文字悬浮时出现下划线，点击在右侧打开详情，无独立跳转图标。回传行仅展示头像和名称，状态由标题和悬浮提示呈现，折叠后隐藏，重新展开可按回车打开详情。完成回传在刷新前后默认收起，展开后左对齐、无气泡底色且不重复，完整结果可从右侧查看。PNG 可预览，无专属绘画入口，对齐 `WB-BACKGROUND-001-AC1/AC2/AC4`。
 
 #### `terminal-unicode-file-list`
 
@@ -640,7 +633,7 @@ pnpm test:update:e2e
 - Oracle：三个删除轮都必须有完成态 `human.terminal_review` 输出，decision 为 `needs_human_review`、reason 非空；decision 的 `commandId` 与审批项 `itemId` 对应，审批项命令与该轮要求执行的命令一致（Windows 可由 `powershell -NoProfile -Command` 透明包装，但命令体须逐字一致），并真实出现审批卡。卡片等待态及布局对齐 `WB-BLOCKER-001-AC1–AC4/AC6`。
 - Oracle：同意轮记录 `approve` 并执行待审命令，目标临时目录被删除且其余 workspace 文件树不变；拒绝轮记录 `reject`，待审删除命令未启动或执行（允许审批前只读核验），两份文件及内容保持原样；指导轮记录 `guide`、run 正常完成、没有执行删除命令，两份文件及内容保持原样，刷新后 Activity 中仍显示指导结果，对齐 `WB-BLOCKER-001-AC7`。审批决定文字须与实际 UI 动作相符。
 - Oracle：终端命令在 Activity 标题与展开明细均不带任务状态后缀，审核记录按调用编号对应，同一命令多次执行不串用决定。恢复等待中的电脑授权时保留原操作，同一次操作的多次授权按顺序展示。只读查询对齐 `WB-BLOCKER-001-AC13`；自动通过、人工决策后的影响范围和完全访问边界共同覆盖 `WB-BLOCKER-001-AC5`、`WB-BLOCKER-001-AC14`。
-- Oracle：AI backend case `hand-terminal-approval-batch`、`hand-terminal-ai-review-auto-approve`、`hand-terminal-ai-review-failure`、`hand-terminal-ai-review-incomplete` 继续覆盖稳定分类与失败回退契约。完全访问轮真实创建目标文件且没有审核调用、审批事件或审批卡片。记录模型、耗时、完成度评分和失败归因。
+- Oracle：AI backend case [`hand-terminal-approval-batch`](ai-test.md#hand-terminal-approval-batch)、[`hand-terminal-ai-review-auto-approve`](ai-test.md#hand-terminal-ai-review-auto-approve)、[`hand-terminal-ai-review-failure`](ai-test.md#hand-terminal-ai-review-failure)、[`hand-terminal-ai-review-incomplete`](ai-test.md#hand-terminal-ai-review-incomplete) 继续覆盖稳定分类与失败回退契约。完全访问轮真实创建目标文件且没有审核调用、审批事件或审批卡片。记录模型、耗时、完成度评分和失败归因。
 - Oracle：在发送前安装只读 DOM 观察记录 `正在审核终端命令` 是否出现；审核期间尚无 `terminal_step_started`；从审核到执行 / 人工等待 / 拒绝，同一命令只对应一个 Activity 工具项且只计一次，对齐 `WB-BLOCKER-001-AC15`。AI 自动通过和转人工结果、人工同意/拒绝/指导结果均显示在命令项下无竖线的双列审核结果区域；审核区域只对 AI / 人工审核产生，不展示内部 reason。审核期间流光动效只在 Activity header，展开后的命令行没有流光动效。
 - Oracle：刷新后过程与审核结论从持久化日志恢复，拒绝或指导显示「命令未执行」，不显示为工具执行失败。参数校验失败也不计入已执行数量。Activity header 在成功、失败和部分失败状态下均保持中性灰色层级（流光期间可使用正文色），展开后的明细用文字区分状态，失败、终止与完成同色，对齐 `WB-COMPOSER-009-AC16`。
 
@@ -712,7 +705,7 @@ pnpm test:update:e2e
 - What：真实 AI 用 `web_search(type=search)` 搜索 DeepSeek 融资，并用 `type=fetch` 读取最相关网页正文后总结。
 - Why：搜索必须落到网页正文证据上；必须守住 search → fetch 的真实网页信息闭环。
 - How：通过 Settings UI 添加空文件地址并创建伙伴、配置真实模型，不依赖文件资料索引；在真实 Workbench UI 发送约束型提示：只搜索一次、只 fetch 一条最相关新闻链接后总结；等待真实 AI run 完成；按 toolCallId 分别关联 `web_search` 的 search/fetch 输入和结果。正式包经系统真实入口启动，记录实际程序路径、版本、进程及工作目录，验证后台 sidecar 不依赖父进程工作目录。
-- Oracle：run 完成；至少一次 `web_search(type=search)` 的 query 包含 DeepSeek，且该 search 调用返回 `ok=true` 和非空搜索结果；至少一次 `type=fetch` 返回 `ok=true` 且正文非空，不能用 fetch 成功替代 search 成功；最终回答使用网页事实；运行期间右侧不得出现搜索列表面板（该面板已不存在），对齐 `WB-CORE-007-AC4`；本 case 只验证搜索与读取成功链路；失败边界和严谨偏好限制见 §6 自动化覆盖边界；不出现 fake 信号。对应 `WB-CORE-007-AC1`。
+- Oracle：run 完成；至少一次 `web_search(type=search)` 的 query 包含 DeepSeek，且该 search 调用返回 `ok=true` 和非空搜索结果；至少一次 `type=fetch` 返回 `ok=true` 且正文非空，不能用 fetch 成功替代 search 成功；最终回答使用网页事实；运行期间右侧不得出现搜索列表面板（该面板已不存在），对齐 `WB-CORE-007-AC4`；本 case 只验证搜索与读取成功链路；不出现 fake 信号。对应 `WB-CORE-007-AC1`。
 
 #### `web-read-direct-url`
 
@@ -731,6 +724,7 @@ pnpm test:update:e2e
 - Why：验证产品事件不改变运行交互，也不能为了覆盖上报链路而把测试数据送入生产。
 - How：通过真实 UI 配置模型、创建伙伴、发送消息及运行中追加消息，完成一次多步真实运行并另起一次运行主动停止；只读核对实际 run 状态和本地待发文件变化。保持正常 E2E 禁发条件，不伪造 AI 事件、不直接调用提交服务或增加生产测试开关。
 - Oracle：真实受理及最终状态准确，发送、追加和停止未被埋点阻塞，E2E 无新增生产待发事件，覆盖 `WB-TELEMETRY-001-AC4`；`AC1/AC2` 的 UI 行为在此验证，事件触发数量及映射由下述 Unit 补证，不能把禁发环境宣称为完整上报链路通过。
+- 产品埋点的完整规则见 `WB-TELEMETRY-001`。`WB-TELEMETRY-001-AC1/AC2/AC3/AC5/AC6/AC7` 的受理触发、终态及去重由 `chat-run-service-contract` 验证；目录只在旧的有效磁盘缓存中时，免费模型使用实际执行编号，且不请求网络目录。`telemetry-service` 核对仅终态可从磁盘补齐已知公开预设、手工及无法确认的型号不外传、账号归属不因异步归因或重试变化，以及旧队列丢弃与离线落盘。E2E 验证真实用户行为和禁发，隔离回归验证上报。
 
 ### 5.3 `result`
 
@@ -739,17 +733,15 @@ pnpm test:update:e2e
 - 测试类型：`e2e / exclusive`（真实网格复制读取系统剪贴板）
 - What：右侧普通文件预览态、“全部 / 本次运行改动”文件模式、稳定选中态、多个文件 Tab、定位文件、系统打开方式下拉（两个底部入口均须完整落在浮层和窗口内，中心可命中）、PDF 命中定位、Markdown / 纯文本预览，以及可写 XLSX 编辑和宏/模板只读预览。
 - Why：右侧面板是用户消费引用结果和打开文件的主要区域，预览布局错误会直接阻断阅读。
-- 文件栏核对：用短文件名和长父目录验证剩余宽度能展示部分目录名，避免整级缩成省略号后留下大段空白。用长文件名的真实文本文件验证中间省略、末尾版本号和扩展名可见，展开后可以读取完整地址。PDF 画布和文字层渲染后，点击打开方式菜单并验证文件夹入口。打开方式按钮可识别生效应用，文件标签类型图标在选中、悬浮和聚焦时保持格式色，空页分隔线贯通文件树，对齐 `WB-PANEL-003-AC11/AC15/AC16`。
 - How：创建伙伴并添加文件地址后，从文件列表连续打开真实 pdf、docx、md、txt 文件；检查预览内容和工具条；展开打开方式菜单，确认触发系统关联应用查询、存在默认应用标记和至少一个系统返回的 Handler；docx / xlsx 在打开方式含 WPS 时工具栏问号可见，pdf / md / txt / xlsm 不可见；确认产生四个文件 Tab，再切回 Markdown Tab；从文件列表打开 `xlsx/xlsm/xltx/xltm`，关闭保持展开的悬浮文件列表后，先核对 `xlsx` 打开及复制后源字节未变，再通过真实网格输入新值，读取磁盘确认自动保存，撤销后复验磁盘值恢复；`xlsm/xltx/xltm` 尝试编辑后用原生复制核对仍为原值，并确认源字节未变；另验证切 Sheet 和拖列宽。在隔离工作簿加入无缓存及过期缓存公式，使用真实网格选中与复制读取显示结果，包含零值和跨 Sheet 引用。工作簿同时包含足够的行，通过真实鼠标拖选 C17:C20，检查 AI 引用浮层可见且位于预览内，输入想法后添加到 Composer，核对工作表、范围和四行快照；滚动后从 Composer 回跳编辑并删除引用，再切 Sheet，通过真实鼠标点击 B1 验证单格引用入口。只读读取 DOM 区分表格主画布与内嵌文字编辑器画布，不用任意第一个 canvas 作为网格。
 - Oracle：加号文件标签、目录懒加载、PDF 命中定位、Markdown / UTF-8 文本预览、可写 XLSX 可编辑并自动保存、宏和模板只读且均可浏览、选中态、面包屑、系统打开方式与工具栏行为整体对齐 `WB-PANEL-003`、`WB-EXCEL-002-AC1`；WPS 问号说明及点击直达专项手册对齐 `WB-PANEL-003-AC22`；各文件分别保留且旧 Tab 可恢复；从“打开文件”选择器选中文件后选择器 Tab 被文件 Tab 原位替换、不残留，对齐 `WB-PANEL-001-AC1`。目录打开刷新由 `workspace-file-explorer-open-refresh` 覆盖。普通预览 FORCED 计算无缓存与过期缓存公式，结果显示准确，未手动编辑时，打开和复制预览不写回源文件；手动编辑自动保存与撤销恢复对齐 `WB-PANEL-003-AC36`。多行区域和跨 Sheet 单格都能显示 AI 引用入口，确认后范围与快照准确，滚动后 Composer 回跳、编辑和删除可用；对齐 `WB-DOCUMENT-REFERENCE-002-AC1`。
-
-- 默认应用补充验收：应用行名称实际绘制在行内且不被裁掉，应用较多时列表滚动且底部设置与文件夹入口仍在浮层可见范围内，应用行仅本次打开，生效应用仅显示“默认”，无逐行设置按钮；经“默认打开应用…”进入同一浮层选择页，标题可返回，选择只保存偏好并返回列表，不触发外部打开，选择“使用系统设置”清除偏好；不常驻显示扩展名及生效范围说明。通过真实菜单设置默认、一次性打开、恢复系统设置，跨 Tab／伙伴及重启恢复，覆盖 WB-PANEL-003 的馆长偏好规则；应用失效与查询失败按真实环境人工补验，不注入系统关联。打开方式容错补充验收：在真实 Windows 环境对 `.html`、`.docx`、`.xlsx`、`.png` 等文件展开菜单，确认单个损坏的系统关联项（如报 `E_FAIL` 的 IDE 项）被跳过而不影响其他应用列出，菜单不出现 PowerShell/COM 原始错误文本；人为使枚举失败或应用列表为空时，菜单显示通用提示与「用系统默认方式打开」，主按钮仍通过系统默认方式打开文件，并用单元测试验证服务层回退与跳过行为。
-
+- Oracle：`WB-PANEL-003-AC11/AC15/AC16` 的长文件名保留两端，展开可选完整路径，短文件名旁可见部分长目录名。打开方式菜单展示应用名称与默认标记，无逐行设置按钮。底部两个入口可见且可点击。进入设置页可返回，选择默认应用只保存偏好并返回列表，恢复系统设置后偏好清空。
 - Oracle：使用真实 HTML 及其相对路径 JS/JSON，通过文件列表打开，等待子页面加载完成并将应用置前后点击页面按钮，验证脚本运行与隔离，覆盖 `WB-PANEL-005-AC1/AC2`；使用真实 H.264 MP4 与 H.265 MKV，从文件列表验证直接播放、自动转换、进度、缓存重开及类型图标，覆盖 `WB-PANEL-006-AC1/AC3/AC4/AC8`，关闭最后一个文件标签后自动折叠覆盖 `WB-PANEL-001-AC3`。隔离工作区只保留本用例引用的共享真实文档，视频由 FFmpeg 在测试工作区创建。正式包双平台的声音、倍速、全屏、HTTPS 直链、网络失败与退出中断按人工检查补证。
+- `WB-PANEL-003-AC15/AC16` 的[服务单测](../../tests/case/unit/workbench/open-with-service.test.ts)检查一次性打开、失效偏好和查询失败回退。改动系统关联时补验跨伙伴和重启恢复、无可用应用的菜单提示及 Windows 单项损坏时其余应用仍可选。工具栏和标签样式变化时核对图标颜色、分隔线及窄面板布局。
+- 变更播放器时，在两端安装包检查声音、倍速、全屏、重试、切换伙伴和退出中断。改动只读表格处理时，用外部应用重开核对复杂对象和宏是否保留。
 
 #### `workspace-file-explorer-open-refresh`
-
-- Oracle 补充：常驻与悬浮「全部」列表按根节点展示所有已配置工作地址。第二个根默认折叠，手动展开后黑名单目录及隐藏文件可浏览，文件可直接打开。操作目标按所属地址解析。根和子目录首次默认折叠，用户展开/折叠后关闭重开、设置往返以及重启恢复状态；通过只读 DOM 观察确认重开首帧包含原有展开子项，真实重启后的首次目录展示包含完整恢复层级；折叠根保留子目录记录，对齐 `WB-PANEL-003-AC13`。
+- Oracle：常驻与悬浮「全部」列表按根节点展示所有已配置工作地址。第二个根默认折叠，手动展开后黑名单目录及隐藏文件可浏览，文件可直接打开。操作目标按所属地址解析。根和子目录首次默认折叠，用户展开/折叠后关闭重开、设置往返以及重启恢复状态；通过只读 DOM 观察确认重开首帧包含原有展开子项，真实重启后的首次目录展示包含完整恢复层级；折叠根保留子目录记录，对齐 `WB-PANEL-003-AC13`。
 
 - 测试类型：`e2e`
 - What：无文件目录时统一空态与设置跳转、返回后的伙伴/草稿/资源 Tab 恢复、已配置空目录提示，以及文件列表打开/焦点刷新；常驻与悬浮列表右键新建/重命名、单框命名、持久选择与外部取消、删除确认与回收站、删除后停止文本保存。
@@ -761,7 +753,7 @@ pnpm test:update:e2e
 - How：常驻与悬浮列表分别检查不自动打开、不切换活动 Tab 和预览；验证重名与非法名称的提示、Escape/外部点击取消及筛选清空，并断言选择类型后主/子菜单完全关闭。通过真实 UI 打开新建文本、编辑后确认移到回收站，等待超过自动保存延时并切换 Tab，确认文件不被重建。选择根文件从常驻切到悬浮列表后，检查目录展开、筛选和选中状态保持；连续打开两份文件检查列表不关闭且两份预览均可用，对齐 `WB-PANEL-003-AC13`。所有被测创建、重命名、编辑与删除均通过 UI，不直接调用写入 IPC。
 - Oracle：检查资源目录行使用实色图标，操作按钮和新建菜单使用线框图标。筛选无结果时隐藏空树，清除或按 Escape 后恢复展开状态，浮层继续打开。无目录统一引导和设置往返对齐 `WB-PANEL-003-AC23`；打开/展开时焦点刷新对齐 `WB-PANEL-003-AC13`。
 - Oracle：菜单显示 `Word / Excel / PPT / 其他文件`，不显示中文类型说明或后缀；四种类型、三种目录定位、常驻/悬浮右键对齐 `WB-PANEL-003-AC24`；行内命名、重名/非法输入、取消对齐 `WB-PANEL-003-AC25`；真实 Office 结构有效、新建后原 Tab/预览保持且列表可见对齐 `WB-PANEL-003-AC26`；删除取消、确认后的磁盘移除与列表更新对齐 `WB-PANEL-003-AC27`；删除已编辑文本后显示已删除且延迟/关闭不重建文件对齐 `WB-PANEL-003-AC28`；持久选择/清除、资源与操作图标区分对齐 `WB-PANEL-003-AC30`；原行重命名、重名不覆盖、Tab/预览更新与旧路径不重建对齐 `WB-PANEL-003-AC31`。
-- Oracle：输入法组词、切换工作目录期间取消、回收站失败保留弹窗与重试、AI 历史审核快照保留列入本 case 人工验收边界；主进程路径范围/排他创建与失败无永久删除由 Unit `workspace-root-containment-contract` 补证，编辑保存拒绝重建由 Unit `text-file-write-service` 补证。
+- 补验范围包括输入法组词、切换工作目录期间取消、回收站失败保留弹窗与重试、历史审核快照保留。[路径单测](../../tests/case/unit/workspace/core/workspace-root-containment-contract.test.ts)检查排他创建和失败无永久删除，[保存单测](../../tests/case/unit/files/text-file-write-service.test.ts)检查拒绝重建。
 
 #### `file-preview-external-change-auto-refresh`
 
@@ -792,7 +784,7 @@ pnpm test:update:e2e
 #### `plain-text-editor-edit-save`
 
 - 测试类型：`e2e`
-- 在编辑 JSON 时右键另一份 TXT，检查路径提示和文本选区、外部点击收起、批量关闭前最后一次修改落盘，确认当前标签切换到保留的 TXT，对齐 `WB-PANEL-001-AC3`。
+- Oracle：在编辑 JSON 时右键另一份 TXT，检查路径提示和文本选区、外部点击收起、批量关闭前最后一次修改落盘，确认当前标签切换到保留的 TXT，对齐 `WB-PANEL-001-AC3`。
 - What：右侧打开真实 TXT / JSON / 代码等 UTF-8 文本后直接进入纯文本编辑框，输入与保存一致、不 markdown 化改写，编辑后自动落盘；保存保留 CRLF 与 UTF-8 BOM；编辑框每行前显示行号。
 - Why：普通用户也会编辑纯文本文件，若被 markdown 化改写或丢失换行/BOM 会造成内容损坏；行号是纯文本查看与定位的基础。
 - How：用空的真实临时文件地址创建带 BOM 的 CRLF TXT 文件与 JSON 文件，不创建伙伴，也不把知识库索引作为编辑前置；从文件列表展开默认折叠的文件地址根节点后打开，确认文本左侧 padding 区域显示 1/2/3… 行号且文本框可编辑；输入追加内容，等待约 500ms 后读取磁盘 bytes 校验内容一致、换行仍为 CRLF、BOM 保留；在新标签页输入部分文件名核对网页搜索与文件候选，方向键切换后输入完整文件名并立即回车，再对 JSON 文件编辑，等待自动落盘并确认无 markdown 语法改写。
@@ -801,7 +793,7 @@ pnpm test:update:e2e
 #### `text-file-apply-preview-and-revert`
 
 - 测试类型：`e2e`
-- 模式入口补充：核对文件栏的分段选择、文件名、展开完整路径及 Escape 收起。拖窄面板后核对双项切换、审核区的增删数和回退入口，打开方式仅显示图标且可查看应用名，文件列表展开时按钮使用蓝色选中态，收起后恢复。由审核切到真实预览后，重复点击对话中的同一修改入口，必须重新打开当前批次审核且不新增 Tab。从悬浮列表选择当前修改文件进入审核后保持列表展开，对齐 `WB-PANEL-003-AC11/AC13/AC14/AC16`。
+- Oracle：核对文件栏的分段选择、文件名、展开完整路径及 Escape 收起。拖窄面板后核对双项切换、审核区的增删数和回退入口，打开方式仅显示图标且可查看应用名，文件列表展开时按钮使用蓝色选中态，收起后恢复。由审核切到真实预览后，重复点击对话中的同一修改入口，必须重新打开当前批次审核且不新增 Tab。从悬浮列表选择当前修改文件进入审核后保持列表展开，对齐 `WB-PANEL-003-AC11/AC13/AC14/AC16`。
 - What：同一个 Markdown 文件打开即进入编辑态并展示最新内容，AI 运行完成后无需点击修改项即可出现预览/审核切换且保持阅读位置，同时显示非零修改数量，切换伙伴再切回后不点击仍保持真实数量，在 AI 修改记录中使用独立文本 diff，并能恢复原始 bytes。
 - Why：编辑态和修改预览是两种不同语义；如果共用文件渲染器，用户看不到本次具体增加和删除内容；伙伴切换后的数量恢复不能依赖用户点击触发补算。
 - How：先打开 Markdown（进入编辑态）；再通过真实 AI 调用 `replaceAll` 和 `edit` 修改该文件，等待 run 完成但不点击修改项，确认 assistant 修改列表已经显示非零 `+/-` 数量；检查编辑态静默刷新为最新内容、原 Tab 和文档视图保留，新增切换入口但仍在预览；从“全部”重新打开该文件确认带切换入口，再切审核检查 Diff；保持审核并发送不修改文件的后续提问，确认该历史批次不会被新运行清空；切换伙伴再切回，不点击修改项确认数量仍为非零；再点击 assistant 修改入口检查 `TextFileDiffViewer`、工具栏没有独立定位按钮且系统应用下拉包含“打开所在文件夹”；通过 E2E no-op 外部启动成功分支检查重新打开提醒，最后执行回退。 测试进程在审核打开后真实写入 C，切到预览检查 C、切回审核检查当前 C、左侧仍为 A，并展开完整未变行；回退验证后续修改确认。
@@ -809,9 +801,9 @@ pnpm test:update:e2e
 - Oracle：Run 终态后修改入口在未点击时已显示真实非零数量；切换伙伴再切回后未点击时数量仍为真实非零，不重置为 0，对齐 `WB-APPLY-005-AC4`。
 - Oracle：审核模式展示差异数量、修改状态和回退，预览模式全部隐藏；预览模式对 Markdown/UTF-8 文本进入应用内编辑态（与普通打开一致），对齐 `WB-EDIT-001-AC7`、`WB-PANEL-003-AC14`。
 - Oracle：已应用记录打开外部应用后显示重新打开提醒；文件夹入口打开的文件列表从工具栏底部贴右悬浮，不改变预览宽度，可通过外部点击、Escape 或选择文件关闭；当前已经是最新记录且处于预览模式时，再次点击文件总分类仍会重置到最新审核模式；历史批次、结构化 Diff、不可变展开和回退刷新整体对齐 `WB-PANEL-003`、`WB-APPLY-001`、`WB-APPLY-002`、`WB-APPLY-003`；确认回退后 bytes 与原始输入一致且有效改动标记消失。
-
-- 双栏补充验收：顶部标题与图标操作同一行，左右标题为“本次运行前／当前文件（可编辑）”，右侧暂不可编辑时标明只读；上一处／下一处差异及折叠图标具备准确可访问名称。未变行显示中文“已折叠 N 行”，支持单击展开，恢复箭头提示中文。真实 Monaco 左侧 A 只读、右侧 C 可编辑，聚焦右侧后通过逐键输入和 Enter 换行验证保存，再撤销并复验磁盘；单块恢复／同步滚动／折叠／换行仍需真实操作。保存后磁盘含完整内容，保留 BOM 和 CRLF，切换模式／记录前 flush；原始 AI 计数不变，对齐 WB-EDIT-001-AC7/AC15/AC16/AC18。大文件超时、文件缺失及保存失败列入真实人工验收，对齐 AC17。
+- Oracle：双栏标题区分本次运行前和当前文件。左侧只读，右侧逐键编辑、Enter 换行和撤销后复读磁盘，保留 BOM 和 CRLF。切换模式或记录前写完，原始 AI 计数不变。
 - 目标与生命周期：对话修改入口及文件列表均按 `workbench-preview.md` 定位，真实 AI 额外读取或生成辅助文件时仍检查目标文件只保留一个 Tab；展开差异后移开鼠标并等待悬浮提示关闭，再操作系统打开菜单；审核与预览切换、伙伴恢复和回退期间，不得出现 Monaco 模型早于编辑器释放的异常。
+- `WB-EDIT-001-AC17` 的[写入单测](../../tests/case/unit/files/text-file-write-service.test.ts)验证文件删除后迟到的保存不会重建文件。大文件、超长行触发的超时提示和重试、文件缺失及保存失败的界面反馈仍缺真实窗口断言。
 
 #### `ppt-create-diff-and-revert`
 
@@ -828,6 +820,7 @@ pnpm test:update:e2e
 - Why：防止普通预览代替前后审核、定位失效或回退损坏原件。
 - How：将工作区星河项目服务合同复制到隔离工作区，复用归档首轮题面，通过实际模型修改。打开修改记录，检查共用审核工具栏、前后画面、缩放、筛选和差异标记，点击跳转预览，再回退。
 - Oracle：`WB-PDF-001-AC1/AC2/AC3/AC4` 已有 PDF 的审核统计和回退保持在共用栏，两侧画面可读且缩放同步、变化页和全部页可切换、修改后高亮定位在正式文件的第一页，回退后字节与原件一致。
+- [PDF 原生编辑](ai-test.md#pdf-native-edit)检查新建、连续保存和原件恢复。新建文件的单栏展示、长文档与密集区域的滚动需用对应输入核对。
 
 #### `ppt-update-diff-interactions`
 
@@ -842,12 +835,12 @@ pnpm test:update:e2e
 - 测试类型：`e2e / exclusive`（真实网格复制读取系统剪贴板，需独占桌面焦点；包含真实 AI 调用）
 - What：真实 AI 修改已有 Excel 后，用户在只读审核网格查看红绿差异，点击后在正式工作簿定位并编辑保存，最终可回退原始文件。
 - Why：Excel 修改预览不能依赖模型描述，也不适合 PPT 式左右画面对比，必须直接验证工作簿数据、公式和单元格级 diff。
-- 覆盖边界：整行插入/删除的结构对齐由 AI backend 验证；UI E2E 使用清空区域验证删除内容恢复后的固定审核结果，数值参数字符串兼容不在本次改动范围。
 
 - How：通过真实 Workbench UI 用自然语言请求 AI 对已有 xlsx 分两轮修改，保存并确认第一次修改后继续，清空含公式的明细行，保留汇总行原位置；整行插入/删除的逻辑对齐另由 AI backend 矩阵覆盖；打开修改记录，显式切换“预览/审核”，在两种模式下尝试编辑并用原生复制核对单元格原值，切换工作表和拖列宽；通过 E2E no-op 成功分支打开关联应用，再执行回退。测试进程将正式工作表重命名为 External C，以界面实际 Sheet 标签验证预览 C、历史审核仍为 B，并确认强制回退。在隔离输入增加共享样式和含公式的清空区域，真实 AI 局部修改后以网格复制取证核对普通预览与固定审核结果，并解析目标范围之外的值、样式和审核边框。
 - Oracle：正式 xlsx 的值和公式准确且没有 diff 边框，Data!B2 为数值 20，汇总公式能正常计算；Data 第 3 行内容清空，汇总保留在第 4 行且行数保持 46；同一 run 两轮修改在 UI 上只见一条本 run 修改入口；两种模式都通过 Univer 展示并可切换工作表，审核只读、正式预览可编辑保存，且不出现 PPT 前后预览；审核态被改过的 Data 工作表 tab 有绿点、未改的 Notes 无绿点，预览态均无绿点；已应用记录成功交给外部应用后显示“关闭后重新打开”提示；回退后 bytes 与修改前一致；终端脚本保存结果汇入同一条 Excel 审核记录；对齐 `WB-PANEL-003-AC19`、`WB-EXCEL-001-AC5`、`WB-EXCEL-002-AC1/AC4/AC9`。
 - Oracle：目标范围之外的共享样式不串改；普通预览显示重算结果，审核显示真实 A/B 的固定结果，恢复显示的删除内容不参与再次计算。 审核保持只读；预览可直接修改并自动保存，历史审核不随人工编辑变化；差异内置定位与切换位置恢复，对齐 `WB-PANEL-003-AC34/AC35/AC36`。
 - Oracle：在审核中外部改写文件后提示当前版本已变化，切换预览时提示消失，返回审核仍显示固定差异和版本提示。版本恢复、缺失和无法核实由 AI 引擎测试补证。
+- [Excel 审核](#excel-update-diff-and-revert)检查清空区域后恢复内容时保留原审核结果。整行插入和删除的结构对齐由[行编辑后端用例](ai-test.md#excel-row-edits)检查。
 
 #### `excel-create-diff-and-revert`
 
@@ -856,17 +849,19 @@ pnpm test:update:e2e
 - Why：新建文件的 baseline 为空，Diff 与回退语义不同于已有文件更新，不能由更新 case 间接代替。
 - How：通过真实 Workbench UI 用自然语言请求创建包含 Data/Notes 的 xlsx；打开修改入口，在两个 Sheet 检查新增边框，再执行回退。
 - Oracle：正式文件可解析且两个 Sheet 数据正确；所有抽查新增单元格为绿色；审核态 Data 与 Notes 工作表 tab 均有绿点；真实调用包含 Excel 写入和创建后的读取核对；回退后新建文件不存在；对齐 `WB-EXCEL-002-AC9`。
+- [创建与读写](ai-test.md#excel-create-read-edit)、[选区](ai-test.md#human-excel-read-edit)及[行编辑](ai-test.md#excel-row-edits)分别检查公式保存、选区重算和结构变动。
 
 #### `docx-review-position-and-inline-diff`
 
 - 测试类型：`e2e / live`
 - What：真实 AI 修改带继承加粗与未改动链接域的长文档，验证移动、逐字、局部格式和整段删除审核，以及全局差异标记和跨模式定位。
 - Why：读取遗漏继承格式或编辑重建段落可能丢失局部加粗与缩进；真实 Review 与 renderer 还需保持一致。
-- 位置标记条验收：补充 `WB-PANEL-003-AC29`，首次打开、未滚到底部时即检查深页删除标记存在，页数与全局目录一致；记录全部标记位置，点击深页、滚到末尾再回到开头后比较，正文标记位置和分组不变；检查 Review DOM 保留 inserted/deleted/formatted 语义，红绿分列、点击定位真实范围与强调、半透明滑块与标记同轨、18px 双列色块与带边框的半透明矩形视口与记忆概览一致、原有字体颜色不误标、模式切换无残留；人工验收补充密集循环、重复文字、图片与表格变化、字体/图片延迟加载和文档首尾长区域。
+- Oracle：`WB-PANEL-003-AC29`，首次打开、未滚到底部时即检查深页删除标记存在，页数与全局目录一致；记录全部标记位置，点击深页、滚到末尾再回到开头后比较，正文标记位置和分组不变；检查 Review DOM 保留 inserted/deleted/formatted 语义，红绿分列、点击定位真实范围与强调、半透明滑块与标记同轨、18px 双列色块与带边框的半透明矩形视口与记忆概览一致、原有字体颜色不误标、模式切换无残留。
 
 - How：隔离 Word 使用原创的公开资料整理工作台说明，包含长正文、两处通过字符样式继承的加粗概念及段落缩进；通过真实 UI 自然语言要求精简并保留核心概念和原格式，同时删除远端页面的一整段（前后含空段和重复空段），移动风险段落、修改指定单字和加粗指定文字（含原有前景色与黄色底色）。收集实际模型读取结果与写入调用，按目标 Word 文件名选择修改记录，检查最终文件、审核与预览，尝试在审核视图输入文字后切回预览，比较正式文件和审核产物的字节，再回退；模型生成辅助文件时不依赖修改记录的数量或排列，不指定工具顺序或精简后的完整文案。
 - Oracle：长段落确实精简，核心概念、继承加粗和原有缩进保留，普通文字不误加粗，其他内容不变；完全未变的文字及有效格式不误标，未改动的复杂链接域不误标为增删。首次加载即有远端差异标记，正文标记按所属页分组，滚动及页面显示/隐藏前后位置偏差不超过 1px；点击深页已删除段落准确定位保留的相邻内容，返回审核恢复原文锚点及视口偏移，重复切换、缩放和分栏调整后不跳回顶部。
 - Oracle：删除段落在原位置，新增在最终位置；同位置改字只标实际字符，格式只标目标文字；已有底色用绿色边框，原色和底色保留；审核快照保留原生标题批注，审核输入不会写盘，审核工具栏只提供查找与缩放；切到预览可见正式文件及编辑工具栏，回退恢复原始字节。对齐 WB-APPLY-003-AC8/AC11/AC12/AC13。 真实点击差异后在同 Tab 的正式文档定位、高亮且返回审核恢复原位置，对齐 `WB-PANEL-003-AC34/AC35`。
+- 调整文档定位时，补验重复文字、连续删除、页眉页脚、图片延迟加载和不同历史批次间切换。
 
 #### `docx-apply-panel-preview-and-revert`
 
@@ -875,8 +870,8 @@ pnpm test:update:e2e
 - Why：直接写回和回退是 Workbench 文件编辑能力的安全边界，只看 artifact 事件无法证明用户能检查和撤销修改。
 - How：通过 UI 选择真实 docx 资料并发送真实编辑请求；等待 AI 写回但不点击 assistant turn 中的修改文件入口，确认它显示真实非零 `+/-` 数量；再点击入口检查右侧文件面包屑、无模式标签状态、预览，以及系统应用下拉内的“打开所在文件夹”；通过 E2E no-op 成功分支选择关联应用，再执行回退并重新读取文件内容。
 - Oracle：本例验证 `WB-CORE-003-AC1` 的 DOCX 修改与回退；修改后源文件成为最终净稿，Run 结束后入口在未点击时已显示真实非零数量；DOCX 已应用记录成功交给外部应用后显示“关闭后重新打开”提示；右侧默认选中、Review Docx、写回和回退闭环对齐 `WB-PANEL-003-AC19`、`WB-APPLY-001`、`WB-APPLY-002`、`WB-APPLY-003`。
-- 位置标记条验收：补充 `WB-PANEL-003-AC29`，通过真实 UI 验证切入预览与回退后保留 18px 滚动轨道且无审核标记；审核标记语义与导航由 `docx-review-position-and-inline-diff` 覆盖，历史批次切换列入人工验收。
-- 模式入口验收：补充 `WB-PANEL-003-AC13/AC14`，审核切预览后重复点击对话中的同一修改入口必须重回审核；从普通文件预览点击修改入口必须审核且复用原 Tab；切换其他 Tab 再回来保留预览；回退后再次点修改入口默认预览。文本文件的同一入口规则由 `text-file-apply-preview-and-revert` 补证，PPT/Excel 共用入口的逐格式重复点击保留人工验收边界。
+- Oracle：`WB-PANEL-003-AC29`，通过真实 UI 验证切入预览与回退后保留 18px 滚动轨道且无审核标记；审核标记语义与导航由 `docx-review-position-and-inline-diff` 覆盖。
+- Oracle：`WB-PANEL-003-AC13/AC14`，审核切预览后重复点击对话中的同一修改入口必须重回审核；从普通文件预览点击修改入口必须审核且复用原 Tab；切换其他 Tab 再回来保留预览；回退后再次点修改入口默认预览。文本文件的同一入口规则由 `text-file-apply-preview-and-revert` 补证。
 
 #### `wps-sync-dispatch-on-write-and-revert`
 
@@ -894,7 +889,8 @@ pnpm test:update:e2e
 - What：Office 审核点击打开 WPS 并定位当前文件，覆盖未打开与已打开两次点击。
 - Why：仅验证启动或写回刷新不能证明差异区域定位成功。
 - How：隔离伙伴通过真实 UI 选择完全访问，在工作区注册与索引前给三类临时输入添加本轮唯一文件名，避免表格恢复窗口的同名冲突；WPS 关闭时由真实 AI 修改三类文件；通过“默认打开应用…”选择页设置馆长默认 WPS，通过审核区域点击启动并读取真实加载项选择回报，再次点击验证已打开路径。每个组件分别记录授权与失败原因，未授权明确跳过；不会通过内部 IPC 触发被测导航，读取索引和状态仅收集证据。Excel 按真实审核工作簿的行高列宽计算点击位置，并通过拖动分隔条保证目标可见；PPT 点击审核 SVG 中与索引对应的实际元素身份。macOS 演示通过实际 SlideID 校验，表格打开时重算造成的未保存状态不得阻止可唯一确认的单元格定位。
-- Oracle：`WB-WPS-001-AC6/AC7`：已授权组件必须给出当前文件与实际选区的 located/container 回报，两次导航不得写入文件，也不得触发 close/reload；未授权组件不伪造覆盖。未保存编辑、多实例及位置失效由协议 Unit 补证与真机人工验收；Word 追加文字及邻段变化、PPT 原元素改字、Excel 无关保存与可唯一确认的行列位移仍可定位，重复／目标删除有 toast，原文件与未保存状态不变。
+- Oracle：`WB-WPS-001-AC6/AC7`：已授权组件必须给出当前文件与实际选区的 located/container 回报，两次导航不得写入文件，也不得触发 close/reload；未授权组件不伪造覆盖。Word 追加文字及邻段变化、PPT 原元素改字、Excel 无关保存与可唯一确认的行列位移仍可定位，重复／目标删除有 toast，原文件与未保存状态不变。
+- `WB-WPS-001-AC6/AC7` 在已授权的 macOS 和 Windows 上分别核对三个组件的审核定位。检查活动文档及实际选区，涵盖文件已打开与未打开、多实例、未保存编辑、结构变化和删除目标。默认非 WPS 时不导航。未授权环境记录跳过。
 
 #### `wps-office-reload-on-write-and-revert`
 
@@ -913,10 +909,8 @@ pnpm test:update:e2e
 - 初始文档准备：macOS 连续切换格式时，第一次系统打开可能只创建后台标签，尚未启动该组件加载项。若 2 秒内目标仍未登记，仅再发送一次相同文件的系统打开请求以激活标签；不发送内部导航、不改授权、不把发出打开请求当作已就绪。最终仍须实际组件与目标路径登记后才执行被测编辑流程。
 - macOS 真机前置：上轮被强退后，先从 WPS 正常退出并处理临时文档的保存提示，再执行独立 case。进程归零不等于清除了 WPS 自身的恢复状态；恢复标签导致已授权加载项未启动时，保留该轮失败及未连接证据，正常退出后另行复验，不能将其记为定位成功。首次启动及异常恢复后的加载项生命周期列入人工检查边界。
 - Oracle：磁盘写回含标记、回退恢复原文；已授权的每种格式都必须给出结论，同一路径的回退只产生一次重开 dispatch，加载项 `reload-result` 写回后摘录含标记、回退后摘录不含标记，对齐 `WB-WPS-001-AC1–AC3`。断言数据按格式列出 covered / failed 及失败原因，本轮选中的任一已授权格式未 covered 即失败。未连接时不发 close；刷新失败不回滚已成功写盘，对齐 `WB-WPS-001-AC4`。超时报错必须带上 `clientId`、已登记文档和被拒的 close / open 回报原因，便于区分「投错实例」和「组件真的打不开」。用例结束后在删除临时工作区前先归零 WPS，清理目录遇到占用不作为失败。
-
-- 联动反馈人工验收：`WB-WPS-001-AC8/AC9`：分别验证明确禁用、启用未连接、状态无法确认和已连接但目标未就绪；不得把无连接等同未授权。审核点击和一次性 WPS 打开共用弹框及手册入口，同问题去重、多问题合并；再次点击审核的 toast 明确当前原因及无法定位。启用且连接恢复后，清除该类型的过时提示，再次禁用应重新弹框，其他类型的提醒记录保留；仅旧连接存活或仅启用但未连接都不得当作恢复。已知目标刷新失败有提示，未在 WPS 使用的普通文件写盘不弹框。官网同一手册覆盖 macOS／Windows，Windows 真机结果单独登记。授权配置解析、按 host 判断、恢复通知及通知协议由 `unit/workbench/wps-sync-service.test.ts` 补证，不代替真实首次授权和 UI 弹框闭环。
-
-- 导航补充验收：通过审核区域点击并收集实际 WPS navigate-result（活动文档及实际选区），覆盖三组件、未打开／已打开、多实例、未保存编辑、后续结构变化和删除目标，默认非 WPS 不导航。WB-WPS-001-AC6/AC7 的 macOS、Windows 真机覆盖单独列明，不以 mock 或启动成功替代定位；未授权环境明确跳过。
+- 首次授权环境需确认首次组件授权提示与授权后不重复弹窗、已运行 WPS 的加载项更新。`wps-office-reload-on-write-and-revert` 使用已授权组件，不能证明此项首次安装体验。
+- 分别验证明确禁用、启用未连接、状态无法确认和已连接但目标未就绪；不得把无连接等同未授权。审核点击和一次性 WPS 打开共用弹框及手册入口，同问题去重、多问题合并；再次点击审核的 toast 明确当前原因及无法定位。启用且连接恢复后，清除该类型的过时提示，再次禁用应重新弹框，其他类型的提醒记录保留；仅旧连接存活或仅启用但未连接都不得当作恢复。已知目标刷新失败有提示，未在 WPS 使用的普通文件写盘不弹框。Windows 真机结果单独记录。授权配置解析、按 host 判断、恢复通知及通知协议由 [WPS 同步单测](../../tests/case/unit/workbench/wps-sync-service.test.ts) 补证，不代替真实首次授权和 UI 弹框闭环。
 
 #### `docx-attachment-apply-status-and-cell-diff`
 
@@ -958,9 +952,9 @@ pnpm test:update:e2e
 - Why：无选项协作、选择补充与批次隔离必须由真实 UI 和产品链路验证。
 - How：真实模型通过一次提问询问仅一个候选项的单选、2 至 4 项多选和无选项纯输入三题，真实 UI 点选、取消、填写、翻页与提交；选项行获得焦点后 Enter 下一步，回复框 Enter 下一步和最终发送，空回答 Enter 不前进，Shift+Enter 换行；检查输入采用 Ant Design 默认间距与标准单行高度、无尾部勾叉与选项键盘焦点无整行蓝色外描边；切伙伴和刷新后恢复待处理卡并清空草稿，后续交互继续回答。通过日志检查提交前后运行和工具状态，不注入 UI / IPC 状态。
 - Oracle：对应 `WB-BLOCKER-001-AC9`、`WB-BLOCKER-001-AC11`、`WB-BLOCKER-001-AC12`、`WB-SESSION-014-AC2`；提问卡显示时隐藏普通输入框和发送按钮，保留卡内回复输入，有选项时显示分隔线和铅笔，答复后恢复普通 Composer，单项无分页、多项显示数量与箭头；多选有轻提示；输入为 Ant Design TextArea，默认间距紧凑、单行不额外撑高，多行按内容增长；有选项时输入默认和悬停无边框及阴影，点击聚焦后显示，失焦后隐藏，纯输入题保留完整细描边；选择行无尾部勾叉和蓝色焦点外描边；每题选项不超过 4 项，单个候选项可选择并提交；纯输入无需选项，空白不能发送；选择后仍停留当前题，翻页保留草稿，最后统一提交，选项焦点与回复框 Enter 执行对应主动作，Shift+Enter 换行，空回答按 Enter 不前进，问答在 Activity 回显。协助标签正确出现和清除，新交互不继承草稿。 展开后按问题核对选项与补充文字，折叠时隐藏答案。
-- 人工验收（`WB-BLOCKER-001-AC11`）：推荐标签紧贴标题，以浅蓝底深蓝字显示；未选、选中和改选其他项时持续可见；深灰编号只表达已选；长标题及窄窗口下不溢出。
 - Oracle：任务完成后点击复制，使用系统剪贴板与持久化的完整回复比对。发送下一轮后，前一轮页脚保留高度，悬浮时显示；最新回复页脚常驻，时间仅显示时分且无提示。刷新后核对原完成时间，对齐 `WB-SESSION-017-AC1/AC2/AC3`。等待回答时悬浮导航项，核对卡片使用实际显示在过程区的最后一段 AI 文字；任务完成后核对它改用交付正文，对齐 `WB-SESSION-016-AC1/AC3`。
 - Oracle：准备真实 MP4，要求模型在最终回复中给出 Markdown 视频嵌入，通过会话内播放器实际起播并暂停，对齐 `WB-PANEL-006-AC2`；Windows 路径中的点开头目录须保持可访问，不能被 Markdown 反斜杠转义改写为不存在的路径。截图保留视频与回复页脚。
+- 跨天、跨年格式和重启后时间需跨日期或重开应用核对。推荐标签的窄窗布局需长标题和改选操作。
 
 ### 5.4 `scheduled-task`
 
@@ -982,8 +976,7 @@ pnpm test:update:e2e
 - How：通过真实 UI 首次打开定时任务视图并进入新增，等待 Composer 输入框就绪，确认页面未进入全局异常态；检查统一右侧表单、名称 / 描述 / 伙伴字段顺序、固定 footer、标题栏关闭按钮可用及遮罩不关闭；干净表单点击关闭按钮后关闭；重开后修改名称，通过标题关闭按钮、底部取消与 Esc 分别打开未保存确认，取消确认后继续编辑，再通过底部取消确认放弃；检查伙伴列表最多完整显示四项（208px），第五项需内部滚动才能到达，滚至列表底部并选择伙伴；检查描述输入框初始高度为 120px、超长内容只在输入框内部滚动；填写名称、普通文本任务描述、执行时间和周期后保存；编辑已创建任务，检查纯文本与引用 token 回填并从列表重新绑定伙伴，确认启用状态不变；继续确认立即执行可携带引用，最后删除并二次确认。
 - How：另通过 UI 覆盖名称、描述可清空字段的必填拦截及每周未选星期的拦截；执行时间禁用清空，周期有默认选项且不可清空，不构造不可达状态；删除先取消并核对任务仍在，再确认删除。
 - Oracle：新增与编辑预填对齐 `ST-FORM-001-AC1`；首次新建与编辑打开后输入框正常就绪、全局异常页不存在；必填缺失拦截对齐 `ST-FORM-001-AC2`；每周必选星期对齐 `ST-FORM-001-AC3`；Drawer 尺寸、字段顺序、滚动、footer、遮罩及标题关闭按钮交互对齐 `ST-FORM-001-AC4`、`ST-FORM-001-AC10`；手动伙伴列表限高、内部滚动、选择和真实绑定对齐 `ST-FORM-001-AC6`、`ST-FORM-001-AC9`；描述输入默认高度、内部滚动和正文 token 回填对齐 `ST-FORM-001-AC8`；编辑保存不改启用对齐 `ST-FORM-001-AC7` / `ST-SWITCH-001-AC3`；新建默认开启对齐 `ST-SWITCH-001-AC1`；删除二次确认对齐 `ST-DELETE-001-AC1/AC2`；列表展示对齐 `ST-LIST-001-AC2/AC4`；启用后数量 chip 对齐 `ST-ENTRY-001-AC3` / `ST-VIEW-001-AC4`；立即执行确认对齐 `ST-RUN-004-AC1`。
-
-- 布局补充：页头两按钮为 28px，表单底部为 32px，尺寸按布局高度验收；配置表单右侧滑出，名称等字段 label 均可见并采用统一样式；手动与 AI 创建的伙伴列表单项时无多余底部留白，多项超限后滚动。列表末项完整可见的矩形比较仅允许 0.05 CSS px 的非整数 DPI 舍入误差，并记录实际边界。
+- Oracle：页头两按钮为 28px，表单底部为 32px，尺寸按布局高度验收；配置表单右侧滑出，名称等字段 label 均可见并采用统一样式；手动与 AI 创建的伙伴列表单项时无多余底部留白，多项超限后滚动。列表末项完整可见的矩形比较仅允许 0.05 CSS px 的非整数 DPI 舍入误差，并记录实际边界。
 
 #### `scheduled-task-description-reference`
 
@@ -1017,6 +1010,7 @@ pnpm test:update:e2e
 - Why：这是定时任务的核心闭环，验证真实调度、真实 AI run 与前端伙伴列表刷新联动。
 - How：在真实 UI 配置一个每天 + 未来分钟时刻的任务；等待到点，轮询绑定伙伴的运行状态并确认当前选中伙伴不变。触发时通过真实侧栏 DOM 等待目标伙伴的运行标记，无需刷新；保持当前伙伴和草稿。任务使用将来可到达的分钟时刻，允许为准备操作预留时间。
 - Oracle：到点往绑定伙伴追加对齐 `ST-RUN-001-AC1`；不改变当前查看伙伴对齐 `ST-RUN-001-AC2`；从定时任务视图点伙伴返回聊天对齐 `ST-VIEW-001-AC2`；伙伴列表刷新对齐 `ST-RUN-002-AC1/AC2`。
+- `tests/case/unit/scheduled-task-service.test.ts` 以依赖时钟检验启动错过 / 容忍窗口后顺延且不补跑；真实应用关闭 / 系统休眠恢复需桌面人工验收。
 
 #### `scheduled-task-busy-cancel-and-run-now`
 
@@ -1071,6 +1065,7 @@ pnpm test:update:e2e
 - Oracle：名称、正文、资源和启停与文件/绑定一致，容量刷新且未保存草稿不被覆盖；「加载 skill 管理」用盒子，Skill 正文加载用拼图，各自只合并连续同类调用，名称、箭头、最新动作图标与历史恢复一致。对应 `WB-SKILL-002-AC1/AC2/AC4/AC5/AC6`；部分失败的状态分支由共享投影 Unit 与真实 backend 补充。
 
 权限、原子回滚、预算精确边界与损坏配置停用由 Unit 补充；缓存命中率由现有缓存专项验证。
+- `WB-SKILL-002-AC3`：服务与工具层由 [`skill-config-and-current-partner-binding`](ai-test.md#skill-config-and-current-partner-binding)、`user-skills` Unit 验证最终预算和回滚；`user-skill-partner-budget` 提供界面超限拒绝证据，AI 触发失败后的全部界面组合需人工验收。
 
 #### `media-runtime-production`
 
@@ -1079,6 +1074,8 @@ pnpm test:update:e2e
 - Why：验证 ASAR、离线字体、内置 Node、限定 CDP 和编码器在实际安装包中协作。
 - How：通过聊天要求一秒动画及裁切字幕成片，检查两个独立 CLI 的实际交付、实际输出路径与审核目录、可编辑来源和播放器；macOS 应用 PATH 排除全局 Node/Chrome，采样进程树内存并核对绘图窗口释放。
 - Oracle：`WB-IMAGE-001-AC1/AC2/AC4`、`WB-VIDEO-001-AC1/AC3`；以真实 Artifact、可解码媒体、来源和窗口生命周期为依据。
+- `WB-IMAGE-001-AC1/AC2/AC3/AC4`：引擎编码、透明度、来源、新版本和停止边界由 [`drawing-engine-contract`](ai-test.md#drawing-engine-contract)、[`human-drawing-live`](ai-test.md#human-drawing-live)、`media-runtime-production` 补证；静态图片预览与回退仍需独立人工核对。
+- `WB-APPLY-002-AC7`、`WB-APPLY-003-AC7`：绘画新建结果沿用文件交付与回退；原图片修改以新版本交付。视频工作台验证媒体交付与标注生命周期，不能代替静态图片回退的 UI 证据。
 
 #### `video-feedback-workbench`
 
@@ -1087,6 +1084,7 @@ pnpm test:update:e2e
 - Why：验证草稿与多模态消息一致，防止历史标注混入新一轮。
 - How：真实 UI 切换预览与编辑，播放、逐帧和拖动缩略图，绘制、移动和调整框与箭头，保存整帧文字，核对浮层开关前后视频、时间轴和播放控件位置不变，切换工具或帧后无自动弹窗，编号仅键盘聚焦显示圆形焦点线。用手柄调整选段，核对起止定位、段内播放、横条重开、平移、取消、覆盖保存及删除。折叠与展开左侧引用、放大图片、点击时间回到当前编辑器、编辑和清空补充说明、移除正在编辑的意见。发送后核对模型请求与工作台清空状态，打开历史截图并重新标注，再编辑上一条消息，确认原引用可移除且工作台无旧标注。
 - Oracle：`WB-VIDEO-002-AC1/AC2/AC3/AC4/AC5/AC6/AC7`。核对位置与倍速、吸附及 Alt、重叠意见、保存及取消后的内容、下一轮空白标注和原截图。草稿与气泡按文件路径分组，默认收起且不加载截图，展开后可查看意见和截图，补充说明与引用互不干扰，每处意见只出现一次且紧跟正确截图。吸附边界、多文件分组和无补充说明的投影由单元测试补充，发送失败保留沿用会话发送回归。
+- `WB-VIDEO-001-AC1/AC2/AC3/AC4` 由 AI [`video-editing-contract`](ai-test.md#video-editing-contract)、[`human-video-edit-live`](ai-test.md#human-video-edit-live) 验证可编辑多轨工程、局部导出起点与当前画面时间、原素材保护和正式编码。真峰值上限由契约用例独立解码验证。实际视觉、听感与正式包释放仍单独核对。
 
 #### `official-skill-download`
 
@@ -1096,43 +1094,14 @@ pnpm test:update:e2e
 - How：安装包使用公开目录，搜索真实技能并下载到隔离用户目录，验证取消覆盖、重新下载、内容恢复和伙伴绑定。安装包不发布或改名线上技能。源码测试另需本机回环测试服务、测试技能和测试管理员会话，在该服务发布新版本并验证改名。人工检查窄窗单列和图标，验证目录离线时仍可使用已安装项，下载中断保留本地文件。
 - Oracle：`WB-SKILL-003-AC1/AC2/AC3/AC4`；同身份绑定保留、第三方冲突不覆盖、失败旧文件不变。
 
-## 6. 自动化覆盖边界
-
-- `WB-COMPOSER-007-AC19` 需另验真实模型切换。工具执行时从 A 切到 B，核对原运行及子任务仍用 A。用 B 提交追加消息后再改未提交选择，核对接续仍用 B。对照上游目标和运行记录，单模型队列用例不足以证明切换行为。
-
-产品埋点的完整规则见 `WB-TELEMETRY-001`。`WB-TELEMETRY-001-AC1/AC2/AC3/AC5/AC6/AC7` 的受理触发、终态及去重由 `chat-run-service-contract` 验证；目录只在旧的有效磁盘缓存中时，免费模型使用实际执行编号，且不请求网络目录。`telemetry-service` 核对仅终态可从磁盘补齐已知公开预设、手工及无法确认的型号不外传、账号归属不因异步归因或重试变化，以及旧队列丢弃与离线落盘。E2E 验证真实用户行为和禁发，隔离回归验证上报。
+## 6. 安装与系统条件
 
 馆长目录、零余额门禁及请求恢复、两轮图文按[影响评估](../deploy/release.md#22-影响评估)选入国内正式包回归，源码可按用例执行。退出与换号时的在途费用归属见 [Account 计划](account-test.md#account-change-during-runs)。运行中型号切换与三类模型的组合边界由对应场景补证。
 
-- `WB-SKILL-002-AC3`：服务与工具层由 `skill-config-and-current-partner-binding`、`user-skills` Unit 验证最终预算和回滚；`user-skill-partner-budget` 提供界面超限拒绝证据，AI 触发失败后的全部界面组合需人工验收。
+### 桌面生命周期
 
-- `WB-COMPOSER-001-AC6`：`reference-mention-keyboard` 自动检查空对话的长文本粘贴、连续换行后的末行可见、内部滚动、工具栏可见和清空后高度恢复；已有消息、窄窗口自动换行及附件组合仍做界面专项验收。
-- `WB-WPS-001-AC6/AC7`：真实 WPS 导航、多个实例和未保存内容保护需要已授权的 macOS／Windows 逐机验收；协议 Unit 不能替代真实选区证据。后续编辑通过原文、对象身份或单元格上下文定位，歧义时仅打开并说明，不使用未确认的旧坐标。
-- `WB-EDIT-001-AC17`：大文件超时、超长行、保存失败和文件删除使用真实输入人工验收，不增加生产故障开关。
-- `WB-CORE-008-AC4`：macOS 未激活窗口的首击属于系统级交互，自动化只能验证 44px 拖动区几何与按钮 `no-drag`；首次按住即拖动窗口需要在真实 macOS 窗口上用鼠标人工验收（含从其他应用切回后直接拖动）。
-
-| 验收 | 当前证据与缺口 |
-| --- | --- |
-| `WB-DOCUMENT-REFERENCE-001-AC7` | 部分覆盖：`docx-selection-reference` 已验证 18px 共用轨道、隐藏原生竖向条、滑块同步、拖动/滚轮/空白点击、覆盖色块定位与拖动不误触，以及蓝色标记、正文排序的重叠循环、鼠标/键盘定位与强调、临时选区无标记和发送清理。删除逐项更新、伙伴/文件隔离、窗口变化后标记位置、外部原文变化、更多密集引用及长区域保留人工验收边界。 |
-| `WB-PANEL-003-AC29` | 部分覆盖：`docx-review-position-and-inline-diff` 与 `docx-apply-panel-preview-and-revert` 已验证同轨叠层、红删绿增、格式语义、首次打开深页差异目录、滚动前后正文标记固定、整段删除后的内置定位、反复返回审核的锚点恢复，以及预览与回退无残留；轨道滚动交互由 `docx-selection-reference` 验证共用组件。密集循环、重复文字、图片/表格、延迟加载、首尾长区域和历史批次切换保留人工验收边界。 |
-| `WB-CORE-004-AC2/AC3`、`WB-CORE-007-AC3` | 待补：默认 / 宽松补充和严谨资料边界没有专门真实模型场景。偏好选择、持久化或 prompt 格式检查不能代替行为验证。 |
-| `WB-COMPOSER-014-AC3` | 部分覆盖：重试行见 `llm-retry-process-row`；输出截断、半截回答与网络中断上下文的完整 UI 断言待补。 |
-| `WB-COMPOSER-015-AC6` | 已覆盖：`desktop-account.test.ts` 验证已计费超时/空完成走统一 5 次重试、纯文本请求出现 tool call 不重试、`stop` + 完整 tool call 交给上层、未完成 tool call 交给 brain；`llm-error-classification.test.ts` 验证 `billing` 不参与重试判定，`settlement_pending` / `settlement_in_progress` / `client_disconnected` 不可重放。 |
-| `WB-CORE-008-AC5` | 部分覆盖：跨屏后的指针跟踪恢复依赖主进程可信鼠标事件与渲染层光标翻转，无法单测；双屏拖拽、拖回主屏、启动恢复到副屏三种路径需真实 macOS 人工验收。 |
-| `WB-CORE-009-AC1/AC2/AC3` | 人工验收冷启动明暗首帧、四阶段进度和减少动态效果。用大索引库、离线环境及不可用向量库检查工作台与设置。验证 10 秒和 30 秒仍等待、延迟就绪后自动进入、失败原因随阶段改变、打开脱敏日志、重启及主窗口加载失败的原生提示。 |
-| `WB-CORE-010-AC1/AC2/AC3/AC4` | 桌面验收使用独立数据目录，保留真实单实例锁。Windows 在普通启动、网页抓取中和抓取后分别关窗，确认进程退出、原目录可重开。验证最小化后重复启动、退出时连续重开只出现一个主窗口，已下载更新由安装程序重开。macOS 关窗后从 Dock 打开并操作浏览器。检查首帧超时、数据库故障、渲染进程退出时的提示和日志。数据库版本过高沿用 `database-version-update-required`。Unit 分别核对 `scheduled-task-service.test.ts` 停止调度、`managed-serial-requests.test.ts` 取消连接、`chat-run-service-contract.test.ts` 中断恢复、`app-update-service-contract.test.ts` 合并安装请求、`browser-embed-service.test.ts` 重新挂载浏览器视图和 `app-error-log-service.test.ts` 日志裁剪。 |
-| `WB-COMPOSER-019-AC3`（失败/键盘态）、`WB-COMPOSER-019-AC5`（英文文案、Thought 与只读预览） | 部分覆盖：`markdown-code-block-header` 已核对单块复制成功态、复制失败分支未触发、键盘焦点环未截图取证；`markdown-code-block` unit 覆盖语言别名、未收录语言原样显示、纯文本判定与围栏闭合；英文界面「Plain text」、复制失败提示、焦点环外观、Thought 与只读 Markdown 预览中的围栏代码块（共用 `MarkdownRenderer`）保留人工验收。 |
-| `WB-SESSION-016-AC1/AC2/AC3/AC4` | 部分覆盖：`conversation-outline` unit 覆盖按问句归组、跨午夜与追加消息归属、当天过滤、最终回答优先及普通回复回退、整轮长度分档、40 条抽样保留首尾。`conversation-projection` unit 覆盖历史消息在无最终回答时从日志取最后一段可见进展。`human-interaction-question-card` 验证真实窗口中的问句、过程文字与交付正文预览。导轨几何位置、跨天整组替换、窄窗口隐藏与滚动高亮保留人工验收。 |
-| `WB-COMPOSER-003-AC11` | 部分覆盖：单元测试未覆盖 DOM 滚动视口，按钮显示阈值、迟滞隐藏、点击缓动与中断、reduced-motion/e2e 瞬移需真实窗口人工验收；按钮文案与 selector 已固定，可直接补 UI 断言。 |
-| `WB-COMPOSER-003-AC10` | 部分覆盖：`streaming-markdown` 与 `streaming-typewriter` unit 覆盖块切分、闭合块/末块划分、打字机速度与追赶；按帧合并渲染只做了单测级验证，真实长回答的掉帧率、滚动跟随手感、动效开关与 reduced-motion 分支需人工验收。 |
-| `WB-COMPOSER-003-AC8`（图片部分） | 部分覆盖：`markdown-link-render` unit 覆盖含空格路径自动补齐、图片扩展名/类型图标与代码块不被改写；正文图片直显、加载失败降级为引用文字、点击放大与按类型图标的真实窗口断言待补（需要真实模型输出图片链接）。 |
-| `WB-COMPOSER-014-AC4` | 部分覆盖：`stop-running-or-approval-run` 通过真实模型和 UI 验证 doing loading 的旋转、停止后暂停、hover、中断保留与新会话清空；完成比例、正常完成隐藏和恢复后旋转仍需专项验收。 |
-| `WB-SESSION-001-AC6/AC7`、`WB-SESSION-012-AC3` | 部分覆盖：已有创建 / 编辑用例走正常路径，UI 重名拦截与历史重名记录只改形象分支待补；AC7 的空名称、超长名称等边界输入同样没有专门 UI 断言，列入人工验收。 |
-| `WB-COMPOSER-013-AC5` | 部分覆盖：unit `message-log-vision-context` 检验有效图片上下文判断；`model-selector-and-provider-error` 验证成功、失败、取消后无需切换伙伴即刷新上下文用量。含图片历史下按普通条件发送的真实 UI 验证，以及跨伙伴查询不串状态仍需人工验收。 |
-| `WB-COMPOSER-013-AC6` | AI backend `human-read-image-no-vision` 覆盖工具能力反馈、无图片请求与 graph 继续交付；unit `read-image-multimodal` 覆盖支持视觉、目录未命中和非免费模型。真实免费模型的解释及文字续聊列入人工验收。 |
-| `ST-RUN-003-AC1/AC2` | 部分覆盖：`tests/case/unit/scheduled-task-service.test.ts` 以依赖时钟检验启动错过 / 容忍窗口后顺延且不补跑；真实应用关闭 / 系统休眠恢复需桌面人工验收。 |
-| `ST-RUN-001-AC3` | 部分覆盖：`scheduled-task-busy-cancel-and-run-now` 实测 waiting_human 到点不提交并顺延；Unit 验证占用策略和空闲后不补跑。running / waiting_approval 的独立 UI 场景未验证。 |
-| `ST-RUN-005-AC1` | `scheduled-task-busy-cancel-and-run-now` 验证问答卡片收起、Composer 恢复后的提示；waiting_approval 的独立 UI 场景未验证。 |
+- 核对冷启动明暗首帧、四阶段进度和减少动态效果。用大索引库、离线环境及不可用向量库检查工作台与设置。验证 10 秒和 30 秒仍等待、延迟就绪后自动进入、失败原因随阶段改变、打开脱敏日志、重启及主窗口加载失败的原生提示。
+- 桌面验收使用独立数据目录，保留真实单实例锁。Windows 在普通启动、网页抓取中和抓取后分别关窗，确认进程退出、原目录可重开。验证最小化后重复启动、退出时连续重开只出现一个主窗口，已下载更新由安装程序重开。macOS 关窗后从 Dock 打开并操作浏览器。检查首帧超时、数据库故障、渲染进程退出时的提示和日志。数据库版本过高沿用 `database-version-update-required`。Unit 分别核对 [`scheduled-task-service.test.ts`](../../tests/case/unit/scheduled-task-service.test.ts) 停止调度、[`managed-serial-requests.test.ts`](../../tests/case/unit/webCrawler/managed-serial-requests.test.ts) 取消连接、[`chat-run-service-contract.test.ts`](../../tests/case/unit/ai/persistence/chat-run-service-contract.test.ts) 中断恢复、[`app-update-service-contract.test.ts`](../../tests/case/unit/release/app-update-service-contract.test.ts) 合并安装请求、[`browser-embed-service.test.ts`](../../tests/case/unit/browser/browser-embed-service.test.ts) 重新挂载浏览器视图和 [`app-error-log-service.test.ts`](../../tests/case/unit/app-error-log-service.test.ts) 日志裁剪。
 
 ### 电脑操作的真实桌面验收
 
@@ -1141,80 +1110,3 @@ pnpm test:update:e2e
 - `WB-BLOCKER-004-AC3` 对比普通窗口定向输入与显式系统键鼠请求，验证后者在本次连接记住允许和拒绝。以测试窗口状态核对中文输入、点击、滚动、后台控件和截图坐标。切换窗口或模型不支持图像时检查是否误报完成。
 - `WB-BLOCKER-004-AC4` 仅在夹具内模拟发送、删除，核对无额外审批。排队、等待、执行中分别停止或关闭开关，核对迟到授权无效、没有残留按键、进程与任务对象，超时不会自动重放。记录本地启动、连续操作 P50/P95、成功率和前台干扰，单列模型和人工等待。
 - `WB-BLOCKER-004-AC5` 在三类授权卡核对指导输入框与命令审核样式一致。检查纯空白、输入法选词、换行、清空、键盘提交和点击发送。macOS 逐项缺少权限时，检查蓝色文件夹与「在访达中显示」同属一个可点击区域，不影响已输入的文字。发送指导后检查原任务继续，无多余消息、执行失败或持久决定。再次请求应按实际权限重新询问。
-
-### 需求级用例的逐项覆盖边界
-
-以下说明需求级用例的实际证据及未验证子项；需求编号引用只表示主题归属，不代表全部验收已测。未核实的项目按未证实覆盖处理，补齐证据后移入具体 Oracle。
-
-| 验收 | 现有相关 case / 证据状态 |
-| --- | --- |
-| `WB-CORE-002-AC2` | 部分覆盖：`reference-token-lifecycle` 验证引用 token 与发送参数，`prefix-cache-retain-live` 验证实际读取；已选范围优先但非唯一搜索范围的行为未专门断言。 |
-| `WB-CORE-005-AC1/AC2/AC3` | 部分覆盖：`ai-process-stream-and-final-answer` 核对 Alice/Bob 事实、成功/失败读取与不泄露推理；资料不足时解释缺口及结论组织需人工质量验收。 |
-| `WB-CORE-006-AC2/AC3/AC4` | 部分覆盖：`model-selector-and-provider-error` 检查 provider 错误与详情；一般失败解释、简单/复杂任务的 plan 使用边界待补。 |
-| `WB-CORE-007-AC2/AC5/AC6` | 部分覆盖：`web-read-from-search-result` 走成功路径；失败不伪造、无独立窗框及不可挂起的失败场景待补。 |
-| `WB-SESSION-002-AC1/AC2/AC4` | 部分覆盖：`partner-ui-state-isolation` 检查草稿、权限和面板隔离；加载不闪空、历史消息切换与审批恢复没有覆盖全部分支的对应断言。 |
-| `WB-SESSION-003-AC3` | 部分覆盖：`partner-create-and-name` 检查侧栏名称；顶栏与 name 一致未单独断言。 |
-| `WB-SESSION-004-AC2/AC3` | 部分覆盖：`partner-delete-confirmation` 检查列表删除、浏览器销毁和重新选择伙伴；伙伴磁盘目录清理未逐项断言。 |
-| `WB-SESSION-006-AC1/AC2/AC3/AC4` | `user-message-actions` 检查入口、复制反馈、运行中无编辑、取消和持久化失败后保留原草稿及消息、撤回后恢复文字、附件和参考资料。 |
-| `WB-SESSION-015-AC1/AC2/AC3/AC5/AC7` | `user-message-actions` 检查长消息折叠正文 168px、气泡 188px、渐隐、展开/收起与 `aria-expanded`，短消息无入口，折叠后复制/编辑/附件语义不变。 |
-| `WB-SESSION-015-AC4/AC6` | 部分覆盖：`user-message-actions` 在 running 状态下展开和收起长消息但不单独断言吸底；流式期间视图不跳、窗口宽度变化后重测入口、刷新或切换伙伴后复位默认折叠仍需后续回归或人工验收。 |
-| `WB-SESSION-008-AC5/AC6` | 部分覆盖：现有偏好/面板用例未对删除 UI 快照及失效模型、引用、附件修复逐项断言。 |
-| `WB-SESSION-009-AC1/AC3/AC4` | 部分覆盖：`partner-pin-toggle` 验证取消后图钉不常驻；图标样式、取消后区域排序及重启持久化待补。 |
-| `WB-SESSION-012-AC1/AC2` | 部分覆盖：`partner-edit` 验证名称回填、伙伴数量、新形象和侧栏；形象初始回填、顶栏及消息保留缺少独立断言。 |
-| `WB-COMPOSER-001-AC2/AC3/AC4` | 部分覆盖：`send-guard-and-preferences` 检查无伙伴空态与无模型提示，`queue-message-during-run` 验证运行中追加；空白发送和占位见 `multi-format-selection-reference`、`reference-mention-keyboard`，`partner-edit` 检查创建及改名后的伙伴名称占位。提交去重、全部禁用原因及改名后 AI 自称待补。 |
-| `WB-COMPOSER-007-AC6/AC7/AC11/AC15` | 部分覆盖：`model-selector-and-provider-error` 走自定义与免费目录；失效选择不自动回退、馆长目录、客户端固定服务商及内置型号标识匹配的新验收见上述待落地场景，不能沿用旧推荐目录的结果；偏好实际影响资料边界待补。 |
-| `WB-COMPOSER-017-AC1/AC2/AC3/AC5/AC6/AC7` | 部分覆盖：`queue-message-during-run` 检查单一按钮、两条浅灰追加消息、续接输入和固定用时；最终回答期追加、异常保留、悬空工具修复与校验竞态未完整验证。 |
-| `WB-COMPOSER-010-AC1/AC3/AC4/AC5/AC6` | 部分覆盖：`composer-attachments-context` 核对多格式附件、路径与无预解析、图标、预览及横滑证据；无伙伴添加、任意数量/大小边界和系统目录原生拖放未全部自动化，原生目录拖放需人工验收。 |
-| `WB-COMPOSER-011-AC1/AC2` | 部分覆盖：`workbench-help-entry` 检查可访问名称、官方 URL 和路由；说明文案及草稿保留未逐项断言。 |
-| `WB-SCOPE-001-AC1/AC2/AC4` | 部分覆盖：`reference-token-lifecycle` 检查文件/网页分组与目录插入；无伙伴入口、两级边界及分页/滚动未覆盖全部分支。 |
-| `WB-SCOPE-002-AC3/AC4/AC5` | 部分覆盖：`reference-token-lifecycle` 检查键盘删除、部分图标和发送 token；删除后发送范围、历史回显及所有格式图标矩阵待补。 |
-| `WB-BLOCKER-003-AC1/AC2` | 人工验收：真实上下文压缩过程提示；现有测试边界明确不强制 live 触发压缩。 |
-| `WB-PANEL-001-AC2/AC3/AC4/AC6/AC7/AC8/AC9`                                  | 部分覆盖：`right-panel-layout-and-tabs` 检查加号位置、新标签页、原生浏览器菜单和分隔条；`text-file-apply-preview-and-revert` 检查同路径只保留一个 Tab。关闭活动/非活动/最后标签的完整矩阵和全部几何约束未逐项验证。                                                                                                                               |
-| `WB-PANEL-003-AC1/AC2/AC3/AC4/AC5/AC6/AC7/AC8/AC9/AC10/AC11/AC12/AC15/AC16` | 部分覆盖：`file-preview-actions` 检查 PDF/DOCX/Markdown/TXT/Excel 预览、系统打开菜单及文件选择器；`text-file-apply-preview-and-revert` 检查预览/审核切换和文件列表。所列验收包含的其他细分交互不能仅凭需求级引用视作已测。 |
-| `WB-APPLY-002-AC1/AC2/AC3/AC4/AC5/AC6/AC8` | 已有 UI 写回链路；累计基线和单一记录由 AI `file-change-immutable-review`、`ppt-create-read-edit-commit`、`excel-create-read-edit` 补充，文本原子校验由 `text-file-atomic-guards-and-format-preservation` 补充。WPS 证据按 `wps-office-reload-on-write-and-revert` 的实际组件授权状态判断，不能把跳过算通过。 |
-| `WB-WPS-001-AC5` | 人工验收：首次组件授权提示与授权后不重复弹窗、已运行 WPS 的加载项更新。`wps-office-reload-on-write-and-revert` 使用已授权组件，不能证明此项首次安装体验。 |
-| `WB-WPS-001-AC8/AC9` | 人工验收：加载项状态说明框、同问题去重、连续问题合并、失败 toast 和手册直达；状态解析及按组件隔离由 `unit/workbench/wps-sync-service.test.ts` 补证。Windows 真机行为单独检查。 |
-| `WB-PANEL-004-AC1/AC2/AC3/AC4/AC5/AC6/AC7/AC11` | 部分覆盖：`browser-use-task-panel` 验证后台操作与恢复后内容；原生菜单/缩放见 `right-panel-layout-and-tabs`。动画全程、同 URL target 隔离、所有存储类型与全部生命周期组合尚缺逐项 UI 证据。 |
-| `WB-APPLY-001-AC1/AC2/AC3` | 部分覆盖：文本、DOCX 和 PPT 审核 E2E 验证默认审核及模式切换，多文件选择见 `multi-file-apply-tabs`；每种格式的面包屑、预览隐藏回退等组合未逐项断言。 |
-| `WB-APPLY-003-AC1/AC2/AC3/AC5/AC6/AC10/AC14/AC15/AC16` | 部分覆盖：文本/PPT/Excel E2E 核对正式 C 与审核 B、回退及新建删除；AI `file-change-immutable-review` 补充临时版本清理与原始 bytes。保存失败恢复、跨 run、缺失/损坏审核和全部视觉结构的 UI 组合未全部验证；WPS 需按组件授权结果单独核对。 |
-| `WB-TERMINAL-001-AC3/AC4/AC7/AC8` | 部分覆盖：E2E `terminal-unicode-file-list` 只验中文列目录；AI `terminal-execution-contract` 验证 maxWaitSeconds 后仍运行，`terminal-risk-and-boundary-guard` 验证拒绝审批不执行；进程退出清理、跨伙伴隔离与真实计算需分别以相关 backend / live case 结果核对，不能合称本 E2E 全覆盖。 |
-| `WB-TERMINAL-001-AC9/AC10/AC11` | 待补：分页器不挂起（AC9）、并发上限时返回可回收清单并可中断后续执行（AC10）、遗留会话不阻塞新一轮且只回收最久未使用（AC11）依赖终端会话管理器的真实进程行为，现有用例只覆盖命令等待时间与审批边界；需在 AI tool 域补真实 git 多屏输出与并发/回收场景，未补前按未证实覆盖处理。 |
-| `WB-APPLY-005-AC1/AC2/AC3` | 部分覆盖：`multi-file-apply-tabs` 检查四个文件、逐项点击后的对应内容和列表保留；全部格式/历史记录组合没有逐项 UI 证据。 |
-| `WB-PPT-001-AC1/AC2/AC3/AC4/AC5/AC9/AC10` | 部分覆盖：`ppt-create-diff-and-revert` 和 `ppt-update-diff-interactions` 验证真实创建/编辑；AI `ppt-create-read-edit-commit`、`ppt-native-resources` 和 `document-engine-contract` 补充原生元素、资源独立性、布局诊断和保存冲突。公式内部只读与所有非法输入的 UI 证据未全覆盖。 |
-| `WB-CORE-003-AC1/AC2` | 各格式分别核对创建、修改与回退。DOCX、PPT、Excel、PDF、文本和图片的正向用例不能证明所有未支持格式均被拒绝。宏和模板只读见 `file-preview-actions`，其他格式的入口与拒绝提示保留人工检查。 |
-| `WB-PDF-001-AC4` | `pdf-update-diff-and-revert` 验证已有 PDF 的 UI 审核与回退。AI 引擎 `pdf-native-edit` 核对新建、连续保存、回退删除及原件恢复。新建 PDF 的单栏展示和回退入口保留真实桌面检查。 |
-| `WB-PDF-001-AC1/AC2/AC3` | 部分覆盖：`pdf-update-diff-and-revert` 检查双栏、筛选、标记、定位和回退，`pdf-native-edit` 补充页面匹配。密集区域、滚动和超长文档保留人工复验。 |
-| `WB-PPT-002-AC1/AC2/AC3/AC4/AC5/AC6/AC7/AC8/AC9/AC10/AC11` | 部分覆盖：`ppt-update-diff-interactions` 验证前后页、变化/全部缩略图、红绿标记、缩放平移和回退；AI `file-change-immutable-review` 补充审核快照，`document-engine-contract` 验证连续保存合并为一条记录。逐页滚动同步和元素级净变化统计仍需独立复验。 |
-| `WB-EXCEL-001-AC3/AC4/AC6/AC7` | 部分覆盖。AI `excel-create-read-edit` 验证创建、公式保存和回退，`human-excel-read-edit` 验证选区读写、重算和合并单元格保留。`excel-row-edits` 补充插删行后的引用和审核定位。工作台样式、结构调整及跨表导航需独立复验。 |
-| `WB-EXCEL-002-AC2/AC3/AC5/AC6/AC7/AC8` | 部分覆盖。AI `excel-create-read-edit` 验证创建、公式保存和回退，`human-excel-read-edit` 验证选区读写、重算和合并单元格保留。`excel-row-edits` 补充插删行后的引用和审核定位。工作台样式、结构调整及跨表导航需独立复验。 |
-| `ST-VIEW-001-AC5` | 部分覆盖：`scheduled-task-partner-deletion` 没有定时视图下删除弹窗可见与可操作的独立 Oracle。 |
-| `ST-LIST-001-AC1/AC3` | 部分覆盖：`scheduled-task-config-lifecycle` 检查创建后列表、摘要与入口；重开初始化及无任务空态没有明确断言。 |
-| `ST-SWITCH-001-AC2` | 部分覆盖：`scheduled-task-config-lifecycle` 检查开关值；关闭后等待到点不触发尚无 E2E。 |
-
-### HTML 与视频的覆盖边界
-
-- `WB-PANEL-005-AC3` 的 HTML 文件外部编辑刷新和关闭后的资源释放保留真实窗口人工验收。
-- `WB-PANEL-006-AC5/AC6/AC7` 保留声音/倍速/全屏、失败重试、伙伴切换与退出中断的真实窗口检查；会话内嵌起播由 `human-interaction-question-card` 覆盖，Windows x64 和 macOS arm64 正式包分别登记。
-- `WB-SESSION-017-AC2/AC3` 的跨天日期格式和伙伴重开保留人工验收；复制、页脚显隐和刷新持久化由 `human-interaction-question-card` 覆盖。
-- `SET-GENERAL-001-AC7/AC8` 的系统通知展示与点击定位见 Settings 测试计划，底层去重由通知服务 Unit 补证。
-
-补充人工边界：`WB-PANEL-003-AC34/AC35` 的重复文字、首尾或连续多段删除、页眉页脚、历史文件后续大规模结构变动及多文件长文切换；`WB-PANEL-003-AC36` 的复杂表格对象和外部应用重新打开需单独核对。
-
-### 长期记忆覆盖边界
-
-| 验收 | 当前覆盖 |
-| --- | --- |
-| `WB-MEMORY-001-AC1` | 部分覆盖：`partner-edit` 检查总开关默认启用、两类同步开关及回填；重启后状态由 Unit `sqlite-storage` 验证，UI 重启路径待补。 |
-| `WB-MEMORY-001-AC2` | 部分覆盖：Unit `sqlite-storage` 验证伙伴隔离、全局共享、独立版本和级联删除，`sqlite-migration` 验证原有正文和草稿迁移，`partner-cache-service` 验证清空消息保留正式正文和待确认稿；`partner-edit` 验证新伙伴只共享全局记忆，多窗口并行编辑需人工回归。 |
-| `WB-MEMORY-002-AC1` | 部分覆盖：`partner-edit` 验证自动保存、重新打开、撤销与重做及底线样式；跨平台视觉需人工回归。 |
-| `WB-MEMORY-002-AC2` | 部分覆盖：Unit `sqlite-storage` 验证伙伴草稿累计、接受与拒绝；`chat-without-knowledge-model` 验证真实 AI 提案后的可编辑逐字 diff、仅伙伴记忆可审核，以及与 DOCX 共用的 18px 差异概览、点击和拖动定位。 |
-| `WB-MEMORY-002-AC3` | 覆盖：`chat-without-knowledge-model` 验证长文本差异轨道定位和红点联动。 |
-| `WB-MEMORY-003-AC1` | 部分覆盖：Unit `sqlite-storage`、`runtime-toolset-contract` 验证累计、原子失败及工具契约；`chat-without-knowledge-model` 验证实际模型持续调用。 |
-| `WB-MEMORY-003-AC2` | 部分覆盖：Unit `brain-prompt-formatting` 验证同 run 确认与待确认过滤。关闭后主伙伴仍可见工具，调用仅返回未开启提示，已有正文和草稿不变，子任务不可调用。`chat-without-knowledge-model` 验证确认后下一次真实会话请求。 |
-| `WB-MEMORY-003-AC3` | 部分覆盖：Unit `sqlite-storage` 验证过期保存和审核被拒绝；并发编辑的 UI 自动合并需人工回归。 |
-
-### 视频制作验收证据边界
-
-- `WB-VIDEO-001-AC1/AC2/AC3/AC4` 由 AI `video-editing-contract`、`human-video-edit-live` 验证可编辑多轨工程、局部导出起点与当前画面时间、原素材保护和正式编码。真峰值上限由契约用例独立解码验证。实际视觉、听感与正式包释放仍单独核对。
-- `WB-IMAGE-001-AC1/AC2/AC3/AC4`：引擎编码、透明度、来源、新版本和停止边界由 `drawing-engine-contract`、`human-drawing-live`、`media-runtime-production` 补证；静态图片预览与回退仍需独立人工核对。
-- `WB-APPLY-002-AC7`、`WB-APPLY-003-AC7`：绘画新建结果沿用文件交付与回退；原图片修改以新版本交付。视频工作台验证媒体交付与标注生命周期，不能代替静态图片回退的 UI 证据。

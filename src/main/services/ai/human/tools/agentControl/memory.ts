@@ -18,11 +18,11 @@ export function buildMemoryTool({ ctx, runId, taskId }: ToolFamilyBuildInput) {
           if (!ctx.partnerMemory) throw new Error('记忆服务不可用')
           ctx.partnerMemory.propose(ctx.partnerId, args)
           const data = {}
-          session.succeed(undefined, { toolName: 'memory', ok: true, data })
+          session.succeed({ toolName: 'memory', ok: true, data })
           return data
         },
         onError: (error, session) =>
-          session.fail(error.message, undefined, {
+          session.fail(error.message, {
             toolName: 'memory',
             ok: false,
             data: { error: error.message }

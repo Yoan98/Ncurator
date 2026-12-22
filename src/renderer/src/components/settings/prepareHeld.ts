@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom'
 
-export const PREPARE_HELD_MIN_MS = 200
+const PREPARE_HELD_MIN_MS = 200
 
 export const beginPrepareHeld = (setHeld: (next: boolean) => void): number => {
   flushSync(() => {

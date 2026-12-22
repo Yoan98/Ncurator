@@ -149,7 +149,7 @@ export class OfficialSkillService {
   }
 }
 
-export const extractSkillZip = async (bytes: Buffer, directory: string): Promise<void> => {
+const extractSkillZip = async (bytes: Buffer, directory: string): Promise<void> => {
   const zip = await JSZip.loadAsync(bytes, { createFolders: false })
   const entries = Object.values(zip.files)
   if (entries.length > 1000 || !zip.file('SKILL.md'))

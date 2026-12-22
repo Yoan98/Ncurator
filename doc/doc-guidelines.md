@@ -22,10 +22,10 @@
 | 文档 | 章节顺序与边界 |
 | --- | --- |
 | [架构](architecture.md) | 技术栈 → 系统分层 → 核心模块 → 主要数据流 → 关键设计。解释依赖与取舍，操作、字段和局部算法留在所属领域 |
-| [Human Harness](ai-harness/human-harness.md) | Graph → 数据源 → 投影 → 前缀缓存 → Compaction → Resume → Toolset、Skill 与 Plan → 交付与失败。保留消息顺序、范围、失效条件和恢复不变量，可附代码索引 |
-| [Tool Design](ai-harness/tool-design.md) | 设计原则 → 描述分层 → 规格结构 → 参数规范化 → 结果投递 → 渲染格式 → 执行、审批与资源范围。说明共用契约，可附代码索引 |
+| [Human Harness](ai-harness/human-harness.md) | Graph → 数据源 → 投影 → 前缀缓存 → Compaction → Resume → 工具加载、调度与结果投递 → 交付与失败。保留消息顺序、范围、失效条件和恢复不变量，可附代码索引 |
+| [Tool Design](ai-harness/tool-design.md) | 新增工具的判断依据、命名与描述、参数设计、反馈格式和设计验收。具体工具回执以生成示例为准 |
 | [引擎设计](ai-harness/engines.md) | 能力边界 → 入口与运行 → 发现与交付 → 对象操作 → 领域语义 → 保存与恢复 → 演进与验收。维护所有引擎的设计依据、独立协议和价值判断。具体命令与签名以随包契约为准 |
-| 工具契约示例 | `pnpm doc:ai-tool-prompt-audit` 按需生成 `doc/ai-tool-prompt-audit.md`。参数、输出和渲染例子随代码生成，不手改、不入库。错误回查契约或生成器 |
+| 工具契约示例 | `pnpm doc:ai-tool-prompt-audit` 按需生成 `ai-tool-prompt-audit.md`。参数、输出和渲染例子随代码生成，不手改、不入库。错误回查契约或生成器 |
 | [存储设计](storage/design.md) | 总览 → SQLite 与 schema 演进 → LanceDB 索引 → 文件布局 → 生命周期与一致性。写清资源归属、事务、版本、恢复和清理，区分长期数据、可重建索引和缓存 |
 | [表目录](storage/tables.md) | SQLite → LanceDB。按当前 schema 写每表用途、字段名、类型、含义和必要的主键、索引或关联约束，不记变更史 |
 | [品牌](brand.md) | 命名层次 → 下载与缓存映射 → 稳定技术标识 → 语言与发行边界 |
@@ -45,17 +45,17 @@
 
 ### 测试
 
-[测试规范](test.md)维护分层与目录、用例准入与共用字段、执行顺序与命令、日志及附件契约。各领域计划维护目标、suite 分工、特有前提、回归场景和覆盖边界。共用规则与完整生产行为只引用。
+[测试规范](test.md)维护分层与目录、用例准入与共用字段、执行顺序与命令、日志及附件契约。各领域计划维护目标、suite 分工、回归场景和必要的执行条件。共用规则与完整生产行为只引用。
 
 - 按[登记格式](test.md#22-测试-case-共享字段)保留 case 标题、测试类型、What、Why、How 和 Oracle。写明风险、必要的真实输入、关键操作和可判断的结果。长 Oracle 按行为分成多条，每条保留字段前缀和适用编号。
-- 产品计划按用户场景组织。验收编号登记在具体 Oracle 或规定的覆盖章节，区分真实断言、底层补证、人工检查与缺口。不得以引用编号或执行计划宣称已通过。
+- 产品计划按场景组织，Oracle 只写真实断言和对应的验收编号。特殊执行条件与跨层证据就近说明，用链接指向用例或测试文件。未关联项由[测试校验](test.md#22-测试-case-共享字段)生成，无需人工登记。
 
 | 计划 | 专项要求 |
 | --- | --- |
 | [AI](test-plan/ai-test.md) | 区分工具契约、引擎的真实执行和 human 的 mock-llm 与 live，注明允许控制的输入、真实生产链和结果依据 |
 | [知识库](test-plan/knowledge-test.md) | 区分 foundation 功能与 optimization 效果，注明语料、索引、评价方法和缺少的真实证据 |
 | [账号](test-plan/account-test.md) | 对应 ACC，区分真实桌面、受控外部服务与真实平台联调，不复制官网支付用例 |
-| [设置](test-plan/settings-test.md) | 对应 SET，分清 UI 自动化、底层验证和发布前系统级人工检查 |
+| [设置](test-plan/settings-test.md) | 对应 SET，分清 UI 自动化、底层验证和按影响补验的系统行为 |
 | [工作台](test-plan/workbench-test.md) | 对应 WB / ST，说明真实前置条件、领域命令和用户闭环。suite 清单由计划维护 |
 
 ### 构建与发布

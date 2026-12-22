@@ -9,6 +9,8 @@ import type {
   ListAiFileChangeRecordsRequest,
   TextFileDiffArtifact
 } from '../../../../src/shared/types'
+import { aiRunStateContractSchema } from '../../../../src/main/services/ai/schema'
+import { humanExecutionSchema } from '../../../../src/main/services/ai/human/schema'
 import { AiFileChangeService } from '../../../../src/main/services/ai/fileChanges/AiFileChangeService'
 import { writeOfficeFile } from '../../../../src/main/services/files/OfficeFileWriteService'
 import { writeTestDocxFile } from '../../../harness/backend/aiToolHarness'
@@ -35,6 +37,33 @@ class MemoryStore {
   }
 }
 const hash = (buffer: Buffer) => createHash('sha256').update(buffer).digest('hex')
+it('keeps PDF file references in both execution and final delivery', () => {
+  const pdf = {
+    kind: 'file',
+    capability: 'pdf',
+    operation: 'updated',
+    path: '/workspace/review.pdf',
+    fileName: 'review.pdf',
+    applyId: 'change-id'
+  }
+  const execution = { stage: 'brain', status: 'running', artifacts: [pdf] }
+  expect(humanExecutionSchema.parse(execution).artifacts).toEqual([pdf])
+  const delivery = {
+    runId: 'run',
+    partnerId: 'partner',
+    status: 'completed',
+    input: 'input',
+    finalArtifacts: [pdf]
+  }
+  expect(aiRunStateContractSchema.parse(delivery).finalArtifacts).toEqual([pdf])
+  expect(
+    humanExecutionSchema.safeParse({
+      ...execution,
+      artifacts: [{ ...pdf, capability: 'unknown' }]
+    }).success
+  ).toBe(false)
+})
+
 describe('confirmed file sessions', () => {
   let root: string, store: MemoryStore, service: AiFileChangeService
   beforeEach(async () => {

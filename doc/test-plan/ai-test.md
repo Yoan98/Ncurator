@@ -9,17 +9,17 @@
 ### 2.1 `tool`
 
 - 负责生产工具 runtime 的完整输入输出、读写链、错误边界、原子性、修改记录与回退契约；只验证真实生产工具调用，不允许 fake。
-- `tool / text-file` 覆盖普通文本按行分页读取、四种写入 action、修改记录、结构化 diff 与回退前置数据；unit 侧见 `tests/case/unit/ai/text-file-tool-contract.test.ts`。
-- `tool / web-browsing` 包含 `web-crawl-contract`，用于守住 `web_search` 和 `browser_use` 工具契约。`browser_use` 网址协议、系统错误页、加载超时与 `navigate` 成败字段由 Workbench `browser-navigate-error-page` 与 unit `navigate-plan` 覆盖。
+- `tool / text-file` 覆盖普通文本按行分页读取、四种写入 action、修改记录、结构化 diff 与回退前置数据；unit 侧见 [`text-file-tool-contract.test.ts`](../../tests/case/unit/ai/text-file-tool-contract.test.ts)。
+- `tool / web-browsing` 包含 `web-crawl-contract`，用于守住 `web_search` 和 `browser_use` 工具契约。`browser_use` 网址协议、系统错误页、加载超时与 `navigate` 成败字段由 Workbench [`browser-navigate-error-page`](workbench-test.md#browser-navigate-error-page) 与 unit `navigate-plan` 覆盖。
 - 工具契约由 family unit contract（如 `terminal-tool-contract`、`text-file-tool-contract`）和 backend tool integration 共同验证；注册完整性由 [registry 编译检查](../../src/main/services/ai/human/tools/registry.ts) 保证。不对 prompt 措辞或 Renderer 投影字句做 unit 单测。
 - 工具失败同时核对具体错误原因与文件、状态不变量；自写错误使用中文，动态诊断保留原文，覆盖工作表保留、文本匹配、PPT 缺失内容与文字溢出、SVG 校验、HTTP 状态和定时任务归属等原因。
-- 约束：使用真实工具、存储、文件变更服务和产物流程；禁止 fake `documentsStore`、`embeddingService` 或 tool result。参数分发、SERP 字段裁剪、tabId 透传与 act 文本覆盖由 `tests/case/unit/ai/web-tool-contract.test.ts` 验证；其替身服务只证明适配契约，真实网页抓取和浏览器操作分别由本域 tool 与 Workbench E2E 验证。
+- 约束：使用真实工具、存储、文件变更服务和产物流程；禁止 fake `documentsStore`、`embeddingService` 或 tool result。参数分发、SERP 字段裁剪、tabId 透传与 act 文本覆盖由 [`web-tool-contract.test.ts`](../../tests/case/unit/ai/web-tool-contract.test.ts) 验证；其替身服务只证明适配契约，真实网页抓取和浏览器操作分别由本域 tool 与 Workbench E2E 验证。
 - `web-browsing` 工具测试先启动测试 Electron CDP host 和专用非持久化 partition，再让冻结 sidecar bin 的 Python Playwright 显式复用该测试 Electron 的 Node，通过隔离 context 抓取；host 必须 headless 且不得挂主窗口。该独立 host 可以继续开进程级调试口，与正式 App 无关。另覆盖 `browser_use` 服务不可用诊断。禁止使用 sidecar 内置 Node/浏览器或 Electron 默认 context。`web_search` 结果只回模型，不得自动展开右侧搜索列表。
 
 ### 2.2 `human`
 
 - `mock-llm`：在 non-live 下验证 `AiRunService -> human` 入口与主链；只允许固定 LLM 输入输出，必须真实走 `createAiRunContext -> human graph -> toolset_loading / hand -> store / apply / artifact`；禁止 `humanReasonOverrides`、`toolExecutionOverrides`、手工串 node 或模拟工具、存储及文件变更服务。要通过不同 case 把关键节点与关键边都跑到。
-- `live`：验证真实模型下的真实业务执行；必须走真实 LLM executor、真实 KB、真实工具与 apply / artifact；禁止 scripted driver、`chatStructuredOverride`、fixture store override。用户输入不得包含内部工具名或固定调用顺序。至少保留 1 条简单与 1 条复杂回归 case；全内置服务商连通性由 Workbench 独立命令 `pnpm test:workbench:provider-matrix` 的 `live-preset-provider-smoke` 覆盖。质量评估按各场景 Oracle 人工复核并写入运行结论，不回填本计划。共享 live 环境变量与断言规则见 [测试规范](../test.md)。
+- `live`：验证真实模型下的真实业务执行；必须走真实 LLM executor、真实 KB、真实工具与 apply / artifact；禁止 scripted driver、`chatStructuredOverride`、fixture store override。用户输入不得包含内部工具名或固定调用顺序。至少保留 1 条简单与 1 条复杂回归 case；全内置服务商连通性由 Workbench 独立命令 `pnpm test:workbench:provider-matrix` 的 [`live-preset-provider-smoke`](workbench-test.md#live-preset-provider-smoke) 覆盖。质量评估按各场景 Oracle 人工复核并写入运行结论，不回填本计划。共享 live 环境变量与断言规则见 [测试规范](../test.md)。
 
 ### 2.3 `engine`
 
@@ -85,9 +85,9 @@
 
 ### 3.4 结构化输出与服务重试
 
-结构化输出回归验证纯文本请求、代码块解析、JSON 修复和 Schema 校验的单一路径，相关证据在 `tests/case/unit/ai/structured-output-single-path.test.ts`。工具调用模式由 `llm-finish-reason.test.ts` 验证空响应重试、耗尽失败，以及仅返回工具调用、截断和内容过滤的结束语义。常驻引擎说明由 `brain-prompt-formatting.test.ts` 核对引擎命令所在分区、四种文档的使用要求、SDK 写入限制与原位保存、另存的区别。
+结构化输出回归验证纯文本请求、代码块解析、JSON 修复和 Schema 校验的单一路径，相关证据在 [`structured-output-single-path.test.ts`](../../tests/case/unit/ai/structured-output-single-path.test.ts)。工具调用模式由 [`llm-finish-reason.test.ts`](../../tests/case/unit/ai/llm-finish-reason.test.ts) 验证空响应重试、耗尽失败，以及仅返回工具调用、截断和内容过滤的结束语义。常驻引擎说明由 [`brain-prompt-formatting.test.ts`](../../tests/case/unit/ai/brain-prompt-formatting.test.ts) 核对引擎命令所在分区、四种文档的使用要求、SDK 写入限制与原位保存、另存的区别。
 
-LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-harness/human-harness.md#84-失败告警与重试) 验证，Unit 证据分别由 `llm-error-classification.test.ts` 与 `structured-chat-activity.test.ts` 提供。馆长流式完成语义（有正文/tool-call 放行、空完成 `invalid_output`、已计费统一重试、已受理 `settlement_*` 不重放、纯文本请求出现 tool call 不重试）由 `desktop-account.test.ts` 的 managed 用例补证。系统休眠/唤醒对活跃模型调用的中断、计时器晚到判定与 `process_interrupted` 文案由 `system-suspend-interruption.test.ts` 覆盖。馆长瞬时传输失败用同一 requestId 和统一固定等待重试、202 已受理未结束时同 ID 查回、已 settled 后新 requestId 新调用，由 `desktop-account.test.ts` 的 managed 用例补证。未受理的 429 `model_concurrency_limited` 与 409 `settlement_in_progress` 使用同一等待与 requestId，耗尽时最多 6 次请求；浏览器 Stagehand 直连馆长路径也由 `desktop-account.test.ts` 覆盖同一固定等待、传入原 requestId、已结算换号和取消。
+LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-harness/human-harness.md#84-失败告警与重试) 验证，Unit 证据分别由 [`llm-error-classification.test.ts`](../../tests/case/unit/ai/llm-error-classification.test.ts) 与 [`structured-chat-activity.test.ts`](../../tests/case/unit/ai/structured-chat-activity.test.ts) 提供。馆长流式完成语义（有正文/tool-call 放行、空完成 `invalid_output`、已计费统一重试、已受理 `settlement_*` 不重放、纯文本请求出现 tool call 不重试）由 [`desktop-account.test.ts`](../../tests/case/unit/officialApi/desktop-account.test.ts) 的 managed 用例补证。系统休眠/唤醒对活跃模型调用的中断、计时器晚到判定与 `process_interrupted` 文案由 [`system-suspend-interruption.test.ts`](../../tests/case/unit/ai/system-suspend-interruption.test.ts) 覆盖。馆长瞬时传输失败用同一 requestId 和统一固定等待重试、202 已受理未结束时同 ID 查回、已 settled 后新 requestId 新调用，由 [`desktop-account.test.ts`](../../tests/case/unit/officialApi/desktop-account.test.ts) 的 managed 用例补证。未受理的 429 `model_concurrency_limited` 与 409 `settlement_in_progress` 使用同一等待与 requestId，耗尽时最多 6 次请求；浏览器 Stagehand 直连馆长路径也由 [`desktop-account.test.ts`](../../tests/case/unit/officialApi/desktop-account.test.ts) 覆盖同一固定等待、传入原 requestId、已结算换号和取消。
 
 ## 4. 回归测试清单
 
@@ -186,7 +186,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - What：在隔离工作目录验证普通管道与 PTY 的选择、长命令让出控制权、增量读取、退出状态、后台分离执行与 fd 合并重定向。
 - Why：后台服务和长任务不能依赖单次 shell 超时；分离执行（`&` / `Start-Process`）由模型自行管理生命周期，中断时清理受管进程树；`2>&1` 等 fd 合并重定向只是输出流合并，不能误判为危险重定向。
 - How：通过终端工具族入口执行只读命令确认默认主目录。用 PowerShell 的 `[Console]::IsOutputRedirected` 或 zsh 的 `-t 1` 对照默认模式和 `tty: true`。通过 tool harness 在隔离目录分别验证绝对目录、拒绝相对路径、无效目录、恢复默认目录、单命令内 `cd + pwd`、写文件后的长命令、持续输出与非零退出；携带返回的 `readEndPosition` 调用 `terminal_write_stdin`，覆盖立即读取和设定等待上限。以 `sleep … & wait`（Windows `Start-Process … -Wait`）验证分离执行，以 `echo redirect-ok 2>&1` 验证输出流合并；指定 `maxWaitSeconds` 观察到点后命令仍运行。
-- Oracle：默认输出为管道，显式请求 PTY 时程序检测到真实终端。Windows PTY 在六次 PowerShell 进度刷新后，首个输出页仍包含完整的中英文长行，见 `tests/case/unit/ai/terminal-interaction.test.ts`。工作目录仅影响本次调用，相对路径校验失败，无效目录在执行前失败。长命令返回 `running`，增量读取包含真实输出并最终 `succeeded`；成功与失败返回相应的实际退出码，非零退出为 `failed`。写文件只落磁盘，不产生修改记录；分离执行和重定向成功，包含对应输出标记。`maxWaitSeconds` 到点返回时命令仍在运行，对齐 `WB-TERMINAL-001-AC8`。滚动历史淘汰后按请求游标反馈 `skippedChars`、分页字符上限、`hasMoreOutput` / 游标连续读取、Windows `Set-Location -LiteralPath`、并行启动时伙伴容量预占、PowerShell 管道提前停止与真实错误区分、`Write-Error` 保留错误正文且不输出内部加载脚本、末页读取前释放终端且保留非零退出码、Shell 自行退出和并发关闭只回收一次（`WB-TERMINAL-001-AC3`）由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
+- Oracle：默认输出为管道，显式请求 PTY 时程序检测到真实终端。Windows PTY 在六次 PowerShell 进度刷新后，首个输出页仍包含完整的中英文长行，见 [`terminal-interaction.test.ts`](../../tests/case/unit/ai/terminal-interaction.test.ts)。工作目录仅影响本次调用，相对路径校验失败，无效目录在执行前失败。长命令返回 `running`，增量读取包含真实输出并最终 `succeeded`；成功与失败返回相应的实际退出码，非零退出为 `failed`。写文件只落磁盘，不产生修改记录；分离执行和重定向成功，包含对应输出标记。`maxWaitSeconds` 到点返回时命令仍在运行，对齐 `WB-TERMINAL-001-AC8`。滚动历史淘汰后按请求游标反馈 `skippedChars`、分页字符上限、`hasMoreOutput` / 游标连续读取、Windows `Set-Location -LiteralPath`、并行启动时伙伴容量预占、PowerShell 管道提前停止与真实错误区分、`Write-Error` 保留错误正文且不输出内部加载脚本、末页读取前释放终端且保留非零退出码、Shell 自行退出和并发关闭只回收一次（`WB-TERMINAL-001-AC3`）由 [`terminal-session-manager.test.ts`](../../tests/case/unit/ai/terminal-session-manager.test.ts) 补充。
 
 ##### `terminal-stop-and-session-limit`
 
@@ -194,7 +194,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - What：单轮并发达到上限时，`terminal_run` 返回可回收的会话清单；`terminal_write_stdin` 的 `close` 能中断并关闭指定会话，随后同轮可继续执行；终端默认非交互环境。
 - Why：卡死的分页器或交互命令不能把 chat 的终端额度永久占满；模型需要可执行的回收入口，且 `git diff` / `git log` 等不应停在分页器等待按键。
 - How：通过 tool harness 限定 `maxConcurrentSessions: 1`、`maxSessionsPerChat: 4`，先启动长命令让其 `running`，再执行第二条命令触发上限，随后调用 `terminal_write_stdin` 的 `close` 关闭长命令并重试；读取 `GIT_PAGER` 与 `CI`，并在临时 git 仓库执行多屏 `git log`。
-- Oracle：单次运行达到上限只列出该运行未退出的会话，伙伴容量列表中的已退出项不展示运行时长。`terminal_write_stdin` 的 `close` 返回 `cancelled` 且后续命令成功；`GIT_PAGER=cat`、`CI=1`；多屏 `git log` 直接结束而不是停在分页器。`tests/case/unit/ai/terminal-interaction.test.ts` 验证 Windows 换行、拆分 CRLF、退格、字面反斜线、真实 Shell 状态复用。跨轮不阻塞、优先回收空闲会话及活跃会话保留由 `tests/case/unit/ai/terminal-session-manager.test.ts` 补充。
+- Oracle：单次运行达到上限只列出该运行未退出的会话，伙伴容量列表中的已退出项不展示运行时长。`terminal_write_stdin` 的 `close` 返回 `cancelled` 且后续命令成功；`GIT_PAGER=cat`、`CI=1`；多屏 `git log` 直接结束而不是停在分页器。[`terminal-interaction.test.ts`](../../tests/case/unit/ai/terminal-interaction.test.ts) 验证 Windows 换行、拆分 CRLF、退格、字面反斜线、真实 Shell 状态复用。跨轮不阻塞、优先回收空闲会话及活跃会话保留由 [`terminal-session-manager.test.ts`](../../tests/case/unit/ai/terminal-session-manager.test.ts) 补充。
 
 #### web-browsing 类别
 
@@ -301,7 +301,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - 测试类型：`backend / mock-llm`
 - What：提问校验 1 至 3 题，支持单选、多选与纯文本，通过持久化收据交接。
 - Why：澄清不应阻塞同轮中可以独立执行的工作，审批权限不替用户回答。
-- How：`ask-user-question.test.ts` 通过生产 graph 记录提问工具回执。使用 `chat-run-service-contract` 验证用户回答透过独立消息回到原伙伴。
+- How：[`ask-user-question.test.ts`](../../tests/case/ai/human/mock-llm/ask-user-question.test.ts) 通过生产 graph 记录提问工具回执。使用 `chat-run-service-contract` 验证用户回答透过独立消息回到原伙伴。
 - Oracle：工具回执使用界面语言，交互 ID 保留为关联数据。主图继续。问题和答案以同一个正文显示及交接，按提问顺序排列，可在安全边界追加或唤醒空闲伙伴。审批仍等对应的人工决定。
 
 ##### `hand-invalid-tool-input`
@@ -410,7 +410,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - What：子 SQLite 投影、连续工具结果追加、新会话隔离、中断后同会话续接的请求前缀，以及公开文字快照的消息标识。
 - Why：确定性区分请求前缀改写与供应商缓存低命中，守住临时实例隔离和文字流生命周期。
 - How：生产 AiRunService、人类 graph、真实文本文件及工具；只脚本化 LLM 派发、学习及读取决策，连续两轮使用相同公开文案以核对消息身份。保存真实 requestWire，比较稳定工具集合下的相邻主子 brain；两次派发创建新会话。另经生产 ChatRunService 让子任务读文件后进入真实终端等待，停止主运行、重新打开 SQLite，通过 list_agent 查询并续接原会话。
-- Oracle：已有消息逐项保留，工具定义和顺序不变；新子 System/初始工具相同且无旧子历史；主上下文只含派发汇总，没有子过程 annotation；取消终态不被迟到的工具事件恢复为活跃状态；续接沿用 agentId、名称和原任务，执行 ID 改变，首次请求保留原末次有效请求的消息和工具前缀，完成后子会话被清理。公开文字快照每轮使用独立标识，即使内容相同也可区分。服务端缓存由 Workbench `subagent-prefix-cache-retain-live` 验证，mock 不伪造命中。
+- Oracle：已有消息逐项保留，工具定义和顺序不变；新子 System/初始工具相同且无旧子历史；主上下文只含派发汇总，没有子过程 annotation；取消终态不被迟到的工具事件恢复为活跃状态；续接沿用 agentId、名称和原任务，执行 ID 改变，首次请求保留原末次有效请求的消息和工具前缀，完成后子会话被清理。公开文字快照每轮使用独立标识，即使内容相同也可区分。服务端缓存由 Workbench [`subagent-prefix-cache-retain-live`](workbench-test.md#subagent-prefix-cache-retain-live) 验证，mock 不伪造命中。
 
 ##### `human-subagent-file-cancellation`
 
@@ -436,7 +436,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 - How：生产 ChatRunService → AiRunService，透传既有 AiLlmDriver，只脚本化 brain 与 terminal_review；真实 SQLite、审批入口、终端、文件和资源管理。通过生产决定入口操作，不替换执行器或审批服务。
 - Oracle：同一 childRunId 在决定后继续；允许只执行一次，拒绝/指导不执行原命令；等待前磁盘无副作用；子审批独立于主任务，可在主任务交付后决定；三项独立审批均可提交，按 FIFO 每次只展示一批，放行一项后其余两项仍须各自决定；事务提交后执行，重复/过期决定无效；取消清理全部等待并保留先前文件；子 brain 上下文独立，审核使用当前子任务输入，共用主运行的审核入口；文件归属隔离；规则直通、AI 自动通过、审核异常转人工及完全访问均覆盖。
 
-- 补证：`subagent-retry-display.test.ts` 核对公开过程、重试、失败和交付快照，验证子任务详情可复用主对话投影，未完成的文字流与文件正文不写入快照。
+- 补证：[`subagent-retry-display.test.ts`](../../tests/case/unit/ai/subagent-retry-display.test.ts) 核对公开过程、重试、失败和交付快照，验证子任务详情可复用主对话投影，未完成的文字流与文件正文不写入快照。
 - 补证：`chat-run-service-contract` 使用真实后台注册表与 SQLite 验证子 agent 的早到与重复结果、同批续接，验证终止与自然完成竞态、终端分页读取、退出时清理及保留终态，并核对用户和模型看到相同的终端 ID 与实际交付正文。
 
 ##### `human-document-reference-context`
@@ -984,7 +984,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 
 ##### `human-context-compaction-natural-trigger-live`
 
-馆长目录容量传入预算前的取值由 `desktop-account.test.ts` 按公开条目 ID 验证，阈值及压缩判断由 `context-window-resolve.test.ts`、`context-budget-node.test.ts` 覆盖。本场景验证真实 graph 的压缩行为。
+馆长目录容量传入预算前的取值由 [`desktop-account.test.ts`](../../tests/case/unit/officialApi/desktop-account.test.ts) 按公开条目 ID 验证，阈值及压缩判断由 [`context-window-resolve.test.ts`](../../tests/case/unit/ai/context-window-resolve.test.ts)、[`context-budget-node.test.ts`](../../tests/case/unit/ai/context-budget-node.test.ts) 覆盖。本场景验证真实 graph 的压缩行为。
 
 - 测试类型：`backend / live`
 - What：live 模式下 `human` 会先用普通短问铺出一条完整历史轮，再在风险周报长任务中自然触发压缩；压完后发给主模型的数组为 `[System] + [Compact User] + 原文 tail`。同一次可走历史 + 半截。Run 2 未压出 checkpoint 则不发 Run 3。续做再压，且 Run 3 首轮 brain 必须明显复用 Run 2 末次前缀缓存。
@@ -1265,7 +1265,7 @@ LLM 错误分类、固定 5 秒等待和 5 次上限按 [Human Harness](../ai-ha
 
 ## 5. 覆盖边界
 
-- 工作区 `AGENTS.md` 注入由 `tests/case/unit/ai/workspace-instructions.test.ts`、`workspace-instruction-context.test.ts` 和 `context-budget-node.test.ts` 覆盖发现、渲染、截断与消息维护；尚未补 mock-llm 首轮 `request.messages` 快照。
+- 工作区 `AGENTS.md` 注入由 [`workspace-instructions.test.ts`](../../tests/case/unit/ai/workspace-instructions.test.ts)、[`workspace-instruction-context.test.ts`](../../tests/case/unit/ai/workspace-instruction-context.test.ts) 和 [`context-budget-node.test.ts`](../../tests/case/unit/ai/context-budget-node.test.ts) 覆盖发现、渲染、截断与消息维护；尚未补 mock-llm 首轮 `request.messages` 快照。
 - 本域 backend 验证工具与 human 执行；Workbench 交互、真实页面和系统应用行为由对应 E2E／人工检查验证。
 - Live 质量依据 raw logs 与实际产物复核，评价写入该次运行结论；测试计划不保存单次评分或通过记录。
 - 跨 run 缓存仍按各 case Oracle 的 85% 门槛验证。`human-partner-resume-with-new-selection-live` 尚缺满足该门槛的有效通过证据，不能列为已验证通过。

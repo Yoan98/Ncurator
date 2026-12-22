@@ -18,13 +18,13 @@ export const calculateBufferChecksum = (buffer: Buffer): string =>
 export const normalizeToLf = (text: string): string =>
   text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
 
-export const detectLineEnding = (text: string): '\n' | '\r\n' => {
+const detectLineEnding = (text: string): '\n' | '\r\n' => {
   const firstLf = text.indexOf('\n')
   if (firstLf > 0 && text[firstLf - 1] === '\r') return '\r\n'
   return '\n'
 }
 
-export const restoreLineEnding = (text: string, lineEnding: '\n' | '\r\n'): string =>
+const restoreLineEnding = (text: string, lineEnding: '\n' | '\r\n'): string =>
   lineEnding === '\r\n' ? text.replace(/\n/g, '\r\n') : text
 
 export const decodeTextFile = (buffer: Buffer, sourcePath: string): DecodedTextFile => {

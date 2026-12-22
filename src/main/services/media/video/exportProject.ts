@@ -182,7 +182,7 @@ async function pruneRenderCache(dir: string) {
       await fs.rm(entry.file, { force: true })
   }
 }
-export function subtitles(p: Project, track: string, start: number, end: number, vtt: boolean) {
+function subtitles(p: Project, track: string, start: number, end: number, vtt: boolean) {
   const stamp = (sec: number) => {
     const ms = Math.round(sec * 1000)
     return (

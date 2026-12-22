@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import ffmpeg from 'ffmpeg-static'
 import ffprobe from '@ffprobe-installer/ffprobe'
 
-export const unpackMediaPath = (file: string): string =>
+const unpackMediaPath = (file: string): string =>
   file.replace(/app\.asar([/\\])/u, 'app.asar.unpacked$1')
 export const mediaBinaries = (): { ffmpeg: string; ffprobe: string } => ({
   ffmpeg: unpackMediaPath(ffmpeg || ''),

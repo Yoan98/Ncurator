@@ -127,10 +127,10 @@ export const TOOLSET_DEFINITIONS = Object.fromEntries(
   })
 ) as Partial<Record<RuntimeToolsetId, ToolsetDefinition>>
 
-export const hasToolsetDefinition = (toolsetId: string): toolsetId is RuntimeToolsetId =>
+const hasToolsetDefinition = (toolsetId: string): toolsetId is RuntimeToolsetId =>
   Object.hasOwn(RUNTIME_TOOLSET_CATALOG, toolsetId)
 
-export const isBuiltinToolsetId = (toolsetId: string): toolsetId is RuntimeToolsetId =>
+const isBuiltinToolsetId = (toolsetId: string): toolsetId is RuntimeToolsetId =>
   BUILTIN_RUNTIME_TOOLSET_IDS.includes(toolsetId as (typeof BUILTIN_RUNTIME_TOOLSET_IDS)[number])
 
 export const assertExternalLoadedToolsetIds = (loadedToolsetIds: RuntimeToolsetId[]): void => {

@@ -317,7 +317,6 @@ export const buildTextFileCapabilityTools = (
         execute: async (session) => {
           const payload = await readTextFile(args)
           session.succeed(
-            undefined,
             toToolResult({ toolName: TEXT_FILE_READ_TOOL_SPEC.name, ok: true, data: payload })
           )
           safeEmitActivity(buildInput, {
@@ -331,7 +330,6 @@ export const buildTextFileCapabilityTools = (
           const failure = error as TextFileToolFailure
           session.fail(
             error.message,
-            undefined,
             toToolResult({
               toolName: TEXT_FILE_READ_TOOL_SPEC.name,
               ok: false,
@@ -369,7 +367,6 @@ export const buildTextFileCapabilityTools = (
           const applied = await editTextFile(buildInput, args)
           const payload = {}
           session.succeed(
-            undefined,
             toToolResult({
               toolName: TEXT_FILE_EDIT_TOOL_SPEC.name,
               ok: true,
@@ -386,7 +383,6 @@ export const buildTextFileCapabilityTools = (
         onError: (error, session) => {
           session.fail(
             error.message,
-            undefined,
             toToolResult({
               toolName: TEXT_FILE_EDIT_TOOL_SPEC.name,
               ok: false,

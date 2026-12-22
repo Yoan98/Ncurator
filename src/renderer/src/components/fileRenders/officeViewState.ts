@@ -47,7 +47,7 @@ export const officeViews = {
 }
 const normalize = (text: string) =>
   text.replaceAll(String.fromCharCode(7), ' ').replace(/\s+/g, ' ').trim()
-export function wordParagraphs(container: HTMLElement) {
+function wordParagraphs(container: HTMLElement) {
   const groups = new Map<
     string,
     { id: string; story: string; text: string; elements: HTMLElement[]; fragments: Set<string> }

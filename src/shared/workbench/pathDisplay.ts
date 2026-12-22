@@ -15,7 +15,7 @@ const getBaseName = (filePath: string): string => {
 
 export type WorkspacePathSeparator = ' > ' | '/'
 
-export const getWorkspacePathParts = (
+const getWorkspacePathParts = (
   filePath: string | undefined,
   workspaces: WorkspaceSource[]
 ): {

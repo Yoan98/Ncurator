@@ -9,7 +9,7 @@ import { agentControlToolFamily } from './agentControl'
 import { scheduledTasksToolFamily } from './scheduledTasks'
 import { skillManagementToolFamily } from './skillManagement'
 
-export const kbToolFamily: ToolFamilyDefinition = {
+const kbToolFamily: ToolFamilyDefinition = {
   familyId: 'kb',
   buildTools: ({ ctx, runId, taskId }) => buildKbCapabilityTools({ ctx, runId, taskId })
 }

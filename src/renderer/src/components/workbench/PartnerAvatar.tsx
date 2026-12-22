@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useState } from 'react'
+import { prefersReducedMotion } from '../../utils/renderPreferences'
 import type { PartnerAvatarColor, PartnerAvatarShape } from '../../../../shared/types'
 
 const AVATAR_COLOR_HEX: Record<PartnerAvatarColor, string> = {
@@ -107,9 +108,6 @@ const hashSeed = (seed: string): number => {
   }
   return hash >>> 0
 }
-
-const prefersReducedMotion = (): boolean =>
-  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const usePartnerEyeMotion = (
   seed: string,

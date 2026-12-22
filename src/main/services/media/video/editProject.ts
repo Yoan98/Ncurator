@@ -24,7 +24,7 @@ import {
 import { importMedia, type ImportCache } from './mediaInfo'
 const eps = 1e-7
 const id = () => randomUUID()
-export function object(p: Project, id: string) {
+function object(p: Project, id: string) {
   const c = p.clips.find((c) => c.id === id)
   if (!c) throw Error('Unknown object: ' + id)
   return c

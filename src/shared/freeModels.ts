@@ -1,7 +1,7 @@
 import { officialApiUrl, officialUrl, routeForOfficialUrl } from './appPreferences'
 import type { LLMConfig, LlmProviderKind, LlmRuntimeConfig } from './types'
 
-export const FREE_MODEL_CONFIG_ID_PREFIX = 'free:'
+const FREE_MODEL_CONFIG_ID_PREFIX = 'free:'
 
 export const FREE_MODEL_CATALOG_CACHE_VERSION = 2
 
@@ -9,7 +9,7 @@ export const FREE_MODEL_CATALOG_TTL_MS = 6 * 60 * 60 * 1000
 
 
 
-export type FreeModelCapability = 'text' | 'vision'
+type FreeModelCapability = 'text' | 'vision'
 
 /** Full catalog entry from official API (includes secrets). Main-only. */
 export type FreeModelCatalogEntry = {
@@ -79,7 +79,7 @@ export const toFreeModelPublicEntry = (entry: FreeModelCatalogEntry): FreeModelP
   iconUrl: entry.iconUrl
 })
 
-export const toFreeModelLlmConfig = (entry: FreeModelCatalogEntry): LLMConfig => ({
+const toFreeModelLlmConfig = (entry: FreeModelCatalogEntry): LLMConfig => ({
   id: toFreeModelConfigId(entry.id),
   name: entry.label,
   providerKind: entry.providerKind,

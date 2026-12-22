@@ -8,7 +8,6 @@ import type {
   AiRunEvent,
   FileChangesSummary
 } from '../../../../shared/types'
-import type { ToolCallResult } from '../human/types'
 
 const createFileArtifactRef = (input: {
   capability: AiFileArtifactRef['capability']
@@ -40,16 +39,6 @@ export const mergeArtifactRefs = (
   })
   return Array.from(merged.values())
 }
-
-export const extractArtifactRefsFromToolResult = (result: ToolCallResult): AiArtifactRef[] => {
-  void result
-  return []
-}
-
-export const extractArtifactRefsFromToolResults = (
-  results: readonly ToolCallResult[]
-): AiArtifactRef[] =>
-  mergeArtifactRefs(...results.map((result) => extractArtifactRefsFromToolResult(result)))
 
 export const appendFileChangeArtifactsAndEmitEvents = (input: {
   existingArtifacts?: readonly AiArtifactRef[]

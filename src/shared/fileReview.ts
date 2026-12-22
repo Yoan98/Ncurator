@@ -51,7 +51,7 @@ export const textReviewSchema = z.object({
   after: z.string()
 })
 export type ReviewFileVersion = 'same' | 'changed' | 'missing' | 'unknown'
-export type FileReviewContent =
+type FileReviewContent =
   | { kind: 'pdf'; review: PdfReview }
   | { kind: 'text'; before: string; after: string }
   | { kind: 'office'; previewPath: string; index: OfficeReviewIndex }

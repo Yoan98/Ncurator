@@ -7,7 +7,7 @@ import type {
 } from '../../../../../../shared/types'
 import type { AiRunContext } from '../../../types'
 import { emitToolProcessCompleted, emitToolProcessStarted } from '../../../events/processEvents'
-import { extractArtifactRefsFromToolResults, mergeArtifactRefs } from '../../../utils/artifacts'
+import { mergeArtifactRefs } from '../../../utils/artifacts'
 import { buildModelToolResultDelivery } from '../../shared/modelToolResult'
 import { buildToolFeedback } from '../../shared/toolFeedback'
 import { resolveToolErrorMessage } from '../../shared/toolError'
@@ -573,10 +573,6 @@ async function runReviewedCalls(
     }))
   )
 
-  const artifacts = mergeArtifactRefs(
-    readyState.execution.artifacts,
-    extractArtifactRefsFromToolResults(results)
-  )
   return returnToBrainAfterTrace({
     ctx: input.ctx,
     cache: input.cache,
@@ -592,7 +588,7 @@ async function runReviewedCalls(
     overrides: {
       execution: {
         lastToolResults: results,
-        artifacts
+        artifacts: mergeArtifactRefs(readyState.execution.artifacts)
       },
       memory: {
         ...state.memory

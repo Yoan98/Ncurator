@@ -161,7 +161,7 @@ export const executeToolCall = async (input: {
       toolName: input.toolName,
       args: input.args as JsonObject,
       execute: async (session) => {
-        session.fail(resolveToolResultErrorText(result), undefined, result)
+        session.fail(resolveToolResultErrorText(result), result)
         return result
       }
     })
@@ -216,8 +216,8 @@ export const executeToolCall = async (input: {
               () => tool.invoke(input.args)
             )) as JsonValue
           )
-          if (result.ok) session.succeed(undefined, result)
-          else session.fail(resolveToolResultErrorText(result), undefined, result)
+          if (result.ok) session.succeed(result)
+          else session.fail(resolveToolResultErrorText(result), result)
           return result
         } catch (error) {
           if (isCancelledError(error)) throw error
@@ -226,7 +226,7 @@ export const executeToolCall = async (input: {
             ok: false,
             data: { error: resolveToolErrorMessage(input.toolName, error) }
           }
-          session.fail(resolveToolResultErrorText(result), undefined, result)
+          session.fail(resolveToolResultErrorText(result), result)
           return result
         }
       }

@@ -1,4 +1,4 @@
-export type FloatingPlacementRect = Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>
+type FloatingPlacementRect = Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right'>
 
 export type FloatingPlacement = {
   top?: number

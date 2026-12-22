@@ -73,7 +73,7 @@ export const agentControlToolFamily: ToolFamilyDefinition = {
               ok: true,
               data
             }
-            session.succeed(undefined, result)
+            session.succeed(result)
             return data
           },
           onError: (error, session) =>

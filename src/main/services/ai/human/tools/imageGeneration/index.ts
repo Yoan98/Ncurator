@@ -16,11 +16,11 @@ export const imageGenerationToolFamily = createWorkspaceBoundToolFamily({
           execute: async (session) => {
             const { generateImage } = await import('./runtime')
             const data = await generateImage(input.ctx, args, session.toolCallId)
-            session.succeed(undefined, { toolName: spec.name, ok: true, data })
+            session.succeed({ toolName: spec.name, ok: true, data })
             return data
           },
           onError: (error, session) =>
-            session.fail(error.message, undefined, {
+            session.fail(error.message, {
               toolName: spec.name,
               ok: false,
               data: { error: error.message }

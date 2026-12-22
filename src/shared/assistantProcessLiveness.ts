@@ -9,16 +9,12 @@
  * - 等待用户、失败、取消、结束 → 全部停止。
  */
 
-export type AssistantThinkingWaitStatus = 'running' | 'completed' | 'failed' | 'partial_failed'
+type AssistantThinkingWaitStatus = 'running' | 'completed' | 'failed' | 'partial_failed'
 
 export type AssistantThinkingWaitGroup = {
   kind: string
   status: AssistantThinkingWaitStatus
   sourceEventType: string
-  createdAt: number
-}
-
-export type AssistantThinkingWaitThought = {
   createdAt: number
 }
 

@@ -242,7 +242,7 @@ export const pickHighlightLanguage = (
 ): string | null => candidates.find((id) => isSupported(id)) || null
 
 /** 头部行语言名：压缩连续空白，去掉控制字符，避免标签被撑破或换行。 */
-export const normalizeCodeLanguageLabel = (label: string): string =>
+const normalizeCodeLanguageLabel = (label: string): string =>
   label
     .replace(/\p{Cc}+/gu, ' ')
     .replace(/\s+/g, ' ')

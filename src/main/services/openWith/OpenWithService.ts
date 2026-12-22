@@ -67,7 +67,10 @@ function run(argv) {
     const bundleId = bundle && bundle.bundleIdentifier ? ObjC.unwrap(bundle.bundleIdentifier) : appPath
     if (seen[bundleId]) continue
     seen[bundleId] = true
-    const name = ObjC.unwrap($.NSFileManager.defaultManager.displayNameAtPath(url.path))
+    // Finder displayNameAtPath can block for seconds per app. Use the localized bundle keys.
+    const name = (bundle && ObjC.unwrap(bundle.objectForInfoDictionaryKey('CFBundleDisplayName'))) ||
+      (bundle && ObjC.unwrap(bundle.objectForInfoDictionaryKey('CFBundleName'))) ||
+      ObjC.unwrap(url.lastPathComponent).replace(/\.app$/i, '')
     const iconValue = bundle ? bundle.objectForInfoDictionaryKey('CFBundleIconFile') : null
     let iconPath = ''
     if (iconValue && bundle.resourcePath) {
@@ -107,7 +110,21 @@ export class OpenWithService {
 
   constructor(private readonly options: OpenWithServiceOptions = {}) {}
 
-  async list(filePath: string): Promise<ListOpenWithApplicationsResponse> {
+  list(filePath: string): Promise<ListOpenWithApplicationsResponse> {
+    return this.resolveApplications(filePath)
+  }
+
+  setPreferred(
+    filePath: string,
+    applicationId: string | null
+  ): Promise<ListOpenWithApplicationsResponse> {
+    return this.resolveApplications(filePath, applicationId)
+  }
+
+  private async resolveApplications(
+    filePath: string,
+    newPreference?: string | null
+  ): Promise<ListOpenWithApplicationsResponse> {
     const rawPath = String(filePath || '').trim()
     if (!rawPath) return { success: false, applications: [], error: 'path is required' }
     const resolvedPath = path.resolve(rawPath)
@@ -124,6 +141,12 @@ export class OpenWithService {
         .sort((left, right) => Number(right.isDefault) - Number(left.isDefault))
 
       const extension = openWithExtension(resolvedPath)
+      if (newPreference !== undefined) {
+        if (newPreference !== null && !nativeApplications.some((item) => item.id === newPreference))
+          return { success: false, applications: [], error: '应用不可用于此文件类型' }
+        this.options.preferences?.set(extension, newPreference)
+        this.options.onPreferenceChanged?.(extension)
+      }
       let preferred = this.options.preferences?.get(extension)
       const preferenceReset = Boolean(
         preferred && !nativeApplications.some((item) => item.id === preferred)
@@ -225,20 +248,6 @@ export class OpenWithService {
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) }
     }
-  }
-
-  async setPreferred(
-    filePath: string,
-    applicationId: string | null
-  ): Promise<ListOpenWithApplicationsResponse> {
-    const listed = await this.list(filePath)
-    if (!listed.success) return listed
-    if (applicationId !== null && !listed.applications.some((item) => item.id === applicationId))
-      return { success: false, applications: [], error: '应用不可用于此文件类型' }
-    const extension = openWithExtension(filePath)
-    this.options.preferences?.set(extension, applicationId)
-    this.options.onPreferenceChanged?.(extension)
-    return this.list(filePath)
   }
 
   private async getIconDataUrl(

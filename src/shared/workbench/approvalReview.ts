@@ -1,6 +1,6 @@
 import type { AiApprovalBatchDecision, AiApprovalBatchItem, ChatMessageLogRecord } from '../types'
 
-export type ApprovalReviewAction = 'approve' | 'reject' | 'guide'
+type ApprovalReviewAction = 'approve' | 'reject' | 'guide'
 
 export type AssistantApprovalReview = {
   computerUse?: AiApprovalBatchItem['computerUse']

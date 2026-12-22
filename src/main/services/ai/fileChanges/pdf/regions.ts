@@ -3,7 +3,7 @@ import type { PdfBox, PdfReviewRegion } from '../../../../../shared/pdfReview'
 import { backend } from '../../../documentEngines/pdf/native'
 
 const clamp = (value: number) => Math.max(0, Math.min(value, 1))
-export function relative([x0, y0, x1, y1]: Rect, [x, y, right, bottom]: Rect): PdfBox {
+function relative([x0, y0, x1, y1]: Rect, [x, y, right, bottom]: Rect): PdfBox {
   const left = clamp((x0 - x) / (right - x))
   const top = clamp((y0 - y) / (bottom - y))
   return {

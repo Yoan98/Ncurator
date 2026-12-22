@@ -60,7 +60,7 @@ const readSegmentSeparator = (text: string, index: number): string | undefined =
   return undefined
 }
 
-export const parseTerminalCommandTokens = (
+const parseTerminalCommandTokens = (
   command: string,
   options?: { windowsStyle?: boolean }
 ): string[] => {

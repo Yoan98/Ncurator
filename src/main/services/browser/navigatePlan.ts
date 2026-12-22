@@ -1,4 +1,4 @@
-export type NavigateSchemeMode = 'bare' | 'http' | 'https'
+type NavigateSchemeMode = 'bare' | 'http' | 'https'
 
 export type NavigatePlan = {
   mode: NavigateSchemeMode

@@ -5,12 +5,6 @@ import type { AiToolCallResult, IpcJsonObject } from '../../../../../../shared/t
 import type { AiEventDispatchContext } from '../../../types'
 import { emitToolProcessCompleted, emitToolProcessStarted } from '../../../events/processEvents'
 
-type DraftRef = {
-  draftSnapshotId: string
-  sourcePath?: string
-  format: 'docx'
-}
-
 type ActiveToolCallContext = {
   toolName: string
   toolCallId: string
@@ -68,7 +62,6 @@ export const emitToolCallResult = (input: {
   result?: AiToolCallResult
   error?: string
   stage?: 'human_hand' | 'human_toolset_loading' | 'human_skill_loading' | 'human_plan'
-  draftRef?: DraftRef
 }): void => {
   emitToolProcessCompleted({
     sendEvent: input.ctx.sendEvent,
@@ -97,7 +90,6 @@ export const emitToolCallResult = (input: {
     toolCallId: input.toolCallId,
     toolName: input.toolName,
     result: input.result,
-    draftRef: input.draftRef,
     completedAt: Date.now(),
     error: input.error,
     stage: input.stage
@@ -110,7 +102,6 @@ export const createToolEventEmitter = (input: {
   taskId?: string
   toolCallId?: string
   stage?: 'human_hand' | 'human_toolset_loading' | 'human_skill_loading' | 'human_plan'
-  resolveDraftRef?: (draftDocId: string) => DraftRef | undefined
 }) => ({
   emitStarted: (toolName: string, args: IpcJsonObject, displayInput?: IpcJsonObject): string =>
     emitToolCallStarted({
@@ -128,7 +119,6 @@ export const createToolEventEmitter = (input: {
     toolCallId: string
     result?: AiToolCallResult
     error?: string
-    draftDocId?: string
   }): void =>
     emitToolCallResult({
       ctx: input.ctx,
@@ -138,11 +128,7 @@ export const createToolEventEmitter = (input: {
       toolName: params.toolName,
       result: params.result,
       error: params.error,
-      stage: input.stage,
-      draftRef:
-        params.draftDocId && input.resolveDraftRef
-          ? input.resolveDraftRef(params.draftDocId)
-          : undefined
+      stage: input.stage
     })
 })
 

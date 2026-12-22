@@ -6,7 +6,7 @@ export type ResourceChoice =
   | { kind: 'history'; url: string; title: string }
   | { kind: 'address' | 'search'; url: string }
 
-export const webSearchUrl = (query: string): string =>
+const webSearchUrl = (query: string): string =>
   'https://www.bing.com/search?q=' + encodeURIComponent(query.trim())
 
 export const getWebAddress = (input: string): string | undefined => {

@@ -5,9 +5,8 @@ import { readToolErrorMessage, resolveToolErrorMessage } from '../../shared/tool
 export type ToolLifecycleSession = {
   toolName: string
   toolCallId: string
-  emitResult: (input: { result?: AiToolCallResult; error?: string; draftDocId?: string }) => void
-  succeed: (draftDocId?: string, result?: AiToolCallResult) => void
-  fail: (error: string, draftDocId?: string, result?: AiToolCallResult) => void
+  succeed: (result?: AiToolCallResult) => void
+  fail: (error: string, result?: AiToolCallResult) => void
 }
 
 export const withToolLifecycle = async <TResult>(input: {
@@ -19,35 +18,16 @@ export const withToolLifecycle = async <TResult>(input: {
   onError?: (error: Error, session: ToolLifecycleSession) => void | Promise<void>
 }): Promise<TResult> => {
   const toolCallId = input.emitter.emitStarted(input.toolName, input.args, input.displayInput)
+  const call = { toolName: input.toolName, toolCallId }
   const session: ToolLifecycleSession = {
-    toolName: input.toolName,
-    toolCallId,
-    emitResult: ({ result, error, draftDocId }) => {
+    ...call,
+    succeed: (result) => input.emitter.emitResult({ ...call, result }),
+    fail: (error, result) =>
       input.emitter.emitResult({
-        toolName: input.toolName,
-        toolCallId,
+        ...call,
         result,
-        error,
-        draftDocId
+        error: resolveToolErrorMessage(input.toolName, readToolErrorMessage(error) || result?.data)
       })
-    },
-    succeed: (draftDocId, result) => {
-      input.emitter.emitResult({
-        toolName: input.toolName,
-        toolCallId,
-        result,
-        draftDocId
-      })
-    },
-    fail: (error, draftDocId, result) => {
-      input.emitter.emitResult({
-        toolName: input.toolName,
-        toolCallId,
-        result,
-        error: resolveToolErrorMessage(input.toolName, readToolErrorMessage(error) || result?.data),
-        draftDocId
-      })
-    }
   }
 
   try {

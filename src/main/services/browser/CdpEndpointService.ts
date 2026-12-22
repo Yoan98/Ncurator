@@ -9,7 +9,7 @@ export type CdpEndpoint = {
   browserWebSocketUrl: string
 }
 
-export type CdpDebuggerLike = {
+type CdpDebuggerLike = {
   attach: (protocolVersion?: string) => void
   detach: () => void
   isAttached: () => boolean

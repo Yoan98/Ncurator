@@ -43,7 +43,7 @@ const MouseScrollIcon: React.FC = () => (
   </svg>
 )
 
-export type PptSlideDeckViewerProps = {
+type PptSlideDeckViewerProps = {
   slides: PptViewerSlide[]
   loading?: boolean
   error?: string | null

@@ -16,7 +16,7 @@ import type {
 import type { WebSearchResult } from '../../../../webCrawler/types'
 import { WebSourceService } from '../../../../web/WebSourceService'
 import { ensurePartnerAssetBucket } from '../../../../assets/WorkspaceAssetService'
-import { withToolLifecycle } from '../utils/lifecycle'
+import { type ToolLifecycleSession, withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
 import type { ToolFamilyDefinition } from '../types'
 import { BROWSER_USE_TOOL_SPEC, WEB_SEARCH_TOOL_SPEC } from './toolSpecs'
@@ -241,10 +241,7 @@ export const webToolFamily: ToolFamilyDefinition = {
     }
 
     const finishBrowserUse = (input: {
-      session: {
-        succeed: (message: undefined, result: AiToolCallResult) => void
-        fail: (error: string, message: undefined, result: AiToolCallResult) => void
-      }
+      session: ToolLifecycleSession
       payload: JsonObject
     }): JsonObject => {
       const errorText =
@@ -254,7 +251,6 @@ export const webToolFamily: ToolFamilyDefinition = {
       if (errorText) {
         input.session.fail(
           errorText,
-          undefined,
           buildToolResult({
             toolName: BROWSER_USE_TOOL_SPEC.name,
             ok: false,
@@ -264,7 +260,6 @@ export const webToolFamily: ToolFamilyDefinition = {
         return input.payload
       }
       input.session.succeed(
-        undefined,
         buildToolResult({ toolName: BROWSER_USE_TOOL_SPEC.name, ok: true, data: input.payload })
       )
       return input.payload
@@ -283,7 +278,6 @@ export const webToolFamily: ToolFamilyDefinition = {
               const payload = { error: 'web_search 服务不可用' }
               session.fail(
                 payload.error,
-                undefined,
                 buildToolResult({
                   toolName: WEB_SEARCH_TOOL_SPEC.name,
                   ok: false,
@@ -305,7 +299,6 @@ export const webToolFamily: ToolFamilyDefinition = {
                 }
                 session.fail(
                   payload.error,
-                  undefined,
                   buildToolResult({
                     toolName: WEB_SEARCH_TOOL_SPEC.name,
                     ok: false,
@@ -356,7 +349,6 @@ export const webToolFamily: ToolFamilyDefinition = {
                   }
                 }
                 session.succeed(
-                  undefined,
                   buildToolResult({ toolName: WEB_SEARCH_TOOL_SPEC.name, ok: true, data: payload })
                 )
                 return payload
@@ -368,7 +360,6 @@ export const webToolFamily: ToolFamilyDefinition = {
                 })
                 session.fail(
                   payload.error,
-                  undefined,
                   buildToolResult({
                     toolName: WEB_SEARCH_TOOL_SPEC.name,
                     ok: false,
@@ -389,7 +380,6 @@ export const webToolFamily: ToolFamilyDefinition = {
                 const payload = { error: 'web_search 未找到相关结果' }
                 session.fail(
                   payload.error,
-                  undefined,
                   buildToolResult({
                     toolName: WEB_SEARCH_TOOL_SPEC.name,
                     ok: false,
@@ -400,7 +390,6 @@ export const webToolFamily: ToolFamilyDefinition = {
               }
               const payload = buildSearchOutput(searchResult)
               session.succeed(
-                undefined,
                 buildToolResult({ toolName: WEB_SEARCH_TOOL_SPEC.name, ok: true, data: payload })
               )
               return payload
@@ -411,7 +400,6 @@ export const webToolFamily: ToolFamilyDefinition = {
               }
               session.fail(
                 payload.error,
-                undefined,
                 buildToolResult({
                   toolName: WEB_SEARCH_TOOL_SPEC.name,
                   ok: false,
@@ -453,7 +441,6 @@ export const webToolFamily: ToolFamilyDefinition = {
               const payload = { error: 'browser_use 服务不可用' }
               session.fail(
                 payload.error,
-                undefined,
                 buildToolResult({
                   toolName: BROWSER_USE_TOOL_SPEC.name,
                   ok: false,
@@ -649,7 +636,6 @@ export const webToolFamily: ToolFamilyDefinition = {
               }
               session.fail(
                 payload.error,
-                undefined,
                 buildToolResult({
                   toolName: BROWSER_USE_TOOL_SPEC.name,
                   ok: false,

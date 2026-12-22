@@ -12,9 +12,8 @@
  * text, `/`, `:` and `?` — is left literal so links stay human-readable.
  */
 
-export type NcuratorRefKind = 'reference' | 'normal'
 export type NcuratorRefResourceType = 'file' | 'web'
-export type NcuratorRefAccessStatus = 'accessible' | 'unavailable'
+type NcuratorRefAccessStatus = 'accessible' | 'unavailable'
 
 export type ParsedNcuratorRef =
   | {
@@ -93,7 +92,7 @@ type NcuratorRefBuildInput = {
   | { kind: 'normal'; accessStatus?: never }
 )
 
-export const buildNcuratorRefHref = (input: NcuratorRefBuildInput): string => {
+const buildNcuratorRefHref = (input: NcuratorRefBuildInput): string => {
   const query = [
     `kind=${input.kind}`,
     `resourceType=${input.resourceType}`,

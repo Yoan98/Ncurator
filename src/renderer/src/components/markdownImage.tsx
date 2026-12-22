@@ -35,7 +35,7 @@ const resolveImageSource = (
   return { kind: 'local', path: localPath }
 }
 
-export type MarkdownImageProps = {
+type MarkdownImageProps = {
   src?: string
   alt?: string
   title?: string

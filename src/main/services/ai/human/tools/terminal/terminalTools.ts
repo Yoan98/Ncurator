@@ -109,10 +109,10 @@ const finish = (session: ToolLifecycleSession, result: TerminalCommandResult) =>
   if (report.unusable) {
     const error = formatTerminalUnusableError({ report, output: payload.output })
     const data = { ...payload, output: TERMINAL_UNUSABLE_OUTPUT_PLACEHOLDER, error }
-    session.fail(error, undefined, { toolName: session.toolName, ok: false, data })
+    session.fail(error, { toolName: session.toolName, ok: false, data })
     return data
   }
-  session.succeed(undefined, { toolName: session.toolName, ok: true, data: payload })
+  session.succeed({ toolName: session.toolName, ok: true, data: payload })
   return payload
 }
 
@@ -147,7 +147,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
               }))
           }
         : { error: message }
-    session.fail(message, undefined, { toolName: session.toolName, ok: false, data })
+    session.fail(message, { toolName: session.toolName, ok: false, data })
     return data
   }
   const launch = createTerminalRunToolSpec(ctx.platform)

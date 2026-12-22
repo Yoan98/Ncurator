@@ -30,7 +30,7 @@ export const chatContentText = (nodes: readonly ChatMessageContentNode[]): strin
     .filter(Boolean)
     .join('\n')
 
-export const chatInlineNodes = (
+const chatInlineNodes = (
   nodes: readonly ChatMessageContentNode[]
 ): ChatInlineContentNode[] =>
   nodes.flatMap((node) =>

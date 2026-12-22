@@ -17,34 +17,34 @@ import {
 
 type E2EConsoleLevel = 'log' | 'warning' | 'error'
 
-export type E2ERouteEntry = {
+type E2ERouteEntry = {
   ts: string
   route: string
 }
 
-export type E2EIpcInvokeEntry = {
+type E2EIpcInvokeEntry = {
   ts: string
   name: string
   payload?: JsonValue
 }
 
-export type E2EAiRunEventEntry = {
+type E2EAiRunEventEntry = {
   id: string
   ts: string
   event: AiRunEvent
 }
 
-export type E2ELlmIoEntry = {
+type E2ELlmIoEntry = {
   ts: string
   record: AiLlmIoRecord
 }
 
-export type E2EDomEventEntry = {
+type E2EDomEventEntry = {
   ts: string
   name: string
 }
 
-export type E2EConsoleEntry = {
+type E2EConsoleEntry = {
   ts: string
   level: E2EConsoleLevel
   text: string
@@ -189,11 +189,11 @@ export type LaunchedElectronApp = {
   }) => Promise<void>
 }
 
-export type E2EAppTarget = 'source' | 'package'
+type E2EAppTarget = 'source' | 'package'
 export type E2EServiceMode = 'fixture' | 'real'
 export type ElectronWindowMode = 'background' | 'visible'
 
-export type E2EAppInfo = {
+type E2EAppInfo = {
   target: E2EAppTarget
   isPackaged: boolean
   appPath: string

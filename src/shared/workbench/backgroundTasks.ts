@@ -15,7 +15,7 @@ export const isBackgroundTaskActive = (status: BackgroundTaskStatus): boolean =>
   status === 'waiting_approval' ||
   status === 'terminating'
 
-export type BackgroundTaskMessage = {
+type BackgroundTaskMessage = {
   id: string
   kind: 'request' | 'progress' | 'result'
   text: string

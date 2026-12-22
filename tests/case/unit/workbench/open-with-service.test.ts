@@ -197,6 +197,7 @@ describe('OpenWithService', () => {
 
       expect(result.success).toBe(true)
       expect(result.applications.length).toBeGreaterThan(0)
+      expect(result.applications.every((item) => item.name.trim())).toBe(true)
       expect(result.applications.some((application) => application.isDefault)).toBe(true)
       expect(result.defaultApplicationId).toBeTruthy()
     }
@@ -244,6 +245,7 @@ describe('application preferences', () => {
       (filePath: string, application: { id: string }) => Promise<{ success: boolean }>
     >(async () => ({ success: true }))
     const changed = vi.fn()
+    let queries = 0
     const service = new OpenWithService({
       preferences: {
         get: (key) => preferences.get(key),
@@ -253,18 +255,23 @@ describe('application preferences', () => {
         }
       },
       onPreferenceChanged: changed,
-      runNativeList: async () =>
-        queryFailed
+      runNativeList: async () => {
+        queries++
+        return queryFailed
           ? { error: 'query failed' }
           : {
               applications: [
                 { id: 'system', name: 'System', isDefault: true },
                 ...(available ? [{ id: 'wps', name: 'WPS', isDefault: false }] : [])
               ]
-            },
+            }
+      },
       runNativeOpen: open
     })
     expect((await service.setPreferred(filePath, 'wps')).defaultApplicationId).toBe('wps')
+    expect(queries).toBe(1)
+    expect((await service.setPreferred(filePath, 'missing')).success).toBe(false)
+    expect(changed).toHaveBeenCalledTimes(1)
     expect(open).not.toHaveBeenCalled()
     expect((await service.list(filePath)).preferredApplicationId).toBe('wps')
     await service.open(filePath, 'system')
@@ -272,6 +279,7 @@ describe('application preferences', () => {
     await service.open(filePath)
     expect(open.mock.calls.at(-1)?.[1]).toMatchObject({ id: 'wps' })
     queryFailed = true
+    expect((await service.setPreferred(filePath, null)).success).toBe(false)
     expect((await service.list(filePath)).success).toBe(false)
     expect(preferences.get('.md')).toBe('wps')
     queryFailed = false

@@ -4,7 +4,7 @@ import { TOOL_RESULT_SPILL_MAX_CHARS } from '../../shared/toolResultPersistence'
 export const TERMINAL_RETAINED_SCROLLBACK_CHARS = 1_000_000
 
 // 单次 terminal_run / terminal_write_stdin 返回的字符上限：占工具结果字符上限的比例。
-export const TERMINAL_READ_MAX_RATIO = 1 / 2
+const TERMINAL_READ_MAX_RATIO = 1 / 2
 
 export const TERMINAL_READ_MAX_CHARS = Math.max(
   1,
