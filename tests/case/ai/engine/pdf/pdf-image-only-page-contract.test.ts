@@ -20,19 +20,15 @@ describe('AI pdf SDK', () => {
         const cwd = runtime.workspaceRoot
         const ctx = runtime.createAiRunContext()
         const script = (source: string) => runDocumentScript(ctx, cwd, source)
-        const imagePath = path.join(runtime.workspaceRoot, 'scan.png')
         const sourcePath = path.join(runtime.workspaceRoot, 'scan.pdf')
-        await fs.writeFile(
-          imagePath,
-          Buffer.from(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-            'base64'
-          )
+        const image = Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          'base64'
         )
         const document = createElement(
           Document,
           null,
-          createElement(Page, { size: [200, 200] }, createElement(Image, { src: imagePath }))
+          createElement(Page, { size: [200, 200] }, createElement(Image, { src: image }))
         )
         await fs.writeFile(sourcePath, await renderToBuffer(document))
 
