@@ -22,6 +22,7 @@ import {
   resolveAssistantLiveTailOwner
 } from '../../../../shared/assistantProcessLiveness'
 import type { ImageLightboxImage } from './ImageLightbox'
+import { describeRunElapsed } from '../../../../shared/workbench/runDuration'
 
 type AssistantTurnCardProps = TaskActions & {
   messageId: string
@@ -45,13 +46,21 @@ type AssistantTurnCardProps = TaskActions & {
 }
 
 const formatRunDuration = (startedAt: number, finishedAt: number): string => {
-  const elapsedSeconds = Math.max(0, Math.floor((finishedAt - startedAt) / 1000))
-  const minutes = Math.floor(elapsedSeconds / 60)
-  const seconds = elapsedSeconds % 60
-  return minutes > 0
-    ? t(($) => $.workbench.mS, { value1: minutes, value2: seconds })
-    : t(($) => $.workbench.s, { value1: seconds })
+  const elapsed = describeRunElapsed(finishedAt - startedAt)
+  if (elapsed.hours > 0) {
+    return elapsed.minutes > 0
+      ? t(($) => $.workbench.hMS, {
+          value1: elapsed.hours,
+          value2: elapsed.minutes,
+          value3: elapsed.seconds
+        })
+      : t(($) => $.workbench.hS, { value1: elapsed.hours, value2: elapsed.seconds })
+  }
+  return elapsed.minutes > 0
+    ? t(($) => $.workbench.mS, { value1: elapsed.minutes, value2: elapsed.seconds })
+    : t(($) => $.workbench.s, { value1: elapsed.seconds })
 }
+
 
 const renderSegments = (
   segments: AssistantRichTextSegment[],

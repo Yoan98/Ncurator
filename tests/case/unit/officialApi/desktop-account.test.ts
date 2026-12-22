@@ -318,6 +318,7 @@ it.each([
         } else {
           expect(await observed).toEqual({ output: '测试内容' })
           expect(fixture.submitted).toHaveLength(2)
+          // No new execution was created. Preserve the entire idempotent request.
           expect(fixture.submitted[1]).toEqual(fixture.submitted[0])
         }
         expect(fixture.submitted[0].access).toBe('Bearer access.part.1')
@@ -537,6 +538,11 @@ it.each([['timeout', 'upstream_timeout'], ['interrupted', 'upstream_interrupted'
       expect(provider).toMatchObject({ providerCode: code, billing: 'waived' })
       expect(provider?.message).not.toMatch(/计费|费用/)
       expect(fixture.submitted).toHaveLength(6)
+      const [first, ...retries] = fixture.submitted
+      expect(first.retryOf).toBeUndefined()
+      expect(retries.map(({ retryOf, retry }) => [retryOf, retry])).toEqual(
+        [1, 2, 3, 4, 5].map((n) => [first.requestId, n])
+      )
       expect(fixture.lookedUp).toEqual([])
     } finally { fixture.cleanup() }
     })}

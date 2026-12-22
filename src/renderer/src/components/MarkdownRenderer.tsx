@@ -35,7 +35,9 @@ import {
 } from './markdownReference'
 import MarkdownImage, { type MarkdownPreviewImage } from './markdownImage'
 import VideoPreview from './media/VideoPreview'
+import InlineAudioBar from './media/InlineAudioBar'
 import { isVideoPreviewSource } from '../../../shared/preview'
+import { isAudioPreviewSource } from '../../../shared/audioFiles'
 import { resolveMarkdownImageLocalPath } from '../../../shared/markdownImagePath'
 import remarkGfmNoAutolink from './remarkGfmNoAutolink'
 import { useAppearance } from '../contexts/AppearanceContext'
@@ -266,14 +268,15 @@ type ComponentOptions = {
 
 const createMarkdownComponents = (options: ComponentOptions): Components => ({
   p({ children, node }) {
-    const hasVideo = node?.children.some(
+    // Videos (up to ~560px) and compact audio bars sit in a message as blocks, not inline.
+    const hasMedia = node?.children.some(
       (child) =>
         child.type === 'element' &&
         child.tagName === 'img' &&
         typeof child.properties.src === 'string' &&
-        isVideoPreviewSource(child.properties.src)
+        (isVideoPreviewSource(child.properties.src) || isAudioPreviewSource(child.properties.src))
     )
-    return hasVideo ? <div>{children}</div> : <p>{children}</p>
+    return hasMedia ? <div>{children}</div> : <p>{children}</p>
   },
   pre({ node }) {
     return (
@@ -355,10 +358,13 @@ const createMarkdownComponents = (options: ComponentOptions): Components => ({
       )
     }
     const access = findMarkdownLinkAccess(options.linkAccess, src || '')
-    if (src && isVideoPreviewSource(src)) {
-      const source = /^https:\/\//iu.test(src)
-        ? src
-        : resolveMarkdownImageLocalPath(options.sourceFilePath || '', src)
+    if (src && (isVideoPreviewSource(src) || isAudioPreviewSource(src))) {
+      const source =
+        /^https:\/\//iu.test(src)
+          ? src
+          : resolveMarkdownImageLocalPath(options.sourceFilePath || '', src)
+      if (source && isAudioPreviewSource(source))
+        return <InlineAudioBar source={source} name={alt} />
       if (source)
         return (
           <VideoPreview

@@ -11,6 +11,7 @@ import CustomXlsxRenderer from './xlsx'
 import { prepareFileRenderDocument } from './utils'
 import { getPreviewTypeLabel, resolveRegisteredPreviewType } from './capabilities'
 import VideoPreview from '../media/VideoPreview'
+import AudioPreview from '../media/AudioPreview'
 import HtmlPreview from '../media/HtmlPreview'
 import type {
   FileRenderDocument,
@@ -178,7 +179,7 @@ const FileRenderViewerBase: React.FC<FileRenderViewerProps> = ({
         singleDocument.filePath || singleDocument.uri
       )
     : null
-  const special = singleDocument && (specialType === 'html' || specialType === 'video')
+  const special = singleDocument && (specialType === 'html' || specialType === 'video' || specialType === 'audio')
   const {
     documents: loadedDocuments,
     loading,
@@ -195,6 +196,12 @@ const FileRenderViewerBase: React.FC<FileRenderViewerProps> = ({
       <div className={`h-full overflow-hidden ${surfaceClassName}`}>
         {specialType === 'html' ? (
           <HtmlPreview filePath={source} revision={singleDocument.contentRevision} />
+        ) : specialType === 'audio' ? (
+          <AudioPreview
+            key={`${source}:${singleDocument.contentRevision || 0}`}
+            source={source}
+            name={singleDocument.fileName}
+          />
         ) : (
           <VideoPreview
             key={`${source}:${singleDocument.contentRevision || 0}`}

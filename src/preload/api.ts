@@ -32,7 +32,10 @@ import type {
   PreviewResource,
   VideoPreviewSnapshot,
   VideoPreviewOpenRequest,
-  VideoPreviewConvertRequest
+  VideoPreviewConvertRequest,
+  AudioPreviewSnapshot,
+  AudioPreviewOpenRequest,
+  AudioPreviewConvertRequest
 } from '../shared/preview'
 import type { AppResolvedTheme } from '../shared/appPreferences'
 import type {
@@ -477,5 +480,8 @@ export type DesktopApi = {
   previewVideoGet: (id: string) => Promise<VideoPreviewSnapshot>
   previewVideoFrames: (id: string) => Promise<import('../shared/preview').VideoPreviewFrame[]>
   previewVideoConvert: (request: VideoPreviewConvertRequest) => Promise<VideoPreviewSnapshot>
+  previewAudioOpen: (request: AudioPreviewOpenRequest) => Promise<AudioPreviewSnapshot>
+  previewAudioGet: (id: string) => Promise<AudioPreviewSnapshot>
+  previewAudioConvert: (request: AudioPreviewConvertRequest) => Promise<AudioPreviewSnapshot>
   onWorkbenchUiFlushRequest: (cb: () => void | Promise<void>) => () => void
 }

@@ -273,7 +273,8 @@ const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPreviewPanelP
   const [openWithLoading, setOpenWithLoading] = useState(false)
   const [openWithError, setOpenWithError] = useState<string | null>(null)
   const isDeletedCreatedFile = mode === 'edit' && status === 'reverted' && operation === 'created'
-  const isRemoteVideo = /^https:\/\//iu.test(filePath)
+  // Remote media (video or audio over HTTPS) opens externally; nothing lives on disk to reveal.
+  const isRemoteMedia = /^https:\/\//iu.test(filePath)
   const revealPath = isDeletedCreatedFile ? getParentPath(filePath) : filePath
   const defaultApplication = openWithApplications.find((application) => application.isDefault)
   const openWithLabel = defaultApplication?.name || t(($) => $.workbench.openWithSystemDefault)
@@ -309,7 +310,7 @@ const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPreviewPanelP
     if (
       !canOpen ||
       isDeletedCreatedFile ||
-      isRemoteVideo ||
+      isRemoteMedia ||
       typeof window.api.listOpenWithApplications !== 'function'
     ) {
       return
@@ -384,7 +385,7 @@ const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPreviewPanelP
 
   const openWithApplication = async (application?: OpenWithApplication): Promise<void> => {
     try {
-      if (isRemoteVideo) {
+      if (isRemoteMedia) {
         const response = await window.api.openExternal(filePath)
         if (!response.success)
           void message.error(response.error || t(($) => $.workbench.couldNotOpenTheApplication))
@@ -527,7 +528,7 @@ const WorkbenchDocumentPreviewPanelBase: React.FC<WorkbenchDocumentPreviewPanelP
               aria-haspopup="menu"
               className="nc-open-choices"
               data-testid={workbenchSelectors.applyOpenSystemButton}
-              disabled={isRemoteVideo}
+              disabled={isRemoteMedia}
             >
               <LuChevronDown className="h-3.5 w-3.5" />
             </button>
