@@ -1,4 +1,4 @@
-import fs from 'node:fs/promises'
+﻿import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import type { AiRunEvent } from '../../../../../src/shared/types'
@@ -205,7 +205,7 @@ describe('workbench run e2e', () => {
 
           await runtime.page.waitForFunction(
             (testId) =>
-              /^用时\s*(?:[1-9]\d*分钟)?\d+秒$/u.test(
+              /^用时\s*(?:(?:[1-9]\d*小时)?(?:[1-9]\d*分钟)?)?\d+秒$/u.test(
                 document.querySelector(`[data-testid="${testId}"]`)?.textContent?.trim() || ''
               ),
             firstRunDurationTestId,
@@ -416,7 +416,7 @@ describe('workbench run e2e', () => {
               result.primaryButtonCount === 1 &&
               result.sendButtonCountWithDraft === 1 &&
               result.continuationInput === SECOND_QUEUED_INPUT &&
-              /^用时\s*(?:[1-9]\d*分钟)?\d+秒$/u.test(result.firstRunDurationText.trim()) &&
+              /^用时\s*(?:(?:[1-9]\d*小时)?(?:[1-9]\d*分钟)?)?\d+秒$/u.test(result.firstRunDurationText.trim()) &&
               result.firstRunUserBeforeAssistant &&
               result.autoCollapsed && result.border === '0px' && result.sameConversation &&
               JSON.stringify(result.collapsedText) === JSON.stringify(result.adjacentText) &&

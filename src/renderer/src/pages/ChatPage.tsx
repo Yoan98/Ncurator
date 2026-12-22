@@ -78,6 +78,17 @@ import { useNavigate } from 'react-router-dom'
 import { normalizeUserFacingError } from '../utils/userFacingError'
 import { shouldAnimateScroll } from '../utils/renderPreferences'
 import { nextScrollToLatestVisible } from '../../../shared/scrollToLatest'
+import {
+  AT_BOTTOM_SCROLL_ANCHOR,
+  distanceToScrollBottom,
+  isAtScrollBottom,
+  pickScrollAnchorMessageId,
+  resolveFollowAfterScroll,
+  scrollTopForAnchor,
+  shouldLoadOlderForAnchor,
+  SCROLL_UP_EPSILON,
+  type ChatScrollAnchor
+} from '../../../shared/workbench/chatScrollAnchor'
 import { dismissBootSplash, failBootSplash } from '../utils/bootSplash'
 import { HiOutlineCog6Tooth } from 'react-icons/hi2'
 import { createAssistantTurn } from '../components/workbench/assistantTurn'
@@ -232,7 +243,13 @@ type ApplyRevertConfirmState = {
   content: string
 }
 
-const SCROLL_BOTTOM_TOLERANCE = 72
+/** A wheel/key/touch gesture counts as user intent only briefly before its scroll event arrives. */
+const SCROLL_INTENT_WINDOW_MS = 200
+/** Upper bound when walking older pages to find the anchored message of a partner. */
+const SCROLL_RESTORE_MAX_PAGES = 40
+
+/** Per-partner reading positions kept in renderer memory only; a restart starts fresh. */
+const partnerScrollMemory = new Map<string, ChatScrollAnchor>()
 /** Below this scroll-viewport width the message column leaves no gutter for the outline rail. */
 const CONVERSATION_OUTLINE_MIN_WIDTH = 900
 
@@ -1074,6 +1091,11 @@ const ChatPage: React.FC = () => {
   const shouldAutoScrollRef = useRef(true)
   const scrollFrameRef = useRef<number | null>(null)
   const scrollJumpFrameRef = useRef<number | null>(null)
+  /**
+   * 上一次看到的 scrollHeight 与视口高度。内容真正长高或视口变矮时，即便本轮
+   * 没收到 scroll 事件（滚动锚定后的写入可能被浏览器合并），也要再跟一次到底。
+   */
+  const lastScrollMetricsRef = useRef({ scrollHeight: 0, clientHeight: 0 })
   const notifiedNoEffectiveChangeIdsRef = useRef<Set<string>>(new Set())
   const composerAiPreferenceRef = useRef<WorkbenchAiPreference>(composerAiPreference)
   const composerExecutionPermissionRef = useRef<WorkbenchExecutionPermission>(
@@ -1096,6 +1118,19 @@ const ChatPage: React.FC = () => {
   const programmaticScrollRef = useRef(false)
   /** Last scrollTop written by us; lets the scroll handler tell follow from user input. */
   const programmaticScrollTopRef = useRef<number | null>(null)
+  /** Timestamp of the latest wheel/key/touch gesture inside the message scroller. */
+  const scrollIntentAtRef = useRef(0)
+  const scrollbarDragRef = useRef(false)
+  const pendingScrollRestoreRef = useRef<{ partnerId: string; anchor: ChatScrollAnchor } | null>(
+    null
+  )
+  const partnerMessagesRef = useRef<ChatMessage[]>([])
+  partnerMessagesRef.current = currentMessages
+  /** 最近一次观察到的 scrollTop，只用来判断用户是往上还是往下滚。 */
+  const lastObservedScrollTopRef = useRef<number | null>(null)
+  /** 刚从伙伴内存位置对齐后保留的锚点；用户一旦主动滚/导航即释放。 */
+  const restoredAnchorRef = useRef<ChatScrollAnchor | null>(null)
+  const restoreFallbackTimerRef = useRef<number | null>(null)
   const backgroundPanelUpdatesRef = useRef<Record<string, Promise<void>>>({})
   const persistQueuesRef = useRef<Record<string, Promise<void>>>({})
   const persistRevisionsRef = useRef<Record<string, number>>({})
@@ -1521,66 +1556,277 @@ const ChatPage: React.FC = () => {
     }
   }, [])
 
+  const cancelScrollWork = useCallback((cancelJump = false): void => {
+    if (cancelJump && scrollJumpFrameRef.current !== null) {
+      window.cancelAnimationFrame(scrollJumpFrameRef.current)
+      scrollJumpFrameRef.current = null
+    }
+    if (scrollFrameRef.current !== null) {
+      window.cancelAnimationFrame(scrollFrameRef.current)
+      scrollFrameRef.current = null
+    }
+  }, [])
+
+  /**
+   * 把视口落到底部并记住这次写入。写 scrollTop 之前先同步底部留白并即时读回
+   * scrollHeight，避免 spacer 刚改高度、布局还没反映到可滚动范围就写入旧值。
+   * 写完若仍有距离（写入被布局夹住），下一个布局帧再补一次。
+   */
+  const jumpToScrollBottom = useCallback((): void => {
+    const scroller = scrollRef.current
+    if (!scroller) return
+    if (shouldAutoScrollRef.current) syncLatestDayPinSpacer(partnerMessagesRef.current)
+    programmaticScrollRef.current = true
+    scroller.scrollTop = scroller.scrollHeight
+    programmaticScrollTopRef.current = scroller.scrollTop
+    programmaticScrollRef.current = false
+    lastObservedScrollTopRef.current = scroller.scrollTop
+    lastScrollMetricsRef.current = {
+      scrollHeight: scroller.scrollHeight,
+      clientHeight: scroller.clientHeight
+    }
+    if (shouldAutoScrollRef.current && distanceToScrollBottom(scroller) > 0.5) {
+      window.requestAnimationFrame(() => {
+        const latest = scrollRef.current
+        if (!latest || !shouldAutoScrollRef.current) return
+        if (pendingScrollRestoreRef.current) return
+        if (distanceToScrollBottom(latest) <= 0.5) return
+        programmaticScrollRef.current = true
+        latest.scrollTop = latest.scrollHeight
+        programmaticScrollTopRef.current = latest.scrollTop
+        programmaticScrollRef.current = false
+        lastObservedScrollTopRef.current = latest.scrollTop
+        lastScrollMetricsRef.current = {
+          scrollHeight: latest.scrollHeight,
+          clientHeight: latest.clientHeight
+        }
+      })
+    }
+  }, [syncLatestDayPinSpacer])
+
+  const clearPendingScrollRestore = useCallback((): void => {
+    pendingScrollRestoreRef.current = null
+    if (restoreFallbackTimerRef.current !== null) {
+      window.clearTimeout(restoreFallbackTimerRef.current)
+      restoreFallbackTimerRef.current = null
+    }
+  }, [])
+
+  /**
+   * 把当前伙伴的阅读位置写入内存：真正贴底记底部，否则记视口内第一条消息的
+   * 节点与偏移。仅用于切换/卸载前，避免滚动过程中让 React 重新渲染。
+   */
+  const capturePartnerScrollAnchor = useCallback((partnerId: string): void => {
+    const scroller = scrollRef.current
+    if (!scroller) return
+    const distance = distanceToScrollBottom(scroller)
+    if (isAtScrollBottom(distance)) {
+      partnerScrollMemory.set(partnerId, AT_BOTTOM_SCROLL_ANCHOR)
+      return
+    }
+    const scrollerTop = scroller.getBoundingClientRect().top
+    const messagesById = new Map(partnerMessagesRef.current.map((item) => [item.id, item]))
+    const mounted: Array<{ id: string; top: number; bottom: number }> = []
+    // 只取消息列直接子节点：过程区折叠/展开时内部节点可能消失，不能作稳定锚点。
+    const list = messageListRef.current
+    for (const element of scroller.querySelectorAll<HTMLElement>('[data-message-id]')) {
+      if (!list || element.parentElement !== list) continue
+      const id = element.dataset.messageId
+      const message = id ? messagesById.get(id) : undefined
+      if (!id || !message) continue
+      const rect = element.getBoundingClientRect()
+      mounted.push({ id, top: rect.top, bottom: rect.bottom })
+    }
+    const picked = pickScrollAnchorMessageId({ items: mounted, viewportTop: scrollerTop })
+    if (!picked) {
+      partnerScrollMemory.set(partnerId, AT_BOTTOM_SCROLL_ANCHOR)
+      return
+    }
+    const timestamp = messagesById.get(picked.id)?.timestamp ?? 0
+    partnerScrollMemory.set(partnerId, {
+      atBottom: false,
+      messageId: picked.id,
+      offsetPx: picked.offsetPx,
+      timestamp
+    })
+  }, [])
+
+  /** 把锚点消息重新对齐到记录的视口偏移；返回是否成功找到节点。 */
+  const alignToScrollAnchor = useCallback((anchor: ChatScrollAnchor): boolean => {
+    const scroller = scrollRef.current
+    if (!scroller || anchor.atBottom) return false
+    const element = scroller.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(anchor.messageId)}"]`
+    )
+    if (!element) return false
+    const currentOffset = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+    const nextTop = scrollTopForAnchor({
+      scrollTop: scroller.scrollTop,
+      currentOffsetPx: currentOffset,
+      anchorOffsetPx: anchor.offsetPx,
+      maxScrollTop: scroller.scrollHeight - scroller.clientHeight
+    })
+    programmaticScrollRef.current = true
+    scroller.scrollTop = nextTop
+    programmaticScrollTopRef.current = scroller.scrollTop
+    programmaticScrollRef.current = false
+    return true
+  }, [])
+
+  /**
+   * 读取该伙伴在内存中的位置：贴底记录则直接落到底部并继续跟随；锚点记录则交给
+   * 布局副作用（DOM 提交后）对齐到原偏移并停止跟随，避免流式内容把视口拉走。
+   * 锚点更早且不在首批 30 条内时，先沿分页向前取到它所在页（有上限），一次写入。
+   */
+  const restorePartnerScroll = useCallback(
+    async (
+      partnerId: string,
+      opened: { messages: ChatMessage[]; hasMoreBefore: boolean; messageDayStarts?: number[] }
+    ): Promise<void> => {
+      const anchor = partnerScrollMemory.get(partnerId)
+      cancelScrollWork(true)
+      clearPendingScrollRestore()
+      restoredAnchorRef.current = null
+      if (!anchor || anchor.atBottom) {
+        shouldAutoScrollRef.current = true
+        return
+      }
+      // 在翻页的 await 之前就挂起跟随：期间任何内容变化都不允许把视口先拉到底。
+      pendingScrollRestoreRef.current = { partnerId, anchor }
+      shouldAutoScrollRef.current = false
+      setShowScrollToLatest(false)
+      const isTarget = (message: ChatMessage): boolean => message.id === anchor.messageId
+      let messages = opened.messages
+      let hasMoreBefore = opened.hasMoreBefore
+      let dayStarts = opened.messageDayStarts
+      let pages = 0
+      while (
+        !messages.some(isTarget) &&
+        shouldLoadOlderForAnchor({
+          anchorTimestamp: anchor.timestamp,
+          earliestLoadedTimestamp: messages[0]?.timestamp ?? 0,
+          hasMoreBefore,
+          pagesLoaded: pages,
+          maxPages: SCROLL_RESTORE_MAX_PAGES
+        })
+      ) {
+        pages += 1
+        const page = await window.api.partnerOpen({
+          partnerId,
+          limit: 30,
+          beforeTimestamp: messages[0]?.timestamp ?? 0
+        })
+        if (currentPartnerIdRef.current !== partnerId) return
+        hasMoreBefore = page.hasMoreBefore
+        dayStarts = page.messageDayStarts ?? dayStarts
+        if (page.messages.length === 0) break
+        const merged = appendMessagesDedupe(messages, page.messages)
+        if (merged.length === messages.length) break
+        messages = merged
+      }
+      if (currentPartnerIdRef.current !== partnerId) return
+      // 锚点消息已被删除、不在历史中或超出翻页上限：回退到底部并跟随，位置仍可用。
+      if (!messages.some(isTarget)) {
+        pendingScrollRestoreRef.current = null
+        shouldAutoScrollRef.current = true
+        partnerScrollMemory.delete(partnerId)
+        return
+      }
+      if (pages > 0) {
+        setHasMoreMessagesBefore(hasMoreBefore)
+        if (dayStarts) setHistoryDayStarts(dayStarts)
+        setMessageLog(messages)
+      }
+      // 兜底：极端情况下锚点节点始终无法渲染，不能让恢复挂起永久阻塞跟随。
+      restoreFallbackTimerRef.current = window.setTimeout(() => {
+        restoreFallbackTimerRef.current = null
+        const pending = pendingScrollRestoreRef.current
+        if (!pending || pending.partnerId !== partnerId) return
+        if (currentPartnerIdRef.current !== partnerId) return
+        pendingScrollRestoreRef.current = null
+        restoredAnchorRef.current = null
+        partnerScrollMemory.delete(partnerId)
+        shouldAutoScrollRef.current = true
+        jumpToScrollBottom()
+        setShowScrollToLatest(false)
+      }, 1000)
+    },
+    [cancelScrollWork, clearPendingScrollRestore, jumpToScrollBottom]
+  )
+
   const scrollToBottom = useCallback(
     (force = false): void => {
+      // 恢复锚点途中（含向前翻页）绝不跟随，否则首批内容先把视口拉到底。
+      if (pendingScrollRestoreRef.current) return
       if (!force && !shouldAutoScrollRef.current) return
       if (scrollFrameRef.current !== null) {
         window.cancelAnimationFrame(scrollFrameRef.current)
         scrollFrameRef.current = null
       }
+      // 飞行中的「回到最新」也让位，避免两套动画同时写 scrollTop。
+      if (scrollJumpFrameRef.current !== null) {
+        window.cancelAnimationFrame(scrollJumpFrameRef.current)
+        scrollJumpFrameRef.current = null
+      }
 
       const jumpToBottom = (): void => {
-        const scrollElement = scrollRef.current
-        if (!scrollElement) return
-        programmaticScrollRef.current = true
-        scrollElement.scrollTop = scrollElement.scrollHeight
-        programmaticScrollTopRef.current = scrollElement.scrollTop
-        programmaticScrollRef.current = false
+        jumpToScrollBottom()
+        setShowScrollToLatest(false)
       }
 
       if (force) {
         scrollFrameRef.current = window.requestAnimationFrame(() => {
           scrollFrameRef.current = null
-          syncLatestDayPinSpacer(currentMessages)
           jumpToBottom()
         })
         return
       }
 
       // Streaming follow: ease towards the bottom so bursty block growth (tables,
-      // images, code blocks) does not jump the viewport. A real user scroll moves
-      // scrollTop away from the value we wrote, which stops the loop below.
+      // images, code blocks) does not jump the viewer. A real user gesture stops
+      // the loop through shouldAutoScrollRef; scroll events alone never do.
       scrollFrameRef.current = window.requestAnimationFrame(() => {
         scrollFrameRef.current = null
-        syncLatestDayPinSpacer(currentMessages)
+        syncLatestDayPinSpacer(partnerMessagesRef.current)
         const step = (): void => {
           const scrollElement = scrollRef.current
           if (!scrollElement || !shouldAutoScrollRef.current) {
             scrollFrameRef.current = null
             return
           }
-          const distance =
-            scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight
-          if (distance <= 1) {
+          const distance = distanceToScrollBottom(scrollElement)
+          if (distance <= 0.5) {
+            // 到底后停帧，安静等下一次内容长高或视口变化把循环唤起。
             scrollFrameRef.current = null
+            lastScrollMetricsRef.current = {
+              scrollHeight: scrollElement.scrollHeight,
+              clientHeight: scrollElement.clientHeight
+            }
+            setShowScrollToLatest(false)
             return
           }
           programmaticScrollRef.current = true
-          scrollElement.scrollTop += Math.min(distance, 48, Math.max(1.5, distance * 0.22))
+          scrollElement.scrollTop += Math.min(distance, 64, Math.max(2, distance * 0.3))
           programmaticScrollTopRef.current = scrollElement.scrollTop
           programmaticScrollRef.current = false
+          if (distance <= 2) setShowScrollToLatest(false)
           scrollFrameRef.current = window.requestAnimationFrame(step)
         }
         step()
       })
     },
-    [currentMessages, syncLatestDayPinSpacer]
+    [jumpToScrollBottom, syncLatestDayPinSpacer]
   )
 
   // Hysteresis keeps the button from flickering around a single threshold.
   const updateScrollToLatestVisibility = useCallback((element: HTMLElement | null): void => {
     // While the jump animation owns the scroll position the button must stay hidden.
     if (!element || scrollJumpFrameRef.current !== null) return
+    // 恢复锚点、向前翻页途中视口是半成品，不拿它来判断要不要显示「回到最新」。
+    if (pendingScrollRestoreRef.current) {
+      setShowScrollToLatest(false)
+      return
+    }
     const distanceToBottom = element.scrollHeight - element.scrollTop - element.clientHeight
     setShowScrollToLatest((previous) => nextScrollToLatestVisible(previous, distanceToBottom))
   }, [])
@@ -1589,6 +1835,8 @@ const ChatPage: React.FC = () => {
     const element = scrollRef.current
     if (!element) return
     shouldAutoScrollRef.current = true
+    restoredAnchorRef.current = null
+    clearPendingScrollRestore()
     setShowScrollToLatest(false)
     if (scrollJumpFrameRef.current !== null) {
       window.cancelAnimationFrame(scrollJumpFrameRef.current)
@@ -1621,6 +1869,9 @@ const ChatPage: React.FC = () => {
       programmaticScrollRef.current = false
       if (progress >= 1) {
         scrollJumpFrameRef.current = null
+        // 动画结束对齐到真实底部；内容在动画期间继续长高也能补齐。
+        jumpToScrollBottom()
+        setShowScrollToLatest(false)
         const latest = currentMessages[currentMessages.length - 1]
         if (latest) setActiveTimelineDayStart(startOfLocalDay(latest.timestamp))
         return
@@ -1628,7 +1879,7 @@ const ChatPage: React.FC = () => {
       scrollJumpFrameRef.current = window.requestAnimationFrame(step)
     }
     scrollJumpFrameRef.current = window.requestAnimationFrame(step)
-  }, [currentMessages, scrollToBottom])
+  }, [clearPendingScrollRestore, currentMessages, jumpToScrollBottom, scrollToBottom])
 
   useEffect(
     () => () => {
@@ -1645,6 +1896,7 @@ const ChatPage: React.FC = () => {
 
   const pauseFollowForSearch = useCallback(() => {
     shouldAutoScrollRef.current = false
+    restoredAnchorRef.current = null
   }, [])
   const loadOlderMessages = useCallback(async (): Promise<void> => {
     if (
@@ -1690,6 +1942,8 @@ const ChatPage: React.FC = () => {
       scrollerTop: scroller.getBoundingClientRect().top
     })
     if (Math.abs(scroller.scrollTop - nextTop) < TIMELINE_PIN_TOLERANCE_PX) return
+    // 显式跳转（时间轴/大纲）按用户主动导航处理，不再回彈到切伙伴前的锚点。
+    restoredAnchorRef.current = null
     programmaticScrollRef.current = true
     scroller.scrollTo({ top: nextTop })
     programmaticScrollTopRef.current = scroller.scrollTop
@@ -1791,6 +2045,21 @@ const ChatPage: React.FC = () => {
     })
   }, [resolveActiveFromScroll])
 
+  /**
+   * 内容区在用户没有操作时继续长高（图片加载、过程区回流）时，把刚恢复的锚点重新对齐，
+   * 避免视口里的消息整体漂移。用户一旦主动滚动或导航，restoredAnchorRef 已被释放。
+   */
+  const realignRestoredAnchor = useCallback((): void => {
+    const restored = restoredAnchorRef.current
+    const scroller = scrollRef.current
+    if (!scroller || !restored || restored.atBottom) return
+    if (pendingScrollRestoreRef.current) return
+    if (!alignToScrollAnchor(restored)) return
+    lastObservedScrollTopRef.current = scroller.scrollTop
+    scheduleActiveFromScroll()
+    updateScrollToLatestVisibility(scroller)
+  }, [alignToScrollAnchor, scheduleActiveFromScroll, updateScrollToLatestVisibility])
+
   useEffect(() => {
     const dayStart = pendingTimelineJumpDayRef.current
     if (dayStart == null) return
@@ -1813,23 +2082,132 @@ const ChatPage: React.FC = () => {
 
   const handleMessageScroll = (event: React.UIEvent<HTMLDivElement>): void => {
     const scrollElement = event.currentTarget
+    const top = scrollElement.scrollTop
+    const previousTop = lastObservedScrollTopRef.current
+    lastObservedScrollTopRef.current = top
+    // 切伙伴恢复锚点/翻页途中不接受用户滚动事件改写跟随状态，对齐后由恢复流程接管。
+    if (pendingScrollRestoreRef.current) return
     updateScrollToLatestVisibility(scrollElement)
-    if (scrollElement.scrollTop <= 80) {
+    if (top <= 80) {
       void loadOlderMessages()
     }
     if (programmaticScrollRef.current) return
+    // 只有用户发起的滚动（滚轮、键盘、触摸、拖滚动条）才改变跟随状态。
+    // 内容长高、底部留白伸缩、程序写入带来的 scroll 事件一律不改变，
+    // 否则贴底时内容一长就会被自己“滚离”底部，或上滚几像素就被拉回。
+    const hasUserIntent =
+      scrollbarDragRef.current ||
+      performance.now() - scrollIntentAtRef.current <= SCROLL_INTENT_WINDOW_MS
+    if (hasUserIntent) {
+      // 滚轮/触控板的惯性会在一连串滚动事件里延续：每个事件都刷新意图窗口，
+      // 否则触控板减速超过 200ms 后的最后一段位移会被误判成布局引起的滚动。
+      scrollIntentAtRef.current = performance.now()
+    }
+    // 程序写入（吸底补齐、按钮动画、锚点对齐）产生的 scroll 事件：其位置与上次写入一致时
+    // 不能当作“用户离开底部”。
     const lastProgrammaticTop = programmaticScrollTopRef.current
     if (
+      !hasUserIntent &&
       lastProgrammaticTop !== null &&
-      Math.abs(scrollElement.scrollTop - lastProgrammaticTop) < 1.5
+      Math.abs(top - lastProgrammaticTop) < 1.5
     ) {
       return
     }
-    const distanceToBottom =
-      scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight
-    shouldAutoScrollRef.current = distanceToBottom <= SCROLL_BOTTOM_TOLERANCE
+    const distanceToBottom = distanceToScrollBottom(scrollElement)
+    const movedUp = previousTop !== null && top < previousTop - SCROLL_UP_EPSILON
+    // 高度变化引起的布局滚动修饰（滚动锚定/夹取）可能带上旧的意图时间戳，但它
+    // 不改变视口阅读方向；只有真的向上位移，或用户主动向下（含拖到底）才算离开/回到。
+    if (movedUp || (hasUserIntent && !isAtScrollBottom(distanceToBottom))) {
+      if (movedUp) cancelScrollWork(true)
+      const following = resolveFollowAfterScroll({
+        following: shouldAutoScrollRef.current,
+        movedUp,
+        distanceToBottom
+      })
+      restoredAnchorRef.current = null
+      shouldAutoScrollRef.current = following
+      if (following && distanceToBottom > 0.5) {
+        // 用户已滚到真正的底部：补齐亚像素误差后交由内容增长继续跟随。
+        scrollToBottom()
+      }
+    } else if (isAtScrollBottom(distanceToBottom)) {
+      restoredAnchorRef.current = null
+      shouldAutoScrollRef.current = true
+    }
     scheduleActiveFromScroll()
   }
+
+  // 手势：滚轮/键盘/触摸/拖动滚动条。仅记意图与方向，真正的状态变更由 scroll 事件按实际位移判定。
+  useEffect(() => {
+    const scroller = scrollRef.current
+    if (!scroller) return
+    const markIntent = (): void => {
+      scrollIntentAtRef.current = performance.now()
+    }
+    const releaseAnchor = (): void => {
+      restoredAnchorRef.current = null
+      clearPendingScrollRestore()
+    }
+    const onWheel = (event: WheelEvent): void => {
+      if (event.deltaY === 0) return
+      markIntent()
+      releaseAnchor()
+      if (event.deltaY < 0) {
+        shouldAutoScrollRef.current = false
+        cancelScrollWork(true)
+      }
+    }
+    const scrollingKeys = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown'])
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!scrollingKeys.has(event.key)) return
+      const active = document.activeElement
+      if (!(active instanceof Node) || !scroller.contains(active)) return
+      if (
+        active instanceof HTMLElement &&
+        active.closest('input, textarea, select, [contenteditable="true"]')
+      ) {
+        return
+      }
+      markIntent()
+      releaseAnchor()
+      if (event.key === 'PageUp' || event.key === 'Home' || event.key === 'ArrowUp') {
+        shouldAutoScrollRef.current = false
+        cancelScrollWork(true)
+      }
+    }
+    const onTouch = (): void => {
+      markIntent()
+      releaseAnchor()
+    }
+    const onPointerDown = (event: PointerEvent): void => {
+      if (event.button !== 0 || event.target !== scroller) return
+      // 指向滚动容器本身即滚动条区域，不是消息内容或链接。
+      scrollbarDragRef.current = true
+      markIntent()
+      releaseAnchor()
+      const endDrag = (): void => {
+        scrollbarDragRef.current = false
+        markIntent()
+        window.removeEventListener('pointerup', endDrag, true)
+        window.removeEventListener('pointercancel', endDrag, true)
+      }
+      window.addEventListener('pointerup', endDrag, true)
+      window.addEventListener('pointercancel', endDrag, true)
+    }
+    scroller.addEventListener('wheel', onWheel, { passive: true })
+    scroller.addEventListener('touchstart', onTouch, { passive: true })
+    scroller.addEventListener('touchmove', onTouch, { passive: true })
+    scroller.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      scroller.removeEventListener('wheel', onWheel)
+      scroller.removeEventListener('touchstart', onTouch)
+      scroller.removeEventListener('touchmove', onTouch)
+      scroller.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+      scrollbarDragRef.current = false
+    }
+  }, [cancelScrollWork, clearPendingScrollRestore])
 
   useLayoutEffect(() => {
     const scroller = scrollRef.current
@@ -1837,18 +2215,54 @@ const ChatPage: React.FC = () => {
 
     const sync = (): void => {
       setOutlineVisible(scroller.clientWidth >= CONVERSATION_OUTLINE_MIN_WIDTH)
-      const distanceToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
-      const stickToLatest =
-        shouldAutoScrollRef.current || distanceToBottom <= SCROLL_BOTTOM_TOLERANCE
-      programmaticScrollRef.current = true
-      syncLatestDayPinSpacer(currentMessages)
-      if (stickToLatest) {
-        scroller.scrollTop = scroller.scrollHeight
-        programmaticScrollTopRef.current = scroller.scrollTop
+      const previousMetrics = lastScrollMetricsRef.current
+      lastScrollMetricsRef.current = {
+        scrollHeight: scroller.scrollHeight,
+        clientHeight: scroller.clientHeight
       }
+      programmaticScrollRef.current = true
+      syncLatestDayPinSpacer(partnerMessagesRef.current)
       programmaticScrollRef.current = false
-      if (!stickToLatest) return
-      const latest = currentMessages[currentMessages.length - 1]
+
+      const pending = pendingScrollRestoreRef.current
+      if (pending) {
+        if (pending.partnerId !== currentPartnerIdRef.current) return
+        // 锚点消息还没提交或还没翻到：保持原样等待，绝不提前落底，也不把「回到最新」亮出来。
+        updateScrollToLatestVisibility(scroller)
+        if (!alignToScrollAnchor(pending.anchor)) return
+        clearPendingScrollRestore()
+        restoredAnchorRef.current = pending.anchor
+        lastObservedScrollTopRef.current = scroller.scrollTop
+        scheduleActiveFromScroll()
+        updateScrollToLatestVisibility(scroller)
+        return
+      }
+
+      const restored = restoredAnchorRef.current
+      if (restored && !restored.atBottom) {
+        // 图片加载、字体回流或上方内容展开后重新对齐到同一阅读位置，保持视口内容不漂移。
+        alignToScrollAnchor(restored)
+        lastObservedScrollTopRef.current = scroller.scrollTop
+        scheduleActiveFromScroll()
+        updateScrollToLatestVisibility(scroller)
+        return
+      }
+
+      if (!shouldAutoScrollRef.current) {
+        updateScrollToLatestVisibility(scroller)
+        return
+      }
+      // 贴底跟随：不仅自己滚完就算数，spacer 改高/变矮后还要再补一次，
+      // 否则留白刚伸缩、写入的是旧 scrollHeight，视口就停在离底一截的位置。
+      jumpToScrollBottom()
+      const metricsChanged =
+        scroller.scrollHeight !== previousMetrics.scrollHeight ||
+        scroller.clientHeight !== previousMetrics.clientHeight
+      if (metricsChanged && distanceToScrollBottom(scroller) > 0.5) {
+        syncLatestDayPinSpacer(partnerMessagesRef.current)
+        jumpToScrollBottom()
+      }
+      const latest = partnerMessagesRef.current[partnerMessagesRef.current.length - 1]
       if (latest) setActiveTimelineDayStart(startOfLocalDay(latest.timestamp))
     }
 
@@ -1856,7 +2270,15 @@ const ChatPage: React.FC = () => {
     const observer = new ResizeObserver(sync)
     observer.observe(scroller)
     return () => observer.disconnect()
-  }, [currentMessages, syncLatestDayPinSpacer])
+  }, [
+    currentMessages,
+    syncLatestDayPinSpacer,
+    jumpToScrollBottom,
+    alignToScrollAnchor,
+    clearPendingScrollRestore,
+    scheduleActiveFromScroll,
+    updateScrollToLatestVisibility
+  ])
 
   const emitSuccessMessage = useCallback(
     (content: string): void => {
@@ -2366,8 +2788,6 @@ const ChatPage: React.FC = () => {
       activeRuns.find((item) => item.run.status === 'running') || activeRuns[0]
     setAiRunId(visibleActiveRun?.run.id || null)
     setLoading(Boolean(visibleActiveRun && visibleActiveRun.run.status === 'running'))
-    shouldAutoScrollRef.current = true
-    scrollToBottom(true)
   }
 
   const loadPartnerOpen = async (partnerId: string, requestId: number, initial = false): Promise<void> => {
@@ -2406,6 +2826,7 @@ const ChatPage: React.FC = () => {
       setHistoryDayStarts(opened.messageDayStarts || [])
       hydratePartnerView(partnerId, opened.messages, opened.activeRuns, opened.activeRuns)
       setSwitchingPartnerId(null)
+      void restorePartnerScroll(partnerId, opened)
 
       void window.api.partnerRunSummaries({ partnerId }).then((summary) => {
         if (partnerSwitchRequestRef.current !== requestId) return
@@ -2987,17 +3408,24 @@ const ChatPage: React.FC = () => {
       if (!options?.restoring) void window.api.workbenchUiStateSave({ activeViewKey: session.id })
     }
     if (session.id === currentPartnerIdRef.current && !switchingPartnerId) return
+    const previousPartnerId = currentPartnerIdRef.current
+    if (previousPartnerId) {
+      // 必须先于 DOM 替换：此刻滚动区仍是上一个伙伴的布局。
+      capturePartnerScrollAnchor(previousPartnerId)
+      if (previousPartnerId !== session.id) {
+        liveAssistantTurnsByPartnerRef.current[previousPartnerId] = {
+          ...liveAssistantTurnsByPartnerRef.current[previousPartnerId],
+          ...assistantTurns
+        }
+      }
+    }
     if (options?.saveCurrentDraft !== false) await flushCurrentUiState()
     if (requestedPartnerIdRef.current !== session.id) return
     const requestId = ++partnerSwitchRequestRef.current
 
-    const previousPartnerId = currentPartnerIdRef.current
-    if (previousPartnerId && previousPartnerId !== session.id) {
-      liveAssistantTurnsByPartnerRef.current[previousPartnerId] = {
-        ...liveAssistantTurnsByPartnerRef.current[previousPartnerId],
-        ...assistantTurns
-      }
-    }
+    clearPendingScrollRestore()
+    restoredAnchorRef.current = null
+    lastObservedScrollTopRef.current = null
 
     uiStateReadyKeyRef.current = null
     setUiStateReadyKey(null)
@@ -3368,10 +3796,17 @@ const ChatPage: React.FC = () => {
   useLayoutEffect(() => {
     scrollToBottomRef.current = scrollToBottom
   }, [scrollToBottom])
+  const realignRestoredAnchorRef = useRef(realignRestoredAnchor)
+  useLayoutEffect(() => {
+    realignRestoredAnchorRef.current = realignRestoredAnchor
+  }, [realignRestoredAnchor])
   useLayoutEffect(() => {
     const content = messageListRef.current
     if (!content || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => scrollToBottomRef.current())
+    const observer = new ResizeObserver(() => {
+      realignRestoredAnchorRef.current()
+      scrollToBottomRef.current()
+    })
     observer.observe(content)
     return () => observer.disconnect()
   }, [])
@@ -3478,6 +3913,7 @@ const ChatPage: React.FC = () => {
       delete persistRevisionsRef.current[id]
       delete composerDraftByPartnerIdRef.current[id]
       selectionLocationsRef.current.delete(id)
+      partnerScrollMemory.delete(id)
       setTabWorkspaces((current) => {
         const next = { ...current }
         delete next[id]
@@ -4381,6 +4817,7 @@ const ChatPage: React.FC = () => {
       }
     }
     shouldAutoScrollRef.current = true
+    restoredAnchorRef.current = null
     scrollToBottom(true)
     if (!queueAttempt) {
       setCancellingRun(false)
@@ -4853,6 +5290,7 @@ const ChatPage: React.FC = () => {
         saveComposerDraftForPartner(currentPartnerId, draft)
         applyComposerDraft(draft, `edit:${messageItem.id}`)
         shouldAutoScrollRef.current = true
+        restoredAnchorRef.current = null
         try {
           const response = await window.api.chatTurnRetractLatest({
             partnerId: currentPartnerId,
@@ -5049,6 +5487,7 @@ const ChatPage: React.FC = () => {
               contentNodes={contentNodes}
               onToggle={() => {
                 shouldAutoScrollRef.current = false
+                restoredAnchorRef.current = null
               }}
               actions={
                 <>

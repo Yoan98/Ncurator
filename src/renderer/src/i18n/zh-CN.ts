@@ -861,6 +861,8 @@ export const zh = {
     waitingForApprovalOfCommand: '待你确认命令 ',
     commandDidNotRun: '命令未执行 ',
     mS: '{{value1}}分钟{{value2}}秒',
+    hMS: '{{value1}}小时{{value2}}分钟{{value3}}秒',
+    hS: '{{value1}}小时{{value2}}秒',
     s: '{{value1}}秒',
     waitingForYourInput: '等待用户处理',
     aiReview: 'AI 审核结果：',

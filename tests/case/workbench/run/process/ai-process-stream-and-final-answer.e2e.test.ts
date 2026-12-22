@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+﻿import { describe, expect, it } from 'vitest'
 import path from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
@@ -190,8 +190,10 @@ const collectProcessRenderSnapshot = async (page: Page): Promise<ProcessRenderSn
 }
 
 const readDurationSeconds = (text: string): number | null => {
-  const match = text.match(/(?:(\d+)分钟)?(\d+)秒/u)
-  return match ? Number(match[1] || 0) * 60 + Number(match[2]) : null
+  const match = text.match(/(?:(\d+)小时)?(?:(\d+)分钟)?(\d+)秒/u)
+  return match
+    ? Number(match[1] || 0) * 3600 + Number(match[2] || 0) * 60 + Number(match[3])
+    : null
 }
 
 const listVisibleToolNames = (events: AiRunEvent[]): string[] =>
@@ -335,7 +337,7 @@ describe('workbench run e2e', () => {
             (readDurationSeconds(durationAfterTick) ?? 0) >
               (readDurationSeconds(durationDuringRun) ?? 0)
           const durationFormatValidDuringRun = [durationDuringRun, durationAfterTick].every(
-            (duration) => /^已处理\s*(?:[1-9]\d*分钟)?\d+秒$/u.test(duration)
+            (duration) => /^已处理\s*(?:[1-9]\d*小时)?(?:[1-9]\d*分钟)?\d+秒$/u.test(duration)
           )
           const earlySample = await sampleLiveSignalEarly(page, processLocator)
           await checkLiveActivity(processLocator)
@@ -497,7 +499,7 @@ describe('workbench run e2e', () => {
             result.durationDuringRun.startsWith('已处理') &&
               result.durationAdvanced &&
               result.durationFormatValidDuringRun &&
-              /^用时\s*(?:[1-9]\d*分钟)?\d+秒$/u.test(result.durationTextAtCompletion) &&
+              /^用时\s*(?:[1-9]\d*小时)?(?:[1-9]\d*分钟)?\d+秒$/u.test(result.durationTextAtCompletion) &&
               result.collapsedByDefault &&
               result.expandedAfterClick &&
               result.finalAnswerVisibleWhenCollapsed &&

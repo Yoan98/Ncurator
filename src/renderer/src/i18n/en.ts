@@ -926,6 +926,8 @@ export const en = {
     waitingForApprovalOfCommand: 'Waiting for approval of command ',
     commandDidNotRun: 'Command did not run ',
     mS: '{{value1}}m {{value2}}s',
+    hMS: '{{value1}}h {{value2}}m {{value3}}s',
+    hS: '{{value1}}h {{value2}}s',
     s: '{{value1}}s',
     waitingForYourInput: 'Waiting for your input',
     aiReview: 'AI review:',
