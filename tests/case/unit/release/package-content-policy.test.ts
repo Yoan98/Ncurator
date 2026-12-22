@@ -13,7 +13,10 @@ import {
   normalizeRelativePath
 } from '../../../../scripts/build/package/content-policy.mjs'
 import { stripSourceMapReferences } from '../../../../scripts/build/package/strip-source-maps.mjs'
-import { PROTECTED_MAIN_PLAINTEXT_MARKERS } from '../../../../scripts/build/package/obfuscation.mjs'
+import {
+  obfuscateMainJavaScript,
+  PROTECTED_MAIN_PLAINTEXT_MARKERS
+} from '../../../../scripts/build/package/obfuscation.mjs'
 import {
   VC_REDIST_DLL_NAMES,
   resolvePackagedWindowsNativeBinaries
@@ -199,7 +202,21 @@ describe('package content policy paths', () => {
         await writeFile(path.join(vcRuntimeDllDirectory, filename), 'dummy')
       }
     }
-    await writeFile(path.join(appSource, 'out', 'main', 'index.js'), 'export const ready = true\n')
+    const entries = {
+      index: 'md3da7f81_',
+      'document-word': 'm81af9bd1_',
+      'document-excel': 'm6921a9e8_',
+      'document-ppt': 'mbec1fde6_',
+      'document-pdf': 'm6f478e60_',
+      drawingCli: 'm804b9b8c_',
+      videoCli: 'mc57cc421_'
+    }
+    for (const [name, prefix] of Object.entries(entries)) {
+      const file = `out/main/${name}.js`
+      const output = obfuscateMainJavaScript("exports.load = () => require('node:path')", file)
+      expect(output).toContain(prefix)
+      await writeFile(path.join(appSource, file), output)
+    }
     await writeFile(
       path.join(appSource, 'package.json'),
       `${JSON.stringify({
@@ -221,8 +238,22 @@ describe('package content policy paths', () => {
       await readFile(path.join(temporaryDirectory, 'package', 'package-audit.json'), 'utf8')
     )
     expect(report.applications).toEqual([
-      expect.objectContaining({ root: 'win-unpacked', archiveFileCount: 2 })
+      expect.objectContaining({ root: 'win-unpacked', archiveFileCount: 8 })
     ])
+
+    await copyFile(
+      path.join(appSource, 'out/main/videoCli.js'),
+      path.join(appSource, 'out/main/index.js')
+    )
+    await createPackage(appSource, archivePath)
+    await expect(
+      execFileAsync(process.execPath, [
+        path.resolve('scripts/build/package/audit-app.mjs'),
+        path.join(temporaryDirectory, 'package')
+      ])
+    ).rejects.toMatchObject({
+      stderr: expect.stringContaining('Missing module namespace in out/main/index.js')
+    })
   })
 
   it('rejects a packaged app that exposes protected main-process prompts', async () => {

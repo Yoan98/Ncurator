@@ -13,7 +13,7 @@ import {
   normalizeRelativePath,
   scanTextForSecrets
 } from './content-policy.mjs'
-import { assertProtectedMainPlaintextAbsent } from './obfuscation.mjs'
+import { assertMainEntryNamespaces, assertProtectedMainPlaintextAbsent } from './obfuscation.mjs'
 import { assertVcRuntimeDllsPackaged } from './vc-runtime.mjs'
 import { verifyComputerUse } from '../computer-use/prepare.mjs'
 import { evaluatePackageSizeBudget, loadPackageSizeBudgetConfig } from './size-budget.mjs'
@@ -199,11 +199,16 @@ for (const archivePath of archives) {
   // An archive-only audit can run without an Electron launcher. Full builds always
   // supply the runtime trace, and release builds also carry the distribution marker.
   const brand = distributionName(distribution ?? 'domestic')
-  const launcher = process.platform === 'darwin'
-    ? path.join(appRoot, 'Contents/MacOS', brand)
-    : path.join(appRoot, brand + '.exe')
+  const launcher =
+    process.platform === 'darwin'
+      ? path.join(appRoot, 'Contents/MacOS', brand)
+      : path.join(appRoot, brand + '.exe')
   if (runtimeTraceReport || distribution || fs.existsSync(launcher)) {
-    await verifyComputerUse(path.join(path.dirname(archivePath), 'computer-use'), distribution ?? 'domestic', launcher)
+    await verifyComputerUse(
+      path.join(path.dirname(archivePath), 'computer-use'),
+      distribution ?? 'domestic',
+      launcher
+    )
   }
   const directoryAudit = auditPackageDirectory(appRoot)
   const totalBytes = directoryAudit.files.reduce((sum, item) => sum + item.size, 0)
@@ -212,6 +217,7 @@ for (const archivePath of archives) {
     .sort((left, right) => right.size - left.size)
     .slice(0, 30)
     .map((item) => ({ path: item.relativePath, bytes: item.size }))
+  assertMainEntryNamespaces((file) => extractArchiveFile(archivePath, file))
   applications.push({
     root: path.relative(inputDirectory, appRoot) || '.',
     sharedAppHash,

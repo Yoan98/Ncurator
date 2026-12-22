@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url)
 const obfuscatorPackage = require('javascript-obfuscator/package.json')
 
 export const MAIN_OBFUSCATION_SCHEMA_VERSION = 1
-export const MAIN_OBFUSCATION_CONFIGURATION_VERSION = 4
+export const MAIN_OBFUSCATION_CONFIGURATION_VERSION = 5
 export const MAX_MAIN_OBFUSCATION_GROWTH_BYTES = 3 * 1024 * 1024
 
 export const PROTECTED_MAIN_PLAINTEXT_MARKERS = [
@@ -28,6 +28,25 @@ const JAVASCRIPT_EXTENSIONS = new Set(['.js', '.cjs', '.mjs'])
 
 const normalizeRelativePath = (value) => value.replaceAll(path.sep, '/')
 
+// Keep entry namespaces stable across releases and independent of product branding.
+const entryPrefixes = new Map([
+  ['out/main/index.js', 'md3da7f81_'],
+  ['out/main/document-word.js', 'm81af9bd1_'],
+  ['out/main/document-excel.js', 'm6921a9e8_'],
+  ['out/main/document-ppt.js', 'mbec1fde6_'],
+  ['out/main/document-pdf.js', 'm6f478e60_'],
+  ['out/main/drawingCli.js', 'm804b9b8c_'],
+  ['out/main/videoCli.js', 'mc57cc421_']
+])
+
+export const assertMainEntryNamespaces = (readEntry) => {
+  for (const [file, prefix] of entryPrefixes) {
+    if (!readEntry(file).includes(prefix)) {
+      throw new Error(`Missing module namespace in ${file}`)
+    }
+  }
+}
+
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex')
 
 const deriveSeed = (relativePath) => {
@@ -42,6 +61,7 @@ export const createMainObfuscationOptions = (relativePath) => ({
   compact: true,
   target: 'node',
   identifierNamesGenerator: 'mangled',
+  identifiersPrefix: entryPrefixes.get(normalizeRelativePath(relativePath)) ?? '',
   renameGlobals: false,
   renameProperties: false,
   transformObjectKeys: false,
