@@ -18,17 +18,20 @@ export const createHumanInteractionNode = (input: {
     const action = state.execution.pendingRound?.nextAction
     if (!action || action.action !== 'interaction') return returnToBrain(state)
     assertToolAllowed(input.ctx, 'ask_user_question')
-    const questions = ASK_USER_QUESTION_SCHEMA.parse(action.args).questions.map((question) => ({
-      ...question,
-      id: randomUUID(),
-      options: question.options?.map((option) => ({ ...option, id: randomUUID() }))
-    }))
+    const questions = ASK_USER_QUESTION_SCHEMA.parse(action.args).questions.map(
+      ({ options, ...question }) => ({
+        ...question,
+        id: randomUUID(),
+        ...(options && { options: options.map((option) => ({ ...option, id: randomUUID() })) })
+      })
+    )
+    const displayInput = { questions }
     emitToolProcessStarted({
       sendEvent: input.ctx.sendEvent,
       runId: input.ctx.runId,
       toolCallId: action.toolCallId,
       toolName: 'ask_user_question',
-      args: action.args,
+      args: displayInput,
       createdAt: Date.now()
     })
     const interactionId = randomUUID()
@@ -38,6 +41,7 @@ export const createHumanInteractionNode = (input: {
       toolCallId: action.toolCallId,
       toolName: 'ask_user_question',
       ok: true,
+      displayInput,
       content: renderAskUserQuestionModelResult({
         toolName: 'ask_user_question',
         args: action.args,

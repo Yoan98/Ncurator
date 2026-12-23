@@ -135,7 +135,9 @@ const questionCase = (scenario: {
             (entry, index) =>
               entry.ok &&
               entry.content === '提问已发送给用户，用户稍后会回复你，你可以先继续其他事项' &&
-              entry.toolCallId === questions[index].interaction.toolCallId
+              entry.toolCallId === questions[index].interaction.toolCallId &&
+              JSON.stringify(entry.displayInput?.questions) ===
+                JSON.stringify(questions[index].interaction.questions)
           ) &&
           (!scenario.write || result.content === '主色：蓝色'),
         {

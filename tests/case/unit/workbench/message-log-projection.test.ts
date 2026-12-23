@@ -66,8 +66,32 @@ it('restores the original order of simultaneous calls including plan updates', (
 })
 
 describe('message log question projection', () => {
-  it('projects questions from the tool call and all answers from the resolved annotation', () => {
+  it.each([false, true])('projects answers with display input (%s)', (hasDisplayInput) => {
     const runId = 'run-question-projection'
+    const questions = [
+      {
+        id: 'accent',
+        question: '使用什么主色？',
+        options: [
+          { id: 'blue', label: '蓝色' },
+          { id: 'green', label: '绿色' }
+        ]
+      },
+      {
+        id: 'scope',
+        question: '覆盖哪些来源？',
+        options: [
+          { id: 'local', label: '本地资料' },
+          { id: 'web', label: '网页资料' }
+        ],
+        multiSelect: true
+      },
+      {
+        id: 'format',
+        question: '交付什么形式？',
+        options: [{ id: 'brief', label: '简要说明' }]
+      }
+    ]
     const records: ChatMessageLogRecord[] = [
       {
         id: 'thinking-started',
@@ -95,30 +119,12 @@ describe('message log question projection', () => {
               id: 'question-call',
               name: 'ask_user_question',
               args: {
-                questions: [
-                  {
-                    id: 'accent',
-                    question: '使用什么主色？',
-                    options: [
-                      { id: 'blue', label: '蓝色' },
-                      { id: 'green', label: '绿色' }
-                    ]
-                  },
-                  {
-                    id: 'scope',
-                    question: '覆盖哪些来源？',
-                    options: [
-                      { id: 'local', label: '本地资料' },
-                      { id: 'web', label: '网页资料' }
-                    ],
-                    multiSelect: true
-                  },
-                  {
-                    id: 'format',
-                    question: '交付什么形式？',
-                    options: [{ id: 'brief', label: '简要说明' }]
-                  }
-                ]
+                questions: hasDisplayInput
+                  ? questions.map(({ id: _id, options, ...question }) => ({
+                      ...question,
+                      options: options.map(({ label }) => ({ label }))
+                    }))
+                  : questions
               }
             }
           ]
@@ -135,6 +141,7 @@ describe('message log question projection', () => {
           toolCallId: 'question-call',
           toolName: 'ask_user_question',
           ok: true,
+          ...(hasDisplayInput && { displayInput: { questions } }),
           content: 'The user answered the clarification questions.'
         }
       },
@@ -153,7 +160,11 @@ describe('message log question projection', () => {
             result: {
               answers: [
                 { questionId: 'accent', selectedOptionIds: [], userText: '蓝绿色' },
-                { questionId: 'scope', selectedOptionIds: ['local'], userText: '不要引用外部网页' },
+                {
+                  questionId: 'scope',
+                  selectedOptionIds: ['local'],
+                  userText: '不要引用外部网页'
+                },
                 { questionId: 'format', selectedOptionIds: ['brief'] }
               ]
             }

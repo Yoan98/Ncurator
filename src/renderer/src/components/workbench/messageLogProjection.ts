@@ -12,7 +12,8 @@ import {
   reduceAssistantProcessGroups,
   createDisplayProcessGroup,
   createDisplayProcessItem,
-  removePendingTerminalReviewItems
+  removePendingTerminalReviewItems,
+  resolveQuestionInteraction
 } from './utils'
 import type {
   AssistantProcessGroup,
@@ -242,22 +243,7 @@ export const projectProcessGroups = (input: {
           existingItem?.terminalReviewState === 'not_executed' ? 'not_executed' : null
       })
       if (!entry.ok) item.error = entry.error || entry.content
-      const interaction =
-        entry.toolName === 'ask_user_question'
-          ? (() => {
-              const args = calls.get(entry.toolCallId)?.args as
-                | {
-                    questions?: Array<{
-                      id: string
-                      question: string
-                      options: Array<{ id: string; label: string }>
-                    }>
-                  }
-                | undefined
-              if (!Array.isArray(args?.questions)) return undefined
-              return { questions: args.questions }
-            })()
-          : undefined
+      const interaction = resolveQuestionInteraction(item)
       const group = createDisplayProcessGroup({
         groupId,
         kind: 'toolset',
