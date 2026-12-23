@@ -137,7 +137,12 @@ export const runElectronEngineScenario = async (
     })
     const collected = JSON.parse(report) as EngineScenarioResult
     collected.diagnostics.push(`Electron lifecycle: ${elapsed}ms`)
-    if (!scenario.includes('live')) collected.checks.hostExitedWithoutDeadline = elapsed < 90000
+    if (!scenario.includes('live')) {
+      // Measure cleanup after the scenario report, independently of scenario duration.
+      const cleanupMs = Date.now() - (await fs.stat(result)).mtimeMs
+      collected.diagnostics.push(`Electron cleanup: ${Math.round(cleanupMs)}ms`)
+      collected.checks.hostExitedWithoutDeadline = cleanupMs < 90000
+    }
     await fs.writeFile(result, JSON.stringify(collected, null, 2))
     return collected
   } finally {

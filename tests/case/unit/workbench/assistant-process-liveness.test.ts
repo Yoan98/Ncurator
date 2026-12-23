@@ -13,6 +13,32 @@ import {
 
 describe('latest activity', () => {
   it.each([
+    ['web_search', {}, 'web', 'web'],
+    ['web_fetch', {}, 'web', 'fetch'],
+    ['browser_open', {}, 'browser', 'navigate'],
+    ['browser_list_tabs', {}, 'browser', 'tabs'],
+    ['browser_inspect', { mode: 'observe' }, 'browser', 'look'],
+    ['browser_inspect', { mode: 'extract' }, 'browser', 'extract'],
+    ['browser_act', {}, 'browser', 'click'],
+    ['browser_act_instruction', {}, 'browser', 'click'],
+    ['browser_scroll', {}, 'browser', 'scroll'],
+    ['browser_screenshot', {}, 'browser', 'camera']
+  ] as const)('groups %s and renders its current action icon', (toolName, input, category, glyph) => {
+    const groups = reduceAssistantProcessGroups([], {
+      type: 'assistant_process_item_started',
+      runId: 'run',
+      groupId: 'group',
+      itemId: 'item',
+      createdAt: 1,
+      display: { kind: 'tool', toolName, input }
+    })
+    const [entry] = buildAssistantTimeline({ groups, messageId: 'message', thoughts: [] })
+    if (entry.kind !== 'activity') throw Error('expected activity')
+    expect(entry.category).toBe(category)
+    expect(activityHeader(entry, undefined, [], true).glyph).toBe(glyph)
+  })
+
+  it.each([
     [
       'browser_act',
       { method: 'click', instruction: '悬停后出现的退出登录按钮' },
