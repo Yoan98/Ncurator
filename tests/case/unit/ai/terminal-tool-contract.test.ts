@@ -36,7 +36,7 @@ describe('ai unit terminal tool contract', () => {
     }
     expect(parse({ command: 'pwd', tty: 'false' }).success).toBe(false)
     expect(parse({ command: 'pwd', explanation: 'ignored' }).data).toEqual({ command: 'pwd' })
-    expect(parse({ command: 'pwd', description: '查看目录', workdir: os.homedir() }).success).toBe(
+    expect(parse({ command: 'pwd', description: '查看目录', workdir: '/Users/test' }).success).toBe(
       true
     )
     expect(parse({ description: '说明' }).success).toBe(false)
