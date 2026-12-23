@@ -5,6 +5,10 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AiLlmIoRecord, AiRunEvent } from '../../../../../src/shared/types'
 import {
+  RUNTIME_TOOL_CATALOG,
+  RUNTIME_TOOL_NAMES
+} from '../../../../../src/shared/runtimeCapabilities'
+import {
   collectBrainPrefixCacheReuse,
   continuationPrefixCacheAssertionData
 } from '../../../../harness/core/continuation-prefix-cache'
@@ -284,6 +288,10 @@ describe('workbench subagent prefix cache e2e', () => {
         },
         assert: async (result, runtime) => {
           expect(result.unchanged).toEqual(result.taskFiles.flat().map(() => true))
+          const updates = childUpdates(result.events)
+          const browserTools = RUNTIME_TOOL_NAMES.filter(
+            (name) => RUNTIME_TOOL_CATALOG[name].toolsetId === 'browser'
+          )
           const assertCache = async (calls: AiLlmIoRecord[]): Promise<void> => {
             const pairs = calls.slice(1).map((next, index) =>
               collectBrainPrefixCacheReuse({
@@ -293,10 +301,53 @@ describe('workbench subagent prefix cache e2e', () => {
             )
             expect(pairs.length).toBeGreaterThan(0)
             for (const [index, reuse] of pairs.entries()) {
-              await runtime.assertThat(reuse.prefixPreserved, {
+              const previous = calls[index]
+              const next = calls[index + 1]
+              const previousWire = previous.requestWire
+              const nextWire = next.requestWire
+              const appendedTools =
+                previousWire && nextWire ? nextWire.tools.slice(previousWire.tools.length) : []
+              const evidence = continuationPrefixCacheAssertionData(reuse)
+              let browserLoadPreservedPrefix = false
+              // Browser loading changes tool definitions before the next request.
+              // Correlate the load with its receipt and verify the exact addition.
+              if (previous.agentId && previousWire && nextWire && appendedTools.length) {
+                const addedMessages = nextWire.messages.slice(previousWire.messages.length)
+                const load = addedMessages
+                  .flatMap((message) => message.toolCalls || [])
+                  .find(
+                    (call) =>
+                      call.name === 'load_toolset' &&
+                      addedMessages.some((message) => message.toolCallId === call.id) &&
+                      updates.some(
+                        ({ update }) =>
+                          update.agentId === previous.agentId &&
+                          update.childRunId === previous.runId &&
+                          update.action?.id === call.id &&
+                          update.action.toolName === 'load_toolset' &&
+                          update.action.status === 'completed'
+                      )
+                  )
+                browserLoadPreservedPrefix =
+                  Boolean(load) &&
+                  JSON.stringify(appendedTools.map((tool) => tool.name)) ===
+                    JSON.stringify(browserTools) &&
+                  !previousWire.tools.some((tool) =>
+                    browserTools.some((name) => name === tool.name)
+                  ) &&
+                  JSON.stringify(previousWire.tools) ===
+                    JSON.stringify(nextWire.tools.slice(0, previousWire.tools.length)) &&
+                  JSON.stringify(previousWire.messages) ===
+                    JSON.stringify(nextWire.messages.slice(0, previousWire.messages.length))
+              }
+              await runtime.assertThat(reuse.prefixPreserved || browserLoadPreservedPrefix, {
                 name: `request-prefix-${calls[0].runId}-${index + 1}`,
                 message: '同一执行者的连续请求保留已有消息及工具前缀',
-                data: continuationPrefixCacheAssertionData(reuse)
+                data: {
+                  ...evidence,
+                  browserLoadPreservedPrefix,
+                  appendedTools: appendedTools.map((tool) => tool.name)
+                }
               })
               expect(Number.isFinite(reuse.reuseRatio)).toBe(true)
               expect(reuse.nextFirstCachedInputTokens).toBeGreaterThanOrEqual(0)
@@ -315,7 +366,6 @@ describe('workbench subagent prefix cache e2e', () => {
               }
             )
           }
-          const updates = childUpdates(result.events)
           const completed = updates.filter((event) => event.update.status === 'completed')
           expect(completed).toHaveLength(2)
           const results: string[] = []
