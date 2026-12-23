@@ -20,7 +20,7 @@ const isObjectRecord = (value: JsonValue | undefined): value is Record<string, J
 
 const readWebSearchInput = (
   event: Extract<AiRunEvent, { type: 'tool_call_started' }>,
-  key: 'query' | 'url' | 'type'
+  key: 'query' | 'url'
 ): string => {
   const input = event.input as JsonValue
   if (!isObjectRecord(input)) return ''
@@ -30,7 +30,7 @@ const readWebSearchInput = (
 
 const readContentMarkdown = (events: AiRunEvent[]): string => {
   for (const event of events) {
-    if (event.type !== 'tool_call_result' || event.toolName !== 'web_search') continue
+    if (event.type !== 'tool_call_result' || event.toolName !== 'web_fetch') continue
     const data = event.result?.data
     if (!isObjectRecord(data)) continue
     const markdown = data.markdown
@@ -75,20 +75,16 @@ describe('workbench run e2e', () => {
             (event): event is Extract<AiRunEvent, { type: 'tool_call_started' }> =>
               event.type === 'tool_call_started'
           )
-          const searchStarts = toolStarts.filter((event) => event.toolName === 'web_search')
+          const searchStarts = toolStarts.filter((event) =>
+            ['web_search', 'web_fetch'].includes(event.toolName)
+          )
           const toolResults = evidence.events.filter(
             (event): event is Extract<AiRunEvent, { type: 'tool_call_result' }> =>
-              event.type === 'tool_call_result' && event.toolName === 'web_search'
+              event.type === 'tool_call_result' &&
+              ['web_search', 'web_fetch'].includes(event.toolName)
           )
-          const inputTypes = new Map(
-            searchStarts.map((event) => [event.toolCallId, readWebSearchInput(event, 'type')])
-          )
-          const searchResults = toolResults.filter(
-            (event) => inputTypes.get(event.toolCallId) === 'search'
-          )
-          const fetchResults = toolResults.filter(
-            (event) => inputTypes.get(event.toolCallId) === 'fetch'
-          )
+          const searchResults = toolResults.filter((event) => event.toolName === 'web_search')
+          const fetchResults = toolResults.filter((event) => event.toolName === 'web_fetch')
           const fetchOk = fetchResults.some(
             (event) =>
               event.result?.ok === true &&
@@ -101,10 +97,10 @@ describe('workbench run e2e', () => {
             finalAnswerText: evidence.finalAnswerText,
             eventTypes: evidence.events.map((event) => event.type),
             searchQueries: searchStarts
-              .filter((event) => readWebSearchInput(event, 'type') === 'search')
+              .filter((event) => event.toolName === 'web_search')
               .map((event) => readWebSearchInput(event, 'query')),
             fetchUrls: searchStarts
-              .filter((event) => readWebSearchInput(event, 'type') === 'fetch')
+              .filter((event) => event.toolName === 'web_fetch')
               .map((event) => readWebSearchInput(event, 'url')),
             searchOk: searchResults.some(
               (event) =>

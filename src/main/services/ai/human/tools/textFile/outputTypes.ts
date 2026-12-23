@@ -7,4 +7,4 @@ export type TextFileReadOutput = {
   outputLimit?: number
 }
 
-export type TextFileEditOutput = Record<string, never>
+export type TextFileEditOutput = { changeCount: number }

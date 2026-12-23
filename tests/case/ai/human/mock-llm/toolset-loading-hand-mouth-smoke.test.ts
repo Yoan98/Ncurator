@@ -75,6 +75,10 @@ describe('ai human mock-llm backend', () => {
             JSON.stringify(loadingResult?.result?.data) ===
               JSON.stringify({
                 toolsetNames: ['scheduled-tasks'],
+                loadedToolsetIds: ['scheduled-tasks'],
+                skippedDuplicateToolsetIds: [],
+                evictedToolsetIds: [],
+                skippedUnknownToolsetNames: [],
                 loadingSuccessfulNames: ['scheduled-tasks'],
                 loadingFailures: []
               }),

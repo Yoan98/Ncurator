@@ -9,7 +9,7 @@ import { buildCompleteTaskDecision, buildToolDecision } from '../testUtils'
 const edit = (sourcePath: string, oldText: string, newText: string) =>
   buildToolDecision({
     toolName: 'file_edit',
-    args: { sourcePath, action: 'edit', edits: [{ oldText, newText }] },
+    args: { sourcePath, edits: [{ oldText, newText }] },
     summary: '保存文本'
   })
 
@@ -36,8 +36,7 @@ describe('owner run file review lifecycle', () => {
           userInput: '修改文本后处理追加消息',
           hasPendingUserMessages: () => queued,
           observeEvent: (event) => {
-            if (event.type === 'tool_call_result' && event.toolName === 'file_edit')
-              queued = true
+            if (event.type === 'tool_call_result' && event.toolName === 'file_edit') queued = true
           },
           llmScript: { 'human.brain': [{ output: edit(source, 'A', 'B') }] }
         })
@@ -67,8 +66,11 @@ describe('owner run file review lifecycle', () => {
         })
         expect((await second.run()).status).toBe('completed')
         expect(
-          second.events.filter(event =>
-            event.type === 'tool_call_result' && event.toolName === 'file_edit' && event.result?.ok
+          second.events.filter(
+            (event) =>
+              event.type === 'tool_call_result' &&
+              event.toolName === 'file_edit' &&
+              event.result?.ok
           )
         ).toHaveLength(3)
         expect(await fs.readFile(restored, 'utf8')).toBe('original')

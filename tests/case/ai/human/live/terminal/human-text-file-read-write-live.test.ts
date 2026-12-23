@@ -65,6 +65,7 @@ describe('ai human live text-file backend', () => {
             result.output.status === 'completed' &&
               toolNames.includes('file_read') &&
               !toolNames.includes('file_edit') &&
+              !toolNames.includes('file_write') &&
               result.beforeHash === result.afterHash,
             {
               name: 'human-live-text-file-read-is-read-only',

@@ -51,14 +51,14 @@ describe('ai human mock-llm web backend', () => {
               {
                 output: buildToolDecision({
                   toolName: 'web_search',
-                  args: { type: 'search', query: '灵活就业补贴截止时间' },
+                  args: { query: '灵活就业补贴截止时间' },
                   summary: '搜索候选网页'
                 })
               },
               {
                 output: buildToolDecision({
-                  toolName: 'web_search',
-                  args: { type: 'fetch', url: 'https://example.test/policy' },
+                  toolName: 'web_fetch',
+                  args: { url: 'https://example.test/policy' },
                   summary: '读取通知正文'
                 })
               },
@@ -81,7 +81,7 @@ describe('ai human mock-llm web backend', () => {
         const results = filterAiRunEventsByType(result.events, 'tool_call_result')
         runtime.assertThat(
           result.output.status === 'completed' &&
-            results.map((event) => event.toolName).join(',') === 'web_search,web_search' &&
+            results.map((event) => event.toolName).join(',') === 'web_search,web_fetch' &&
             result.output.deliveryMarkdown.includes('2026-09-30') &&
             result.output.deliveryMarkdown.includes('https://example.test/policy'),
           {

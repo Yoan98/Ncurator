@@ -66,7 +66,7 @@ const displayKeys = new Set([
   'terminalId',
   'hasInput',
   'command',
-  'type',
+  'mode',
   'action',
   'url',
   'instruction',
@@ -132,7 +132,7 @@ export const getToolDisplayInput = (
   data?: JsonValue
 ): JsonObject | undefined => {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined
-  if (toolName === 'browser_use' && data.action === 'act') {
+  if (toolName === 'browser_act' && data.action === 'act') {
     const action = data.executed
     if (
       action &&
@@ -192,6 +192,11 @@ const loadingCopy = (name: string, input?: IpcJsonObject): ToolItemCopy => {
   return toolCopy(`加载 ${name}`, detail)
 }
 
+const browserCopy = (input: IpcJsonObject | undefined, label: string) => {
+  const instruction = input && readStringValue(input, 'instruction')
+  return toolCopy(label, sentence(instruction ? param(instruction) : text(label)))
+}
+
 const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
   terminal_run: (input) =>
     toolCopy('执行命令', sentence(text('执行命令 '), param(readCommandLabel(input)))),
@@ -208,37 +213,34 @@ const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
   },
   file_read: (input) =>
     toolCopy('读取文件', sentence(text('读取文件 '), param(readToolFileLabel(input)))),
+  file_write: (input) =>
+    toolCopy('编辑文件', sentence(text('编辑文件 '), param(readToolFileLabel(input)))),
   file_edit: (input) =>
     toolCopy('编辑文件', sentence(text('编辑文件 '), param(readToolFileLabel(input)))),
   kb_search: (input) =>
     toolCopy('在知识库中搜索', sentence(text('在知识库中搜索 '), param(readToolQueryLabel(input)))),
   kb_list_documents: () => toolCopy('查看工作空间文档列表', sentence(text('查看工作空间文档列表'))),
-  web_search: (input) => {
-    const type = readStringValue(input || {}, 'type')
-    if (type === 'fetch') {
-      const url = readStringValue(input || {}, 'url')
-      return url
-        ? toolCopy('抓取网页', sentence(text('抓取网页 '), param(truncateMiddle(url, 96))))
-        : toolCopy('抓取网页', sentence(text('抓取网页')))
-    }
-    return toolCopy('搜索网页', sentence(text('搜索网页 '), param(readToolQueryLabel(input))))
-  },
+  web_search: (input) =>
+    toolCopy('搜索网页', sentence(text('搜索网页 '), param(readToolQueryLabel(input)))),
+  web_fetch: (input) =>
+    toolCopy('抓取网页', sentence(text('抓取网页 '), param(readWebUrlLabel(input)))),
   cua_get_api_reference: () => toolCopy('电脑操作', sentence(text('查看电脑操作说明'))),
   cua_run_code: (input) => {
     const description = input && readStringValue(input, 'description')
     return toolCopy('电脑操作', sentence(description ? param(description) : text('操作电脑')))
   },
-  browser_use: (input) => {
-    const action = input ? readStringValue(input, 'action') || '' : ''
-    if (action === 'navigate')
-      return toolCopy('打开网页', sentence(text('打开网页 '), param(readWebUrlLabel(input))))
-    if (action === 'list_tabs') return toolCopy('列出标签', sentence(text('列出浏览器标签')))
-    if (action === 'screenshot') return toolCopy('截取页面', sentence(text('截取页面')))
-    if (action === 'scroll') return toolCopy('滚动页面', sentence(text('滚动页面')))
-    const label = action === 'observe' ? '查看页面' : action === 'extract' ? '提取内容' : '操作页面'
-    const instruction = input && readStringValue(input, 'instruction')
-    return toolCopy(label, sentence(instruction ? param(instruction) : text(label)))
-  },
+  browser_open: (input) =>
+    toolCopy('打开网页', sentence(text('打开网页 '), param(readWebUrlLabel(input)))),
+  browser_list_tabs: () => toolCopy('列出标签', sentence(text('列出浏览器标签'))),
+  browser_scroll: () => toolCopy('滚动页面', sentence(text('滚动页面'))),
+  browser_screenshot: () => toolCopy('截取页面', sentence(text('截取页面'))),
+  browser_inspect: (input) =>
+    browserCopy(
+      input,
+      readStringValue(input || {}, 'mode') === 'observe' ? '查看页面' : '提取内容'
+    ),
+  browser_act: (input) => browserCopy(input, '操作页面'),
+  browser_act_instruction: (input) => browserCopy(input, '操作页面'),
   read_image: () => toolCopy('读取图片', sentence(text('读取图片'))),
   ask_user_question: () => toolCopy('询问用户', sentence(text('等待用户确认关键信息'))),
   generate_image: (input) =>
@@ -252,18 +254,15 @@ const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
   },
   load_toolset: (input) => loadingCopy(readLoadToolsetNames(input), input),
   memory: () => toolCopy('更新长期记忆', sentence(text('更新长期记忆'))),
-  skill_config: (input) => {
-    const label =
-      input && 'action' in input && input.action === 'update'
-        ? '更新 skill 配置'
-        : '查看 skill 配置'
-    return toolCopy(label, sentence(text(label)))
-  },
+  skill_list: () => toolCopy('查看 skill 配置', sentence(text('查看 skill 配置'))),
+  skill_update: () => toolCopy('更新 skill 配置', sentence(text('更新 skill 配置'))),
   list_agent: () => toolCopy('查看子任务', sentence(text('查看子任务'))),
   delegate_to_subagent: () => toolCopy('分头处理', sentence(text('分头处理'))),
   update_plan: () => toolCopy('更新任务计划', sentence(text('更新任务计划'))),
   scheduled_task_list: () => toolCopy('查看定时任务', sentence(text('查看当前伙伴的定时任务'))),
-  scheduled_task_action: () => toolCopy('操作定时任务', sentence(text('操作定时任务')))
+  scheduled_task_create: () => toolCopy('创建定时任务', sentence(text('创建定时任务'))),
+  scheduled_task_update: () => toolCopy('修改定时任务', sentence(text('修改定时任务'))),
+  scheduled_task_delete: () => toolCopy('删除定时任务', sentence(text('删除定时任务')))
 }
 
 export const getAssistantToolItemCopy = (

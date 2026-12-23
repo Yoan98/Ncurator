@@ -199,6 +199,7 @@ export type BrowserUseResult =
       result: {
         /** 尚未分配 actionId 的 Stagehand 候选，由工具层补齐 */
         actions: BrowserStagehandAction[]
+        pageVersion: string
       }
     }
   | {
@@ -241,49 +242,43 @@ export type BrowserUseResult =
 export type BrowserUseRunRequest = (
   | {
       tabId?: string
-      ownerId: string
       action: 'navigate'
       url: string
-      llmConfig: LlmRuntimeConfig
     }
   | {
-      ownerId: string
       action: 'list_tabs'
-      llmConfig: LlmRuntimeConfig
     }
   | {
       tabId: string
       action: 'extract' | 'observe'
       instruction: string
-      llmConfig: LlmRuntimeConfig
     }
   | {
       tabId: string
       action: 'act'
       stagehandAction: BrowserStagehandAction
+      pageVersion: string
       actionId: string
-      llmConfig: LlmRuntimeConfig
     }
   | {
       tabId: string
       action: 'act_instruction'
       instruction: string
-      llmConfig: LlmRuntimeConfig
     }
   | {
       tabId: string
       action: 'screenshot'
       screenshotPath: string
-      llmConfig: LlmRuntimeConfig
     }
   | {
       tabId: string
       action: 'scroll'
       direction?: 'down' | 'up'
       percentage?: number
-      llmConfig: LlmRuntimeConfig
     }
 ) & {
+  ownerId: string
+  llmConfig: LlmRuntimeConfig
   abortSignal?: AbortSignal
   runId?: string
   executionScope?: string
@@ -310,7 +305,10 @@ export type { SubagentAssignment }
 export type AiRunDeps = {
   backgroundTasks?: import('./run/BackgroundTasks').BackgroundTasks
   modelConfig?: LlmRuntimeConfig
-  startSubagents?: (agents: SubagentAssignment[], toolCallId: string) => Promise<import('../../../shared/types').SubagentUpdate[]>
+  startSubagents?: (
+    agents: SubagentAssignment[],
+    toolCallId: string
+  ) => Promise<import('../../../shared/types').SubagentUpdate[]>
   releaseRun?: (runId: string) => Promise<void>
   defaultStreamingMode?: AiLlmStreamingMode
   llmStore: LlmConfigStore
@@ -343,9 +341,7 @@ export type AiRunDeps = {
     toolCallId: string
     questions: AskUserQuestionInput['questions']
     stage?: AiRunEventStage
-  }) => Promise<
-    { accepted: true } | { accepted: false; error: string }
-  >
+  }) => Promise<{ accepted: true } | { accepted: false; error: string }>
   llmDriver?: AiLlmDriver
   chatToolsWrapper?: (real: AiRunContext['chatTools']) => AiRunContext['chatTools']
   browserUseService?: BrowserUseService
@@ -433,9 +429,7 @@ export type AiRunContext = {
     toolCallId: string
     questions: AskUserQuestionInput['questions']
     stage?: AiRunEventStage
-  }) => Promise<
-    { accepted: true } | { accepted: false; error: string }
-  >
+  }) => Promise<{ accepted: true } | { accepted: false; error: string }>
   getLlmConfig: () => Promise<LlmRuntimeConfig>
   browserUseService?: BrowserUseService
   webCrawlerService?: WebCrawlerService

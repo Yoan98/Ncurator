@@ -52,7 +52,7 @@ describe('ai tool hand backend', () => {
                     toolName: 'file_edit',
                     args: {
                       sourcePath: 'broken.txt',
-                      action: 'edit',
+
                       edits: [{ oldText: 'a', newText: { value: 'b' } }]
                     }
                   }

@@ -4,7 +4,7 @@ import type { ActivityGlyph } from './ActivityIcon'
 import type { ActivityRow } from './assistantTimeline'
 import type { AssistantProcessGroupItem } from './types'
 
-// The timeline follows toolsets except for web browsing and agent controls.
+// The timeline follows toolsets except for agent controls.
 const groupIcons = {
   terminal: 'terminal',
   'text-file': 'file',
@@ -13,8 +13,8 @@ const groupIcons = {
   'image-generation': 'generate',
   'skill-management': 'sliders',
   'scheduled-tasks': 'clock',
-  web_search: 'web',
-  browser_use: 'browser',
+  web: 'web',
+  browser: 'browser',
   read_image: 'photo',
   delegate_to_subagent: 'people',
   list_agent: 'progress',
@@ -48,43 +48,44 @@ export function activityGroup(
   if (!name || name === 'unnamed') return 'unnamed'
   if (name in groupIcons) return name as ActivityGroup
   const key = RUNTIME_TOOL_CATALOG[name].toolsetId
-  return key === 'web-browsing' || key === 'agent-control' ? 'unnamed' : key
+  return key === 'agent-control' ? 'unnamed' : key
 }
 
 export function toolAction(item: AssistantProcessGroupItem) {
   const name = item.toolName
   const input = item.input as Record<string, unknown> | undefined
   const action = input?.action
-  const type = input?.type
+
   switch (name) {
     case 'terminal_write_stdin':
       if (action === 'close') return 'terminal_close'
       if (action === 'interrupt') return 'terminal_interrupt'
       return input?.hasInput || input?.chars ? 'terminal_input' : name
-    case 'web_search':
-      return type === 'fetch' ? 'fetch' : name
-    case 'browser_use':
-      switch (action) {
-        case 'navigate':
-        case 'list_tabs':
-        case 'observe':
-        case 'extract':
-        case 'screenshot':
-        case 'scroll':
-          return action
-        default:
-          return 'act'
-      }
+    case 'file_write':
+      return 'file_edit'
+    case 'web_fetch':
+      return 'fetch'
+    case 'browser_open':
+      return 'navigate'
+    case 'browser_list_tabs':
+      return 'list_tabs'
+    case 'browser_inspect':
+      return input?.mode === 'observe' ? 'observe' : 'extract'
+    case 'browser_act':
+    case 'browser_act_instruction':
+      return 'act'
+    case 'browser_screenshot':
+      return 'screenshot'
+    case 'browser_scroll':
+      return 'scroll'
     case 'memory':
       return action === 'edit' ? 'memory_edit' : name
-    case 'skill_config':
-      return action === 'update' ? 'configure' : name
-    case 'scheduled_task_action':
-      return action === 'update'
-        ? 'update_schedule'
-        : action === 'delete'
-          ? 'delete_schedule'
-          : name
+    case 'skill_update':
+      return 'configure'
+    case 'scheduled_task_update':
+      return 'update_schedule'
+    case 'scheduled_task_delete':
+      return 'delete_schedule'
     default:
       return name || 'unnamed'
   }
@@ -101,7 +102,7 @@ const detailIcons: Partial<Record<ReturnType<typeof toolAction>, ActivityGlyph>>
   act: 'click',
   screenshot: 'camera',
   scroll: 'scroll',
-  cua_get_api_reference: 'file',
+  cua_get_api_reference: 'file'
 }
 export function detailIcon(group: ActivityGroup, item: AssistantProcessGroupItem) {
   return detailIcons[toolAction(item)] ?? groupIcon(group)

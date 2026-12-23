@@ -30,15 +30,19 @@ export const renderAskUserQuestionModelResult: ModelResultRenderer = () =>
 
 export const renderDelegateToSubagentModelResult: ModelResultRenderer = ({ data }) => {
   const children = isObject(data) && Array.isArray(data.children) ? data.children : []
-  const names = children.flatMap(child => isObject(child) && typeof child.name === 'string' ? [child.name] : [])
-  return `已将任务派发给子 agent${names.map(name => `「${name}」`).join('、')}，完成后会收到结果，你可以先继续其他事项。`
+  const names = children.flatMap((child) =>
+    isObject(child) && typeof child.name === 'string'
+      ? [child.name + (typeof child.agentId === 'string' ? `（agentId=${child.agentId}）` : '')]
+      : []
+  )
+  return `已将任务派发给子 agent${names.map((name) => `「${name}」`).join('、')}，完成后会收到结果，你可以先继续其他事项。`
 }
 
 export const renderGenericModelError: ModelResultRenderer = ({ toolName, data }) =>
   resolveToolErrorMessage(toolName, data)
 
-export const renderSkillConfigModelResult: ModelResultRenderer = ({ args, data }) => {
-  if (args.action === 'update') return renderPlainConfirmation('修改成功。')
+export const renderSkillConfigModelResult: ModelResultRenderer = ({ toolName, data }) => {
+  if (toolName === 'skill_update') return renderPlainConfirmation('修改成功。')
   if (!Array.isArray(data) || !data.length) return '暂无可配置的 skill。'
   return data
     .filter(isObject)
@@ -67,9 +71,9 @@ export const renderScheduledTaskListModelResult: ModelResultRenderer = ({ data }
   return ['当前伙伴的定时任务：', ...lines].join('\n')
 }
 
-export const renderScheduledTaskMutationModelResult: ModelResultRenderer = ({ args, data }) => {
+export const renderScheduledTaskMutationModelResult: ModelResultRenderer = ({ toolName, data }) => {
   const id = isObject(data) ? readString(data.id) : undefined
-  const action = readString(args.action)
+  const action = toolName.slice('scheduled_task_'.length)
   const verb = action === 'create' ? '创建' : action === 'update' ? '更新' : '删除'
   return `已${verb}定时任务${id ? `，id=${id}` : ''}。`
 }
@@ -157,9 +161,11 @@ export const renderTextFileReadModelResult: ModelResultRenderer = ({ args, data 
   })
 }
 
-export const renderTextFileEditModelResult: ModelResultRenderer = ({ args }) => {
+export const renderTextFileEditModelResult: ModelResultRenderer = ({ args, data, toolName }) => {
   const path = readString(args.sourcePath) || ''
-  const action = readString(args.action)
+  const action = readString(args.mode)
+  if (toolName === 'file_edit' && isObject(data) && typeof data.changeCount === 'number')
+    return renderPlainConfirmation(`已在 ${path} 中替换 ${data.changeCount} 处内容。`)
   return renderFileMutationProse({
     path,
     verb: action === 'create' ? 'created' : 'updated'
@@ -255,10 +261,9 @@ export const renderKbListDocumentsModelResult: ModelResultRenderer = ({ data }) 
   ])
 }
 
-export const renderWebSearchModelResult: ModelResultRenderer = ({ args, data }) => {
-  const type = readString(args.type)
+export const renderWebSearchModelResult: ModelResultRenderer = ({ args, data, toolName }) => {
   const obj = isObject(data) ? data : {}
-  if (type === 'fetch') {
+  if (toolName === 'web_fetch') {
     const title = readString(obj.title) || readString(obj.requestedUrl) || ''
     const requestedUrl = readString(obj.requestedUrl) || readString(args.url) || ''
     const finalUrl = readString(obj.finalUrl) || requestedUrl
@@ -451,7 +456,9 @@ export const renderBrowserUseModelError: ModelResultRenderer = (input) => {
       readString(obj.actionDescription) ? `操作：${readString(obj.actionDescription)}` : '',
       executedLine ? `已执行：${executedLine}` : '',
       readString(executed.selector) ? `selector: ${readString(executed.selector)}` : ''
-    ].filter(Boolean).join('\n')
+    ]
+      .filter(Boolean)
+      .join('\n')
   }
   return tabId ? `${error}\n标签页：${tabId}` : error
 }
@@ -513,13 +520,19 @@ export const renderLoadSkillModelResult: ModelResultRenderer = ({ data }) => {
     .join(' ')
 }
 
-export const renderLoadToolsetModelResult: ModelResultRenderer = ({ args }) => {
-  const requested = Array.isArray(args.toolsetNames)
-    ? args.toolsetNames.filter((item): item is string => typeof item === 'string')
-    : []
-  return renderPlainConfirmation(
-    `工具组加载成功：${requested.join(', ') || '请求的工具组'}。`
-  )
+export const renderLoadToolsetModelResult: ModelResultRenderer = ({ data }) => {
+  if (!isObject(data)) return '未获得工具组加载结果。'
+  const names = (items: JsonValue | undefined) => (Array.isArray(items) ? items.join('、') : '')
+  const added = names(data.loadedToolsetIds)
+  const existing = names(data.skippedDuplicateToolsetIds)
+  const evicted = names(data.evictedToolsetIds)
+  const unknown = names(data.skippedUnknownToolsetNames)
+  return [
+    added ? '已加载 ' + added + '，下一轮可用。' : '未加载新工具组。',
+    existing ? '已在使用 ' + existing + '。' : '',
+    evicted ? '已移出 ' + evicted + '。' : '',
+    unknown ? '不可用的工具组为 ' + unknown + '。' : ''
+  ].join('')
 }
 
 export const renderModelResultWith = (

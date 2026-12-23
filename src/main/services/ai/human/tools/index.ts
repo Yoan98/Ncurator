@@ -4,6 +4,7 @@ import { buildKbCapabilityTools } from './kb/retrievalTools'
 import { terminalToolFamily } from './terminal'
 import { textFileToolFamily } from './textFile'
 import { computerUseToolFamily } from './computerUse'
+import { browserToolFamily } from './browser'
 import { webToolFamily } from './web'
 import { agentControlToolFamily } from './agentControl'
 import { scheduledTasksToolFamily } from './scheduledTasks'
@@ -19,6 +20,7 @@ export const TOOL_FAMILY_DEFINITIONS: Record<AiToolFamilyId, ToolFamilyDefinitio
   'text-file': textFileToolFamily,
   kb: kbToolFamily,
   web: webToolFamily,
+  browser: browserToolFamily,
   'computer-use': computerUseToolFamily,
   'image-generation': imageGenerationToolFamily,
   'agent-control': agentControlToolFamily,

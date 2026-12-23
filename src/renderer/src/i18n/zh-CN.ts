@@ -706,7 +706,7 @@ export const zh = {
       error: '修改记忆失败'
     },
     ask_user_question: { running: '等待你回答', done: '已收到你的回答', error: '提问失败' },
-    skill_config: {
+    skill_list: {
       running: '正在查看 Skill 配置',
       done: '已查看 Skill 配置',
       error: '查看 Skill 配置失败'
@@ -721,7 +721,7 @@ export const zh = {
       done: '已查看定时任务',
       error: '查看定时任务失败'
     },
-    scheduled_task_action: {
+    scheduled_task_create: {
       detail: '创建定时任务',
       running: '正在创建定时任务',
       done: '已创建 {{count}} 个定时任务',
@@ -1967,7 +1967,8 @@ export const zh = {
     terminal: '命令执行器',
     fileEditor: '文件编辑器',
     sourceReader: '资料查阅器',
-    webBrowser: '网页浏览器',
+    webBrowser: '内置浏览器',
+    webRetrieval: '网页检索',
     wordReader: 'docx 阅读器',
     wordEditor: 'docx 编辑器',
     pdfReader: 'PDF 阅读器',

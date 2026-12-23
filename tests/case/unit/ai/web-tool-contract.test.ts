@@ -6,6 +6,7 @@ import { it } from 'vitest'
 import type { AiRunContext, BrowserUseRunRequest } from '../../../../src/main/services/ai/types'
 import type { JsonObject } from '../../../../src/shared/types'
 import { createHumanRuntimeCache } from '../../../../src/main/services/ai/human/node/utils/runtimeCache'
+import { browserToolFamily } from '../../../../src/main/services/ai/human/tools/browser'
 import { webToolFamily } from '../../../../src/main/services/ai/human/tools/web'
 
 const createUnitWebTools = (
@@ -29,13 +30,15 @@ const createUnitWebTools = (
       api_key: 'test-key'
     })
   }
-  const tools = webToolFamily.buildTools({
-    ctx: ctx as AiRunContext,
-    runId: 'unit-run',
-    partnerId: 'unit-partner',
-    taskId: 'unit-task',
-    cache: createHumanRuntimeCache()
-  })
+  const tools = [webToolFamily, browserToolFamily].flatMap((family) =>
+    family.buildTools({
+      ctx: ctx as AiRunContext,
+      runId: 'unit-run',
+      partnerId: 'unit-partner',
+      taskId: 'unit-task',
+      cache: createHumanRuntimeCache()
+    })
+  )
   return {
     invoke: async <T>(name: string, input: JsonObject): Promise<T> => {
       const tool = tools.find((item) => item.name === name)
@@ -87,7 +90,6 @@ describe('web tool adapter contracts', () => {
         }
       })
       return await harness.invoke<WebSearchSearchPayload>('web_search', {
-        type: 'search',
         query: '最近 DeepSeek 融资情况'
       })
     })()
@@ -163,7 +165,7 @@ describe('web tool adapter contracts', () => {
                 action: 'observe',
                 tabId: input.tabId,
                 page: { url: 'https://example.com/task' },
-                result: { actions: [] }
+                result: { pageVersion: 'v1', actions: [] }
               }
             }
             if (input.action === 'act') {
@@ -203,19 +205,14 @@ describe('web tool adapter contracts', () => {
         action: string
         tabId: string
         page: { url: string }
-      }>('browser_use', {
-        action: 'navigate',
+      }>('browser_open', {
         url: 'https://example.com/task'
       })
       const second = await harness.invoke<{
         action: string
         tabId: string
         content: string
-      }>('browser_use', {
-        action: 'extract',
-        tabId: first.tabId,
-        instruction: '读取结果'
-      })
+      }>('browser_inspect', { mode: 'extract', tabId: first.tabId, instruction: '读取结果' })
       return { first, second, createTabCount, runTabIds }
     })()
 
@@ -257,6 +254,7 @@ describe('web tool adapter contracts', () => {
                 tabId: input.tabId,
                 page: { url: 'https://example.com/form' },
                 result: {
+                  pageVersion: 'v1',
                   actions: [
                     {
                       description: 'Input feedback note',
@@ -312,48 +310,54 @@ describe('web tool adapter contracts', () => {
         action: string
         tabId: string
         actions: Array<{ actionId: string; method: string; description: string }>
-      }>('browser_use', {
-        action: 'observe',
-        tabId: 'tab-act',
-        instruction: '寻找表单'
-      })
+      }>('browser_inspect', { mode: 'observe', tabId: 'tab-act', instruction: '寻找表单' })
       const fillCandidate = observeResult.actions.find((item) => item.method === 'fill')
       const clickCandidate = observeResult.actions.find((item) => item.method === 'click')
       if (!fillCandidate || !clickCandidate) {
         throw new Error('observe candidates not found')
       }
 
-      // 2. 对 fill 动作执行 act，传入 text
-      const fillActResult = await harness.invoke<{
-        action: string
-        message: string
-        executed: { arguments: string[] }
-      }>('browser_use', {
-        action: 'act',
-        tabId: 'tab-act',
-        actionId: fillCandidate.actionId,
-        text: '我的长篇输入内容'
+      const other = await harness.invoke<typeof observeResult>('browser_inspect', {
+        mode: 'observe',
+        tabId: 'tab-other',
+        instruction: '寻找表单'
       })
-
-      // 3. 对 click 动作执行 act，误传入 text，验证 arguments 不会被污染
-      const clickActResult = await harness.invoke<{
-        action: string
-        message: string
-        executed: { arguments: string[] }
-      }>('browser_use', {
-        action: 'act',
-        tabId: 'tab-act',
+      await expect(
+        harness.invoke('browser_act', { tabId: 'tab-other', actionId: clickCandidate.actionId })
+      ).rejects.toThrow()
+      const invalid = await harness.invoke<{ error: string }>('browser_act', {
         actionId: clickCandidate.actionId,
-        text: '不该传给click的内容'
+        text: '非法输入'
       })
+      expect(invalid.error).toContain('本次未执行')
+      const fillActResult = await harness.invoke<{ executed: { arguments: string[] } }>(
+        'browser_act',
+        { actionId: fillCandidate.actionId, text: '我的长篇输入内容' }
+      )
+      expect(capturedRuns.filter((call) => call.action === 'act')).toHaveLength(1)
+      const click = await harness.invoke<{ action: string }>('browser_act', {
+        actionId: clickCandidate.actionId
+      })
+      expect(click.action).toBe('act')
+      await harness.invoke('browser_inspect', {
+        mode: 'observe',
+        tabId: 'tab-other',
+        instruction: '刷新目标'
+      })
+      const expired = await harness.invoke<{ error: string }>('browser_act', {
+        actionId: other.actions[0].actionId
+      })
+      expect(expired.error).toContain('过期')
+      const stale = await harness.invoke<{ error: string }>('browser_act', {
+        actionId: clickCandidate.actionId
+      })
+      expect(stale.error).toContain('过期')
 
-      // 4. 执行 act_instruction
       const instructionResult = await harness.invoke<{
         action: string
         message: string
         actionDescription: string
-      }>('browser_use', {
-        action: 'act_instruction',
+      }>('browser_act_instruction', {
         tabId: 'tab-act',
         instruction: '点击左上角主页'
       })
@@ -361,7 +365,6 @@ describe('web tool adapter contracts', () => {
       return {
         observeResult,
         fillActResult,
-        clickActResult,
         instructionResult,
         capturedRuns
       }
@@ -377,17 +380,20 @@ describe('web tool adapter contracts', () => {
     )
     const instructionRun = result.capturedRuns.find((run) => run.action === 'act_instruction')
 
-    expect(
-      fillRun &&
-        fillRun.stagehandAction.arguments.length === 1 &&
-        fillRun.stagehandAction.arguments[0] === '我的长篇输入内容' &&
-        clickRun &&
-        clickRun.stagehandAction.arguments.length === 0 &&
-        instructionRun &&
-        instructionRun.instruction === '点击左上角主页' &&
-        result.fillActResult.executed.arguments[0] === '我的长篇输入内容' &&
-        result.instructionResult.action === 'act_instruction'
-    ).toBeTruthy()
+    expect(fillRun).toMatchObject({
+      tabId: 'tab-act',
+      ownerId: 'browser-act-session',
+      pageVersion: 'v1',
+      stagehandAction: { arguments: ['我的长篇输入内容'] }
+    })
+    expect(clickRun).toMatchObject({
+      tabId: 'tab-act',
+      ownerId: 'browser-act-session',
+      stagehandAction: { arguments: [] }
+    })
+    expect(instructionRun).toMatchObject({ instruction: '点击左上角主页' })
+    expect(result.fillActResult.executed.arguments).toEqual(['我的长篇输入内容'])
+    expect(result.instructionResult.action).toBe('act_instruction')
   })
 })
 
@@ -395,7 +401,7 @@ describe('tool result data fidelity', () => {
   it('preserves web_search search results data', () => {
     const rendered = renderWebSearchModelResult({
       toolName: 'web_search',
-      args: { type: 'search', query: 'DeepSeek funding' },
+      args: { query: 'DeepSeek funding' },
       data: {
         query: 'DeepSeek funding',
         results: [
@@ -414,10 +420,10 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('Raised 510 billion yuan.')
   })
 
-  it('preserves web_search fetch results with untrusted markdown data', () => {
+  it('preserves web_fetch results with untrusted markdown data', () => {
     const rendered = renderWebSearchModelResult({
-      toolName: 'web_search',
-      args: { type: 'fetch', url: 'https://example.com/news' },
+      toolName: 'web_fetch',
+      args: { url: 'https://example.com/news' },
       data: {
         requestedUrl: 'https://example.com/news',
         finalUrl: 'https://example.com/news',
@@ -431,10 +437,10 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('510 billion yuan')
   })
 
-  it('preserves browser_use act success data', () => {
+  it('preserves browser act success data', () => {
     const rendered = renderBrowserUseModelResult({
-      toolName: 'browser_use',
-      args: { action: 'act', tabId: 'tab_a1', actionId: 'obs_1' },
+      toolName: 'browser_act',
+      args: { actionId: 'obs_1' },
       data: {
         action: 'act',
         tabId: 'tab_a1',
@@ -459,10 +465,10 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('selector: xpath=//button')
   })
 
-  it('preserves browser_use act failure with page context data', () => {
+  it('preserves browser act failure with page context data', () => {
     const rendered = renderBrowserUseModelError({
-      toolName: 'browser_use',
-      args: { action: 'act', tabId: 'tab_a1', actionId: 'obs_2' },
+      toolName: 'browser_act',
+      args: { actionId: 'obs_2' },
       data: {
         action: 'act',
         tabId: 'tab_a1',
@@ -486,10 +492,10 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('Click Confirm')
   })
 
-  it('preserves browser_use observe actions data', () => {
+  it('preserves browser observe actions data', () => {
     const rendered = renderBrowserUseModelResult({
-      toolName: 'browser_use',
-      args: { action: 'observe', tabId: 'tab_a1', instruction: 'find logout' },
+      toolName: 'browser_inspect',
+      args: { mode: 'observe', tabId: 'tab_a1', instruction: 'find logout' },
       data: {
         action: 'observe',
         tabId: 'tab_a1',
@@ -512,10 +518,10 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('消息图标')
   })
 
-  it('preserves browser_use scroll completed data', () => {
+  it('preserves browser scroll completed data', () => {
     const rendered = renderBrowserUseModelResult({
-      toolName: 'browser_use',
-      args: { action: 'scroll', tabId: 'tab_a1', direction: 'down' },
+      toolName: 'browser_scroll',
+      args: { tabId: 'tab_a1', direction: 'down' },
       data: {
         action: 'scroll',
         tabId: 'tab_a1',
@@ -530,10 +536,10 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('Scrolled 80% down (720px)')
   })
 
-  it('preserves browser_use navigate success data', () => {
+  it('preserves browser navigate success data', () => {
     const rendered = renderBrowserUseModelResult({
-      toolName: 'browser_use',
-      args: { action: 'navigate', url: 'https://epub.cnipa.gov.cn/' },
+      toolName: 'browser_open',
+      args: { url: 'https://epub.cnipa.gov.cn/' },
       data: {
         action: 'navigate',
         tabId: 'tab_nav',
@@ -546,10 +552,10 @@ describe('tool result data fidelity', () => {
     expect(rendered).toContain('https://epub.cnipa.gov.cn/')
   })
 
-  it('preserves browser_use navigate failure with error and tab id data', () => {
+  it('preserves browser navigate failure with error and tab id data', () => {
     const rendered = renderBrowserUseModelError({
-      toolName: 'browser_use',
-      args: { action: 'navigate', url: 'epub.cnipa.gov.cn' },
+      toolName: 'browser_open',
+      args: { url: 'epub.cnipa.gov.cn' },
       data: {
         action: 'navigate',
         tabId: 'tab_nav',

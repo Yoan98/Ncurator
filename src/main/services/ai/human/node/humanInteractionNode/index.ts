@@ -18,7 +18,11 @@ export const createHumanInteractionNode = (input: {
     const action = state.execution.pendingRound?.nextAction
     if (!action || action.action !== 'interaction') return returnToBrain(state)
     assertToolAllowed(input.ctx, 'ask_user_question')
-    const { questions } = ASK_USER_QUESTION_SCHEMA.parse(action.args)
+    const questions = ASK_USER_QUESTION_SCHEMA.parse(action.args).questions.map((question) => ({
+      ...question,
+      id: randomUUID(),
+      options: question.options?.map((option) => ({ ...option, id: randomUUID() }))
+    }))
     emitToolProcessStarted({
       sendEvent: input.ctx.sendEvent,
       runId: input.ctx.runId,

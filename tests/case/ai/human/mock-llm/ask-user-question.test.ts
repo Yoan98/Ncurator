@@ -9,9 +9,8 @@ import { buildCompleteTaskDecision, filterAiRunEventsByType } from '../testUtils
 const questionArgs = {
   questions: [
     {
-      id: 'accent',
       question: '封面强调哪种主色？',
-      options: [{ id: 'blue', label: '蓝色', recommended: true }],
+      options: [{ label: '蓝色', recommended: true }],
       multiSelect: false
     }
   ]
@@ -20,24 +19,15 @@ const questionArgs = {
 const multiQuestionArgs = {
   questions: [
     {
-      id: 'accent',
       question: '封面强调哪种主色？',
-      options: [
-        { id: 'blue', label: '蓝色', recommended: true },
-        { id: 'green', label: '绿色' }
-      ]
+      options: [{ label: '蓝色', recommended: true }, { label: '绿色' }]
     },
     {
-      id: 'scope',
       question: '内容覆盖哪些来源？',
-      options: [
-        { id: 'local', label: '本地资料' },
-        { id: 'web', label: '网页资料' }
-      ],
+      options: [{ label: '本地资料' }, { label: '网页资料' }],
       multiSelect: true
     },
     {
-      id: 'format',
       question: '请说明最终交付形式'
     }
   ]
@@ -46,12 +36,8 @@ const multiQuestionArgs = {
 const followUpQuestionArgs = {
   questions: [
     {
-      id: 'density',
       question: '内容密度如何安排？',
-      options: [
-        { id: 'compact', label: '精简' },
-        { id: 'detailed', label: '详细' }
-      ]
+      options: [{ label: '精简' }, { label: '详细' }]
     }
   ]
 }
@@ -94,7 +80,7 @@ const questionCase = (scenario: {
         name: 'file_edit',
         args: {
           sourcePath: filePath,
-          action: 'edit',
+
           edits: [{ oldText: '主色：待定', newText: '主色：蓝色' }]
         }
       })
@@ -104,7 +90,8 @@ const questionCase = (scenario: {
         'human.brain': [
           { output: { thought: { next: '确认剩余要求，继续已明确的工作' }, toolCalls } },
           ({ user }) => {
-            if (!user.includes('提问已发送给用户，用户稍后会回复你，你可以先继续其他事项')) throw new Error('模型未读到提问回执')
+            if (!user.includes('提问已发送给用户，用户稍后会回复你，你可以先继续其他事项'))
+              throw new Error('模型未读到提问回执')
             return buildCompleteTaskDecision({ summary: '可执行的工作已处理。' })
           }
         ]
@@ -130,19 +117,25 @@ const questionCase = (scenario: {
     assert: (result: Awaited<ReturnType<typeof execute>>, runtime: BackendTestRuntime) => {
       const questions = filterAiRunEventsByType(result.events, 'human_interaction_required')
       const replies = filterAiRunEventsByType(result.events, 'human_interaction_resolved')
+      const ids = questions.flatMap((event) =>
+        event.interaction.questions.flatMap((q) => [q.id, ...(q.options || []).map((o) => o.id)])
+      )
       const receipts = result.transcript.flatMap(({ entry }) =>
         entry.kind === 'tool' && entry.toolName === 'ask_user_question' ? [entry] : []
       )
       runtime.assertThat(
         result.status === 'completed' &&
           questions.length === scenario.questions.length &&
+          ids.every(Boolean) &&
+          new Set(ids).size === ids.length &&
           replies.length === 0 &&
           new Set(questions.map((event) => event.interactionId)).size === questions.length &&
           receipts.length === questions.length &&
-          receipts.every((entry, index) =>
-            entry.ok &&
-            entry.content === '提问已发送给用户，用户稍后会回复你，你可以先继续其他事项' &&
-            entry.toolCallId === questions[index].interaction.toolCallId
+          receipts.every(
+            (entry, index) =>
+              entry.ok &&
+              entry.content === '提问已发送给用户，用户稍后会回复你，你可以先继续其他事项' &&
+              entry.toolCallId === questions[index].interaction.toolCallId
           ) &&
           (!scenario.write || result.content === '主色：蓝色'),
         {

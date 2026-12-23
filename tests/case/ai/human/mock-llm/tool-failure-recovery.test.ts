@@ -25,7 +25,7 @@ describe('ai human mock-llm backend', () => {
               {
                 output: buildToolDecision({
                   toolName: 'web_search',
-                  args: { query: '非正常户解除 办理事项 官方依据' },
+                  args: { query: '' },
                   summary: '检索官方来源'
                 })
               },
@@ -34,7 +34,7 @@ describe('ai human mock-llm backend', () => {
                 return {
                   thought: { next: '继续检索并执行一个会失败的安全指令' },
                   toolCalls: [
-                    { name: 'web_search', args: { query: '参数失败后的第二次检索' } },
+                    { name: 'web_search', args: { query: '' } },
                     {
                       name: 'terminal_run',
                       args: {

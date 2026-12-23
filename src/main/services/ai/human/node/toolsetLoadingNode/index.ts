@@ -1,3 +1,5 @@
+import { getToolDisplayInput } from '../../../../../../shared/assistantToolCopy'
+import { renderLoadToolsetModelResult } from '../../shared/modelToolResultRenderers'
 import type { AiRunContext } from '../../../types'
 import { HUMAN_MAX_ACTIVE_TOOLS } from '../../constants'
 import type {
@@ -6,7 +8,11 @@ import type {
   HumanState,
   RuntimeToolsetId
 } from '../../types'
-import { assertExternalLoadedToolsetIds, getToolsetAccess } from '../../toolsets'
+import {
+  assertExternalLoadedToolsetIds,
+  getToolsetAccess,
+  getToolsetDefinition
+} from '../../toolsets'
 import { ensureToolsetTools } from './toolsetLoader'
 import { countActiveToolNamesForToolsetIds, fitToolsetIdsToToolBudget } from './toolBudget'
 import { returnToBrainAfterTrace, returnToDispatch } from '../utils/stateTransitions'
@@ -19,6 +25,10 @@ const loadingDisplayData = (
   error?: string
 ) => ({
   toolsetNames: names,
+  loadedToolsetIds: outcome.loadedToolsetIds,
+  skippedDuplicateToolsetIds: outcome.skippedDuplicateToolsetIds,
+  evictedToolsetIds: outcome.evictedToolsetIds,
+  skippedUnknownToolsetNames: outcome.skippedUnknownToolsetNames,
   loadingSuccessfulNames: [...outcome.loadedToolsetIds, ...outcome.skippedDuplicateToolsetIds],
   loadingFailures: names
     .filter(
@@ -142,32 +152,12 @@ const buildToolsetLoadingOutcome = (input: {
   activeToolCount: input.activeToolCount
 })
 
-const renderToolsetLoadingResult = (outcome: HumanToolsetLoadingOutcome): string => {
-  const loaded = outcome.loadedToolsetIds
-  const duplicates = outcome.skippedDuplicateToolsetIds
-  const unknown = outcome.skippedUnknownToolsetNames
-  if (loaded.length > 0) {
-    const details = [
-      `loaded=${loaded.join(', ')}`,
-      duplicates.length > 0 ? `alreadyLoaded=${duplicates.join(', ')}` : undefined,
-      unknown.length > 0 ? `unknown=${unknown.join(', ')}` : undefined,
-      outcome.evictedToolsetIds.length > 0
-        ? `evicted=${outcome.evictedToolsetIds.join(', ')}`
-        : undefined
-    ].filter(Boolean)
-    return `工具组加载成功。${details.join('; ')}。`
-  }
-  if (duplicates.length > 0 && unknown.length === 0) {
-    return `未加载新工具组。已加载：${duplicates.join(', ')}。`
-  }
-  if (unknown.length > 0 && duplicates.length === 0) {
-    return `错误：未知工具组：${unknown.join(', ')}。`
-  }
-  if (duplicates.length > 0 || unknown.length > 0) {
-    return `未加载新工具组。${duplicates.length > 0 ? `已加载：${duplicates.join(', ')}。` : ''}${unknown.length > 0 ? `未知工具组：${unknown.join(', ')}。` : ''}`
-  }
-  return '错误：请求中没有可加载的工具组。'
-}
+const renderToolsetLoadingResult = (outcome: HumanToolsetLoadingOutcome) =>
+  renderLoadToolsetModelResult({
+    toolName: 'load_toolset',
+    args: { toolsetNames: outcome.requestedToolsetNames },
+    data: outcome
+  })
 
 export const createToolsetLoadingNode = (input: {
   ctx: AiRunContext
@@ -198,7 +188,7 @@ export const createToolsetLoadingNode = (input: {
       state.toolsets.loadedToolsetIds.includes(id)
     )
     const unknownToolsetNames = requestedToolsetNames.filter(
-      (toolsetName) => !access.isAvailable(toolsetName)
+      (toolsetName) => !access.isLoadable(toolsetName)
     )
     const newToolsetIds = loadableIds.filter((id) => !state.toolsets.loadedToolsetIds.includes(id))
 
@@ -217,6 +207,7 @@ export const createToolsetLoadingNode = (input: {
       })
       const toolsetLoadingResult = renderToolsetLoadingResult(lastToolsetLoadingOutcome)
 
+      const error = duplicateToolsetIds.length ? undefined : toolsetLoadingResult
       emitLoadToolsetProcessStarted({
         ctx: input.ctx,
         toolCallId: loadToolCallId,
@@ -227,13 +218,15 @@ export const createToolsetLoadingNode = (input: {
         toolCallId: loadToolCallId,
         toolsetNames: requestedToolsetNames,
         outcome: lastToolsetLoadingOutcome,
-        ok: true
+        ok: !error,
+        error
       })
       await appendLoadToolsetMessage({
         cache: input.cache,
         ctx: input.ctx,
         toolCallId: loadToolCallId,
         content: toolsetLoadingResult,
+        error,
         toolsetNames: requestedToolsetNames,
         outcome: lastToolsetLoadingOutcome
       })
@@ -262,7 +255,20 @@ export const createToolsetLoadingNode = (input: {
         evictedToolsetIds: [],
         activeToolCount: fittedLoadedToolsets.activeToolCount
       })
-      const error = '加载请求的工具组将超出可用工具数量上限。'
+      const allowed = fittedLoadedToolsets.requestedToolsetIds.slice()
+      while (
+        allowed.length &&
+        countActiveToolNamesForToolsetIds({ toolsetIds: allowed, ...access.budget }) >
+          HUMAN_MAX_ACTIVE_TOOLS
+      )
+        allowed.pop()
+      const error =
+        '本次未加载，原有工具组不变。请求共需 ' +
+        fittedLoadedToolsets.activeToolCount +
+        ' 个工具，上限为 ' +
+        HUMAN_MAX_ACTIVE_TOOLS +
+        '。' +
+        (allowed.length ? '可先加载 ' + allowed.join('、') + '。' : '请减少请求的工具组。')
       emitLoadToolsetProcessStarted({
         ctx: input.ctx,
         toolCallId: loadToolCallId,
@@ -317,6 +323,10 @@ export const createToolsetLoadingNode = (input: {
         toolsetId
       })
     })
+    for (const id of fittedLoadedToolsets.evictedToolsetIds) {
+      delete input.cache.toolsetTools[id]
+      delete input.cache.familyToolsets[getToolsetDefinition(id).familyId]
+    }
     const loadedToolsetIds = fittedLoadedToolsets.loadedToolsetIds
     const lastToolsetLoadingOutcome = buildToolsetLoadingOutcome({
       requestedToolsetNames,
@@ -385,4 +395,3 @@ export const createToolsetLoadingNode = (input: {
     return nextState
   }
 }
-import { getToolDisplayInput } from '../../../../../../shared/assistantToolCopy'

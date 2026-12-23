@@ -170,7 +170,6 @@ describe('owner file review', () => {
         )
         await text.invoke('file_edit', {
           sourcePath: textPath,
-          action: 'edit',
           edits: [{ oldText: 'Text A', newText: 'Text B' }]
         })
         const paths = [wordPath, pptPath, excelPath, textPath]
@@ -317,8 +316,7 @@ describe('owner file review', () => {
         }
         for (const record of records) {
           expect(
-            (await runtime.aiFileChangeService.revertRecord({ changeId: record.id }))
-              .requiresForce
+            (await runtime.aiFileChangeService.revertRecord({ changeId: record.id })).requiresForce
           ).toBe(true)
           expect(
             (

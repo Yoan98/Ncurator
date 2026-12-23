@@ -1,13 +1,7 @@
-import { tool } from '@langchain/core/tools'
-import type { AiToolCallResult, JsonValue } from '../../../../../../shared/types'
+import { bindTool } from '../utils/bindTool'
 import type { ToolFamilyDefinition } from '../types'
-import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
-import {
-  SCHEDULED_TASK_ACTION_SPEC,
-  SCHEDULED_TASK_LIST_SPEC,
-  type ScheduledTaskActionInput
-} from './toolSpecs'
+import { weekdays } from './toolSchemas'
 import type { ScheduledTaskListItemOutput } from './outputTypes'
 
 const toListItem = (task: {
@@ -28,159 +22,87 @@ const toListItem = (task: {
   enabled: task.enabled
 })
 
-const buildToolResult = (input: {
-  toolName: string
-  ok: boolean
-  data: JsonValue
-}): AiToolCallResult => ({
-  toolName: input.toolName,
-  ok: input.ok,
-  data: input.data
-})
-
-const toJsonValue = (value: object): JsonValue => JSON.parse(JSON.stringify(value)) as JsonValue
-
-const successResult = (toolName: string, data: object): AiToolCallResult =>
-  buildToolResult({ toolName, ok: true, data: toJsonValue(data) })
-
-const failureResult = (toolName: string, error: string): AiToolCallResult =>
-  buildToolResult({ toolName, ok: false, data: { error } })
+const schedule = (day: 'daily' | (typeof weekdays)[number]) =>
+  day === 'daily'
+    ? { scheduleType: 'daily' as const, weekday: null }
+    : { scheduleType: 'weekly' as const, weekday: weekdays.indexOf(day) }
 
 export const scheduledTasksToolFamily: ToolFamilyDefinition = {
   familyId: 'scheduled-tasks',
   buildTools: ({ ctx, runId, taskId }) => {
-    const service = ctx.scheduledTaskService
     const emitter = createToolEventEmitter({ ctx, runId, taskId })
-
-    const list = tool(
-      async () =>
-        await withToolLifecycle({
-          emitter,
-          toolName: SCHEDULED_TASK_LIST_SPEC.name,
-          args: {},
-          execute: async (session) => {
-            if (!service) {
-              const result = { error: '定时任务服务不可用' }
-              session.fail(
-                result.error,
-                failureResult(SCHEDULED_TASK_LIST_SPEC.name, result.error)
-              )
-              return result
-            }
-            const tasks = (await service.listForPartner(ctx.partnerId)).map(toListItem)
-            const payload = { tasks }
-            session.succeed(successResult(SCHEDULED_TASK_LIST_SPEC.name, payload))
-            return payload
-          },
-          onError: (error, session) => {
-            session.fail(
-              error.message,
-              failureResult(SCHEDULED_TASK_LIST_SPEC.name, error.message)
-            )
-          }
-        }),
-      {
-        name: SCHEDULED_TASK_LIST_SPEC.name,
-        description: SCHEDULED_TASK_LIST_SPEC.promptSpec.description,
-        schema: SCHEDULED_TASK_LIST_SPEC.inputSchema
-      }
-    )
-
-    const action = tool(
-      async (args) =>
-        await withToolLifecycle({
-          emitter,
-          toolName: SCHEDULED_TASK_ACTION_SPEC.name,
-          args: args as Record<string, unknown>,
-          execute: async (session) => {
-            if (!service) {
-              const result = { error: '定时任务服务不可用' }
-              session.fail(
-                result.error,
-                failureResult(SCHEDULED_TASK_ACTION_SPEC.name, result.error)
-              )
-              return result
-            }
-            const input = args as ScheduledTaskActionInput
-            if (input.action === 'create') {
-              const result = await service.saveForPartner(ctx.partnerId, {
-                name: input.name,
-                description: input.description,
-                scheduleType: input.scheduleType,
-                timeOfDay: input.timeOfDay,
-                weekday: input.weekday,
-                contentNodes: [{ kind: 'text', text: input.description }],
-                selectedReferences: []
-              })
-              if (!result.success) {
-                const error = result.error || '创建定时任务失败'
-                session.fail(
-                  error,
-                  failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error)
-                )
-                return { error }
-              }
-              const payload = { id: result.task?.id || '' }
-              session.succeed(successResult(SCHEDULED_TASK_ACTION_SPEC.name, payload))
-              return payload
-            }
-            const current = await service.getForPartner(input.id, ctx.partnerId)
-            if (!current) {
-              const error = '找不到定时任务'
-              session.fail(error, failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error))
-              return { error }
-            }
-            if (input.action === 'delete') {
-              const result = await service.deleteForPartner(input.id, ctx.partnerId)
-              if (!result.success) {
-                const error = result.error || '删除定时任务失败'
-                session.fail(
-                  error,
-                  failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error)
-                )
-                return { error }
-              }
-              const payload = { id: input.id }
-              session.succeed(successResult(SCHEDULED_TASK_ACTION_SPEC.name, payload))
-              return payload
-            }
-            const result = await service.saveForPartner(ctx.partnerId, {
-              id: current.id,
-              name: input.name ?? current.name,
-              description: input.description ?? current.description,
-              scheduleType: input.scheduleType ?? current.scheduleType,
-              timeOfDay: input.timeOfDay ?? current.timeOfDay,
-              weekday: input.weekday === undefined ? current.weekday : input.weekday,
-              contentNodes:
-                input.description === undefined
-                  ? current.contentNodes
-                  : [{ kind: 'text', text: input.description }],
-              selectedReferences: input.description === undefined ? current.selectedReferences : [],
-              enabled: input.enabled
-            })
-            if (!result.success) {
-              const error = result.error || '更新定时任务失败'
-              session.fail(error, failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error))
-              return { error }
-            }
-            const payload = { id: current.id }
-            session.succeed(successResult(SCHEDULED_TASK_ACTION_SPEC.name, payload))
-            return payload
-          },
-          onError: (error, session) => {
-            session.fail(
-              error.message,
-              failureResult(SCHEDULED_TASK_ACTION_SPEC.name, error.message)
-            )
-          }
-        }),
-      {
-        name: SCHEDULED_TASK_ACTION_SPEC.name,
-        description: SCHEDULED_TASK_ACTION_SPEC.promptSpec.description,
-        schema: SCHEDULED_TASK_ACTION_SPEC.inputSchema
-      }
-    )
-
-    return [list, action]
+    const service = () => {
+      ctx.checkCancelled()
+      if (!ctx.scheduledTaskService) throw new Error('定时任务服务不可用')
+      return ctx.scheduledTaskService
+    }
+    return [
+      bindTool('scheduled_task_list', {
+        emitter,
+        execute: async () => ({
+          tasks: (await service().listForPartner(ctx.partnerId)).map(toListItem)
+        })
+      }),
+      bindTool('scheduled_task_create', {
+        emitter,
+        execute: async ({ name, description, day, timeOfDay }) => {
+          const result = await service().saveForPartner(ctx.partnerId, {
+            name,
+            description,
+            timeOfDay,
+            ...schedule(day),
+            contentNodes: [{ kind: 'text', text: description }],
+            selectedReferences: []
+          })
+          if (!result.success || !result.task) throw new Error(result.error || '创建定时任务失败')
+          return { id: result.task.id }
+        }
+      }),
+      bindTool('scheduled_task_update', {
+        emitter,
+        execute: async ({
+          id,
+          name,
+          description,
+          day,
+          timeOfDay,
+          enabled
+        }): Promise<{ id: string } | { error: string }> => {
+          const current = await service().getForPartner(id, ctx.partnerId)
+          if (!current) return { error: '找不到定时任务' }
+          const changeText = description !== undefined && description !== current.description
+          if (
+            changeText &&
+            (current.selectedReferences.length ||
+              current.contentNodes.some((n) => n.kind !== 'text'))
+          )
+            throw new Error('任务描述中包含资料引用，请在定时任务界面修改描述。本次未修改。')
+          const result = await service().saveForPartner(ctx.partnerId, {
+            id,
+            name: name ?? current.name,
+            description: description ?? current.description,
+            timeOfDay: timeOfDay ?? current.timeOfDay,
+            ...(day
+              ? schedule(day)
+              : { scheduleType: current.scheduleType, weekday: current.weekday }),
+            contentNodes: changeText ? [{ kind: 'text', text: description }] : current.contentNodes,
+            selectedReferences: current.selectedReferences,
+            enabled: enabled ?? current.enabled
+          })
+          if (!result.success) throw new Error(result.error || '更新定时任务失败')
+          return { id }
+        }
+      }),
+      bindTool('scheduled_task_delete', {
+        emitter,
+        execute: async ({ id }): Promise<{ id: string } | { error: string }> => {
+          if (!(await service().getForPartner(id, ctx.partnerId)))
+            return { error: '找不到定时任务' }
+          const result = await service().deleteForPartner(id, ctx.partnerId)
+          if (!result.success) throw new Error(result.error || '删除定时任务失败')
+          return { id }
+        }
+      })
+    ]
   }
 }

@@ -98,7 +98,7 @@ const isObjectRecord = (value: JsonValue | undefined): value is Record<string, J
 
 const readWebSearchInput = (
   event: Extract<AiRunEvent, { type: 'tool_call_started' }>,
-  key: 'query' | 'url' | 'type'
+  key: 'url'
 ): string => {
   const input = event.input as JsonValue
   if (!isObjectRecord(input)) return ''
@@ -199,19 +199,17 @@ describe('workbench run e2e', () => {
             (event): event is Extract<AiRunEvent, { type: 'tool_call_started' }> =>
               event.type === 'tool_call_started'
           )
-          const crawlStarts = toolStarts.filter((event) => event.toolName === 'web_search')
-          const browserUseStarts = toolStarts.filter((event) => event.toolName === 'browser_use')
+          const crawlStarts = toolStarts.filter((event) => event.toolName === 'web_fetch')
+          const browserUseStarts = toolStarts.filter((event) =>
+            event.toolName.startsWith('browser_')
+          )
           const crawlResults = evidence.events.filter(
             (event): event is Extract<AiRunEvent, { type: 'tool_call_result' }> =>
-              event.type === 'tool_call_result' && event.toolName === 'web_search'
+              event.type === 'tool_call_result' && event.toolName === 'web_fetch'
           )
           const fetchCallIds = new Set(
             crawlStarts
-              .filter(
-                (event) =>
-                  readWebSearchInput(event, 'type') === 'fetch' &&
-                  readWebSearchInput(event, 'url') === url
-              )
+              .filter((event) => readWebSearchInput(event, 'url') === url)
               .map((event) => event.toolCallId)
           )
 
@@ -220,9 +218,7 @@ describe('workbench run e2e', () => {
           return {
             finalAnswerText: evidence.finalAnswerText,
             eventTypes: evidence.events.map((event) => event.type),
-            crawlUrls: crawlStarts
-              .filter((event) => readWebSearchInput(event, 'type') === 'fetch')
-              .map((event) => readWebSearchInput(event, 'url')),
+            crawlUrls: crawlStarts.map((event) => readWebSearchInput(event, 'url')),
             usedBrowserUse: browserUseStarts.length > 0,
             crawlOk: crawlResults.some(
               (event) =>
@@ -247,7 +243,7 @@ describe('workbench run e2e', () => {
             {
               name: 'workbench-web-read-direct-url',
               message:
-                '真实 e2e 应对用户直接提供的 URL 使用 web_search 读取正文，并回答网页里的唯一口令。',
+                '真实 e2e 应对用户直接提供的 URL 使用 web_fetch 读取正文，并回答网页里的唯一口令。',
               data: result
             }
           )

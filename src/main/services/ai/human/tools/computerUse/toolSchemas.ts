@@ -14,8 +14,6 @@ export const computerUseCodeSchema = z.strictObject({
     .positive()
     .max(600000)
     .optional()
-    .describe(
-      '单次程序的时间预算，单位为毫秒，包含嵌套调用和等待授权的时间。默认 120000，上限 600000。'
-    )
+    .describe('单次程序的时间预算，单位为毫秒，包含嵌套调用和等待授权的时间。默认 120000。')
 })
 export type ComputerUseProgram = z.infer<typeof computerUseCodeSchema>

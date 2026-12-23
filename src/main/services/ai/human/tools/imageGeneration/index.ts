@@ -1,35 +1,30 @@
-import { tool } from '@langchain/core/tools'
+import { bindTool } from '../utils/bindTool'
 import { createWorkspaceBoundToolFamily } from '../utils/workspaceGuards'
 import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
-import { GENERATE_IMAGE_TOOL_SPEC as spec } from './toolSpecs'
 
 export const imageGenerationToolFamily = createWorkspaceBoundToolFamily({
   familyId: 'image-generation',
   buildWorkspaceTools: (input) => [
-    tool(
-      async (args) =>
+    bindTool('generate_image', {
+      execute: async (args, toolName) =>
         withToolLifecycle({
           emitter: createToolEventEmitter(input),
-          toolName: spec.name,
+          toolName,
           args,
           execute: async (session) => {
             const { generateImage } = await import('./runtime')
             const data = await generateImage(input.ctx, args, session.toolCallId)
-            session.succeed({ toolName: spec.name, ok: true, data })
+            session.succeed({ toolName, ok: true, data })
             return data
           },
           onError: (error, session) =>
             session.fail(error.message, {
-              toolName: spec.name,
+              toolName,
               ok: false,
               data: { error: error.message }
             })
-        }),
-      {
-        ...spec.promptSpec,
-        schema: spec.inputSchema
-      }
-    )
+        })
+    })
   ]
 })

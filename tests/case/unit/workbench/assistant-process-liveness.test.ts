@@ -14,54 +14,42 @@ import {
 describe('latest activity', () => {
   it.each([
     [
-      'browser_use',
-      { action: 'act', method: 'click', instruction: '悬停后出现的退出登录按钮' },
+      'browser_act',
+      { method: 'click', instruction: '悬停后出现的退出登录按钮' },
       '正在点击 悬停后出现的退出登录按钮'
     ],
+    ['browser_act', { method: 'click', instruction: '打开产品说明' }, '正在打开产品说明'],
+    ['browser_act', { instruction: '打开产品说明' }, '正在打开产品说明'],
     [
-      'browser_use',
-      { action: 'act', method: 'click', instruction: '打开产品说明' },
-      '正在打开产品说明'
-    ],
-    ['browser_use', { action: 'act', instruction: '打开产品说明' }, '正在打开产品说明'],
-    [
-      'browser_use',
-      { action: 'act', method: 'hover', instruction: '消息图标，悬停可查看详情。' },
+      'browser_act',
+      { method: 'hover', instruction: '消息图标，悬停可查看详情。' },
       '正在悬停 消息图标'
     ],
-    [
-      'browser_use',
-      { action: 'act', method: 'fill', instruction: '操作备注输入框' },
-      '正在填写 操作备注输入框'
-    ],
-    [
-      'browser_use',
-      { action: 'act', method: 'click', instruction: '退出登录按钮' },
-      '正在点击 退出登录按钮'
-    ],
-    ['browser_use', { action: 'observe', instruction: '导航菜单' }, '正在查看网页 · 导航菜单'],
-    ['browser_use', { action: 'act', actionId: 'click-13' }, '正在操作网页'],
-    ['browser_use', { action: 'observe', instruction: '查看导航菜单' }, '正在查看导航菜单'],
-    ['browser_use', { action: 'screenshot', tabId: 'tab_03' }, '正在截取网页'],
-    ['browser_use', { action: 'scroll', tabId: 'tab_03' }, '正在滚动网页'],
+    ['browser_act', { method: 'fill', instruction: '操作备注输入框' }, '正在填写 操作备注输入框'],
+    ['browser_act', { method: 'click', instruction: '退出登录按钮' }, '正在点击 退出登录按钮'],
+    ['browser_inspect', { mode: 'observe', instruction: '导航菜单' }, '正在查看网页 · 导航菜单'],
+    ['browser_act', { actionId: 'click-13' }, '正在操作网页'],
+    ['browser_inspect', { mode: 'observe', instruction: '查看导航菜单' }, '正在查看导航菜单'],
+    ['browser_screenshot', { tabId: 'tab_03' }, '正在截取网页'],
+    ['browser_scroll', { tabId: 'tab_03' }, '正在滚动网页'],
     ['memory', { action: 'edit' }, '正在更新记忆'],
     ['terminal_write_stdin', { terminalId: 'term_8d31b' }, '正在读取终端输出'],
     ['terminal_write_stdin', { action: 'close', terminalId: 'term_8d31b' }, '正在关闭终端'],
     ['file_read', { path: '/tmp/report.txt' }, '正在读取 report.txt'],
-    ['file_edit', { path: 'C:\\docs\\plan.txt', content: 'private body' }, '正在编辑 plan.txt'],
-    ['web_search', { query: 'Electron IPC' }, '正在搜索 Electron IPC'],
-    ['web_search', { type: 'fetch', url: 'https://example.com/' }, '正在抓取 https://example.com/'],
     [
-      'browser_use',
-      { action: 'navigate', url: 'https://example.com/' },
-      '正在打开 https://example.com/'
+      'file_write',
+      { mode: 'rewrite', sourcePath: 'C:\\docs\\plan.txt', content: 'private body' },
+      '正在编辑 plan.txt'
     ],
+    ['web_search', { query: 'Electron IPC' }, '正在搜索 Electron IPC'],
+    ['web_fetch', { url: 'https://example.com/' }, '正在抓取 https://example.com/'],
+    ['browser_open', { url: 'https://example.com/' }, '正在打开 https://example.com/'],
     [
       'terminal_run',
       { command: 'ncurator-word inspect 方案.docx' },
       '正在执行 ncurator-word inspect 方案.docx'
     ],
-    ['load_toolset', { toolsetNames: ['terminal'] }, '正在加载 命令执行器'],
+    ['load_toolset', { toolsetNames: ['browser'] }, '正在加载 内置浏览器'],
     ['load_skill', { skillNames: ['demo'] }, '正在加载 demo'],
     ['update_plan', {}, '正在更新任务计划']
   ] as const)('retains the %s title until the next visible event', (toolName, input, text) => {
@@ -153,9 +141,9 @@ describe('latest activity', () => {
     expect(headerOf(false, 'file')).toMatchObject({ glyph: 'file', animate: false, shimmer: false })
 
     for (const [index, [toolName, input]] of [
-      ['browser_use', { action: 'navigate', url: 'https://example.com/' }],
-      ['browser_use', { action: 'act', actionId: 'click-1' }],
-      ['browser_use', { action: 'screenshot', tabId: 'tab' }]
+      ['browser_open', { url: 'https://example.com/' }],
+      ['browser_act', { actionId: 'click-1' }],
+      ['browser_screenshot', { tabId: 'tab' }]
     ].entries()) {
       started(toolName, input, 'browser')
       expect(headerOf(true, 'browser')).toMatchObject({
@@ -168,7 +156,7 @@ describe('latest activity', () => {
 
     started('web_search', { query: 'q' }, 'web')
     expect(headerOf(true, 'web').glyph).toBe('web')
-    started('web_search', { type: 'fetch', url: 'https://example.com/' }, 'web')
+    started('web_fetch', { url: 'https://example.com/' }, 'web')
     expect(headerOf(true, 'web').glyph).toBe('fetch')
     expect(headerOf(false, 'web').glyph).toBe('web')
 
@@ -292,7 +280,7 @@ describe('latest activity', () => {
       'terminal_run',
       'update_plan',
       'web_search',
-      'browser_use',
+      'browser_act',
       'web_search',
       'file_read',
       'file_edit'
@@ -323,9 +311,9 @@ describe('latest activity', () => {
       ['read_image', 'item-2', 'item-3'],
       ['terminal', 'item-4'],
       ['update_plan', 'item-5'],
-      ['web_search', 'item-6'],
-      ['browser_use', 'item-7'],
-      ['web_search', 'item-8'],
+      ['web', 'item-6'],
+      ['browser', 'item-7'],
+      ['web', 'item-8'],
       ['text-file', 'item-9', 'item-10']
     ])
   })

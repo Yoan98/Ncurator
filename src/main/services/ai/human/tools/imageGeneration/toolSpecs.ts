@@ -1,24 +1,12 @@
+import type { FamilyToolSpecs } from '../types'
 import { renderGenerateImageModelResult } from '../../shared/modelToolResultRenderers'
-import type { HumanToolSpec } from '../types'
-import { generateImageSchema, type GenerateImageInput } from './toolSchemas'
+import { generateImageSchema } from './toolSchemas'
 
-export const IMAGE_GENERATION_DISABLED = '生图工具已被用户关闭'
-
-export const GENERATE_IMAGE_TOOL_SPEC: HumanToolSpec<
-  GenerateImageInput,
-  'generate_image',
-  'image-generation'
-> = {
-  name: 'generate_image',
-  familyId: 'image-generation',
-  toolsetIds: ['image-generation'],
-  inputSchema: generateImageSchema,
-  promptSpec: {
-    name: 'generate_image',
+export const imageGenerationToolSpecs = {
+  generate_image: {
     description:
-      '使用生图模型生成一张图片并保存到指定文件。可根据参考图修改指定内容、保留主体或构图。'
-  },
-  modelResult: { renderSuccess: renderGenerateImageModelResult }
-}
-
-export const IMAGE_GENERATION_TOOL_SPECS = [GENERATE_IMAGE_TOOL_SPEC] as const
+      '使用生图模型生成一张图片并保存到指定文件。可根据参考图修改指定内容、保留主体或构图。',
+    inputSchema: generateImageSchema,
+    modelResult: { renderSuccess: renderGenerateImageModelResult }
+  }
+} as const satisfies FamilyToolSpecs<'image-generation'>

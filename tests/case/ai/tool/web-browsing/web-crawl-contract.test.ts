@@ -126,7 +126,7 @@ describe('ai tool web backend', () => {
       domain: 'ai',
       suite: 'tool',
       groups: ['web-browsing'],
-      description: '验证 web_search type=fetch 会返回该页面的标题、markdown、发布时间与后续链接。',
+      description: '验证 web_fetch 会返回该页面的标题、markdown、发布时间与后续链接。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
@@ -136,8 +136,7 @@ describe('ai tool web backend', () => {
           const harness = createWebToolHarness(runtime, {
             webCrawlerService
           })
-          return await harness.invoke<WebSearchFetchPayload>('web_search', {
-            type: 'fetch',
+          return await harness.invoke<WebSearchFetchPayload>('web_fetch', {
             url: `${server.baseUrl}/policy`
           })
         } finally {
@@ -157,7 +156,7 @@ describe('ai tool web backend', () => {
           {
             name: 'web-search-fetch-returns-stable-page-fields',
             message:
-              'web_search type=fetch 应返回 requestedUrl/finalUrl、标题、发布时间、markdown 和分组 links。',
+              'web_fetch 应返回 requestedUrl/finalUrl、标题、发布时间、markdown 和分组 links。',
             data: result
           }
         )
@@ -172,7 +171,7 @@ describe('ai tool web backend', () => {
       domain: 'ai',
       suite: 'tool',
       groups: ['web-browsing'],
-      description: '验证 web_search type=fetch 只读取该网页并保留页面链接。',
+      description: '验证 web_fetch 只读取该网页并保留页面链接。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
@@ -182,8 +181,7 @@ describe('ai tool web backend', () => {
           const harness = createWebToolHarness(runtime, {
             webCrawlerService
           })
-          return await harness.invoke<WebSearchFetchPayload>('web_search', {
-            type: 'fetch',
+          return await harness.invoke<WebSearchFetchPayload>('web_fetch', {
             url: `${server.baseUrl}/`
           })
         } finally {
@@ -200,7 +198,7 @@ describe('ai tool web backend', () => {
             result.links?.internal?.some((link) => link.href?.endsWith('/policy')),
           {
             name: 'web-search-fetch-reads-entry-page-without-auto-follow',
-            message: 'web_search type=fetch 应读取该网页并返回页面链接，不自动跟进其他链接。',
+            message: 'web_fetch 应读取该网页并返回页面链接，不自动跟进其他链接。',
             data: result
           }
         )
@@ -223,12 +221,10 @@ describe('ai tool web backend', () => {
         const webCrawlerService = await createWebCrawlerService()
         try {
           const harness = createWebToolHarness(runtime, { webCrawlerService })
-          const policy = await harness.invoke<WebSearchFetchPayload>('web_search', {
-            type: 'fetch',
+          const policy = await harness.invoke<WebSearchFetchPayload>('web_fetch', {
             url: `${server.baseUrl}/policy`
           })
-          const guide = await harness.invoke<WebSearchFetchPayload>('web_search', {
-            type: 'fetch',
+          const guide = await harness.invoke<WebSearchFetchPayload>('web_fetch', {
             url: `${server.baseUrl}/guide`
           })
           return { policy, guide }
@@ -262,7 +258,7 @@ describe('ai tool web backend', () => {
       domain: 'ai',
       suite: 'tool',
       groups: ['web-browsing'],
-      description: '验证 web_search type=fetch 遇到 HTTP 失败时会保留错误文本、最终 URL 和状态码。',
+      description: '验证 web_fetch 遇到 HTTP 失败时会保留错误文本、最终 URL 和状态码。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
@@ -272,8 +268,7 @@ describe('ai tool web backend', () => {
           const harness = createWebToolHarness(runtime, {
             webCrawlerService
           })
-          return await harness.invoke<WebSearchFetchPayload>('web_search', {
-            type: 'fetch',
+          return await harness.invoke<WebSearchFetchPayload>('web_fetch', {
             url: `${server.baseUrl}/missing`
           })
         } finally {
@@ -289,8 +284,7 @@ describe('ai tool web backend', () => {
             result.finalUrl?.endsWith('/missing') === true,
           {
             name: 'web-search-fetch-preserves-http-failure-fields',
-            message:
-              'web_search type=fetch HTTP 失败时应保留错误文本、requestedUrl/finalUrl 和状态码。',
+            message: 'web_fetch HTTP 失败时应保留错误文本、requestedUrl/finalUrl 和状态码。',
             data: result
           }
         )
@@ -306,7 +300,7 @@ describe('ai tool web backend', () => {
       suite: 'tool',
       groups: ['web-browsing'],
       description:
-        '验证 web_search type=fetch 不再在工具层对过大结果硬失败，完整正文直接返回，由 hand 层统一截断落盘。',
+        '验证 web_fetch 不再在工具层对过大结果硬失败，完整正文直接返回，由 hand 层统一截断落盘。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
@@ -316,8 +310,7 @@ describe('ai tool web backend', () => {
           const harness = createWebToolHarness(runtime, {
             webCrawlerService
           })
-          return await harness.invoke<WebSearchFetchPayload>('web_search', {
-            type: 'fetch',
+          return await harness.invoke<WebSearchFetchPayload>('web_fetch', {
             url: `${server.baseUrl}/large`
           })
         } finally {
@@ -334,7 +327,7 @@ describe('ai tool web backend', () => {
             !result.error,
           {
             name: 'web-search-fetch-returns-full-content',
-            message: 'web_search type=fetch 结果过大时不再硬失败，完整正文由 hand 层统一截断落盘。',
+            message: 'web_fetch 结果过大时不再硬失败，完整正文由 hand 层统一截断落盘。',
             data: result
           }
         )
@@ -349,21 +342,21 @@ describe('ai tool web backend', () => {
       domain: 'ai',
       suite: 'tool',
       groups: ['web-browsing'],
-      description: '验证 browser_use 在缺少内置浏览器服务时返回真实 error。',
+      description: '验证 browser 在缺少内置浏览器服务时返回真实 error。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
         const harness = createWebToolHarness(runtime)
-        return await harness.invoke<{ error?: string }>('browser_use', {
-          action: 'extract',
+        return await harness.invoke<{ error?: string }>('browser_inspect', {
+          mode: 'extract',
           tabId: 'missing-tab',
           instruction: '读取当前网页正文'
         })
       },
       assert: async (result, runtime) => {
-        runtime.assertThat(result.error === 'browser_use 服务不可用', {
+        runtime.assertThat(result.error === '内置浏览器服务不可用', {
           name: 'browser-use-missing-service-returns-error',
-          message: 'browser_use 缺少内置浏览器服务时应通过工具结果返回真实错误。',
+          message: 'browser 缺少内置浏览器服务时应通过工具结果返回真实错误。',
           data: result
         })
       }

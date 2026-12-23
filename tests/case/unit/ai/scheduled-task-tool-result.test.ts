@@ -38,14 +38,14 @@ describe('scheduled task model result renderer', () => {
   it('renders mutation confirmation and keeps domain errors', () => {
     expect(
       renderScheduledTaskMutationModelResult({
-        toolName: 'scheduled_task_action',
-        args: { action: 'create' },
+        toolName: 'scheduled_task_create',
+        args: {},
         data: { id: 'task-1' }
       })
     ).toBe('已创建定时任务，id=task-1。')
     expect(
       renderScheduledTaskModelError({
-        toolName: 'scheduled_task_action',
+        toolName: 'scheduled_task_create',
         args: {},
         data: { error: '请选择星期几' }
       })

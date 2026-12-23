@@ -63,6 +63,7 @@ type BrowserTabRuntime = {
   attached: boolean
   visible: boolean
   restoring: boolean
+  documentVersion: number
   navGeneration: number
   lastNavigateRaw: string
   pendingNavigateUrl: string
@@ -584,6 +585,7 @@ export class BrowserEmbedService implements BrowserUseService {
       attached: false,
       visible: false,
       restoring: false,
+      documentVersion: 0,
       navGeneration: 0,
       lastNavigateRaw: '',
       pendingNavigateUrl: '',
@@ -870,9 +872,6 @@ export class BrowserEmbedService implements BrowserUseService {
 
   public async run(input: BrowserUseRunInput): Promise<BrowserUseRunResult> {
     if ('tabId' in input && input.tabId) {
-      const scope = this.childTabScopes.get(input.tabId)
-      if (scope !== input.executionScope)
-        throw new Error('浏览器标签页不在本次执行范围内')
       const previous = this.tabOperations.get(input.tabId) || Promise.resolve()
       const operation = previous
         .catch(() => undefined)
@@ -892,6 +891,14 @@ export class BrowserEmbedService implements BrowserUseService {
   }
 
   private async runScoped(input: BrowserUseRunInput): Promise<BrowserUseRunResult> {
+    if ('tabId' in input && input.tabId) {
+      const tab = this.requireTab(input.tabId)
+      if (
+        tab.persisted.ownerId !== input.ownerId ||
+        this.childTabScopes.get(input.tabId) !== input.executionScope
+      )
+        throw new Error('浏览器标签页不在本次执行范围内')
+    }
     if (input.action === 'list_tabs') {
       const tabs = this.listTabs(input.ownerId).filter(
         (tab) => this.childTabScopes.get(tab.id) === input.executionScope
@@ -1046,6 +1053,7 @@ export class BrowserEmbedService implements BrowserUseService {
         attached: false,
         visible: false,
         restoring: false,
+        documentVersion: 0,
         navGeneration: 0,
         lastNavigateRaw: persisted.url || '',
         pendingNavigateUrl: '',
@@ -1211,6 +1219,9 @@ export class BrowserEmbedService implements BrowserUseService {
     })
     view.webContents.on('did-start-loading', update)
     view.webContents.on('did-stop-loading', update)
+    view.webContents.on('did-start-navigation', ({ isMainFrame }) => {
+      if (isMainFrame && runtime.view === view) runtime.documentVersion++
+    })
     view.webContents.on('did-navigate', update)
     view.webContents.on('did-navigate-in-page', update)
     view.webContents.on('did-finish-load', update)
@@ -1450,6 +1461,16 @@ export class BrowserEmbedService implements BrowserUseService {
   ): Promise<BrowserUseRunResult> {
     const signal = input.abortSignal
     const view = await this.ensureReady(runtime, signal)
+    const version = () =>
+      `${view.webContents.id}:${runtime.documentVersion}:${runtime.navGeneration}`
+    const isStale = (observed: string) =>
+      runtime.view !== view || view.webContents.isDestroyed() || observed !== version()
+    if (input.action === 'act' && isStale(input.pageVersion))
+      return {
+        action: 'act',
+        tabId: input.tabId,
+        error: '页面已变化，动作未执行，请重新观察。'
+      }
     await waitForWebContentsLoad(view.webContents, signal)
     const usable = await waitForUsableDocument(view.webContents, signal)
     const tabId = runtime.persisted.id
@@ -1515,16 +1536,18 @@ export class BrowserEmbedService implements BrowserUseService {
         }
 
         if (input.action === 'observe') {
+          const pageVersion = version()
           const actions = await raceAbort(
             stagehand.observe(input.instruction, { page }),
             signal,
             abortStagehand
           )
+          if (isStale(pageVersion)) throw new Error('观察期间页面已变化，请重新观察。')
           return {
             action: 'observe',
             tabId,
             page: pageInfo,
-            result: { actions: actions.map(toBrowserStagehandAction) }
+            result: { actions: actions.map(toBrowserStagehandAction), pageVersion }
           }
         }
 
@@ -1620,6 +1643,7 @@ export class BrowserEmbedService implements BrowserUseService {
         stagehand.bus.on('*', listener)
         let result: Awaited<ReturnType<StagehandInstance['act']>>
         try {
+          if (isStale(input.pageVersion)) throw new Error('页面已变化，动作未执行，请重新观察。')
           result = await raceAbort(
             stagehand.act(
               {

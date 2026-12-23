@@ -95,12 +95,12 @@ describe('ai human live scheduled task', () => {
         const run1Names = filterAiRunEventsByType(result.run1Events, 'tool_call_started').map(
           (event) => event.toolName
         )
-        const run1Actions = collectStartedToolInputs(result.run1Events, 'scheduled_task_action')
-        const run2Actions = collectStartedToolInputs(result.run2Events, 'scheduled_task_action')
+        const run1Actions = collectStartedToolInputs(result.run1Events, 'scheduled_task_create')
+        const run2Actions = collectStartedToolInputs(result.run2Events, 'scheduled_task_update')
         const run2Names = filterAiRunEventsByType(result.run2Events, 'tool_call_started').map(
           (event) => event.toolName
         )
-        const run3Actions = collectStartedToolInputs(result.run3Events, 'scheduled_task_action')
+        const run3Actions = collectStartedToolInputs(result.run3Events, 'scheduled_task_delete')
         const run3Names = filterAiRunEventsByType(result.run3Events, 'tool_call_started').map(
           (event) => event.toolName
         )
@@ -109,19 +109,19 @@ describe('ai human live scheduled task', () => {
             result.run2.status === 'completed' &&
             result.run3.status === 'completed' &&
             run1Names.includes('load_toolset') &&
-            run1Names.includes('scheduled_task_action') &&
+            run1Names.includes('scheduled_task_create') &&
             run1Names.includes('scheduled_task_list') &&
-            run1Actions.some((input) => input.action === 'create') &&
+            run1Actions.some((input) => input.day === 'daily') &&
             result.createdEnabled &&
-            run2Names.includes('scheduled_task_action') &&
+            run2Names.includes('scheduled_task_update') &&
             run2Names.includes('scheduled_task_list') &&
-            run2Actions.some((input) => input.action === 'update' && input.enabled === false) &&
+            run2Actions.some((input) => input.enabled === false) &&
             result.updated?.partnerId === PARTNER_ID &&
             result.updated.timeOfDay === '10:00' &&
             result.updated.enabled === false &&
-            run3Names.includes('scheduled_task_action') &&
+            run3Names.includes('scheduled_task_delete') &&
             run3Names.includes('scheduled_task_list') &&
-            run3Actions.some((input) => input.action === 'delete') &&
+            run3Actions.some((input) => Boolean(input.id)) &&
             result.remainingTasks.length === 0,
           {
             name: 'human-scheduled-task-lifecycle-live',

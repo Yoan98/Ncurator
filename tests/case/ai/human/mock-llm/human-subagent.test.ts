@@ -299,7 +299,6 @@ describe('temporary subagents through production AiRunService', () => {
                 return buildToolDecision({
                   toolName: 'file_edit',
                   args: {
-                    action: 'edit',
                     sourcePath: baseline,
                     edits: [{ oldText: 'original', newText: 'saved' }]
                   },
@@ -577,7 +576,7 @@ describe('temporary subagents through production AiRunService', () => {
             (record) =>
               record.entry.kind === 'tool' &&
               record.entry.toolName === 'delegate_to_subagent' &&
-              record.entry.content.startsWith('已将任务派发给子 agent「海豹」')
+              record.entry.content.startsWith('已将任务派发给子 agent「海豹（agentId=')
           ),
           {
             name: 'dispatch-receipt',
@@ -888,7 +887,6 @@ describe('temporary subagents through production AiRunService', () => {
                 ? buildToolDecision({
                     toolName: 'file_edit',
                     args: {
-                      action: 'edit',
                       sourcePath: file,
                       edits: [
                         {

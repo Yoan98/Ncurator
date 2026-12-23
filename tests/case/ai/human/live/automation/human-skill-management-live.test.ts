@@ -234,16 +234,12 @@ describe('skill management quality live', () => {
                 JSON.stringify(event.input).includes('skill-management')
             ) &&
               result.events.some(
-                (event) =>
-                  event.type === 'tool_call_started' &&
-                  event.toolName === 'skill_config' &&
-                  event.input?.action === 'list'
+                (event) => event.type === 'tool_call_started' && event.toolName === 'skill_list'
               ) &&
               result.events.some(
                 (event) =>
                   event.type === 'tool_call_started' &&
-                  event.toolName === 'skill_config' &&
-                  event.input?.action === 'update' &&
+                  event.toolName === 'skill_update' &&
                   Array.isArray(event.input.skills)
               ),
             {

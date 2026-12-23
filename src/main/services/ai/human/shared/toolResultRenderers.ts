@@ -193,6 +193,7 @@ export const renderToolResultDataText = (
   if (!isJsonObject(value)) return undefined
 
   switch (result.toolName) {
+    case 'web_fetch':
     case 'web_search':
       return renderWebSearchResult(value)
     default:
@@ -210,7 +211,9 @@ export const resolveToolResultErrorText = (
   const error = readToolErrorMessage(data)
   if (error) return error
   const output = isJsonObject(data)
-    ? readToolErrorMessage(data.output) || readToolErrorMessage(data.stdout) || readToolErrorMessage(data.stderr)
+    ? readToolErrorMessage(data.output) ||
+      readToolErrorMessage(data.stdout) ||
+      readToolErrorMessage(data.stderr)
     : undefined
   return resolveToolErrorMessage(result.toolName, output)
 }

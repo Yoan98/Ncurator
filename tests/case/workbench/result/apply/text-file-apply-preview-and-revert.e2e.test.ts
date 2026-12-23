@@ -37,7 +37,7 @@ describe('workbench result e2e', () => {
           'WB-EDIT-001-AC16',
           'WB-EDIT-001-AC18',
           'WB-APPLY-005-AC4',
-          'WB-EDIT-001-AC7',
+          'WB-EDIT-001-AC7'
         ],
         caseId: CASE_ID,
         domain: 'workbench',
@@ -121,7 +121,7 @@ describe('workbench result e2e', () => {
             name: 'text_file_saved_before_run_completion',
             matches: (event) =>
               event.type === 'tool_call_result' &&
-              event.toolName === 'file_edit' &&
+              ['file_edit', 'file_write'].includes(event.toolName) &&
               event.result?.ok === true
           })
           const applyEntryCountDuringRun = await getWorkbenchPrefixLocator(

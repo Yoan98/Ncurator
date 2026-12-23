@@ -1,33 +1,21 @@
-import { tool } from '@langchain/core/tools'
+import { bindTool } from '../utils/bindTool'
 import type { ToolFamilyBuildInput } from '../types'
-import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
-import { MEMORY_TOOL_SPEC } from './toolSpecs'
 
 export function buildMemoryTool({ ctx, runId, taskId }: ToolFamilyBuildInput) {
   const emitter = createToolEventEmitter({ ctx, runId, taskId })
-  return tool(
-    async (args) =>
-      withToolLifecycle({
-        emitter,
-        toolName: 'memory',
-        args,
-        execute: async (session) => {
-          ctx.checkCancelled()
-          if (ctx.isSubagent) throw new Error('只有主 agent 可以修改记忆')
-          if (!ctx.partnerMemory) throw new Error('记忆服务不可用')
-          ctx.partnerMemory.propose(ctx.partnerId, args)
-          const data = {}
-          session.succeed({ toolName: 'memory', ok: true, data })
-          return data
-        },
-        onError: (error, session) =>
-          session.fail(error.message, {
-            toolName: 'memory',
-            ok: false,
-            data: { error: error.message }
-          })
-      }),
-    { ...MEMORY_TOOL_SPEC.promptSpec, schema: MEMORY_TOOL_SPEC.inputSchema }
-  )
+  return bindTool('memory', {
+    emitter,
+    execute: async (args) => {
+      ctx.checkCancelled()
+      if (ctx.isSubagent) throw new Error('只有主 agent 可以修改记忆')
+      if (!ctx.partnerMemory) throw new Error('记忆服务不可用')
+      if (args.action === 'append' && args.content)
+        ctx.partnerMemory.propose(ctx.partnerId, { action: 'append', content: args.content })
+      else if (args.action === 'edit' && args.edits)
+        ctx.partnerMemory.propose(ctx.partnerId, { action: 'edit', edits: args.edits })
+      else throw new Error('记忆变更缺少内容')
+      return {}
+    }
+  })
 }

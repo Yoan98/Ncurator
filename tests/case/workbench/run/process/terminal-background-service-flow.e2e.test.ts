@@ -234,7 +234,7 @@ describe('workbench terminal e2e', () => {
           await runtime.assertThat(
             result.eventTypes.includes('terminal_command_yielded') &&
               result.toolNames.includes('terminal_run') &&
-              result.toolNames.includes('browser_use') &&
+              result.toolNames.some((name) => name.startsWith('browser_')) &&
               result.finalAnswerText.includes(PAGE_MARKER),
             {
               name: 'workbench-real-persistent-terminal-service-flow',

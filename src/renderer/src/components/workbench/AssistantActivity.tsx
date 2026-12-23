@@ -38,7 +38,7 @@ const getActivityItemText = (
     return [...getProcessText(item), { text: ' ' }, { text: command, param: true }]
   const action = toolAction(item)
   if (
-    action === 'scheduled_task_action' ||
+    action === 'scheduled_task_create' ||
     action === 'update_schedule' ||
     action === 'delete_schedule'
   ) {

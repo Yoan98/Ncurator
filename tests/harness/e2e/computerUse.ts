@@ -193,9 +193,7 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
           .first()
           .waitFor({ state: 'visible' })
         expect(await waiting.isVisible()).toBe(true)
-        expect(
-          await summary.locator('..').locator('.workbench-thinking-shimmer').count()
-        ).toBe(0)
+        expect(await summary.locator('..').locator('.workbench-thinking-shimmer').count()).toBe(0)
         const invoked = (await events()).flatMap((event) =>
           event.type === 'tool_call_started' &&
           ['cua_get_api_reference', 'cua_run_code'].includes(event.toolName)
@@ -291,7 +289,8 @@ export async function openEditorScenario(runtime: E2ETestRuntime, caseId: string
       ).toBe(true)
       expect(
         evidence.events.some(
-          (e) => e.type === 'tool_call_started' && /^(file_edit|terminal_)/.test(e.toolName)
+          (e) =>
+            e.type === 'tool_call_started' && /^(file_write|file_edit|terminal_)/.test(e.toolName)
         )
       ).toBe(false)
       await expect.poll(read, { timeout: 7000 }).toBe(expected)

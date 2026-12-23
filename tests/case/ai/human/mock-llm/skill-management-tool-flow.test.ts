@@ -62,32 +62,30 @@ describe('Skill file discovery production flow', () => {
                   })
                 },
                 {
-                  output: decision('file_edit', {
-                    action: 'create',
+                  output: decision('file_write', {
+                    mode: 'create',
                     sourcePath: filename,
                     content: markdown('RULE-ORIGINAL')
                   })
                 },
-                { output: decision('skill_config', { action: 'list' }) },
+                { output: decision('skill_list', {}) },
                 {
-                  output: decision('skill_config', {
-                    action: 'update',
+                  output: decision('skill_update', {
                     skills: [{ name: 'report', enabled: true }]
                   })
                 },
-                { output: decision('skill_config', { action: 'list' }) },
+                { output: decision('skill_list', {}) },
                 { output: decision('load_skill', { skillNames: ['report'] }) },
                 {
-                  output: decision('file_edit', {
-                    action: 'rewrite',
+                  output: decision('file_write', {
+                    mode: 'rewrite',
                     sourcePath: filename,
                     content: markdown('RULE-UPDATED')
                   })
                 },
-                { output: decision('skill_config', { action: 'list' }) },
+                { output: decision('skill_list', {}) },
                 {
-                  output: decision('skill_config', {
-                    action: 'update',
+                  output: decision('skill_update', {
                     skills: [{ name: 'report', enabled: false }]
                   })
                 },
@@ -112,8 +110,8 @@ describe('Skill file discovery production flow', () => {
               taskId: runtime.taskId,
               loadedToolsetIds: ['skill-management'],
               toolCallId: 'child-config',
-              toolName: 'skill_config',
-              args: { action: 'list' }
+              toolName: 'skill_list',
+              args: {}
             })
           } catch (error) {
             childError = error instanceof Error ? error.message : String(error)
@@ -162,8 +160,8 @@ describe('Skill file discovery production flow', () => {
             }
           )
           runtime.assertThat(
-            !result.initialTools.includes('skill_config') &&
-              result.loadedTools.includes('skill_config'),
+            !result.initialTools.includes('skill_list') &&
+              result.loadedTools.includes('skill_list'),
             {
               name: 'on-demand-config-tool',
               message: '初始模型无配置工具，加载 skill-management 后绑定其严格 schema。'
@@ -173,7 +171,7 @@ describe('Skill file discovery production flow', () => {
             result.events.some(
               (event) =>
                 event.type === 'tool_call_result' &&
-                event.toolName === 'skill_config' &&
+                event.toolName === 'skill_list' &&
                 JSON.stringify(event.result?.data) === '[{"name":"report","enabled":false}]'
             ),
             {

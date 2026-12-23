@@ -1,4 +1,4 @@
-import { HUMAN_MAX_ACTIVE_TOOLS, HUMAN_TOOLSET_SOURCES, RUNTIME_TOOLSET_IDS } from './constants'
+import { HUMAN_MAX_ACTIVE_TOOLS, RUNTIME_TOOLSET_IDS } from './constants'
 import { isToolAllowed } from '../run/toolPolicy'
 import type { AiRunContext } from '../types'
 import {
@@ -7,88 +7,37 @@ import {
   type RuntimeToolFamilyId,
   type RuntimeToolName
 } from '../../../../shared/runtimeCapabilities'
-import type { RuntimeToolsetId, ToolsetDefinition } from './types'
+import type { RuntimeToolsetId } from './types'
 
-type RuntimeToolsetSource = (typeof HUMAN_TOOLSET_SOURCES)[number]
+type ToolsetEntry = { source: 'builtin' } | { source: 'external'; description: string }
 
-type RuntimeToolsetCatalogEntry = {
+type ToolsetDefinition = ToolsetEntry & {
+  toolsetId: RuntimeToolsetId
   familyId: RuntimeToolFamilyId
-  source: RuntimeToolsetSource
-  countsTowardToolBudget: boolean
-  title: string
-  description: string
+  toolNames: string[]
 }
 
+// 只注册启用的工具组。常驻能力的说明由各工具提供。
 export const RUNTIME_TOOLSET_CATALOG = {
-  terminal: {
-    familyId: 'terminal',
-    source: 'builtin',
-    countsTowardToolBudget: false,
-    title: 'terminal',
-    description:
-      '在本机终端执行命令、搜索文件、运行脚本、构建和测试，支持后台任务、交互式程序、续读输出和中断终端。'
-  },
-  'text-file': {
-    familyId: 'text-file',
-    source: 'builtin',
-    countsTowardToolBudget: false,
-    title: 'text-file',
-    description: '读取和修改代码、配置、Markdown、TXT 等 UTF-8 文本文件。'
-  },
-  'kb-retrieval': {
-    familyId: 'kb',
-    source: 'builtin',
-    countsTowardToolBudget: false,
-    title: 'kb-retrieval',
-    description:
-      '查询用户工作区域知识库的已索引文档或检索相关内容片段，并返回命中证据、来源文档与内容块信息。'
-  },
-  'computer-use': {
-    familyId: 'computer-use',
-    source: 'builtin',
-    countsTowardToolBudget: false,
-    title: 'computer-use',
-    description: '查看和操作本机桌面应用。'
-  },
-  'web-browsing': {
-    familyId: 'web',
-    source: 'builtin',
-    countsTowardToolBudget: false,
-    title: 'web-browsing',
-    description: '搜索公开网页、抓取网页正文，或操作内置浏览器。'
-  },
-  /* Restore this builtin entry to re-enable model image generation.
-  'image-generation': {
-    familyId: 'image-generation',
-    source: 'builtin',
-    countsTowardToolBudget: false,
-    title: '模型生图',
-    description: '使用生图模型创作图片，也可根据参考图生成修改后的图片。'
-  },
-  */
-  'agent-control': {
-    familyId: 'agent-control',
-    source: 'builtin',
-    countsTowardToolBudget: false,
-    title: 'agent-control',
-    description:
-      '管理任务推进：加载工具组和 skill 说明、维护计划、调整长期记忆，并加载图片到主模型上下文。'
+  terminal: { source: 'builtin' },
+  'text-file': { source: 'builtin' },
+  'kb-retrieval': { source: 'builtin' },
+  'computer-use': { source: 'builtin' },
+  web: { source: 'builtin' },
+  'agent-control': { source: 'builtin' },
+  browser: {
+    source: 'external',
+    description: '在内置浏览器中查看或操作页面，包括标签页、动态内容、表单、滚动和截图。'
   },
   'skill-management': {
-    familyId: 'skill-management',
     source: 'external',
-    countsTowardToolBudget: true,
-    title: 'skill 管理',
     description: '查询和批量配置当前伙伴的 skill 启用状态。'
   },
   'scheduled-tasks': {
-    familyId: 'scheduled-tasks',
     source: 'external',
-    countsTowardToolBudget: true,
-    title: 'scheduled-tasks',
     description: '读取、创建、修改和删除当前伙伴的定时任务。'
   }
-} as const satisfies Partial<Record<RuntimeToolsetId, RuntimeToolsetCatalogEntry>>
+} as const satisfies Partial<Record<RuntimeToolsetId, ToolsetEntry>>
 
 const registeredToolsetIds = RUNTIME_TOOLSET_IDS.filter(
   (toolsetId): toolsetId is keyof typeof RUNTIME_TOOLSET_CATALOG =>
@@ -111,19 +60,11 @@ export function listRuntimeToolNamesForToolset(toolsetId: RuntimeToolsetId): Run
 
 export const TOOLSET_DEFINITIONS = Object.fromEntries(
   registeredToolsetIds.map((toolsetId) => {
-    const definition = RUNTIME_TOOLSET_CATALOG[toolsetId]
-    return [
-      toolsetId,
-      {
-        toolsetId,
-        familyId: definition.familyId,
-        source: definition.source,
-        countsTowardToolBudget: definition.countsTowardToolBudget,
-        title: definition.title,
-        description: definition.description,
-        toolNames: listRuntimeToolNamesForToolset(toolsetId)
-      }
-    ]
+    const toolNames = listRuntimeToolNamesForToolset(toolsetId)
+    const families = new Set(toolNames.map((name) => RUNTIME_TOOL_CATALOG[name].familyId))
+    if (families.size !== 1) throw new Error(`工具组 ${toolsetId} 必须对应一个执行领域`)
+    const [familyId] = families
+    return [toolsetId, { ...RUNTIME_TOOLSET_CATALOG[toolsetId], toolsetId, familyId, toolNames }]
   })
 ) as Partial<Record<RuntimeToolsetId, ToolsetDefinition>>
 
@@ -198,21 +139,24 @@ export const findEffectiveToolsetIdByToolName = (input: {
   )
 }
 
-const renderToolsetLine = (toolsetName: string, description: string, toolCount: number): string =>
-  `- ${toolsetName}（${toolCount} 个工具）：${description}`
+export const loadableToolsets = (ctx: Pick<AiRunContext, 'isSubagent'>) =>
+  EXTERNAL_RUNTIME_TOOLSET_IDS.filter(getToolsetAccess(ctx).isLoadable)
 
-export const renderToolsetCatalog = (): string => {
-  const builtin = listBuiltinToolsetDefinitions()
-  const external = listExternalToolsetDefinitions()
-  return `
-<工具组目录>
-toolset 是预注册的工具组，目录中每项以稳定名称开头。内置工具组始终可用；外部工具组通过 load_toolset 的 toolsetNames 参数按目录中的名称加载后才能使用。当前最多同时激活 ${HUMAN_MAX_ACTIVE_TOOLS} 个工具，加载新工具组超出上限时系统按最早加载顺序淘汰旧的外部工具组。
-
-始终可用的内置工具组：
-${builtin.map((toolset) => renderToolsetLine(toolset.toolsetId, toolset.description, toolset.toolNames.length)).join('\n')}
-
-需要先加载才能使用的外部工具组：
-${external.map((toolset) => renderToolsetLine(toolset.toolsetId, toolset.description, toolset.toolNames.length)).join('\n')}
-</工具组目录>
-`.trim()
+export const renderToolsetCatalog = (ctx: Pick<AiRunContext, 'isSubagent'>): string => {
+  const { budget } = getToolsetAccess(ctx)
+  const render = (id: RuntimeToolsetId) => {
+    const count = budget.getToolNames(id).length
+    const group = getToolsetDefinition(id)
+    return count && group.source === 'external'
+      ? [`- ${id}（${count} 个工具）：${group.description}`]
+      : []
+  }
+  const external = loadableToolsets(ctx)
+  if (!external.length) return ''
+  return [
+    '<工具组目录>',
+    `用 load_toolset 按名称加载以下工具组。最多同时使用 ${HUMAN_MAX_ACTIVE_TOOLS} 个工具，超限时优先移出最早加载且本次未请求的按需组。`,
+    ...external.flatMap(render),
+    '</工具组目录>'
+  ].join('\n')
 }

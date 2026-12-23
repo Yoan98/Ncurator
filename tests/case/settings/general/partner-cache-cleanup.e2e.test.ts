@@ -49,8 +49,8 @@ const generateCache = async (
   const started = Date.now()
   await sendWorkbenchMessage(
     runtime.page,
-    `请使用 file_edit 工具创建 ${file}，内容为 cache-data。` +
-      (source ? `再使用 file_edit 工具将 ${source} 的全文替换为 updated formal file。` : '') +
+    `请使用 file_write 工具创建 ${file}，内容为 cache-data。` +
+      (source ? `再使用 file_write 工具将 ${source} 的全文替换为 updated formal file。` : '') +
       '请实际完成文件写入，最后只回复完成。'
   )
   const evidence = await waitForWorkbenchAiRunCompletion(runtime, started, model)
@@ -75,7 +75,7 @@ describe('settings partner cache e2e', () => {
           'SET-GENERAL-004-AC4',
           'SET-GENERAL-004-AC5',
           'SET-GENERAL-004-AC6',
-          'SET-GENERAL-004-AC7',
+          'SET-GENERAL-004-AC7'
         ],
         caseId: 'partner-cache-cleanup',
         domain: 'settings',

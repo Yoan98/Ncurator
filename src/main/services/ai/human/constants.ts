@@ -1,7 +1,5 @@
 export { AI_TOOL_FAMILY_IDS, RUNTIME_TOOLSET_IDS } from '../../../../shared/runtimeCapabilities'
 
-export const HUMAN_TOOLSET_SOURCES = ['builtin', 'external'] as const
-
 export const HUMAN_STAGES = [
   'brain',
   'dispatch',

@@ -4,7 +4,7 @@ import {
   runHandBatches,
   type HandCall
 } from '../../../../src/main/services/ai/human/node/handNode/schedule'
-import { ALL_TOOL_SPECS, getToolSpec } from '../../../../src/main/services/ai/human/tools/registry'
+import { TOOL_SPECS, getToolSpec } from '../../../../src/main/services/ai/human/tools/registry'
 
 const call = (toolName: string, terminalId = ''): HandCall => ({
   toolName,
@@ -15,8 +15,8 @@ const call = (toolName: string, terminalId = ''): HandCall => ({
 describe('hand tool scheduling', () => {
   it('opts in explicitly and treats writes, control and unknown calls as barriers', () => {
     expect(
-      ALL_TOOL_SPECS.filter((s) => getToolSpec(s.name)?.supportsParallel)
-        .map((s) => s.name)
+      Object.keys(TOOL_SPECS)
+        .filter((name) => getToolSpec(name)?.supportsParallel)
         .sort()
     ).toEqual([
       'file_read',

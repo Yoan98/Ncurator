@@ -28,7 +28,8 @@ describe('ai human mock-llm text backend', () => {
         const config = '{\n  "canvas": {"width": 320, "height": 180}\n}\n'
         await fs.writeFile(filePath, '# Status\n\nOwner: TBD\n', 'utf8')
         const runner = await createAiServiceTestRunner(runtime, {
-          userInput: '把 notes.md 的负责人从 TBD 更新为 Alice，并确认内容。另存一份 motion.json 场景配置。',
+          userInput:
+            '把 notes.md 的负责人从 TBD 更新为 Alice，并确认内容。另存一份 motion.json 场景配置。',
           llmScript: {
             'human.brain': [
               {
@@ -49,7 +50,7 @@ describe('ai human mock-llm text backend', () => {
                   toolName: 'file_edit',
                   args: {
                     sourcePath,
-                    action: 'edit',
+
                     edits: [{ oldText: 'Owner: TBD', newText: 'Owner: Alice' }]
                   },
                   summary: '更新负责人'
@@ -64,8 +65,8 @@ describe('ai human mock-llm text backend', () => {
               },
               {
                 output: buildToolDecision({
-                  toolName: 'file_edit',
-                  args: { sourcePath: scene, action: 'create', content: config },
+                  toolName: 'file_write',
+                  args: { sourcePath: scene, mode: 'create', content: config },
                   summary: '创建场景配置'
                 })
               },

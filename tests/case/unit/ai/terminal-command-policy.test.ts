@@ -7,7 +7,7 @@ import {
   isPathInsideRoot,
   resolveToolPath
 } from '../../../../src/main/services/ai/human/tools/terminal/commandPolicy'
-import { createTerminalRunToolSpec } from '../../../../src/main/services/ai/human/tools/terminal/toolSpecs'
+import { terminalToolSpecs } from '../../../../src/main/services/ai/human/tools/terminal/toolSpecs'
 
 const allow = (command: string, platform: 'windows' | 'macos') => {
   expect(analyzeTerminalCommandPolicy(command, platform)).toMatchObject({
@@ -249,9 +249,11 @@ describe('ai unit terminal dangerous-command policy', () => {
   })
 
   it('allows parallel terminal calls independently of the approval policy', () => {
-    expect(createTerminalRunToolSpec('windows').supportsParallel).toBe(true)
+    expect(terminalToolSpecs.terminal_run.supportsParallel).toBe(true)
     expect(analyzeTerminalCommandPolicy('Get-ChildItem', 'windows').decision).toBe('auto_allow')
-    expect(analyzeTerminalCommandPolicy('Remove-Item abc', 'windows').decision).toBe('approval_required')
+    expect(analyzeTerminalCommandPolicy('Remove-Item abc', 'windows').decision).toBe(
+      'approval_required'
+    )
   })
 
   it('resolveToolPath accepts only absolute paths without any cwd joining', () => {

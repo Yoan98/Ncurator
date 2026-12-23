@@ -3,9 +3,7 @@ import { AI_FILE_CHANGE_CAPABILITIES, CHAT_PLAN_STATUSES } from '../../../../sha
 import { aiArtifactRefSchema } from '../schema'
 import { jsonObjectSchema, jsonValueSchema, toolResourceContextSchema } from './toolSchemas'
 import {
-  AI_TOOL_FAMILY_IDS,
   HUMAN_ROUND_EXECUTION_KINDS,
-  HUMAN_TOOLSET_SOURCES,
   HUMAN_STAGES,
   HUMAN_STATUSES,
   HUMAN_STEP_ACTIONS,
@@ -15,25 +13,13 @@ import {
 import { BUILTIN_RUNTIME_TOOLSET_IDS } from './toolsets'
 
 export const runtimeToolsetIdSchema = z.enum(RUNTIME_TOOLSET_IDS)
-export const toolFamilyIdSchema = z.enum(AI_TOOL_FAMILY_IDS)
 export const humanStageSchema = z.enum(HUMAN_STAGES)
 export const humanStatusSchema = z.enum(HUMAN_STATUSES)
-export const humanToolsetSourceSchema = z.enum(HUMAN_TOOLSET_SOURCES)
 export const humanRoundExecutionKindSchema = z.enum(HUMAN_ROUND_EXECUTION_KINDS)
 
 export const humanTaskInputSchema = z.object({
   taskId: z.string(),
   userInput: z.string()
-})
-
-export const toolsetDefinitionBaseSchema = z.object({
-  toolsetId: runtimeToolsetIdSchema,
-  familyId: toolFamilyIdSchema,
-  source: humanToolsetSourceSchema,
-  countsTowardToolBudget: z.boolean(),
-  title: z.string().min(1),
-  description: z.string().min(1),
-  toolNames: z.array(z.string().min(1))
 })
 
 export const toolCallParamSchema = z.object({

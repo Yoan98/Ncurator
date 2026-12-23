@@ -27,7 +27,7 @@ export const buildModelToolResultDelivery = async (input: {
   args: JsonObject
   result: ToolCallResult
 }): Promise<ModelToolResultDelivery> => {
-  const spec = getToolSpec(input.result.toolName, input.ctx.platform)
+  const spec = getToolSpec(input.result.toolName)
   const rendererInput = {
     toolName: input.result.toolName,
     args: input.args,

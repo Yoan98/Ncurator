@@ -1,7 +1,7 @@
+import { bindTool } from '../utils/bindTool'
 import { currentAiLog } from '../../../../logging/AiPerformanceLog'
 import { randomUUID } from 'node:crypto'
-import { tool } from '@langchain/core/tools'
-import type { IpcJsonObject } from '../../../../../../shared/types'
+import type { JsonObject } from '../../../../../../shared/types'
 import type { TerminalToolContext } from '../../../types'
 import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
@@ -15,9 +15,7 @@ import { mapTerminalRunStatus } from './terminalToolStatus'
 import type { TerminalCapabilityToolsInput, TerminalCapabilityToolsRuntimeState } from './types'
 import { TerminalSessionLimitError, type TerminalCommandResult } from './TerminalSessionManager'
 import type { TerminalRunOutput } from './outputTypes'
-import { createTerminalRunToolSpec, TERMINAL_WRITE_STDIN_TOOL_SPEC } from './toolSpecs'
 import { resolveTerminalWorkdir } from './workingDirectory'
-
 import type { ToolLifecycleSession } from '../utils/lifecycle'
 import { isCancelledError } from '../../../utils/runFailure'
 
@@ -129,7 +127,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
   const fail = (session: ToolLifecycleSession, error: unknown) => {
     if (isCancelledError(error)) throw error
     const message = error instanceof Error ? error.message : String(error)
-    const data: import('../../../../../../shared/types').JsonObject =
+    const data: JsonObject =
       error instanceof TerminalSessionLimitError
         ? {
             error: message,
@@ -150,13 +148,13 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
     session.fail(message, { toolName: session.toolName, ok: false, data })
     return data
   }
-  const launch = createTerminalRunToolSpec(ctx.platform)
-  const terminalRun = tool(
-    async (args) =>
+  const terminalRun = bindTool('terminal_run', {
+    ctx: ctx.runContext ?? { platform: ctx.platform, isSubagent: false },
+    execute: async (args, toolName) =>
       withToolLifecycle({
         emitter,
-        toolName: launch.name,
-        args: args as IpcJsonObject,
+        toolName,
+        args,
         execute: async (session) => {
           ctx.checkCancelled()
           const { command, description, tty = false, maxWaitSeconds } = args
@@ -222,17 +220,15 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
             return fail(session, error)
           }
         }
-      }),
-    { name: launch.name, description: launch.promptSpec.description, schema: launch.inputSchema }
-  )
+      })
+  })
 
-  const stdin = TERMINAL_WRITE_STDIN_TOOL_SPEC
-  const writeStdin = tool(
-    async (args) =>
+  const writeStdin = bindTool('terminal_write_stdin', {
+    execute: async (args, toolName) =>
       withToolLifecycle({
         emitter,
-        toolName: stdin.name,
-        args: args as IpcJsonObject,
+        toolName,
+        args,
         execute: async (session) => {
           const start = Date.now()
           try {
@@ -253,8 +249,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
             return fail(session, error)
           }
         }
-      }),
-    { name: stdin.name, description: stdin.promptSpec.description, schema: stdin.inputSchema }
-  )
+      })
+  })
   return { tools: [terminalRun, writeStdin], state }
 }

@@ -203,7 +203,7 @@ export async function runWechatDelivery(runtime: BackendTestRuntime) {
           !path.normalize(source).includes(path.join('runtime', 'toolresult') + path.sep)
         )
       }
-      return /^(file_edit|terminal_|kb_|browser_use)/.test(event.toolName)
+      return /^(file_write|file_edit|terminal_|kb_|browser_)/.test(event.toolName)
     })
     const answer = output.finalDeliveryMarkdown || ''
     return {

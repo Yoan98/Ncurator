@@ -1,25 +1,8 @@
-import { tool } from '@langchain/core/tools'
-import { randomUUID } from 'node:crypto'
-import path from 'node:path'
-import type {
-  AiToolCallResult,
-  IpcJsonObject,
-  JsonObject,
-  JsonValue
-} from '../../../../../../shared/types'
-import type {
-  BrowserActionCandidate,
-  BrowserStagehandAction,
-  BrowserUsePage,
-  BrowserUseResult
-} from '../../../types'
-import type { WebSearchResult } from '../../../../webCrawler/types'
-import { WebSourceService } from '../../../../web/WebSourceService'
-import { ensurePartnerAssetBucket } from '../../../../assets/WorkspaceAssetService'
-import { type ToolLifecycleSession, withToolLifecycle } from '../utils/lifecycle'
+import { bindTool } from '../utils/bindTool'
 import { createToolEventEmitter } from '../utils/toolEvents'
 import type { ToolFamilyDefinition } from '../types'
-import { BROWSER_USE_TOOL_SPEC, WEB_SEARCH_TOOL_SPEC } from './toolSpecs'
+import type { WebSearchResult } from '../../../../webCrawler/types'
+import { WebSourceService } from '../../../../web/WebSourceService'
 import type {
   WebSearchFetchFailureOutput,
   WebSearchFetchOutput,
@@ -30,8 +13,6 @@ import { fetchHttpPage, isHttpPageFetchError } from './httpPageFetch'
 import { isCancelledError } from '../../../utils/runFailure'
 
 const WEB_SEARCH_HTTP_MARKDOWN_MIN_CHARS = 200
-const BROWSER_SCREENSHOT_BUCKET = 'browser-screenshots'
-
 const webSourceService = new WebSourceService()
 
 const getErrorMessage = (error: Error): string => error.message || String(error)
@@ -46,16 +27,6 @@ const renderLinkForAi = (link: WebSearchLinkItem): WebSearchLinkItem => ({
   href: link.href,
   ...(link.text ? { text: link.text } : {}),
   ...(link.title ? { title: link.title } : {})
-})
-
-const buildToolResult = (input: {
-  toolName: string
-  ok: boolean
-  data: JsonValue
-}): AiToolCallResult => ({
-  toolName: input.toolName,
-  ok: input.ok,
-  data: input.data
 })
 
 const buildFetchOutput = (input: {
@@ -114,546 +85,76 @@ const buildSearchOutput = (searchResult: WebSearchResult): WebSearchSearchOutput
   }))
 })
 
-const toBrowserUsePageJson = (page: BrowserUsePage): JsonObject => ({
-  url: page.url,
-  ...(page.title ? { title: page.title } : {})
-})
-
-const toBrowserActionCandidateJson = (candidate: BrowserActionCandidate): JsonObject => ({
-  actionId: candidate.actionId,
-  method: candidate.method,
-  description: candidate.description,
-  arguments: candidate.arguments,
-  selector: candidate.selector
-})
-
-const normalizeBrowserUseOutput = (
-  result: BrowserUseResult,
-  observeActions?: BrowserActionCandidate[]
-): JsonObject => {
-  if ('error' in result) {
-    return {
-      ...(result.action ? { action: result.action } : {}),
-      ...(result.tabId ? { tabId: result.tabId } : {}),
-      ...(result.page ? { page: toBrowserUsePageJson(result.page) } : {}),
-      error: result.error
-    }
-  }
-  switch (result.action) {
-    case 'navigate':
-      return {
-        action: 'navigate',
-        tabId: result.tabId,
-        page: toBrowserUsePageJson(result.page)
-      }
-    case 'list_tabs':
-      return {
-        action: 'list_tabs',
-        tabs: result.tabs.map((tab) => ({
-          tabId: tab.tabId,
-          title: tab.title,
-          url: tab.url,
-          active: tab.active
-        }))
-      }
-    case 'extract':
-      return {
-        action: 'extract',
-        tabId: result.tabId,
-        page: toBrowserUsePageJson(result.page),
-        content: result.result.extracted
-      }
-    case 'observe':
-      return {
-        action: 'observe',
-        tabId: result.tabId,
-        page: toBrowserUsePageJson(result.page),
-        actions: (observeActions || []).map(toBrowserActionCandidateJson)
-      }
-    case 'act': {
-      const actBase = {
-        action: 'act' as const,
-        tabId: result.tabId,
-        page: toBrowserUsePageJson(result.page),
-        message: result.result.message,
-        actionDescription: result.result.actionDescription,
-        executed: toBrowserActionCandidateJson(result.result.executed)
-      }
-      if (!result.result.success) {
-        return { ...actBase, error: result.result.message }
-      }
-      return actBase
-    }
-    case 'act_instruction': {
-      const actBase = {
-        action: 'act_instruction' as const,
-        tabId: result.tabId,
-        page: toBrowserUsePageJson(result.page),
-        message: result.result.message,
-        actionDescription: result.result.actionDescription
-      }
-      if (!result.result.success) {
-        return { ...actBase, error: result.result.message }
-      }
-      return actBase
-    }
-    case 'screenshot':
-      return {
-        action: 'screenshot',
-        tabId: result.tabId,
-        page: toBrowserUsePageJson(result.page),
-        path: result.result.path
-      }
-    case 'scroll':
-      return {
-        action: 'scroll',
-        tabId: result.tabId,
-        page: toBrowserUsePageJson(result.page),
-        message: result.result.message,
-        scrolledPixels: result.result.scrolledPixels
-      }
-  }
-}
-
-type CachedObserveAction = {
-  tabId: string
-  action: BrowserStagehandAction
-}
-
 export const webToolFamily: ToolFamilyDefinition = {
   familyId: 'web',
   buildTools: ({ ctx, runId, taskId }) => {
-    const toolEvents = createToolEventEmitter({
-      ctx,
-      runId,
-      taskId
-    })
-    const observeActionCache = new Map<string, CachedObserveAction>()
-
-    const emitBrowserPanelOpened = (browserTabId: string): void => {
-      ctx.sendEvent({
-        type: 'browser_panel_opened',
-        runId,
-        taskId,
-        browserTabId,
-        createdAt: Date.now()
-      })
+    const emitter = createToolEventEmitter({ ctx, runId, taskId })
+    const crawler = () => {
+      ctx.checkCancelled()
+      if (!ctx.webCrawlerService) throw new Error('网页服务不可用')
+      return ctx.webCrawlerService
     }
-
-    const finishBrowserUse = (input: {
-      session: ToolLifecycleSession
-      payload: JsonObject
-    }): JsonObject => {
-      const errorText =
-        typeof input.payload.error === 'string' && input.payload.error.trim()
-          ? input.payload.error
-          : undefined
-      if (errorText) {
-        input.session.fail(
-          errorText,
-          buildToolResult({
-            toolName: BROWSER_USE_TOOL_SPEC.name,
-            ok: false,
-            data: input.payload
-          })
-        )
-        return input.payload
-      }
-      input.session.succeed(
-        buildToolResult({ toolName: BROWSER_USE_TOOL_SPEC.name, ok: true, data: input.payload })
-      )
-      return input.payload
-    }
-
-    const webSearch = tool(
-      async (args) =>
-        await withToolLifecycle({
-          emitter: toolEvents,
-          toolName: WEB_SEARCH_TOOL_SPEC.name,
-          args: args as IpcJsonObject,
-          execute: async (session) => {
-            ctx.checkCancelled()
-            const service = ctx.webCrawlerService
-            if (!service) {
-              const payload = { error: 'web_search 服务不可用' }
-              session.fail(
-                payload.error,
-                buildToolResult({
-                  toolName: WEB_SEARCH_TOOL_SPEC.name,
-                  ok: false,
-                  data: payload
+    return [
+      bindTool('web_search', {
+        emitter,
+        execute: async ({ query }) =>
+          buildSearchOutput(await crawler().search({ query, abortSignal: ctx.abortSignal }))
+      }),
+      bindTool('web_fetch', {
+        emitter,
+        execute: async ({ url }) => {
+          const service = crawler()
+          let crawlUrl = url
+          try {
+            crawlUrl = webSourceService.normalizeUrl(url).url
+            const crawlPage = async (): Promise<WebSearchFetchOutput> =>
+              buildFetchOutput({
+                result: await service.crawl({
+                  url: crawlUrl,
+                  topic: crawlUrl,
+                  abortSignal: ctx.abortSignal
                 })
-              )
-              return payload
+              })
+
+            const tryHttpPage = async (): Promise<WebSearchFetchOutput | null> => {
+              try {
+                const httpResult = await fetchHttpPage(crawlUrl)
+                return httpResult.markdown.length > 0 ? httpResult : null
+              } catch (error) {
+                if (isHttpPageFetchError(error)) {
+                  throw error
+                }
+                return null
+              }
             }
 
-            if (args.type === 'fetch') {
-              const rawUrl = String(args.url || '').trim()
-              let crawlUrl: string
+            let payload: WebSearchFetchOutput
+            const httpResult = await tryHttpPage()
+            if (httpResult && httpResult.markdown.length >= WEB_SEARCH_HTTP_MARKDOWN_MIN_CHARS) {
+              payload = httpResult
+            } else {
               try {
-                crawlUrl = webSourceService.normalizeUrl(rawUrl).url
-              } catch (error) {
-                const payload = {
-                  requestedUrl: rawUrl,
-                  error: getErrorMessage(error instanceof Error ? error : new Error(String(error)))
-                }
-                session.fail(
-                  payload.error,
-                  buildToolResult({
-                    toolName: WEB_SEARCH_TOOL_SPEC.name,
-                    ok: false,
-                    data: payload
-                  })
-                )
-                return payload
-              }
-              try {
-                const crawlPage = async (): Promise<WebSearchFetchOutput> =>
-                  buildFetchOutput({
-                    result: await service.crawl({
-                      url: crawlUrl,
-                      topic: crawlUrl,
-                      abortSignal: ctx.abortSignal
-                    })
-                  })
-
-                const tryHttpPage = async (): Promise<WebSearchFetchOutput | null> => {
-                  try {
-                    const httpResult = await fetchHttpPage(crawlUrl)
-                    return httpResult.markdown.length > 0 ? httpResult : null
-                  } catch (error) {
-                    if (isHttpPageFetchError(error)) {
-                      throw error
-                    }
-                    return null
-                  }
-                }
-
-                let payload: WebSearchFetchOutput
-                const httpResult = await tryHttpPage()
-                if (
-                  httpResult &&
-                  httpResult.markdown.length >= WEB_SEARCH_HTTP_MARKDOWN_MIN_CHARS
-                ) {
+                payload = await crawlPage()
+              } catch (crawlError) {
+                if (isCancelledError(crawlError)) throw crawlError
+                if (httpResult) {
                   payload = httpResult
                 } else {
-                  try {
-                    payload = await crawlPage()
-                  } catch (crawlError) {
-                    if (isCancelledError(crawlError)) throw crawlError
-                    if (httpResult) {
-                      payload = httpResult
-                    } else {
-                      throw crawlError
-                    }
-                  }
+                  throw crawlError
                 }
-                session.succeed(
-                  buildToolResult({ toolName: WEB_SEARCH_TOOL_SPEC.name, ok: true, data: payload })
-                )
-                return payload
-              } catch (error) {
-                if (isCancelledError(error)) throw error
-                const payload = buildFetchFailureOutput({
-                  error: error instanceof Error ? error : new Error(String(error)),
-                  fallbackUrl: crawlUrl
-                })
-                session.fail(
-                  payload.error,
-                  buildToolResult({
-                    toolName: WEB_SEARCH_TOOL_SPEC.name,
-                    ok: false,
-                    data: payload
-                  })
-                )
-                return payload
               }
             }
 
-            const rawQuery = String(args.query || '').trim()
-            try {
-              const searchResult = await service.search({
-                query: rawQuery,
-                abortSignal: ctx.abortSignal
-              })
-              if (searchResult.results.length === 0) {
-                const payload = { error: 'web_search 未找到相关结果' }
-                session.fail(
-                  payload.error,
-                  buildToolResult({
-                    toolName: WEB_SEARCH_TOOL_SPEC.name,
-                    ok: false,
-                    data: payload
-                  })
-                )
-                return payload
-              }
-              const payload = buildSearchOutput(searchResult)
-              session.succeed(
-                buildToolResult({ toolName: WEB_SEARCH_TOOL_SPEC.name, ok: true, data: payload })
-              )
-              return payload
-            } catch (error) {
-              if (isCancelledError(error)) throw error
-              const payload = {
-                error: getErrorMessage(error instanceof Error ? error : new Error(String(error)))
-              }
-              session.fail(
-                payload.error,
-                buildToolResult({
-                  toolName: WEB_SEARCH_TOOL_SPEC.name,
-                  ok: false,
-                  data: payload
-                })
-              )
-              return payload
-            }
+            return payload
+          } catch (error) {
+            if (isCancelledError(error)) throw error
+            return buildFetchFailureOutput({
+              error: error instanceof Error ? error : new Error(String(error)),
+              fallbackUrl: crawlUrl
+            })
           }
-        }),
-      {
-        name: WEB_SEARCH_TOOL_SPEC.name,
-        description: WEB_SEARCH_TOOL_SPEC.promptSpec.description,
-        schema: WEB_SEARCH_TOOL_SPEC.inputSchema
-      }
-    )
-
-    const browserUse = tool(
-      async (args) => {
-        const cached =
-          args.action === 'act' ? observeActionCache.get(args.actionId.trim()) : undefined
-        const displayInput =
-          args.action === 'act' && cached?.tabId === args.tabId.trim()
-            ? {
-                action: args.action,
-                method: cached.action.method,
-                instruction: cached.action.description
-              }
-            : undefined
-        return await withToolLifecycle({
-          emitter: toolEvents,
-          toolName: BROWSER_USE_TOOL_SPEC.name,
-          args: args as IpcJsonObject,
-          displayInput,
-          execute: async (session) => {
-            ctx.checkCancelled()
-            const service = ctx.browserUseService
-            if (!service) {
-              const payload = { error: 'browser_use 服务不可用' }
-              session.fail(
-                payload.error,
-                buildToolResult({
-                  toolName: BROWSER_USE_TOOL_SPEC.name,
-                  ok: false,
-                  data: payload
-                })
-              )
-              return payload
-            }
-
-            try {
-              const llmConfig = await ctx.getLlmConfig()
-              const ownerId = ctx.partnerId
-              const abortSignal = ctx.abortSignal
-              const runId = ctx.runId
-              let result: BrowserUseResult
-              let observeActions: BrowserActionCandidate[] | undefined
-
-              if (args.action === 'list_tabs') {
-                result = await service.run({
-                  action: 'list_tabs',
-                  ownerId,
-                  llmConfig,
-                  abortSignal,
-                  runId
-                })
-              } else if (args.action === 'navigate') {
-                const tabIdArg =
-                  typeof args.tabId === 'string' && args.tabId.trim()
-                    ? args.tabId.trim()
-                    : undefined
-                result = await service.run({
-                  action: 'navigate',
-                  ownerId,
-                  url: String(args.url || '').trim(),
-                  ...(tabIdArg ? { tabId: tabIdArg } : {}),
-                  llmConfig,
-                  abortSignal,
-                  runId
-                })
-                const openedTabId =
-                  'tabId' in result && typeof result.tabId === 'string' && result.tabId.trim()
-                    ? result.tabId
-                    : undefined
-                if (openedTabId) emitBrowserPanelOpened(openedTabId)
-              } else if (args.action === 'observe') {
-                const tabId = String(args.tabId || '').trim()
-                emitBrowserPanelOpened(tabId)
-                result = await service.run({
-                  action: 'observe',
-                  tabId,
-                  instruction: String(args.instruction || '').trim(),
-                  llmConfig,
-                  abortSignal,
-                  runId
-                })
-                if (!('error' in result) && result.action === 'observe') {
-                  observeActions = result.result.actions.map((action) => {
-                    const actionId = `obs_${randomUUID().replaceAll('-', '').slice(0, 12)}`
-                    observeActionCache.set(actionId, { tabId, action })
-                    return {
-                      actionId,
-                      description: action.description,
-                      method: action.method,
-                      arguments: action.arguments,
-                      selector: action.selector
-                    }
-                  })
-                }
-              } else if (args.action === 'act') {
-                const tabId = String(args.tabId || '').trim()
-                const actionId = String(args.actionId || '').trim()
-                emitBrowserPanelOpened(tabId)
-                if (!cached) {
-                  return finishBrowserUse({
-                    session,
-                    payload: {
-                      action: 'act',
-                      tabId,
-                      error: `未知 actionId：${actionId}。请先调用 observe 获取候选操作，再调用 act。`
-                    }
-                  })
-                }
-                if (cached.tabId !== tabId) {
-                  return finishBrowserUse({
-                    session,
-                    payload: {
-                      action: 'act',
-                      tabId,
-                      error: `actionId ${actionId} 属于标签页 ${cached.tabId}，与请求的 tabId ${tabId} 不符。`
-                    }
-                  })
-                }
-                const stagehandAction: BrowserStagehandAction = {
-                  ...cached.action,
-                  arguments: [...cached.action.arguments]
-                }
-                const method = stagehandAction.method.toLowerCase()
-                const isInputMethod = ['fill', 'type', 'press'].includes(method)
-                if (typeof args.text === 'string' && isInputMethod) {
-                  stagehandAction.arguments = [args.text]
-                }
-                result = await service.run({
-                  action: 'act',
-                  tabId,
-                  actionId,
-                  stagehandAction,
-                  llmConfig,
-                  abortSignal,
-                  runId
-                })
-              } else if (args.action === 'act_instruction') {
-                const tabId = String(args.tabId || '').trim()
-                emitBrowserPanelOpened(tabId)
-                result = await service.run({
-                  action: 'act_instruction',
-                  tabId,
-                  instruction: String(args.instruction || '').trim(),
-                  llmConfig,
-                  abortSignal,
-                  runId
-                })
-              } else if (args.action === 'extract') {
-                const tabId = String(args.tabId || '').trim()
-                emitBrowserPanelOpened(tabId)
-                result = await service.run({
-                  action: 'extract',
-                  tabId,
-                  instruction: String(args.instruction || '').trim(),
-                  llmConfig,
-                  abortSignal,
-                  runId
-                })
-              } else if (args.action === 'screenshot') {
-                const tabId = String(args.tabId || '').trim()
-                emitBrowserPanelOpened(tabId)
-                const bucketDir = await ensurePartnerAssetBucket(
-                  ctx.partnerId,
-                  BROWSER_SCREENSHOT_BUCKET
-                )
-                const screenshotPath = path.join(
-                  bucketDir,
-                  `browser-screenshot-${randomUUID()}.png`
-                )
-                result = await service.run({
-                  action: 'screenshot',
-                  tabId,
-                  screenshotPath,
-                  llmConfig,
-                  abortSignal,
-                  runId
-                })
-              } else if (args.action === 'scroll') {
-                const tabId = String(args.tabId || '').trim()
-                emitBrowserPanelOpened(tabId)
-                result = await service.run({
-                  action: 'scroll',
-                  tabId,
-                  direction: args.direction,
-                  percentage: args.percentage,
-                  llmConfig,
-                  abortSignal,
-                  runId
-                })
-              } else {
-                const unknownAction =
-                  typeof args === 'object' && args && 'action' in args
-                    ? String((args as { action?: unknown }).action)
-                    : 'unknown'
-                return finishBrowserUse({
-                  session,
-                  payload: { error: `不支持的 browser_use 操作：${unknownAction}` }
-                })
-              }
-
-              return finishBrowserUse({
-                session,
-                payload: normalizeBrowserUseOutput(result, observeActions)
-              })
-            } catch (error) {
-              if (isCancelledError(error)) throw error
-              const tabIdArg =
-                typeof args === 'object' && args && 'tabId' in args
-                  ? String((args as { tabId?: unknown }).tabId || '').trim()
-                  : ''
-              const actionArg =
-                typeof args === 'object' && args && 'action' in args
-                  ? String((args as { action?: unknown }).action || '').trim()
-                  : ''
-              const payload = {
-                error: getErrorMessage(error instanceof Error ? error : new Error(String(error))),
-                ...(actionArg ? { action: actionArg } : {}),
-                ...(tabIdArg ? { tabId: tabIdArg } : {})
-              }
-              session.fail(
-                payload.error,
-                buildToolResult({
-                  toolName: BROWSER_USE_TOOL_SPEC.name,
-                  ok: false,
-                  data: payload
-                })
-              )
-              return payload
-            }
-          }
-        })
-      },
-      {
-        name: BROWSER_USE_TOOL_SPEC.name,
-        description: BROWSER_USE_TOOL_SPEC.promptSpec.description,
-        schema: BROWSER_USE_TOOL_SPEC.inputSchema
-      }
-    )
-
-    return [webSearch, browserUse]
+        }
+      })
+    ]
   }
 }

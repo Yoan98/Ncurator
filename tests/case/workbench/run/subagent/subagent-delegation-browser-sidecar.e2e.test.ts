@@ -140,14 +140,14 @@ const verifyScreenshotDelivery = (() => {
           .filter((m) => m.role === 'ai')
           .flatMap((m) => m.toolCalls || [])
           .filter((c) => c.id === reply.toolCallId)
-        if (calls.length !== 1 || calls[0].name !== 'browser_use') continue
+        if (calls.length !== 1 || calls[0].name !== 'browser_screenshot') continue
         let args
         try {
           args = JSON.parse(calls[0].arguments)
         } catch {
           continue
         }
-        if (args.action !== 'screenshot' || args.tabId !== match[1]) continue
+        if (args.tabId !== match[1]) continue
         const receipt = { source: match[2], toolCallId: reply.toolCallId, tabId: match[1] }
         const old = receipts.get(receipt.toolCallId)
         if (old && JSON.stringify(old) !== JSON.stringify(receipt)) reject()
@@ -585,7 +585,10 @@ describe('subagent browser and sidecar real UI', () => {
           const subagentEvents = await updates(runtime, started)
           const webCallIds = new Set(
             subagentEvents.flatMap((event) =>
-              event.update.action?.toolName === 'web_search' ? [event.update.action.id] : []
+              event.update.action?.toolName === 'web_search' ||
+              event.update.action?.toolName === 'web_fetch'
+                ? [event.update.action.id]
+                : []
             )
           )
           const childIo = (await runtime.collectSignals()).llmIoEntries
@@ -628,7 +631,8 @@ describe('subagent browser and sidecar real UI', () => {
           expect(
             firstUpdates.filter(
               (event) =>
-                event.update.action?.toolName === 'web_search' &&
+                (event.update.action?.toolName === 'web_search' ||
+                  event.update.action?.toolName === 'web_fetch') &&
                 event.update.action.status === 'completed'
             ).length
           ).toBeGreaterThanOrEqual(3)

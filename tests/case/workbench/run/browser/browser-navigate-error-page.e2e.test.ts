@@ -318,6 +318,7 @@ describe('workbench browser navigate e2e', () => {
           const screenshotPath = path.join(runtime.userDataDir, 'cdp-bridge-screenshot.png')
           const screenshot = await runBrowser({
             action: 'screenshot',
+            ownerId,
             tabId: browserTabId,
             screenshotPath,
             llmConfig: E2E_LLM_CONFIG

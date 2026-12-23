@@ -76,7 +76,7 @@ function currentAction(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) 
         })
         .join('、')
     }
-    if (item.toolName === 'scheduled_task_action' && input && 'name' in input)
+    if (item.toolName?.startsWith('scheduled_task_') && input && 'name' in input)
       return typeof input.name === 'string' ? input.name : ''
     if (item.toolName === 'terminal_write_stdin') return terminalCommand(item, tasks)
     if (
@@ -163,12 +163,12 @@ function summary(
         return t(($) => $.activity.loadingFailed)
       return done(action, count || n)
     }
-    case 'web_search':
+    case 'web':
       if (mixed) return t(($) => $.activity.webBoth)
       if (n > 1)
         return t(($) => $.activity[action === 'fetch' ? 'fetchMany' : 'webMany'], { count: n })
       break
-    case 'browser_use':
+    case 'browser':
       if (n > 1)
         return t(($) => $.activity[!mixed && action === 'navigate' ? 'openMany' : 'browse'], {
           count: n

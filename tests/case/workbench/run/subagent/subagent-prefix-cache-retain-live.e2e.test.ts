@@ -121,7 +121,7 @@ describe('workbench subagent prefix cache e2e', () => {
           const agents = [
             {
               name: TASKS[0].directory,
-              instruction: `${tasks[0]} 核对三份资料后，必须使用 browser_use 打开 ${url}，等待页面加载完成后才能交付；这一步不得省略。`
+              instruction: `${tasks[0]} 核对三份资料后，必须使用内置浏览器打开 ${url}，等待页面加载完成后才能交付；这一步不得省略。`
             },
             { name: TASKS[1].directory, instruction: tasks[1] }
           ]
@@ -151,7 +151,7 @@ describe('workbench subagent prefix cache e2e', () => {
                 (event) =>
                   event.createdAt >= startedAt &&
                   event.update.status === 'running' &&
-                  event.update.action?.toolName === 'browser_use' &&
+                  event.update.action?.toolName === 'browser_open' &&
                   event.update.action.status === 'running'
               )
               .at(-1)

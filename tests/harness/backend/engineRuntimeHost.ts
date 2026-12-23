@@ -481,9 +481,9 @@ const main = async (): Promise<void> => {
         calls: io.length,
         tokens: io.map((c) => c.usage?.totalTokens),
         durationMs: io.map((c) => c.durationMs),
-        edits: tools.filter((e) => e.toolName === 'file_edit').length,
+        edits: tools.filter((e) => ['file_edit', 'file_write'].includes(e.toolName)).length,
         rewrites: tools.filter(
-          (e) => e.toolName === 'file_edit' && 'action' in e.input && e.input.action === 'rewrite'
+          (e) => e.toolName === 'file_write' && 'mode' in e.input && e.input.mode === 'rewrite'
         ).length,
         imageReads: tools.filter((e) => e.toolName === 'read_image').length,
         renders: commands.filter((c) => c.includes('ncurator-drawing render')).length,

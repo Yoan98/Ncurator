@@ -24,7 +24,7 @@ describe('ai human live backend', () => {
         suite: 'human',
         groups: ['live', 'research'],
         description:
-          '用户给纯文本诉求，AI 提炼搜索意图后走 web_search(type=search/fetch) 读官方文档回答。',
+          '用户给纯文本诉求，AI 提炼搜索意图后走 web_search 和 web_fetch 读官方文档回答。',
         fixtures: [],
         runMode: 'single',
         runtimeModelName: loadLiveLlmConfigFromEnv().model_name,
@@ -46,22 +46,18 @@ describe('ai human live backend', () => {
         assert: async (result, runtime) => {
           const starts = filterAiRunEventsByType(result.events, 'tool_call_started')
           const results = filterAiRunEventsByType(result.events, 'tool_call_result').filter(
-            (event) => event.toolName === 'web_search' && event.result?.ok === true
+            (event) => event.toolName === 'web_fetch' && event.result?.ok === true
           )
           const searchCalls = starts.filter(
             (event) =>
               event.toolName === 'web_search' &&
-              event.input?.type === 'search' &&
-              typeof event.input.query === 'string' &&
+              typeof event.input?.query === 'string' &&
               String(event.input.query).trim().length > 0
           )
           const fetchUrls = results
             .filter((event) => {
               const input = starts.find(
-                (start) =>
-                  start.toolName === 'web_search' &&
-                  start.toolCallId === event.toolCallId &&
-                  start.input?.type === 'fetch'
+                (start) => start.toolName === 'web_fetch' && start.toolCallId === event.toolCallId
               )
               return Boolean(input)
             })
@@ -84,7 +80,7 @@ describe('ai human live backend', () => {
             {
               name: 'human-live-web-search-intent-query-reads-official-sources',
               message:
-                '纯文本诉求下 AI 应使用 web_search(type=search) 获取候选，并通过 type=fetch 读取官方文档后回答。',
+                '纯文本诉求下 AI 应使用 web_search 获取候选，并通过 web_fetch 读取官方文档后回答。',
               data: {
                 outputStatus: result.output?.status,
                 searchCalls: searchCalls.map((event) => event.input?.query),

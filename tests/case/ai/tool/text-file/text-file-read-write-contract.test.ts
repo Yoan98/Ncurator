@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { createTextFileToolHarness } from '../../../../harness/backend/aiToolHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 
@@ -35,9 +35,22 @@ describe('ai tool text-file backend', () => {
         ].join('\n')
         await fs.mkdir(path.dirname(sourcePath), { recursive: true })
         await fs.writeFile(sourcePath, original, 'utf-8')
-        const createResult = await harness.invoke<string>('file_edit', {
+        await expect(
+          harness.invoke('file_write', { sourcePath, mode: 'create', content: '不得覆盖' })
+        ).rejects.toThrow('已存在')
+        expect(await fs.readFile(sourcePath, 'utf8')).toBe(original)
+        const missing = path.join(runtime.workspaceRoot, 'missing.txt')
+        await expect(
+          harness.invoke('file_write', {
+            sourcePath: missing,
+            mode: 'rewrite',
+            content: '不得新建'
+          })
+        ).rejects.toThrow()
+        await expect(fs.stat(missing)).rejects.toMatchObject({ code: 'ENOENT' })
+        const createResult = await harness.invoke<{ changeCount: number }>('file_write', {
           sourcePath: path.join(runtime.workspaceRoot, 'notes', 'generated.txt'),
-          action: 'create',
+          mode: 'create',
           content: 'generated\n'
         })
         const readResult = await harness.invoke<{
@@ -50,19 +63,23 @@ describe('ai tool text-file backend', () => {
           startLine: 2,
           lineCount: 2
         })
-        const editResult = await harness.invoke<string>('file_edit', {
+        const editResult = await harness.invoke<{ changeCount: number }>('file_edit', {
           sourcePath,
-          action: 'edit',
+
           edits: [
             { oldText: 'const timeout = 1000', newText: 'const timeout = 3000' },
             { oldText: 'const retries = 1', newText: 'const retries = 3' }
           ]
         })
-        const replaceAllResult = await harness.invoke<string>('file_edit', {
+        const replaceAllResult = await harness.invoke<{ changeCount: number }>('file_edit', {
           sourcePath,
-          action: 'replaceAll',
-          oldText: 'OLD_API_URL',
-          newText: 'API_BASE_URL'
+          match: 'all',
+          edits: [
+            {
+              oldText: 'OLD_API_URL',
+              newText: 'API_BASE_URL'
+            }
+          ]
         })
         const finalContent = await fs.readFile(sourcePath, 'utf-8')
         const beforeClose = await harness.ctx.listFileChangeRecords({ runId: runtime.runId })
@@ -93,16 +110,13 @@ describe('ai tool text-file backend', () => {
       },
       assert: async (result, runtime) => {
         runtime.assertThat(
-          result.createResult ===
-            `已创建文件：${path.join(runtime.workspaceRoot, 'notes', 'generated.txt')}。` &&
+          result.createResult.changeCount === 1 &&
             result.readResult.content === 'const timeout = 1000\nconst filler0 = 0' &&
             result.readResult.startLine === 2 &&
             result.readResult.endLine === 3 &&
             result.readResult.totalLines === 12 &&
-            result.editResult ===
-              `已在 ${path.join(runtime.workspaceRoot, 'src', 'config.ts')} 中应用 2 处修改。` &&
-            result.replaceAllResult ===
-              `已在 ${path.join(runtime.workspaceRoot, 'src', 'config.ts')} 中替换 2 处内容。` &&
+            result.editResult.changeCount === 2 &&
+            result.replaceAllResult.changeCount === 2 &&
             result.finalContent.includes('const API_BASE_URL') &&
             result.finalContent.includes('fallback = API_BASE_URL') &&
             result.finalContent.includes('timeout = 3000') &&
@@ -146,35 +160,43 @@ describe('ai tool text-file backend', () => {
         try {
           await harness.invoke('file_edit', {
             sourcePath: path.join(runtime.workspaceRoot, 'keywords.txt'),
-            action: 'edit',
+
             edits: [{ oldText: 'key=aa', newText: 'key=bb' }]
           })
         } catch (error) {
           duplicateError = error instanceof Error ? error.message : String(error)
         }
         const afterFailedEdit = await fs.readFile(sourcePath)
-        const replaceResult = await harness.invoke<string>('file_edit', {
+        const replaceResult = await harness.invoke<{ changeCount: number }>('file_edit', {
           sourcePath: path.join(runtime.workspaceRoot, 'keywords.txt'),
-          action: 'replaceAll',
-          oldText: 'aa',
-          newText: 'aaa'
+          match: 'all',
+          edits: [
+            {
+              oldText: 'aa',
+              newText: 'aaa'
+            }
+          ]
         })
         const afterReplace = await fs.readFile(sourcePath)
         let noMatchError = ''
         try {
           await harness.invoke('file_edit', {
             sourcePath: path.join(runtime.workspaceRoot, 'keywords.txt'),
-            action: 'replaceAll',
-            oldText: 'missing',
-            newText: 'value'
+            match: 'all',
+            edits: [
+              {
+                oldText: 'missing',
+                newText: 'value'
+              }
+            ]
           })
         } catch (error) {
           noMatchError = error instanceof Error ? error.message : String(error)
         }
         const afterNoMatch = await fs.readFile(sourcePath)
-        const rewriteResult = await harness.invoke<string>('file_edit', {
+        const rewriteResult = await harness.invoke<{ changeCount: number }>('file_write', {
           sourcePath: path.join(runtime.workspaceRoot, 'keywords.txt'),
-          action: 'rewrite',
+          mode: 'rewrite',
           content: 'first\nsecond\n'
         })
         const afterRewrite = await fs.readFile(sourcePath)
@@ -201,15 +223,13 @@ describe('ai tool text-file backend', () => {
           result.duplicateError.includes('匹配了 2 处') &&
             result.duplicateError.includes('请补充更多上下文') &&
             result.unchangedAfterFailedEdit &&
-            result.replaceResult ===
-              `已在 ${path.join(runtime.workspaceRoot, 'keywords.txt')} 中替换 2 处内容。` &&
+            result.replaceResult.changeCount === 2 &&
             result.hasBom &&
             result.preservedCrlf &&
             result.noMatchError.includes('找不到指定的 oldText') &&
             result.noMatchError.includes('file_read') &&
             result.unchangedAfterNoMatch &&
-            result.rewriteResult ===
-              `已完整改写文件：${path.join(runtime.workspaceRoot, 'keywords.txt')}。` &&
+            result.rewriteResult.changeCount === 1 &&
             result.rewritePreservedFormat,
           {
             name: 'text-file-atomic-guard-and-format-preservation',

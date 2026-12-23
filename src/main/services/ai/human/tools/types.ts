@@ -1,10 +1,13 @@
 import type { StructuredToolInterface } from '@langchain/core/tools'
 import type { JsonObject, JsonValue } from '../../../../../shared/types'
-import type { RuntimeToolName } from '../../../../../shared/runtimeCapabilities'
+import type {
+  RuntimeToolName,
+  RUNTIME_TOOL_CATALOG
+} from '../../../../../shared/runtimeCapabilities'
 import type { AiRunContext } from '../../types'
 import type { z } from 'zod/v4'
 import { AI_TOOL_FAMILY_IDS } from '../constants'
-import type { HumanRuntimeCache, RuntimeToolsetId, ToolPromptSpec } from '../types'
+import type { HumanRuntimeCache } from '../types'
 
 export type AiToolFamilyId = (typeof AI_TOOL_FAMILY_IDS)[number]
 
@@ -54,16 +57,18 @@ export type WorkspaceCapabilityBuildInput<TContext = AiRunContext> = {
   emitActivity: (input: CapabilityActivityInput) => void
 }
 
-export type HumanToolSpec<
-  TInput extends JsonObject = JsonObject,
-  TName extends RuntimeToolName = RuntimeToolName,
-  TToolsetId extends RuntimeToolsetId = RuntimeToolsetId
-> = {
-  name: TName
-  familyId: AiToolFamilyId
-  toolsetIds: TToolsetId[]
-  inputSchema: z.ZodType<TInput>
-  promptSpec: ToolPromptSpec
+export type ToolSchemaContext = Pick<AiRunContext, 'platform' | 'isSubagent'>
+
+export type ToolSpec = {
+  description: string
+  inputSchema: z.ZodObject | ((ctx: ToolSchemaContext) => z.ZodObject)
   supportsParallel?: boolean
   modelResult: ModelResultSpec
+}
+
+// 每个领域只能定义目录中属于自己的工具，漏写或重复归属在编译期报错。
+export type FamilyToolSpecs<F extends AiToolFamilyId> = {
+  [N in RuntimeToolName as (typeof RUNTIME_TOOL_CATALOG)[N]['familyId'] extends F
+    ? N
+    : never]: ToolSpec
 }

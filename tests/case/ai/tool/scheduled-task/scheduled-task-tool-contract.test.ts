@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { ScheduledTaskService } from '../../../../../src/main/services/scheduler/ScheduledTaskService'
 import type { Partner } from '../../../../../src/shared/types'
 import { createScheduledTaskToolHarness } from '../../../../harness/backend/aiToolHarness'
@@ -46,11 +46,10 @@ describe('ai tool scheduled-task backend', () => {
           scheduledTaskService: service
         })
 
-        const created = await harnessA.invoke<{ id: string }>('scheduled_task_action', {
-          action: 'create',
+        const created = await harnessA.invoke<{ id: string }>('scheduled_task_create', {
           name: '每日晨报',
           description: '整理当天的重要事项',
-          scheduleType: 'daily',
+          day: 'daily',
           timeOfDay: '09:00'
         })
         const listA = await harnessA.invoke<{
@@ -58,24 +57,54 @@ describe('ai tool scheduled-task backend', () => {
         }>('scheduled_task_list', {})
         const listB = await harnessB.invoke<{ tasks: unknown[] }>('scheduled_task_list', {})
         const crossPartnerUpdate = await harnessB.invoke<{ error?: string }>(
-          'scheduled_task_action',
-          { action: 'update', id: created.id, timeOfDay: '10:00' }
+          'scheduled_task_update',
+          { id: created.id, timeOfDay: '10:00' }
         )
-        const updated = await harnessA.invoke<{ id: string }>('scheduled_task_action', {
-          action: 'update',
+        const updated = await harnessA.invoke<{ id: string }>('scheduled_task_update', {
           id: created.id,
           timeOfDay: '10:00',
           enabled: false
         })
         const stored = await runtime.storageService.scheduledTask.getById(created.id)
-        const deleted = await harnessA.invoke<{ id: string }>('scheduled_task_action', {
-          action: 'delete',
+        const deleted = await harnessA.invoke<{ id: string }>('scheduled_task_delete', {
           id: created.id
         })
         const listAfterDelete = await harnessA.invoke<{ tasks: unknown[] }>(
           'scheduled_task_list',
           {}
         )
+        const reference = {
+          kind: 'file' as const,
+          name: 'brief.docx',
+          absolutePath: '/tmp/brief.docx'
+        }
+        const withReference = await service.saveForPartner('partner-a', {
+          name: '整理',
+          description: '汇总',
+          timeOfDay: '09:00',
+          scheduleType: 'daily',
+          weekday: null,
+          selectedReferences: [reference],
+          contentNodes: [
+            { kind: 'text', text: '汇总' },
+            { kind: 'reference', reference }
+          ]
+        })
+        const id = withReference.task?.id
+        if (!id) throw new Error('任务创建失败')
+        await harnessA.invoke('scheduled_task_update', { id, day: 'sunday', timeOfDay: '08:00' })
+        const after = await service.getForPartner(id, 'partner-a')
+        expect(after).toMatchObject({
+          weekday: 0,
+          scheduleType: 'weekly',
+          timeOfDay: '08:00',
+          contentNodes: withReference.task?.contentNodes,
+          selectedReferences: [reference]
+        })
+        await expect(
+          harnessA.invoke('scheduled_task_update', { id, description: '替换描述', day: 'daily' })
+        ).rejects.toThrow('资料引用')
+        expect(await service.getForPartner(id, 'partner-a')).toEqual(after)
         const resultEvents = runtime.eventCollector
           .snapshot()
           .filter((event) => event.type === 'tool_call_result')

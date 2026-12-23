@@ -760,7 +760,7 @@ export const en = {
       done: 'Received your answer',
       error: 'Could not ask question'
     },
-    skill_config: {
+    skill_list: {
       running: 'Checking skill settings',
       done: 'Checked skill settings',
       error: 'Could not check skill settings'
@@ -775,7 +775,7 @@ export const en = {
       done: 'Checked scheduled tasks',
       error: 'Could not check scheduled tasks'
     },
-    scheduled_task_action: {
+    scheduled_task_create: {
       detail: 'Create scheduled task',
       running: 'Creating a scheduled task',
       done: 'Created {{count}} scheduled tasks',
@@ -993,7 +993,8 @@ export const en = {
     dismiss: 'Dismiss',
     selectADateIn: 'Select a date in {{value1}}',
     reviewFileChanged: 'The file has changed. This review shows the changes as saved.',
-    reviewFileMissing: 'The file is missing at its original path. This review shows the changes as saved.',
+    reviewFileMissing:
+      'The file is missing at its original path. This review shows the changes as saved.',
     reviewFileUnknown: 'Could not verify the current file. This review shows the changes as saved.',
     couldNotConfirmTheDefaultApplicationChangeNavigationIs:
       'Could not confirm the default application. Change navigation is unavailable.',
@@ -2073,7 +2074,8 @@ export const en = {
     terminal: 'Terminal',
     fileEditor: 'File editor',
     sourceReader: 'Source reader',
-    webBrowser: 'Web browser',
+    webBrowser: 'Built-in browser',
+    webRetrieval: 'Web search',
     wordReader: 'Word reader',
     wordEditor: 'Word editor',
     pdfReader: 'PDF reader',

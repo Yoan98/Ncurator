@@ -12,7 +12,7 @@ import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
   TEXT_FILE_READ_MAX_LINE_CHARS,
   TEXT_FILE_READ_MAX_LINES
-} from '../../../../../src/main/services/ai/human/tools/textFile/toolSpecs'
+} from '../../../../../src/main/services/ai/human/tools/textFile/toolSchemas'
 
 describe('ai tool text-file bounded line reader', () => {
   it('text-file-bounded-line-window', async () => {

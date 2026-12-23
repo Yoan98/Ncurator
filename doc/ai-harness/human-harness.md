@@ -68,7 +68,7 @@ graph 从 `context_budget` 进入；当前 `user` 的写入分工见第 2.2 节�
 | 其余                | `hand`              | 连续同类 call 合并一批                 |
 
 `toolset_loading` / `skill_loading` / `human_interaction` / `plan` / `hand` 执行完后先回 `dispatch` 继续消费队列；**队列空**才 `stage → context_budget`（不是直接回 brain）。同一 assistant 消息可包含多个提问或混合其他工具，dispatch 不合并提问、不重排调用；每个 `tool_call_id` 都获得结果后才进入下一轮 brain。
-`brain` 先按 schema 校验原始参数，保留文件正文中的 JSON 文本。`load_toolset` 和 `load_skill` 分别严格校验，`update_plan` 由计划节点校验。原始校验失败或节点自行校验时，`normalizeToolCallArgs` 最多展开三层字符串化的对象和数组，保留标量、路径与不完整片段。若校验器明确要求布尔值，只尝试一次将忽略首尾空格和大小写的 true 或 false 字符串转成布尔值并复验。失败时保留字段路径和诊断，见[工具错误反馈原则](#工具错误反馈原则)。
+`brain` 先核对此次模型请求实际绑定的工具名，再按该角色的 schema 校验原始参数。同条回复中的加载请求只会改变后续请求的工具集合。执行前重新检查当前权限和加载状态。先校验原始值，保留文件正文中的 JSON 文本。`load_toolset` 和 `load_skill` 分别严格校验，`update_plan` 由计划节点校验。原始校验失败或节点自行校验时，`normalizeToolCallArgs` 最多展开三层字符串化的对象和数组，保留标量、路径与不完整片段。若校验器明确要求布尔值，只尝试一次将忽略首尾空格和大小写的 true 或 false 字符串转成布尔值并复验。失败时保留字段路径和诊断，见[工具错误反馈原则](#工具错误反馈原则)。
 
 ### 1.4 启动与 cache 初始化
 
@@ -100,7 +100,7 @@ Conversation 行（`user` / `assistant` / `tool`）进 `cache.messages` 只经 `
 
 - 普通 `running` run 可在 `ai_run.pending_messages_json` 保存多条待处理消息。[运行中追加](../prd/workbench.md#wb-composer-017-运行中追加消息)允许单独发送引用或附件，附件消息的 `input` 可以为空，投影须保留原附件快照。异步提问和子任务审批允许普通消息追加。主任务等待审批时由操作确认卡接管。
 - Main 在追加消息校验开始前同步登记一次待处理提交。`context_budget` 和 Brain 入口都等待这些提交结束，再检查 `pending_messages_json`；若校验成功且消息已入队，graph 以 `yielded` 结束当前调用。Brain 入口复查用于覆盖 `context_budget` 已通过、Brain 尚未开始的调度间隙；校验失败则原 run 继续。
-- 提问先落工具回执，再发布可独立回答的问题卡。回答和后台结果先在 `ai_background_input` 登记，按唯一 ID 进入相同的安全交接。来源与执行 ID 作为关联元数据。Main 将任务回传的中文正文通过 user 角色交给模型，展示正文按生成时的界面语言保存。用户回答逐题拼接问题和答案；后台交付包含伙伴名称、状态、结果与产物。单独终止终端时在正文中保留可定位的 terminalId。回传与补发在同一执行中记录发送时对应的过程位置，用于历史恢复。实时和历史投影均使用 user，依据来源区分用户输入与任务回传。任务回传按来源投影为可随整轮收起的过程行，展示任务快照摘要，保留完整正文供模型使用。只有用户补发与问答回复参与折叠时的相邻文案保留。空闲时回答与子任务终态可唤醒续做；终端自然退出只更新记录，单独终止只在已有主执行时交接。
+- 提问由程序在首次创建问题卡时生成各问题和选项的 ID，随交互持久化，恢复时沿用。先落工具回执，再发布可独立回答的问题卡。回答和后台结果先在 `ai_background_input` 登记，按唯一 ID 进入相同的安全交接。来源与执行 ID 作为关联元数据。Main 将任务回传的中文正文通过 user 角色交给模型，展示正文按生成时的界面语言保存。用户回答逐题拼接问题和答案；后台交付包含伙伴名称、状态、结果与产物。单独终止终端时在正文中保留可定位的 terminalId。回传与补发在同一执行中记录发送时对应的过程位置，用于历史恢复。实时和历史投影均使用 user，依据来源区分用户输入与任务回传。任务回传按来源投影为可随整轮收起的过程行，展示任务快照摘要，保留完整正文供模型使用。只有用户补发与问答回复参与折叠时的相邻文案保留。空闲时回答与子任务终态可唤醒续做；终端自然退出只更新记录，单独终止只在已有主执行时交接。
 - 交接只会在前序工具结果已写入 transcript 且 dispatch 队列清空后发生，因此下一次 brain 不会越过尚未记录的工具结果。Brain 已开始后才到达的追加请求由下一处 `context_budget` 边界处理。
 - 若最终回答已经开始，human graph 正常完成原交付；Main 先登记续接 run，再通过 `run_completed.continuationRunId` 通知交接。各执行段的终态事件携带同一 `conversationRunId`，只有无后续交接的终态结束前台计时。批次内的 user 按 FIFO 进入 transcript，各自保留正文、引用和附件快照；最后一条真实用户追加消息决定续接模型、偏好与执行权限；自动回传沿用当前授权。
 - 安全交接时较早的追加消息以 `context_only` run 和 user log 落库，最后一条由续接 run 写入。运行正常结束时自动启动续接；停止、失败和应用重启恢复时只把待处理消息转成普通 user log，不自动调用模型。
@@ -454,12 +454,11 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 | ----------------- | ------------------------------------------------------------------------------ |
 | **Toolset**       | 能力包；`builtin` 默认可 bind；`external` 需 `load_toolset` 后才进入 bindTools |
 | **Skill**         | 用户说明文件资产；按伙伴启用并经 `load_skill` 加载，不注册工具                 |
-| **Tool**          | 具体执行入口；归属一个或多个 toolset                                           |
+| **Tool**          | 具体执行入口，所属工具包和子伙伴权限从公共能力目录读取                                           |
 | **agent-control** | 内置 toolset，承载 `load_toolset`、`load_skill`、`update_plan`、`read_image`   |
 
-`skill-management` 是按需加载的外部工具包，仅提供主伙伴的 `skill_config` 列表查询及批量启停；工具包加载/淘汰与 Skill 绑定、正文加载状态独立。
 
-工具与工具包的说明遵循[命名与描述规范](tool-design.md#描述与校验)。
+工具与工具包的说明遵循[工具设计规范](tool-design.md#工具边界)。
 
 ### 7.2 load_toolset 流程
 
@@ -475,7 +474,7 @@ brain 返回 load_toolset
                               （bindTools 用最新 loadedToolsetIds；不改 build user）
 ```
 
-主伙伴和子任务各自最多同时使用 30 个工具（`HUMAN_MAX_ACTIVE_TOOLS`）。内置工具和按需加载的工具按当前角色可调用的名称去重计数。用户 Skill 说明不占名额。加载、恢复和步骤记录遵守同一权限规则，整个工具包都不可用时跳过该包。超限时按 FIFO 淘汰最早加载的外部工具包，保留本次请求的工具包。恢复时仅在过滤或淘汰改变了工具包列表时写入新快照。
+主伙伴和子任务各自最多同时使用 30 个工具（`HUMAN_MAX_ACTIVE_TOOLS`）。内置工具和按需加载的工具按当前角色可调用的名称去重计数。用户 Skill 说明不占名额。加载、恢复和步骤记录遵守同一权限规则，整个工具包都不可用时跳过该包。超限时按 FIFO 淘汰最早加载的外部工具包，保留本次请求的工具包。若本次请求本身已超限，整次拒绝并保留原集合。恢复时仅在过滤或淘汰改变了工具包列表时写入新快照。
 
 | 结果                  | log                              | brain                                        |
 | --------------------- | -------------------------------- | -------------------------------------------- |
@@ -493,7 +492,7 @@ brain 返回 load_toolset
 - 正文不进入 transcript，因此 compaction 不会复制旧说明。显式开启的 `NCURATOR_E2E_OBSERVER` / 测试 `recordLlmIo` 仍可捕获实际模型请求（包括当前说明正文）；该调试记录不是会话恢复数据源。重复加载、compaction 和 resume 都只重建一份当前有效正文；被剔除的名称即使随后重新启用，也要再次加载。当前启用关系才是授权依据，历史反馈不能恢复已失效权限。
 - 取舍：首次加载新正文、启用目录变化或已加载文件变化会修改第一条 SystemMessage；变化点之后的会话前缀不能保证复用，不等同于在消息数组尾部追加。绑定、文件和加载顺序不变时投影保持稳定。确定性测试不证明真实供应商缓存命中率。下游文件与终端操作仍执行原有权限检查，资源基址不扩展工作区。
 
-主伙伴通过 `skill_config` 管理本伙伴的启用状态。清单包含已配置但文件缺失的名称。批量修改按最终选择校验并在同一事务提交，启用时校验目录与正文总量，只停用时允许释放失效配置。查询配置或读取文件不会激活说明。见[技能文件与伙伴配置](../storage/design.md#用户-skill-文件与伙伴配置)。
+主伙伴通过 `skill_list` 查询、`skill_update` 批量修改本伙伴的启用状态。清单包含已配置但文件缺失的名称。批量修改按最终选择校验并在同一事务提交，启用时校验目录与正文总量，只停用时允许释放失效配置。查询配置或读取文件不会激活说明。见[技能文件与伙伴配置](../storage/design.md#用户-skill-文件与伙伴配置)。
 
 ### 7.3 update_plan 流程
 
@@ -652,7 +651,7 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 
 `classifyLlmRetry`（自定义 API）与 `classifyManagedLlmRetry`（馆长）由同一重试循环驱动，沿用 `AI_LLM_CALL_MAX_RETRY_ATTEMPTS=5` 和固定 5 秒的 `AI_LLM_CALL_RETRY_INTERVAL_MS`，退避时间不再由分类器决定。前者按 HTTP/provider code/异常类型分类，后者信任服务端稳定 `retryable` 作为准入/终态信号，并额外把已受理后的 `settlement_pending`、`settlement_in_progress`、`client_disconnected` 视为不可重放；明确未受理的馆长准入拒绝为可重试。`billing` 不参与重试判定。
 
-浏览器 Stagehand 的馆长调用（browser_use）不经 `runLlmCallWithActivity`，由 `StagehandLangChainClient` 为每次逻辑调用创建独立 invocation，并复用 `runLlmAttempts` 的同一固定等待、5 次上限和取消语义；已结算失败的后续尝试使用新 requestId，未受理的准入拒绝保留原 requestId。
+浏览器 Stagehand 的馆长调用不经 `runLlmCallWithActivity`，由 `StagehandLangChainClient` 为每次逻辑调用创建独立 invocation，并复用 `runLlmAttempts` 的同一固定等待、5 次上限和取消语义；已结算失败的后续尝试使用新 requestId，未受理的准入拒绝保留原 requestId。
 
 | 优先级 | 信号 | 判定 |
 | --- | --- | --- |

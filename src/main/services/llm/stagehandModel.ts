@@ -21,7 +21,7 @@ export type StagehandRuntimeModel =
 
 export const resolveStagehandRuntimeModel = (config: LlmRuntimeConfig): StagehandRuntimeModel => {
   const runtimeOptions = resolveOpenAICompatibleRuntimeOptions(config, {
-    consumerName: 'browser_use'
+    consumerName: 'Stagehand'
   })
 
   if (runtimeOptions.providerKind === 'openai' || runtimeOptions.providerKind === 'deepseek') {

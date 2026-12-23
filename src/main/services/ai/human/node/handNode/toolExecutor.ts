@@ -6,10 +6,7 @@ import { isJsonObject } from '../../../../../utils/aiCapabilityUtils'
 import type { AiRunContext } from '../../../types'
 import { ensureToolsetTools } from '../toolsetLoadingNode/toolsetLoader'
 import { resolveToolResultErrorText } from '../../shared/toolResultRenderers'
-import {
-  findEffectiveToolsetIdByToolName,
-  getEffectiveLoadedToolsetIds,
-} from '../../toolsets'
+import { findEffectiveToolsetIdByToolName, getEffectiveLoadedToolsetIds } from '../../toolsets'
 import type { HumanRuntimeCache, RuntimeToolsetId, ToolCallResult } from '../../types'
 import { withToolLifecycle } from '../../tools/utils/lifecycle'
 import { createToolEventEmitter, withActiveToolCall } from '../../tools/utils/toolEvents'
@@ -167,7 +164,7 @@ export const executeToolCall = async (input: {
     })
   }
 
-  if (/^(file_(read|edit)|video_)/.test(input.toolName)) {
+  if (['file_read', 'file_write', 'file_edit'].includes(input.toolName)) {
     try {
       for (const key of ['sourcePath', 'outputPath']) {
         const sourcePath = input.args[key]

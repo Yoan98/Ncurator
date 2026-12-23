@@ -9,21 +9,24 @@ import { renderAskUserQuestionModelResult } from '../../../../src/main/services/
 describe('ask_user_question contract', () => {
   it('accepts one to three questions with zero to four options each', () => {
     const question = {
-      id: 'goal',
       question: '选择目标',
-      options: [
-        { id: 'a', label: '方案 A' },
-        { id: 'b', label: '方案 B' }
-      ]
+      options: [{ label: '方案 A' }, { label: '方案 B' }]
     }
     expect(ASK_USER_QUESTION_SCHEMA.safeParse({ questions: [question] }).success).toBe(true)
+    expect(
+      ASK_USER_QUESTION_SCHEMA.safeParse({ questions: [{ ...question, id: 'model-id' }] }).success
+    ).toBe(false)
+    expect(
+      ASK_USER_QUESTION_SCHEMA.safeParse({
+        questions: [{ ...question, options: [{ label: 'A', id: 'model-id' }] }]
+      }).success
+    ).toBe(false)
     expect(
       ASK_USER_QUESTION_SCHEMA.safeParse({ questions: [question, question, question, question] })
         .success
     ).toBe(false)
     for (const count of [0, 1, 2, 3, 4]) {
       const options = Array.from({ length: count }, (_, index) => ({
-        id: `option-${index}`,
         label: `方案 ${index + 1}`
       }))
       expect(
@@ -37,9 +40,9 @@ describe('ask_user_question contract', () => {
             ...question,
             options: [
               ...question.options,
-              { id: 'c', label: '方案 C' },
-              { id: 'd', label: '方案 D' },
-              { id: 'e', label: '方案 E' }
+              { label: '方案 C' },
+              { label: '方案 D' },
+              { label: '方案 E' }
             ]
           }
         ]
@@ -50,9 +53,7 @@ describe('ask_user_question contract', () => {
   it('accepts omitted or empty options and returns a receipt for collaboration requests', () => {
     for (const options of [undefined, []]) {
       const parsed = ASK_USER_QUESTION_SCHEMA.safeParse({
-        questions: [
-          { id: 'verify', question: '请完成网页验证后回复', ...(options ? { options } : {}) }
-        ]
+        questions: [{ question: '请完成网页验证后回复', ...(options ? { options } : {}) }]
       })
       expect(parsed.success).toBe(true)
     }
@@ -69,11 +70,10 @@ describe('ask_user_question contract', () => {
     const parsed = ASK_USER_QUESTION_SCHEMA.safeParse({
       questions: [
         {
-          id: 'scope',
           question: '选择范围',
           options: [
-            { id: 'a', label: '范围 A', description: '只处理 A', recommended: true },
-            { id: 'b', label: '范围 B' }
+            { label: '范围 A', description: '只处理 A', recommended: true },
+            { label: '范围 B' }
           ],
           multiSelect: true
         }
@@ -132,12 +132,8 @@ describe('ask_user_question contract', () => {
       args: {
         questions: [
           {
-            id: 'delivery',
             question: '希望如何交付？',
-            options: [
-              { id: 'full', label: '完整方案' },
-              { id: 'brief', label: '简版方案' }
-            ]
+            options: [{ label: '完整方案' }, { label: '简版方案' }]
           }
         ]
       },

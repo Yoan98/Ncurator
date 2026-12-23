@@ -1,6 +1,5 @@
 import path from 'node:path'
 import type { AiRuntimePlatform } from '../../../types'
-import { getAiRuntimePlatform } from '../../../utils/platform'
 import { z } from 'zod/v4'
 import { TERMINAL_MAX_WATCH_SECONDS, TERMINAL_MAX_READ_WAIT_SECONDS } from './terminalConstants'
 
@@ -14,12 +13,7 @@ const createTerminalRunSchema = (platform: AiRuntimePlatform) =>
   z.object({
     command: z.string().trim().min(1).describe('要在终端执行的命令'),
     description: z.string().optional().describe('命令用途，供用户查看'),
-    tty: z
-      .boolean()
-      .optional()
-      .describe(
-        '是否分配虚拟终端（PTY）。默认 false，适用于普通命令、脚本、构建和后台服务。需要终端交互时设为 true。'
-      ),
+    tty: z.boolean().optional().describe('默认使用普通管道，需要终端交互时设为 true 分配 PTY。'),
     workdir: z
       .string()
       .trim()
@@ -28,16 +22,14 @@ const createTerminalRunSchema = (platform: AiRuntimePlatform) =>
           `必须是绝对路径，收到 ${JSON.stringify(issue.input)}。可省略该字段使用用户主目录。`
       })
       .optional()
-      .describe('本次命令的工作目录，必须是绝对路径，省略时使用用户主目录。'),
+      .describe('绝对路径，省略时使用用户主目录。'),
     maxWaitSeconds: z
       .number()
       .int()
       .nonnegative()
       .max(TERMINAL_MAX_WATCH_SECONDS)
       .optional()
-      .describe(
-        `本次调用最长盯着命令结束的秒数，最多 ${TERMINAL_MAX_WATCH_SECONDS}；它只是盯着看的时间，到点后命令继续执行`
-      )
+      .describe('等待秒数，到时返回，命令继续执行。')
   })
 
 const runSchemas = {
@@ -46,7 +38,6 @@ const runSchemas = {
 }
 
 export const getTerminalRunSchema = (platform: AiRuntimePlatform) => runSchemas[platform]
-export const TERMINAL_RUN_SCHEMA = getTerminalRunSchema(getAiRuntimePlatform())
 
 export const TERMINAL_WRITE_STDIN_SCHEMA = z
   .object({
@@ -54,7 +45,7 @@ export const TERMINAL_WRITE_STDIN_SCHEMA = z
     chars: z
       .string()
       .optional()
-      .describe('发送给终端的字符。需要提交输入时，在末尾添加换行符 \\n。空字符串表示只读取输出。'),
+      .describe('无 action 时，省略或传空串只读取输出。提交输入时在末尾加换行符 \\n。'),
     action: z
       .enum(['interrupt', 'close'])
       .optional()
@@ -65,7 +56,7 @@ export const TERMINAL_WRITE_STDIN_SCHEMA = z
       .nonnegative()
       .max(TERMINAL_MAX_READ_WAIT_SECONDS)
       .optional()
-      .describe('默认立即读取。可等待进程退出，最长 600 秒。到点返回当前输出，进程继续运行。'),
+      .describe('等待进程退出的秒数，默认立即读取。到时返回当前输出，进程继续运行。'),
     readEndPosition: z
       .number()
       .int()

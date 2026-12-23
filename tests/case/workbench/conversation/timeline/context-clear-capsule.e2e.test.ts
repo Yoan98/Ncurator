@@ -51,7 +51,7 @@ describe('workbench conversation e2e', () => {
           'WB-SESSION-011-AC6',
           'WB-SESSION-005-AC3',
           'WB-SESSION-005-AC4',
-          'WB-SESSION-011-AC7',
+          'WB-SESSION-011-AC7'
         ],
         caseId: CASE_ID,
         domain: 'workbench',
@@ -84,7 +84,7 @@ describe('workbench conversation e2e', () => {
           const startedAtMs = Date.now()
           await sendWorkbenchMessage(
             page,
-            `请使用 file_edit 工具将 ${source} 的全文替换为 after clear。请实际写入，最后只回复完成。`
+            `请使用 file_write 工具将 ${source} 的全文替换为 after clear。请实际写入，最后只回复完成。`
           )
           const evidence = await waitForWorkbenchAiRunCompletion(
             runtime,

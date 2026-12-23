@@ -18,7 +18,6 @@ import {
   humanTraceStepSchema,
   brainEvidenceReferenceSchema,
   humanReferenceSchema,
-  toolsetDefinitionBaseSchema,
   toolCallResultSchema,
   humanDispatchItemSchema
 } from './schema'
@@ -27,13 +26,6 @@ import { toolResourceContextSchema } from './toolSchemas'
 export type RuntimeToolsetId = RegisteredRuntimeToolsetId
 export type HumanStepAction = (typeof HUMAN_STEP_ACTIONS)[number]
 export type HumanStepResultStatus = (typeof HUMAN_STEP_RESULT_STATUSES)[number]
-
-export type ToolPromptSpec = {
-  name: string
-  description: string
-}
-
-export type ToolsetDefinition = z.infer<typeof toolsetDefinitionBaseSchema>
 
 export type HumanRoundThought = z.infer<typeof humanRoundThoughtSchema>
 export type HumanNextAction = z.infer<typeof humanNextActionSchema>

@@ -3,6 +3,7 @@ export const AI_TOOL_FAMILY_IDS = [
   'text-file',
   'kb',
   'web',
+  'browser',
   'computer-use',
   'image-generation',
   'agent-control',
@@ -15,32 +16,60 @@ export type RuntimeToolFamilyId = (typeof AI_TOOL_FAMILY_IDS)[number]
 type RuntimeToolCatalogEntry = {
   familyId: RuntimeToolFamilyId
   toolsetId: string
+  subagent: boolean
 }
 
 export const RUNTIME_TOOL_CATALOG = {
-  terminal_run: { familyId: 'terminal', toolsetId: 'terminal' },
-  terminal_write_stdin: { familyId: 'terminal', toolsetId: 'terminal' },
-  file_read: { familyId: 'text-file', toolsetId: 'text-file' },
-  file_edit: { familyId: 'text-file', toolsetId: 'text-file' },
-  kb_search: { familyId: 'kb', toolsetId: 'kb-retrieval' },
-  kb_list_documents: { familyId: 'kb', toolsetId: 'kb-retrieval' },
-  web_search: { familyId: 'web', toolsetId: 'web-browsing' },
-  cua_get_api_reference: { familyId: 'computer-use', toolsetId: 'computer-use' },
-  cua_run_code: { familyId: 'computer-use', toolsetId: 'computer-use' },
-  browser_use: { familyId: 'web', toolsetId: 'web-browsing' },
-  generate_image: { familyId: 'image-generation', toolsetId: 'image-generation' },
+  terminal_run: { familyId: 'terminal', toolsetId: 'terminal', subagent: true },
+  terminal_write_stdin: { familyId: 'terminal', toolsetId: 'terminal', subagent: true },
+  file_read: { familyId: 'text-file', toolsetId: 'text-file', subagent: true },
+  file_write: { familyId: 'text-file', toolsetId: 'text-file', subagent: true },
+  file_edit: { familyId: 'text-file', toolsetId: 'text-file', subagent: true },
+  kb_search: { familyId: 'kb', toolsetId: 'kb-retrieval', subagent: true },
+  kb_list_documents: { familyId: 'kb', toolsetId: 'kb-retrieval', subagent: true },
+  web_search: { familyId: 'web', toolsetId: 'web', subagent: true },
+  web_fetch: { familyId: 'web', toolsetId: 'web', subagent: true },
+  cua_get_api_reference: { familyId: 'computer-use', toolsetId: 'computer-use', subagent: true },
+  cua_run_code: { familyId: 'computer-use', toolsetId: 'computer-use', subagent: true },
+  browser_open: { familyId: 'browser', toolsetId: 'browser', subagent: true },
+  browser_list_tabs: { familyId: 'browser', toolsetId: 'browser', subagent: true },
+  browser_inspect: { familyId: 'browser', toolsetId: 'browser', subagent: true },
+  browser_act: { familyId: 'browser', toolsetId: 'browser', subagent: true },
+  browser_act_instruction: { familyId: 'browser', toolsetId: 'browser', subagent: true },
+  browser_scroll: { familyId: 'browser', toolsetId: 'browser', subagent: true },
+  browser_screenshot: { familyId: 'browser', toolsetId: 'browser', subagent: true },
+  generate_image: { familyId: 'image-generation', toolsetId: 'image-generation', subagent: false },
 
-  load_toolset: { familyId: 'agent-control', toolsetId: 'agent-control' },
-  load_skill: { familyId: 'agent-control', toolsetId: 'agent-control' },
-  update_plan: { familyId: 'agent-control', toolsetId: 'agent-control' },
-  read_image: { familyId: 'agent-control', toolsetId: 'agent-control' },
-  list_agent: { familyId: 'agent-control', toolsetId: 'agent-control' },
-  delegate_to_subagent: { familyId: 'agent-control', toolsetId: 'agent-control' },
-  ask_user_question: { familyId: 'agent-control', toolsetId: 'agent-control' },
-  scheduled_task_list: { familyId: 'scheduled-tasks', toolsetId: 'scheduled-tasks' },
-  scheduled_task_action: { familyId: 'scheduled-tasks', toolsetId: 'scheduled-tasks' },
-  memory: { familyId: 'agent-control', toolsetId: 'agent-control' },
-  skill_config: { familyId: 'skill-management', toolsetId: 'skill-management' }
+  load_toolset: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
+  load_skill: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
+  update_plan: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
+  read_image: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
+  list_agent: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: false },
+  delegate_to_subagent: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: false },
+  ask_user_question: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: false },
+  scheduled_task_list: {
+    familyId: 'scheduled-tasks',
+    toolsetId: 'scheduled-tasks',
+    subagent: false
+  },
+  scheduled_task_create: {
+    familyId: 'scheduled-tasks',
+    toolsetId: 'scheduled-tasks',
+    subagent: false
+  },
+  scheduled_task_update: {
+    familyId: 'scheduled-tasks',
+    toolsetId: 'scheduled-tasks',
+    subagent: false
+  },
+  scheduled_task_delete: {
+    familyId: 'scheduled-tasks',
+    toolsetId: 'scheduled-tasks',
+    subagent: false
+  },
+  memory: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: false },
+  skill_list: { familyId: 'skill-management', toolsetId: 'skill-management', subagent: false },
+  skill_update: { familyId: 'skill-management', toolsetId: 'skill-management', subagent: false }
 } as const satisfies Record<string, RuntimeToolCatalogEntry>
 
 export type RuntimeToolName = keyof typeof RUNTIME_TOOL_CATALOG
@@ -53,30 +82,16 @@ export const RUNTIME_TOOLSET_IDS = [
   ...new Set(RUNTIME_TOOL_NAMES.map((toolName) => RUNTIME_TOOL_CATALOG[toolName].toolsetId))
 ] as RuntimeToolsetId[]
 
-/**
- * 历史记录里仍可能保存旧工具名；展示层通过该别名表还原到当前工具，
- * 避免旧会话的步骤因为目录里找不到名字而退化成 generic。
- */
-const LEGACY_RUNTIME_TOOL_NAME_ALIASES = {
-  text_file_read: 'file_read',
-  text_file_edit: 'file_edit'
-} as const satisfies Record<string, RuntimeToolName>
-
-export const resolveRuntimeToolName = (toolName: string): RuntimeToolName | undefined => {
-  const normalized =
-    LEGACY_RUNTIME_TOOL_NAME_ALIASES[toolName as keyof typeof LEGACY_RUNTIME_TOOL_NAME_ALIASES] ??
-    toolName
-  return Object.prototype.hasOwnProperty.call(RUNTIME_TOOL_CATALOG, normalized)
-    ? (normalized as RuntimeToolName)
-    : undefined
-}
+export const resolveRuntimeToolName = (name: string): RuntimeToolName | undefined =>
+  Object.hasOwn(RUNTIME_TOOL_CATALOG, name) ? (name as RuntimeToolName) : undefined
 
 const RUNTIME_TOOLSET_DISPLAY_NAMES = {
   terminal: '命令执行器',
   'text-file': '文件编辑器',
   'kb-retrieval': '资料查阅器',
   'computer-use': '电脑操作',
-  'web-browsing': '网页浏览器',
+  web: '网页检索',
+  browser: '内置浏览器',
   'image-generation': '模型生图',
   'agent-control': '任务控制',
   'scheduled-tasks': '定时任务',

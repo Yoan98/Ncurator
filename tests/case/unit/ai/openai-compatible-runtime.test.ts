@@ -15,7 +15,7 @@ const createConfig = (overrides?: Partial<LlmRuntimeConfig>): LlmRuntimeConfig =
 describe('openai compatible runtime options', () => {
   it('normalizes the base url and preserves the configured model name', () => {
     const result = resolveOpenAICompatibleRuntimeOptions(createConfig(), {
-      consumerName: 'browser_use'
+      consumerName: 'Stagehand'
     })
 
     expect(result).toEqual({
@@ -34,7 +34,7 @@ describe('openai compatible runtime options', () => {
           base_url: 'https://api.openai.com',
           model_name: 'gpt-4.1-mini'
         }),
-        { consumerName: 'browser_use' }
+        { consumerName: 'Stagehand' }
       ).providerKind
     ).toBe('openai-compatible')
 
@@ -45,7 +45,7 @@ describe('openai compatible runtime options', () => {
           base_url: 'https://api.deepseek.com',
           model_name: 'deepseek-chat'
         }),
-        { consumerName: 'browser_use' }
+        { consumerName: 'Stagehand' }
       ).providerKind
     ).toBe('openai-compatible')
   })
@@ -57,7 +57,7 @@ describe('openai compatible runtime options', () => {
           providerKind: 'deepseek',
           base_url: 'https://gateway.example.com/v1'
         }),
-        { consumerName: 'browser_use' }
+        { consumerName: 'Stagehand' }
       ).providerKind
     ).toBe('deepseek')
   })

@@ -171,7 +171,7 @@ const waitForBrowserTaskCompletion = async (
     const browserUseFailures = events.filter(
       (event): event is Extract<AiRunEvent, { type: 'tool_call_result' }> =>
         event.type === 'tool_call_result' &&
-        event.toolName === 'browser_use' &&
+        event.toolName.startsWith('browser_') &&
         (Boolean(event.error) || event.result?.ok === false)
     )
     if (browserUseFailures.length >= BROWSER_USE_FAILURE_LIMIT) {
@@ -179,7 +179,7 @@ const waitForBrowserTaskCompletion = async (
       runtime.signal({
         name: 'workbench-browser-use-repeated-failure',
         status: 'failed',
-        message: 'browser_use 连续失败，停止等待模型重复重试。',
+        message: '内置浏览器 连续失败，停止等待模型重复重试。',
         data: {
           failureCount: browserUseFailures.length,
           latestFailure: latestFailure
@@ -192,7 +192,7 @@ const waitForBrowserTaskCompletion = async (
         }
       })
       throw new Error(
-        `browser_use failed ${browserUseFailures.length} times; latest=${JSON.stringify(
+        `内置浏览器 failed ${browserUseFailures.length} times; latest=${JSON.stringify(
           latestFailure?.result || latestFailure?.error || null
         )}`
       )
@@ -233,7 +233,7 @@ const waitForBrowserTaskCompletion = async (
       const lastBrowser = events
         .filter(
           (event): event is Extract<AiRunEvent, { type: 'tool_call_result' }> =>
-            event.type === 'tool_call_result' && event.toolName === 'browser_use'
+            event.type === 'tool_call_result' && event.toolName.startsWith('browser_')
         )
         .at(-1)
       throw new Error(
@@ -257,7 +257,9 @@ const waitForBrowserTaskPause = async (
       throw new Error(`AI run failed while waiting for browser task pause: ${failed.message}`)
     }
     if (
-      events.some((event) => event.type === 'tool_call_started' && event.toolName === 'browser_use')
+      events.some(
+        (event) => event.type === 'tool_call_started' && event.toolName.startsWith('browser_')
+      )
     ) {
       return
     }
@@ -279,7 +281,7 @@ describe('workbench run e2e', () => {
         suite: 'run',
         groups: ['browser'],
         description:
-          '真实 AI 使用 browser_use 操作本地网页（无进程级调试口），验证右侧浏览器面板、网页结果和最终回答闭环。',
+          '真实 AI 使用 内置浏览器 操作本地网页（无进程级调试口），验证右侧浏览器面板、网页结果和最终回答闭环。',
         fixtures: ['tests/fixtures/workspace'],
         knowledge: 'cached',
         serviceMode: 'real',
@@ -384,7 +386,7 @@ describe('workbench run e2e', () => {
           const startedAtMs = Date.now()
           await sendWorkbenchMessage(
             page,
-            `请在右侧内置浏览器中打开 ${server.url}，先调用 ask_user_question 发起一个不带 options 的纯输入协作请求，让我亲自点击网页顶部“用户确认”按钮，等待我的回复；你不要代点。收到回复后，必须使用 browser_use 的 extract 读取正文“协作确认结果”的当前文本（#user-status），原样保留该结果，再继续。页面内容较长，需要滚动到底部，在“操作备注”输入框中输入“${INPUT_NOTE_TOKEN}”，随后悬停“消息图标”后在弹出的菜单中点击“退出登录”，最后把“协作确认结果”与 #status 的最终状态文本分别告诉我。`
+            `请在右侧内置浏览器中打开 ${server.url}，先调用 ask_user_question 发起一个不带 options 的纯输入协作请求，让我亲自点击网页顶部“用户确认”按钮，等待我的回复；你不要代点。收到回复后，必须使用 browser_inspect 的 extract 读取正文“协作确认结果”的当前文本（#user-status），原样保留该结果，再继续。页面内容较长，需要滚动到底部，在“操作备注”输入框中输入“${INPUT_NOTE_TOKEN}”，随后悬停“消息图标”后在弹出的菜单中点击“退出登录”，最后把“协作确认结果”与 #status 的最终状态文本分别告诉我。`
           )
 
           await waitForBrowserPanelOpenedWithApproval(runtime)
@@ -538,7 +540,7 @@ describe('workbench run e2e', () => {
               .some(
                 (event) =>
                   event.type === 'tool_call_result' &&
-                  event.toolName === 'browser_use' &&
+                  event.toolName.startsWith('browser_') &&
                   JSON.stringify(event.result).includes(COLLABORATION_TOKEN)
               )
           await runtime.assertThat(
@@ -570,11 +572,11 @@ describe('workbench run e2e', () => {
           recordWorkbenchAiEvidence(runtime, evidence, 0.8)
           const browserStarts = evidence.events.filter(
             (event): event is Extract<AiRunEvent, { type: 'tool_call_started' }> =>
-              event.type === 'tool_call_started' && event.toolName === 'browser_use'
+              event.type === 'tool_call_started' && event.toolName.startsWith('browser_')
           )
           const browserResults = evidence.events.filter(
             (event): event is Extract<AiRunEvent, { type: 'tool_call_result' }> =>
-              event.type === 'tool_call_result' && event.toolName === 'browser_use'
+              event.type === 'tool_call_result' && event.toolName.startsWith('browser_')
           )
           const browserData = browserResults.map((event) => event.result?.data)
           const processItemTexts = await getWorkbenchPrefixLocator(
@@ -660,7 +662,11 @@ describe('workbench run e2e', () => {
               browserStateAfterRestore.success &&
               browserStateWhileHidden.state?.url === server.url &&
               browserStateAfterRestore.state?.url === server.url,
-            browserActions: browserStarts.map((event) => readToolInputString(event, 'action')),
+            browserActions: browserStarts.map((event) =>
+              event.toolName === 'browser_inspect'
+                ? readToolInputString(event, 'mode')
+                : event.toolName
+            ),
             executionSummaryTexts,
             executionIconKinds,
             browserExecutionItemTexts,
@@ -684,11 +690,11 @@ describe('workbench run e2e', () => {
                 data.actions.every(isBrowserActionCandidate)
             ),
             actUsesActionId: browserStarts.every((event) => {
-              if (readToolInputString(event, 'action') !== 'act') return true
+              if (event.toolName !== 'browser_act') return true
               return Boolean(readToolInputString(event, 'actionId'))
             }),
             actOmitsInstruction: browserStarts.every((event) => {
-              if (readToolInputString(event, 'action') !== 'act') return true
+              if (event.toolName !== 'browser_act') return true
               const input = event.input
               return !(isObjectRecord(input) && 'instruction' in input)
             }),
@@ -701,8 +707,8 @@ describe('workbench run e2e', () => {
               }
               const tabId = navigateResult.tabId
               return browserStarts.every((event) => {
-                const action = readToolInputString(event, 'action')
-                if (action === 'navigate' || action === 'list_tabs' || !action) return true
+                if (['browser_open', 'browser_list_tabs', 'browser_act'].includes(event.toolName))
+                  return true
                 return readToolInputString(event, 'tabId') === tabId
               })
             })(),
@@ -738,7 +744,7 @@ describe('workbench run e2e', () => {
               result.restoredLatestBrowserState,
             {
               name: 'workbench-browser-use-panel-real',
-              message: 'browser_use 任务完成后，页面 #status 必须包含退出与备注终态。',
+              message: '内置浏览器 任务完成后，页面 #status 必须包含退出与备注终态。',
               data: {
                 runCompleted: result.eventTypes.includes('run_completed'),
                 pageStatus: result.browserRuntimeAfterBackgroundRun.resultText,

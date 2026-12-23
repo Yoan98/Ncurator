@@ -1,13 +1,9 @@
+import { bindTool } from '../utils/bindTool'
 import { applyUniqueTextEdits } from '../../../../../utils/textEdits'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { tool, type StructuredToolInterface } from '@langchain/core/tools'
-import type {
-  AiFileChangeRecord,
-  AiToolCallResult,
-  IpcJsonObject,
-  JsonObject
-} from '../../../../../../shared/types'
+import type { StructuredToolInterface } from '@langchain/core/tools'
+import type { AiToolCallResult, JsonObject } from '../../../../../../shared/types'
 import type { WorkspaceCapabilityBuildInput } from '../types'
 import {
   countUnicodeCharacters,
@@ -22,14 +18,13 @@ import { wrapModelTextLines } from '../../shared/renderFamilies/shared'
 import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
 import {
-  TEXT_FILE_EDIT_TOOL_SPEC,
   TEXT_FILE_READ_MAX_LINE_CHARS,
   TEXT_FILE_READ_MAX_LINES,
-  TEXT_FILE_READ_TOOL_SPEC,
+  type FileWriteInput,
   type FileEditInput,
   type FileReadInput,
   type FileReadOutput
-} from './toolSpecs'
+} from './toolSchemas'
 import {
   calculateBufferChecksum,
   decodeTextFile,
@@ -41,11 +36,6 @@ import {
 
 type TextFileToolFailure = Error & {
   resultData?: JsonObject
-}
-
-type AppliedEdit = {
-  message: string
-  record?: AiFileChangeRecord
 }
 
 type MatchedReplacement = {
@@ -98,7 +88,7 @@ const applyReplacements = (content: string, replacements: MatchedReplacement[]):
 
 const applyUniqueEdits = (
   content: string,
-  edits: Extract<FileEditInput, { action: 'edit' }>['edits'],
+  edits: FileEditInput['edits'],
   sourcePath: string
 ): { content: string; changeCount: number } => {
   return { content: applyUniqueTextEdits(content, edits, sourcePath), changeCount: edits.length }
@@ -140,24 +130,11 @@ const ensureCreateTargetAvailable = async (sourcePath: string): Promise<void> =>
   }
 }
 
-const buildEditMessage = (input: {
-  action: FileEditInput['action']
-  sourcePath: string
-  changeCount: number
-}): string => {
-  if (input.action === 'create') return `已创建文件：${input.sourcePath}。`
-  if (input.action === 'rewrite') return `已完整改写文件：${input.sourcePath}。`
-  if (input.action === 'edit') {
-    return `已在 ${input.sourcePath} 中应用 ${input.changeCount} 处修改。`
-  }
-  return `已在 ${input.sourcePath} 中替换 ${input.changeCount} 处内容。`
-}
-
 const editTextFile = async (
   buildInput: WorkspaceCapabilityBuildInput,
-  args: FileEditInput
-): Promise<AppliedEdit> => {
-  const allowMissing = args.action === 'create'
+  args: FileWriteInput | FileEditInput
+) => {
+  const allowMissing = 'mode' in args && args.mode === 'create'
   const sourcePath = await resolveSafeTextFilePath({
     sourcePath: args.sourcePath,
     allowMissing
@@ -171,7 +148,7 @@ const editTextFile = async (
     let afterBuffer: Buffer
     let changeCount = 1
 
-    if (args.action === 'create') {
+    if (allowMissing) {
       await fs.mkdir(path.dirname(sourcePath), { recursive: true })
       await resolveSafeTextFilePath({
         sourcePath: args.sourcePath,
@@ -190,18 +167,18 @@ const editTextFile = async (
       const decoded = decodeTextFile(beforeBuffer, args.sourcePath)
       beforeNormalized = decoded.normalizedContent
 
-      if (args.action === 'rewrite') {
+      if ('mode' in args) {
         afterNormalized = normalizeToLf(args.content)
         changeCount = 1
-      } else if (args.action === 'edit') {
+      } else if (args.match !== 'all') {
         const applied = applyUniqueEdits(beforeNormalized, args.edits, args.sourcePath)
         afterNormalized = applied.content
         changeCount = applied.changeCount
       } else {
         const applied = applyReplaceAll({
           content: beforeNormalized,
-          oldText: args.oldText,
-          newText: args.newText,
+          oldText: args.edits[0]!.oldText,
+          newText: args.edits[0]!.newText,
           sourcePath: args.sourcePath
         })
         afterNormalized = applied.content
@@ -221,17 +198,14 @@ const editTextFile = async (
       throw new Error(`无法写入 ${args.sourcePath}，不支持二进制文本。`)
     }
 
-    const confirmed = await buildInput.ctx.writeFileChange({
+    await buildInput.ctx.writeFileChange({
       sourcePath,
       buffer: afterBuffer,
       capability: 'text_file',
       expectedChecksum: beforeChecksum,
-      created: args.action === 'create'
+      created: allowMissing
     })
-    return {
-      message: buildEditMessage({ action: args.action, sourcePath: args.sourcePath, changeCount }),
-      record: confirmed.record
-    }
+    return { changeCount }
   })
 }
 
@@ -252,9 +226,7 @@ const readTextFile = async (args: FileReadInput): Promise<FileReadOutput> => {
   const totalLines = lines.length
   const startLine = args.startLine || 1
   if (startLine > totalLines) {
-    throw new Error(
-      `startLine ${startLine} 超出 ${args.sourcePath} 的范围（共 ${totalLines} 行）`
-    )
+    throw new Error(`startLine ${startLine} 超出 ${args.sourcePath} 的范围（共 ${totalLines} 行）`)
   }
   const requestedEndLine = Math.min(
     totalLines,
@@ -302,9 +274,8 @@ export const buildTextFileCapabilityTools = (
   })
 
   // Activity 的 actionType 是内部稳定键，保留 text_file_*；模型可见工具名已改为 file_*。
-  const fileRead = tool(
-    async (rawArgs) => {
-      const args = rawArgs as FileReadInput
+  const fileRead = bindTool('file_read', {
+    execute: async (args, toolName) => {
       safeEmitActivity(buildInput, {
         actionType: 'text_file_read',
         status: 'started',
@@ -312,13 +283,11 @@ export const buildTextFileCapabilityTools = (
       })
       return await withToolLifecycle({
         emitter: toolEvents,
-        toolName: TEXT_FILE_READ_TOOL_SPEC.name,
-        args: args as IpcJsonObject,
+        toolName,
+        args,
         execute: async (session) => {
           const payload = await readTextFile(args)
-          session.succeed(
-            toToolResult({ toolName: TEXT_FILE_READ_TOOL_SPEC.name, ok: true, data: payload })
-          )
+          session.succeed(toToolResult({ toolName, ok: true, data: payload }))
           safeEmitActivity(buildInput, {
             actionType: 'text_file_read',
             status: 'completed',
@@ -331,7 +300,7 @@ export const buildTextFileCapabilityTools = (
           session.fail(
             error.message,
             toToolResult({
-              toolName: TEXT_FILE_READ_TOOL_SPEC.name,
+              toolName,
               ok: false,
               data: failure.resultData || { error: error.message }
             })
@@ -343,66 +312,38 @@ export const buildTextFileCapabilityTools = (
           })
         }
       })
-    },
-    {
-      name: TEXT_FILE_READ_TOOL_SPEC.name,
-      description: TEXT_FILE_READ_TOOL_SPEC.promptSpec.description,
-      schema: TEXT_FILE_READ_TOOL_SPEC.inputSchema
     }
-  )
+  })
 
-  const fileEdit = tool(
-    async (rawArgs) => {
-      const args = rawArgs as FileEditInput
+  const mutate = async (args: FileEditInput | FileWriteInput) => {
+    const actionType = 'text_file_edit'
+    const summary = args.sourcePath
+    safeEmitActivity(buildInput, { actionType, status: 'started', summary })
+    try {
+      const result = await editTextFile(buildInput, args)
+      safeEmitActivity(buildInput, { actionType, status: 'completed', summary })
+      return result
+    } catch (error) {
       safeEmitActivity(buildInput, {
-        actionType: 'text_file_edit',
-        status: 'started',
-        summary: `${args.action}: ${args.sourcePath}`
+        actionType,
+        status: 'failed',
+        summary: error instanceof Error ? error.message : summary
       })
-      return await withToolLifecycle({
-        emitter: toolEvents,
-        toolName: TEXT_FILE_EDIT_TOOL_SPEC.name,
-        args: args as IpcJsonObject,
-        execute: async (session) => {
-          const applied = await editTextFile(buildInput, args)
-          const payload = {}
-          session.succeed(
-            toToolResult({
-              toolName: TEXT_FILE_EDIT_TOOL_SPEC.name,
-              ok: true,
-              data: payload
-            })
-          )
-          safeEmitActivity(buildInput, {
-            actionType: 'text_file_edit',
-            status: 'completed',
-            summary: applied.message
-          })
-          return applied.message
-        },
-        onError: (error, session) => {
-          session.fail(
-            error.message,
-            toToolResult({
-              toolName: TEXT_FILE_EDIT_TOOL_SPEC.name,
-              ok: false,
-              data: { error: error.message }
-            })
-          )
-          safeEmitActivity(buildInput, {
-            actionType: 'text_file_edit',
-            status: 'failed',
-            summary: error.message
-          })
-        }
-      })
-    },
-    {
-      name: TEXT_FILE_EDIT_TOOL_SPEC.name,
-      description: TEXT_FILE_EDIT_TOOL_SPEC.promptSpec.description,
-      schema: TEXT_FILE_EDIT_TOOL_SPEC.inputSchema
+      throw error
     }
-  )
+  }
 
-  return { tools: [fileRead, fileEdit] }
+  return {
+    tools: [
+      fileRead,
+      bindTool('file_write', {
+        emitter: toolEvents,
+        execute: mutate
+      }),
+      bindTool('file_edit', {
+        emitter: toolEvents,
+        execute: mutate
+      })
+    ]
+  }
 }

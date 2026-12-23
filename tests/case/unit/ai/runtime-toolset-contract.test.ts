@@ -4,7 +4,7 @@ import { getToolFamilyDefinition } from '../../../../src/main/services/ai/human/
 import { createHumanRuntimeCache } from '../../../../src/main/services/ai/human/node/utils/runtimeCache'
 import type { AiRunContext } from '../../../../src/main/services/ai/types'
 import { buildModelToolResultDelivery } from '../../../../src/main/services/ai/human/shared/modelToolResult'
-import { SKILL_CONFIG_SCHEMA } from '../../../../src/main/services/ai/human/tools/skillManagement/toolSchemas'
+import { SKILL_UPDATE_SCHEMA } from '../../../../src/main/services/ai/human/tools/skillManagement/toolSchemas'
 import { isToolAllowed } from '../../../../src/main/services/ai/run/toolPolicy'
 import {
   getEffectiveLoadedToolsetIds,
@@ -13,15 +13,16 @@ import {
   listExternalToolsetDefinitions
 } from '../../../../src/main/services/ai/human/toolsets'
 import {
-  SCHEDULED_TASK_ACTION_SPEC,
-  SCHEDULED_TASK_LIST_SPEC
-} from '../../../../src/main/services/ai/human/tools/scheduledTasks/toolSpecs'
+  SCHEDULED_TASK_CREATE_SCHEMA,
+  SCHEDULED_TASK_UPDATE_SCHEMA,
+  SCHEDULED_TASK_DELETE_SCHEMA,
+  SCHEDULED_TASK_LIST_SCHEMA
+} from '../../../../src/main/services/ai/human/tools/scheduledTasks/toolSchemas'
 
 describe('ai unit runtime toolset contract', () => {
   it('exposes only incremental memory writes as a builtin main-agent tool and returns immediately', async () => {
     expect(getToolsetDefinition('agent-control')).toMatchObject({
       source: 'builtin',
-      countsTowardToolBudget: false,
       toolNames: expect.arrayContaining(['memory'])
     })
     expect(isToolAllowed({ isSubagent: true }, 'memory')).toBe(false)
@@ -42,6 +43,9 @@ describe('ai unit runtime toolset contract', () => {
       { category: 'project_background', action: 'append', content: '无效' },
       { action: 'read' },
       { action: 'rewrite', content: '无效' },
+      { action: 'append' },
+      { action: 'append', content: 'test', edits: [{ oldText: 'old', newText: 'new' }] },
+      { action: 'edit', content: 'test', edits: [{ oldText: 'old', newText: 'new' }] },
       { action: 'edit', edits: [] }
     ])
       expect(MEMORY_SCHEMA.safeParse(args).success).toBe(false)
@@ -77,44 +81,40 @@ describe('ai unit runtime toolset contract', () => {
   })
 
   it('keeps skill management minimal and restricted to the main partner', () => {
-    expect(getToolsetDefinition('agent-control').toolNames).not.toContain('skill_config')
+    expect(getToolsetDefinition('agent-control').toolNames).not.toContain('skill_update')
     expect(getToolsetDefinition('skill-management')).toMatchObject({
       source: 'external',
-      toolNames: ['skill_config'],
-      countsTowardToolBudget: true
+      toolNames: ['skill_list', 'skill_update']
     })
     for (const input of [
-      { action: 'list' },
-      { action: 'update', skills: [{ name: 'weekly-report', enabled: true }] },
+      { skills: [{ name: 'weekly-report', enabled: true }] },
       {
-        action: 'update',
         skills: [
           { name: 'weekly-report', enabled: false },
           { name: 'writing-style', enabled: true }
         ]
       }
     ])
-      expect(SKILL_CONFIG_SCHEMA.safeParse(input).success).toBe(true)
+      expect(SKILL_UPDATE_SCHEMA.safeParse(input).success).toBe(true)
     for (const input of [
       {},
       { name: 'weekly-report' },
       { name: 'weekly-report', enabled: true },
       { action: 'list', name: 'weekly-report' },
-      { action: 'update', skills: [] },
-      { action: 'update', skills: [{ name: '../escape', enabled: true }] },
-      { action: 'update', skills: [{ name: 'weekly-report' }] },
-      { action: 'update', skills: [{ name: 'weekly-report', enabled: true, partnerId: 'other' }] },
+      { skills: [] },
+      { skills: [{ name: '../escape', enabled: true }] },
+      { skills: [{ name: 'weekly-report' }] },
+      { skills: [{ name: 'weekly-report', enabled: true, partnerId: 'other' }] },
       {
-        action: 'update',
         skills: [
           { name: 'weekly-report', enabled: false },
           { name: 'weekly-report', enabled: true }
         ]
       }
     ])
-      expect(SKILL_CONFIG_SCHEMA.safeParse(input).success).toBe(false)
-    expect(isToolAllowed({ isSubagent: true }, 'skill_config')).toBe(false)
-    expect(isToolAllowed({ isSubagent: false }, 'skill_config')).toBe(true)
+      expect(SKILL_UPDATE_SCHEMA.safeParse(input).success).toBe(false)
+    expect(isToolAllowed({ isSubagent: true }, 'skill_update')).toBe(false)
+    expect(isToolAllowed({ isSubagent: false }, 'skill_update')).toBe(true)
   })
 
   it('delivers the affected Chinese partner names and validation reason to the model', async () => {
@@ -122,8 +122,8 @@ describe('ai unit runtime toolset contract', () => {
     const delivered = await buildModelToolResultDelivery({
       ctx: { platform: 'macos' } as AiRunContext,
       toolCallId: 'sync-budget-error',
-      args: { action: 'update', skills: [{ name: 'weekly-report', enabled: true }] },
-      result: { toolName: 'skill_config', ok: false, data: { error } }
+      args: { skills: [{ name: 'weekly-report', enabled: true }] },
+      result: { toolName: 'skill_update', ok: false, data: { error } }
     })
     expect(delivered).toEqual({ ok: false, content: error })
   })
@@ -133,9 +133,9 @@ describe('ai unit runtime toolset contract', () => {
     const list = await buildModelToolResultDelivery({
       ctx,
       toolCallId: 'list',
-      args: { action: 'list' },
+      args: {},
       result: {
-        toolName: 'skill_config',
+        toolName: 'skill_list',
         ok: true,
         data: [
           { name: 'weekly-report', enabled: true },
@@ -147,10 +147,32 @@ describe('ai unit runtime toolset contract', () => {
     const updated = await buildModelToolResultDelivery({
       ctx,
       toolCallId: 'update',
-      args: { action: 'update', skills: [{ name: 'weekly-report', enabled: true }] },
-      result: { toolName: 'skill_config', ok: true, data: {} }
+      args: { skills: [{ name: 'weekly-report', enabled: true }] },
+      result: { toolName: 'skill_update', ok: true, data: {} }
     })
     expect(updated.content).toBe('修改成功。')
+  })
+
+  it('rejects direct invocation of graph-owned tools instead of reporting false success', async () => {
+    const ctx = { runId: 'r', partnerId: 'p', isSubagent: false, platform: 'macos' } as AiRunContext
+    const tools = getToolFamilyDefinition('agent-control').buildTools({
+      ctx,
+      cache: createHumanRuntimeCache(),
+      runId: ctx.runId,
+      partnerId: ctx.partnerId,
+      taskId: 't'
+    })
+    const calls = {
+      load_toolset: { toolsetNames: ['browser'] },
+      load_skill: { skillNames: ['weekly-report'] },
+      update_plan: { plan: [{ title: '核对输入', status: 'todo' }] },
+      ask_user_question: { questions: [{ question: '需要哪种格式？' }] }
+    }
+    for (const [name, args] of Object.entries(calls)) {
+      const tool = tools.find((item) => item.name === name)
+      if (!tool) throw new Error(name)
+      await expect(tool.invoke(args)).rejects.toThrow('必须由专用节点执行')
+    }
   })
 
   it('exposes builtin toolsets', () => {
@@ -158,95 +180,54 @@ describe('ai unit runtime toolset contract', () => {
       'terminal',
       'text-file',
       'kb-retrieval',
-      'web-browsing',
+      'web',
       'computer-use',
       'agent-control'
     ])
     expect(listExternalToolsetDefinitions().map((definition) => definition.toolsetId)).toEqual([
+      'browser',
       'scheduled-tasks',
       'skill-management'
     ])
   })
 
   it('does not restore removed toolsets or register terminal engines as tools', () => {
-    const tools = [...listBuiltinToolsetDefinitions(),...listExternalToolsetDefinitions()].flatMap(group=>group.toolNames)
-    expect(tools.filter(name => /^(?:docx_|ppt_|excel_|pdf_|ncurator-)/.test(name))).toEqual([])
+    const tools = [...listBuiltinToolsetDefinitions(), ...listExternalToolsetDefinitions()].flatMap(
+      (group) => group.toolNames
+    )
+    expect(tools.filter((name) => /^(?:docx_|ppt_|excel_|pdf_|ncurator-)/.test(name))).toEqual([])
   })
 
-  it('binds scheduled task toolset to one read tool and one action tool', () => {
+  it('separates scheduled task operations and rejects ambiguous inputs', () => {
     expect(getToolsetDefinition('scheduled-tasks').toolNames).toEqual([
       'scheduled_task_list',
-      'scheduled_task_action'
+      'scheduled_task_create',
+      'scheduled_task_update',
+      'scheduled_task_delete'
     ])
+    const base = { name: '晨报', description: '整理今天的安排', day: 'daily', timeOfDay: '09:00' }
+    for (const day of ['daily', 'monday', 'sunday'])
+      expect(SCHEDULED_TASK_CREATE_SCHEMA.safeParse({ ...base, day }).success).toBe(true)
+    for (const invalid of [
+      { timeOfDay: '9:00' },
+      { day: 'weekly' },
+      { weekday: 1 },
+      { enabled: false }
+    ])
+      expect(SCHEDULED_TASK_CREATE_SCHEMA.safeParse({ ...base, ...invalid }).success).toBe(false)
+    expect(SCHEDULED_TASK_UPDATE_SCHEMA.safeParse({ id: 'task-1' }).success).toBe(false)
+    expect(SCHEDULED_TASK_UPDATE_SCHEMA.safeParse({ id: 'task-1', enabled: false }).success).toBe(
+      true
+    )
+    expect(SCHEDULED_TASK_DELETE_SCHEMA.safeParse({ id: 'task-1' }).success).toBe(true)
+    expect(SCHEDULED_TASK_LIST_SCHEMA.safeParse({ unexpected: true }).success).toBe(false)
   })
-
-  it('keeps scheduled task operations in one action schema', () => {
-    expect(SCHEDULED_TASK_LIST_SPEC.supportsParallel).toBeFalsy()
-    expect(SCHEDULED_TASK_ACTION_SPEC.supportsParallel).toBeFalsy()
-
-    const create = SCHEDULED_TASK_ACTION_SPEC.inputSchema.safeParse({
-      action: 'create',
-      name: '晨报',
-      description: '整理今天的安排',
-      scheduleType: 'daily',
-      timeOfDay: '09:00'
-    })
-    expect(create.success).toBe(true)
-    expect(
-      SCHEDULED_TASK_ACTION_SPEC.inputSchema.safeParse({
-        action: 'create',
-        name: '晨报',
-        description: '整理今天的安排',
-        scheduleType: 'daily',
-        timeOfDay: '9:00'
-      }).success
-    ).toBe(false)
-    expect(
-      SCHEDULED_TASK_ACTION_SPEC.inputSchema.safeParse({
-        action: 'create',
-        name: '晨报',
-        description: '整理今天的安排',
-        scheduleType: 'weekly',
-        timeOfDay: '09:00'
-      }).success
-    ).toBe(false)
-    expect(
-      SCHEDULED_TASK_ACTION_SPEC.inputSchema.safeParse({
-        action: 'create',
-        name: '晨报',
-        description: '整理今天的安排',
-        scheduleType: 'weekly',
-        timeOfDay: '09:00',
-        weekday: 1
-      }).success
-    ).toBe(true)
-    const createWithUnknownField = SCHEDULED_TASK_ACTION_SPEC.inputSchema.safeParse({
-      action: 'create',
-      name: '晨报',
-      description: '整理今天的安排',
-      scheduleType: 'daily',
-      timeOfDay: '09:00',
-      enabled: false
-    })
-    expect(createWithUnknownField.success).toBe(false)
-    expect(
-      SCHEDULED_TASK_ACTION_SPEC.inputSchema.safeParse({
-        action: 'update',
-        id: 'task-1'
-      }).success
-    ).toBe(false)
-    expect(SCHEDULED_TASK_LIST_SPEC.inputSchema.safeParse({ unexpected: true }).success).toBe(false)
-    expect(
-      SCHEDULED_TASK_ACTION_SPEC.inputSchema.safeParse({ action: 'delete', id: 'task-1' }).success
-    ).toBe(true)
-  })
-
   it('includes builtin toolsets in effective toolsets before any external loading', () => {
     expect(getEffectiveLoadedToolsetIds([])).toEqual([
       'terminal',
       'text-file',
       'kb-retrieval',
-      'web-browsing',
+      'web',
       'computer-use',
       'agent-control'
     ])

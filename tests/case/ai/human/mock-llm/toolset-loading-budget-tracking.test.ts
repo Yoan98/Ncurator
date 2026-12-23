@@ -78,8 +78,8 @@ describe('ai human mock-llm backend', () => {
             latestToolsetLoadingStep.availableToolNames.includes('kb_list_documents') &&
             latestToolsetLoadingStep.availableToolNames.includes('kb_search') &&
             latestToolsetLoadingStep.availableToolNames.includes('scheduled_task_list') &&
-            latestToolsetLoadingStep.availableToolNames.includes('scheduled_task_action') &&
-            latestToolsetLoadingStep.availableToolNames.includes('skill_config') &&
+            latestToolsetLoadingStep.availableToolNames.includes('scheduled_task_create') &&
+            latestToolsetLoadingStep.availableToolNames.includes('skill_list') &&
             latestToolsetLoadingStep.availableToolNames.includes('read_image') &&
             latestToolsetLoadingStep.summary.includes('当前 active tools=') &&
             !latestToolsetLoadingStep.summary.includes('已淘汰最早加载的 toolset='),

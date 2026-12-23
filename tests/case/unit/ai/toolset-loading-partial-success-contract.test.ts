@@ -134,7 +134,7 @@ describe('ai unit toolset loading partial success', () => {
       requestedToolsetNames: ['terminal'],
       loadedToolsetIds: [],
       skippedDuplicateToolsetIds: [],
-      skippedUnknownToolsetNames: []
+      skippedUnknownToolsetNames: ['terminal']
     })
     expect(nextState.toolsets.loadedToolsetIds).toEqual([])
   })

@@ -13,8 +13,8 @@ describe('assistant process icons and latest action', () => {
       getAssistantToolItemCopy(tool, 'completed', input)
         .detail.map((part) => part.text)
         .join('')
-    const args = { action: 'act', actionId: 'click-13', tabId: 'tab_03', text: 'private input' }
-    const projection = getToolDisplayInput('browser_use', args, {
+    const args = { actionId: 'click-13', text: 'private input' }
+    const projection = getToolDisplayInput('browser_act', args, {
       action: 'act',
       executed: {
         method: 'click',
@@ -24,12 +24,12 @@ describe('assistant process icons and latest action', () => {
       }
     })
     expect(projection).toEqual({ action: 'act', method: 'click', instruction: '打开产品说明' })
-    expect(detail('browser_use', projection!)).toBe('打开产品说明')
-    expect(detail('browser_use', args)).toBe('操作页面')
-    expect(detail('browser_use', { action: 'observe', instruction: '查看导航菜单' })).toBe(
+    expect(detail('browser_act', projection!)).toBe('打开产品说明')
+    expect(detail('browser_act', args)).toBe('操作页面')
+    expect(detail('browser_inspect', { mode: 'observe', instruction: '查看导航菜单' })).toBe(
       '查看导航菜单'
     )
-    expect(detail('browser_use', { action: 'screenshot', tabId: 'tab_03' })).toBe('截取页面')
+    expect(detail('browser_screenshot', { tabId: 'tab_03' })).toBe('截取页面')
     expect(detail('terminal_write_stdin', { terminalId: 'term_8d31b' })).toBe('读取终端输出')
     expect(detail('terminal_write_stdin', { action: 'close', terminalId: 'term_8d31b' })).toBe(
       '关闭终端'
@@ -70,14 +70,13 @@ describe('assistant process icons and latest action', () => {
       }).headerShort
     ).toBe('加载 skill 管理')
     expect(
-      getAssistantToolItemCopy('skill_config', 'completed', {
-        action: 'update',
+      getAssistantToolItemCopy('skill_update', 'completed', {
         skills: [{ name: 'weekly-report', enabled: true }]
       }).headerShort
     ).toBe('更新 skill 配置')
-    expect(
-      getAssistantToolItemCopy('skill_config', 'completed', { action: 'list' }).headerShort
-    ).toBe('查看 skill 配置')
+    expect(getAssistantToolItemCopy('skill_list', 'completed', {}).headerShort).toBe(
+      '查看 skill 配置'
+    )
   })
   it('uses semantic icons for single-tool activities', () => {
     expect(resolveItemIconKind({ toolName: 'terminal_run' })).toBe('terminal')
@@ -106,9 +105,9 @@ describe('assistant process icons and latest action', () => {
         'memory',
         'list_agent',
         'update_plan',
-        'scheduled_task_action',
+        'scheduled_task_create',
         'scheduled_task_list',
-        'skill_config'
+        'skill_update'
       ].map((name) => resolveItemIconKind({ toolName: name as ToolName }))
     ).toEqual([
       'computer',
@@ -124,17 +123,25 @@ describe('assistant process icons and latest action', () => {
   })
 
   it('preserves the individual icon for each action, including actions from the same tool', () => {
-    const actions = ['navigate', 'observe', 'act', 'extract', 'screenshot', 'scroll', 'list_tabs']
+    const actions: ToolName[] = [
+      'browser_open',
+      'browser_inspect',
+      'browser_act',
+      'browser_inspect',
+      'browser_screenshot',
+      'browser_scroll',
+      'browser_list_tabs'
+    ]
     expect(
-      actions.map((action) => resolveItemIconKind({ toolName: 'browser_use', input: { action } }))
+      actions.map((toolName, index) =>
+        resolveItemIconKind({ toolName, input: { mode: index === 1 ? 'observe' : 'extract' } })
+      )
     ).toEqual(['web', 'eye', 'browser', 'extract', 'camera', 'scroll', 'window'])
-    expect(resolveItemIconKind({ toolName: 'browser_use', headerShortText: '打开网页' })).toBe(
+    expect(resolveItemIconKind({ toolName: 'browser_open', headerShortText: '打开网页' })).toBe(
       'web'
     )
-    expect(resolveItemIconKind({ toolName: 'web_search', input: { type: 'search' } })).toBe(
-      'search'
-    )
-    expect(resolveItemIconKind({ toolName: 'web_search', input: { type: 'fetch' } })).toBe('fetch')
+    expect(resolveItemIconKind({ toolName: 'web_search' })).toBe('search')
+    expect(resolveItemIconKind({ toolName: 'web_fetch' })).toBe('fetch')
     expect(resolveItemIconKind({ toolName: 'read_image' })).toBe('image')
   })
 })

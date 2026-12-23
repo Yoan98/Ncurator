@@ -30,24 +30,7 @@ const toJsonValue = (value: unknown): JsonValue => {
 const preview = (value: string): string =>
   value.length <= PREVIEW_CHARS ? value : `${value.slice(0, PREVIEW_CHARS)}…`
 
-const readProviderToolDefinition = (tool: StructuredToolInterface): AiLlmRequestWireTool | undefined => {
-  if (!isRecord(tool.extras)) return undefined
-  const definition = tool.extras.providerToolDefinition
-  if (!isRecord(definition)) return undefined
-  const fn = definition.function
-  if (!isRecord(fn)) return undefined
-  const name = String(fn.name || tool.name || '').trim()
-  if (!name) return undefined
-  return {
-    name,
-    description: String(fn.description || tool.description || ''),
-    parameters: toJsonValue(fn.parameters)
-  }
-}
-
 const serializeBoundTool = (tool: StructuredToolInterface): AiLlmRequestWireTool => {
-  const fromExtras = readProviderToolDefinition(tool)
-  if (fromExtras) return fromExtras
   const converted = convertToOpenAITool(tool)
   const fn = isRecord(converted) && isRecord(converted.function) ? converted.function : undefined
   return {
@@ -97,11 +80,7 @@ export const serializeChatToolsRequestWire = (input: {
   }
 }
 
-const diffStrings = (
-  path: string,
-  left: string,
-  right: string
-): AiLlmRequestWireDiff => ({
+const diffStrings = (path: string, left: string, right: string): AiLlmRequestWireDiff => ({
   equal: false,
   firstPath: path,
   leftPreview: preview(left),
@@ -144,7 +123,11 @@ export const diffChatToolsRequestWire = (
     const rightTool = right.tools[index]
     if (!leftTool || !rightTool) {
       return {
-        ...diffStrings(`tools[${index}]`, leftTool ? 'present' : 'missing', rightTool ? 'present' : 'missing'),
+        ...diffStrings(
+          `tools[${index}]`,
+          leftTool ? 'present' : 'missing',
+          rightTool ? 'present' : 'missing'
+        ),
         toolsHashEqual,
         messagesHashEqual
       }

@@ -10,7 +10,6 @@ import { imageRequestId, requestManagedImage } from '../../../../officialApi/man
 import { recordCreatedMedia } from '../../../fileChanges/recordCreatedMedia'
 import type { AiRunContext } from '../../../types'
 import type { GenerateImageInput, GenerateImageOutput } from './toolSchemas'
-import { IMAGE_GENERATION_DISABLED } from './toolSpecs'
 
 const maxReferenceBytes = 30 * 1024 * 1024
 
@@ -93,7 +92,7 @@ export async function generateImage(
   args: GenerateImageInput,
   toolCallId: string
 ): Promise<GenerateImageOutput> {
-  if (!(await ctx.isImageGenerationEnabled())) throw new Error(IMAGE_GENERATION_DISABLED)
+  if (!(await ctx.isImageGenerationEnabled())) throw new Error('生图工具已被用户关闭')
   let account
   try {
     account = currentDomesticDesktopAccount()

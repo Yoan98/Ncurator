@@ -45,7 +45,7 @@ describe('Skill configuration real tools', () => {
             userSkillService: service
           })
           const reader = createTextFileToolHarness(runtime, { partnerId: 'a' })
-          const empty = await tools.invoke('skill_config', { action: 'list' })
+          const empty = await tools.invoke('skill_list', {})
           const directory = path.join(service.getRootDirectory(), 'report')
           await fs.mkdir(path.join(directory, 'scripts'), { recursive: true })
           const markdown = (body: string) =>
@@ -56,9 +56,8 @@ describe('Skill configuration real tools', () => {
           await fs.writeFile(script, 'raise Exception("must not execute while configuring")', {
             mode: 0o751
           })
-          const discovered = await tools.invoke('skill_config', { action: 'list' })
-          const enabled = await tools.invoke('skill_config', {
-            action: 'update',
+          const discovered = await tools.invoke('skill_list', {})
+          const enabled = await tools.invoke('skill_update', {
             skills: [{ name: 'report', enabled: true }]
           })
           service.create({ name: 'other', description: 'Keep', body: 'Keep' })
@@ -69,8 +68,7 @@ describe('Skill configuration real tools', () => {
           const body = service.loadEnabled('a', 'report').body
           await fs.writeFile(filename, 'invalid')
           const error = await tools
-            .invoke('skill_config', {
-              action: 'update',
+            .invoke('skill_update', {
               skills: [{ name: 'report', enabled: true }]
             })
             .then(
@@ -78,9 +76,8 @@ describe('Skill configuration real tools', () => {
               (reason: Error) => reason.message
             )
           await fs.rm(directory, { recursive: true })
-          const missing = await tools.invoke('skill_config', { action: 'list' })
-          const disabled = await tools.invoke('skill_config', {
-            action: 'update',
+          const missing = await tools.invoke('skill_list', {})
+          const disabled = await tools.invoke('skill_update', {
             skills: [{ name: 'report', enabled: false }]
           })
           const a = service.getSelection('a').skillNames
@@ -100,12 +97,10 @@ describe('Skill configuration real tools', () => {
           })
           service.create({ name: 'old', description: 'Old', body: 'x'.repeat(40 * 1024) })
           service.create({ name: 'new', description: 'New', body: 'y'.repeat(60 * 1024) })
-          await tools.invoke('skill_config', {
-            action: 'update',
+          await tools.invoke('skill_update', {
             skills: [{ name: 'old', enabled: true }]
           })
-          const swapped = await tools.invoke('skill_config', {
-            action: 'update',
+          const swapped = await tools.invoke('skill_update', {
             skills: [
               { name: 'new', enabled: true },
               { name: 'old', enabled: false }
@@ -113,8 +108,7 @@ describe('Skill configuration real tools', () => {
           })
           const finalSelection = service.getSelection('a').skillNames
           const rejected = await tools
-            .invoke('skill_config', {
-              action: 'update',
+            .invoke('skill_update', {
               skills: [
                 { name: 'new', enabled: false },
                 { name: 'old', enabled: true },
@@ -127,7 +121,7 @@ describe('Skill configuration real tools', () => {
             )
           const afterRejected = service.getSelection('a').skillNames
           const overflow = await tools
-            .invoke('skill_config', { action: 'update', skills: [{ name: 'old', enabled: true }] })
+            .invoke('skill_update', { skills: [{ name: 'old', enabled: true }] })
             .then(
               () => false,
               () => true
@@ -139,12 +133,12 @@ describe('Skill configuration real tools', () => {
               description: 'Keep',
               body: 'Read'
             })
-          const list = await tools.invoke('skill_config', { action: 'list' })
+          const list = await tools.invoke('skill_list', {})
           const delivery = await buildModelToolResultDelivery({
             ctx: reader.ctx,
             toolCallId: 'catalog',
-            args: { action: 'list' },
-            result: { toolName: 'skill_config', ok: true, data: list }
+            args: {},
+            result: { toolName: 'skill_list', ok: true, data: list }
           })
           const sourcePath = delivery.content.match(/^完整结果：(.+)$/mu)?.[1]
           if (!sourcePath || !delivery.ok) throw new Error(delivery.content.slice(0, 300))

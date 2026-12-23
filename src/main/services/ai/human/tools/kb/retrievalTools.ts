@@ -1,4 +1,4 @@
-import { tool } from '@langchain/core/tools'
+import { bindTool } from '../utils/bindTool'
 import type {
   AiToolCallResult,
   DocumentRecord,
@@ -8,12 +8,10 @@ import type {
 } from '../../../../../../shared/types'
 import type { KnowledgeRetrievalContext } from '../../../types'
 import { normalizeForIpc } from '../../../../../utils/serialization'
-import { KB_LIST_DOCUMENTS_TOOL_SPEC, KB_SEARCH_TOOL_SPEC } from './toolSpecs'
 import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
 
-export const KB_INDEXING_IN_PROGRESS_ERROR =
-  '知识库索引正在更新，请等待索引更新完成后再搜索。'
+export const KB_INDEXING_IN_PROGRESS_ERROR = '知识库索引正在更新，请等待索引更新完成后再搜索。'
 const MAX_RETRIEVAL_LIMIT = 50
 const MAX_LIST_PAGE_SIZE = 50
 
@@ -82,14 +80,10 @@ const resolveRequestedDocumentIds = (requestedIds: string[] | undefined): string
 
 const assertDocumentHasSourceLocation = (document: DocumentRecord): void => {
   if (document.source_type === 'file' && !document.file_path?.trim()) {
-    throw new Error(
-      `知识库文档缺少本地文件路径：${document.name}（${document.id}）`
-    )
+    throw new Error(`知识库文档缺少本地文件路径：${document.name}（${document.id}）`)
   }
   if (document.source_type === 'web' && !document.source_url?.trim()) {
-    throw new Error(
-      `知识库网页文档缺少来源 URL：${document.name}（${document.id}）`
-    )
+    throw new Error(`知识库网页文档缺少来源 URL：${document.name}（${document.id}）`)
   }
 }
 
@@ -113,9 +107,7 @@ const enrichSearchRowsWithSourceLocation = async (
   return rows.map((row) => {
     const document = row.document_id ? documentMap.get(row.document_id) : undefined
     if (!document) {
-      throw new Error(
-        `知识库搜索结果缺少来源文档元数据：${row.document_id}`
-      )
+      throw new Error(`知识库搜索结果缺少来源文档元数据：${row.document_id}`)
     }
     assertDocumentHasSourceLocation(document)
 
@@ -162,12 +154,12 @@ export const buildKbCapabilityTools = (input: {
     requestedDocumentIds: resolveRequestedDocumentIds(args.documentIds)
   })
 
-  const kbSearch = tool(
-    async (args) =>
+  const kbSearch = bindTool('kb_search', {
+    execute: async (args, toolName) =>
       await withToolLifecycle({
         emitter: toolEvents,
-        toolName: KB_SEARCH_TOOL_SPEC.name,
-        args: args as JsonObject,
+        toolName,
+        args,
         execute: async (session) => {
           ctx.checkCancelled()
           const prepared = resolveSearchArgs(args)
@@ -186,7 +178,7 @@ export const buildKbCapabilityTools = (input: {
             const empty = { items: [] as SearchResult[], total: 0 }
             session.succeed(
               buildKbResult({
-                toolName: KB_SEARCH_TOOL_SPEC.name,
+                toolName,
                 data: empty
               })
             )
@@ -248,7 +240,7 @@ export const buildKbCapabilityTools = (input: {
           }
           session.succeed(
             buildKbResult({
-              toolName: KB_SEARCH_TOOL_SPEC.name,
+              toolName,
               data: payload
             })
           )
@@ -258,7 +250,7 @@ export const buildKbCapabilityTools = (input: {
           session.fail(
             error.message,
             buildKbResult({
-              toolName: KB_SEARCH_TOOL_SPEC.name,
+              toolName,
               ok: false,
               data: {
                 items: [],
@@ -268,20 +260,15 @@ export const buildKbCapabilityTools = (input: {
             })
           )
         }
-      }),
-    {
-      name: KB_SEARCH_TOOL_SPEC.name,
-      description: KB_SEARCH_TOOL_SPEC.promptSpec.description,
-      schema: KB_SEARCH_TOOL_SPEC.inputSchema
-    }
-  )
+      })
+  })
 
-  const kbListDocuments = tool(
-    async (args) =>
+  const kbListDocuments = bindTool('kb_list_documents', {
+    execute: async (args, toolName) =>
       await withToolLifecycle({
         emitter: toolEvents,
-        toolName: KB_LIST_DOCUMENTS_TOOL_SPEC.name,
-        args: args as JsonObject,
+        toolName,
+        args,
         execute: async (session) => {
           ctx.checkCancelled()
           await ctx.assertKbAvailable()
@@ -295,7 +282,7 @@ export const buildKbCapabilityTools = (input: {
             const empty = { items: [], total: 0 }
             session.succeed(
               buildKbResult({
-                toolName: KB_LIST_DOCUMENTS_TOOL_SPEC.name,
+                toolName,
                 data: empty
               })
             )
@@ -318,7 +305,7 @@ export const buildKbCapabilityTools = (input: {
           }
           session.succeed(
             buildKbResult({
-              toolName: KB_LIST_DOCUMENTS_TOOL_SPEC.name,
+              toolName,
               data: payload
             })
           )
@@ -328,7 +315,7 @@ export const buildKbCapabilityTools = (input: {
           session.fail(
             error.message,
             buildKbResult({
-              toolName: KB_LIST_DOCUMENTS_TOOL_SPEC.name,
+              toolName,
               ok: false,
               data: {
                 items: [],
@@ -338,13 +325,8 @@ export const buildKbCapabilityTools = (input: {
             })
           )
         }
-      }),
-    {
-      name: KB_LIST_DOCUMENTS_TOOL_SPEC.name,
-      description: KB_LIST_DOCUMENTS_TOOL_SPEC.promptSpec.description,
-      schema: KB_LIST_DOCUMENTS_TOOL_SPEC.inputSchema
-    }
-  )
+      })
+  })
 
   return [kbSearch, kbListDocuments]
 }

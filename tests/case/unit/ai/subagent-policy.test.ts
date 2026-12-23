@@ -15,13 +15,17 @@ describe('subagent policy and file leases', () => {
       'list_agent',
       'ask_user_question',
       'scheduled_task_list',
-      'scheduled_task_action'
+      'scheduled_task_create',
+      'scheduled_task_update',
+      'scheduled_task_delete',
+      'skill_list',
+      'skill_update'
     ]) {
       expect(isToolAllowed({ isSubagent: true }, tool)).toBe(false)
       expect(() => assertToolAllowed({ isSubagent: true }, tool)).toThrow('交回主伙伴')
       expect(isToolAllowed({ isSubagent: false }, tool)).toBe(true)
     }
-    expect(isToolAllowed({ isSubagent: true }, 'browser_use')).toBe(true)
+    expect(isToolAllowed({ isSubagent: true }, 'browser_open')).toBe(true)
     expect(isToolAllowed({ isSubagent: true }, 'terminal_run')).toBe(true)
   })
   it('accepts large batches and guards short names', () => {
@@ -70,7 +74,7 @@ describe('subagent policy and file leases', () => {
     if (parsed.success) throw new Error('mixed create/resume selector was accepted')
     const error = formatZodErrorForTool('delegate_to_subagent', parsed.error)
     expect(error).toContain('agents[0]')
-    expect(error).toContain('Unrecognized key')
+    expect(error).toContain('必须且只能提供一个')
     const feedback = buildToolFeedback({
       toolCallId: 'dispatch-failure',
       toolName: 'delegate_to_subagent',

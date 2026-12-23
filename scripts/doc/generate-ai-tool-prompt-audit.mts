@@ -10,347 +10,39 @@ import { parseSkillMarkdown } from '../../src/main/services/skills/UserSkillServ
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { toJSONSchema } from 'zod/v4'
+import { convertToOpenAIFunction } from '@langchain/core/utils/function_calling'
 import type { z } from 'zod/v4'
 import {
   RUNTIME_TOOLSET_CATALOG,
   listRuntimeToolNamesForToolset
 } from '../../src/main/services/ai/human/toolsets'
-import { getToolSpec } from '../../src/main/services/ai/human/tools/registry'
+import { getToolSpec, resolveToolSchema } from '../../src/main/services/ai/human/tools/registry'
 import {
   renderGenericModelError,
   renderModelResultWith
 } from '../../src/main/services/ai/human/shared/modelToolResultRenderers'
 import type { JsonObject, JsonValue } from '../../src/shared/types'
-import type { HumanToolSpec } from '../../src/main/services/ai/human/tools/types'
+import { getAiRuntimePlatform } from '../../src/main/services/ai/utils/platform'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '../..')
 const OUT_PATH = path.join(ROOT, 'doc/ai-tool-prompt-audit.md')
 
-type JsonSchemaNode = Record<string, unknown>
-type FieldRow = { path: string; type: string; required: boolean; description: string }
 type OutField = { path: string; description: string }
 type OutputCase = {
   label: string
   ok: boolean
   input?: JsonObject
-  args?: JsonObject
   data?: JsonValue
 }
 type ExampleCase = { label: string; ok: boolean; input: JsonObject; data?: JsonValue }
 
-const isJsonObject = (value: unknown): value is JsonSchemaNode =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const asNodeArray = (value: unknown): JsonSchemaNode[] =>
-  Array.isArray(value) ? value.filter(isJsonObject) : []
-
-const resolveRef = (node: JsonSchemaNode, root: JsonSchemaNode): JsonSchemaNode => {
-  const ref = node.$ref
-  if (typeof ref !== 'string' || !ref.startsWith('#/$defs/')) return node
-  const name = ref.slice('#/$defs/'.length)
-  const defs = isJsonObject(root.$defs) ? (root.$defs as Record<string, JsonSchemaNode>) : {}
-  return defs[name] || node
-}
-
-const unwrapNode = (node: JsonSchemaNode, root: JsonSchemaNode): JsonSchemaNode => {
-  let current = resolveRef(node, root)
-  const anyOf = asNodeArray(current.anyOf)
-  if (anyOf.length === 1) current = unwrapNode(anyOf[0]!, root)
-  const oneOf = asNodeArray(current.oneOf)
-  if (oneOf.length === 1) current = unwrapNode(oneOf[0]!, root)
-  return current
-}
-
-const schemaTypeLabel = (node: JsonSchemaNode, root: JsonSchemaNode): string => {
-  const display = node['x-display-type']
-  if (typeof display === 'string') return display
-  if (Object.prototype.hasOwnProperty.call(node, 'const')) return JSON.stringify(node.const)
-  const enumValues = node.enum
-  if (Array.isArray(enumValues) && enumValues.length > 0) {
-    return enumValues.map((v) => JSON.stringify(v)).join(' | ')
-  }
-  const anyOf = asNodeArray(node.anyOf)
-  if (anyOf.length > 0) {
-    return anyOf.map((item) => schemaTypeLabel(unwrapNode(item, root), root)).join(' | ')
-  }
-  const oneOf = asNodeArray(node.oneOf)
-  if (oneOf.length > 0) {
-    return oneOf.map((item) => schemaTypeLabel(unwrapNode(item, root), root)).join(' | ')
-  }
-  if (node.type === 'array') {
-    const items = node.items
-    if (Array.isArray(items)) {
-      return `[${items.map((i) => schemaTypeLabel(unwrapNode(i as JsonSchemaNode, root), root)).join(', ')}]`
-    }
-    if (isJsonObject(items)) return `${schemaTypeLabel(unwrapNode(items, root), root)}[]`
-    return 'array'
-  }
-  if (node.type === 'object' || isJsonObject(node.properties)) return 'object'
-  if (typeof node.type === 'string') return node.type === 'integer' ? 'number' : node.type
-  if (Array.isArray(node.type)) return node.type.join(' | ')
-  return 'unknown'
-}
-
-const collectFieldRows = (
-  node: JsonSchemaNode,
-  root: JsonSchemaNode,
-  prefix: string,
-  requiredSet: Set<string>,
-  rows: FieldRow[]
-): void => {
-  const current = unwrapNode(node, root)
-  const properties = isJsonObject(current.properties) ? current.properties : {}
-  const required = new Set(
-    Array.isArray(current.required) ? current.required.map(String) : [...requiredSet]
-  )
-  for (const [key, rawChild] of Object.entries(properties)) {
-    if (!isJsonObject(rawChild)) continue
-    const child = unwrapNode(rawChild, root)
-    const fieldPath = prefix ? `${prefix}.${key}` : key
-    const desc =
-      typeof child.description === 'string'
-        ? child.description.trim()
-        : typeof rawChild.description === 'string'
-          ? rawChild.description.trim()
-          : ''
-    const constraint =
-      typeof child['x-constraint'] === 'string' ? String(child['x-constraint']).trim() : ''
-    const fullDesc = [desc, constraint ? `(约束: ${constraint})` : ''].filter(Boolean).join(' ')
-    const isRequired = required.has(key)
-    const typeLabel = schemaTypeLabel(child, root)
-    const oneOf = asNodeArray(child.oneOf)
-    const anyOf = asNodeArray(child.anyOf)
-    const isUnion = oneOf.length > 1 || anyOf.length > 1
-    if (isUnion) {
-      rows.push({
-        path: fieldPath,
-        type: typeLabel,
-        required: isRequired,
-        description: fullDesc || '联合类型'
-      })
-      const branches = oneOf.length > 1 ? oneOf : anyOf
-      branches.forEach((branch, index) => {
-        const branchNode = unwrapNode(branch, root)
-        const branchLabel =
-          typeof branchNode.title === 'string'
-            ? branchNode.title
-            : Object.prototype.hasOwnProperty.call(branchNode, 'const')
-              ? String(branchNode.const)
-              : `branch_${index + 1}`
-        collectFieldRows(branchNode, root, `${fieldPath}[${branchLabel}]`, new Set(), rows)
-      })
-    } else if (child.type === 'object' || isJsonObject(child.properties)) {
-      rows.push({ path: fieldPath, type: 'object', required: isRequired, description: fullDesc })
-      collectFieldRows(child, root, fieldPath, new Set(), rows)
-    } else {
-      rows.push({ path: fieldPath, type: typeLabel, required: isRequired, description: fullDesc })
-    }
-  }
-}
-
-const extractFieldRows = (schema: z.ZodType): FieldRow[] => {
-  const root = toJSONSchema(schema) as JsonSchemaNode
-  const rows: FieldRow[] = []
-  collectFieldRows(root, root, '', new Set(), rows)
-  return rows
-}
-
-const collectRootUnionFieldRows = (schema: z.ZodType): FieldRow[] | null => {
-  const root = toJSONSchema(schema) as JsonSchemaNode
-  const top = unwrapNode(root, root)
-  const branches =
-    asNodeArray(top.oneOf).length > 0 ? asNodeArray(top.oneOf) : asNodeArray(top.anyOf)
-  if (branches.length <= 1) return null
-  const rows: FieldRow[] = []
-  branches.forEach((branch, index) => {
-    const branchNode = unwrapNode(branch, root)
-    const label = Object.prototype.hasOwnProperty.call(branchNode, 'const')
-      ? String(branchNode.const)
-      : typeof branchNode.properties === 'object' &&
-          isJsonObject(branchNode.properties) &&
-          isJsonObject(branchNode.properties.type) &&
-          Object.prototype.hasOwnProperty.call(branchNode.properties.type, 'const')
-        ? String((branchNode.properties.type as JsonSchemaNode).const)
-        : `branch_${index + 1}`
-    collectFieldRows(branchNode, root, `[${label}]`, new Set(), rows)
-  })
-  return rows
-}
-
-const minimalFromSchema = (node: JsonSchemaNode, root: JsonSchemaNode): JsonValue => {
-  const current = unwrapNode(node, root)
-  if (Object.prototype.hasOwnProperty.call(current, 'const')) return current.const as JsonValue
-  const enumValues = current.enum
-  if (Array.isArray(enumValues) && enumValues.length > 0) return enumValues[0] as JsonValue
-  const anyOf = asNodeArray(current.anyOf)
-  if (anyOf.length > 0) return minimalFromSchema(anyOf[0]!, root)
-  const oneOf = asNodeArray(current.oneOf)
-  if (oneOf.length > 0) return minimalFromSchema(oneOf[0]!, root)
-  if (current.type === 'object' || isJsonObject(current.properties)) {
-    const properties = isJsonObject(current.properties) ? current.properties : {}
-    const required = new Set(
-      Array.isArray(current.required) ? current.required.map(String) : Object.keys(properties)
-    )
-    const output: JsonObject = {}
-    for (const key of required) {
-      const child = properties[key]
-      if (isJsonObject(child)) output[key] = minimalFromSchema(child, root) as JsonValue
-    }
-    return output
-  }
-  if (current.type === 'array') {
-    const minItems = typeof current.minItems === 'number' ? current.minItems : 1
-    const items = current.items
-    const itemNode = Array.isArray(items) ? items[0] : items
-    if (!isJsonObject(itemNode)) return []
-    return Array.from({ length: Math.max(1, minItems) }, () => minimalFromSchema(itemNode, root))
-  }
-  if (current.type === 'boolean') return true
-  if (current.type === 'number' || current.type === 'integer') return 1
-  if (current.type === 'null') return null
-  return 'example'
-}
-
-const branchLabelFromInput = (input: JsonObject, index: number): string => {
-  if (typeof input.type === 'string') return input.type
-  if (typeof input.action === 'string') return input.action
-  return `branch_${index + 1}`
-}
-
-const extractUnionExamples = (schema: z.ZodType): Array<{ label: string; input: JsonObject }> => {
-  const root = toJSONSchema(schema) as JsonSchemaNode
-  const top = unwrapNode(root, root)
-  const branches =
-    asNodeArray(top.oneOf).length > 0 ? asNodeArray(top.oneOf) : asNodeArray(top.anyOf)
-  if (branches.length > 1) {
-    return branches.map((branch, index) => {
-      const input = minimalFromSchema(branch, root) as JsonObject
-      return { label: branchLabelFromInput(input, index), input }
-    })
-  }
-  if (top.type === 'object' || isJsonObject(top.properties)) {
-    const properties = isJsonObject(top.properties) ? top.properties : {}
-    for (const [key, rawChild] of Object.entries(properties)) {
-      if (!isJsonObject(rawChild)) continue
-      const child = unwrapNode(rawChild, root)
-      const nested =
-        asNodeArray(child.oneOf).length > 0 ? asNodeArray(child.oneOf) : asNodeArray(child.anyOf)
-      if (nested.length > 1) {
-        const base = minimalFromSchema(top, root) as JsonObject
-        return nested.map((branch, index) => {
-          const branchInput = minimalFromSchema(branch, root) as JsonObject
-          const input = { ...base, [key]: branchInput }
-          const label =
-            typeof branchInput.type === 'string'
-              ? `${key}:${branchInput.type}`
-              : `${key}:${branchLabelFromInput(branchInput, index)}`
-          return { label, input }
-        })
-      }
-    }
-  }
-  const input = minimalFromSchema(top, root)
-  return [
-    {
-      label: 'default',
-      input: (typeof input === 'object' && input && !Array.isArray(input)
-        ? input
-        : {}) as JsonObject
-    }
-  ]
-}
-
-const INPUT_EXAMPLES_OVERRIDE: Record<string, Array<{ label: string; input: JsonObject }>> = {
-  skill_config: [
-    { label: 'list', input: { action: 'list' } },
-    {
-      label: 'update',
-      input: {
-        action: 'update',
-        skills: [
-          { name: 'weekly-report', enabled: true },
-          { name: 'writing-style', enabled: false }
-        ]
-      }
-    }
-  ],
-  web_search: [
-    { label: 'search', input: { type: 'search', query: 'typescript tutorial' } },
-    { label: 'fetch', input: { type: 'fetch', url: 'https://example.com/page' } }
-  ],
-  terminal_run: [
-    {
-      label:'显式启动交互 Shell',
-      input:{command:'powershell -NoProfile',tty:true,maxWaitSeconds:1},
-      ok:true,
-      data:{terminalId:'term-pty',status:'running',exitCode:null,output:'PS C:\\work> ',readEndPosition:12,hasMoreOutput:false}
-    },
-    {
-      label: 'default',
-      input: { command: 'python -c "print(1+1)"', description: '计算 1+1' }
-    },
-    { label: 'pty', input: { command: 'node -p "process.stdout.isTTY"', tty: true } }
-  ],
-  file_read: [
-    { label: 'from_start', input: { sourcePath: '/workspace/readme.md' } },
-    {
-      label: 'paginated',
-      input: { sourcePath: '/workspace/readme.md', startLine: 10, lineCount: 100 }
-    }
-  ],
-  text_file_edit: [
-    {
-      label: 'edit',
-      input: {
-        sourcePath: '/workspace/src/config.ts',
-        action: 'edit',
-        edits: [{ oldText: 'debug: true', newText: 'debug: false' }]
-      }
-    },
-    {
-      label: 'create',
-      input: {
-        sourcePath: '/workspace/notes/todo.md',
-        action: 'create',
-        content: '# TODO\n\n- [ ] 补全测试\n'
-      }
-    }
-  ],
-  kb_search: [
-    { label: 'minimal', input: { queryText: '项目架构' } },
-    {
-      label: 'full_options',
-      input: {
-        queryText: '项目架构',
-        strategy: 'semantic',
-        limit: 5,
-        sourceType: 'file',
-        documentIds: ['doc-1']
-      }
-    }
-  ],
-  update_plan: [
-    {
-      label: 'default',
-      input: {
-        plan: [
-          { title: '分析需求', status: 'done' },
-          { title: '实施修改', status: 'todo' }
-        ],
-        progress: '已完成分析，正在修改文件'
-      }
-    }
-  ]
-}
-
 /** renderer 实际读取的字段 */
 const OUTPUT_FIELDS: Record<string, OutField[]> = {
-  skill_config: [
-    { path: '[].name / [].enabled', description: '只读配置：已发现 Skill 对当前伙伴的启用配置' },
-    { path: '{}', description: '批量修改成功，无额外字段' }
+  skill_list: [
+    { path: '[].name / [].enabled', description: '只读配置：已发现 Skill 对当前伙伴的启用配置' }
   ],
+  skill_update: [{ path: '{}', description: '批量修改成功，无额外字段' }],
   terminal_run: [
     { path: 'status', description: "'running' | 'succeeded' | 'failed' | 'cancelled'" },
     { path: 'terminalId', description: '终端会话 ID' },
@@ -361,7 +53,7 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     { path: 'output', description: '增量输出文本' }
   ],
   terminal_write_stdin: [
-    {path:'terminalId?',description:'仍在运行或有剩余输出时返回'},
+    { path: 'terminalId?', description: '仍在运行或有剩余输出时返回' },
     { path: 'status', description: '同上' },
     { path: 'exitCode', description: '已结束命令的退出码，运行中为 null' },
     { path: 'readEndPosition', description: '读取结束位置' },
@@ -376,7 +68,8 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     { path: 'nextStartLine?', description: '续读行号' },
     { path: 'outputLimit?', description: '因字符预算提前分页时的上限' }
   ],
-  text_file_edit: [{ path: '—', description: '固定文案，不读 data' }],
+  file_write: [{ path: 'changeCount', description: '整篇写入计为一次' }],
+  file_edit: [{ path: 'changeCount', description: '实际替换数' }],
   kb_search: [
     { path: 'items[].documentId?', description: '文档 ID' },
     { path: 'items[].documentName', description: '文档名' },
@@ -392,9 +85,10 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     { path: 'items[].filePath? / sourceUrl?', description: '路径或 URL' }
   ],
   web_search: [
-    { path: 'args.type', description: 'search | fetch' },
     { path: 'query / results[]', description: 'search：关键词与 SERP 列表' },
-    { path: 'results[].rank / title / url / snippet?', description: 'search 候选' },
+    { path: 'results[].rank / title / url / snippet?', description: 'search 候选' }
+  ],
+  web_fetch: [
     {
       path: 'requestedUrl / finalUrl / title? / markdown / links / publishedAt?',
       description: 'fetch 单页正文'
@@ -405,19 +99,27 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
   cua_run_code: [
     { path: 'text / images[]? / error?', description: '程序结果、窗口图片引用或错误正文' }
   ],
-  browser_use: [
-    { path: 'error?', description: '失败文案（含 act 执行失败）' },
-    { path: 'action', description: 'navigate | extract | observe | act' },
-    { path: 'page.url / page.title?', description: '当前页' },
-    { path: 'content', description: 'extract 正文' },
-    { path: 'actions[].description', description: 'observe 候选动作' },
+  browser_open: [{ path: 'tabId / page', description: '标签页与最终地址' }],
+  browser_inspect: [{ path: 'content / actions[]', description: '正文或候选动作' }],
+  browser_list_tabs: [{ path: 'tabs[]', description: '标签页信息' }],
+  browser_act: [{ path: 'executed / message', description: '动作与结果' }],
+  browser_act_instruction: [{ path: 'message', description: '执行结果' }],
+  browser_scroll: [{ path: 'message', description: '滚动结果' }],
+  browser_screenshot: [{ path: 'path', description: '截图路径' }],
+  scheduled_task_list: [{ path: 'tasks[]', description: '当前伙伴的任务' }],
+  scheduled_task_create: [{ path: 'id', description: '新任务 ID' }],
+  scheduled_task_update: [{ path: 'id', description: '更新的任务 ID' }],
+  scheduled_task_delete: [{ path: 'id', description: '删除的任务 ID' }],
+  ask_user_question: [{ path: 'interactionId / status', description: '提问回执' }],
+  delegate_to_subagent: [{ path: 'children[]', description: '子伙伴信息' }],
+  memory: [{ path: '{}', description: '提交回执' }],
+  list_agent: [{ path: 'agents[]', description: '子伙伴列表' }],
+  load_toolset: [
     {
-      path: 'message / actionDescription',
-      description: 'act 执行说明（成败由 ToolCallResult.ok 表达）'
+      path: 'loadedToolsetIds / skippedDuplicateToolsetIds / evictedToolsetIds / skippedUnknownToolsetNames',
+      description: '新增、已加载、移出与不可用的工具组'
     }
   ],
-  generate_image: [{ path: 'actualSize?', description: '指定尺寸与成品不同时返回的实际像素宽x高' }],
-  load_toolset: [{ path: 'args.toolsetNames', description: '加载的工具包名称' }],
   load_skill: [
     {
       path: 'loadedSkillNames / skippedDuplicateSkillNames',
@@ -437,23 +139,34 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
   ]
 }
 
+const tabId = 'tab_1'
+const page = { title: '文档', url: 'https://example.com/docs' }
+const tab = { tabId, page }
+const candidate = {
+  actionId: 'obs_1',
+  description: '提交',
+  method: 'click',
+  arguments: [],
+  selector: '#submit'
+}
 const OUTPUT_CASES: Record<string, OutputCase[]> = {
-  skill_config: [
+  skill_list: [
     {
       label: '全部启用状态',
       ok: true,
-      input: { action: 'list' },
+      input: {},
       data: [
         { name: 'weekly-report', enabled: true },
         { name: 'project-review', enabled: false }
       ]
     },
-    { label: '空列表', ok: true, input: { action: 'list' }, data: [] },
+    { label: '空列表', ok: true, input: {}, data: [] }
+  ],
+  skill_update: [
     {
       label: '批量更新',
       ok: true,
       input: {
-        action: 'update',
         skills: [
           { name: 'weekly-report', enabled: true },
           { name: 'writing-style', enabled: false }
@@ -464,16 +177,23 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
     {
       label: '预算拒绝，整批不变',
       ok: false,
-      input: { action: 'update', skills: [{ name: 'weekly-report', enabled: true }] },
+      input: { skills: [{ name: 'weekly-report', enabled: true }] },
       data: { error: '技能说明超过 64 KiB（70000 字节）' }
     }
   ],
   terminal_run: [
     {
-      label:'显式启动交互 Shell',
-      input:{command:'powershell -NoProfile',tty:true,maxWaitSeconds:1},
-      ok:true,
-      data:{terminalId:'term-pty',status:'running',exitCode:null,output:'PS C:\\work> ',readEndPosition:12,hasMoreOutput:false}
+      label: '显式启动交互 Shell',
+      input: { command: 'powershell -NoProfile', tty: true, maxWaitSeconds: 1 },
+      ok: true,
+      data: {
+        terminalId: 'term-pty',
+        status: 'running',
+        exitCode: null,
+        output: 'PS C:\\work> ',
+        readEndPosition: 12,
+        hasMoreOutput: false
+      }
     },
     {
       label: '命令执行中（长命令让出控制权）',
@@ -588,29 +308,51 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
   ],
   terminal_write_stdin: [
     {
-      label:'向 PTY 发送输入',
-      input:{terminalId:'term-pty',chars:'2+3\r',readEndPosition:12},
-      ok:true,
-      data:{terminalId:'term-pty',status:'running',exitCode:null,output:'',readEndPosition:12,hasMoreOutput:false}
+      label: '向 PTY 发送输入',
+      input: { terminalId: 'term-pty', chars: '2+3\r', readEndPosition: 12 },
+      ok: true,
+      data: {
+        terminalId: 'term-pty',
+        status: 'running',
+        exitCode: null,
+        output: '',
+        readEndPosition: 12,
+        hasMoreOutput: false
+      }
     },
     {
-      label:'中断前台程序，Shell 仍在运行',
-      input:{terminalId:'term-pty',action:'interrupt',readEndPosition:12},
-      ok:true,
-      data:{terminalId:'term-pty',status:'running',exitCode:null,output:'^C\n',readEndPosition:15,hasMoreOutput:false}
+      label: '中断前台程序，Shell 仍在运行',
+      input: { terminalId: 'term-pty', action: 'interrupt', readEndPosition: 12 },
+      ok: true,
+      data: {
+        terminalId: 'term-pty',
+        status: 'running',
+        exitCode: null,
+        output: '^C\n',
+        readEndPosition: 15,
+        hasMoreOutput: false
+      }
     },
     {
-      label:'关闭终端',
-      input:{terminalId:'term-pty',action:'close',readEndPosition:15},
-      ok:true,
-      data:{terminalId:'term-pty',status:'cancelled',exitCode:130,output:'',readEndPosition:15,hasMoreOutput:false}
+      label: '关闭终端',
+      input: { terminalId: 'term-pty', action: 'close', readEndPosition: 15 },
+      ok: true,
+      data: {
+        terminalId: 'term-pty',
+        status: 'cancelled',
+        exitCode: 130,
+        output: '',
+        readEndPosition: 15,
+        hasMoreOutput: false
+      }
     },
     {
       label: '增量读取（命令仍在运行）',
       input: { terminalId: 'term-a1b2c3', readEndPosition: 312 },
       ok: true,
       data: {
-        terminalId:'term-a1b2c3',status: 'running',
+        terminalId: 'term-a1b2c3',
+        status: 'running',
         exitCode: null,
         output: [
           'Progress: resolved 128, reused 96, downloaded 24, added 96',
@@ -698,18 +440,49 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
     },
     { label: '读取失败', ok: false, data: { error: 'ENOENT: no such file or directory' } }
   ],
-  text_file_edit: [
+  file_write: [
+    {
+      label: '创建',
+      ok: true,
+      input: { mode: 'create', sourcePath: '/workspace/notes.md', content: '# 记录' },
+      data: { changeCount: 1 }
+    },
+    {
+      label: '改写',
+      ok: true,
+      input: { mode: 'rewrite', sourcePath: '/workspace/notes.md', content: '# 新记录' },
+      data: { changeCount: 1 }
+    }
+  ],
+  file_edit: [
     {
       label: '批量替换成功',
       input: {
         sourcePath: '/workspace/src/config.ts',
-        action: 'edit',
+
         edits: [{ oldText: 'debug: true', newText: 'debug: false' }]
       },
       ok: true,
-      data: {}
+      data: { changeCount: 1 }
     },
-    { label: '编辑失败', ok: false, data: { error: '在 example 中找不到指定的 oldText。请使用文件原文，不要包含 file_read 仅用于展示的行号。' } }
+    {
+      label: '全文替换',
+      ok: true,
+      input: {
+        sourcePath: '/workspace/notes.md',
+        match: 'all',
+        edits: [{ oldText: '记录', newText: '纪要' }]
+      },
+      data: { changeCount: 2 }
+    },
+    {
+      label: '编辑失败',
+      ok: false,
+      data: {
+        error:
+          '在 example 中找不到指定的 oldText。请使用文件原文，不要包含 file_read 仅用于展示的行号。'
+      }
+    }
   ],
   kb_search: [
     {
@@ -739,7 +512,11 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       }
     },
     { label: '无结果', ok: true, data: { total: 0, items: [] } },
-    { label: '检索失败', ok: false, data: { error: '知识库索引正在更新，请等待索引更新完成后再搜索。' } }
+    {
+      label: '检索失败',
+      ok: false,
+      data: { error: '知识库索引正在更新，请等待索引更新完成后再搜索。' }
+    }
   ],
   kb_list_documents: [
     {
@@ -780,7 +557,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
   web_search: [
     {
       label: 'search',
-      input: { type: 'search', query: 'DeepSeek 最近融资' },
+      input: { query: 'DeepSeek 最近融资' },
       ok: true,
       data: {
         query: 'DeepSeek 最近融资',
@@ -801,8 +578,16 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       }
     },
     {
+      label: '无结果',
+      ok: true,
+      input: { query: '无匹配的标题' },
+      data: { query: '无匹配的标题', results: [] }
+    }
+  ],
+  web_fetch: [
+    {
       label: 'fetch',
-      input: { type: 'fetch', url: 'https://example.com/deepseek-funding' },
+      input: { url: 'https://example.com/deepseek-funding' },
       ok: true,
       data: {
         requestedUrl: 'https://example.com/deepseek-funding',
@@ -819,7 +604,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
     },
     {
       label: 'fetch 失败',
-      input: { type: 'fetch', url: 'https://private.example/internal' },
+      input: { url: 'https://private.example/internal' },
       ok: false,
       data: {
         error: 'HTTP 403 Forbidden',
@@ -827,12 +612,6 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
         finalUrl: 'https://private.example/internal',
         statusCode: 403
       }
-    },
-    {
-      label: 'search 无结果',
-      input: { type: 'search', query: 'xyz-no-results-query' },
-      ok: false,
-      data: { error: 'web_search 没有找到相关结果' }
     }
   ],
   cua_get_api_reference: [{ label: '平台说明', input: {}, ok: true, data: { text: 'cua.getApp' } }],
@@ -850,104 +629,157 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       data: { error: '用户已在设置中关闭了「允许 AI 操作电脑」。' }
     }
   ],
-  browser_use: [
+  browser_open: [
+    { label: '打开页面', input: { url: page.url }, ok: true, data: { action: 'navigate', ...tab } }
+  ],
+  browser_list_tabs: [
     {
-      label: 'navigate',
+      label: '列出标签页',
+      input: {},
       ok: true,
-      input: { action: 'navigate', url: 'https://example.com/docs' },
+      data: { action: 'list_tabs', tabs: [{ tabId, ...page, active: true }] }
+    }
+  ],
+  browser_inspect: [
+    {
+      label: '读取',
+      input: { tabId, mode: 'extract', instruction: '提取正文' },
+      ok: true,
+      data: { action: 'extract', ...tab, content: '安装说明' }
+    },
+    {
+      label: '观察',
+      input: { tabId, mode: 'observe', instruction: '查找提交按钮' },
+      ok: true,
+      data: { action: 'observe', ...tab, actions: [candidate] }
+    }
+  ],
+  browser_act: [
+    {
+      label: '点击',
+      input: { actionId: candidate.actionId },
+      ok: true,
       data: {
-        action: 'navigate',
-        page: { url: 'https://example.com/docs', title: 'Example Docs — Getting Started' }
+        action: 'act',
+        ...tab,
+        message: '已点击',
+        actionDescription: candidate.description,
+        executed: candidate
       }
     },
     {
-      label: 'extract',
-      ok: true,
-      input: { action: 'extract', instruction: '提取安装步骤与注意事项' },
-      data: {
-        action: 'extract',
-        page: { url: 'https://example.com/docs/install', title: 'Install Guide' },
-        content: [
-          '## Prerequisites',
-          '',
-          '- Node.js 20+',
-          '- pnpm 10+',
-          '',
-          '## Steps',
-          '',
-          '1. Clone the repository',
-          '2. Run `pnpm install`',
-          '3. Run `pnpm dev` to start the desktop app',
-          '',
-          'Note: first launch may download embedding models (~400 MB).'
-        ].join('\n')
-      }
-    },
+      label: '引用失效',
+      input: { actionId: 'obs_old' },
+      ok: false,
+      data: { error: '该 actionId 已过期或不存在，本次未执行。请在目标页重新观察。' }
+    }
+  ],
+  browser_act_instruction: [
     {
-      label: 'observe',
+      label: '按说明操作',
+      input: { tabId, instruction: '展开菜单' },
       ok: true,
-      input: { action: 'observe', instruction: '列出可点击的提交与取消按钮' },
       data: {
-        action: 'observe',
-        page: { url: 'https://example.com/form', title: 'Contact Form' },
-        actions: [
-          { description: 'Click primary button "Submit"' },
-          { description: 'Click secondary button "Cancel"' },
-          { description: 'Focus text field "Email address"' }
+        action: 'act_instruction',
+        ...tab,
+        message: '菜单已展开',
+        actionDescription: '展开菜单'
+      }
+    }
+  ],
+  browser_scroll: [
+    {
+      label: '滚动',
+      input: { tabId },
+      ok: true,
+      data: { action: 'scroll', ...tab, message: '已向下滚动' }
+    }
+  ],
+  browser_screenshot: [
+    {
+      label: '截图',
+      input: { tabId },
+      ok: true,
+      data: { action: 'screenshot', ...tab, path: '/workspace/page.png' }
+    }
+  ],
+  scheduled_task_list: [
+    {
+      label: '查询',
+      input: {},
+      ok: true,
+      data: {
+        tasks: [
+          {
+            id: 't1',
+            name: '晨报',
+            description: '整理今日安排',
+            scheduleType: 'daily',
+            weekday: null,
+            timeOfDay: '09:00',
+            enabled: true
+          }
         ]
       }
-    },
-    {
-      label: 'act 成功',
-      ok: true,
-      input: { action: 'act', instruction: '在 Email 输入框填入 test@example.com 并点击 Submit' },
-      data: {
-        action: 'act',
-        page: { url: 'https://example.com/form', title: 'Contact Form' },
-        message: 'Filled email and clicked Submit',
-        actionDescription: 'Type test@example.com into Email field, then click Submit'
-      }
-    },
-    {
-      label: 'act 失败',
-      ok: false,
-      input: { action: 'act', instruction: '点击不存在的 Confirm 按钮' },
-      data: {
-        action: 'act',
-        page: { url: 'https://example.com/form', title: 'Contact Form' },
-        message: 'Element not found: button[name="Confirm"]',
-        actionDescription: 'Click button[name="Confirm"]',
-        error: 'Element not found: button[name="Confirm"]'
-      }
-    },
-    { label: '浏览器错误', ok: false, data: { error: 'browser_use 服务不可用' } }
+    }
   ],
-  generate_image: [
+  scheduled_task_create: [
     {
-      label: '生成成功',
-      input: { prompt: '白底蓝色陶瓷杯', outputPath: '/workspace/cup.png' },
+      label: '每天',
+      input: { name: '晨报', description: '整理今日安排', day: 'daily', timeOfDay: '09:00' },
+      ok: true,
+      data: { id: 't1' }
+    }
+  ],
+  scheduled_task_update: [
+    { label: '改为周一', input: { id: 't1', day: 'monday' }, ok: true, data: { id: 't1' } }
+  ],
+  scheduled_task_delete: [{ label: '删除', input: { id: 't1' }, ok: true, data: { id: 't1' } }],
+  ask_user_question: [
+    {
+      label: '询问',
+      input: {
+        questions: [{ question: '选择交付格式', options: [{ label: '文档' }, { label: '表格' }] }]
+      },
+      ok: true,
+      data: { interactionId: 'q1', status: 'sent' }
+    }
+  ],
+  memory: [
+    { label: '追加', input: { action: 'append', content: '偏好简短回答' }, ok: true, data: {} },
+    {
+      label: '替换',
+      input: { action: 'edit', edits: [{ oldText: '简短', newText: '详细' }] },
       ok: true,
       data: {}
-    },
+    }
+  ],
+  list_agent: [{ label: '查询', input: {}, ok: true, data: { agents: [] } }],
+  delegate_to_subagent: [
     {
-      label: '成品尺寸有调整',
-      input: { prompt: '白底蓝色陶瓷杯', outputPath: '/workspace/cup.png', size: '1600x1000' },
+      label: '新建',
+      input: { agents: [{ name: '校对', instruction: '核对原文' }] },
       ok: true,
-      data: { actualSize: '1536x1024' }
+      data: { children: [{ agentId: 'a1', name: '校对' }] }
     },
     {
-      label: '未登录',
-      input: { prompt: '白底蓝色陶瓷杯', outputPath: '/workspace/cup.png' },
-      ok: false,
-      data: { error: '请提示用户登录后才能使用' }
+      label: '续接',
+      input: { agents: [{ agentId: 'a1', instruction: '复查修订稿' }] },
+      ok: true,
+      data: { children: [{ agentId: 'a1', name: '校对' }] }
     }
   ],
   load_toolset: [
     {
       label: '成功',
-      input: { toolsetNames: ['skill-management', 'scheduled-tasks'] },
+      input: { toolsetNames: ['browser'] },
       ok: true,
-      data: {}
+      data: {
+        loadedToolsetIds: ['browser'],
+        skippedDuplicateToolsetIds: [],
+        evictedToolsetIds: ['skill-management'],
+        skippedUnknownToolsetNames: []
+      }
     }
   ],
   load_skill: [
@@ -962,14 +794,26 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       }
     }
   ],
-  update_plan: [{ label: '成功', ok: true, data: {} }],
+  update_plan: [
+    {
+      label: '成功',
+      input: {
+        plan: [
+          { title: '分析需求', status: 'done' },
+          { title: '实施修改', status: 'doing' }
+        ]
+      },
+      ok: true,
+      data: {}
+    }
+  ],
   read_image: [
     {
       label: '加载成功',
       input: {
-        images: [
-          { path: '/workspace/screenshots/workbench-run.png' },
-          { path: '/workspace/screenshots/terminal-output.png' }
+        paths: [
+          '/workspace/screenshots/workbench-run.png',
+          '/workspace/screenshots/terminal-output.png'
         ]
       },
       ok: true,
@@ -999,40 +843,15 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
 const mdCode = (lang: string, content: string): string =>
   `\`\`\`${lang}\n${content.trimEnd()}\n\`\`\``
 
-const buildExamples = (toolName: string, spec: HumanToolSpec): ExampleCase[] => {
-  const inputExamples = INPUT_EXAMPLES_OVERRIDE[toolName] || extractUnionExamples(spec.inputSchema)
-  const outputCases = OUTPUT_CASES[toolName] || []
-
-  if (outputCases.length === 0) {
-    return inputExamples.map(({ label, input }) => ({ label, ok: true, input, data: {} }))
-  }
-
-  return outputCases.map((c) => {
-    const matched =
-      inputExamples.find((ex) => {
-        if (c.args?.type && ex.input.type === c.args.type) return true
-        if (c.args?.action && ex.input.action === c.args.action) return true
-        if (c.args?.query && 'query' in ex.input && !('url' in ex.input)) return true
-        if (c.args?.url && 'url' in ex.input) return true
-        return false
-      }) || inputExamples[0]
-    return {
-      label: c.label,
-      ok: c.ok,
-      input: c.input ?? { ...(matched?.input || {}), ...(c.args || {}) },
-      data: c.data
-    }
+const buildExamples = (toolName: string, schema: z.ZodObject): ExampleCase[] => {
+  const cases = OUTPUT_CASES[toolName]
+  if (!cases?.length) throw new Error('缺少工具示例 ' + toolName)
+  return cases.map((c) => {
+    const input = c.input ?? cases[0].input ?? {}
+    const checked = schema.safeParse(input)
+    if (!checked.success) throw new Error(toolName + ' ' + c.label + ' ' + checked.error.message)
+    return { ...c, input }
   })
-}
-
-const formatInputFields = (rows: FieldRow[]): string => {
-  if (rows.length === 0) return '_（无）_'
-  return rows
-    .map(
-      (row) =>
-        `- \`${row.path}\` · ${row.type} · ${row.required ? '必填' : '可选'} · ${row.description || '—'}`
-    )
-    .join('\n')
 }
 
 const formatOutputFields = (toolName: string): string => {
@@ -1043,18 +862,29 @@ const formatOutputFields = (toolName: string): string => {
 
 const renderToolSection = (toolName: string): string => {
   const spec = getToolSpec(toolName)
-  if (!spec) return `## ${toolName}\n\n_未找到_\n`
+  if (!spec) throw new Error('工具未注册 ' + toolName)
 
-  const fieldRows =
-    collectRootUnionFieldRows(spec.inputSchema) || extractFieldRows(spec.inputSchema)
-  const examples = buildExamples(toolName, spec)
+  const definition = (isSubagent: boolean): { schema: z.ZodObject; json: string } => {
+    const schema = resolveToolSchema(spec, { platform: getAiRuntimePlatform(), isSubagent })
+    const { parameters } = convertToOpenAIFunction({
+      name: toolName,
+      description: spec.description,
+      schema
+    })
+    return { schema, json: mdCode('json', JSON.stringify(parameters, null, 2)) }
+  }
+  const main = definition(false)
+  const examples = buildExamples(toolName, main.schema)
 
   const lines: string[] = []
   lines.push(`## ${toolName}`)
-  lines.push(`> ${spec.promptSpec.description}`)
+  lines.push(`> ${spec.description}`)
   lines.push('')
   lines.push('### 输入')
-  lines.push(formatInputFields(fieldRows))
+  lines.push(main.json)
+  if (toolName === 'load_toolset') {
+    lines.push('', '### 子伙伴输入', definition(true).json)
+  }
   lines.push('')
   lines.push('### 输出')
   lines.push(formatOutputFields(toolName))
@@ -1092,6 +922,7 @@ const renderSkillPromptExample = (): string => {
   }
   const loaded = { skill, body: parsed.body, resourceBase: directory }
   const ctx = {
+    isSubagent: false,
     partnerId: 'prompt-example',
     partnerName: '周报助手',
     partnerMemory: {
@@ -1144,7 +975,10 @@ const renderSkillPromptExample = (): string => {
   fs.writeFileSync(
     path.join(exampleRoot, 'loader-descriptions.json'),
     JSON.stringify(
-      ['load_toolset', 'load_skill'].map((name) => getToolSpec(name)?.promptSpec),
+      ['load_toolset', 'load_skill'].map((name) => ({
+        name,
+        description: getToolSpec(name)?.description
+      })),
       null,
       2
     )
@@ -1187,7 +1021,7 @@ const buildDocument = (): string => {
     const toolset = RUNTIME_TOOLSET_CATALOG[toolsetId]
     const toolNames = listRuntimeToolNamesForToolset(toolsetId)
     lines.push(`# Toolset: ${toolsetId}`)
-    lines.push(`> ${toolset.description}`)
+    if (toolset.source === 'external') lines.push(`> ${toolset.description}`)
     lines.push('')
     for (const toolName of toolNames) {
       lines.push(renderToolSection(toolName))

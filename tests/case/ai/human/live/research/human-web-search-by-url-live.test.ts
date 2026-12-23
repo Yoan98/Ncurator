@@ -17,7 +17,7 @@ describe('ai human live backend', () => {
         domain: 'ai',
         suite: 'human',
         groups: ['live', 'research'],
-        description: '用户给指定地址，AI 直接调用 web_search(type=fetch) 读取该页并回答。',
+        description: '用户给指定地址，AI 直接调用 web_fetch 读取该页并回答。',
         fixtures: [],
         runMode: 'single',
         runtimeModelName: loadLiveLlmConfigFromEnv().model_name,
@@ -39,19 +39,15 @@ describe('ai human live backend', () => {
         },
         assert: async (result, runtime) => {
           const starts = filterAiRunEventsByType(result.events, 'tool_call_started').filter(
-            (event) => event.toolName === 'web_search'
+            (event) => event.toolName === 'web_fetch'
           )
-          const urlCalls = starts
-            .filter((event) => event.input?.type === 'fetch')
-            .map((event) => String(event.input?.url || ''))
+          const urlCalls = starts.map((event) => String(event.input?.url || ''))
           const results = filterAiRunEventsByType(result.events, 'tool_call_result').filter(
-            (event) => event.toolName === 'web_search' && event.result?.ok === true
+            (event) => event.toolName === 'web_fetch' && event.result?.ok === true
           )
           runtime.assertThat(
             result.output.status === 'completed' &&
-              urlCalls.some(
-                (url) => normalizeUrl(url) === normalizeUrl(result.site.noticeUrl)
-              ) &&
+              urlCalls.some((url) => normalizeUrl(url) === normalizeUrl(result.site.noticeUrl)) &&
               results.some((event) => {
                 const data = event.result?.data
                 if (!data || typeof data !== 'object' || Array.isArray(data)) return false
@@ -63,7 +59,7 @@ describe('ai human live backend', () => {
               /9\s*月\s*30\s*日/.test(result.output.deliveryMarkdown),
             {
               name: 'human-live-web-search-by-url-answers-from-given-address',
-              message: '用户给指定地址时 AI 应直接 web_search(type=fetch) 读取该页并基于正文回答。',
+              message: '用户给指定地址时 AI 应直接 web_fetch 读取该页并基于正文回答。',
               data: { urlCalls, delivery: result.output.deliveryMarkdown }
             }
           )

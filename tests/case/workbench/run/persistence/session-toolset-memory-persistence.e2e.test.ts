@@ -74,7 +74,7 @@ describe('workbench run e2e', () => {
                     e.result?.ok
                 ) &&
                 !events.some(
-                  (e) => e.type === 'tool_call_started' && e.toolName === 'scheduled_task_action'
+                  (e) => e.type === 'tool_call_started' && e.toolName === 'scheduled_task_create'
                 )
             ),
             firstHumanSteps: getHumanSteps(firstEvidence.events),

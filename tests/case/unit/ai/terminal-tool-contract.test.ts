@@ -5,30 +5,24 @@ import { describe, expect, it } from 'vitest'
 import { toJSONSchema } from 'zod/v4'
 import {
   renderTerminalRunModelError,
-  renderTerminalRunModelResult,
+  renderTerminalRunModelResult
 } from '../../../../src/main/services/ai/human/shared/modelToolResultRenderers'
 import { TOOLSET_DEFINITIONS } from '../../../../src/main/services/ai/human/toolsets'
 import {
   getTerminalRunSchema,
-  TERMINAL_WRITE_STDIN_SCHEMA,
-  TERMINAL_RUN_SCHEMA
+  TERMINAL_WRITE_STDIN_SCHEMA
 } from '../../../../src/main/services/ai/human/tools/terminal/toolSchemas'
 import { TERMINAL_MAX_WATCH_SECONDS } from '../../../../src/main/services/ai/human/tools/terminal/terminalConstants'
-import { TERMINAL_TOOL_SPECS } from '../../../../src/main/services/ai/human/tools/terminal/toolSpecs'
-import {
-  mapTerminalRunStatus
-} from '../../../../src/main/services/ai/human/tools/terminal/terminalToolStatus'
+import { terminalToolSpecs } from '../../../../src/main/services/ai/human/tools/terminal/toolSpecs'
+import { mapTerminalRunStatus } from '../../../../src/main/services/ai/human/tools/terminal/terminalToolStatus'
+
+const TERMINAL_RUN_SCHEMA = getTerminalRunSchema('macos')
 
 describe('ai unit terminal tool contract', () => {
   it('binds all tools to the terminal toolset', () => {
-    expect(TERMINAL_TOOL_SPECS.map((spec) => spec.name)).toEqual([
-      'terminal_run',
-      'terminal_write_stdin'
-    ])
+    expect(Object.keys(terminalToolSpecs)).toEqual(['terminal_run', 'terminal_write_stdin'])
     expect(TOOLSET_DEFINITIONS.terminal.toolNames).toEqual(['terminal_run', 'terminal_write_stdin'])
-    TERMINAL_TOOL_SPECS.forEach((spec) => {
-      expect(spec.toolsetIds).toEqual(['terminal'])
-      expect(spec.familyId).toBe('terminal')
+    Object.values(terminalToolSpecs).forEach((spec) => {
       expect(typeof spec.modelResult.renderSuccess).toBe('function')
     })
   })
@@ -120,19 +114,9 @@ describe('ai unit terminal tool contract', () => {
     const { description, maximum } = schema.properties.maxWaitSeconds
     // JSON Schema 里也要带上限，模型才能提前知道边界。
     expect(maximum).toBe(TERMINAL_MAX_WATCH_SECONDS)
-    expect(description).toContain(String(TERMINAL_MAX_WATCH_SECONDS))
+    expect(description).not.toContain(String(TERMINAL_MAX_WATCH_SECONDS))
+    expect(description).toContain('等待秒数')
     expect(description).toContain('命令继续执行')
-  })
-
-  it('documents the watch window and the continuation path on maxWaitSeconds', () => {
-    const schema = toJSONSchema(TERMINAL_RUN_SCHEMA) as {
-      properties: { maxWaitSeconds: { description?: string } }
-    }
-    const description = schema.properties.maxWaitSeconds.description || ''
-    // 描述只说明「本次调用盯多久、到点不中断命令」，具体续接方式见 terminal_write_stdin。
-    expect(description).toContain('最长盯着命令结束')
-    expect(description).toContain('命令继续执行')
-    expect(description).not.toContain('中断')
   })
 
   it('requires terminalId for terminal_write_stdin and accepts optional readEndPosition', () => {
@@ -165,7 +149,6 @@ describe('ai unit terminal tool contract', () => {
     expect(mapTerminalRunStatus('command_stopped', 130)).toBe('cancelled')
     expect(mapTerminalRunStatus('command_completed', 0)).toBe('succeeded')
     expect(mapTerminalRunStatus('command_completed', 1)).toBe('failed')
-
   })
 })
 
@@ -240,7 +223,6 @@ describe('tool result data fidelity', () => {
       expect(rendered).not.toContain('readEndPosition')
     }
   })
-
 
   it('renders session limit errors with actionable terminal ids', () => {
     const rendered = renderTerminalRunModelError({

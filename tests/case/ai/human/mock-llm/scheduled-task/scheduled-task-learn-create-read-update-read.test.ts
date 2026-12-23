@@ -53,12 +53,11 @@ describe('ai human mock-llm scheduled task', () => {
               },
               {
                 output: buildToolDecision({
-                  toolName: 'scheduled_task_action',
+                  toolName: 'scheduled_task_create',
                   args: {
-                    action: 'create',
                     name: '每日晨报',
                     description: '整理当天的重要事项',
-                    scheduleType: 'daily',
+                    day: 'daily',
                     timeOfDay: '09:00'
                   },
                   summary: '创建晨报任务'
@@ -76,9 +75,9 @@ describe('ai human mock-llm scheduled task', () => {
                   await runtime.storageService.scheduledTask.listByPartner(partnerId)
                 )[0]
                 return buildToolDecision({
-                  toolName: 'scheduled_task_action',
+                  toolName: 'scheduled_task_update',
                   // Models may encode booleans as strings; the shared brain repair should fix it.
-                  args: { action: 'update', id: task.id, timeOfDay: '10:00', enabled: 'false' },
+                  args: { id: task.id, timeOfDay: '10:00', enabled: 'false' },
                   summary: '修改并停用晨报任务'
                 })
               },
@@ -107,7 +106,7 @@ describe('ai human mock-llm scheduled task', () => {
         const schemaFeedback = events.filter(
           (event) =>
             event.type === 'tool_call_result' &&
-            event.toolName === 'scheduled_task_action' &&
+            event.toolName === 'scheduled_task_update' &&
             event.result?.ok === false &&
             JSON.stringify(event.result.data || '').includes('arguments do not match the schema')
         )
@@ -122,7 +121,8 @@ describe('ai human mock-llm scheduled task', () => {
         runtime.assertThat(
           result.output.status === 'completed' &&
             started.includes('load_toolset') &&
-            started.filter((name) => name === 'scheduled_task_action').length === 2 &&
+            started.includes('scheduled_task_create') &&
+            started.includes('scheduled_task_update') &&
             started.filter((name) => name === 'scheduled_task_list').length === 2 &&
             task?.partnerId === 'scheduled-task-mock-partner' &&
             task.timeOfDay === '10:00' &&

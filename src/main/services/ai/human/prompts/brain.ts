@@ -69,7 +69,7 @@ const renderPreferenceText = (preference: AiRunContext['preference']): string =>
 export const buildBrainSystemPrompt = (input: {
   ctx: Pick<
     AiRunContext,
-    'partnerId' | 'partnerName' | 'platform' | 'userSkillService' | 'partnerMemory'
+    'partnerId' | 'partnerName' | 'platform' | 'userSkillService' | 'partnerMemory' | 'isSubagent'
   >
   loadedSkills?: readonly LoadedUserSkill[]
 }): string => {
@@ -118,7 +118,7 @@ ${renderLocalContextText(input.ctx)}
 
 ${renderPartnerMemory(input.ctx)}
 
-${renderToolsetCatalog()}
+${renderToolsetCatalog(input.ctx)}
 
 ${renderUserSkills(input.ctx, input.loadedSkills)}
 `.trim()

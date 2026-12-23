@@ -1,57 +1,36 @@
-import type { HumanToolSpec } from '../types'
+import type { FamilyToolSpecs } from '../types'
 import {
   renderScheduledTaskListModelResult,
-  renderScheduledTaskModelError,
   renderScheduledTaskMutationModelResult
 } from '../../shared/modelToolResultRenderers'
 import {
-  SCHEDULED_TASK_ACTION_SCHEMA,
   SCHEDULED_TASK_LIST_SCHEMA,
-  type ScheduledTaskActionInput,
-  type ScheduledTaskListInput
+  SCHEDULED_TASK_CREATE_SCHEMA,
+  SCHEDULED_TASK_UPDATE_SCHEMA,
+  SCHEDULED_TASK_DELETE_SCHEMA
 } from './toolSchemas'
 
-export const SCHEDULED_TASK_LIST_SPEC: HumanToolSpec<
-  ScheduledTaskListInput,
-  'scheduled_task_list',
-  'scheduled-tasks'
-> = {
-  name: 'scheduled_task_list',
-  familyId: 'scheduled-tasks',
-  toolsetIds: ['scheduled-tasks'],
-  inputSchema: SCHEDULED_TASK_LIST_SCHEMA,
-  promptSpec: {
-    name: 'scheduled_task_list',
-    description: '读取当前伙伴的定时任务。'
+const mutationResult = { renderSuccess: renderScheduledTaskMutationModelResult }
+
+export const scheduledTasksToolSpecs = {
+  scheduled_task_list: {
+    description: '读取当前伙伴的定时任务和 ID。',
+    inputSchema: SCHEDULED_TASK_LIST_SCHEMA,
+    modelResult: { renderSuccess: renderScheduledTaskListModelResult }
   },
-  modelResult: {
-    renderSuccess: renderScheduledTaskListModelResult,
-    renderError: renderScheduledTaskModelError
-  }
-}
-
-export const SCHEDULED_TASK_ACTION_SPEC: HumanToolSpec<
-  ScheduledTaskActionInput,
-  'scheduled_task_action',
-  'scheduled-tasks'
-> = {
-  name: 'scheduled_task_action',
-  familyId: 'scheduled-tasks',
-  toolsetIds: ['scheduled-tasks'],
-  inputSchema: SCHEDULED_TASK_ACTION_SCHEMA,
-  promptSpec: {
-    name: 'scheduled_task_action',
-    description: '创建、修改或删除当前伙伴的定时任务。'
+  scheduled_task_create: {
+    description: '为当前伙伴创建定时任务，返回任务 ID。',
+    inputSchema: SCHEDULED_TASK_CREATE_SCHEMA,
+    modelResult: mutationResult
   },
-  modelResult: {
-    renderSuccess: renderScheduledTaskMutationModelResult,
-    renderError: renderScheduledTaskModelError
+  scheduled_task_update: {
+    description: '修改当前伙伴的定时任务，至少提供一项变更。',
+    inputSchema: SCHEDULED_TASK_UPDATE_SCHEMA,
+    modelResult: mutationResult
+  },
+  scheduled_task_delete: {
+    description: '按 ID 删除当前伙伴的定时任务。',
+    inputSchema: SCHEDULED_TASK_DELETE_SCHEMA,
+    modelResult: mutationResult
   }
-}
-
-export const SCHEDULED_TASK_TOOL_SPECS = [
-  SCHEDULED_TASK_LIST_SPEC,
-  SCHEDULED_TASK_ACTION_SPEC
-] as const
-
-export type { ScheduledTaskActionInput } from './toolSchemas'
+} as const satisfies FamilyToolSpecs<'scheduled-tasks'>

@@ -20,7 +20,8 @@ import {
 import { buildDispatchQueue } from '../dispatch'
 import { appendToolFeedback } from '../../shared/toolFeedback'
 import { appendLogEntriesToCache } from '../../memory/conversationLogMessages'
-import { formatZodErrorForTool, type ZodIssueLike } from '../../shared/schemaError'
+import { z } from 'zod/v4'
+import { formatZodErrorForTool } from '../../shared/schemaError'
 import { normalizeToolCallArgs, repairBooleanStringToolArgs } from '../../shared/toolArgsNormalize'
 import { estimateMessagesForContext, projectMainModelRequest } from '../../memory/multimodal'
 import {
@@ -90,23 +91,9 @@ export const createBrainNode = (input: {
       loadedToolsetIds: state.toolsets.loadedToolsetIds
     })
 
-    const schemaByToolName = new Map<
-      string,
-      { safeParse: (data: unknown) => { success: boolean; error?: { issues: ZodIssueLike[] } } }
-    >()
+    const schemaByToolName = new Map<string, z.ZodObject>()
     for (const tool of tools) {
-      const name = String(tool.name || '').trim()
-      if (!name) continue
-      const schema = tool.schema
-      if (!schema || typeof schema !== 'object') continue
-      const safeParse = (schema as { safeParse?: unknown }).safeParse
-      if (typeof safeParse !== 'function') continue
-      schemaByToolName.set(name, {
-        safeParse: safeParse as (data: unknown) => {
-          success: boolean
-          error?: { issues: ZodIssueLike[] }
-        }
-      })
+      if (tool.schema instanceof z.ZodObject) schemaByToolName.set(tool.name, tool.schema)
     }
 
     let thinkingOpen = false
@@ -320,6 +307,14 @@ export const createBrainNode = (input: {
       const schemaInvalidCalls: Array<{ id: string; name: string; errorMessage: string }> = []
       const executableCalls: Parameters<typeof buildDispatchQueue>[0] = []
       for (const call of dispatchableCalls) {
+        if (!tools.some((tool) => tool.name === call.name)) {
+          schemaInvalidCalls.push({
+            id: call.id,
+            name: call.name,
+            errorMessage: `工具 ${call.name} 未加载或当前不可用。`
+          })
+          continue
+        }
         const raw = call.args ?? {}
         const schema = NODE_OWNED_TOOL_NAMES.has(call.name)
           ? undefined

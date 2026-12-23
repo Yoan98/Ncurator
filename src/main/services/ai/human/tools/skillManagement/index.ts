@@ -1,47 +1,29 @@
-import { tool } from '@langchain/core/tools'
-import type { AiToolCallResult } from '../../../../../../shared/types'
-import type { SkillStatus } from '../../../../skills/UserSkillService'
-import type { ToolFamilyBuildInput, ToolFamilyDefinition } from '../types'
-import { withToolLifecycle } from '../utils/lifecycle'
+import { bindTool } from '../utils/bindTool'
+import type { ToolFamilyDefinition } from '../types'
 import { createToolEventEmitter } from '../utils/toolEvents'
-import { SKILL_CONFIG_TOOL_SPEC } from './toolSpecs'
-
-function buildSkillConfigTool({ ctx, runId, taskId }: ToolFamilyBuildInput) {
-  const emitter = createToolEventEmitter({ ctx, runId, taskId })
-  return tool(
-    async (args) =>
-      withToolLifecycle({
-        emitter,
-        toolName: 'skill_config',
-        args,
-        execute: async (session) => {
-          const service = ctx.userSkillService
-          if (!service?.statusForPartner || !service.configureForPartner)
-            throw new Error('技能配置服务不可用')
-          ctx.checkCancelled()
-          let data: SkillStatus[] | Record<string, never>
-          if (args.action === 'list') data = service.statusForPartner(ctx.partnerId)
-          else {
-            service.configureForPartner(ctx.partnerId, args.skills)
-            data = {}
-          }
-          session.succeed({ toolName: 'skill_config', ok: true, data })
-          return data
-        },
-        onError: (error, session) => {
-          const result: AiToolCallResult = {
-            toolName: 'skill_config',
-            ok: false,
-            data: { error: error.message }
-          }
-          session.fail(error.message, result)
-        }
-      }),
-    { ...SKILL_CONFIG_TOOL_SPEC.promptSpec, schema: SKILL_CONFIG_TOOL_SPEC.inputSchema }
-  )
-}
 
 export const skillManagementToolFamily: ToolFamilyDefinition = {
   familyId: 'skill-management',
-  buildTools: (input) => [buildSkillConfigTool(input)]
+  buildTools: ({ ctx, runId, taskId }) => {
+    const emitter = createToolEventEmitter({ ctx, runId, taskId })
+    return [
+      bindTool('skill_list', {
+        emitter,
+        execute: async () => {
+          ctx.checkCancelled()
+          if (!ctx.userSkillService?.statusForPartner) throw new Error('技能配置服务不可用')
+          return ctx.userSkillService.statusForPartner(ctx.partnerId)
+        }
+      }),
+      bindTool('skill_update', {
+        emitter,
+        execute: async ({ skills }) => {
+          ctx.checkCancelled()
+          if (!ctx.userSkillService?.configureForPartner) throw new Error('技能配置服务不可用')
+          ctx.userSkillService.configureForPartner(ctx.partnerId, skills)
+          return {}
+        }
+      })
+    ]
+  }
 }

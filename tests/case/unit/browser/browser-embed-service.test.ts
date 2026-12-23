@@ -116,7 +116,7 @@ const createPendingDocument = () => {
   const service = new BrowserEmbedService(createMockMainWindow(), cdp, createMockStateStore())
   const executeJavaScript = vi.fn(() => new Promise<void>(() => {}))
   getBrowserInternals(service).tabs.set('unfinished-document', {
-    persisted: { id: 'unfinished-document' },
+    persisted: { id: 'unfinished-document', ownerId: 'partner' },
     ready: Promise.resolve(),
     view: {
       webContents: {
@@ -129,9 +129,10 @@ const createPendingDocument = () => {
     }
   })
   const controller = new AbortController()
-  const run = () =>
+  const run = (ownerId = 'partner') =>
     service.run({
       action: 'extract',
+      ownerId,
       tabId: 'unfinished-document',
       instruction: '读取页面内容',
       abortSignal: controller.signal,
@@ -144,14 +145,49 @@ const createPendingDocument = () => {
         model_name: 'unit'
       }
     })
-  return { run, controller, cdp, executeJavaScript }
+  return { service, run, controller, cdp, executeJavaScript }
 }
 
 describe('BrowserEmbedService - Run Lifecycle & Cursor Retention', () => {
+  it('rejects a stale observation before evaluating anything in the new page', async () => {
+    const pending = createPendingDocument()
+    const result = await pending.service.run({
+      action: 'act',
+      ownerId: 'partner',
+      tabId: 'unfinished-document',
+      actionId: 'old',
+      pageVersion: 'previous-document',
+      stagehandAction: {
+        method: 'click',
+        description: '确认',
+        selector: '#confirm',
+        arguments: []
+      },
+      llmConfig: {
+        id: 'unit',
+        name: 'unit',
+        providerKind: 'openai-compatible',
+        api_key: '',
+        base_url: 'https://example.com',
+        model_name: 'unit'
+      }
+    })
+    expect(result).toMatchObject({ error: expect.stringContaining('未执行') })
+    expect(pending.executeJavaScript).not.toHaveBeenCalled()
+  })
+  it('rejects access to another partner’s tab before reading its document', async () => {
+    const pending = createPendingDocument()
+    await expect(pending.run('other')).rejects.toThrow('执行范围')
+    expect(pending.executeJavaScript).not.toHaveBeenCalled()
+  })
   it('attaches a retained browser view to the reopened main window', () => {
     const original = createMockMainWindow()
     const reopened = createMockMainWindow()
-    const service = new BrowserEmbedService(original, createMockCdpEndpointService(), createMockStateStore())
+    const service = new BrowserEmbedService(
+      original,
+      createMockCdpEndpointService(),
+      createMockStateStore()
+    )
     const view = {
       setBounds: vi.fn(),
       setVisible: vi.fn(),

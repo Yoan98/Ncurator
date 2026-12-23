@@ -5,7 +5,6 @@ import type { AiToolFamilyId } from '../../tools/types'
 import { TOOL_FAMILY_DEFINITIONS } from '../../tools'
 import type { HumanRuntimeCache, RuntimeToolsetId } from '../../types'
 import { getEffectiveLoadedToolsetIds, getToolsetDefinition } from '../../toolsets'
-import { attachProviderToolDefinitions } from '../../tools/utils/toolSchemaSerialization'
 
 const ensureFamilyTools = (input: {
   cache: HumanRuntimeCache
@@ -26,7 +25,6 @@ const ensureFamilyTools = (input: {
       taskId: input.taskId
     })
     .filter((tool) => isToolAllowed(input.ctx, tool.name))
-  attachProviderToolDefinitions(built)
   input.cache.familyToolsets[input.familyId] = built
   return built
 }

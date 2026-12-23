@@ -1,110 +1,39 @@
 import { z } from 'zod/v4'
 
+export const weekdays = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday'
+] as const
+const id = z
+  .string()
+  .trim()
+  .min(1)
+  .describe('scheduled_task_list 或 scheduled_task_create 返回的任务 ID')
 export const SCHEDULED_TASK_LIST_SCHEMA = z.strictObject({})
-
-const scheduledTaskCreateSchema = z
-  .object({
-    action: z.literal('create').describe('创建任务'),
-    name: z.string().trim().min(1).describe('定时任务名称'),
-    description: z.string().trim().min(1).describe('任务描述'),
-    scheduleType: z.enum(['daily', 'weekly']).describe('执行周期，daily 表示每天，weekly 表示每周'),
-    timeOfDay: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-      .describe('执行时间，格式 HH:mm'),
-    weekday: z
-      .number()
-      .int()
-      .min(0)
-      .max(6)
-      .nullable()
+export const SCHEDULED_TASK_CREATE_SCHEMA = z.strictObject({
+  name: z.string().trim().min(1).describe('任务名称'),
+  description: z.string().trim().min(1).describe('执行时的完整任务说明'),
+  day: z.enum(['daily', ...weekdays]).describe('daily 表示每天，具体星期表示每周的执行日'),
+  timeOfDay: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .describe('执行时间 HH:mm')
+})
+export const SCHEDULED_TASK_UPDATE_SCHEMA = SCHEDULED_TASK_CREATE_SCHEMA.partial()
+  .extend({
+    id,
+    description: SCHEDULED_TASK_CREATE_SCHEMA.shape.description
       .optional()
-      .describe('每周执行的星期，0 为周日，6 为周六')
+      .describe('执行时的完整任务说明。含资料引用的任务描述请在界面编辑。'),
+    enabled: z.boolean().optional().describe('是否启用')
   })
-  .strict()
-
-const scheduledTaskUpdateSchema = z
-  .object({
-    action: z.literal('update').describe('修改任务'),
-    id: z.string().trim().min(1).describe('定时任务 ID'),
-    name: z.string().trim().min(1).optional().describe('定时任务名称'),
-    description: z.string().trim().min(1).optional().describe('任务描述'),
-    scheduleType: z
-      .enum(['daily', 'weekly'])
-      .optional()
-      .describe('执行周期，daily 表示每天，weekly 表示每周'),
-    timeOfDay: z
-      .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-      .optional()
-      .describe('执行时间，格式 HH:mm'),
-    weekday: z
-      .number()
-      .int()
-      .min(0)
-      .max(6)
-      .nullable()
-      .optional()
-      .describe('每周执行的星期，0 为周日，6 为周六'),
-    enabled: z.boolean().optional().describe('是否启用任务')
-  })
-  .strict()
-
-const scheduledTaskDeleteSchema = z
-  .object({
-    action: z.literal('delete').describe('删除任务'),
-    id: z.string().trim().min(1).describe('定时任务 ID')
-  })
-  .strict()
-
-export const SCHEDULED_TASK_ACTION_SCHEMA = z
-  .discriminatedUnion('action', [
-    scheduledTaskCreateSchema,
-    scheduledTaskUpdateSchema,
-    scheduledTaskDeleteSchema
-  ])
-  .superRefine((input, context) => {
-    if (input.action === 'create') {
-      if (input.scheduleType === 'weekly' && input.weekday == null) {
-        context.addIssue({
-          code: 'custom',
-          path: ['weekday'],
-          message: '每周任务需要指定 weekday'
-        })
-      }
-      if (input.scheduleType === 'daily' && input.weekday != null) {
-        context.addIssue({
-          code: 'custom',
-          path: ['weekday'],
-          message: '每天任务不能指定 weekday'
-        })
-      }
-      return
-    }
-
-    if (input.action === 'update') {
-      const hasChange =
-        input.name !== undefined ||
-        input.description !== undefined ||
-        input.scheduleType !== undefined ||
-        input.timeOfDay !== undefined ||
-        input.weekday !== undefined ||
-        input.enabled !== undefined
-      if (!hasChange) {
-        context.addIssue({
-          code: 'custom',
-          message: '更新定时任务时至少需要修改一个字段'
-        })
-      }
-      if (input.scheduleType === 'daily' && input.weekday != null) {
-        context.addIssue({
-          code: 'custom',
-          path: ['weekday'],
-          message: '切换为每天执行时，weekday 必须为 null'
-        })
-      }
-    }
-  })
-
-export type ScheduledTaskListInput = z.infer<typeof SCHEDULED_TASK_LIST_SCHEMA>
-export type ScheduledTaskActionInput = z.infer<typeof SCHEDULED_TASK_ACTION_SCHEMA>
+  .refine(
+    (input) => Object.entries(input).some(([k, v]) => k !== 'id' && v !== undefined),
+    '至少需要修改一个字段'
+  )
+export const SCHEDULED_TASK_DELETE_SCHEMA = z.strictObject({ id })

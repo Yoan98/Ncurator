@@ -90,7 +90,7 @@ describe('stagehand model config', () => {
           model_name: '   '
         })
       )
-    ).toThrowError('browser_use requires a non-empty model_name')
+    ).toThrowError('Stagehand requires a non-empty model_name')
 
     expect(() =>
       resolveStagehandRuntimeModel(
@@ -98,7 +98,7 @@ describe('stagehand model config', () => {
           base_url: '   '
         })
       )
-    ).toThrowError('browser_use requires a non-empty base_url')
+    ).toThrowError('Stagehand requires a non-empty base_url')
 
     expect(() =>
       resolveStagehandRuntimeModel(
@@ -106,6 +106,6 @@ describe('stagehand model config', () => {
           api_key: '   '
         })
       )
-    ).toThrowError('browser_use requires a non-empty api_key')
+    ).toThrowError('Stagehand requires a non-empty api_key')
   })
 })

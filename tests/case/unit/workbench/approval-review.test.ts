@@ -23,7 +23,7 @@ describe('approval review projection', () => {
     expect(reviewsForCall(reviews, 'a', 'terminal_run')).toEqual([run])
     expect(reviewsForCall(reviews, 'b', 'terminal_run').map((r) => r.action)).toEqual(['reject'])
     expect(reviewsForCall(reviews, 'other', 'terminal_run')).toEqual([])
-    expect(reviewsForCall(reviews, 'a', 'browser_use')).toEqual([])
+    expect(reviewsForCall(reviews, 'a', 'browser_act')).toEqual([])
     expect(reviewsForCall(reviews, 'a', 'cua_run_code').map((r) => r.action)).toEqual([
       'approve',
       'guide'

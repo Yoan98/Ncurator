@@ -62,25 +62,36 @@ const TOOL_UI_KINDS = {
   terminal_write_stdin: 'terminal',
   file_read: 'file-read',
   file_edit: 'file-edit',
+  file_write: 'file-edit',
   kb_search: 'kb',
   kb_list_documents: 'kb',
   web_search: 'web-search',
+  web_fetch: 'web-search',
   cua_get_api_reference: 'generic',
   cua_run_code: 'generic',
-  browser_use: 'browser',
+  browser_open: 'browser',
+  browser_list_tabs: 'browser',
+  browser_inspect: 'browser',
+  browser_act: 'browser',
+  browser_act_instruction: 'browser',
+  browser_scroll: 'browser',
+  browser_screenshot: 'browser',
   generate_image: 'generic',
 
   load_toolset: 'toolset_loading',
   load_skill: 'skill_loading',
   memory: 'generic',
-  skill_config: 'generic',
+  skill_list: 'generic',
+  skill_update: 'generic',
   update_plan: 'generic',
   read_image: 'image-read',
   list_agent: 'generic',
   delegate_to_subagent: 'generic',
   ask_user_question: 'generic',
   scheduled_task_list: 'generic',
-  scheduled_task_action: 'generic'
+  scheduled_task_create: 'generic',
+  scheduled_task_update: 'generic',
+  scheduled_task_delete: 'generic'
 } as const satisfies Record<RuntimeToolName, AssistantExecutionToolsetKey>
 
 export const getAssistantToolUiKind = (
@@ -204,6 +215,11 @@ export const getAssistantToolSummaryText = (
 }
 
 const toolIcons: Partial<Record<RuntimeToolName, AssistantExecutionIconKind>> = {
+  web_fetch: 'fetch',
+  browser_open: 'web',
+  browser_list_tabs: 'window',
+  browser_screenshot: 'camera',
+  browser_scroll: 'scroll',
   ask_user_question: 'question',
   cua_run_code: 'computer',
   cua_get_api_reference: 'computer',
@@ -213,8 +229,11 @@ const toolIcons: Partial<Record<RuntimeToolName, AssistantExecutionIconKind>> = 
   delegate_to_subagent: 'agent',
   memory: 'memory',
   scheduled_task_list: 'schedule',
-  scheduled_task_action: 'schedule',
-  skill_config: 'config'
+  scheduled_task_create: 'schedule',
+  scheduled_task_update: 'schedule',
+  scheduled_task_delete: 'schedule',
+  skill_list: 'config',
+  skill_update: 'config'
 }
 
 export const resolveItemIconKind = (
@@ -225,25 +244,8 @@ export const resolveItemIconKind = (
   },
   fallbackToolsetKey?: AssistantExecutionToolsetKey
 ): AssistantExecutionIconKind => {
-  if (item.toolName === 'browser_use') {
-    const action = item.input && 'action' in item.input ? item.input.action : undefined
-    const headerShort = item.headerShortText || ''
-    if (action === 'navigate' || headerShort === '打开网页') return 'web'
-    if (action === 'observe' || headerShort === '查看页面') return 'eye'
-    if (action === 'extract' || headerShort === '提取内容') return 'extract'
-    if (action === 'act' || action === 'act_instruction' || headerShort === '操作页面')
-      return 'browser'
-    if (action === 'screenshot' || headerShort === '截取页面') return 'camera'
-    if (action === 'scroll' || headerShort === '滚动页面') return 'scroll'
-    if (action === 'list_tabs' || headerShort === '列出标签') return 'window'
-    return 'browser'
-  }
-  if (item.toolName === 'web_search') {
-    const type = item.input && 'type' in item.input ? item.input.type : undefined
-    const headerShort = item.headerShortText || ''
-    if (type === 'fetch' || headerShort === '抓取网页') return 'fetch'
-    return 'search'
-  }
+  if (item.toolName === 'browser_inspect')
+    return item.input && 'mode' in item.input && item.input.mode === 'observe' ? 'eye' : 'extract'
   if (item.toolName && item.toolName !== 'unnamed') {
     return (
       toolIcons[item.toolName] ?? getAssistantToolIconKind(getAssistantToolUiKind(item.toolName))
