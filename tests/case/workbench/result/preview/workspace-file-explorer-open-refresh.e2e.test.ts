@@ -151,6 +151,8 @@ describe('workbench result e2e', () => {
         description: '无目录统一引导、设置往返恢复和空目录；打开列表刷新，展开时焦点才刷。',
         fixtures: [],
         serviceMode: 'real',
+        // The real Trash operation uses the desktop session shared by installed app instances.
+        execution: 'exclusive',
         extraEnv: { NCURATOR_MODELS_PATH: modelsPath },
         windowMode: 'visible',
         runMode: 'single',

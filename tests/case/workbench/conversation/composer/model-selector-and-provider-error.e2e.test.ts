@@ -566,6 +566,11 @@ describe('workbench conversation e2e', () => {
             name: 'model-selector-custom-refresh',
             message: '自定义视图有模型候选时，标题右侧仍可通过刷新图标重新获取模型列表。'
           })
+          await page.mouse.move(0, 0)
+          await page
+            .getByRole('tooltip')
+            .filter({ hasText: '重新获取模型列表' })
+            .waitFor({ state: 'hidden' })
           await modelSelect.click()
           await modelSelect.click()
           const menu = page.locator('.workbench-select-menu.workbench-composer-menu').last()
