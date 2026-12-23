@@ -57,7 +57,10 @@ describe('workbench find', () => {
             expected: string | RegExp
           ) => {
             await openWorkbenchWorkspaceFile(runtime, file)
-            if (file.endsWith('.pdf')) expect(await waitForPdfPreviewPage(page)).toBe(true)
+            if (file.endsWith('.pdf')) {
+              await page.bringToFront()
+              expect(await waitForPdfPreviewPage(page)).toBe(true)
+            }
             await page.locator(ready).first().waitFor({ state: 'visible', timeout: 20000 })
             await page.keyboard.press('Control+f')
             await input.waitFor({ timeout: 5000 })
