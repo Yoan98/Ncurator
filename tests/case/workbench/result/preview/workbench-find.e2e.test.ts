@@ -6,7 +6,6 @@ import {
   WORKBENCH_RESULT_E2E_TIMEOUT_MS,
   createTemporaryWorkbenchWorkspace,
   openWorkbenchWorkspaceFile,
-  waitForPdfPreviewPage,
   prepareWorkbenchWorkspaceThroughUi,
   createPartnerThroughWorkbenchUi,
   navigateToWorkbench,
@@ -57,7 +56,28 @@ describe('workbench find', () => {
             expected: string | RegExp
           ) => {
             await openWorkbenchWorkspaceFile(runtime, file)
-            if (file.endsWith('.pdf')) expect(await waitForPdfPreviewPage(page)).toBe(true)
+            if (file.endsWith('.pdf')) {
+              const pdfPages = page
+                .getByTestId(workbenchSelectors.documentView)
+                .locator('[data-pdf-page]')
+              await expect.poll(
+                () => pdfPages.evaluateAll((pages) => {
+                  if (pages.length === 0) return ['PDF pages have not mounted']
+                  return pages.flatMap((pdfPage) => {
+                    const canvas = pdfPage.querySelector<HTMLCanvasElement>('canvas.react-pdf__Page__canvas')
+                    const canvasReady = Boolean(
+                      canvas && canvas.width > 0 && getComputedStyle(canvas).visibility === 'visible'
+                    )
+                    const textLayerReady = Boolean(pdfPage.querySelector('.textLayer .endOfContent'))
+                    return canvasReady && textLayerReady
+                      ? []
+                      : [{ page: pdfPage.getAttribute('data-pdf-page'), canvasReady, textLayerReady }]
+                  })
+                }),
+                { timeout: 60_000 }
+              ).toEqual([])
+              expect(await pdfPages.first().locator('canvas.react-pdf__Page__canvas').isVisible()).toBe(true)
+            }
             await page.locator(ready).first().waitFor({ state: 'visible', timeout: 20000 })
             await page.keyboard.press('Control+f')
             await input.waitFor({ timeout: 5000 })
