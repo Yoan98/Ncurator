@@ -108,7 +108,7 @@ describe('workbench result e2e', () => {
           const startedAtMs = Date.now()
           await sendWorkbenchMessageWithReferences(
             page,
-            '请直接修改 workbench-preview.md：使用 replaceAll 把所有 Preview 改为 DiffPreview，再把唯一的 cedar-markdown-preview-442 精确改成 cedar-text-diff-884。写入完成后必须先等待 5 秒，再读取文件确认。'
+            '请用内置文本编辑工具修改 workbench-preview.md，并保留可审核的修改记录。把所有 Preview 改为 DiffPreview，再把唯一的 cedar-markdown-preview-442 精确改成 cedar-text-diff-884。保存完成后，先用一条只负责等待的终端命令等待 5 秒，再读取文件确认。'
           )
           const completionPromise = waitForWorkbenchAiRunCompletion(
             runtime,

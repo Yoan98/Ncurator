@@ -45,7 +45,7 @@ describe('workbench run e2e', () => {
           await insertWorkbenchReferenceToken(page, 'workbench-preview.md')
           await appendWorkbenchInputText(
             page,
-            `请直接修改这个文件，使用 replaceAll 把唯一的 ${BEFORE_TEXT} 改成 ${AFTER_TEXT}。修改成功后请在终端执行一次 60 秒的等待，等待完成后再核对文件并回复。`
+            `请用内置文本编辑工具修改这个文件，把唯一的 ${BEFORE_TEXT} 改成 ${AFTER_TEXT}，并保留可审核的修改记录。保存成功后，另开一条终端命令等待 60 秒。终端命令只用于等待，等待完成后再读取文件核对并回复。`
           )
           await submitWorkbenchCurrentDraft(page)
 
