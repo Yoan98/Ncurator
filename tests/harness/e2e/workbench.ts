@@ -252,6 +252,7 @@ export const dismissWorkbenchPartnerDeleteConfirmation = async (
 
 export const waitForPdfPreviewPage = async (page: Page): Promise<boolean> => {
   // React-PDF creates the page wrappers before it paints the canvases and builds the text layers.
+  // Poll the DOM on a timer so the check can make progress between renderer animation frames.
   await page.waitForFunction(
     (testId) => {
       const pages = document.querySelectorAll(`[data-testid="${testId}"] [data-pdf-page]`)
@@ -262,7 +263,7 @@ export const waitForPdfPreviewPage = async (page: Page): Promise<boolean> => {
       })
     },
     workbenchSelectors.documentView,
-    { timeout: 60_000 }
+    { timeout: 60_000, polling: 100 }
   )
   return getWorkbenchLocator(page, workbenchSelectors.documentView)
     .locator('[data-pdf-page="1"] canvas')
