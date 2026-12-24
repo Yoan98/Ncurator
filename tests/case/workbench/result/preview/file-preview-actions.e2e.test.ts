@@ -324,13 +324,13 @@ const verifyInteractivePreviews = async (
   const { page } = runtime
   await fs.writeFile(
     path.join(rootPath, 'interactive-report.html'),
-    '<!doctype html><html><head><link rel="stylesheet" href="report.css"></head><body><button id="load">读取报表数据</button><p id="result">等待操作</p><script src="report.js"></script></body></html>'
+    '<!doctype html><html><head><link rel="stylesheet" href="report.css"></head><body><button id="load">读取报表数据</button><form id="report-form"><button id="submit" type="submit">提交筛选</button></form><p id="result">等待操作</p><p id="storage">存储未使用</p><script src="report.js"></script></body></html>'
   )
   await fs.writeFile(path.join(rootPath, 'report.css'), '#result { color: rgb(11, 107, 203); }')
   await fs.writeFile(path.join(rootPath, 'report.json'), JSON.stringify({ value: 42 }))
   await fs.writeFile(
     path.join(rootPath, 'report.js'),
-    'document.querySelector("#load").addEventListener("click", async () => { const result = await (await fetch("report.json")).json(); document.querySelector("#result").textContent = "报表值 " + result.value; });'
+    'document.querySelector("#load").addEventListener("click", async () => { const result = await (await fetch("report.json")).json(); document.querySelector("#result").textContent = "报表值 " + result.value; }); document.querySelector("#report-form").addEventListener("submit", (event) => { event.preventDefault(); let stored = "已写入"; try { localStorage.setItem("report-filter", "42"); } catch { stored = "不可用"; } document.querySelector("#storage").textContent = stored; document.querySelector("#result").textContent = "表单提交 42"; });'
   )
   if (!ffmpeg) throw new Error('FFmpeg is unavailable')
   const execute = promisify(execFile)
@@ -378,6 +378,23 @@ const verifyInteractivePreviews = async (
   await page.bringToFront()
   await report.getByRole('button', { name: '读取报表数据' }).click()
   await report.getByText('报表值 42', { exact: true }).waitFor()
+  await report.getByRole('button', { name: '提交筛选' }).click()
+  await report.getByText('表单提交 42', { exact: true }).waitFor()
+  const formAndStorage = await report.locator('body').evaluate(() => ({
+    storageText: document.querySelector('#storage')?.textContent,
+    stored: (() => {
+      try {
+        return localStorage.getItem('report-filter')
+      } catch {
+        return null
+      }
+    })()
+  }))
+  await runtime.assertThat(formAndStorage.storageText === '已写入' && formAndStorage.stored === '42', {
+    name: 'interactive-html-preview-form-storage',
+    message: '页内表单提交由页面脚本接管，页面自有源的本地存储可读写。',
+    data: formAndStorage
+  })
   const isolation = await report.locator('body').evaluate(() => {
     let parentAccessible = false
     try {
@@ -470,6 +487,7 @@ describe('workbench result e2e', () => {
           'WB-PANEL-003-AC16',
           'WB-PANEL-005-AC1',
           'WB-PANEL-005-AC2',
+          'WB-PANEL-005-AC4',
           'WB-PANEL-006-AC1',
           'WB-PANEL-006-AC3',
           'WB-PANEL-006-AC4',

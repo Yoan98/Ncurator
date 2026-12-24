@@ -50,7 +50,8 @@ export default function HtmlPreview({
   return (
     <iframe
       className="h-full w-full border-0 bg-white"
-      sandbox="allow-scripts"
+      sandbox="allow-scripts allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin"
+      allow="clipboard-write; autoplay; fullscreen"
       src={resource.url}
       title={t(($) => $.editors.htmlPreview)}
       data-testid="workbench-html-preview"

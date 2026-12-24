@@ -107,7 +107,7 @@ export class PreviewResourceService {
       if (grant.htmlRoot) {
         headers.set(
           'Content-Security-Policy',
-          `default-src 'self' ${PREVIEW_SCHEME}: https: data: blob:; script-src 'self' ${PREVIEW_SCHEME}: https: 'unsafe-inline' 'unsafe-eval'; style-src 'self' ${PREVIEW_SCHEME}: https: 'unsafe-inline'; connect-src 'self' ${PREVIEW_SCHEME}: https:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'`
+          `default-src 'self' ${PREVIEW_SCHEME}: https: data: blob:; script-src 'self' ${PREVIEW_SCHEME}: https: 'unsafe-inline' 'unsafe-eval'; style-src 'self' ${PREVIEW_SCHEME}: https: 'unsafe-inline'; connect-src 'self' ${PREVIEW_SCHEME}: https: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'`
         )
       }
       let start = 0
