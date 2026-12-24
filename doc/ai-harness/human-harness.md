@@ -452,11 +452,12 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 
 | 概念              | 含义                                                                           |
 | ----------------- | ------------------------------------------------------------------------------ |
-| **Toolset**       | 能力包；`builtin` 默认可 bind；`external` 需 `load_toolset` 后才进入 bindTools |
+| **Toolset**       | 能力包；`builtin` 常驻，每轮都进入 bindTools；`external` 需 `load_toolset` 后才进入 bindTools |
 | **Skill**         | 用户说明文件资产；按伙伴启用并经 `load_skill` 加载，不注册工具                 |
 | **Tool**          | 具体执行入口，所属工具包和子伙伴权限从公共能力目录读取                                           |
-| **agent-control** | 内置 toolset，承载 `load_toolset`、`load_skill`、`update_plan`、`read_image`   |
+| **执行族（family）** | 工具实现分组，`cache.familyToolsets[familyId]` 保存已构建工具；每个工具包只属于一个族，一个族可服务多个工具包 |
 
+工具包按工程类别划分，与执行族不必同名。主伙伴有 4 个常驻工具包（`terminal`、`text-file`、`web`、`agent-control`，共 13 个工具），另可按需加载 6 个（`kb-retrieval`、`computer-use`、`subagent`、`browser`、`scheduled-tasks`、`skill-management`）。子任务同样有 4 个常驻工具包，共 11 个工具（`agent-control` 中只保留 `load_toolset`、`load_skill`、`update_plan`、`read_image`），可按需加载 `kb-retrieval`、`computer-use`、`browser`，不能加载 `subagent`、`scheduled-tasks`、`skill-management`。
 
 工具与工具包的说明遵循[工具设计规范](tool-design.md#工具边界)。
 
@@ -474,7 +475,9 @@ brain 返回 load_toolset
                               （bindTools 用最新 loadedToolsetIds；不改 build user）
 ```
 
-主伙伴和子任务各自最多同时使用 30 个工具（`HUMAN_MAX_ACTIVE_TOOLS`）。内置工具和按需加载的工具按当前角色可调用的名称去重计数。用户 Skill 说明不占名额。加载、恢复和步骤记录遵守同一权限规则，整个工具包都不可用时跳过该包。超限时按 FIFO 淘汰最早加载的外部工具包，保留本次请求的工具包。若本次请求本身已超限，整次拒绝并保留原集合。恢复时仅在过滤或淘汰改变了工具包列表时写入新快照。
+主伙伴和子任务各自最多同时使用 26 个工具（`HUMAN_MAX_ACTIVE_TOOLS`），主伙伴总可用 32 个、子任务总可用 22 个。常驻工具包不计入预算，永远不会被淘汰；按需加载的工具与常驻工具按当前角色可调用的名称去重计数。用户 Skill 说明不占名额。加载、恢复和步骤记录遵守同一权限规则，整个工具包都不可用时跳过该包。超限时按 FIFO 整包淘汰最早加载且本次未请求的外部工具包，保留本次请求的工具包；单个工具包不拆分。若本次请求本身已超限，整次拒绝并保留原集合。恢复时按快照恢复后再按同一上限过滤，仅在过滤或淘汰改变了工具包列表时写入新快照；快照中记录的知识库、电脑操作、子 Agent 等按需组需模型重新 `load_toolset` 才生效。
+
+淘汰时只移除该工具包的绑定与 `cache.toolsetTools[toolsetId]`，不按族删除 `cache.familyToolsets[familyId]`；执行族缓存保留供仍使用它的工具包或重新加载复用，重新加载只重建该工具包的工具列表。
 
 | 结果                  | log                              | brain                                        |
 | --------------------- | -------------------------------- | -------------------------------------------- |
@@ -513,7 +516,7 @@ brain 返回 update_plan
 
 ### 7.4 bindTools 集合
 
-每轮 brain 前，`buildAvailableTools` 合并已注册的内置工具包与本轮已加载的外部工具包，按当前角色过滤并去重，受[工具预算](#72-load_toolset-流程)约束。用户 Skill 说明不参与 bindTools。
+每轮 brain 前，`buildAvailableTools` 合并已注册的常驻工具包与本轮已加载的按需工具包，按当前角色过滤并去重，受[工具预算](#72-load_toolset-流程)约束。用户 Skill 说明不参与 bindTools。
 
 ### 7.5 工具结果投递
 
@@ -527,7 +530,7 @@ brain 返回 update_plan
 
 `hand` 先筛查命令及非空终端输入，按审批决定执行。子任务沿用同一机制，执行前复核角色权限，人工决定返回原执行位置。审批等待期间不执行待审操作。
 
-- 在 hand 内仅 `terminal_run`、不同会话的 `terminal_write_stdin`、`file_read`、`kb_list_documents`、`kb_search`、`read_image` 声明并行能力。每批最多 5 项。同一终端的重复操作另起一批。会话内读取与输入从预检到发送按顺序执行，中断与关闭可以打断等待。未声明的工具独占执行，前后两批不能跨越它。
+- 在 hand 内仅 `terminal_run`、不同会话的 `terminal_write_stdin`、`file_read`、`kb_list_documents`、`kb_search`、`read_image` 声明并行能力。单个 Agent 每批最多 10 项（`HUMAN_MAX_PARALLEL_TOOL_CALLS`），模型一次发出更多并行调用时其余等待，不丢弃；该上限与终端会话容量无关，终端仍最多 5 个活动会话。同一终端的重复操作另起一批。会话内读取与输入从预检到发送按顺序执行，中断与关闭可以打断等待。未声明的工具独占执行，前后两批不能跨越它。
 - 命令审核与调度分开，终端不按命令是否只读区分并行能力。每条命令使用独立 Shell，工作目录与磁盘资源可能共享。模型应将有依赖或冲突的操作分开，后台命令让出控制权不代表执行结束。先预占容量再并发创建终端，输出取完即可返回，资源异步回收，退出应用时等待回收完成。
 - 普通工具失败保留同批其他结果。取消或执行器异常时，等待已发起的同批操作结束，不启动后续批次。过程事件按实际发生时间发送，工具结果、附件和后续模型上下文按调用顺序组装。
 
@@ -539,7 +542,7 @@ brain 返回 update_plan
 
 #### 电脑操作
 
-内置 `computer-use` 暴露只读的 `cua_get_api_reference` 和串行执行的 `cua_run_code`。说明按需查询，没有初始化或加载前置条件。关闭时两个工具保留注册，只投递 `用户已在设置中关闭了「允许 AI 操作电脑」。`。应用与直接键鼠许可由本地服务发起，复用运行审批队列，完全访问不能代答。授权完成后同一次工具调用继续。程序输出走统一文本与图片投递，不把成功回执作为业务完成的依据。
+按需 `computer-use` 工具包暴露只读的 `cua_get_api_reference` 和串行执行的 `cua_run_code`，主伙伴与子任务都可按需加载。说明按需查询，没有初始化或加载前置条件。关闭时两个工具保留注册，只投递 `用户已在设置中关闭了「允许 AI 操作电脑」。`。应用与直接键鼠许可由本地服务发起，复用运行审批队列，完全访问不能代答。授权完成后同一次工具调用继续。程序输出走统一文本与图片投递，不把成功回执作为业务完成的依据。
 
 系统权限、应用访问和直接键鼠申请均支持 `guide`。发送指导时结束当前待授权的操作，保留任务与连接，不向执行器写入许可或拒绝。原 `cua_run_code` 只投递一次正常文本结果，首行说明本次未确认的权限，下一行起保留用户指导原文。无需另发用户消息或发起提问。已执行的操作不会回滚。
 

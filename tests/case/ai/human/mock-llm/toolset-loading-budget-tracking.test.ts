@@ -37,7 +37,7 @@ describe('ai human mock-llm backend', () => {
               },
               {
                 output: buildLoadToolsetsDecision({
-                  toolsetNames: ['terminal', 'kb-retrieval'],
+                  toolsetNames: ['terminal'],
                   summary: '故意请求 builtin toolset'
                 })
               },
@@ -73,10 +73,10 @@ describe('ai human mock-llm backend', () => {
             latestToolsetLoadingStep?.loadedToolsetIds.join(',') ===
               'scheduled-tasks,skill-management' &&
             latestToolsetLoadingStep?.effectiveToolsetIds.includes('terminal') &&
-            latestToolsetLoadingStep?.effectiveToolsetIds.includes('kb-retrieval') &&
+            !latestToolsetLoadingStep?.effectiveToolsetIds.includes('kb-retrieval') &&
             latestToolsetLoadingStep.availableToolNames.includes('terminal_run') &&
-            latestToolsetLoadingStep.availableToolNames.includes('kb_list_documents') &&
-            latestToolsetLoadingStep.availableToolNames.includes('kb_search') &&
+            !latestToolsetLoadingStep.availableToolNames.includes('kb_list_documents') &&
+            !latestToolsetLoadingStep.availableToolNames.includes('kb_search') &&
             latestToolsetLoadingStep.availableToolNames.includes('scheduled_task_list') &&
             latestToolsetLoadingStep.availableToolNames.includes('scheduled_task_create') &&
             latestToolsetLoadingStep.availableToolNames.includes('skill_list') &&

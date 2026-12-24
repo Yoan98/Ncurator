@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest'
 import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import { filterAiRunEventsByType } from '../testUtils'
+import { buildLoadToolsetsDecision, filterAiRunEventsByType } from '../testUtils'
 
 describe('ai human mock-llm backend', () => {
   it('human-mixed-tool-dispatch', async () => {
@@ -19,6 +19,12 @@ describe('ai human mock-llm backend', () => {
         const runner = createHumanTestRunner(runtime, {
           structuredOutputScript: {
             'human.brain': [
+              {
+                output: buildLoadToolsetsDecision({
+                  toolsetNames: ['kb-retrieval'],
+                  summary: '加载知识库工具组'
+                })
+              },
               {
                 output: {
                   thought: { next: '先更新计划，再读取知识库目录。' },
@@ -86,6 +92,12 @@ describe('ai human mock-llm backend', () => {
         const runner = createHumanTestRunner(runtime, {
           structuredOutputScript: {
             'human.brain': [
+              {
+                output: buildLoadToolsetsDecision({
+                  toolsetNames: ['kb-retrieval'],
+                  summary: '加载知识库工具组'
+                })
+              },
               {
                 output: {
                   thought: { next: '发送错误计划后继续读取知识库目录。' },

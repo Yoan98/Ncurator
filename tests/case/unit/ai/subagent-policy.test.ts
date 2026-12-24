@@ -6,7 +6,7 @@ import { buildToolFeedback } from '../../../../src/main/services/ai/human/shared
 import {
   DELEGATE_TO_SUBAGENT_SCHEMA,
   LIST_AGENT_SCHEMA
-} from '../../../../src/main/services/ai/human/tools/agentControl/toolSchemas'
+} from '../../../../src/main/services/ai/human/tools/subagent/toolSchemas'
 
 describe('subagent policy and file leases', () => {
   it('denies nested dispatch, questions and scheduled management', () => {

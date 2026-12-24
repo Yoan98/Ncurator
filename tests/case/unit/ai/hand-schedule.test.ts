@@ -4,6 +4,8 @@ import {
   runHandBatches,
   type HandCall
 } from '../../../../src/main/services/ai/human/node/handNode/schedule'
+import { HUMAN_MAX_PARALLEL_TOOL_CALLS } from '../../../../src/main/services/ai/human/constants'
+import { TERMINAL_MAX_CONCURRENT_SESSIONS } from '../../../../src/main/services/ai/human/tools/terminal/terminalConstants'
 import { TOOL_SPECS, getToolSpec } from '../../../../src/main/services/ai/human/tools/registry'
 
 const call = (toolName: string, terminalId = ''): HandCall => ({
@@ -45,7 +47,24 @@ describe('hand tool scheduling', () => {
     const reads = ['a', 'b', 'a'].map((id) => call('terminal_write_stdin', id))
     expect([...handBatches(reads)].map((group) => group.length)).toEqual([2, 1])
     const launches = Array.from({ length: 11 }, () => call('terminal_run'))
-    expect([...handBatches(launches)].map((group) => group.length)).toEqual([5, 5, 1])
+    expect([...handBatches(launches)].map((group) => group.length)).toEqual([10, 1])
+  })
+
+  it('bounds parallel calls at 10 independently of the terminal session limit and keeps the rest', () => {
+    expect(HUMAN_MAX_PARALLEL_TOOL_CALLS).toBe(10)
+    expect(TERMINAL_MAX_CONCURRENT_SESSIONS).toBe(5)
+    const bursts = [10, 11, 15, 21].map((count) =>
+      [...handBatches(Array.from({ length: count }, () => call('terminal_run')))].map(
+        (group) => group.length
+      )
+    )
+    expect(bursts).toEqual([[10], [10, 1], [10, 5], [10, 10, 1]])
+    const mixed = [
+      ...Array.from({ length: 12 }, () => call('file_read')),
+      call('file_edit'),
+      ...Array.from({ length: 3 }, () => call('kb_search'))
+    ]
+    expect([...handBatches(mixed)].map((group) => group.length)).toEqual([10, 2, 1, 3])
   })
 
   it('overlaps calls, drains before an exclusive write and returns results in input order', async () => {
@@ -69,6 +88,46 @@ describe('hand tool scheduling', () => {
     expect(trace).toEqual(['file_read', 'kb_search', 'file_edit', 'terminal_run'])
     expect(results.map((x) => x.toolName)).toEqual(trace)
     expect(results.map((x) => x.ok)).toEqual([true, false, true, true])
+  })
+
+  it('runs 15 parallel calls with peak concurrency 10 and returns every result in input order', async () => {
+    let active = 0
+    let peak = 0
+    let releaseAll!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseAll = resolve
+    })
+    const started: string[] = []
+    const calls = Array.from({ length: 15 }, (_, index) => ({
+      toolName: 'file_read',
+      toolCallId: `read-${String(index).padStart(2, '0')}`,
+      args: { sourcePath: `/tmp/${index}.txt` }
+    }))
+    const pending = runHandBatches(
+      calls,
+      async (call) => {
+        active += 1
+        peak = Math.max(peak, active)
+        started.push(call.toolCallId)
+        try {
+          await gate
+          return { id: call.toolCallId, ok: true }
+        } finally {
+          active -= 1
+        }
+      },
+      () => {}
+    )
+    // Let the first batch settle on the gate before releasing it.
+    await new Promise<void>((resolve) => setTimeout(resolve, 30))
+    expect(peak).toBe(10)
+    expect(started).toHaveLength(10)
+    expect(started).toEqual(calls.slice(0, 10).map((call) => call.toolCallId))
+    releaseAll()
+    const results = await pending
+    expect(peak).toBe(10)
+    expect(started).toEqual(calls.map((call) => call.toolCallId))
+    expect(results).toEqual(calls.map((call) => ({ id: call.toolCallId, ok: true })))
   })
 
   it('drains started peers on interruption and skips later writes', async () => {

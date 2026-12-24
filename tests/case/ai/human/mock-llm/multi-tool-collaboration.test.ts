@@ -1,7 +1,11 @@
 import { describe, it } from 'vitest'
 import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import { buildCompleteTaskDecision, filterAiRunEventsByType } from '../testUtils'
+import {
+  buildCompleteTaskDecision,
+  buildLoadToolsetsDecision,
+  filterAiRunEventsByType
+} from '../testUtils'
 
 describe('ai human mock-llm backend', () => {
   it('multi-tool-collaboration', async () => {
@@ -32,6 +36,12 @@ describe('ai human mock-llm backend', () => {
         const runner = createHumanTestRunner(runtime, {
           structuredOutputScript: {
             'human.brain': [
+              {
+                output: buildLoadToolsetsDecision({
+                  toolsetNames: ['kb-retrieval'],
+                  summary: '加载知识库工具组'
+                })
+              },
               {
                 output: {
                   thought: {

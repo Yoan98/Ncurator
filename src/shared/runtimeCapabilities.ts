@@ -6,6 +6,7 @@ export const AI_TOOL_FAMILY_IDS = [
   'browser',
   'computer-use',
   'image-generation',
+  'subagent',
   'agent-control',
   'scheduled-tasks',
   'skill-management'
@@ -44,8 +45,8 @@ export const RUNTIME_TOOL_CATALOG = {
   load_skill: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
   update_plan: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
   read_image: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
-  list_agent: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: false },
-  delegate_to_subagent: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: false },
+  list_agent: { familyId: 'subagent', toolsetId: 'subagent', subagent: false },
+  delegate_to_subagent: { familyId: 'subagent', toolsetId: 'subagent', subagent: false },
   ask_user_question: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: false },
   scheduled_task_list: {
     familyId: 'scheduled-tasks',
@@ -90,6 +91,7 @@ const RUNTIME_TOOLSET_DISPLAY_NAMES = {
   'text-file': '文件编辑器',
   'kb-retrieval': '资料查阅器',
   'computer-use': '电脑操作',
+  subagent: '子 Agent',
   web: '网页检索',
   browser: '内置浏览器',
   'image-generation': '模型生图',

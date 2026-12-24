@@ -3,7 +3,12 @@ import type { BaseMessage } from '@langchain/core/messages'
 import type { AiRunDeps } from '../../../../../src/main/services/ai/types'
 import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import { buildCompleteTaskDecision, buildToolDecision, filterAiRunEventsByType } from '../testUtils'
+import {
+  buildCompleteTaskDecision,
+  buildLoadToolsetsDecision,
+  buildToolDecision,
+  filterAiRunEventsByType
+} from '../testUtils'
 
 describe('ai human mock-llm backend', () => {
   it('human-queued-message-safe-boundary', async () => {
@@ -40,7 +45,8 @@ describe('ai human mock-llm backend', () => {
           },
           chatToolsWrapper: countFirstBrainCalls,
           observeEvent: (event) => {
-            if (event.type === 'tool_call_result') toolResultRecorded = true
+            if (event.type === 'tool_call_result' && event.toolName === 'kb_list_documents')
+              toolResultRecorded = true
             if (
               event.type === 'context_budget_evaluated' &&
               event.decision === 'continue' &&
@@ -53,6 +59,12 @@ describe('ai human mock-llm backend', () => {
           },
           structuredOutputScript: {
             'human.brain': [
+              {
+                output: buildLoadToolsetsDecision({
+                  toolsetNames: ['kb-retrieval'],
+                  summary: '读取当前资料目录'
+                })
+              },
               {
                 output: buildToolDecision({
                   toolName: 'kb_list_documents',
@@ -128,7 +140,7 @@ describe('ai human mock-llm backend', () => {
         const toolLogEntries = result.firstLog.filter((record) => record.entry.kind === 'tool')
         runtime.assertThat(
           result.firstOutput.status === 'yielded' &&
-            result.firstBrainCallCount === 1 &&
+            result.firstBrainCallCount === 2 &&
             toolResults.some((event) => event.toolName === 'kb_list_documents') &&
             toolLogEntries.some(
               (record) =>

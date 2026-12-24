@@ -1,4 +1,4 @@
-import { HUMAN_MAX_ACTIVE_TOOLS, RUNTIME_TOOLSET_IDS } from './constants'
+import { HUMAN_MAX_ACTIVE_TOOLS } from './constants'
 import { isToolAllowed } from '../run/toolPolicy'
 import type { AiRunContext } from '../types'
 import {
@@ -17,31 +17,42 @@ type ToolsetDefinition = ToolsetEntry & {
   toolNames: string[]
 }
 
-// 只注册启用的工具组。常驻能力的说明由各工具提供。
+// 只注册启用的工具组。常驻能力的说明由各工具提供；数组顺序决定目录展示顺序。
 export const RUNTIME_TOOLSET_CATALOG = {
   terminal: { source: 'builtin' },
   'text-file': { source: 'builtin' },
-  'kb-retrieval': { source: 'builtin' },
-  'computer-use': { source: 'builtin' },
   web: { source: 'builtin' },
   'agent-control': { source: 'builtin' },
+  'kb-retrieval': {
+    source: 'external',
+    description: '检索知识库中已索引的大量 Word、Excel、PPT、PDF 等办公文档，定位原文并跨文档汇总，避免逐个读取文件。'
+  },
+  'computer-use': {
+    source: 'external',
+    description: '查看和操作本机桌面应用，查询电脑操作 API。'
+  },
+  subagent: {
+    source: 'external',
+    description: '委托独立任务，查询和续接已有子 Agent。'
+  },
   browser: {
     source: 'external',
     description: '在内置浏览器中查看或操作页面，包括标签页、动态内容、表单、滚动和截图。'
   },
-  'skill-management': {
-    source: 'external',
-    description: '查询和批量配置当前伙伴的 skill 启用状态。'
-  },
   'scheduled-tasks': {
     source: 'external',
     description: '读取、创建、修改和删除当前伙伴的定时任务。'
+  },
+  'skill-management': {
+    source: 'external',
+    description: '查询和批量配置当前伙伴的 skill 启用状态。'
   }
 } as const satisfies Partial<Record<RuntimeToolsetId, ToolsetEntry>>
 
-const registeredToolsetIds = RUNTIME_TOOLSET_IDS.filter(
-  (toolsetId): toolsetId is keyof typeof RUNTIME_TOOLSET_CATALOG =>
-    Object.hasOwn(RUNTIME_TOOLSET_CATALOG, toolsetId)
+const registeredToolsetIds = (
+  Object.keys(RUNTIME_TOOLSET_CATALOG) as RuntimeToolsetId[]
+).filter((toolsetId): toolsetId is keyof typeof RUNTIME_TOOLSET_CATALOG =>
+  Object.hasOwn(RUNTIME_TOOLSET_CATALOG, toolsetId)
 )
 
 export const BUILTIN_RUNTIME_TOOLSET_IDS = registeredToolsetIds.filter(

@@ -5,6 +5,7 @@ import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
   buildCompleteTaskDecision,
+  buildLoadToolsetsDecision,
   collectTerminalReviewCommandIds,
   filterAiRunEventsByType
 } from '../testUtils'
@@ -36,6 +37,12 @@ describe('ai human mock-llm backend', () => {
               })
             ],
             'human.brain': [
+              {
+                output: buildLoadToolsetsDecision({
+                  toolsetNames: ['kb-retrieval'],
+                  summary: '加载知识库工具组'
+                })
+              },
               {
                 output: {
                   thought: { next: '执行会被拒绝的命令，并验证同批其他调用也得到结果。' },

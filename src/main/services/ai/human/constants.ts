@@ -23,7 +23,9 @@ export const HUMAN_STEP_ACTIONS = [
 
 export const HUMAN_STEP_RESULT_STATUSES = ['ok', 'error'] as const
 
-export const HUMAN_MAX_ACTIVE_TOOLS = 30
+export const HUMAN_MAX_ACTIVE_TOOLS = 26
+// 单个 Agent 每批可并行执行的工具调用上限，与终端会话容量无关。
+export const HUMAN_MAX_PARALLEL_TOOL_CALLS = 10
 export const HUMAN_GRAPH_RECURSION_LIMIT = 2000
 /**
  * 目录没下发 `contextWindowTokens` 时的模型窗口假设，同时是 effectiveWindow 的上限。

@@ -10,6 +10,7 @@ import {
 import { writeTestDocxFile } from '../../../../harness/backend/aiToolHarness'
 import {
   buildCompleteTaskDecision,
+  buildLoadToolsetsDecision,
   buildToolDecision,
   readLatestToolResultDataFromEvents
 } from '../testUtils'
@@ -52,6 +53,11 @@ describe('AI runs independent of knowledge configuration', () => {
             }
             parentCalls += 1
             if (parentCalls === 1)
+              return buildLoadToolsetsDecision({
+                toolsetNames: ['subagent'],
+                summary: '加载子 Agent 工具组'
+              })
+            if (parentCalls === 2)
               return buildToolDecision({
                 toolName: 'terminal_run',
                 args: {
@@ -61,7 +67,7 @@ describe('AI runs independent of knowledge configuration', () => {
                 },
                 summary: '读取 DOCX 原文'
               })
-            if (parentCalls === 2)
+            if (parentCalls === 3)
               return buildToolDecision({
                 toolName: 'delegate_to_subagent',
                 args: {
@@ -137,6 +143,12 @@ describe('AI runs independent of knowledge configuration', () => {
             bindWorkspace: false,
             llmScript: {
               'human.brain': [
+                {
+                  output: buildLoadToolsetsDecision({
+                    toolsetNames: ['kb-retrieval'],
+                    summary: '加载知识库工具组'
+                  })
+                },
                 {
                   output: buildToolDecision({
                     toolName: 'kb_search',

@@ -2,7 +2,6 @@ import type { FamilyToolSpecs } from '../types'
 import { loadableToolsets } from '../../toolsets'
 import {
   renderAskUserQuestionModelResult,
-  renderDelegateToSubagentModelResult,
   renderLoadToolsetModelResult,
   renderLoadSkillModelResult,
   renderPlanUpdateModelResult,
@@ -10,8 +9,6 @@ import {
 } from '../../shared/modelToolResultRenderers'
 import {
   MEMORY_SCHEMA,
-  DELEGATE_TO_SUBAGENT_SCHEMA,
-  LIST_AGENT_SCHEMA,
   createLoadToolsetSchema,
   LOAD_SKILL_SCHEMA,
   READ_IMAGE_SCHEMA,
@@ -47,16 +44,6 @@ export const agentControlToolSpecs = {
     inputSchema: READ_IMAGE_SCHEMA,
     supportsParallel: true,
     modelResult: { renderSuccess: renderReadImageModelResult }
-  },
-  delegate_to_subagent: {
-    description: '批量派发子任务，结果稍后送达。',
-    inputSchema: DELEGATE_TO_SUBAGENT_SCHEMA,
-    modelResult: { renderSuccess: renderDelegateToSubagentModelResult }
-  },
-  list_agent: {
-    description: '查询当前伙伴的子伙伴 ID、名称、原任务和状态。',
-    inputSchema: LIST_AGENT_SCHEMA,
-    modelResult: { renderSuccess: ({ data }) => JSON.stringify(data) }
   },
   memory: {
     description: '提交长期记忆修改，待用户确认后生效。',

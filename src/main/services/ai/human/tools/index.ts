@@ -7,6 +7,7 @@ import { computerUseToolFamily } from './computerUse'
 import { browserToolFamily } from './browser'
 import { webToolFamily } from './web'
 import { agentControlToolFamily } from './agentControl'
+import { subagentToolFamily } from './subagent'
 import { scheduledTasksToolFamily } from './scheduledTasks'
 import { skillManagementToolFamily } from './skillManagement'
 
@@ -23,6 +24,7 @@ export const TOOL_FAMILY_DEFINITIONS: Record<AiToolFamilyId, ToolFamilyDefinitio
   browser: browserToolFamily,
   'computer-use': computerUseToolFamily,
   'image-generation': imageGenerationToolFamily,
+  subagent: subagentToolFamily,
   'agent-control': agentControlToolFamily,
   'scheduled-tasks': scheduledTasksToolFamily,
   'skill-management': skillManagementToolFamily

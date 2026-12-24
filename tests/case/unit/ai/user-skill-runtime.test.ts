@@ -517,23 +517,38 @@ describe('user instruction skill runtime', () => {
     expect(calls[2].tools).toEqual(calls[1].tools)
   })
 
-  it('preserves candidates on duplicate loads and discards the family on eviction', async () => {
+  it('evicts a whole toolset without discarding a shared family cache', async () => {
     const f = fixture()
-    let state = await f.loadToolsets(['browser', 'scheduled-tasks'])
+    let state = await f.loadToolsets(['browser', 'scheduled-tasks', 'kb-retrieval'])
     const original = f.cache.familyToolsets.browser
     expect(original).toHaveLength(7)
     state = await f.loadToolsets(['browser'], state)
     expect(f.cache.familyToolsets.browser).toBe(original)
     state = await f.loadToolsets([...EXTERNAL_RUNTIME_TOOLSET_IDS], state)
-    expect(state.toolsets.loadedToolsetIds).toEqual(['browser', 'scheduled-tasks'])
+    expect(state.toolsets.loadedToolsetIds).toEqual([
+      'browser',
+      'scheduled-tasks',
+      'kb-retrieval'
+    ])
     expect(f.cache.familyToolsets.browser).toBe(original)
     state = await f.loadToolsets(['skill-management'], state)
-    expect(state.toolsets.loadedToolsetIds).toEqual(['scheduled-tasks', 'skill-management'])
+    expect(state.toolsets.loadedToolsetIds).toEqual([
+      'scheduled-tasks',
+      'kb-retrieval',
+      'skill-management'
+    ])
+    expect(state.execution.lastToolsetLoadingOutcome).toMatchObject({
+      activeToolCount: 21,
+      evictedToolsetIds: ['browser']
+    })
     expect(f.cache.toolsetTools.browser).toBeUndefined()
-    expect(f.cache.familyToolsets.browser).toBeUndefined()
+    // 淘汰只移除该工具包的绑定；执行族缓存保留，重新加载复用同一批工具实例。
+    expect(f.cache.familyToolsets.browser).toBe(original)
+    expect(f.cache.toolsetTools['scheduled-tasks']).toBeDefined()
+    expect(f.cache.toolsetTools['kb-retrieval']).toBeDefined()
     await f.loadToolsets(['browser'], state)
-    expect(f.cache.familyToolsets.browser).toHaveLength(7)
-    expect(f.cache.familyToolsets.browser).not.toBe(original)
+    expect(f.cache.familyToolsets.browser).toBe(original)
+    expect(f.cache.toolsetTools.browser).toHaveLength(7)
   })
 
   it('excludes parent-only toolsets and emits no successful load event for children', async () => {
@@ -545,7 +560,7 @@ describe('user instruction skill runtime', () => {
     }
     const loaded = await loadToolsets(['scheduled-tasks', 'skill-management'])
     expect(loaded.execution.lastToolsetLoadingOutcome).toMatchObject({
-      activeToolCount: 15,
+      activeToolCount: 11,
       evictedToolsetIds: [],
       skippedUnknownToolsetNames: ['scheduled-tasks', 'skill-management']
     })
@@ -574,7 +589,7 @@ describe('user instruction skill runtime', () => {
     expect(calls[0].tools).not.toContain('memory')
     expect(projectMessageLogRecords(records).loadedToolsetIds).toEqual(
       EXTERNAL_RUNTIME_TOOLSET_IDS.filter(
-        (id) => id !== 'scheduled-tasks' && id !== 'skill-management'
+        (id) => id !== 'scheduled-tasks' && id !== 'skill-management' && id !== 'subagent'
       )
     )
     expect((await run(2)).status).toBe('completed')
@@ -607,8 +622,14 @@ describe('user instruction skill runtime', () => {
     expect((await run(1)).status).toBe('completed')
     const projection = projectMessageLogRecords(records)
     expect(calls[0].tools.length).toBeLessThanOrEqual(HUMAN_MAX_ACTIVE_TOOLS)
-    expect(projection.loadedToolsetIds).toEqual(ordered.slice(1))
+    expect(projection.loadedToolsetIds).toEqual(['subagent', 'browser', 'scheduled-tasks'])
+    expect(calls[0].tools).toHaveLength(26)
+    expect(projection.loadedToolsetIds.length).toBeLessThanOrEqual(ordered.length)
     expect(calls[0].tools).not.toContain('skill_list')
+    expect(calls[0].tools).not.toContain('kb_search')
+    expect(calls[0].tools).not.toContain('cua_run_code')
+    expect(calls[0].tools).toContain('delegate_to_subagent')
+    expect(calls[0].tools).toContain('scheduled_task_list')
     expect(projection.loadedSkillNames).toEqual(['a'])
     expect(calls[0].system.split('BODY_A')).toHaveLength(2)
     const snapshotCount = () =>

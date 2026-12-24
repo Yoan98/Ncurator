@@ -6,6 +6,7 @@ import { browserToolSpecs } from './browser/toolSpecs'
 import { computerUseToolSpecs } from './computerUse/toolSpecs'
 import { imageGenerationToolSpecs } from './imageGeneration/toolSpecs'
 import { agentControlToolSpecs } from './agentControl/toolSpecs'
+import { subagentToolSpecs } from './subagent/toolSpecs'
 import { scheduledTasksToolSpecs } from './scheduledTasks/toolSpecs'
 import { skillManagementToolSpecs } from './skillManagement/toolSpecs'
 import {
@@ -24,6 +25,7 @@ export const TOOL_SPECS = {
   ...browserToolSpecs,
   ...computerUseToolSpecs,
   ...imageGenerationToolSpecs,
+  ...subagentToolSpecs,
   ...agentControlToolSpecs,
   ...scheduledTasksToolSpecs,
   ...skillManagementToolSpecs

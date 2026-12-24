@@ -179,12 +179,13 @@ describe('ai unit runtime toolset contract', () => {
     expect(listBuiltinToolsetDefinitions().map((definition) => definition.toolsetId)).toEqual([
       'terminal',
       'text-file',
-      'kb-retrieval',
       'web',
-      'computer-use',
       'agent-control'
     ])
     expect(listExternalToolsetDefinitions().map((definition) => definition.toolsetId)).toEqual([
+      'kb-retrieval',
+      'computer-use',
+      'subagent',
       'browser',
       'scheduled-tasks',
       'skill-management'
@@ -226,10 +227,15 @@ describe('ai unit runtime toolset contract', () => {
     expect(getEffectiveLoadedToolsetIds([])).toEqual([
       'terminal',
       'text-file',
-      'kb-retrieval',
       'web',
-      'computer-use',
       'agent-control'
+    ])
+    expect(getEffectiveLoadedToolsetIds(['subagent'])).toEqual([
+      'terminal',
+      'text-file',
+      'web',
+      'agent-control',
+      'subagent'
     ])
   })
 })

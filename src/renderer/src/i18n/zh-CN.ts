@@ -1978,6 +1978,7 @@ export const zh = {
     workbookEditor: 'Excel 编辑器',
     imageGeneration: '图片生成',
     taskControl: '任务控制',
+    subagent: '子 Agent',
     scheduledTasks: '定时任务'
   }
 } as const

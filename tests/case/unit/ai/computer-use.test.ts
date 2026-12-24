@@ -141,7 +141,7 @@ describe('built-in computer use', () => {
     } as Partial<AiRunContext> as AiRunContext
     const cache = createHumanRuntimeCache()
     expect(getToolsetDefinition('computer-use')).toMatchObject({
-      source: 'builtin',
+      source: 'external',
       toolNames: ['cua_get_api_reference', 'cua_run_code']
     })
     for (const toolName of ['cua_get_api_reference', 'cua_run_code']) {
@@ -150,7 +150,7 @@ describe('built-in computer use', () => {
         ctx,
         cache,
         taskId: 'task',
-        loadedToolsetIds: [],
+        loadedToolsetIds: ['computer-use'],
         toolCallId: 'id',
         toolName,
         args
@@ -186,7 +186,7 @@ describe('built-in computer use', () => {
       ctx,
       cache: createHumanRuntimeCache(),
       taskId: 'task',
-      loadedToolsetIds: [],
+      loadedToolsetIds: ['computer-use'],
       toolCallId: 'action',
       toolName: 'cua_run_code',
       args: program
@@ -271,7 +271,7 @@ describe('built-in computer use', () => {
       ctx,
       cache: createHumanRuntimeCache(),
       taskId: 'task',
-      loadedToolsetIds: [],
+      loadedToolsetIds: ['computer-use'],
       toolCallId: 'id',
       toolName: 'cua_run_code',
       args: program

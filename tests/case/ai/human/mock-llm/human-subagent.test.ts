@@ -15,6 +15,7 @@ import {
 import type { ScriptedLlmCall, ScriptedLlmStep } from '../../../../harness/backend/test-types'
 import {
   buildCompleteTaskDecision,
+  buildLoadToolsetsDecision,
   buildToolDecision,
   collectTerminalReviewCommandIds
 } from '../testUtils'
@@ -34,6 +35,8 @@ import type {
 } from '../../../../../src/shared/types'
 
 const complete = (text: string) => buildCompleteTaskDecision({ summary: text })
+const loadSubagent = () =>
+  buildLoadToolsetsDecision({ toolsetNames: ['subagent'], summary: '加载子 Agent 工具组' })
 const delegate = (agents: Array<{ name: string; instruction: string }>) =>
   buildToolDecision({
     toolName: 'delegate_to_subagent',
@@ -117,15 +120,18 @@ describe('temporary subagents through production AiRunService', () => {
             executionPermission: mode === 'full_access' ? 'full_access' : 'review',
             llmScript: {
               'human.brain': steps((call) => {
-                if (!isChild(call))
-                  return ++rootCalls === 1
-                    ? delegate([
-                        {
-                          name: '公式海豹',
-                          instruction: `CHILD_${mode.toUpperCase()} 独立创建核对目录`
-                        }
-                      ])
-                    : complete('收到独立任务结果')
+                if (!isChild(call)) {
+                  const step = ++rootCalls
+                  if (step === 1) return loadSubagent()
+                  if (step === 2)
+                    return delegate([
+                      {
+                        name: '公式海豹',
+                        instruction: `CHILD_${mode.toUpperCase()} 独立创建核对目录`
+                      }
+                    ])
+                  return complete('收到独立任务结果')
+                }
                 childInputs.push(call.user)
                 childCalls += 1
                 return childCalls === 1
@@ -286,12 +292,16 @@ describe('temporary subagents through production AiRunService', () => {
           executionPermission: 'review',
           llmScript: {
             'human.brain': steps(async (call) => {
-              if (!isChild(call))
-                return ++rootCalls === 1
-                  ? delegate(
-                      targets.map(({ name }) => ({ name, instruction: `CHILD_${name} 核对` }))
-                    )
-                  : (await rootCanFinish, complete('结果汇总'))
+              if (!isChild(call)) {
+                const step = ++rootCalls
+                if (step === 1) return loadSubagent()
+                if (step === 2)
+                  return delegate(
+                    targets.map(({ name }) => ({ name, instruction: `CHILD_${name} 核对` }))
+                  )
+                await rootCanFinish
+                return complete('结果汇总')
+              }
               const name = call.user.match(/<用户诉求>\nCHILD_([A-Z]+)/)![1]
               const count = (childCalls.get(name) || 0) + 1
               childCalls.set(name, count)
@@ -461,7 +471,8 @@ describe('temporary subagents through production AiRunService', () => {
             'human.brain': steps(async (call) => {
               if (!isChild(call)) {
                 parentCalls += 1
-                if (parentCalls === 1)
+                if (parentCalls === 1) return loadSubagent()
+                if (parentCalls === 2)
                   return buildToolDecision({
                     toolName: 'delegate_to_subagent',
                     args: {
@@ -471,12 +482,12 @@ describe('temporary subagents through production AiRunService', () => {
                     },
                     summary: '续接参数校验'
                   })
-                if (parentCalls === 2) {
+                if (parentCalls === 3) {
                   expect(call.user).toContain('agents[0]')
                   expect(call.user).toContain('agentId')
                   expect(call.user).toContain('name')
                 }
-                return parentCalls === 2
+                return parentCalls === 3
                   ? delegate([
                       { name: '海豹', instruction: 'CHILD_ALPHA 独立查验 A' },
                       { name: '水獭', instruction: 'CHILD_BETA 独立查验 B' },
@@ -611,8 +622,9 @@ describe('temporary subagents through production AiRunService', () => {
             'human.brain': steps(async (call) => {
               if (!isChild(call)) {
                 parentCalls += 1
-                if (parentCalls === 2) await waitForChildUpdates(runner.events, 'completed', 2)
-                return parentCalls <= 2
+                if (parentCalls === 1) return loadSubagent()
+                if (parentCalls === 3) await waitForChildUpdates(runner.events, 'completed', 2)
+                return parentCalls <= 3
                   ? delegate([
                       { name: '海豹', instruction: `CHILD_CACHE_A 核验 ${files[0]}` },
                       { name: '水獭', instruction: `CHILD_CACHE_B 核验 ${files[1]}` }
@@ -681,16 +693,17 @@ describe('temporary subagents through production AiRunService', () => {
                 return complete('苍鹭；负责人：林可')
               }
               parentRound += 1
-              if (parentRound === 1)
+              if (parentRound === 1) return loadSubagent()
+              if (parentRound === 2)
                 return delegate([{ name: '海豹', instruction: `CHILD_RESUME 核对 ${files[0]}` }])
               if (!resuming) return complete('等待独立核对')
-              if (parentRound === 3)
+              if (parentRound === 4)
                 return buildToolDecision({
                   toolName: 'list_agent',
                   args: {},
                   summary: '查看未完成任务'
                 })
-              if (parentRound === 4)
+              if (parentRound === 5)
                 return buildToolDecision({
                   toolName: 'delegate_to_subagent',
                   args: { agents: [{ agentId, instruction: 'CHILD_RESUME 继续核对并交付' }] },
@@ -715,7 +728,7 @@ describe('temporary subagents through production AiRunService', () => {
         runtime.storageService.sqlite.initialize()
         await continued.service.failInterruptedRuns()
         resuming = true
-        parentRound = 2
+        parentRound = 3
         const resumed = await continued.submit('ROOT_CONTINUE 继续未完成的独立核对')
         expect((await resumed.wait())?.status).toBe('completed')
         await waitForChildUpdates(continued.events, 'completed', 1)
@@ -762,7 +775,7 @@ describe('temporary subagents through production AiRunService', () => {
         const children = [
           ...new Set(brain.filter((record) => record.ownerRunId).map((record) => record.runId))
         ]
-        expect(root).toHaveLength(3)
+        expect(root).toHaveLength(4)
         expect(children).toHaveLength(4)
         const firstCalls = children.map((id) => brain.find((record) => record.runId === id)!)
         for (const first of firstCalls) {
@@ -774,8 +787,10 @@ describe('temporary subagents through production AiRunService', () => {
         }
         for (const runId of [runtime.runId, ...children]) {
           const records = brain.filter((record) => record.runId === runId)
-          expect(records).toHaveLength(3)
-          for (let index = 1; index < records.length; index += 1) {
+          // 主伙伴多一轮 load_toolset；子任务仍为三轮（读、写入、交付）。
+          expect(records).toHaveLength(runId === runtime.runId ? 4 : 3)
+          // 主伙伴首轮后加载子 Agent 工具组，工具清单在第二轮变化；从加载完成起校验前缀。
+          for (let index = runId === runtime.runId ? 2 : 1; index < records.length; index += 1) {
             const reuse = collectBrainPrefixCacheReuse({
               previousLastBrain: records[index - 1],
               nextFirstBrain: records[index]
@@ -835,15 +850,16 @@ describe('temporary subagents through production AiRunService', () => {
             'human.brain': steps(async (call) => {
               if (!isChild(call)) {
                 const parentStep = ++parentCall
-                if (parentStep === 1) return word('ncurator-word api Document.find')
-                if (parentStep === 2) return word('ncurator-word inspect sample-edit.docx')
-                if (parentStep === 3)
+                if (parentStep === 1) return loadSubagent()
+                if (parentStep === 2) return word('ncurator-word api Document.find')
+                if (parentStep === 3) return word('ncurator-word inspect sample-edit.docx')
+                if (parentStep === 4)
                   return buildToolDecision({
                     toolName: 'file_read',
                     args: { sourcePath: file },
                     summary: '主伙伴先读文本'
                   })
-                const phase = parentStep - 3
+                const phase = parentStep - 4
                 if (phase === 2 || phase === 3) {
                   await waitForChildUpdates(runner.events, 'completed', phase - 1)
                 }
@@ -1132,7 +1148,8 @@ describe('temporary subagents through production AiRunService', () => {
                 expect(call.user).toContain('本次任务：CHILD_UNSTARTED_CONTINUE')
                 return complete('未开始的任务已交付')
               }
-              if (++unstartedParentRound === 1)
+              if (++unstartedParentRound === 1) return loadSubagent()
+              if (unstartedParentRound === 2)
                 return buildToolDecision({
                   toolName: 'delegate_to_subagent',
                   args: {

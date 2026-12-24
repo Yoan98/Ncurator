@@ -10,6 +10,7 @@ const groupIcons = {
   'text-file': 'file',
   'kb-retrieval': 'books',
   'computer-use': 'monitor',
+  subagent: 'people',
   'image-generation': 'generate',
   'skill-management': 'sliders',
   'scheduled-tasks': 'clock',

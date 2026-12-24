@@ -2085,6 +2085,7 @@ export const en = {
     workbookEditor: 'Workbook editor',
     imageGeneration: 'Image generation',
     taskControl: 'Task control',
+    subagent: 'Subagent',
     scheduledTasks: 'Scheduled tasks'
   }
 } as const

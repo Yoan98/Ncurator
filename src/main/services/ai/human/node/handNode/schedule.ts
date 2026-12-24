@@ -1,6 +1,6 @@
 import type { JsonObject } from '../../../../../../shared/types'
 import { getToolSpec } from '../../tools/registry'
-import { TERMINAL_MAX_CONCURRENT_SESSIONS } from '../../tools/terminal/terminalConstants'
+import { HUMAN_MAX_PARALLEL_TOOL_CALLS } from '../../constants'
 import { readStringArg } from '../../tools/utils/toolSpecUtils'
 
 export type HandCall = {
@@ -21,7 +21,7 @@ export function* handBatches(calls: HandCall[]): Generator<HandCall[]> {
       batch.length &&
       (!parallel ||
         (terminal && readers.has(terminal)) ||
-        batch.length >= TERMINAL_MAX_CONCURRENT_SESSIONS)
+        batch.length >= HUMAN_MAX_PARALLEL_TOOL_CALLS)
     ) {
       yield batch
       batch = []

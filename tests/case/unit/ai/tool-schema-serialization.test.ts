@@ -19,12 +19,14 @@ import { HUMAN_MAX_ACTIVE_TOOLS } from '../../../../src/main/services/ai/human/c
 
 describe('runtime tool contracts on the model request', () => {
   const scenarios: [boolean, RuntimeToolsetId[], number][] = [
-    [false, [], 19],
-    [true, [], 15],
-    [true, ['browser'], 22],
-    [false, ['browser', 'scheduled-tasks'], 30],
-    [false, ['skill-management', 'scheduled-tasks'], 25],
-    [false, ['browser', 'skill-management'], 28]
+    [false, [], 13],
+    [true, [], 11],
+    [true, ['browser'], 18],
+    [true, ['kb-retrieval', 'computer-use'], 15],
+    [false, ['browser', 'scheduled-tasks'], 24],
+    [false, ['skill-management', 'scheduled-tasks'], 19],
+    [false, ['browser', 'skill-management'], 22],
+    [false, ['kb-retrieval', 'computer-use', 'subagent'], 19]
   ]
   it.each(scenarios)(
     'serializes object parameters for child=%s, loaded=%j',
@@ -104,10 +106,7 @@ describe('runtime tool contracts on the model request', () => {
       expect(fields('terminal_run')?.description).toMatchObject({
         description: expect.stringContaining('供用户查看')
       })
-      if (!isSubagent) {
-        expect(fields('memory')?.action).toMatchObject({
-          description: expect.stringMatching(/append.*content.*edit.*edits/)
-        })
+      if (!isSubagent && loadedToolsetIds.includes('subagent')) {
         expect(fields('delegate_to_subagent')?.agents).toMatchObject({
           items: {
             description: expect.stringMatching(/name.*agentId.*只能/),
@@ -115,6 +114,16 @@ describe('runtime tool contracts on the model request', () => {
           }
         })
       }
+      if (!isSubagent) {
+        expect(fields('memory')?.action).toMatchObject({
+          description: expect.stringMatching(/append.*content.*edit.*edits/)
+        })
+      }
+      expect(names.includes('delegate_to_subagent')).toBe(
+        !isSubagent && loadedToolsetIds.includes('subagent')
+      )
+      expect(names.includes('kb_search')).toBe(loadedToolsetIds.includes('kb-retrieval'))
+      expect(names.includes('cua_run_code')).toBe(loadedToolsetIds.includes('computer-use'))
       if (loadedToolsetIds.includes('browser')) {
         expect(fields('browser_scroll')?.direction).toMatchObject({
           description: expect.stringContaining('默认向下')
@@ -129,12 +138,17 @@ describe('runtime tool contracts on the model request', () => {
         })
       }
       expect(renderToolsetCatalog(ctx)).not.toMatch(
-        /agent-control|text-file|terminal|kb-retrieval|computer-use/
+        /(?:agent-control|text-file|terminal)\b|(?:^|\n)- web\b/
       )
+      expect(renderToolsetCatalog(ctx)).toContain('最多同时使用 26 个工具')
       const load = definitions.find((d) => d.function.name === 'load_toolset')
-      for (const group of ['scheduled-tasks', 'skill-management']) {
+      for (const group of ['scheduled-tasks', 'skill-management', 'subagent']) {
         expect(JSON.stringify(load?.function.parameters).includes(group)).toBe(!isSubagent)
         expect(renderToolsetCatalog(ctx).includes(group)).toBe(!isSubagent)
+      }
+      for (const group of ['kb-retrieval', 'computer-use', 'browser']) {
+        expect(JSON.stringify(load?.function.parameters).includes(group)).toBe(true)
+        expect(renderToolsetCatalog(ctx).includes(group)).toBe(true)
       }
     }
   )
@@ -157,7 +171,7 @@ describe('runtime tool contracts on the model request', () => {
     }
   })
 
-  it('rejects three requested groups atomically and evicts only unrequested groups', () => {
+  it('rejects four requested groups atomically and evicts only unrequested groups', () => {
     const fit = (existingToolsetIds: RuntimeToolsetId[], requestedToolsetIds: RuntimeToolsetId[]) =>
       fitToolsetIdsToToolBudget({
         existingToolsetIds,
@@ -165,19 +179,36 @@ describe('runtime tool contracts on the model request', () => {
         maxActiveTools: HUMAN_MAX_ACTIVE_TOOLS,
         ...getToolsetAccess({ isSubagent: false }).budget
       })
-    expect(fit([], ['browser', 'scheduled-tasks', 'skill-management'])).toMatchObject({
+    expect(HUMAN_MAX_ACTIVE_TOOLS).toBe(26)
+    expect(
+      fit([], ['browser', 'scheduled-tasks', 'skill-management', 'subagent'])
+    ).toMatchObject({
       ok: false,
-      activeToolCount: 32
+      activeToolCount: 28,
+      requestedToolsetIds: ['browser', 'scheduled-tasks', 'skill-management', 'subagent']
     })
-    expect(fit(['browser', 'scheduled-tasks'], ['skill-management'])).toMatchObject({
+    expect(
+      fit([], ['browser', 'scheduled-tasks', 'skill-management'])
+    ).toMatchObject({
       ok: true,
-      evictedToolsetIds: ['browser'],
-      activeToolCount: 25
+      evictedToolsetIds: [],
+      activeToolCount: 26
     })
-    expect(fit(['browser', 'scheduled-tasks'], ['browser', 'skill-management'])).toMatchObject({
+    expect(
+      fit(['kb-retrieval', 'computer-use'], ['browser', 'scheduled-tasks', 'skill-management'])
+    ).toMatchObject({
       ok: true,
-      evictedToolsetIds: ['scheduled-tasks'],
-      activeToolCount: 28
+      evictedToolsetIds: ['kb-retrieval', 'computer-use'],
+      loadedToolsetIds: ['browser', 'scheduled-tasks', 'skill-management'],
+      activeToolCount: 26
+    })
+    expect(
+      fit(['kb-retrieval', 'computer-use', 'subagent'], ['browser', 'scheduled-tasks'])
+    ).toMatchObject({
+      ok: true,
+      evictedToolsetIds: ['kb-retrieval', 'computer-use'],
+      loadedToolsetIds: ['subagent', 'browser', 'scheduled-tasks'],
+      activeToolCount: 26
     })
   })
 })

@@ -10,8 +10,7 @@ import type {
 } from '../../types'
 import {
   assertExternalLoadedToolsetIds,
-  getToolsetAccess,
-  getToolsetDefinition
+  getToolsetAccess
 } from '../../toolsets'
 import { ensureToolsetTools } from './toolsetLoader'
 import { countActiveToolNamesForToolsetIds, fitToolsetIdsToToolBudget } from './toolBudget'
@@ -323,9 +322,9 @@ export const createToolsetLoadingNode = (input: {
         toolsetId
       })
     })
+    // Only drop this toolset's cache; a shared family cache may still serve other loaded toolsets.
     for (const id of fittedLoadedToolsets.evictedToolsetIds) {
       delete input.cache.toolsetTools[id]
-      delete input.cache.familyToolsets[getToolsetDefinition(id).familyId]
     }
     const loadedToolsetIds = fittedLoadedToolsets.loadedToolsetIds
     const lastToolsetLoadingOutcome = buildToolsetLoadingOutcome({

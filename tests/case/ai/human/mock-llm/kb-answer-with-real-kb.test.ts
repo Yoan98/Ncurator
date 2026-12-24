@@ -3,6 +3,7 @@ import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
   buildCompleteTaskDecision,
+  buildLoadToolsetsDecision,
   buildToolDecision,
   filterAiRunEventsByType,
   readLatestToolResultDataFromEvents
@@ -47,6 +48,12 @@ describe('ai human mock-llm backend', () => {
         const runner = createHumanTestRunner(runtime, {
           structuredOutputScript: {
             'human.brain': [
+              {
+                output: buildLoadToolsetsDecision({
+                  toolsetNames: ['kb-retrieval'],
+                  summary: '加载知识库工具组'
+                })
+              },
               {
                 output: buildToolDecision({
                   toolName: 'kb_search',
