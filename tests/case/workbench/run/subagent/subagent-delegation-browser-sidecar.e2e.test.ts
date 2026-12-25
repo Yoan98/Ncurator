@@ -429,12 +429,14 @@ describe('subagent browser and sidecar real UI', () => {
           expect(await childRow.evaluate(el => Boolean(el.closest('.nc-activity-rows')))).toBe(true)
           await runtime.page.mouse.move(0, 0)
           await expect.poll(() => tooltip.count()).toBe(0)
-          await childRow.hover()
           await expect
             .poll(async () => {
+              // Streaming output can move the row after a successful hover.
+              await revealActivityRow(childRow, 2000)
+              await childRow.hover({ timeout: 2000 })
               const visible = await tooltip.allTextContents()
               return visible.length === 1 && visible[0].includes(await childRow.innerText())
-            })
+            }, { timeout: 10_000, intervals: [250, 500] })
             .toBe(true)
           await runtime.captureScreenshot({
             name: 'subagent-tooltip-running',
