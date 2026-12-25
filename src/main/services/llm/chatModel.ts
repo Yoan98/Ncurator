@@ -9,9 +9,11 @@ import { createManagedModelFetch, isManagedModelConfigId } from '../officialApi/
 
 export type ChatModelFactoryOptions = {
   temperature?: number
-  timeout?: number
   streaming?: boolean
 }
+
+// 不向 ChatOpenAI/ChatDeepSeek 的 timeout 传调用时长：openai SDK 的 timeout 是等待响应头的整请求定时器，
+// 会绕过调用层的空闲语义。模型调用的等待上限统一由桌面 240 秒空闲看门狗控制（见 AI_LLM_CALL_IDLE_TIMEOUT_MS）。
 
 export const createChatModel = (cfg: LlmRuntimeConfig, opts?: ChatModelFactoryOptions) => {
   const providerKind = resolveLlmProviderKind({
@@ -29,7 +31,6 @@ export const createChatModel = (cfg: LlmRuntimeConfig, opts?: ChatModelFactoryOp
       apiKey: cfg.api_key,
       temperature: opts?.temperature ?? 0.2,
       maxRetries: 0,
-      timeout: opts?.timeout,
       streaming: opts?.streaming === true,
       ...effortKwargs
     })
@@ -46,7 +47,6 @@ export const createChatModel = (cfg: LlmRuntimeConfig, opts?: ChatModelFactoryOp
     useResponsesApi: providerKind === 'openai',
     temperature: opts?.temperature ?? 0.2,
     maxRetries: 0,
-    timeout: opts?.timeout,
     streaming: opts?.streaming === true,
     ...effortKwargs,
     configuration: {

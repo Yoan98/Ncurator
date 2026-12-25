@@ -19,7 +19,7 @@ describe('ai unit provider failure copy', () => {
     expect(providerFailureMessage('incomplete'))
       .toBe('与馆长服务的连接意外中断，回答未完整接收。')
     expect(providerFailureMessage('timeout'))
-      .toBe('等待模型响应超过 5 分钟，已中断。')
+      .toBe('连续 4 分钟未收到模型输出，已中断。')
     expect(providerFailureMessage('settlement_pending')).toBe('这次请求仍在处理，请稍后再试。')
     expect(providerFailureMessage('settlement_in_progress')).toBe('上一条请求仍在处理，请稍后再试。')
     expect(providerFailureMessage('payment_required')).toContain('请充值')

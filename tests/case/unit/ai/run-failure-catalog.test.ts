@@ -84,7 +84,7 @@ describe('ai unit run failure catalog', () => {
     const failure = classifyThrownErrorToAiRunFailure(toProviderFailure(timeout, false))
     expect(failure.failureCode).toBe('llm_request_failed')
     expect(failure.message).toBe('模型响应超时')
-    expect(failure.rawMessage).toBe('等待模型响应超过 5 分钟，已中断。')
+    expect(failure.rawMessage).toBe('连续 4 分钟未收到模型输出，已中断。')
   })
 
   it('uses the provider failure title and billing copy for managed upstream failures', () => {

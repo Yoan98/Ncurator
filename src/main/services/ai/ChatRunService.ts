@@ -596,6 +596,18 @@ export class ChatRunService {
       [...this.backgroundFinalizations.values()].some(finalization => finalization.partnerId === partnerId)
   }
 
+  private partnerClearBlockedMessage(partnerId: string): string {
+    if (!this.hasPartnerFilesInUse(partnerId)) return ''
+    if (this.hasActivePartnerRun(partnerId)) return '当前伙伴正在执行任务，请等待任务结束后再清空消息记录。'
+    const { terminal, subagent } = this.backgroundTasks.activeTaskCounts(partnerId)
+    if (terminal && subagent) {
+      return `该伙伴还有 ${terminal} 个终端和 ${subagent} 个小伙伴正在运行，请先关闭终端并终止小伙伴后再清空消息记录。`
+    }
+    if (terminal) return `该伙伴还有 ${terminal} 个终端正在运行，请先关闭终端后再清空消息记录。`
+    if (subagent) return `该伙伴还有 ${subagent} 个小伙伴正在运行，请先终止小伙伴后再清空消息记录。`
+    return '当前伙伴仍在运行，不能清空消息记录'
+  }
+
   public async failInterruptedRuns(): Promise<void> {
     this.deps.subagentStore.interruptActive()
     this.deps.aiRunStore.interruptBackgroundTasks()
@@ -842,9 +854,8 @@ export class ChatRunService {
     if (!normalizedPartnerId) return { success: false, error: 'partnerId is required' }
     const partner = await this.deps.partnerStore.getPartner(normalizedPartnerId)
     if (!partner) return { success: false, error: 'partner not found' }
-    if (this.hasPartnerFilesInUse(normalizedPartnerId)) {
-      return { success: false, error: '当前伙伴仍在运行，不能清空消息记录' }
-    }
+    const blockedMessage = this.partnerClearBlockedMessage(normalizedPartnerId)
+    if (blockedMessage) return { success: false, error: blockedMessage }
     const clear = async (): Promise<PartnerClearContextResponse> => {
       await this.deps.partnerCacheService?.clearPartnerFiles(normalizedPartnerId, deleteFileChanges)
       this.contextUsageSamples.delete(normalizedPartnerId)

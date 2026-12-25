@@ -16,8 +16,7 @@ export function renderPartnerMemory(
   ]
   if (!ctx.isSubagent) {
     sections.push(
-      '在与用户的持续合作中，主动积累具有长期价值的记忆，让今后的合作更加默契、顺畅。',
-      '根据实际情况主动使用 memory 新增、修正和整理记忆，保持记忆准确、精炼、有效。无需等待用户明确要求记住。'
+      '在与用户的持续合作中，主动通过使用 memory工具来修正，整理和积累具有长期价值的记忆，让今后的合作更加默契、顺畅并让长期记忆准确、精炼、有效。'
     )
   }
   sections.push(

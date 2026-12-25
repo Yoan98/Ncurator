@@ -128,6 +128,16 @@ export class BackgroundTasks {
     return owners
   }
 
+  activeTaskCounts(partnerId: string): { terminal: number; subagent: number } {
+    const counts = { terminal: 0, subagent: 0 }
+    for (const { snapshot } of this.active.values()) {
+      if (snapshot.partnerId !== partnerId || !isBackgroundTaskActive(snapshot.status)) continue
+      if (snapshot.kind === 'terminal') counts.terminal++
+      else if (snapshot.kind === 'subagent') counts.subagent++
+    }
+    return counts
+  }
+
   hasWorkFromRun(runId: string): boolean {
     return [...this.active.values()].some(({ snapshot }) => snapshot.runId === runId)
   }

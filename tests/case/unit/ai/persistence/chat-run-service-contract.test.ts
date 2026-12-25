@@ -2277,6 +2277,51 @@ describe('unit ai persistence backend', () => {
     expect(await readFile(source, 'utf8')).toBe('B')
   })
 
+  it('clear-partner-context-explains-which-background-work-blocks-it', async () => {
+    const setup = await createTestService({ withCache: true })
+    const run = await submitAiRun(setup)
+    const service = setup.service
+    const partnerId = run.partnerId
+    // 主任务运行中
+    expect((await service.clearPartnerContext(partnerId)).error).toBe(
+      '当前伙伴正在执行任务，请等待任务结束后再清空消息记录。'
+    )
+    const idle = await createTestService({ withCache: true })
+    await seedPartner(idle.storage)
+    const idleService = idle.service
+    const registry = idleService['backgroundTasks']
+    const owner = { partnerId: 'partner-1', runId: 'idle-run', ownerRunId: 'idle-run' }
+    const register = (id: string, kind: 'terminal' | 'subagent') =>
+      registry.register({
+        ...owner, id, kind, name: kind === 'terminal' ? '终端' : '小伙伴', status: 'running',
+        createdAt: Date.now(), messages: []
+      }, async () => { await registry.finish(id, 'cancelled') })
+    const blocked = async () => (await idleService.clearPartnerContext('partner-1')).error
+
+    // 只有终端在运行（只统计活跃状态）
+    register('terminal-1', 'terminal')
+    expect(await blocked()).toBe('该伙伴还有 1 个终端正在运行，请先关闭终端后再清空消息记录。')
+    register('terminal-2', 'terminal')
+    register('terminal-off', 'terminal')
+    await registry.finish('terminal-off', 'completed')
+    expect(await blocked()).toBe('该伙伴还有 2 个终端正在运行，请先关闭终端后再清空消息记录。')
+
+    // 终端和子任务都在运行
+    register('child-1', 'subagent')
+    expect(await blocked()).toBe(
+      '该伙伴还有 2 个终端和 1 个小伙伴正在运行，请先关闭终端并终止小伙伴后再清空消息记录。'
+    )
+    await registry.finish('terminal-1', 'completed')
+    await registry.finish('terminal-2', 'cancelled')
+    expect(await blocked()).toBe('该伙伴还有 1 个小伙伴正在运行，请先终止小伙伴后再清空消息记录。')
+
+    // 子任务结束后恢复可清空
+    await registry.finish('child-1', 'completed')
+    // 小伙伴结束后还有一次文件收尾，收尾完成即可清空
+    await waitForCondition(() => !idleService.hasPartnerFilesInUse('partner-1'))
+    expect((await idleService.clearPartnerContext('partner-1')).success).toBe(true)
+  })
+
   it('retract-latest-turn-deletes-run-and-message-log', async () => {
     const setup = await createTestService()
     await seedPartner(setup.storage)

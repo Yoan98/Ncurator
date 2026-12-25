@@ -105,9 +105,11 @@ export async function generateImage(
   const scope = account.managedCallScope()
   const format = path.extname(args.outputPath).toLowerCase() === '.png' ? 'png' : 'jpeg'
   ctx.acquireFile(args.outputPath)
+  // 图片生成保持总时长超时：服务端 image-routes 的 deadlineSeconds=300，
+  // 桌面 330 秒必须大于服务端的 300 秒，保证服务端先返回明确结果，桌面不抢先中断。
   const signal = AbortSignal.any([
     scope.session,
-    AbortSignal.timeout(300_000),
+    AbortSignal.timeout(330_000),
     ...(ctx.abortSignal ? [ctx.abortSignal] : [])
   ])
   const requestId = imageRequestId(ctx.runId, toolCallId)

@@ -631,7 +631,7 @@ describe('ai unit llm executor text path', () => {
     expect(Date.now() - startedAt).toBeLessThan(500)
   })
 
-  it('passes the fixed llm timeout into model creation', async () => {
+  it('does not pass a whole-request timeout into model creation', async () => {
     createChatModelMock.mockImplementation(() => ({
       invoke: async () => ({
         content: 'ok'
@@ -665,8 +665,6 @@ describe('ai unit llm executor text path', () => {
       user: 'user prompt'
     })
 
-    expect(createChatModelMock.mock.calls[0]?.[1]).toMatchObject({
-      timeout: 300000
-    })
+    expect(createChatModelMock.mock.calls[0]?.[1]).not.toHaveProperty('timeout')
   })
 })

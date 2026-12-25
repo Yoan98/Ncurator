@@ -625,7 +625,7 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 | `internal_error`      | 运行遇到内部错误                             | **必留 detail**                            | 主动断言（如 compaction bookmark `undefined`）        |
 | `unexpected_error`    | 运行失败，请重试                             | **必留**异常原文                           | 未知兜底                                              |
 
-系统休眠/唤醒会暂停主进程，不能按模型超时处理：`powerMonitor` 记录 suspend/resume 间隔，活跃 LLM 调用跨越休眠时中断为 `SystemSuspendInterruption`，按 `process_interrupted` 落失败，`rawMessage` 写明休眠时长，不重试、不进入重试行、不自动调模型。休眠时间不计入模型调用的 5 分钟等待；只有应用持续运行时模型 5 分钟无响应，才使用 `llm_request_failed` 的 `timeout` 文案。计时器按活跃时间预算，并保留“定时器晚到”后备判断。
+系统休眠/唤醒会暂停主进程，不能按模型超时处理：`powerMonitor` 记录 suspend/resume 间隔，活跃 LLM 调用跨越休眠时中断为 `SystemSuspendInterruption`，按 `process_interrupted` 落失败，`rawMessage` 写明休眠时长，不重试、不进入重试行、不自动调模型。休眠时间不计入模型调用的 240 秒空闲等待；模型调用改为串行空闲看门狗（`AI_LLM_CALL_IDLE_TIMEOUT_MS = 240_000`，每次收到正文、推理或工具分片重置计时），只有应用持续运行时模型连续 240 秒无任何输出，才使用 `llm_request_failed` 的 `timeout` 文案。与馆长服务端的 180 秒空闲超时配对：桌面 240 秒大于服务端 180 秒，保证连接卡住时服务端先报明确的 `upstream_timeout`。计时器按活跃时间预算，并保留“定时器晚到”后备判断。
 
 落库：真正失败时 `ai_run.error` = 短标题，`ai_run.failure_raw_message` = 原文；UI：气泡「失败：{title}」+「查看详情」展开 `rawMessage`（及 HTTP / providerCode）。`user_cancelled` 只保留 `cancelled` 状态和 `failure_code`，不写 `error`、不合成 `final_answer`，UI 不生成失败气泡或「已取消」正文；已有 answer 片段与 `ai_file_change` 保留。
 

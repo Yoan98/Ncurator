@@ -38,6 +38,7 @@ type FailureCopy = {
 }
 
 const FAILURES: Record<ProviderFailureCode, FailureCopy> = {
+  // 服务端 180 秒未收到上游任何业务帧时返回 upstream_timeout（比桌面 240 秒空闲兜底更先到）。
   upstream_timeout: {
     title: '上游模型超时',
     detail: '上游模型超时未返回。',
@@ -73,9 +74,10 @@ const FAILURES: Record<ProviderFailureCode, FailureCopy> = {
     detail: '与馆长服务的连接意外中断，回答未完整接收。',
     retryable: true
   },
+  // 桌面兜底：AI_LLM_CALL_IDLE_TIMEOUT_MS=240 秒无任何输出时触发，必须大于服务端 180 秒空闲超时。
   timeout: {
     title: '模型响应超时',
-    detail: '等待模型响应超过 5 分钟，已中断。',
+    detail: '连续 4 分钟未收到模型输出，已中断。',
     retryable: true
   },
   client_disconnected: {

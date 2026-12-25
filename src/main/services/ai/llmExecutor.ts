@@ -23,7 +23,7 @@ import type {
   LlmProviderKind
 } from '../../../shared/types'
 import type { AiEventDispatchContext } from './types'
-import { AI_LLM_CALL_MAX_RETRY_ATTEMPTS, AI_LLM_CALL_TIMEOUT_MS } from './constants'
+import { AI_LLM_CALL_IDLE_TIMEOUT_MS, AI_LLM_CALL_MAX_RETRY_ATTEMPTS } from './constants'
 import { LlmProviderError, SystemSuspendInterruption, toLlmOutputError } from './errors'
 import { classifyLlmRetry, classifyManagedLlmRetry } from './llmRetry'
 import { providerFailure } from './providerFailure'
@@ -43,6 +43,7 @@ import { serializeChatToolsRequestWire } from './utils/llmRequestWire'
 
 type TextMessage = {
   content: unknown
+  additional_kwargs?: Record<string, unknown>
   response_metadata?: Record<string, unknown>
   usage_metadata?: Record<string, unknown>
 }
@@ -70,6 +71,8 @@ type BaseLlmInvocationInput = {
   streamingMode: AiLlmStreamingMode
   observer?: LlmCallStreamObserver
   signal?: AbortSignal
+  /** 收到有效模型输出（正文/推理/工具分片）时回调，用于重置空闲看门狗计时。 */
+  onActivity?: () => void
 }
 
 export type AiLlmTextInvocationInput = BaseLlmInvocationInput
@@ -98,6 +101,7 @@ export type AiLlmTextMessagesDriverInput = {
   streamingMode: AiLlmStreamingMode
   observer?: LlmCallStreamObserver
   signal?: AbortSignal
+  onActivity?: () => void
 }
 
 export type AiLlmStructuredDriverResult = {
@@ -161,6 +165,7 @@ export type AiLlmToolCallDriverInput = {
   streamingMode: AiLlmStreamingMode
   observer?: LlmCallStreamObserver
   signal?: AbortSignal
+  onActivity?: () => void
 }
 
 export type AiLlmToolCallDriverResult = {
@@ -220,7 +225,18 @@ const buildMessages = (system: string, user: string): Array<SystemMessage | Huma
   new HumanMessage(user)
 ]
 
+/** 模型分片里是否有有效推理/正文增量（纯空帧、心跳不算）。 */
+const hasReasoningDelta = (chunk: {
+  content?: unknown
+  additional_kwargs?: Record<string, unknown>
+}): boolean => {
+  const reasoning = chunk.additional_kwargs?.reasoning_content
+  return typeof reasoning === 'string' && reasoning !== ''
+}
+
 const MAX_CONSECUTIVE_BLANK_STREAM_CHUNKS = 512
+// 纯空白/空分片停顿阈值：小于桌面 240 秒空闲看门狗（AI_LLM_CALL_IDLE_TIMEOUT_MS），
+// 让连续空分片先报 llm_stream_blank_delta_stall，而不是一直拖到空闲超时。
 const MAX_CONSECUTIVE_BLANK_STREAM_MS = 120_000
 
 const createRunnableConfig = (signal?: AbortSignal): Partial<RunnableConfig> | undefined =>
@@ -238,13 +254,19 @@ const listenForAbort = (signal: AbortSignal, onAbort: () => void): (() => void) 
   return () => signal.removeEventListener('abort', onAbort)
 }
 
-const withAbortTimeout = async <T>(input: {
-  execute: (signal: AbortSignal) => Promise<T>
+/**
+ * 模型调用空闲看门狗：默认 AI_LLM_CALL_IDLE_TIMEOUT_MS（240 秒），每次收到有效输出（touch）重置计时。
+ * 关联：服务端 UPSTREAM_IDLE_TIMEOUT_MS=180 秒，桌面 240 秒必须大于服务端，保证连接卡住时
+ * 服务端先返回明确的 upstream_timeout，桌面只在服务端连不上时兜底。
+ */
+export const withAbortTimeout = async <T>(input: {
+  execute: (signal: AbortSignal, touch: () => void) => Promise<T>
   externalSignal?: AbortSignal
+  /** 空闲看门狗时长（不是总时长）：连续多久没有 touch 才中止。 */
   timeoutMs?: number
 }): Promise<T> => {
   const controller = new AbortController()
-  const timeoutMs = Math.max(1, Number(input.timeoutMs || AI_LLM_CALL_TIMEOUT_MS))
+  const timeoutMs = Math.max(1, Number(input.timeoutMs || AI_LLM_CALL_IDLE_TIMEOUT_MS))
   let timeoutId: ReturnType<typeof setTimeout> | undefined
   let settled = false
   let remainingMs = timeoutMs
@@ -285,6 +307,15 @@ const withAbortTimeout = async <T>(input: {
     }, Math.max(1, ms))
   }
 
+  /** 收到有效模型输出：把空闲截止时间重置为完整 timeoutMs。 */
+  const touch = (): void => {
+    if (settled) return
+    activeStartedAt = Date.now()
+    remainingMs = timeoutMs
+    if (systemSuspendMonitor.suspended) return
+    scheduleTimer(timeoutMs)
+  }
+
   const onSuspend = (): void => {
     if (settled) return
     // Freeze the active model-wait budget while the system is suspended.
@@ -314,7 +345,7 @@ const withAbortTimeout = async <T>(input: {
     if (settled) return await timeoutPromise
     scheduleTimer(timeoutMs)
     try {
-      const result = await Promise.race([input.execute(controller.signal), timeoutPromise])
+      const result = await Promise.race([input.execute(controller.signal, touch), timeoutPromise])
       if (input.externalSignal?.aborted) throw createCancelledError()
       return result
     } catch (error) {
@@ -440,6 +471,7 @@ const streamTextFromRunnable = async (input: {
   observer?: LlmCallStreamObserver
   checkCancelled: () => void
   signal?: AbortSignal
+  onActivity?: () => void
 }): Promise<{ text: string; message?: TextMessage }> => {
   input.checkCancelled()
   const stream = await input.runnable.stream(input.messages, createRunnableConfig(input.signal))
@@ -450,8 +482,11 @@ const streamTextFromRunnable = async (input: {
   for await (const chunk of iterateWithAbort(stream, input.signal)) {
     input.checkCancelled()
     lastChunk = chunk
+    // 推理增量与正文分开：只输出思考时 content 为空，但已是模型有效输出，必须重置空闲看门狗。
+    if (hasReasoningDelta(chunk)) input.onActivity?.()
     const text = extractTextContent(chunk.content)
     if (!text) continue
+    input.onActivity?.()
     if (text.trim()) {
       blankChunkCount = 0
       blankStreakStartedAt = undefined
@@ -495,10 +530,10 @@ const createTextRunnable = (input: {
   temperature?: number
   streaming: boolean
 }): TextRunnable =>
+  // 不传 timeout：整请求定时器会绕过 240 秒空闲看门狗语义（见 chatModel.ts）。
   createChatModel(input.cfg, {
     temperature: input.temperature ?? 0.2,
-    streaming: input.streaming,
-    timeout: AI_LLM_CALL_TIMEOUT_MS
+    streaming: input.streaming
   }) as TextRunnable
 
 const invokeTextChat = async (input: {
@@ -534,7 +569,8 @@ const invokeTextChat = async (input: {
         messages,
         observer: request.observer,
         checkCancelled: request.checkCancelled,
-        signal: request.signal
+        signal: request.signal,
+        onActivity: request.onActivity
       })
     : await invokeTextFromRunnable({
         runnable,
@@ -592,7 +628,8 @@ const invokeTextMessagesChat = async (input: {
         messages: request.messages as Array<SystemMessage | HumanMessage>,
         observer: request.observer,
         checkCancelled: request.checkCancelled,
-        signal: request.signal
+        signal: request.signal,
+        onActivity: request.onActivity
       })
     : await invokeTextFromRunnable({
         runnable,
@@ -645,7 +682,8 @@ const invokeStructuredChatCore = async (input: {
         messages,
         observer: request.observer,
         checkCancelled: request.checkCancelled,
-        signal: request.signal
+        signal: request.signal,
+        onActivity: request.onActivity
       })
     : await invokeTextFromRunnable({
         runnable,
@@ -689,8 +727,7 @@ const streamToolCallingCore = async (input: {
   const providerKind = resolveConfigProviderKind(request.cfg)
   const runnable = createChatModel(request.cfg, {
     temperature: request.temperature ?? 0.2,
-    streaming: true,
-    timeout: AI_LLM_CALL_TIMEOUT_MS
+    streaming: true
   }) as ToolCallingModel
   const bound = runnable.bindTools(request.tools)
   const stream = await bound.stream(request.messages, createRunnableConfig(request.signal))
@@ -704,12 +741,15 @@ const streamToolCallingCore = async (input: {
     // Usage-only frames can follow the provider's finish frame.
     const reason = chunk.response_metadata?.finish_reason ?? chunk.response_metadata?.stop_reason
     if (typeof reason === 'string' && reason) finish = reason
+    if (hasReasoningDelta(chunk)) request.onActivity?.()
     const text = extractTextContent(chunk.content)
     if (text) {
+      request.onActivity?.()
       textChunks.push(text)
       request.observer?.onDelta?.(text)
     }
     if (chunk.tool_call_chunks && chunk.tool_call_chunks.length > 0) {
+      request.onActivity?.()
       request.observer?.onToolCallDelta?.()
       toolCallChunks.push(...chunk.tool_call_chunks)
     }
@@ -769,8 +809,7 @@ const invokeToolCallingCore = async (input: {
   const providerKind = resolveConfigProviderKind(request.cfg)
   const runnable = createChatModel(request.cfg, {
     temperature: request.temperature ?? 0.2,
-    streaming: false,
-    timeout: AI_LLM_CALL_TIMEOUT_MS
+    streaming: false
   }) as ToolCallingModel
   const bound = runnable.bindTools(request.tools)
   const response = await bound.invoke(request.messages, createRunnableConfig(request.signal))
@@ -836,9 +875,9 @@ export const createAiLlmExecutor = (input: {
         classifyRetry: isManagedModelConfigId(cfg.id) ? classifyManagedLlmRetry : classifyLlmRetry,
         execute: async (observer) =>
           await withAbortTimeout({
-            timeoutMs: reviewingTerminal ? 30_000 : AI_LLM_CALL_TIMEOUT_MS,
+            timeoutMs: reviewingTerminal ? 30_000 : AI_LLM_CALL_IDLE_TIMEOUT_MS,
             externalSignal: input.abortSignal,
-            execute: async (signal) => {
+            execute: async (signal, touch) => {
               const invocation = await invokeStructuredChatCore({
                 driver: input.driver,
                 request: {
@@ -853,6 +892,7 @@ export const createAiLlmExecutor = (input: {
                   observer,
                   checkCancelled: input.checkCancelled,
                   signal,
+                  onActivity: touch,
                   retryOutputErrors: request.retryOutputErrors
                 }
               })
@@ -899,9 +939,9 @@ export const createAiLlmExecutor = (input: {
         classifyRetry: isManagedModelConfigId(cfg.id) ? classifyManagedLlmRetry : classifyLlmRetry,
         execute: async (observer) =>
           await withAbortTimeout({
-            timeoutMs: AI_LLM_CALL_TIMEOUT_MS,
+            timeoutMs: AI_LLM_CALL_IDLE_TIMEOUT_MS,
             externalSignal: input.abortSignal,
-            execute: async (signal) =>
+            execute: async (signal, touch) =>
               await invokeTextChat({
                 driver: input.driver,
                 request: {
@@ -914,7 +954,8 @@ export const createAiLlmExecutor = (input: {
                   streamingMode,
                   observer,
                   checkCancelled: input.checkCancelled,
-                  signal
+                  signal,
+                  onActivity: touch
                 }
               })
           })
@@ -954,12 +995,13 @@ export const createAiLlmExecutor = (input: {
         classifyRetry: isManagedModelConfigId(cfg.id) ? classifyManagedLlmRetry : classifyLlmRetry,
         execute: async (observer) =>
           await withAbortTimeout({
-            timeoutMs: AI_LLM_CALL_TIMEOUT_MS,
+            timeoutMs: AI_LLM_CALL_IDLE_TIMEOUT_MS,
             externalSignal: input.abortSignal,
-            execute: async (signal) =>
+            execute: async (signal, touch) =>
               await invokeTextMessagesChat({
                 driver: input.driver,
                 request: {
+                  onActivity: touch,
                   caller: request.caller,
                   cfg,
                   schemaName: request.schemaName,
@@ -1024,13 +1066,14 @@ export const createAiLlmExecutor = (input: {
         classifyRetry: isManagedModelConfigId(cfg.id) ? classifyManagedLlmRetry : classifyLlmRetry,
         execute: async (observer) =>
           await withAbortTimeout({
-            timeoutMs: AI_LLM_CALL_TIMEOUT_MS,
+            timeoutMs: AI_LLM_CALL_IDLE_TIMEOUT_MS,
             externalSignal: input.abortSignal,
-            execute: async (signal) =>
+            execute: async (signal, touch) =>
               await invokeToolCallingCore({
                 driver: input.driver,
                 checkCancelled: input.checkCancelled,
                 request: {
+                  onActivity: touch,
                   caller: request.caller,
                   cfg,
                   schemaName: 'human_brain_tool_calls',
@@ -1070,8 +1113,8 @@ export const invokeStructuredChat = async <T extends Record<string, unknown>>(in
   usage?: AiLlmUsage
 }> => {
   const result = await withAbortTimeout({
-    timeoutMs: AI_LLM_CALL_TIMEOUT_MS,
-    execute: async (signal) =>
+    timeoutMs: AI_LLM_CALL_IDLE_TIMEOUT_MS,
+    execute: async (signal, touch) =>
       await invokeStructuredChatCore({
         request: {
           caller: input.caller,
@@ -1084,7 +1127,8 @@ export const invokeStructuredChat = async <T extends Record<string, unknown>>(in
           streamingMode:
             input.streamingMode === 'force_stream' ? 'force_stream' : 'force_non_stream',
           checkCancelled: () => undefined,
-          signal
+          signal,
+          onActivity: touch
         }
       })
   })

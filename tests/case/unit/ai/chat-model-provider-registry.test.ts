@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createChatModel } from '../../../../src/main/services/llm/chatModel'
-import { AI_LLM_CALL_TIMEOUT_MS } from '../../../../src/main/services/ai/constants'
+import { AI_LLM_CALL_IDLE_TIMEOUT_MS } from '../../../../src/main/services/ai/constants'
 import type { LlmRuntimeConfig } from '../../../../src/shared/types'
 
 const buildConfig = (input: Partial<LlmRuntimeConfig>): LlmRuntimeConfig => ({
@@ -43,16 +43,16 @@ describe('ai unit chat model provider registry', () => {
     ).toBe('ChatOpenAI')
   })
 
-  it('forces provider retries to zero and accepts explicit timeout', () => {
-    const model = createChatModel(buildConfig({ providerKind: 'openai' }), {
-      timeout: AI_LLM_CALL_TIMEOUT_MS
-    }) as {
+  it('forces provider retries to zero and never sets a whole-request timeout', () => {
+    // 不设置整请求 timeout：调用时长由 AI_LLM_CALL_IDLE_TIMEOUT_MS 空闲看门狗控制。
+    const model = createChatModel(buildConfig({ providerKind: 'openai' })) as {
       timeout?: number
       caller?: { maxRetries?: number }
       fields?: { maxRetries?: number }
     }
 
     expect(model.caller?.maxRetries ?? model.fields?.maxRetries).toBe(0)
-    expect(model.timeout).toBe(AI_LLM_CALL_TIMEOUT_MS)
+    expect(model.timeout).toBeUndefined()
+    expect(AI_LLM_CALL_IDLE_TIMEOUT_MS).toBe(240_000)
   })
 })
