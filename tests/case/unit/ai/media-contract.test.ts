@@ -298,7 +298,7 @@ describe('media timeline and context invariants', () => {
         type: 'image_url',
         image_url: expect.objectContaining({ url: 'ncurator-image-ref:%2Fother.png' })
       },
-      { type: 'text', text: '\n</视频修改意见>' }
+      { type: 'text', text: expect.stringContaining('\n</视频修改意见>\n\n<当前时间>') }
     ])
     expect(content).toContain(
       '视频：/video.mp4\n剪辑工程：/edit.json\n视频起点对应工程时间：60 秒\n\n画面：0.490386 秒\n保留构图\n1. 提亮'
@@ -307,6 +307,7 @@ describe('media timeline and context invariants', () => {
     expect(content.match(/剪辑工程：/g)).toHaveLength(1)
     expect(content).not.toMatch(/版本|快照|video-reference-|video-snapshots/)
     expect(content).not.toContain('用户引用的文档')
+    expect(content).not.toContain('用户@的资源')
     expect(JSON.stringify(message.content)).not.toMatch(/geometry|x1|对应截图：\/range/)
     const [replay] = messagesFromLogEntries([
       {
@@ -331,7 +332,7 @@ describe('media timeline and context invariants', () => {
     expect(message.content).toEqual([
       { type: 'text', text: expect.stringContaining('1. 提亮') },
       { type: 'text', text: expect.stringContaining('图片运行时文件已不可用') },
-      { type: 'text', text: '\n</视频修改意见>' }
+      { type: 'text', text: expect.stringContaining('\n</视频修改意见>\n\n<当前时间>') }
     ])
   })
 
@@ -350,8 +351,9 @@ describe('media timeline and context invariants', () => {
       }
     ])
     expect(content).toContain('<用户诉求>\n[script.md · 1] 按剧本修改。\n</用户诉求>')
-    expect(content).toContain('<用户引用的文档>\n1. 文档：script.md')
-    expect(content.indexOf('</用户引用的文档>')).toBeLessThan(content.indexOf('<视频修改意见>'))
+    expect(content).toContain('<用户@的资源>\n1. /script.md')
+    expect(content.indexOf('</用户@的资源>')).toBeLessThan(content.indexOf('<视频修改意见>'))
+    expect(content.indexOf('</视频修改意见>')).toBeLessThan(content.indexOf('<当前时间>'))
   })
 
   it('documents the CLI, validates the operation and infers format from the file name', () => {

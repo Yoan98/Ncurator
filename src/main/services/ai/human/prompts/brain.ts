@@ -137,10 +137,10 @@ export const buildBrainUserMessageForInput = (input: {
     renderUserBlock('用户诉求', body),
     renderUserBlock('偏好', renderPreferenceText(input.preference)),
     renderUserBlock('默认用户工作区', renderWorkspaceRootsText(input.workspaceRoots)),
-    renderUserBlock('用户引用的文档', renderSelectedReferencesText(input.referenceScope)),
+    renderUserBlock('用户@的资源', renderSelectedReferencesText(input.referenceScope)),
     renderUserBlock('用户添加的附件', renderAttachmentsText(input.referenceScope)),
-    renderUserBlock('当前时间', renderCurrentTimeText(input.runStartedAt)),
-    feedback
+    feedback,
+    renderUserBlock('当前时间', renderCurrentTimeText(input.runStartedAt))
   ]
     .filter((block) => block.length > 0)
     .join('\n\n')

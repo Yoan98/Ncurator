@@ -1260,8 +1260,9 @@ describe('workbench conversation e2e', () => {
               result.brain.match(/<用户选中片段\d+>/g)?.length === 9 &&
               result.brain.includes('</用户选中片段1>\n<用户选中片段2>') &&
               !/<\/用户选中片段\d+>\n\n<用户选中片段/.test(result.brain) &&
-              result.brain.includes('知识库文档ID：无\n<用户选中片段1>') &&
-              !result.brain.includes('知识库文档ID：无\n\n<用户选中片段') &&
+              !result.brain.includes('知识库文档ID：无') &&
+              result.brain.includes('<用户@的资源>') &&
+              result.brain.includes('<用户选中片段1>') &&
               result.brain.includes(
                 `<定位信息>\n工作表：${result.expectedExcel.sheetName}\n选中单元格范围：${result.expectedExcel.range}\nref=${result.expectedExcel.ref}\n</定位信息>`
               ) &&

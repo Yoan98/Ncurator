@@ -17,7 +17,7 @@ describe('ai unit selected context workspace path', () => {
 
     expect(references).toBe('')
     expect(attachments).toBe('')
-    expect(references).not.toContain('用户引用的文档：')
+    expect(references).not.toContain('用户@的资源：')
     expect(references).not.toContain('当前没有用户显式指定的参考范围')
     expect(attachments).not.toContain('用户添加的附件：')
     expect(attachments).not.toContain('当前没有用户添加的附件')
@@ -45,10 +45,11 @@ describe('ai unit selected context workspace path', () => {
       })
     )
 
-    expect(text).toContain('1. 文档：weekly-risk.md')
+    expect(text).toContain('1. /tmp/real-workspace-root/reports/weekly-risk.md')
     expect(text).not.toContain('类型：')
-    expect(text).toContain('引用内容：整个资源')
-    expect(text).toContain('资源地址：/tmp/real-workspace-root/reports/weekly-risk.md')
+    expect(text).toContain('知识库文档ID：doc-1')
+    expect(text).not.toContain('文档知识库状态：')
+    expect(text).not.toContain('引用内容：整个资源')
 
     expect(
       renderSelectedReferencesText(
@@ -78,7 +79,7 @@ describe('ai unit selected context workspace path', () => {
           ]
         })
       )
-    ).toContain('资源地址：/tmp/real-workspace-root/reports')
+    ).toContain('1. /tmp/real-workspace-root/reports')
     expect(
       renderSelectedReferencesText(
         buildReferenceScope({
@@ -95,9 +96,7 @@ describe('ai unit selected context workspace path', () => {
           ]
         })
       )
-    ).toContain('资源地址：https://example.com/policy')
-    expect(text).toContain('文档知识库状态：已索引')
-    expect(text).toContain('知识库文档ID：doc-1')
+    ).toContain('1. https://example.com/policy')
     expect(text).not.toContain('用户添加的附件：')
     expect(text).not.toContain('当前没有用户添加的附件')
   })
@@ -130,7 +129,7 @@ describe('ai unit selected context workspace path', () => {
     expect(text).not.toContain('不属于选中内容')
     expect(text).not.toContain('引用内容：')
     expect(text).not.toContain('选中片段2的')
-    expect(text).not.toContain('[example.docx')
+    expect(text).toContain('1. /tmp/example.docx')
   })
 
   it('groups text excerpts by document, preserves differing source and omits empty blocks', () => {
@@ -156,7 +155,7 @@ describe('ai unit selected context workspace path', () => {
         }))
       })
     )
-    expect(text.split('文档：example.md')).toHaveLength(2)
+    expect(text.split('1. /tmp/example.md')).toHaveLength(2)
     expect(text.split('<用户选中片段1>')).toHaveLength(2)
     expect(text.split('<用户选中片段2>')).toHaveLength(2)
     expect(text).toContain('</用户选中片段1>\n<用户选中片段2>')
@@ -299,7 +298,10 @@ describe('ai unit selected context workspace path', () => {
       children: []
     }
     const text = renderSelectedReferencesText(buildReferenceScope({ contentNodes: [node] }))
-    expect(text).toContain('知识库文档ID：无\n<用户选中片段1>')
+    expect(text).toContain(`1. ${example.filePath}`)
+    expect(text).toContain('<用户选中片段1>')
+    expect(text).not.toContain('知识库文档ID：无')
+    expect(text).not.toContain('文档知识库状态：')
 
     if (example.position) {
       expect(text).toContain(`<定位信息>\n${example.position}\n</定位信息>`)
@@ -352,7 +354,7 @@ describe('ai unit selected context workspace path', () => {
     expect(text).toContain('第 2 个附件路径：/tmp/README.md')
     expect(text).not.toContain('第 1 个附件：screen.png')
     expect(text).not.toContain('- 路径：')
-    expect(text).not.toContain('用户引用的文档：')
+    expect(text).not.toContain('文档：')
     expect(text).not.toContain('来源：')
     expect(text).not.toContain('类型：图片')
     expect(text).not.toContain('格式：')

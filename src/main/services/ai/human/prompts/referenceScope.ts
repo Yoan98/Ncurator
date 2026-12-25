@@ -3,7 +3,6 @@ import type {
   ChatAttachment,
   ChatMessageContentNode,
   DocumentSelectionNode,
-  KbAvailability,
   SelectedReference,
   VideoFeedbackNode
 } from '../../../../../shared/types'
@@ -14,17 +13,9 @@ import {
   videoFeedbackText
 } from '../../../../../shared/videoFeedback'
 
-const KB_AVAILABILITY_LABEL: Record<KbAvailability, string> = {
-  indexed: '已索引',
-  partial: '部分可检索',
-  not_indexed: '未索引'
-}
-
 type ReferencedDocument = {
-  name: string
   address: string
-  knowledge: { kbAvailability: KbAvailability; kbDocumentIds: string[] }
-  wholeResource: boolean
+  kbDocumentIds: string[]
   selections: DocumentSelectionNode[]
 }
 
@@ -97,10 +88,8 @@ export const renderSelectedReferencesText = (scope: AiReferenceScope): string =>
     const address = reference.kind === 'web' ? reference.url : reference.absolutePath
     const existing = documents.get(address)
     documents.set(address, {
-      name: reference.name,
       address,
-      knowledge: reference,
-      wholeResource: true,
+      kbDocumentIds: reference.kbDocumentIds,
       selections: existing?.selections || []
     })
   }
@@ -112,9 +101,7 @@ export const renderSelectedReferencesText = (scope: AiReferenceScope): string =>
     if (!document) {
       document = {
         address,
-        name: address.split(/[/\\]/).pop() || address,
-        knowledge: node.knowledge || { kbAvailability: 'not_indexed', kbDocumentIds: [] },
-        wholeResource: false,
+        kbDocumentIds: node.knowledge?.kbDocumentIds || [],
         selections: []
       }
       documents.set(address, document)
@@ -129,10 +116,8 @@ export const renderSelectedReferencesText = (scope: AiReferenceScope): string =>
   return [...documents.values()]
     .map((document, index) => {
       const excerpts = document.selections.map(renderSelection).join('\n')
-      return `${index + 1}. 文档：${document.name}
-资源地址：${document.address}
-文档知识库状态：${KB_AVAILABILITY_LABEL[document.knowledge.kbAvailability]}
-知识库文档ID：${document.knowledge.kbDocumentIds.join(', ') || '无'}${document.wholeResource ? '\n引用内容：整个资源' : ''}${excerpts ? `\n${excerpts}` : ''}`
+      const ids = document.kbDocumentIds.join(', ')
+      return `${index + 1}. ${document.address}${ids ? `\n知识库文档ID：${ids}` : ''}${excerpts ? `\n${excerpts}` : ''}`
     })
     .join('\n\n')
 }

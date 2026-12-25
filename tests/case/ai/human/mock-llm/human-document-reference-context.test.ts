@@ -385,21 +385,21 @@ describe('ai human mock-llm backend', () => {
             result.userCount === 1 &&
             selections.length === 7 &&
             selections.every((node) => node.knowledge?.kbAvailability === 'not_indexed') &&
-            result.body.includes('<用户引用的文档>') &&
+            result.body.includes('<用户@的资源>') &&
             result.body.startsWith('<用户诉求>\n') &&
             result.body.includes('</用户诉求>\n\n<默认用户工作区>') &&
-            result.body.includes('</默认用户工作区>\n\n<用户引用的文档>') &&
-            result.body.includes('</用户引用的文档>\n\n<当前时间>') &&
+            result.body.includes('</默认用户工作区>\n\n<用户@的资源>') &&
+            result.body.includes('</用户@的资源>\n\n<当前时间>') &&
             !result.body.includes('<偏好>') &&
             !result.body.includes('<用户添加的附件>') &&
             result.body.includes('Hello') &&
             result.body.includes(' from fixture') &&
             result.body.includes('Hello from ') &&
-            result.body.includes('引用内容：整个资源') &&
-            result.body.includes('引用内容：整个资源\n<用户选中片段1>') &&
+            !result.body.includes('文档知识库状态：') &&
+            !result.body.includes('引用内容：整个资源') &&
             result.body.includes('</用户选中片段1>\n<用户选中片段2>') &&
             !/<\/用户选中片段\d+>\n\n<用户选中片段/.test(result.body) &&
-            !result.body.includes('知识库文档ID：无\n\n<用户选中片段') &&
+            !result.body.includes('知识库文档ID：无') &&
             result.body.includes('<用户选中片段1>\n<选中内容>\nHello\n</选中内容>') &&
             result.body.includes('<选中内容>\n' + result.literalText + '\n</选中内容>') &&
             result.body.includes(
@@ -423,7 +423,6 @@ describe('ai human mock-llm backend', () => {
             !result.body.includes('类型：') &&
             !result.body.includes('stale-id') &&
             result.body.split('解释这段文字').length === 2 &&
-            result.body.split('资源地址：').length === 8 &&
             result.body.includes('知识库文档ID：web-document') &&
             !result.body.includes('stale-directory-id') &&
             result.body.includes(

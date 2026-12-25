@@ -434,7 +434,7 @@ describe('video feedback workbench', () => {
           expect(parts[2].text).toContain('截图时间：')
           expect(request!.content.match(/<视频修改意见>/g)).toHaveLength(1)
           expect(request!.content.match(/保留原构图/g)).toHaveLength(1)
-          expect(request!.content).not.toMatch(/对应截图：|用户引用的文档|geometry/)
+          expect(request!.content).not.toMatch(/对应截图：|用户引用的文档|用户@的资源|geometry/)
           const multimodal = hashes.every((hash) => request!.content.includes(hash))
           expect(request!.content).not.toMatch(/版本文件|版本：|video-reference-|未保存的修改/)
           expect(await historyNotes.locator(timeButton).count()).toBe(0)
