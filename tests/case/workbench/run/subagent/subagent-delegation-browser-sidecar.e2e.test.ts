@@ -427,9 +427,15 @@ describe('subagent browser and sidecar real UI', () => {
           expect(await childRow.textContent()).not.toMatch(/干活中|已干完/)
           await revealActivityRow(childRow)
           expect(await childRow.evaluate(el => Boolean(el.closest('.nc-activity-rows')))).toBe(true)
+          await runtime.page.mouse.move(0, 0)
+          await expect.poll(() => tooltip.count()).toBe(0)
           await childRow.hover()
-          await tooltip.waitFor({ state: 'visible' })
-          expect(await tooltip.textContent()).toContain(await childRow.innerText())
+          await expect
+            .poll(async () => {
+              const visible = await tooltip.allTextContents()
+              return visible.length === 1 && visible[0].includes(await childRow.innerText())
+            })
+            .toBe(true)
           await runtime.captureScreenshot({
             name: 'subagent-tooltip-running',
             message: '三项子任务同时执行，使用紧凑的彩色头像和状态提示。'
