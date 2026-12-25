@@ -164,9 +164,9 @@ describe('ai unit brain prompt formatting', () => {
       expect(confirmedSystem).toContain('<长期记忆>')
       expect(confirmedSystem).toContain('只写简体中文\n</关于用户>')
       expect(confirmedSystem).toContain('正在开发桌面应用\n</长期记忆>')
-      expect(confirmedSystem).toContain('主动使用 memory')
+      expect(confirmedSystem).toContain('主动通过使用 memory工具')
       const subagent = { ...ctx, isSubagent: true }
-      expect(buildBrainSystemPrompt({ ctx: subagent })).not.toContain('主动使用 memory')
+      expect(buildBrainSystemPrompt({ ctx: subagent })).not.toContain('主动通过使用 memory工具')
       memory.update({
         partnerId: ctx.partnerId,
         scope: 'global',
