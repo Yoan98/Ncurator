@@ -112,7 +112,7 @@ describe('workbench result e2e', () => {
           })
           if (!record) throw new Error('DOCX attachment change record was not created')
           const diskText = await readDocxPlainText(record.path)
-          const applyEntry = await waitForApplyEntry(page)
+          const applyEntry = await waitForApplyEntry(page, record.id)
           await applyEntry.click()
           const panel = await waitForWorkbenchApplyPanelReady(page)
           await waitForWorkbenchApplyRecordStatus(page, 'applied')

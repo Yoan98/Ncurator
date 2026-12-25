@@ -170,9 +170,18 @@ describe('workbench result e2e', () => {
 
           await page.getByRole('button', { name: '展开右侧栏' }).click()
           await waitForWorkbenchApplyPanelReady(page)
-          const panelTextAfterRestore = (
-            (await getWorkbenchLocator(page, workbenchSelectors.applyPanel).textContent()) || ''
-          ).trim()
+          // The document path is in the toolbar, not the virtualized diff content.
+          const filePath = getWorkbenchLocator(page, workbenchSelectors.documentToolbar).locator(
+            '.nc-document-path'
+          )
+          await filePath.waitFor({ state: 'visible', timeout: 30_000 })
+          const diffViewer = getWorkbenchLocator(page, workbenchSelectors.textDiffViewer)
+          await diffViewer.waitFor({ state: 'visible', timeout: 30_000 })
+          await diffViewer.getByText(MARKER, { exact: true }).waitFor({
+            state: 'visible',
+            timeout: 30_000
+          })
+          const panelShowsTargetFile = (await filePath.getAttribute('aria-label')) === targetPath
           const applyTabCount = await getWorkbenchPrefixLocator(
             page,
             workbenchSelectors.resourceTabPrefix
@@ -186,7 +195,7 @@ describe('workbench result e2e', () => {
             shellCountInPartnerB,
             shellCountAfterRestore,
             expandToggleVisibleAfterRestore,
-            panelShowsTargetFile: panelTextAfterRestore.includes(TARGET_FILE),
+            panelShowsTargetFile,
             applyTabCount
           }
         },
