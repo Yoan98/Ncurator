@@ -47,10 +47,10 @@ describe('hand tool scheduling', () => {
     const reads = ['a', 'b', 'a'].map((id) => call('terminal_write_stdin', id))
     expect([...handBatches(reads)].map((group) => group.length)).toEqual([2, 1])
     const launches = Array.from({ length: 11 }, () => call('terminal_run'))
-    expect([...handBatches(launches)].map((group) => group.length)).toEqual([10, 1])
+    expect([...handBatches(launches)].map((group) => group.length)).toEqual([5, 5, 1])
   })
 
-  it('bounds parallel calls at 10 independently of the terminal session limit and keeps the rest', () => {
+  it('bounds general parallel calls at 10 and terminal launches at 5, keeping the rest', () => {
     expect(HUMAN_MAX_PARALLEL_TOOL_CALLS).toBe(10)
     expect(TERMINAL_MAX_CONCURRENT_SESSIONS).toBe(5)
     const bursts = [10, 11, 15, 21].map((count) =>
@@ -58,7 +58,17 @@ describe('hand tool scheduling', () => {
         (group) => group.length
       )
     )
-    expect(bursts).toEqual([[10], [10, 1], [10, 5], [10, 10, 1]])
+    expect(bursts).toEqual([
+      [5, 5],
+      [5, 5, 1],
+      [5, 5, 5],
+      [5, 5, 5, 5, 1]
+    ])
+    const mixedLaunches = Array.from({ length: 6 }, () => [
+      call('terminal_run'),
+      call('file_read')
+    ]).flat()
+    expect([...handBatches(mixedLaunches)].map((group) => group.length)).toEqual([10, 2])
     const mixed = [
       ...Array.from({ length: 12 }, () => call('file_read')),
       call('file_edit'),

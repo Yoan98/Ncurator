@@ -1,6 +1,7 @@
 import type { JsonObject } from '../../../../../../shared/types'
 import { getToolSpec } from '../../tools/registry'
 import { HUMAN_MAX_PARALLEL_TOOL_CALLS } from '../../constants'
+import { TERMINAL_MAX_CONCURRENT_SESSIONS } from '../../tools/terminal/terminalConstants'
 import { readStringArg } from '../../tools/utils/toolSpecUtils'
 
 export type HandCall = {
@@ -13,6 +14,7 @@ export type HandCall = {
 export function* handBatches(calls: HandCall[]): Generator<HandCall[]> {
   let batch: HandCall[] = []
   const readers = new Set<string>()
+  let launches = 0
   for (const call of calls) {
     const parallel = getToolSpec(call.toolName)?.supportsParallel === true
     const terminal =
@@ -21,17 +23,20 @@ export function* handBatches(calls: HandCall[]): Generator<HandCall[]> {
       batch.length &&
       (!parallel ||
         (terminal && readers.has(terminal)) ||
-        batch.length >= HUMAN_MAX_PARALLEL_TOOL_CALLS)
+        batch.length >= HUMAN_MAX_PARALLEL_TOOL_CALLS ||
+        (call.toolName === 'terminal_run' && launches >= TERMINAL_MAX_CONCURRENT_SESSIONS))
     ) {
       yield batch
       batch = []
       readers.clear()
+      launches = 0
     }
     if (!parallel) {
       yield [call]
       continue
     }
     if (terminal) readers.add(terminal)
+    if (call.toolName === 'terminal_run') launches++
     batch.push(call)
   }
   if (batch.length) yield batch

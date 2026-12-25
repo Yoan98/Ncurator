@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { runHandBatches } from '../../../../src/main/services/ai/human/node/handNode/schedule'
 import { TerminalResourceLog } from '../../../../src/main/services/logging/TerminalResourceLog'
 import {
   TerminalSessionManager,
@@ -82,6 +83,34 @@ describe('terminal transports', () => {
     runId: 'run',
     platform
   } as const
+
+  it('executes six short launches from an empty run without exhausting terminal capacity', async () => {
+    const root = await createRoot()
+    const manager = createManager(undefined, 5000)
+    const calls = Array.from({ length: 6 }, (_, index) => ({
+      toolName: 'terminal_run',
+      toolCallId: String(index),
+      args: {}
+    }))
+    const results = await runHandBatches(
+      calls,
+      async (call) => {
+        const result = await manager.run({
+          ...scope,
+          workspaceRootPath: root,
+          tty: false,
+          command: platform === 'windows' ? 'Write-Output ok' : 'printf ok'
+        })
+        return { id: call.toolCallId, result }
+      },
+      () => {}
+    )
+    expect(results.map(({ id }) => id)).toEqual(calls.map(({ toolCallId }) => toolCallId))
+    for (const { result } of results) {
+      expect(result.exitCode).toBe(0)
+      expect(result.output).toContain('ok')
+    }
+  }, 30000)
 
   it.each([false, true])(
     'reads multiline output and executes a failing command only once (tty=%s)',
@@ -339,7 +368,9 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
       platform: 'macos',
       runId: 'run-long-command',
       observe: () => ({
-        append: text => { observed += text },
+        append: (text) => {
+          observed += text
+        },
         finish: () => {}
       }),
       command: `${longComment}\nprintf '超长命令正常\\n'`
@@ -651,11 +682,15 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     expect(
       manager.list({ chatSessionId: 'chat-reclaim' }).map((session) => session.terminalId)
     ).toEqual([oldest.terminalId])
-    expect((await manager.read({
-      terminalId: oldest.terminalId,
-      chatSessionId: 'chat-reclaim',
-      workspaceId: 'workspace-reclaim'
-    })).terminalStatus).toBe('running')
+    expect(
+      (
+        await manager.read({
+          terminalId: oldest.terminalId,
+          chatSessionId: 'chat-reclaim',
+          workspaceId: 'workspace-reclaim'
+        })
+      ).terminalStatus
+    ).toBe('running')
 
     const surviving = await manager.read({
       terminalId: newer.terminalId,
@@ -685,38 +720,52 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
 describe.skipIf(process.platform !== 'win32')('terminal session manager on Windows', () => {
   it('reserves partner capacity while shells bootstrap across runs', async () => {
     const root = await createRoot()
-    const manager = new TerminalSessionManager({maxSessionsPerChat: 2, yieldMs: 50})
+    const manager = new TerminalSessionManager({ maxSessionsPerChat: 2, yieldMs: 50 })
     managers.push(manager)
-    const jobs = [1,2,3].map(id=>manager.run({
-      chatSessionId: 'child-'+id,ownerPartnerId:'owner',runId:'run-'+id,workspaceId:'scope',
-      platform:'windows',workspaceRootPath:root,command:'Start-Sleep -Seconds 10'
-    }))
+    const jobs = [1, 2, 3].map((id) =>
+      manager.run({
+        chatSessionId: 'child-' + id,
+        ownerPartnerId: 'owner',
+        runId: 'run-' + id,
+        workspaceId: 'scope',
+        platform: 'windows',
+        workspaceRootPath: root,
+        command: 'Start-Sleep -Seconds 10'
+      })
+    )
     const results = await Promise.allSettled(jobs)
-    expect(results.filter(x=>x.status==='fulfilled')).toHaveLength(2)
-    expect(results.find(x=>x.status==='rejected')).toMatchObject({
+    expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(2)
+    expect(results.find((x) => x.status === 'rejected')).toMatchObject({
       reason: { message: 'terminal_session_limit_reached', scope: 'partner', limit: 2 }
     })
-  },30000)
+  }, 30000)
 
   it('keeps successful early pipeline exits distinct from real PowerShell errors', async () => {
     const root = await createRoot()
     await fs.writeFile(path.join(root, 'input.txt'), 'one\ntwo\nthree\n')
     const manager = createManager(undefined, 5000)
-    const run = (command: string) => manager.run({
-      chatSessionId: 'pipeline', workspaceId: 'pipeline', workspaceRootPath: root,
-      runId: 'pipeline', platform: 'windows', command
-    })
+    const run = (command: string) =>
+      manager.run({
+        chatSessionId: 'pipeline',
+        workspaceId: 'pipeline',
+        workspaceRootPath: root,
+        runId: 'pipeline',
+        platform: 'windows',
+        command
+      })
     const pipeline = 'Get-Content input.txt | Select-Object -Skip 1 -First 1'
     const [ok, mixed, missing, native] = await Promise.all([
-      run(pipeline), run('Write-Error bad -ErrorAction SilentlyContinue; ' + pipeline),
-      run('Get-Content missing.txt -ErrorAction SilentlyContinue'), run('cmd.exe /d /c exit 7')
+      run(pipeline),
+      run('Write-Error bad -ErrorAction SilentlyContinue; ' + pipeline),
+      run('Get-Content missing.txt -ErrorAction SilentlyContinue'),
+      run('cmd.exe /d /c exit 7')
     ])
     const error = await run("Write-Error '错误示例'")
     expect(error.exitCode).toBe(1)
     expect(error.output).toContain('错误示例')
     expect(error.output).not.toMatch(/__ncurator_|FromBase64String|ReadAllText|Invoke-Expression/)
     expect(ok.output).toContain('two')
-    expect([ok.exitCode, mixed.exitCode, missing.exitCode, native.exitCode]).toEqual([0,1,1,7])
+    expect([ok.exitCode, mixed.exitCode, missing.exitCode, native.exitCode]).toEqual([0, 1, 1, 7])
   }, 30000)
 
   it('releases the host before reading remaining pages and preserves the command exit code', async () => {
@@ -732,7 +781,8 @@ describe.skipIf(process.platform !== 'win32')('terminal session manager on Windo
       workspaceRootPath: root,
       platform: 'windows',
       runId: 'run-pages',
-      command: "Start-Sleep -Milliseconds 250; Write-Output ('private-text' * 20); cmd.exe /d /c exit 7"
+      command:
+        "Start-Sleep -Milliseconds 250; Write-Output ('private-text' * 20); cmd.exe /d /c exit 7"
     })
     expect(result.returnReason).toBe('command_still_running')
     await vi.waitFor(() => expect(closed).toHaveBeenCalledOnce(), { timeout: 15000 })
@@ -761,7 +811,9 @@ describe.skipIf(process.platform !== 'win32')('terminal session manager on Windo
       runId: 'run-shutdown'
     }
     const exited = await manager.run({ ...scope, command: 'exit 23' })
-    expect((await finishCommand(manager, exited, scope.chatSessionId, scope.workspaceId)).exitCode).toBe(23)
+    expect(
+      (await finishCommand(manager, exited, scope.chatSessionId, scope.workspaceId)).exitCode
+    ).toBe(23)
     const running = await manager.run({ ...scope, command: 'Start-Sleep -Seconds 60' })
     expect(running.returnReason).toBe('command_still_running')
     await Promise.all([manager.closeByChatSession(scope.chatSessionId), manager.dispose()])
