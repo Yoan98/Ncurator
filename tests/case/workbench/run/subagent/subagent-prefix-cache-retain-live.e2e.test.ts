@@ -367,7 +367,10 @@ describe('workbench subagent prefix cache e2e', () => {
             )
           }
           const completed = updates.filter((event) => event.update.status === 'completed')
-          expect(completed).toHaveLength(2)
+          expect(completed).toHaveLength(TASKS.length)
+          expect(completed.map((event) => event.update.name).sort()).toEqual(
+            TASKS.map((task) => task.directory).sort()
+          )
           const results: string[] = []
           for (const event of completed) {
             const calls = result.records.filter(
@@ -395,15 +398,12 @@ describe('workbench subagent prefix cache e2e', () => {
               )
               .map((message) => message.content)
               .join('\n')
-            const files = result.taskFiles.find(
-              (sources) =>
-                toolMessages.includes(sources[0]) ||
-                toolMessages.includes(
-                  `${path.basename(path.dirname(sources[0]))}/${path.basename(sources[0])}`
-                )
-            )
-            expect(files).toBeDefined()
-            for (const file of files!) {
+            // Identify the assigned task by its name, not a path that may appear in a directory listing.
+            const taskIndex = TASKS.findIndex((task) => task.directory === event.update.name)
+            expect(taskIndex).toBeGreaterThanOrEqual(0)
+            const files = result.taskFiles[taskIndex]
+            expect(files).toHaveLength(TASKS[taskIndex].files.length)
+            for (const file of files) {
               const relativePath = `${path.basename(path.dirname(file))}/${path.basename(file)}`
               expect(toolMessages.includes(file) || toolMessages.includes(relativePath)).toBe(true)
               const original = await fs.readFile(
