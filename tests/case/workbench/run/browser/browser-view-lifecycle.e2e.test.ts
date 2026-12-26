@@ -490,7 +490,10 @@ describe('workbench browser lifecycle e2e', () => {
           await viewport.waitFor({ state: 'visible' })
           const afterMenuRect = await waitForStableViewportRect()
           const afterMenuPixels = initialPixels
+          const panelBeforeMove = await browserPanel.boundingBox()
+          if (!panelBeforeMove) throw new Error('browser panel bounds are missing')
           const moveMenuPage = await openBrowserMenu()
+          expect(sameSize(afterMenuRect, await waitForStableViewportRect())).toBe(true)
           const moveMenuClosePromise = moveMenuPage.waitForEvent('close', { timeout: 10_000 })
           const originalWindowPosition = await runtime.electronApp.evaluate(({ BrowserWindow }) => {
             const mainWindow = BrowserWindow.getAllWindows().find(
@@ -514,7 +517,18 @@ describe('workbench browser lifecycle e2e', () => {
               'false',
             workbenchSelectors.browserMenu
           )
-          expect(sameSize(afterMenuRect, await waitForStableViewportRect())).toBe(true)
+          // Moving a window at fractional DPI can resize the entire panel. The menu must
+          // leave the same amount of space for the page within the new panel bounds.
+          const movedRect = await waitForStableViewportRect()
+          const panelAfterMove = await browserPanel.boundingBox()
+          if (!panelAfterMove) throw new Error('moved browser panel bounds are missing')
+          expect(
+            sameSize(movedRect, {
+              ...afterMenuRect,
+              width: afterMenuRect.width + panelAfterMove.width - panelBeforeMove.width,
+              height: afterMenuRect.height + panelAfterMove.height - panelBeforeMove.height
+            })
+          ).toBe(true)
           checkpoint('move-menu-closed')
 
           await createWorkbenchNewSession(page)
