@@ -345,17 +345,23 @@ describe('workbench conversation e2e', () => {
           )
           const partnerCountAfterAttachments = await countPartners(page)
           const imageCard = getImageAttachmentCardByName(page, 'qa-image.png')
-          await imageCard.first().waitFor({ state: 'visible' })
-          await page.waitForFunction(
-            (attachmentName) => {
-              const image = Array.from(document.images).find((item) => item.alt === attachmentName)
-              return Boolean(
-                image && image.complete && image.naturalWidth > 0 && image.src.startsWith('blob:')
-              )
-            },
-            'qa-image.png',
-            { timeout: 5000 }
-          )
+          await imageCard.first().scrollIntoViewIfNeeded()
+          const imageCover = imageCard
+            .first()
+            .locator('img[data-role="attachment-cover"][alt="qa-image.png"]')
+          await imageCover.waitFor({ state: 'visible', timeout: 5000 })
+          const cover = await imageCover.evaluate(async (image) => {
+            if (!(image instanceof HTMLImageElement)) throw new Error('Missing image cover')
+            await image.decode()
+            return {
+              staticPng: image.src.startsWith('data:image/png;base64,'),
+              width: image.naturalWidth,
+              height: image.naturalHeight
+            }
+          })
+          expect(cover.staticPng).toBe(true)
+          expect(Math.min(cover.width, cover.height)).toBeGreaterThan(0)
+          expect(Math.max(cover.width, cover.height)).toBeLessThanOrEqual(320)
           await runtime.captureScreenshot({
             name: 'attachment-image-card',
             message: '图片附件应显示在输入框顶部，并展示真实缩略图。'
@@ -376,7 +382,9 @@ describe('workbench conversation e2e', () => {
               const image = document.querySelector<HTMLImageElement>(
                 `[data-testid="${modalTestId}"] img[alt="${attachmentName}"]`
               )
-              if (!image || !image.complete || image.naturalWidth <= 0) return false
+              if (!image?.src.startsWith('blob:') || !image.complete || image.naturalWidth <= 0) {
+                return false
+              }
               const rect = image.getBoundingClientRect()
               return rect.width > 0 && rect.height > 0
             },
