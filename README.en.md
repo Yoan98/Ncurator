@@ -38,7 +38,7 @@
 - 🤝 **Subagents** — Assign tasks to multiple subagents to get them done.
 - 🖱️ **Desktop control** — As the name suggests, it can operate your computer — this is the Computer Use feature.
 - 💻 **Local terminal** — The basics: run scripts and commands in a terminal.
-- 📱 **Remote control** — On the domestic edition, sign in with the same account and approve your phone on the computer. Use managed models to send tasks, track progress, review actions and download results.
+- 📱 **Remote control** — In the domestic edition, use managed models from your phone to send tasks, track progress, review actions and download results. You can dictate in Mandarin on your device and edit the draft before sending.
 - ⏰ **Scheduled tasks** — Runs the task automatically at the time you set.
 - 🧠 **Local knowledge base** — Build a knowledge base (vector index) from local files and configured web addresses (by crawling the web pages). This makes searching large volumes of data faster and more accurate, and reduces token use to some extent.
 - 🔍 **Web search** — Another basic: search the web like a person would, and operate the built-in browser.
@@ -58,6 +58,7 @@ See the [website](https://www.ncurator.com/en) for demos and real task examples.
 1. Install the app for Windows x64 or macOS on Apple silicon.
 2. Create a partner and select a model, or configure your own endpoint and API key. Enter a task to get started. Adding a folder is optional.
 3. To use the knowledge base, add folders or web sources in Settings. Download a local embedding model or configure a remote one, then update the index.
+4. In the domestic edition, turn on **Settings → Remote control** on your computer. Scan the QR code with your phone, sign in with the same account and approve the first connection on your computer. See the [remote control guide](https://www.guanzhangai.cn/en/manual#remote-control).
 
 ## Roadmap
 
@@ -72,7 +73,6 @@ See the [website](https://www.ncurator.com/en) for demos and real task examples.
 ### ⏳ Planned
 
 - **Integrations** — Connect WeCom, email, and other services through official Skills.
-- **Mobile client** — Connect your phone and computer.
 
 ## Get involved
 
