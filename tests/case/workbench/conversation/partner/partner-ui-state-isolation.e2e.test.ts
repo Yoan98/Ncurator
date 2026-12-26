@@ -1,4 +1,6 @@
-import { describe, it } from 'vitest'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { resolveRunArtifactsDir } from '../../../../harness/core/write-run-log'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_E2E_TIMEOUT_MS,
@@ -20,7 +22,7 @@ describe('workbench conversation e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-SESSION-008-AC1', 'WB-SESSION-008-AC2'],
+        acceptance: ['WB-SESSION-008-AC1', 'WB-SESSION-008-AC2', 'WB-COMPOSER-007-AC9'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',
@@ -32,6 +34,22 @@ describe('workbench conversation e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
+          const captureComposer = async (name: string, selection: string) => {
+            const trigger = getWorkbenchLocator(page, workbenchSelectors.aiPreferenceSwitch).getByRole('button')
+            await expect.poll(() => trigger.getAttribute('aria-label')).toBe(selection)
+            expect(await trigger.getAttribute('title')).toBe(selection)
+            expect(await trigger.locator('svg').count()).toBe(1)
+            const directory = resolveRunArtifactsDir({
+              scope: 'workbench/conversation/partner',
+              caseId: CASE_ID,
+              runId: runtime.runId
+            })
+            const relativePath = `composer-${name}.png`
+            await getWorkbenchLocator(page, workbenchSelectors.composerShell).screenshot({
+              path: path.join(directory, relativePath)
+            })
+            await runtime.captureArtifact({ kind: 'screenshot', relativePath, message: selection })
+          }
           await navigateToWorkbench(page, { waitForSessionListText: false })
           await createPartnerThroughWorkbenchUi(page, '状态伙伴 A')
           await createPartnerThroughWorkbenchUi(page, '状态伙伴 B')
@@ -45,8 +63,11 @@ describe('workbench conversation e2e', () => {
           ).click()
           await page.getByText('找俺干啥？', { exact: true }).waitFor({ state: 'visible' })
           await setWorkbenchInput(page, 'A 独立草稿')
+          await selectWorkbenchAiPreference(page, '宽松')
+          await captureComposer('relaxed', '本地资料 · 宽松')
           await selectWorkbenchAiPreference(page, '严谨')
           await selectWorkbenchExecutionPermission(page, '完全访问')
+          await captureComposer('strict', '本地资料 · 严谨')
           await openWorkbenchResourceTab(runtime, 'file')
           await page.waitForFunction(async (partnerId) => {
             const { uiState } = await window.api.partnerOpen({ partnerId })
@@ -65,6 +86,7 @@ describe('workbench conversation e2e', () => {
           await setWorkbenchInput(page, 'B 独立草稿')
           await selectWorkbenchAiPreference(page, '默认')
           await selectWorkbenchExecutionPermission(page, '审核')
+          await captureComposer('default', '默认')
           const toggle = getWorkbenchLocator(page, workbenchSelectors.contentPanelToggle)
           if ((await toggle.getAttribute('aria-label')) === '收起右侧栏') await toggle.click()
 

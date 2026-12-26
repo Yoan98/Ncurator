@@ -362,8 +362,10 @@ const WorkbenchSelect: React.FC<WorkbenchSelectProps> = ({
   )
 
   const triggerLabel = selectedOption?.triggerLabel || selectedOption?.label || placeholder
-  const triggerIconNode = selectedOption?.triggerIcon || selectedOption?.icon || triggerIcon
-  const triggerSuffixNode = selectedOption?.triggerSuffix || null
+  const triggerTitle = selectedOption?.triggerLabel
+    ? `${triggerLabel} · ${selectedOption.label}`
+    : triggerLabel
+  const triggerIconNode = selectedOption?.icon || triggerIcon
 
   return (
     <div
@@ -376,7 +378,8 @@ const WorkbenchSelect: React.FC<WorkbenchSelectProps> = ({
         ref={triggerRef}
         type="button"
         disabled={disabled}
-        title={triggerLabel}
+        title={triggerTitle}
+        aria-label={triggerTitle}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
@@ -400,12 +403,7 @@ const WorkbenchSelect: React.FC<WorkbenchSelectProps> = ({
               {triggerIconNode}
             </span>
           ) : null}
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate">{triggerLabel}</span>
-            {triggerSuffixNode ? (
-              <span className="flex shrink-0 items-center">{triggerSuffixNode}</span>
-            ) : null}
-          </span>
+          <span className="truncate">{triggerLabel}</span>
           {inlineChevron && !hideChevron ? (
             <HiChevronDown
               className={joinClassNames(
