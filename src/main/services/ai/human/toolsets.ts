@@ -46,7 +46,8 @@ export const RUNTIME_TOOLSET_CATALOG = {
   'skill-management': {
     source: 'external',
     description: '查询和批量配置当前伙伴的 skill 启用状态。'
-  }
+  },
+  'chat-history': { source: 'external', description: '回查当前伙伴以往的对话原文。' }
 } as const satisfies Partial<Record<RuntimeToolsetId, ToolsetEntry>>
 
 const registeredToolsetIds = (
@@ -113,7 +114,7 @@ export const listBuiltinToolsetDefinitions = (): ToolsetDefinition[] =>
 export const listExternalToolsetDefinitions = (): ToolsetDefinition[] =>
   EXTERNAL_RUNTIME_TOOLSET_IDS.map((toolsetId) => getToolsetDefinition(toolsetId))
 
-export const getToolsetAccess = (ctx: Pick<AiRunContext, 'isSubagent'>) => {
+export const getToolsetAccess = (ctx: Pick<AiRunContext, 'isSubagent' | 'sideChat'>) => {
   const getToolNames = (id: RuntimeToolsetId) =>
     getToolsetDefinition(id).toolNames.filter((name) => isToolAllowed(ctx, name))
   const isAvailable = (id: string): id is RuntimeToolsetId =>
@@ -150,10 +151,12 @@ export const findEffectiveToolsetIdByToolName = (input: {
   )
 }
 
-export const loadableToolsets = (ctx: Pick<AiRunContext, 'isSubagent'>) =>
+export const loadableToolsets = (ctx: Pick<AiRunContext, 'isSubagent' | 'sideChat'>) =>
   EXTERNAL_RUNTIME_TOOLSET_IDS.filter(getToolsetAccess(ctx).isLoadable)
 
-export const renderToolsetCatalog = (ctx: Pick<AiRunContext, 'isSubagent'>): string => {
+export const renderToolsetCatalog = (
+  ctx: Pick<AiRunContext, 'isSubagent' | 'sideChat'>
+): string => {
   const { budget } = getToolsetAccess(ctx)
   const render = (id: RuntimeToolsetId) => {
     const count = budget.getToolNames(id).length

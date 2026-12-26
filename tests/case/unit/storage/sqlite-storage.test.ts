@@ -1,3 +1,5 @@
+import { WorkspaceStore } from '../../../../src/main/services/storage/domains/WorkspaceStore'
+import { WorkspaceSourceService } from '../../../../src/main/services/workspace/WorkspaceSourceService'
 import { PartnerMemoryStore } from '../../../../src/main/services/storage/domains/PartnerMemoryStore'
 import { OpenWithPreferenceStore } from '../../../../src/main/services/storage/domains/OpenWithPreferenceStore'
 import { LlmConfigStore } from '../../../../src/main/services/storage/domains/LlmConfigStore'
@@ -104,6 +106,75 @@ describe('sqlite storage core and stores', () => {
   afterEach(async () => {
     sqlite.close()
     if (tempDir) await fs.rm(tempDir, { recursive: true, force: true })
+  })
+
+  it('orders partners within their pin group and keeps viewed timestamps independent', async () => {
+    await partnerStore.savePartner(createPartner('b'))
+    await partnerStore.savePartner(createPartner('c'))
+    await partnerStore.setPartnerPinned('c', true)
+    partnerStore.reorder(['c', 'b', 'partner-1'])
+    await partnerStore.markPartnerViewed('partner-1', 777)
+    expect((await partnerStore.listPartners()).map((p) => p.id)).toEqual(['c', 'b', 'partner-1'])
+    expect(() => partnerStore.reorder(['b', 'b'])).toThrow()
+  })
+
+  it('reads only complete partner turns, pages by cursor and expires when records disappear', async () => {
+    const logs = new ChatMessageLogStore(sqlite)
+    await partnerStore.savePartner(createPartner('b'))
+    for (let i = 0; i < 9; i++) {
+      const partnerId = i === 8 ? 'b' : 'partner-1'
+      const id = 'r' + i
+      await aiRunStore.saveRun({
+        ...createRun({
+          id,
+          partnerId,
+          status: i === 7 ? 'running' : 'completed',
+          createdAt: Date.now() + i
+        }),
+        finalAnswer: 'answer' + i
+      })
+      await logs.appendBatch({
+        partnerId,
+        runId: id,
+        entries: [
+          {
+            kind: 'user',
+            messageId: 'u' + i,
+            content: 'sensitive prompt',
+            input: 'query' + i,
+            context: { attachments: [], selectedReferences: [] }
+          }
+        ]
+      })
+    }
+    const text = logs.history.read('partner-1', {})
+    expect(text).toContain('query6')
+    expect(text).toContain('answer2')
+    expect(text).not.toMatch(/sensitive|query[0178]/)
+    expect(logs.history.read('partner-1', { query: 'answer0' })).toContain('query0')
+    expect(logs.history.read('partner-1', { startDate: '2024-02-30' })).toContain('有效日期')
+    const cursor = text.match(/cursor=(\S+)/)?.[1]
+    expect(cursor).toBeTruthy()
+    expect(logs.history.read('partner-1', { cursor })).toContain('query0')
+    expect(logs.history.read('b', { cursor })).not.toContain('query0')
+    await aiRunStore.deleteRunsByPartner('partner-1')
+    expect(logs.history.read('partner-1', { cursor })).not.toContain('query0')
+  })
+
+  it('excludes descendants during indexing without affecting directory browsing or matching siblings', async () => {
+    const source = new WorkspaceSourceService()
+    const rootPath = path.join(tempDir, 'samples')
+    for (const name of ['art', 'article']) {
+      await fs.mkdir(path.join(rootPath, name), { recursive: true })
+      await fs.writeFile(path.join(rootPath, name, 'sample.txt'), 'hello')
+    }
+    const args = { workspaceId: 'ws', rootPath }
+    const scan = await source.scanWorkspaceTree({ ...args, excluded: [path.join(rootPath, 'art')] })
+    expect(scan.entries.map((e) => e.relative_path)).toEqual(['article', 'article/sample.txt'])
+    expect(
+      (await source.scanWorkspaceTree({ ...args, excluded: [rootPath] })).entries
+    ).toHaveLength(0)
+    expect((await source.scanWorkspaceTree(args)).entries).toHaveLength(4)
   })
 
   it('accumulates memory appends and edits against the latest draft, then accepts the partner draft', () => {
@@ -443,7 +514,8 @@ describe('sqlite storage core and stores', () => {
       { version: 28, name: 'background_tasks' },
       { version: 29, name: 'keep_screen_on_during_tasks' },
       { version: 30, name: 'allow_ai_computer_use' },
-      { version: 31, name: 'memory_scopes' }
+      { version: 31, name: 'memory_scopes' },
+      { version: 32, name: 'workbench_preferences' }
     ])
 
     const legacyTables = sqlite
@@ -862,6 +934,56 @@ describe('sqlite document metadata with vector chunks', () => {
       generationId: 'generation-1'
     })
   }
+  it('removes excluded documents and clears all indexes while retaining sources and rules', async () => {
+    const roots = new WorkspaceStore(sqlite)
+    await roots.saveWorkspace({
+      id: 'workspace-1',
+      root_path: tempDir,
+      created_at: 1,
+      updated_at: 1
+    })
+    await seed('a')
+    await seed('web', ['quartz web'], 'web')
+    const excluded = path.join(tempDir, 'missing-source', 'a.txt')
+    await roots.replaceExclusions([excluded, excluded])
+    expect(roots.exclusionPaths()).toEqual([excluded])
+    await expect(roots.replaceExclusions([path.dirname(tempDir)])).rejects.toThrow()
+    expect(await documents.getDocumentById('a')).toBeFalsy()
+    expect(await documents.getDocumentById('web')).toBeTruthy()
+    sqlite
+      .prepare(
+        "INSERT INTO web_source(id,identity_kind,url,normalized_url,index_status,document_id,created_at,updated_at) VALUES('site','normalized_url','https://example.com','https://example.com','indexed','web',1,1)"
+      )
+      .run()
+    await documents.addChunks({
+      embeddingIdentity: 'remote:archived',
+      generationId: 'old',
+      chunks: [{
+        id: 'old-1',
+        document_id: 'web',
+        document_name: 'web',
+        source_type: 'web',
+        text: 'quartz from another model',
+        workspace_id: 'workspace-1',
+        metadata: {page:1},
+        chunk_index: 0
+      }],
+      vectors: [Float32Array.of(1, 0, 0)]
+    })
+    expect(await vector.listChunkTableNames()).toHaveLength(2)
+    await documents.clearKnowledgeIndex()
+    expect(await documents.countChunksByDocumentIds(['a', 'web'])).toBe(0)
+    expect(await documents.getDocumentById('web')).toBeFalsy()
+    expect(roots.exclusionPaths()).toEqual([excluded])
+    expect((await roots.listWorkspaces()).length).toBe(1)
+    expect(sqlite.prepare('SELECT index_status,document_id FROM web_source').get()).toEqual({
+      index_status: 'needs_index',
+      document_id: null
+    })
+    await seed('rebuilt')
+    expect(await documents.countChunksByDocumentIds(['rebuilt'])).toBe(2)
+  })
+
   const waitFor = async <T>(pending: Promise<T>, label: string): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
@@ -1463,8 +1585,8 @@ describe('persistent child transcript boundaries', () => {
       await partners.savePartner(createPartner('subagent-owner'))
       const logs = new ChatMessageLogStore(core)
       const agents = new AiSubagentStore(core)
-      const child = agents.start('subagent-owner', [{ name: '海豹', instruction: '原任务' }])[0]
-      expect(child.status).toBe('running')
+      const child = agents.enqueue('subagent-owner', [{ name: '海豹', instruction: '原任务' }])[0]
+      expect(child.status).toBe('queued')
       expect(agents.list('subagent-owner')).toEqual([child])
       const entry = { kind: 'assistant' as const, content: '事实', toolCalls: [] }
       await logs.appendBatch({ partnerId: 'subagent-owner', runId: 'R', entries: [entry] })
@@ -1491,10 +1613,10 @@ describe('persistent child transcript boundaries', () => {
       const update = { ...child, childRunId: 'S2', toolCallId: 'D', status: 'cancelled' as const }
       agents.publish(logs, 'subagent-owner', 'R', update)
       expect(() =>
-        agents.start('another-partner', [{ agentId: child.agentId, instruction: '续接' }])
+        agents.enqueue('another-partner', [{ agentId: child.agentId, instruction: '续接' }])
       ).toThrow('不属于')
       expect(() =>
-        agents.start('subagent-owner', [
+        agents.enqueue('subagent-owner', [
           { agentId: child.agentId, instruction: '续接' },
           { agentId: child.agentId, instruction: '重复' }
         ])
@@ -1514,7 +1636,7 @@ describe('persistent child transcript boundaries', () => {
       expect((await logs.list('subagent-owner')).length).toBe(before)
       expect(await logs.list('subagent-owner', child.agentId)).toHaveLength(2)
       core.exec('DROP TRIGGER reject_child_delete')
-      agents.start('subagent-owner', [{ agentId: child.agentId, instruction: '续接' }])
+      agents.enqueue('subagent-owner', [{ agentId: child.agentId, instruction: '续接' }])
       agents.interruptActive()
       expect(agents.list('subagent-owner')[0]).toMatchObject({
         task: '原任务',

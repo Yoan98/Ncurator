@@ -1,3 +1,4 @@
+import { containsPath, indexExclusions } from '../../workspace/indexExclusions'
 import type {
   WorkspaceFileIndexRecord,
   WorkspaceFileIndexStatus,
@@ -117,6 +118,55 @@ export class WorkspaceStore {
     values: Partial<Pick<WorkspaceSource, 'root_path' | 'updated_at'>>
   ): Promise<void> {
     updateById(this.sqlite, 'workspace_source', id, values)
+  }
+
+  public exclusionPaths(workspaceId?: string): string[] {
+    const rows = (
+      workspaceId
+        ? this.sqlite
+            .prepare(
+              'SELECT path FROM workspace_index_exclusion WHERE workspace_id=? ORDER BY path'
+            )
+            .all(workspaceId)
+        : this.sqlite.prepare('SELECT path FROM workspace_index_exclusion ORDER BY path').all()
+    ) as { path: string }[]
+    return rows.map((row) => row.path)
+  }
+
+  public async replaceExclusions(paths: string[]): Promise<void> {
+    const rules = indexExclusions(await this.listWorkspaces(), paths)
+    this.sqlite.transaction(() => {
+      this.sqlite.prepare('DELETE FROM workspace_index_exclusion').run()
+      const add = this.sqlite.prepare(
+        'INSERT INTO workspace_index_exclusion(workspace_id,path) VALUES (?,?)'
+      )
+      for (const [id, excluded] of rules) {
+        for (const item of excluded) add.run(id, item)
+        // Retrieval joins live documents. Orphaned generations are reclaimed on the next index update.
+        for (const [table, column] of [
+          ['workspace_file_index', 'absolute_path'],
+          ['document', 'file_path']
+        ] as const) {
+          const rows = this.sqlite
+            .prepare(
+              'SELECT id,' +
+                column +
+                ' AS file FROM ' +
+                table +
+                ' WHERE workspace_id=?' +
+                (table === 'document' ? " AND source_type='file'" : '')
+            )
+            .all(id) as { id: string; file: string | null }[]
+          const drop = this.sqlite.prepare('DELETE FROM ' + table + ' WHERE id=?')
+          for (const row of rows)
+            if (row.file && excluded.some((root) => containsPath(root, row.file!))) drop.run(row.id)
+        }
+      }
+    })
+  }
+
+  public clearWorkspaceExclusions(id: string): void {
+    this.sqlite.prepare('DELETE FROM workspace_index_exclusion WHERE workspace_id=?').run(id)
   }
 
   public async deleteWorkspace(id: string): Promise<void> {

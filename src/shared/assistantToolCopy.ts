@@ -254,6 +254,7 @@ const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
   },
   load_toolset: (input) => loadingCopy(readLoadToolsetNames(input), input),
   memory: () => toolCopy('更新长期记忆', sentence(text('更新长期记忆'))),
+  read_chat_history: () => toolCopy('查看会话历史', sentence(text('查看会话历史'))),
   skill_list: () => toolCopy('查看 skill 配置', sentence(text('查看 skill 配置'))),
   skill_update: () => toolCopy('更新 skill 配置', sentence(text('更新 skill 配置'))),
   list_agent: () => toolCopy('查看子任务', sentence(text('查看子任务'))),

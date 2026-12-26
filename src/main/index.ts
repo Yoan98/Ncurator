@@ -208,7 +208,54 @@ function createWindow(lifecycle: DesktopLifecycle, workbench: boolean): BrowserW
   lifecycle.bindWindow(mainWindow, workbench)
   if (process.platform === 'darwin') attachDarwinLiveResizeThrottle(mainWindow)
 
+  // Only the workbench owns this surface. Embedded web pages have separate WebContents.
+  mainWindow.webContents.on('did-create-window', (overlay, details) => {
+    if (details.frameName !== 'ncurator-overlay' || details.url !== 'about:blank') return
+    const sync = () => {
+      if (!mainWindow.isDestroyed() && !overlay.isDestroyed())
+        overlay.setBounds(mainWindow.getContentBounds())
+    }
+    const hide = () => {
+      if (!overlay.isDestroyed()) overlay.hide()
+    }
+    const show = () => {
+      if (!overlay.isDestroyed() && mainWindow.isVisible()) {
+        sync()
+        overlay.show()
+      }
+    }
+    overlay.setMenu(null)
+    overlay.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    overlay.webContents.on('will-navigate', (event) => event.preventDefault())
+    mainWindow.on('resize', sync).on('move', sync).on('hide', hide).on('show', show)
+    overlay.once('closed', () => {
+      mainWindow.off('resize', sync).off('move', sync).off('hide', hide).off('show', show)
+      if (!mainWindow.isDestroyed() && mainWindow.isVisible() && mainWindow.isFocused())
+        mainWindow.webContents.focus()
+    })
+    show()
+  })
   mainWindow.webContents.setWindowOpenHandler((details) => {
+    if (workbench && details.url === 'about:blank' && details.frameName === 'ncurator-overlay') {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          ...mainWindow.getContentBounds(),
+          parent: mainWindow,
+          frame: false,
+          transparent: true,
+          backgroundColor: '#00000000',
+          skipTaskbar: true,
+          show: false,
+          resizable: false,
+          minimizable: false,
+          maximizable: false,
+          fullscreenable: false,
+          hasShadow: false,
+          webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
+        }
+      }
+    }
     try {
       const parsed = new URL(details.url)
       if (parsed.protocol === 'ncurator:') {

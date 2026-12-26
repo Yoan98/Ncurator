@@ -39,6 +39,7 @@ type ExampleCase = { label: string; ok: boolean; input: JsonObject; data?: JsonV
 
 /** renderer 实际读取的字段 */
 const OUTPUT_FIELDS: Record<string, OutField[]> = {
+  read_chat_history: [{ path: 'text', description: '当前伙伴的主对话原文及可选续读标记' }],
   skill_list: [
     { path: '[].name / [].enabled', description: '只读配置：已发现 Skill 对当前伙伴的启用配置' }
   ],
@@ -150,6 +151,15 @@ const candidate = {
   selector: '#submit'
 }
 const OUTPUT_CASES: Record<string, OutputCase[]> = {
+  read_chat_history: [
+    {
+      label: '关键词',
+      ok: true,
+      input: { query: '签到' },
+      data: '[主对话 · 2025-04-12 18:26]\n用户\n> 签到如何核对？\n助手\n> 先核对手机号后四位。'
+    },
+    { label: '无记录', ok: true, input: {}, data: '当前伙伴暂无可读取的历史对话。' }
+  ],
   skill_list: [
     {
       label: '全部启用状态',

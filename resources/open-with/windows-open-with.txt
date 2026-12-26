@@ -41,6 +41,14 @@ namespace NCurator.OpenWith {
   }
 
   [ComImport]
+  [Guid("71E806FB-8DEE-46FC-BF8C-7748A8A1AE13")]
+  [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IObjectWithProgID {
+    void SetProgID([MarshalAs(UnmanagedType.LPWStr)] string id);
+    void GetProgID([MarshalAs(UnmanagedType.LPWStr)] out string id);
+  }
+
+  [ComImport]
   [Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
   [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IShellItem {
@@ -55,6 +63,7 @@ namespace NCurator.OpenWith {
     public string id { get; set; }
     public string name { get; set; }
     public string path { get; set; }
+    public string iconPath { get; set; }
     public bool isDefault { get; set; }
   }
 
@@ -65,20 +74,24 @@ namespace NCurator.OpenWith {
     [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
     static extern int AssocQueryString(AssocFlags flags, AssocString value, string association, string extra, System.Text.StringBuilder output, ref uint outputLength);
 
+    [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
+    static extern int SHLoadIndirectString(string source, System.Text.StringBuilder output, uint length, IntPtr reserved);
+
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
     static extern void SHCreateItemFromParsingName(string path, IntPtr bindingContext, ref Guid interfaceId, out IShellItem shellItem);
 
     enum AssocFilter : uint { All = 0, Recommended = 1 }
     [Flags]
     enum AssocFlags : uint { None = 0 }
-    enum AssocString : uint { Executable = 2 }
+    enum AssocString : uint { Executable = 2, FriendlyAppName = 4, ProgId = 20 }
 
-    static string QueryExecutable(string association) {
+    static string Query(string association, AssocString field) {
+      if (String.IsNullOrWhiteSpace(association)) return null;
       uint length = 0;
-      AssocQueryString(AssocFlags.None, AssocString.Executable, association, null, null, ref length);
+      AssocQueryString(AssocFlags.None, field, association, null, null, ref length);
       if (length == 0) return null;
       var output = new System.Text.StringBuilder((int)length);
-      var result = AssocQueryString(AssocFlags.None, AssocString.Executable, association, null, output, ref length);
+      var result = AssocQueryString(AssocFlags.None, field, association, null, output, ref length);
       return result == 0 ? output.ToString() : null;
     }
 
@@ -132,45 +145,83 @@ namespace NCurator.OpenWith {
       return new List<IAssocHandler>();
     }
 
+    // Packaged handlers can return a localized display name instead of a path.
+    // Keep existing desktop IDs and use the association's ProgID for those handlers.
+    static string HandlerId(IAssocHandler handler, out string progId) {
+      string id = null;
+      try { handler.GetName(out id); } catch { id = null; }
+      try { ((IObjectWithProgID)handler).GetProgID(out progId); } catch { progId = null; }
+      return NormalizeExecutable(id) ?? progId;
+    }
+
+    static string PackageIcon(string resource) {
+      try {
+        if (resource == null || !resource.StartsWith("@{", StringComparison.Ordinal)) return null;
+        var output = new System.Text.StringBuilder(32768);
+        if (SHLoadIndirectString(resource, output, (uint)output.Capacity, IntPtr.Zero) != 0) return null;
+        var icon = output.ToString();
+        return Path.IsPathRooted(icon) && File.Exists(icon) ? icon : null;
+      } catch {
+        return null;
+      }
+    }
+
+    static ApplicationInfo SystemDefault(string extension, string progId, string executable) {
+      // The shell's Unknown class opens the picker, not a registered default app.
+      if (String.Equals(progId, "Unknown", StringComparison.OrdinalIgnoreCase)) return null;
+      var id = executable ?? progId;
+      var name = Query(extension, AssocString.FriendlyAppName) ?? Path.GetFileNameWithoutExtension(executable);
+      if (String.IsNullOrWhiteSpace(id) || String.IsNullOrWhiteSpace(name)) return null;
+      var item = new ApplicationInfo { id = id, name = name, path = executable, isDefault = true };
+      if (executable == null) {
+        try {
+          var key = @"HKEY_CLASSES_ROOT\" + progId + @"\Application";
+          item.iconPath = PackageIcon(Microsoft.Win32.Registry.GetValue(key, "ApplicationIcon", null) as string);
+        } catch {
+        }
+      }
+      return item;
+    }
+
     public static ApplicationInfo[] List(string filePath) {
       var applications = new List<ApplicationInfo>();
       var extension = Path.GetExtension(filePath);
-      var defaultExecutable = NormalizeExecutable(QueryExecutable(extension));
-      var handlers = Enumerate(filePath);
-      if (handlers.Count == 0) {
-        // Enumeration is unavailable but the shell can still name the default app.
-        if (String.IsNullOrWhiteSpace(defaultExecutable)) return applications.ToArray();
-        applications.Add(new ApplicationInfo {
-          id = defaultExecutable,
-          name = Path.GetFileNameWithoutExtension(defaultExecutable),
-          path = defaultExecutable,
-          isDefault = true
-        });
-        return applications.ToArray();
-      }
-      foreach (var handler in handlers) {
+      var defaultProgId = Query(extension, AssocString.ProgId);
+      var defaultExecutable = NormalizeExecutable(Query(extension, AssocString.Executable));
+      foreach (var handler in Enumerate(filePath)) {
         try {
-          string id = null;
+          string progId;
+          var id = HandlerId(handler, out progId);
+          if (String.IsNullOrWhiteSpace(id)) continue;
+          var executable = NormalizeExecutable(id) ?? NormalizeExecutable(Query(progId, AssocString.Executable));
           string name = null;
-          string iconPath = null;
-          int iconIndex;
-          // A single broken registration must not hide the remaining applications.
-          try { handler.GetName(out id); } catch { id = null; }
+          string icon = null;
+          int index;
           try { handler.GetUIName(out name); } catch { name = null; }
-          try { handler.GetIconLocation(out iconPath, out iconIndex); } catch { iconPath = null; }
-          var executable = NormalizeExecutable(QueryExecutable(id)) ?? NormalizeExecutable(id) ?? NormalizeExecutable(iconPath);
-          if (String.IsNullOrWhiteSpace(id) || String.IsNullOrWhiteSpace(executable)) continue;
-          var isDefault = !String.IsNullOrWhiteSpace(defaultExecutable) && String.Equals(defaultExecutable, executable, StringComparison.OrdinalIgnoreCase);
+          try { handler.GetIconLocation(out icon, out index); } catch { icon = null; }
+          if (String.IsNullOrWhiteSpace(name)) name = Query(progId, AssocString.FriendlyAppName) ?? Path.GetFileNameWithoutExtension(executable);
+          if (String.IsNullOrWhiteSpace(name)) continue;
           applications.Add(new ApplicationInfo {
             id = id,
-            name = String.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(executable) : name,
+            name = name,
             path = executable,
-            isDefault = isDefault
+            iconPath = PackageIcon(icon),
+            isDefault = !String.IsNullOrWhiteSpace(defaultProgId) && String.Equals(defaultProgId, progId, StringComparison.OrdinalIgnoreCase)
           });
         } catch {
         } finally {
           Marshal.ReleaseComObject(handler);
         }
+      }
+      // Some desktop handlers have no ProgID. The recommended list can also
+      // omit the effective default entirely.
+      if (!applications.Exists(item => item.isDefault) && defaultExecutable != null) {
+        var match = applications.Find(item => String.Equals(item.path, defaultExecutable, StringComparison.OrdinalIgnoreCase));
+        if (match != null) match.isDefault = true;
+      }
+      if (!applications.Exists(item => item.isDefault)) {
+        var item = SystemDefault(extension, defaultProgId, defaultExecutable);
+        if (item != null) applications.Add(item);
       }
       applications.Sort((left, right) => left.isDefault == right.isDefault ? 0 : left.isDefault ? -1 : 1);
       return applications.ToArray();
@@ -179,8 +230,8 @@ namespace NCurator.OpenWith {
     public static void Open(string filePath, string applicationId) {
       foreach (var handler in Enumerate(filePath)) {
         try {
-          string id = null;
-          try { handler.GetName(out id); } catch { id = null; }
+          string progId;
+          var id = HandlerId(handler, out progId);
           if (String.IsNullOrWhiteSpace(id) || !String.Equals(id, applicationId, StringComparison.OrdinalIgnoreCase)) continue;
           IShellItem shellItem;
           var shellItemId = new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
@@ -203,8 +254,9 @@ namespace NCurator.OpenWith {
           Marshal.ReleaseComObject(handler);
         }
       }
-      var defaultExecutable = NormalizeExecutable(QueryExecutable(Path.GetExtension(filePath)));
-      if (!String.IsNullOrWhiteSpace(defaultExecutable) && String.Equals(defaultExecutable, applicationId, StringComparison.OrdinalIgnoreCase)) {
+      var extension = Path.GetExtension(filePath);
+      var defaultId = NormalizeExecutable(Query(extension, AssocString.Executable)) ?? Query(extension, AssocString.ProgId);
+      if (!String.IsNullOrWhiteSpace(defaultId) && String.Equals(defaultId, applicationId, StringComparison.OrdinalIgnoreCase)) {
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = filePath, UseShellExecute = true });
         return;
       }

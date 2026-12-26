@@ -49,16 +49,22 @@ export async function withTextFileMutation<T>(
   reason: 'deleted' | 'renamed',
   mutateFile: () => Promise<T>
 ): Promise<T> {
-  const controls = saves.get(filePath)
-  controls?.forEach((control) => control.pause())
+  const normalized = (value: string) => value.replaceAll('\\', '/').replace(/\/$/, '')
+  const base = normalized(filePath)
+  const targets = [...saves.keys()].filter(
+    (path) =>
+      normalized(path) === base || (reason === 'deleted' && normalized(path).startsWith(base + '/'))
+  )
+  const controls = targets.flatMap((path) => [...(saves.get(path) ?? [])])
+  controls.forEach((c) => c.pause())
   try {
-    await flushReferencedTextFiles([filePath])
+    await flushReferencedTextFiles(targets)
     const result = await mutateFile()
-    controls?.forEach((control) => control.discard(reason))
-    if (saves.get(filePath) === controls) saves.delete(filePath)
+    controls.forEach((c) => c.discard(reason))
+    for (const path of targets) saves.delete(path)
     return result
   } catch (error) {
-    controls?.forEach((control) => control.resume())
+    controls.forEach((c) => c.resume())
     throw error
   }
 }

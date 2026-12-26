@@ -621,6 +621,16 @@ export const reduceAssistantProcessGroups = (
   current: AssistantProcessGroup[],
   event: AiRunEvent
 ): AssistantProcessGroup[] => {
+  if (event.type === 'tool_call_result' && event.toolName === 'read_chat_history') {
+    const historyResult = event.result?.data
+    if (typeof historyResult === 'string')
+      return current.map((group) => ({
+        ...group,
+        items: group.items.map((item) =>
+          item.id === event.toolCallId ? { ...item, historyResult } : item
+        )
+      }))
+  }
   if (event.type === 'subagent_updated') {
     const groupId = `${event.runId}:tool:${event.update.toolCallId}`
     const group =

@@ -147,7 +147,17 @@ export class WorkspaceFileService {
     input: { rootPath: string; relativePath: string },
     moveToTrash: (filePath: string) => Promise<void>
   ): Promise<void> {
-    const filePath = await this.resolveFile(input.rootPath, input.relativePath)
-    await moveToTrash(filePath)
+    const root = await fs.realpath(input.rootPath)
+    if (!input.relativePath || path.isAbsolute(input.relativePath))
+      throw new Error('无效的删除路径')
+    const target = path.resolve(root, input.relativePath.replace(/\\/g, '/'))
+    assertInsideRoot(root, target)
+    if (!path.relative(root, target)) throw new Error('不能删除工作地址')
+    const stat = await fs.lstat(target)
+    if (!stat.isFile() && !stat.isDirectory()) throw new Error('只能删除普通文件或文件夹')
+    const actual = await fs.realpath(target)
+    assertInsideRoot(root, actual)
+    if (path.relative(actual, target)) throw new Error('不能通过链接删除文件')
+    await moveToTrash(target)
   }
 }

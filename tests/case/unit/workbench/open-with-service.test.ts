@@ -175,10 +175,8 @@ describe('OpenWithService', () => {
     expect(helper).toContain(
       'foreach (var filter in new[] { AssocFilter.Recommended, AssocFilter.All })'
     )
-    expect(helper).toContain('catch { id = null; }')
-    expect(helper).toContain(
-      'if (String.IsNullOrWhiteSpace(id) || String.IsNullOrWhiteSpace(executable)) continue;'
-    )
+    expect(helper).toContain('IObjectWithProgID')
+    expect(helper).toContain('SHLoadIndirectString')
     expect(helper).toContain('ProcessStartInfo { FileName = filePath, UseShellExecute = true }')
     expect(helper).toContain('[Console]::OutputEncoding = $utf8')
     expect(helper).toContain('interface IShellItem')
@@ -188,6 +186,45 @@ describe('OpenWithService', () => {
     expect(helper).not.toContain('Visual Studio Code')
     expect(helper).not.toContain('Microsoft Word')
   })
+
+  it.runIf(process.platform === 'win32')(
+    'uses shell defaults and keeps packaged applications selectable without an executable',
+    async () => {
+      const filePath = await createFile()
+      const packaged = {
+        id: 'AppXExample',
+        name: 'Example',
+        iconPath: 'PackageLogo.png',
+        isDefault: true
+      }
+      const getIconDataUrl = vi.fn().mockResolvedValue('icon:packaged')
+      const openSystemDefault = vi.fn().mockResolvedValue('')
+      const runNativeOpen = vi.fn().mockResolvedValue({ success: true })
+      const onOpened = vi.fn()
+      const service = new OpenWithService({
+        runNativeList: async () => ({
+          applications: [{ id: 'other', name: 'Other', isDefault: false }, packaged]
+        }),
+        getIconDataUrl,
+        openSystemDefault,
+        runNativeOpen
+      })
+      const result = await service.list(filePath)
+      expect(result.applications[0]).toMatchObject({
+        id: packaged.id,
+        iconDataUrl: 'icon:packaged',
+        isDefault: true
+      })
+      expect(getIconDataUrl).toHaveBeenCalledWith(undefined, packaged.iconPath)
+      expect(await service.open(filePath, undefined, onOpened)).toEqual({ success: true })
+      expect(openSystemDefault).toHaveBeenCalledWith(filePath)
+      expect(onOpened).toHaveBeenCalledWith(expect.objectContaining({ id: packaged.id }))
+      expect(runNativeOpen).not.toHaveBeenCalled()
+      expect(await service.open(filePath, packaged.id)).toEqual({ success: true })
+      expect(runNativeOpen).toHaveBeenCalledWith(filePath, packaged)
+      expect(openSystemDefault).toHaveBeenCalledOnce()
+    }
+  )
 
   it.runIf(process.platform === 'darwin' || process.platform === 'win32')(
     'queries the current operating system for real handlers',
@@ -216,6 +253,7 @@ describe('OpenWithService', () => {
 
     const runNativeOpen = vi.fn().mockResolvedValue({ success: false, error: 'COM E_FAIL' })
     const failingOpen = new OpenWithService({
+      preferences: { get: () => 'broken', set: vi.fn() },
       runNativeList: vi.fn().mockResolvedValue({
         applications: [{ id: 'broken', name: 'Broken', isDefault: true }]
       }),

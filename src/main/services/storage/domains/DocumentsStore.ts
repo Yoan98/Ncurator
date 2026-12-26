@@ -630,6 +630,25 @@ export class DocumentsStore {
     }
   }
 
+  public async clearKnowledgeIndex(): Promise<void> {
+    await this.serializeGenerationMaintenance(async () => {
+      for (const name of await this.vector.listChunkTableNames()) {
+        const table = await this.vector.openTable(name)
+        await table.delete('true')
+      }
+      this.sqlite.transaction(() => {
+        this.sqlite
+          .prepare(
+            "UPDATE web_source SET document_id=NULL,index_status='needs_index',last_indexed_at=NULL,last_error=NULL"
+          )
+          .run()
+        this.sqlite.prepare('DELETE FROM workspace_file_index').run()
+        this.sqlite.prepare('DELETE FROM document').run()
+        this.sqlite.prepare('DELETE FROM workspace_index_job').run()
+      })
+    })
+  }
+
   public async deleteWorkspaceChunks(workspaceId: string): Promise<void> {
     const scope = `workspace_id = '${this.vector.escapeSqlString(workspaceId)}'`
     await this.serializeGenerationMaintenance(async () => {

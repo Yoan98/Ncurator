@@ -346,7 +346,7 @@ const verifyInteractivePreviews = async (
       '-f',
       'lavfi',
       '-i',
-      'testsrc2=size=320x180:rate=12:duration=2',
+      `testsrc2=size=${codec === 'libx264' ? '3840x2160' : '320x180'}:rate=12:duration=2`,
       '-f',
       'lavfi',
       '-i',
@@ -434,17 +434,74 @@ const verifyInteractivePreviews = async (
     const playable = await preview.locator('video').evaluate((element: HTMLVideoElement) => ({
       duration: element.duration,
       width: element.videoWidth,
+      height: element.videoHeight,
       paused: element.paused
     }))
-    await runtime.assertThat(playable.duration > 1 && playable.width === 320 && playable.paused, {
-      name: name.startsWith('hevc') ? 'converted-video-playback' : 'native-video-playback',
-      message: '真实视频可起播、推进时间并暂停。',
-      data: playable
+    const native = name === 'native-video.mp4'
+    await runtime.assertThat(
+      playable.duration > 1 && playable.width === (native ? 3840 : 320) && playable.paused,
+      {
+        name: native ? 'native-video-playback' : 'converted-video-playback',
+        message: '真实视频可起播、推进时间并暂停。',
+        data: playable
+      }
+    )
+    const scale = await preview.locator('video').evaluate((video: HTMLVideoElement) => {
+      const bounds = video.getBoundingClientRect()
+      return (
+        Math.min(bounds.width / video.videoWidth, bounds.height / video.videoHeight) *
+        devicePixelRatio
+      )
     })
+    const canvas = preview.locator('canvas.nc-video-downscale')
+    if (scale <= 0.5) {
+      await canvas.waitFor({ state: 'visible' })
+      const scaled = await canvas.evaluate((element: HTMLCanvasElement) => ({
+        width: element.width,
+        height: element.height,
+        quality: element.getContext('2d')?.imageSmoothingQuality,
+        hitTest: getComputedStyle(element).pointerEvents
+      }))
+      expect(scaled).toEqual({
+        width: Math.round(playable.width * scale),
+        height: Math.round(playable.height * scale),
+        quality: 'high',
+        hitTest: 'none'
+      })
+    } else {
+      await canvas.waitFor({ state: 'hidden' })
+    }
     await runtime.captureScreenshot({
-      name: name.startsWith('hevc') ? 'converted-video-player' : 'native-video-player',
+      name: native ? 'native-video-player' : 'converted-video-player',
       message: '现成视频播放器与文件 Tab 类型图标'
     })
+    if (native && process.platform === 'win32') {
+      const current = await page.evaluate(
+        async (filePath) => {
+          const list = await window.api.listOpenWithApplications({ filePath })
+          return list.applications.find((item) => item.isDefault)
+        },
+        path.join(rootPath, name)
+      )
+      if (current) {
+        const button = page.getByTestId(workbenchSelectors.openWithButton)
+        await expect.poll(() => button.getAttribute('aria-label')).toBe(`使用 ${current.name} 打开`)
+        if (current.iconDataUrl)
+          expect(await button.locator('img').getAttribute('src')).toBe(current.iconDataUrl)
+        await page.getByRole('button', { name: '选择打开应用' }).last().click()
+        const first = getWorkbenchPrefixLocator(
+          page,
+          workbenchSelectors.openWithApplicationPrefix
+        ).first()
+        await first.getByText('默认', { exact: true }).waitFor()
+        expect(await first.textContent()).toContain(current.name)
+        await runtime.captureScreenshot({
+          name: 'video-open-with',
+          message: '视频默认应用与主按钮一致'
+        })
+        await page.keyboard.press('Escape')
+      }
+    }
   }
   await open('native-video.mp4')
   await open('hevc-video.mkv')
@@ -475,7 +532,7 @@ describe('workbench result e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        // 声音、倍速、全屏、HTTPS 直链、网络失败与退出中断依赖平台补验。
+        // 声音、倍速、全屏、低性能回退、HTTPS 直链、网络失败与退出中断依赖平台补验。
         acceptance: [
           'WB-EXCEL-002-AC1',
           'WB-PANEL-003-AC22',
@@ -492,6 +549,7 @@ describe('workbench result e2e', () => {
           'WB-PANEL-006-AC3',
           'WB-PANEL-006-AC4',
           'WB-PANEL-006-AC8',
+          'WB-PANEL-006-AC9',
           'WB-PANEL-001-AC3',
         ],
         caseId: CASE_ID,

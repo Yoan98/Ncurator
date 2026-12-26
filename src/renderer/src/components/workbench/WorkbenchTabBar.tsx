@@ -1,3 +1,4 @@
+import { LuMessageCirclePlus } from 'react-icons/lu'
 import { t } from '../../i18n'
 import { useCallback, useEffect, useRef, useState, type WheelEvent } from 'react'
 import { Tooltip } from 'antd'
@@ -34,6 +35,7 @@ const getTabIcon = (tab: WorkbenchResourceTab, task?: BackgroundTask) => {
     return task ? <BackgroundTaskIcon task={task} size={16} /> : null
   }
   const path = tab.filePath ?? ''
+  if (tab.kind === 'side_chat') return <LuMessageCirclePlus className={tabIconSize} />
   if (tab.kind === 'browser') return <FileIcon kind="web" className={tabIconSize} />
   if (!path) return <LuFolderOpen className={tabOutlineIcon} aria-hidden />
   return <FileIcon name={path} className={tabIconSize} />
@@ -174,6 +176,7 @@ const WorkbenchTabBar = ({
                     aria-haspopup="menu"
                   >
                     {getTabIcon(tab, task)}
+                    {tab.unread && <span className="size-1.5 shrink-0 rounded-full bg-blue-500" />}
                     <span className="min-w-0 flex-1 truncate">{tabTitle}</span>
                     {task?.tty && task.status === 'running' && <TerminalInputIcon />}
                   </button>

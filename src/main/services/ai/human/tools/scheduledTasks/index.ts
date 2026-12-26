@@ -40,13 +40,15 @@ export const scheduledTasksToolFamily: ToolFamilyDefinition = {
       bindTool('scheduled_task_list', {
         emitter,
         execute: async () => ({
-          tasks: (await service().listForPartner(ctx.partnerId)).map(toListItem)
+          tasks: (await service().listForPartner(ctx.partnerOwnerId ?? ctx.partnerId)).map(
+            toListItem
+          )
         })
       }),
       bindTool('scheduled_task_create', {
         emitter,
         execute: async ({ name, description, day, timeOfDay }) => {
-          const result = await service().saveForPartner(ctx.partnerId, {
+          const result = await service().saveForPartner(ctx.partnerOwnerId ?? ctx.partnerId, {
             name,
             description,
             timeOfDay,
@@ -68,7 +70,7 @@ export const scheduledTasksToolFamily: ToolFamilyDefinition = {
           timeOfDay,
           enabled
         }): Promise<{ id: string } | { error: string }> => {
-          const current = await service().getForPartner(id, ctx.partnerId)
+          const current = await service().getForPartner(id, ctx.partnerOwnerId ?? ctx.partnerId)
           if (!current) return { error: '找不到定时任务' }
           const changeText = description !== undefined && description !== current.description
           if (
@@ -77,7 +79,7 @@ export const scheduledTasksToolFamily: ToolFamilyDefinition = {
               current.contentNodes.some((n) => n.kind !== 'text'))
           )
             throw new Error('任务描述中包含资料引用，请在定时任务界面修改描述。本次未修改。')
-          const result = await service().saveForPartner(ctx.partnerId, {
+          const result = await service().saveForPartner(ctx.partnerOwnerId ?? ctx.partnerId, {
             id,
             name: name ?? current.name,
             description: description ?? current.description,
@@ -96,9 +98,9 @@ export const scheduledTasksToolFamily: ToolFamilyDefinition = {
       bindTool('scheduled_task_delete', {
         emitter,
         execute: async ({ id }): Promise<{ id: string } | { error: string }> => {
-          if (!(await service().getForPartner(id, ctx.partnerId)))
+          if (!(await service().getForPartner(id, ctx.partnerOwnerId ?? ctx.partnerId)))
             return { error: '找不到定时任务' }
-          const result = await service().deleteForPartner(id, ctx.partnerId)
+          const result = await service().deleteForPartner(id, ctx.partnerOwnerId ?? ctx.partnerId)
           if (!result.success) throw new Error(result.error || '删除定时任务失败')
           return { id }
         }

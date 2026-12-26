@@ -236,6 +236,9 @@ const api: DesktopApi = {
     })
     return ipcRenderer.invoke('open-file-with-application', payload)
   },
+  workspaceExclusions: () => ipcRenderer.invoke('workspace-exclusions'),
+  workspaceSetExclusions: (paths) => ipcRenderer.invoke('workspace-set-exclusions', paths),
+  workspaceClearIndex: () => ipcRenderer.invoke('workspace-clear-index'),
   workspaceList: () => ipcRenderer.invoke('workspace-list'),
   workspaceCreate: (payload) => ipcRenderer.invoke('workspace-create', payload),
   workspaceSetRootPath: (payload) => ipcRenderer.invoke('workspace-set-root-path', payload),
@@ -385,6 +388,9 @@ const api: DesktopApi = {
   partnerCreate: (payload) => ipcRenderer.invoke('partner-create', payload),
   partnerUpdate: (payload) => ipcRenderer.invoke('partner-update', payload),
   partnerSave: (partner) => ipcRenderer.invoke('chat-session-save', partner),
+  sideChatOpen: (owner) => ipcRenderer.invoke('side-chat-open', owner),
+  sideChatClose: (ids) => ipcRenderer.invoke('side-chat-close', ids),
+  partnerReorder: (ids) => ipcRenderer.invoke('partner-reorder', ids),
   partnerMarkViewed: (id: string) => ipcRenderer.invoke('chat-session-mark-viewed', id),
   partnerSetPinned: (payload) => ipcRenderer.invoke('chat-session-set-pinned', payload),
   partnerDelete: (id: string) => ipcRenderer.invoke('chat-session-delete', id),

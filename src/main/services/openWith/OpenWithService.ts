@@ -39,7 +39,7 @@ export type OpenWithServiceOptions = {
   ) => Promise<NativeOpenWithResponse>
   /** Opens the file with whatever Windows associates by default; returns an error message or ''. */
   openSystemDefault?: (filePath: string) => Promise<string>
-  getIconDataUrl?: (applicationPath: string, iconPath?: string) => Promise<string | undefined>
+  getIconDataUrl?: (applicationPath?: string, iconPath?: string) => Promise<string | undefined>
   preferences?: {
     get: (extension: string) => string | undefined
     set: (extension: string, id: string | null) => void
@@ -165,10 +165,11 @@ export class OpenWithService {
           async (item): Promise<OpenWithApplication> => ({
             id: item.id,
             name: item.name,
-            iconDataUrl: item.path
-              ? await (this.options.getIconDataUrl?.(item.path, item.iconPath) ??
-                  this.getIconDataUrl(item.path, item.iconPath))
-              : undefined,
+            iconDataUrl:
+              item.path || item.iconPath
+                ? await (this.options.getIconDataUrl?.(item.path, item.iconPath) ??
+                    this.getIconDataUrl(item.path, item.iconPath))
+                : undefined,
             isDefault: item.id === defaultId
           })
         )
@@ -209,6 +210,14 @@ export class OpenWithService {
       if (!id) {
         const listed = await this.list(resolvedPath)
         if (!listed.success) return this.openSystemDefault(resolvedPath)
+        // Let Explorer resolve the current association, including packaged apps.
+        // The resolved handler is still needed for WPS notifications.
+        if (process.platform === 'win32' && !listed.preferredApplicationId) {
+          const result = await this.openSystemDefault(resolvedPath)
+          const current = listed.applications.find((item) => item.isDefault)
+          if (result.success && current) onOpened?.(current)
+          return result
+        }
         id = listed.defaultApplicationId || ''
         if (!id) return this.openSystemDefault(resolvedPath)
       }
@@ -251,7 +260,7 @@ export class OpenWithService {
   }
 
   private async getIconDataUrl(
-    applicationPath: string,
+    applicationPath?: string,
     iconPath?: string
   ): Promise<string | undefined> {
     if (iconPath) {
@@ -287,6 +296,7 @@ export class OpenWithService {
       }
     }
 
+    if (!applicationPath) return undefined
     try {
       const icon = await app.getFileIcon(applicationPath, { size: 'normal' })
       const png = icon.toPNG()

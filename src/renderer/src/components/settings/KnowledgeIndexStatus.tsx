@@ -1,10 +1,11 @@
-import { Tooltip } from 'antd'
+import { Tooltip, Dropdown } from 'antd'
 import { HiOutlineQuestionMarkCircle } from 'react-icons/hi2'
-import { LuCircleAlert, LuCircleCheck, LuClock } from 'react-icons/lu'
+import { LuEllipsis, LuCircleAlert, LuCircleCheck, LuClock } from 'react-icons/lu'
 import { getRendererRuntime, t } from '../../i18n'
 import { importSelectors } from '../../testing/selectors'
 
 type IndexStatusProps = {
+  onClear?: () => void
   source: 'file' | 'web'
   pending: number
   failed: number
@@ -14,6 +15,7 @@ type IndexStatusProps = {
 
 export function KnowledgeIndexStatus({
   source,
+  onClear,
   pending,
   failed,
   stale,
@@ -60,6 +62,23 @@ export function KnowledgeIndexStatus({
             <HiOutlineQuestionMarkCircle className="h-4 w-4" aria-hidden />
           </button>
         </Tooltip>
+        {onClear && (
+          <Dropdown
+            trigger={['click']}
+            menu={{
+              items: [{ key: 'clear', danger: true, label: t(($) => $.settings.indexClearAll) }],
+              onClick: onClear
+            }}
+          >
+            <button
+              type="button"
+              className="nc-icon-button ml-auto"
+              aria-label={t(($) => $.settings.indexClearAll)}
+            >
+              <LuEllipsis size={18} />
+            </button>
+          </Dropdown>
+        )}
       </div>
       <div
         className="mt-3 mb-6 grid gap-2.5 text-[14px] leading-[22px] text-[var(--notion-text)] tabular-nums"

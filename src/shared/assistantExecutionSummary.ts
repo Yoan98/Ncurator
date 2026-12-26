@@ -81,6 +81,7 @@ const TOOL_UI_KINDS = {
   load_toolset: 'toolset_loading',
   load_skill: 'skill_loading',
   memory: 'generic',
+  read_chat_history: 'generic',
   skill_list: 'generic',
   skill_update: 'generic',
   update_plan: 'generic',
@@ -232,6 +233,7 @@ const toolIcons: Partial<Record<RuntimeToolName, AssistantExecutionIconKind>> = 
   scheduled_task_create: 'schedule',
   scheduled_task_update: 'schedule',
   scheduled_task_delete: 'schedule',
+  read_chat_history: 'config',
   skill_list: 'config',
   skill_update: 'config'
 }

@@ -8,6 +8,7 @@ import { imageGenerationToolSpecs } from './imageGeneration/toolSpecs'
 import { agentControlToolSpecs } from './agentControl/toolSpecs'
 import { subagentToolSpecs } from './subagent/toolSpecs'
 import { scheduledTasksToolSpecs } from './scheduledTasks/toolSpecs'
+import { chatHistoryToolSpecs } from './chatHistory/toolSpecs'
 import { skillManagementToolSpecs } from './skillManagement/toolSpecs'
 import {
   RUNTIME_TOOL_CATALOG,
@@ -28,6 +29,7 @@ export const TOOL_SPECS = {
   ...subagentToolSpecs,
   ...agentControlToolSpecs,
   ...scheduledTasksToolSpecs,
+  ...chatHistoryToolSpecs,
   ...skillManagementToolSpecs
 } as const satisfies Record<RuntimeToolName, ToolSpec>
 

@@ -148,9 +148,19 @@
   font-size: 14px;
 }
 
-.nc-new-tab-search input::placeholder { color: var(--notion-text-faint); }
-.nc-new-tab-search button { padding: 6px; border-radius: 6px; }
-.nc-new-tab-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+.nc-new-tab-search input::placeholder {
+  color: var(--notion-text-faint);
+}
+.nc-new-tab-search button {
+  padding: 6px;
+  border-radius: 6px;
+}
+.nc-new-tab-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr));
+  gap: 10px;
+  margin-top: 15px;
+}
 .nc-new-tab-links button {
   height: 52px;
   padding: 0 14px;
@@ -238,4 +248,103 @@
     flex: none;
     max-height: 160px;
   }
+}
+
+.nc-sidebar-item[data-drop]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 6px;
+  height: 2px;
+  background: #3976d1;
+  border-radius: 2px;
+}
+.nc-sidebar-item[data-drop='before']::after {
+  top: -1px;
+}
+.nc-sidebar-item[data-drop='after']::after {
+  bottom: -1px;
+}
+.nc-side-chat {
+  height: 100%;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--notion-page);
+}
+.nc-side-feed {
+  flex: 1;
+  min-height: 0;
+  padding: 0 clamp(14px, 4%, 32px);
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.nc-side-compose {
+  flex: none;
+  padding: 8px 14px 18px;
+  position: relative;
+}
+.nc-ask-bar,
+.nc-ask-new {
+  position: fixed;
+  z-index: 1080;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--notion-line-strong);
+  border-radius: 10px;
+  background: var(--notion-page);
+  box-shadow: 0 4px 18px #0002;
+  font-size: 13px;
+  color: var(--notion-text);
+}
+.nc-ask-bar {
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.nc-ask-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+.nc-ask-bar button:hover,
+.nc-quote-group button:hover {
+  background: var(--notion-surface);
+}
+.nc-ask-new {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+}
+.nc-quote-group {
+  display: flex;
+  width: fit-content;
+  max-width: min(100%, 290px);
+  gap: 10px;
+  align-items: center;
+  padding: 5px 9px;
+  border: 1px solid var(--notion-line-strong);
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--notion-text);
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+.nc-quote-list {
+  width: min(320px, 75vw);
+  display: grid;
+  gap: 10px;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+::highlight(nc-quote) {
+  background: #f7cd5480;
 }

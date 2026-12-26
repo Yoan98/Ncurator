@@ -392,7 +392,6 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
       setDeleteTarget(null)
       setSelectedKey(null)
       await loadDirectory(workspaceId, getParentPath(deleteTarget.relative_path))
-      void message.success(t(($) => $.workbench.fileMovedToTrash))
     } catch (error) {
       void message.error(
         error instanceof Error ? error.message : t(($) => $.workbench.couldNotMoveToTrash)
@@ -419,14 +418,18 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
           return { key: type, label, icon: <Icon aria-hidden className="size-[16px] shrink-0" /> }
         })
       },
-      ...(contextTarget?.kind === 'file' && contextTarget.relative_path
+      ...(contextTarget?.relative_path
         ? [
             { type: 'divider' as const },
-            {
-              key: 'rename',
-              label: t(($) => $.workbench.rename),
-              icon: <LuPencil aria-hidden className="h-4 w-4" />
-            },
+            ...(contextTarget.kind === 'file'
+              ? [
+                  {
+                    key: 'rename',
+                    label: t(($) => $.workbench.rename),
+                    icon: <LuPencil aria-hidden className="h-4 w-4" />
+                  }
+                ]
+              : []),
             {
               key: 'delete',
               label: t(($) => $.common.delete),
@@ -1003,8 +1006,12 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
       </Dropdown>
       <Modal
         open={Boolean(deleteTarget)}
-        title={t(($) => $.workbench.deleteFile)}
-        okText={t(($) => $.workbench.moveToTrash)}
+        title={
+          <span title={deleteTarget?.absolute_path}>
+            {t(($) => $.workbench.deleteEntry, { name: deleteTarget?.name ?? '' })}
+          </span>
+        }
+        okText={t(($) => $.common.delete)}
         cancelText={t(($) => $.common.cancel)}
         okButtonProps={{ danger: true }}
         confirmLoading={deleting}
@@ -1016,9 +1023,9 @@ const WorkspaceFileExplorer: React.FC<WorkspaceFileExplorerProps> = ({
         onOk={() => void trashFile()}
       >
         <p className="break-all">
-          {t(($) => $.workbench.move)}
-          {deleteTarget?.name}
-          {t(($) => $.workbench.toTheSystemTrashYouCanRestoreItFrom)}
+          {deleteTarget?.kind === 'directory'
+            ? t(($) => $.workbench.trashFolderHint)
+            : t(($) => $.workbench.trashFileHint)}
         </p>
       </Modal>
     </div>

@@ -1,10 +1,12 @@
 import type { AiRunContext } from '../types'
 
 export function renderPartnerMemory(
-  ctx: Pick<AiRunContext, 'partnerId' | 'partnerMemory'> & { isSubagent?: boolean }
+  ctx: Pick<AiRunContext, 'partnerId' | 'partnerOwnerId' | 'partnerMemory'> & {
+    isSubagent?: boolean
+  }
 ): string {
   if (!ctx.partnerMemory) return ''
-  const { enabled, partner, global } = ctx.partnerMemory.get(ctx.partnerId)
+  const { enabled, partner, global } = ctx.partnerMemory.get(ctx.partnerOwnerId ?? ctx.partnerId)
   if (!enabled) return ''
   const sections = [
     '<关于用户>',

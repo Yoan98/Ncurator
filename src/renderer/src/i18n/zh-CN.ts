@@ -285,6 +285,14 @@ export const zh = {
       '向量模型运行库加载失败，请安装 Microsoft Visual C++ 2015-2022 运行库后重试'
   },
   settings: {
+    indexClearAction: '清空',
+    indexClearHint: '保留原文件和网页资料。',
+    indexClearTitle: '清空全部索引？',
+    indexClearAll: '清空全部索引',
+    indexExclusionsPath: '输入工作地址内的完整路径',
+    indexExclusionsManual: '手动添加',
+    indexExclusionsHelp: '所选目录及其子目录不参与索引，文件仍可打开。',
+    indexExclusions: '索引排除路径',
     embedding: {
       runningDescription: '更新完成前，知识库检索与资料列表暂不可用。',
       runningTitle: '正在重新建立索引',
@@ -706,6 +714,11 @@ export const zh = {
       error: '修改记忆失败'
     },
     ask_user_question: { running: '等待你回答', done: '已收到你的回答', error: '提问失败' },
+    read_chat_history: {
+      running: '正在查看会话历史',
+      done: '查看会话历史',
+      error: '查看会话历史失败'
+    },
     skill_list: {
       running: '正在查看 Skill 配置',
       done: '已查看 Skill 配置',
@@ -792,6 +805,22 @@ export const zh = {
     schedule: '已更新定时任务'
   },
   workbench: {
+    sideClearQuotes: '清除引用',
+    sideStopClose: '停止并关闭',
+    sideIrreversible: '关闭后无法恢复。',
+    sideStop: '停止任务并关闭会话？',
+    sideClose: '关闭侧边会话？',
+    sideAskNew: '在新会话中询问',
+    sideAdd: '添加到侧边聊天',
+    sideAsk: '在右侧询问',
+    sideHint: '在这里继续提问，不会打断主对话',
+    sideTitle: '侧边聊天',
+    sideNew: '新会话',
+    trashFileHint: '文件将移到回收站。',
+    trashFolderHint: '文件夹及其内容将移到回收站。',
+    deleteEntry: '删除「{{name}}」？',
+    nextImage: '下一张',
+    previousImage: '上一张',
     browserData: {
       importTitle: '从浏览器导入',
       unavailable: '当前版本暂不支持直接导入密码或登录状态。',

@@ -9,7 +9,8 @@ export const AI_TOOL_FAMILY_IDS = [
   'subagent',
   'agent-control',
   'scheduled-tasks',
-  'skill-management'
+  'skill-management',
+  'chat-history'
 ] as const
 
 export type RuntimeToolFamilyId = (typeof AI_TOOL_FAMILY_IDS)[number]
@@ -69,6 +70,7 @@ export const RUNTIME_TOOL_CATALOG = {
     subagent: false
   },
   memory: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: false },
+  read_chat_history: { familyId: 'chat-history', toolsetId: 'chat-history', subagent: false },
   skill_list: { familyId: 'skill-management', toolsetId: 'skill-management', subagent: false },
   skill_update: { familyId: 'skill-management', toolsetId: 'skill-management', subagent: false }
 } as const satisfies Record<string, RuntimeToolCatalogEntry>
@@ -97,6 +99,7 @@ const RUNTIME_TOOLSET_DISPLAY_NAMES = {
   'image-generation': '模型生图',
   'agent-control': '任务控制',
   'scheduled-tasks': '定时任务',
+  'chat-history': '会话历史',
   'skill-management': 'skill 管理'
 } as const satisfies Record<RuntimeToolsetId, string>
 

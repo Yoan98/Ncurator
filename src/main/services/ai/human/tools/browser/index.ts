@@ -125,7 +125,7 @@ export const browserToolFamily: ToolFamilyDefinition = {
   familyId: 'browser',
   buildTools: ({ ctx, runId, taskId }) => {
     const emitter = createToolEventEmitter({ ctx, runId, taskId })
-    const ownerId = ctx.partnerId
+    const ownerId = ctx.partnerOwnerId ?? ctx.partnerId
     const candidates = new Map<string, Candidate>()
     const invalidate = (tabId: string) => {
       for (const [id, c] of candidates) if (c.tabId === tabId) candidates.delete(id)

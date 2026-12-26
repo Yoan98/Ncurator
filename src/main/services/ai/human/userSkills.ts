@@ -12,17 +12,17 @@ export const isSkillName = (name: string): boolean =>
   /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) && name.length <= 64
 
 export const loadCurrentUserSkills = (
-  ctx: Pick<AiRunContext, 'partnerId' | 'userSkillService'>,
+  ctx: Pick<AiRunContext, 'partnerId' | 'partnerOwnerId' | 'userSkillService'>,
   names: readonly string[]
 ): LoadedUserSkill[] => {
   if (!ctx.userSkillService) return []
-  const enabled = ctx.userSkillService.listEnabled(ctx.partnerId)
+  const enabled = ctx.userSkillService.listEnabled(ctx.partnerOwnerId ?? ctx.partnerId)
   const requested = [...new Set(names)].filter((name) =>
     enabled.some((skill) => skill.name === name)
   )
   if (!requested.length) return []
   const current = enabled.map((skill) =>
-    ctx.userSkillService!.loadEnabled(ctx.partnerId, skill.name)
+    ctx.userSkillService!.loadEnabled(ctx.partnerOwnerId ?? ctx.partnerId, skill.name)
   )
   const bytes = current.reduce((sum, item) => sum + Buffer.byteLength(item.body, 'utf8'), 0)
   if (bytes > MAX_USER_SKILL_BODY_BYTES)
@@ -35,12 +35,12 @@ const attribute = (value: string): string =>
   value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 export const renderUserSkills = (
-  ctx: Pick<AiRunContext, 'partnerId' | 'userSkillService'>,
+  ctx: Pick<AiRunContext, 'partnerId' | 'partnerOwnerId' | 'userSkillService'>,
   loaded: readonly LoadedUserSkill[] = []
 ): string => {
-  const skills = (ctx.userSkillService?.listEnabled(ctx.partnerId) || []).filter(
-    (skill) => skill.description
-  )
+  const skills = (
+    ctx.userSkillService?.listEnabled(ctx.partnerOwnerId ?? ctx.partnerId) || []
+  ).filter((skill) => skill.description)
   if (!skills.length) return ''
   return [
     '<skill目录>',

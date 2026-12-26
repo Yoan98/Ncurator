@@ -16,6 +16,7 @@ import { VideoFeedbackContext } from '../workbench/composer/VideoFeedbackContext
 import PreviewModeSwitch from '../workbench/PreviewModeSwitch'
 import './preview.css'
 import VideoWorkbench from './VideoWorkbench'
+import VideoDownscale from './VideoDownscale'
 import { VIDEO_RATES } from './videoNotes'
 
 type Props = {
@@ -178,6 +179,7 @@ export default function VideoPreview({
                   else setFailed('playback')
                 }}
               />
+              <VideoDownscale key={snapshot.url} video={videoRef} />
             </NeutralVideoSkin>
           </VideoPlayer>
         </I18nProvider>

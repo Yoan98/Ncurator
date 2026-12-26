@@ -44,8 +44,13 @@ import { AttachmentService } from '../services/attachments/AttachmentService'
 import { attachmentDialogProperties } from './attachmentDialog'
 import { isModelSource } from '../../shared/modelSources'
 import { emptyPresetModelsSnapshot } from '../../shared/llmPresets'
-import { ChatRunService } from '../services/ai/ChatRunService'
-import type { BackgroundOutputRequest, BackgroundTaskRequest } from '../../shared/workbench/backgroundTasks'
+import { ChatRunService, type ChatRunServiceDeps } from '../services/ai/ChatRunService'
+import { SideChats } from '../services/ai/SideChats'
+import { CompletionBadge } from '../services/app/CompletionBadge'
+import type {
+  BackgroundOutputRequest,
+  BackgroundTaskRequest
+} from '../../shared/workbench/backgroundTasks'
 import { PartnerCacheService } from '../services/assets/PartnerCacheService'
 import type { PartnerCacheRequest, PartnerCacheOpenRequest } from '../../shared/partnerCache'
 import { terminalSessionManager } from '../services/ai/human/tools/terminal/TerminalSessionManager'
@@ -292,7 +297,9 @@ export function registerHandlers(services: {
   const useE2ENoopOpenWith =
     process.env.NCURATOR_E2E_OBSERVER === '1' && process.env.NCURATOR_E2E_OPEN_WITH_NOOP === '1'
   const openWithService = new OpenWithService({
-    ...(useE2ENoopOpenWith ? { runNativeOpen: async () => ({ success: true }) } : {}),
+    ...(useE2ENoopOpenWith
+      ? { runNativeOpen: async () => ({ success: true }), openSystemDefault: async () => '' }
+      : {}),
     preferences: services.storageService.openWithPreferences,
     onPreferenceChanged: (extension) =>
       BrowserWindow.getAllWindows().forEach((window) =>
@@ -471,9 +478,15 @@ export function registerHandlers(services: {
   app.once('will-quit', () => {
     void computerUse.shutdown()
   })
-  const chatRunService = new ChatRunService({
+  const badge = new CompletionBadge(services.currentWindow)
+  let mainRunning = false,
+    sideRunning = false
+  const deps: ChatRunServiceDeps = {
     computerUse,
-    onExecutionActivityChange: (running) => services.taskDisplay.update({ running }),
+    onExecutionActivityChange: (running) => {
+      mainRunning = running
+      services.taskDisplay.update({ running: mainRunning || sideRunning })
+    },
     isImageGenerationEnabled: async () => (await appSettingsStore.get()).imageGenerationEnabled,
     partnerMemory,
     userSkillService,
@@ -514,12 +527,69 @@ export function registerHandlers(services: {
       }
     },
     onRunTerminal: async (run, status) => {
+      void refreshBadge()
       await services.systemNotificationService?.notifyRunTerminal(run, status)
     },
     onQuestionRequired: async (run, interactionId) => {
       await services.systemNotificationService?.notifyRunQuestion(run, interactionId)
     }
+  }
+  const chatRunService = new ChatRunService(deps)
+  const sideChats = new SideChats(
+    deps,
+    () => {
+      void refreshBadge()
+      emitSessionListRefreshToAll()
+    },
+    (running) => {
+      sideRunning = running
+      services.taskDisplay.update({ running: mainRunning || sideRunning })
+    }
+  )
+  const runService = (id: string) => (sideChats.owner(id) ? sideChats.runs : chatRunService)
+  const serviceForRun = (id: string) => (sideChats.hasRun(id) ? sideChats.runs : chatRunService)
+  async function unread() {
+    const main = new Set(await partnerStore.listUnreadCompletedPartnerIds())
+    const ids = new Set(main)
+    const side = new Set<string>()
+    if (!sideChats.entries().next().done)
+      for (const id of await sideChats.partners.listUnreadCompletedPartnerIds()) {
+        const owner = sideChats.owner(id)
+        if (owner) {
+          ids.add(owner)
+          side.add(id)
+        }
+      }
+    void badge.update(ids.size)
+    return { main, ids, side }
+  }
+  function refreshBadge() {
+    return unread().catch((error) => console.error('[completion-badge]', error))
+  }
+  const sideChatRenderers = new WeakSet<Electron.WebContents>()
+  ipcMain.handle('side-chat-open', ({ sender }, owner: string) => {
+    if (!sideChatRenderers.has(sender)) {
+      sideChatRenderers.add(sender)
+      const clear = () => {
+        void sideChats
+          .closeAll()
+          .then(refreshBadge)
+          .catch((error) => console.error('[side-chat]', error))
+      }
+      sender.on('did-start-navigation', (event) => {
+        if (event.isMainFrame && !event.isSameDocument) clear()
+      })
+      sender.on('render-process-gone', clear)
+      sender.once('destroyed', clear)
+    }
+    return sideChats.open(owner)
   })
+  ipcMain.handle('side-chat-close', async (_e, ids: string[]) => {
+    await Promise.all(ids.map((id) => sideChats.close(id)))
+    await refreshBadge()
+    emitSessionListRefreshToAll()
+  })
+  ipcMain.handle('partner-reorder', (_e, ids: string[]) => partnerStore.reorder(ids))
   void chatRunService.failInterruptedRuns().catch((error) => {
     console.error('[CHAT-RUN] Failed to mark interrupted runs:', error)
   })
@@ -560,7 +630,10 @@ export function registerHandlers(services: {
   )
   services.shutdownCoordinator.register({
     name: 'background-tasks',
-    dispose: () => chatRunService.disposeBackgroundTasks()
+    dispose: async () => {
+      await sideChats.shutdown()
+      await chatRunService.disposeBackgroundTasks()
+    }
   })
   services.shutdownCoordinator.register({
     name: 'chat-runs',
@@ -707,6 +780,7 @@ export function registerHandlers(services: {
       const scanResult = await workspaceService.scanWorkspaceTree({
         workspaceId,
         rootPath: currentWorkspace.root_path,
+        excluded: workspaceStore.exclusionPaths(workspaceId),
         now,
         onProgress: async ({ scannedEntryCount, supportedFileCount }) => {
           if (scannedEntryCount - lastReportedScanEntryCount < 20) return
@@ -836,6 +910,7 @@ export function registerHandlers(services: {
     const scanResult = await workspaceService.scanWorkspaceTree({
       workspaceId: input.workspaceId,
       rootPath: input.workspace.root_path || '',
+      excluded: workspaceStore.exclusionPaths(input.workspaceId),
       now: input.now
     })
     const existingRecords = await listWorkspaceFileRecords(input.workspaceId)
@@ -1782,7 +1857,51 @@ export function registerHandlers(services: {
     }
   }
 
-  ipcMain.handle(
+  // Index operations also include scans launched by adding a workspace and one-off web refreshes.
+  let maintenance = false
+  let writing = 0
+  function registerIndexWriter<Args extends unknown[], Result>(
+    channel: string,
+    run: (event: Electron.IpcMainInvokeEvent, ...args: Args) => Promise<Result>
+  ) {
+    ipcMain.handle(channel, async (event: Electron.IpcMainInvokeEvent, ...args: Args) => {
+      if (maintenance) return { success: false, error: '正在维护索引' }
+      writing++
+      try {
+        return await run(event, ...args)
+      } finally {
+        writing--
+      }
+    })
+  }
+  async function maintainIndex(operation: () => Promise<void>) {
+    if (maintenance) throw new Error('正在维护索引')
+    maintenance = true
+    try {
+      if (writing || activeWorkspaceIndexJobs.size) {
+        prepareController.requestCancel('file')
+        prepareController.requestCancel('web')
+        await workspaceKnowledgePrepareService.abortActivePrepare()
+        while (writing || activeWorkspaceIndexJobs.size)
+          await new Promise((resolve) => setTimeout(resolve, 40))
+      }
+      await operation()
+    } finally {
+      maintenance = false
+    }
+  }
+  ipcMain.handle('workspace-exclusions', () => workspaceStore.exclusionPaths())
+  ipcMain.handle('workspace-set-exclusions', (_event, paths: string[]) =>
+    maintainIndex(() => workspaceStore.replaceExclusions(paths))
+  )
+  ipcMain.handle('workspace-clear-index', () =>
+    maintainIndex(async () => {
+      await ensureWebSourcesHydrated()
+      await documentsStore.clearKnowledgeIndex()
+    })
+  )
+
+  registerIndexWriter(
     'ingest-web',
     async (
       event,
@@ -1842,7 +1961,7 @@ export function registerHandlers(services: {
     }
   )
 
-  ipcMain.handle(
+  registerIndexWriter(
     'ingest-webs',
     async (
       event,
@@ -2157,7 +2276,7 @@ export function registerHandlers(services: {
     }
   })
 
-  ipcMain.handle(
+  registerIndexWriter(
     'workspace-create',
     async (event, payload: CreateWorkspaceSourceRequest): Promise<WorkspaceMutationResponse> => {
       try {
@@ -2235,7 +2354,7 @@ export function registerHandlers(services: {
     }
   )
 
-  ipcMain.handle(
+  registerIndexWriter(
     'workspace-delete',
     async (event, workspaceId: string): Promise<DeleteWorkspaceSourceResponse> => {
       try {
@@ -2250,7 +2369,7 @@ export function registerHandlers(services: {
     }
   )
 
-  ipcMain.handle(
+  registerIndexWriter(
     'workspace-set-root-path',
     async (event, payload: SetWorkspaceRootPathRequest): Promise<WorkspaceMutationResponse> => {
       try {
@@ -2295,6 +2414,8 @@ export function registerHandlers(services: {
         const oldDocumentIds = oldRecords
           .map((record) => record.document_id)
           .filter((documentId): documentId is string => Boolean(documentId))
+        if (currentWorkspace.root_path !== normalizedRootPath)
+          workspaceStore.clearWorkspaceExclusions(workspaceId)
         await workspaceStore.deleteWorkspaceFileIndexRecords(workspaceId)
         if (oldDocumentIds.length > 0) await documentsStore.deleteDocumentsByIds(oldDocumentIds)
         const workspace: WorkspaceSource = {
@@ -2449,7 +2570,7 @@ export function registerHandlers(services: {
     }
   )
 
-  ipcMain.handle(
+  registerIndexWriter(
     'workspace-scan',
     async (event, payload: { workspaceId: string }): Promise<WorkspaceJobResponse> => {
       try {
@@ -2492,7 +2613,7 @@ export function registerHandlers(services: {
     }
   )
 
-  ipcMain.handle(
+  registerIndexWriter(
     'workspace-prepare',
     async (event, payload: { workspaceId: string }): Promise<WorkspaceJobResponse> => {
       const workspaceId = String(payload.workspaceId || '').trim()
@@ -2575,7 +2696,7 @@ export function registerHandlers(services: {
     }
   )
 
-  ipcMain.handle(
+  registerIndexWriter(
     'workspace-index-prepare-session-begin',
     async (
       _event,
@@ -2614,7 +2735,7 @@ export function registerHandlers(services: {
     }
   )
 
-  ipcMain.handle('web-sources-scan', async (event): Promise<WorkspaceJobResponse> => {
+  registerIndexWriter('web-sources-scan', async (event): Promise<WorkspaceJobResponse> => {
     const workspaceId = WEB_INDEX_OWNER
     try {
       const activeJob = await workspaceIndexJobStore.getActiveJob(workspaceId, 'web')
@@ -2644,7 +2765,7 @@ export function registerHandlers(services: {
     }
   })
 
-  ipcMain.handle('web-sources-prepare', async (event): Promise<WorkspaceJobResponse> => {
+  registerIndexWriter('web-sources-prepare', async (event): Promise<WorkspaceJobResponse> => {
     const workspaceId = WEB_INDEX_OWNER
     try {
       const activeJob = await workspaceIndexJobStore.getActiveJob(workspaceId, 'web')
@@ -2675,7 +2796,7 @@ export function registerHandlers(services: {
     }
   })
 
-  ipcMain.handle(
+  registerIndexWriter(
     'web-source-refresh',
     async (event, payload: RefreshWebSourceRequest): Promise<WebSourceMutationResponse> => {
       try {
@@ -2697,7 +2818,7 @@ export function registerHandlers(services: {
     }
   )
 
-  ipcMain.handle(
+  registerIndexWriter(
     'web-source-delete',
     async (event, payload: DeleteWebSourceRequest): Promise<DeleteWebSourceResponse> => {
       try {
@@ -2921,7 +3042,7 @@ export function registerHandlers(services: {
   })
 
   ipcMain.handle('ai-run-cancel', async (_event, runId: string): Promise<AiRunCancelResponse> => {
-    return await chatRunService.cancelRun(runId)
+    return await serviceForRun(runId).cancelRun(runId)
   })
 
   ipcMain.handle('ai-context-usage-get', async (_event, payload?: { partnerId?: string }) => {
@@ -2932,7 +3053,7 @@ export function registerHandlers(services: {
         partnerId,
         chatMessageLogStore,
         workbenchUiStore,
-        sample: chatRunService.getContextUsageSample(partnerId)
+        sample: runService(partnerId).getContextUsageSample(partnerId)
       })
       return { success: true, ...usage }
     } catch (e) {
@@ -3251,24 +3372,26 @@ export function registerHandlers(services: {
       _event,
       payload: AiRunApprovalBatchDecisionRequest
     ): Promise<AiRunApprovalBatchDecisionResponse> => {
-      return await chatRunService.decideApprovalBatch(payload)
+      return await serviceForRun(payload.runId).decideApprovalBatch(payload)
     }
   )
 
   ipcMain.handle(
     'ai-run-human-interaction-submit',
     async (_event, payload: AiRunHumanInteractionRequest): Promise<AiRunHumanInteractionResponse> =>
-      await chatRunService.submitHumanInteraction(payload)
+      await serviceForRun(payload.runId).submitHumanInteraction(payload)
   )
 
   ipcMain.handle('background-task-list', (_event, partnerId: string) => {
     const id = String(partnerId || '').trim()
-    return id ? chatRunService.listBackgroundTasks(id) : []
+    return id ? runService(id).listBackgroundTasks(id) : []
   })
   ipcMain.handle('background-task-output', (_event, request: BackgroundOutputRequest) =>
-    chatRunService.readBackgroundOutput(request))
+    runService(request.partnerId).readBackgroundOutput(request)
+  )
   ipcMain.handle('background-task-terminate', (_event, request: BackgroundTaskRequest) =>
-    chatRunService.terminateBackgroundTask(request))
+    runService(request.partnerId).terminateBackgroundTask(request)
+  )
 
   ipcMain.handle(
     'ai-file-change-list',
@@ -3278,6 +3401,7 @@ export function registerHandlers(services: {
     ): Promise<ListAiFileChangeRecordsResponse> => {
       try {
         const pending = chatRunService.pendingFileChangeOwners()
+        for (const id of sideChats.runs.pendingFileChangeOwners()) pending.add(id)
         const result = await aiFileChangeService.listRecords(payload)
         if (!pending.size) return result
         const items = result.items.filter(record => !pending.has(record.runId))
@@ -3320,25 +3444,29 @@ export function registerHandlers(services: {
 
   ipcMain.handle('chat-session-list', async (): Promise<PartnerListItem[]> => {
     try {
-      const [
-        partners,
-        activePartnerIds,
-        unreadCompletedPartnerIds,
-        latestUserInputs
-      ] = await Promise.all([
-        partnerStore.listPartners(),
-        aiRunStore.listPartnerIdsByRunStatuses(['running', 'waiting_human', 'waiting_approval']),
-        partnerStore.listUnreadCompletedPartnerIds(),
-        aiRunStore.listLatestUserInputs()
-      ])
+      const [partners, activePartnerIds, unreadCompletedPartnerIds, latestUserInputs] =
+        await Promise.all([
+          partnerStore.listPartners(),
+          aiRunStore.listPartnerIdsByRunStatuses(['running', 'waiting_human', 'waiting_approval']),
+          unread(),
+          aiRunStore.listLatestUserInputs()
+        ])
       const activePartnerIdSet = new Set(activePartnerIds)
-      const unreadCompletedPartnerIdSet = new Set(unreadCompletedPartnerIds)
+      const unreadCompletedPartnerIdSet = unreadCompletedPartnerIds.ids
       const assistancePartnerIdSet = new Set(chatRunService.listPartnersNeedingHelp())
       return partners.map((partner) => {
         const latest = latestUserInputs.get(partner.id)
         return {
           ...partner,
           isRunning: activePartnerIdSet.has(partner.id),
+          mainUnread: unreadCompletedPartnerIds.main.has(partner.id),
+          sideChats: [...sideChats.entries()]
+            .filter(([, entry]) => entry.owner === partner.id)
+            .map(([id]) => ({
+              id,
+              unread: unreadCompletedPartnerIds.side.has(id),
+              running: sideChats.runs.hasPartnerFilesInUse(id)
+            })),
           needsAssistance: assistancePartnerIdSet.has(partner.id),
           hasUnreadCompletion: unreadCompletedPartnerIdSet.has(partner.id),
           lastUserMessagePreview: latest?.preview ?? null,
@@ -3472,7 +3600,8 @@ export function registerHandlers(services: {
 
   ipcMain.handle('chat-session-mark-viewed', async (_event, id: string) => {
     try {
-      await partnerStore.markPartnerViewed(id)
+      await (sideChats.owner(id) ? sideChats.partners : partnerStore).markPartnerViewed(id)
+      await refreshBadge()
       return { success: true }
     } catch (e: unknown) {
       console.error('[CHAT-SESSION-MARK-VIEWED] Error:', e)
@@ -3493,7 +3622,9 @@ export function registerHandlers(services: {
   ipcMain.handle('chat-session-delete', async (_event, id: string) => {
     try {
       await storageService.scheduledTask.clearPartner(id, Date.now())
+      await sideChats.closeAll(id)
       await chatRunService.deletePartner(id)
+      await refreshBadge()
       await browserEmbedService?.closeOwnerTabs(id)
       emitSessionListRefreshToAll()
       return { success: true }
@@ -3505,7 +3636,7 @@ export function registerHandlers(services: {
 
   ipcMain.handle('chat-message-list', async (_event, partnerId: string) => {
     try {
-      return await chatRunService.listPartnerMessages(partnerId)
+      return await runService(partnerId).listPartnerMessages(partnerId)
     } catch (e: unknown) {
       console.error('[CHAT-MESSAGE-LIST] Error:', e)
       return []
@@ -3517,10 +3648,10 @@ export function registerHandlers(services: {
     async (_event, payload: PartnerOpenRequest): Promise<PartnerOpenResponse> => {
       try {
         const [opened, uiState] = await Promise.all([
-          chatRunService.openPartner(payload),
+          runService(payload.partnerId).openPartner(payload),
           workbenchUiStore.getPartnerState(payload.partnerId)
         ])
-        browserEmbedService?.listTabs(payload.partnerId)
+        if (!sideChats.owner(payload.partnerId)) browserEmbedService?.listTabs(payload.partnerId)
         return { ...opened, ...(uiState ? { uiState } : {}) }
       } catch (e: unknown) {
         console.error('[CHAT-SESSION-OPEN] Error:', e)
@@ -3533,7 +3664,7 @@ export function registerHandlers(services: {
     'chat-session-run-summaries',
     async (_event, payload: PartnerRunSummariesRequest): Promise<PartnerRunSummariesResponse> => {
       try {
-        return await chatRunService.getPartnerRunSummaries(payload?.partnerId)
+        return await runService(payload.partnerId).getPartnerRunSummaries(payload.partnerId)
       } catch (e: unknown) {
         console.error('[CHAT-SESSION-RUN-SUMMARIES] Error:', e)
         return { runs: [] }
@@ -3545,7 +3676,7 @@ export function registerHandlers(services: {
     'chat-session-snapshot-get',
     async (_event, payload: PartnerSnapshotRequest): Promise<PartnerSnapshotResponse> => {
       try {
-        return await chatRunService.getPartnerSnapshot(payload?.partnerId)
+        return await runService(payload.partnerId).getPartnerSnapshot(payload.partnerId)
       } catch (e: unknown) {
         console.error('[CHAT-SESSION-SNAPSHOT-GET] Error:', e)
         return { messages: [], runs: [], activeRuns: [] }
@@ -3595,7 +3726,9 @@ export function registerHandlers(services: {
     'chat-submit',
     async (_event, payload: ChatSubmitRequest): Promise<ChatSubmitResponse> => {
       try {
-        return await chatRunService.submit(payload)
+        return sideChats.owner(payload.partnerId)
+          ? await sideChats.submit(payload)
+          : await chatRunService.submit({ ...payload, quotes: undefined })
       } catch (e: unknown) {
         console.error('[CHAT-SUBMIT] Error:', e)
         return { success: false, error: getErrorMessage(e) }
@@ -3610,7 +3743,7 @@ export function registerHandlers(services: {
       payload: ChatTurnRetractLatestRequest
     ): Promise<ChatTurnRetractLatestResponse> => {
       try {
-        return await chatRunService.retractLatestTurn(payload)
+        return await runService(payload.partnerId).retractLatestTurn(payload)
       } catch (e: unknown) {
         console.error('[CHAT-TURN-RETRACT-LATEST] Error:', e)
         return { success: false, messages: [], error: getErrorMessage(e) }

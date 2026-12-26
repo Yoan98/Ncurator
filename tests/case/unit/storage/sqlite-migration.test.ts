@@ -138,7 +138,7 @@ describe('SQLite migration contract', () => {
     expect(migrationRows).toHaveLength(CURRENT_SCHEMA_VERSION)
     expect(migrationRows).toContainEqual({ version: 10, name: 'upgrade_from_v9' })
     expect(migrationRows).toContainEqual({ version: 20, name: 'skill_name_bindings' })
-    expect(migrationRows.at(-1)).toEqual({ version: 31, name: 'memory_scopes' })
+    expect(migrationRows.at(-1)).toEqual({ version: 32, name: 'workbench_preferences' })
     expect(partnerTable).toEqual({ name: 'partner' })
     expect(sessionTable).toBeUndefined()
     expect(searchTurnTable).toBeUndefined()
@@ -332,7 +332,7 @@ describe('SQLite migration contract', () => {
     const db = new SqliteCore(path)
     db.initialize()
     db.exec(`DROP TABLE global_memory; DROP TABLE partner_memory;
-      DELETE FROM schema_migrations WHERE version=31;
+      DELETE FROM schema_migrations WHERE version>=31;
       INSERT INTO partner (id,name,avatar_shape,avatar_color,created_at,updated_at,last_viewed_at)
       VALUES ('a','A','circle','blue',1,1,1),('b','B','circle','blue',1,1,1),('c','C','circle','blue',1,1,1);`)
     db.exec(partnerMemoryMigration.sql!)

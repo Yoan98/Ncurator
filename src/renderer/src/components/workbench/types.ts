@@ -98,6 +98,7 @@ export type AssistantProcessGroupItem = {
   toolName?: AssistantToolName
   targetLabel?: string
   input?: IpcJsonObject
+  historyResult?: string
   interaction?: {
     questions: UserQuestion[]
     answers?: AskUserQuestionAnswer[]
@@ -198,18 +199,29 @@ export type WorkbenchContentPanelState =
       title: string
       browserTabId: string
     }
+  | { kind: 'side_chat'; title: string; sessionId: string }
   | { kind: 'new_tab'; title: string }
   | { kind: 'background_task'; title: string; taskId: string }
 
 export type WorkbenchResourceTab = {
+  unread?: boolean
   id: string
-  kind: 'new_tab' | 'file' | 'browser' | 'background_task'
+  kind: 'side_chat' | 'new_tab' | 'file' | 'browser' | 'background_task'
   title: string
   filePath?: string
   browserTabId?: string
   state: Extract<
     WorkbenchContentPanelState,
-    { kind: 'new_tab' | 'file_preview' | 'file_launcher' | 'apply_workspace' | 'browser' | 'background_task' }
+    {
+      kind:
+        | 'side_chat'
+        | 'new_tab'
+        | 'file_preview'
+        | 'file_launcher'
+        | 'apply_workspace'
+        | 'browser'
+        | 'background_task'
+    }
   >
 }
 

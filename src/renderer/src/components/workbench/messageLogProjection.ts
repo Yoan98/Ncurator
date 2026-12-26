@@ -244,6 +244,7 @@ export const projectProcessGroups = (input: {
           existingItem?.terminalReviewState === 'not_executed' ? 'not_executed' : null
       })
       if (!entry.ok) item.error = entry.error || entry.content
+      if (entry.toolName === 'read_chat_history' && entry.ok) item.historyResult = entry.content
       const interaction = resolveQuestionInteraction(item)
       const group = createDisplayProcessGroup({
         groupId,

@@ -298,6 +298,15 @@ export const en = {
       'Could not load the vector model runtime. Install Microsoft Visual C++ 2015–2022 Runtime and try again.'
   },
   settings: {
+    indexClearAction: 'Clear',
+    indexClearHint: 'Original files and web sources are kept.',
+    indexClearTitle: 'Clear all indexes?',
+    indexClearAll: 'Clear all indexes',
+    indexExclusionsPath: 'Full path within a workspace',
+    indexExclusionsManual: 'Add path',
+    indexExclusionsHelp:
+      'Selected folders and subfolders are excluded from indexing. Their files can still be opened.',
+    indexExclusions: 'Index exclusions',
     embedding: {
       runningDescription:
         'Knowledge base search and document lists are unavailable until indexing finishes.',
@@ -760,6 +769,11 @@ export const en = {
       done: 'Received your answer',
       error: 'Could not ask question'
     },
+    read_chat_history: {
+      running: 'Reading chat history',
+      done: 'Read chat history',
+      error: 'Failed to read chat history'
+    },
     skill_list: {
       running: 'Checking skill settings',
       done: 'Checked skill settings',
@@ -850,6 +864,22 @@ export const en = {
     schedule: 'Updated scheduled tasks'
   },
   workbench: {
+    sideClearQuotes: 'Clear quotes',
+    sideStopClose: 'Stop and close',
+    sideIrreversible: 'This cannot be undone.',
+    sideStop: 'Stop tasks and close chat?',
+    sideClose: 'Close side chat?',
+    sideAskNew: 'Ask in new chat',
+    sideAdd: 'Add to side chat',
+    sideAsk: 'Ask in side chat',
+    sideHint: 'Ask here without interrupting the main chat',
+    sideTitle: 'Side chat',
+    sideNew: 'New chat',
+    trashFileHint: 'The file will be moved to the trash.',
+    trashFolderHint: 'The folder and its contents will be moved to the trash.',
+    deleteEntry: 'Delete “{{name}}”?',
+    nextImage: 'Next image',
+    previousImage: 'Previous image',
     browserData: {
       importTitle: 'Import from a browser',
       unavailable: 'This version cannot directly import passwords or sign-in sessions.',

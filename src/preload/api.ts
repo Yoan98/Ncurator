@@ -236,6 +236,9 @@ export type DesktopApi = {
   revealPath: (filePath: string) => Promise<{ success: boolean; error?: string }>
   pickDirectory: () => Promise<PickDirectoryResponse>
   pickFile: (defaultPath?: string) => Promise<PickFileResponse>
+  workspaceExclusions: () => Promise<string[]>
+  workspaceSetExclusions: (paths: string[]) => Promise<void>
+  workspaceClearIndex: () => Promise<void>
   workspaceList: () => Promise<WorkspaceListResponse>
   workspaceCreate: (payload: CreateWorkspaceSourceRequest) => Promise<WorkspaceMutationResponse>
   workspaceSetRootPath: (payload: SetWorkspaceRootPathRequest) => Promise<WorkspaceMutationResponse>
@@ -311,6 +314,9 @@ export type DesktopApi = {
   partnerCreate: (payload: PartnerCreateRequest) => Promise<PartnerCreateResponse>
   partnerUpdate: (payload: PartnerUpdateRequest) => Promise<PartnerUpdateResponse>
   partnerSave: (partner: Partner) => Promise<{ success: boolean; error?: string }>
+  sideChatOpen: (ownerId: string) => Promise<string>
+  sideChatClose: (ids: string[]) => Promise<void>
+  partnerReorder: (ids: string[]) => Promise<void>
   partnerMarkViewed: (id: string) => Promise<{ success: boolean; error?: string }>
   partnerSetPinned: (
     payload: PartnerSetPinnedRequest

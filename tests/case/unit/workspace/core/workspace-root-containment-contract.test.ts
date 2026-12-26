@@ -84,14 +84,22 @@ describe('unit workspace backend', () => {
               () => true
             )
           let trashCalls = 0
-          const directoryDeleteRejected = await files
-            .trashFile({ rootPath: parent, relativePath: 'docs' }, async () => {
-              trashCalls += 1
-            })
-            .then(
-              () => false,
-              () => true
+          const trashed: string[] = []
+          await files.trashFile({ rootPath: parent, relativePath: 'docs' }, async (target) => {
+            trashed.push(target)
+          })
+          const protectedTargets = await Promise.all(
+            ['.', 'escape', '../'].map((relativePath) =>
+              files
+                .trashFile({ rootPath: parent, relativePath }, async (target) => {
+                  trashed.push(target)
+                })
+                .then(
+                  () => false,
+                  () => true
+                )
             )
+          )
           const trashFailed = await files
             .trashFile({ rootPath: parent, relativePath: docx.relative_path }, async () => {
               trashCalls += 1
@@ -192,7 +200,9 @@ describe('unit workspace backend', () => {
             invalidNamesRejected: invalidNames.every(Boolean),
             outsideRejected: outside && symlinkEscape,
             failedTrashPreservedFile:
-              directoryDeleteRejected &&
+              trashed.length === 1 &&
+              trashed[0] === path.join(await realpath(parent), 'docs') &&
+              protectedTargets.every(Boolean) &&
               trashFailed &&
               trashCalls === 1 &&
               beforeBytes.equals(await readFile(docx.absolute_path)),
@@ -231,7 +241,7 @@ describe('unit workspace backend', () => {
         await runtime.assertThat(Object.values(result.fileOperations).every(Boolean), {
           name: 'workspace-file-create-and-trash-boundaries',
           message:
-            '空白 Office 文件有效；自定义后缀为空文件；重名/并发不覆盖；非法名称、目录外与符号链接逃逸被拒绝；回收站失败不得删除文件。',
+            '空白 Office 文件有效；自定义后缀为空文件；重名/并发不覆盖；非法名称、目录外与符号链接逃逸被拒绝；文件夹整项进入回收站，根目录和链接不可删，回收站失败时文件保留。',
           data: result.fileOperations
         })
         await runtime.assertThat(

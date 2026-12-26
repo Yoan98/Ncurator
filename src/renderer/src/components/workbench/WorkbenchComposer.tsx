@@ -71,7 +71,8 @@ type MentionContext = {
 
 export type DroppedAttachmentItem = { file: File; kind: 'file' | 'directory' }
 
-type WorkbenchComposerProps = {
+export type WorkbenchComposerProps = {
+  quotesSlot?: React.ReactNode
   partnerName?: string | null
   /** 当前伙伴形象，用于强度滑块的滑块外观。 */
   partnerAvatar?: { shape: PartnerAvatarShape; color: PartnerAvatarColor } | null
@@ -152,6 +153,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
   submitDisabledReason,
   showCancel,
   draftValue,
+  quotesSlot,
   draftKey,
   contextUsage,
   plan = [],
@@ -831,6 +833,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
           focusEditorAtEnd()
         }}
       >
+        {quotesSlot}
         {currentAttachments.length > 0 ? (
           <div className="-mx-1 -mt-1.5 mb-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-1.5">
             {currentAttachments.map((attachment) => (
@@ -841,8 +844,10 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
                 onOpen={(image) => {
                   if (attachment.kind === 'image') {
                     if (image) {
-                      if (onPreviewImage) onPreviewImage(image)
-                      else image.release?.()
+                      if (onPreviewImage) {
+                        const group = currentAttachments.filter((x) => x.kind === 'image')
+                        onPreviewImage({ ...image, group, index: group.indexOf(attachment) })
+                      } else image.release?.()
                     }
                     return
                   }

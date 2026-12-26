@@ -16,7 +16,8 @@ export const createSkillLoadingNode = (input: { ctx: AiRunContext; cache: HumanR
     const requestedSkillNames = [...new Set(action.wantLoadSkillNames)]
     const previousNames = state.skills.loadedSkillNames
     const current = loadCurrentUserSkills(input.ctx, previousNames)
-    const enabled = input.ctx.userSkillService?.listEnabled(input.ctx.partnerId) ?? []
+    const enabled =
+      input.ctx.userSkillService?.listEnabled(input.ctx.partnerOwnerId ?? input.ctx.partnerId) ?? []
     const newlyLoaded: LoadedUserSkill[] = []
     const skippedDuplicateSkillNames: string[] = []
     const unavailableSkills: Array<{ name: string; error: string }> = []
@@ -39,7 +40,12 @@ export const createSkillLoadingNode = (input: { ctx: AiRunContext; cache: HumanR
         continue
       }
       try {
-        newlyLoaded.push(input.ctx.userSkillService.loadEnabled(input.ctx.partnerId, skill.name))
+        newlyLoaded.push(
+          input.ctx.userSkillService.loadEnabled(
+            input.ctx.partnerOwnerId ?? input.ctx.partnerId,
+            skill.name
+          )
+        )
       } catch (error) {
         unavailableSkills.push({
           name,

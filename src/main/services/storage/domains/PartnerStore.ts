@@ -113,12 +113,31 @@ export class PartnerStore {
     if (result.changes === 0) {
       throw new Error('partner not found')
     }
+    if (pinned)
+      this.sqlite.prepare('DELETE FROM partner_position WHERE partner_id=?').run(partnerId)
+  }
+
+  public reorder(ids: string[]): void {
+    const all = this.sqlite.prepare('SELECT id FROM partner').all() as { id: string }[]
+    const unique = new Set(ids)
+    if (
+      unique.size !== ids.length ||
+      unique.size !== all.length ||
+      all.some((row) => !unique.has(row.id))
+    )
+      throw new Error('Partner list changed')
+    this.sqlite.transaction(() => {
+      const upsert = this.sqlite.prepare(
+        'INSERT OR REPLACE INTO partner_position (partner_id,position) VALUES (?,?)'
+      )
+      ids.forEach((id, i) => upsert.run(id, i))
+    })
   }
 
   public async markPartnerViewed(partnerId: string, viewedAt = Date.now()): Promise<void> {
     this.sqlite
-      .prepare('UPDATE partner SET last_viewed_at = ?, updated_at = ? WHERE id = ?')
-      .run(viewedAt, viewedAt, partnerId)
+      .prepare('UPDATE partner SET last_viewed_at = MAX(last_viewed_at, ?) WHERE id = ?')
+      .run(viewedAt, partnerId)
   }
 
   public async listUnreadCompletedPartnerIds(): Promise<string[]> {
@@ -148,7 +167,7 @@ export class PartnerStore {
     const rows = this.sqlite
       .prepare(
         `SELECT ${PARTNER_SELECT_COLUMNS} FROM partner
-         ORDER BY pinned DESC, pinned_at DESC, updated_at DESC, created_at DESC`
+         ORDER BY pinned DESC, (SELECT position FROM partner_position WHERE partner_id=partner.id) ASC, pinned_at DESC, updated_at DESC, created_at DESC`
       )
       .all() as PartnerRow[]
     return rows.map(toPartner)

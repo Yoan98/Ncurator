@@ -52,6 +52,7 @@ export const projectAiConversationMessages = (input: {
         conversationRunId: run.conversationRunId || run.id,
         content: record.entry.input,
         timestamp: record.createdAt,
+        quotes: record.entry.context.quotes,
         contentNodes: record.entry.context.contentNodes,
         selectedReferences: record.entry.context.selectedReferences as SelectedReference[],
         attachments: record.entry.context.attachments as ChatAttachment[]

@@ -589,7 +589,11 @@ describe('user instruction skill runtime', () => {
     expect(calls[0].tools).not.toContain('memory')
     expect(projectMessageLogRecords(records).loadedToolsetIds).toEqual(
       EXTERNAL_RUNTIME_TOOLSET_IDS.filter(
-        (id) => id !== 'scheduled-tasks' && id !== 'skill-management' && id !== 'subagent'
+        (id) =>
+          id !== 'scheduled-tasks' &&
+          id !== 'skill-management' &&
+          id !== 'subagent' &&
+          id !== 'chat-history'
       )
     )
     expect((await run(2)).status).toBe('completed')
@@ -622,13 +626,14 @@ describe('user instruction skill runtime', () => {
     expect((await run(1)).status).toBe('completed')
     const projection = projectMessageLogRecords(records)
     expect(calls[0].tools.length).toBeLessThanOrEqual(HUMAN_MAX_ACTIVE_TOOLS)
-    expect(projection.loadedToolsetIds).toEqual(['subagent', 'browser', 'scheduled-tasks'])
-    expect(calls[0].tools).toHaveLength(26)
+    expect(projection.loadedToolsetIds).toEqual(['browser', 'scheduled-tasks', 'chat-history'])
+    expect(calls[0].tools).toHaveLength(25)
     expect(projection.loadedToolsetIds.length).toBeLessThanOrEqual(ordered.length)
     expect(calls[0].tools).not.toContain('skill_list')
     expect(calls[0].tools).not.toContain('kb_search')
     expect(calls[0].tools).not.toContain('cua_run_code')
-    expect(calls[0].tools).toContain('delegate_to_subagent')
+    expect(calls[0].tools).not.toContain('delegate_to_subagent')
+    expect(calls[0].tools).toContain('read_chat_history')
     expect(calls[0].tools).toContain('scheduled_task_list')
     expect(projection.loadedSkillNames).toEqual(['a'])
     expect(calls[0].system.split('BODY_A')).toHaveLength(2)

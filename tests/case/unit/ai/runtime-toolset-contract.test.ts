@@ -8,6 +8,8 @@ import { SKILL_UPDATE_SCHEMA } from '../../../../src/main/services/ai/human/tool
 import { isToolAllowed } from '../../../../src/main/services/ai/run/toolPolicy'
 import {
   getEffectiveLoadedToolsetIds,
+  loadableToolsets,
+  renderToolsetCatalog,
   getToolsetDefinition,
   listBuiltinToolsetDefinitions,
   listExternalToolsetDefinitions
@@ -175,6 +177,20 @@ describe('ai unit runtime toolset contract', () => {
     }
   })
 
+  it('exposes one on-demand history reader exclusively to the main partner chat', () => {
+    const ctx = { isSubagent: false }
+    expect(getToolsetDefinition('chat-history').toolNames).toEqual(['read_chat_history'])
+    expect(loadableToolsets(ctx)).toContain('chat-history')
+    expect(renderToolsetCatalog(ctx)).toContain(
+      'chat-history（1 个工具）：回查当前伙伴以往的对话原文。'
+    )
+    for (const restricted of [{ isSubagent: true }, { ...ctx, sideChat: true }]) {
+      expect(isToolAllowed(restricted, 'read_chat_history')).toBe(false)
+      expect(loadableToolsets(restricted)).not.toContain('chat-history')
+      expect(renderToolsetCatalog(restricted)).not.toContain('chat-history')
+    }
+  })
+
   it('exposes builtin toolsets', () => {
     expect(listBuiltinToolsetDefinitions().map((definition) => definition.toolsetId)).toEqual([
       'terminal',
@@ -188,7 +204,8 @@ describe('ai unit runtime toolset contract', () => {
       'subagent',
       'browser',
       'scheduled-tasks',
-      'skill-management'
+      'skill-management',
+      'chat-history'
     ])
   })
 

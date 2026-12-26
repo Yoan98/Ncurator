@@ -177,9 +177,19 @@ function ToolDetails({
   const interaction = resolveQuestionInteraction(item)
   const paths = item.toolName === 'read_image' ? readImagePathsFromInput(item.input) : []
   const hasReview = reviews.length > 0 || item.terminalReviewDecision || pending
-  if (!interaction && !hasReview && !paths.length) return null
+  if (!interaction && !hasReview && !paths.length && !item.historyResult) return null
   return (
     <div className="nc-activity-extra cursor-auto text-[var(--notion-text-soft)]">
+      {item.historyResult && (
+        <details className="max-h-60 overflow-y-auto text-[13px]">
+          <summary className="cursor-pointer truncate">
+            {item.input && 'query' in item.input && typeof item.input.query === 'string'
+              ? item.input.query
+              : t(($) => $.activity.read_chat_history.done)}
+          </summary>
+          <div className="mt-1 whitespace-pre-wrap break-words">{item.historyResult}</div>
+        </details>
+      )}
       {interaction && <InteractionResultView interaction={interaction} />}
       {hasReview && (
         <div data-testid={workbenchSelectors.assistantReviewResultRail} className="nc-review">

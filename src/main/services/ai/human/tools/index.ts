@@ -9,6 +9,7 @@ import { webToolFamily } from './web'
 import { agentControlToolFamily } from './agentControl'
 import { subagentToolFamily } from './subagent'
 import { scheduledTasksToolFamily } from './scheduledTasks'
+import { chatHistoryToolFamily } from './chatHistory'
 import { skillManagementToolFamily } from './skillManagement'
 
 const kbToolFamily: ToolFamilyDefinition = {
@@ -27,6 +28,7 @@ export const TOOL_FAMILY_DEFINITIONS: Record<AiToolFamilyId, ToolFamilyDefinitio
   subagent: subagentToolFamily,
   'agent-control': agentControlToolFamily,
   'scheduled-tasks': scheduledTasksToolFamily,
+  'chat-history': chatHistoryToolFamily,
   'skill-management': skillManagementToolFamily
 }
 

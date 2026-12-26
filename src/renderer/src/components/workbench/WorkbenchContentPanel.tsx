@@ -83,6 +83,8 @@ type WorkbenchContentPanelProps = {
   ownerId: string
   onAddTab: () => void
   onAddFileTab: () => void
+  sideChat?: React.ReactNode
+  onAddChatTab: () => void
   onAddBrowserTab: (url?: string) => void
   onSelectFile: (path: string, name: string) => void
   onCollapse: () => void
@@ -668,6 +670,8 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
   onAddTab,
   onSelectFile,
   onAddFileTab,
+  onAddChatTab,
+  sideChat,
   onAddBrowserTab,
   onCollapse,
   onBrowserStateChange,
@@ -1132,7 +1136,11 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
     onOpenWorkspaceChange(change.id)
   }
   const handleExplorerFileChanged = (filePath: string): void => {
-    if (filePath === activePathRef.current) setPreviewRevision((current) => current + 1)
+    if (
+      filePath === activePathRef.current ||
+      activePathRef.current?.replaceAll('\\', '/').startsWith(filePath.replaceAll('\\', '/') + '/')
+    )
+      setPreviewRevision((current) => current + 1)
   }
   const backgroundTabs = useMemo(() => resolveBackgroundTabs(tabs, backgroundTasks), [tabs, backgroundTasks])
   const backgroundTab = state.kind === 'background_task' ? backgroundTabs.get(state.taskId) : undefined
@@ -1158,12 +1166,14 @@ const WorkbenchContentPanelBase: React.FC<WorkbenchContentPanelProps> = ({
       <div className="nc-document-container min-h-0 flex-1 overflow-hidden">
         <div className="nc-document-region relative flex h-full min-h-0">
           <div className="min-w-0 flex-1 overflow-hidden">
+            {state.kind === 'side_chat' && sideChat}
             {state.kind === 'empty' ? <WorkbenchEmptyPanel /> : null}
             {state.kind === 'new_tab' ? (
               <WorkbenchNewTab
                 key={activeTabId}
                 ownerId={ownerId}
                 onFiles={onAddFileTab}
+                onChat={onAddChatTab}
                 onBrowser={onAddBrowserTab}
                 onFile={onSelectFile}
               />
@@ -1365,6 +1375,8 @@ const areContentPanelPropsEqual = (
   previous.isAiRunActive === next.isAiRunActive &&
   previous.onSuccessMessage === next.onSuccessMessage &&
   previous.onInfoMessage === next.onInfoMessage &&
+  previous.sideChat === next.sideChat &&
+  previous.onAddChatTab === next.onAddChatTab &&
   previous.browserPresentationEnabled === next.browserPresentationEnabled &&
   previous.browserTransitionImage === next.browserTransitionImage
 

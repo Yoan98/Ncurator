@@ -115,7 +115,8 @@ type ActiveRun = {
   pendingUserMessageSubmissions: Set<Promise<void>>
 }
 
-type ChatRunServiceDeps = {
+export type ChatRunServiceDeps = {
+  sideOwner?: (id: string) => string | undefined
   partnerStore: PartnerStore
   partnerCacheService?: PartnerCacheService
   subagentStore: AiSubagentStore
@@ -336,7 +337,10 @@ export class ChatRunService {
   }
 
   private async finalizeBackgroundFileChanges(task: FileChangeOwner): Promise<void> {
-    const records = await this.deps.aiFileChangeService.sessions.finalize(task.partnerId, task.ownerRunId)
+    const records = await this.deps.aiFileChangeService.sessions.finalize(
+      this.deps.sideOwner?.(task.partnerId) ?? task.partnerId,
+      task.ownerRunId
+    )
     if (!records.length) return
     await this.queueRunOperation(task.ownerRunId, async () => {
       const owner = await this.getMutableRun(task.ownerRunId)
@@ -685,6 +689,13 @@ export class ChatRunService {
     }
   }
 
+  private pendingApprovals(normalizedPartnerId: string) {
+    return [...this.activeApprovals.values()].flatMap((queue) => {
+      const visible = queue.find((item) => !item.abortSignal?.aborted)?.event
+      return visible?.partnerId === normalizedPartnerId && !visible.internal ? [visible] : []
+    })
+  }
+
   public async getPartnerSnapshot(partnerId: string): Promise<PartnerSnapshotResponse> {
     const normalizedPartnerId = String(partnerId || '').trim()
     if (!normalizedPartnerId) return { messages: [], runs: [], activeRuns: [] }
@@ -692,7 +703,13 @@ export class ChatRunService {
     const runs = await this.deps.aiRunStore.listRunsByPartner(normalizedPartnerId)
     const runSnapshots = await Promise.all(runs.map((run) => this.buildRunSnapshot(run)))
     const activeRuns = runSnapshots.filter((snapshot) => isActiveRunRecord(snapshot.run))
-    return { messages, runs: runSnapshots, activeRuns, pendingQuestions: this.pendingQuestions(normalizedPartnerId) }
+    return {
+      messages,
+      runs: runSnapshots,
+      activeRuns,
+      pendingApprovals: this.pendingApprovals(normalizedPartnerId),
+      pendingQuestions: this.pendingQuestions(normalizedPartnerId)
+    }
   }
 
   public async openPartner(input: PartnerOpenRequest): Promise<PartnerOpenResponse> {
@@ -721,10 +738,7 @@ export class ChatRunService {
       hasMoreBefore: page.hasMoreBefore,
       activeRuns,
       pendingQuestions: this.pendingQuestions(normalizedPartnerId),
-      pendingApprovals: [...this.activeApprovals.values()].flatMap(queue => {
-        const visible = queue.find(item => !item.abortSignal?.aborted)?.event
-        return visible?.partnerId === normalizedPartnerId && !visible.internal ? [visible] : []
-      }),
+      pendingApprovals: this.pendingApprovals(normalizedPartnerId),
       messageDayStarts: page.dayStarts
     }
     this.logSlowChatQuery('partner-open', startedAt, {
@@ -1033,6 +1047,7 @@ export class ChatRunService {
       preference: normalizeAiPreference(payload.preference),
       executionPermission: normalizeExecutionPermission(payload.executionPermission),
       mainModel,
+      quotes: payload.quotes,
       contentNodes: payload.contentNodes,
       selectedReferences: normalizedReferences || [],
       attachments: payload.attachments,
@@ -1121,21 +1136,27 @@ export class ChatRunService {
           {
             kind: 'user',
             messageId: message.id,
-            content: displayOnly ? '' : message.source ? message.input : buildBrainUserMessageForInput({
-              userInput: message.input,
-              preference: message.preference,
-              referenceScope: buildReferenceScope({
-                contentNodes: message.contentNodes,
-                selectedReferences: message.selectedReferences,
-                attachments: message.attachments
-              }),
-              workspaceRoots: message.workspaceRoots,
-              runStartedAt: message.createdAt
-            }),
+            content: displayOnly
+              ? ''
+              : message.source
+                ? message.input
+                : buildBrainUserMessageForInput({
+                    userInput: message.input,
+                    quotes: message.quotes,
+                    preference: message.preference,
+                    referenceScope: buildReferenceScope({
+                      contentNodes: message.contentNodes,
+                      selectedReferences: message.selectedReferences,
+                      attachments: message.attachments
+                    }),
+                    workspaceRoots: message.workspaceRoots,
+                    runStartedAt: message.createdAt
+                  }),
             input: message.displayInput ?? message.input,
             context: {
               selectedReferences: message.selectedReferences,
               attachments: message.attachments,
+              quotes: message.quotes,
               contentNodes: message.contentNodes,
               source: message.source?.kind,
               sourceTaskId: message.source?.taskId,
@@ -1241,14 +1262,18 @@ export class ChatRunService {
           kind: 'user',
           messageId: latest.id,
           input: latest.displayInput ?? latest.input,
-          content: latest.source ? latest.input : buildBrainUserMessageForInput({
-            userInput: latest.input,
-            preference: latest.preference,
-            referenceScope: buildReferenceScope(latest),
-            workspaceRoots: latest.workspaceRoots,
-            runStartedAt: latest.createdAt
-          }),
+          content: latest.source
+            ? latest.input
+            : buildBrainUserMessageForInput({
+                userInput: latest.input,
+                quotes: latest.quotes,
+                preference: latest.preference,
+                referenceScope: buildReferenceScope(latest),
+                workspaceRoots: latest.workspaceRoots,
+                runStartedAt: latest.createdAt
+              }),
           context: {
+            quotes: latest.quotes,
             contentNodes: latest.contentNodes,
             source: latest.source?.kind,
             sourceTaskId: latest.source?.taskId,
@@ -1426,6 +1451,13 @@ export class ChatRunService {
         taskId: question.taskId, interactionId: question.interactionId, kind: 'question', result: {}, resolvedAt: Date.now()
       })
     }
+  }
+
+  public ownsInteraction(runId: string): boolean {
+    return (
+      this.activeApprovals.has(runId) ||
+      [...this.activeQuestions.values()].some((q) => q.runId === runId)
+    )
   }
 
   public listPartnersNeedingHelp(): string[] {
@@ -1655,6 +1687,7 @@ export class ChatRunService {
       role: 'user',
       content: payload.input,
       timestamp: createdAt,
+      quotes: payload.quotes,
       contentNodes: payload.contentNodes,
       selectedReferences: normalizedReferences,
       attachments,
@@ -1702,6 +1735,7 @@ export class ChatRunService {
           input: payload.input,
           content: buildBrainUserMessageForInput({
             userInput: payload.input,
+            quotes: payload.quotes,
             preference,
             runStartedAt: createdAt,
             workspaceRoots: workspaces
@@ -1714,6 +1748,7 @@ export class ChatRunService {
             })
           }),
           context: {
+            quotes: payload.quotes,
             contentNodes: payload.contentNodes,
             selectedReferences: normalizedReferences || [],
             attachments
@@ -1799,85 +1834,90 @@ export class ChatRunService {
     try {
       const humanRuntimeOverrides = await this.deps.resolveHumanRuntimeOverrides?.(run)
       if (this.stopping) return
-      const execute = () => AiRunService.getInstance().run(
-        {
-          runId,
-          ownerRunId: entry.fileChangeOwnerRunId || runId,
-          partnerId: run.partnerId,
-          partnerName: partner?.name || PRODUCT_NAME_ZH,
-          userMessageId: run.userMessageId,
-          assistantMessageId: run.assistantMessageId,
-          input: run.input,
-          selectedReferences: run.selectedReferences,
-          attachments: run.attachments,
-          contentNodes: entry.contentNodes,
-          mainModel: run.mainModel,
-          preference: run.preference,
-          executionPermission: run.executionPermission,
-          workspaceRoots
-        },
-        {
-          modelConfig: entry.managed?.modelConfig,
-          onFreeModelResolved: (identity) => {
-            if (!run.mainModel) return
-            entry.resolvedFreeTelemetryModel = this.deps.telemetryService?.captureRunModel(
-              run.mainModel, identity
-            )
+      const execute = () =>
+        AiRunService.getInstance().run(
+          {
+            runId,
+            ownerRunId: entry.fileChangeOwnerRunId || runId,
+            partnerId: run.partnerId,
+            partnerName: partner?.name || PRODUCT_NAME_ZH,
+            userMessageId: run.userMessageId,
+            assistantMessageId: run.assistantMessageId,
+            input: run.input,
+            selectedReferences: run.selectedReferences,
+            attachments: run.attachments,
+            contentNodes: entry.contentNodes,
+            mainModel: run.mainModel,
+            preference: run.preference,
+            executionPermission: run.executionPermission,
+            workspaceRoots
           },
-          releaseRun: (executionRunId) => this.deps.runResourceManager.releaseRun(executionRunId),
-          backgroundTasks: this.backgroundTasks,
-          llmStore: this.deps.llmStore,
-          partnerStore: this.deps.partnerStore,
-          chatMessageLogStore: this.deps.chatMessageLogStore,
-          subagentStore: this.deps.subagentStore,
-          computerUse: this.deps.computerUse?.scope(runId),
-          isImageGenerationEnabled: this.deps.isImageGenerationEnabled,
-          documentsStore: this.deps.documentsStore,
-          embeddingService: this.deps.embeddingService,
-          ensureEmbeddingReady: this.deps.ensureEmbeddingReady,
-          hasRunningKnowledgeIndexJob: async () =>
-            await this.deps.workspaceIndexJobStore.hasRunningPrepareJob(),
-          resolveDocumentCli: this.deps.resolveDocumentCli,
-          renderWordPreview: this.deps.renderWordPreview,
-          aiFileChangeService: this.deps.aiFileChangeService,
-          isCancelled: () => this.stopping || Boolean(this.activeRuns.get(runId)?.cancelled),
-          isShuttingDown: () => this.stopping,
-          prepareFileChangeFinalization: (allowContinuation) =>
-            this.prepareFileChangeFinalization(runId, allowContinuation),
-          hasPendingUserMessages: () => this.hasPendingContinuation(entry),
-          waitForPendingUserMessageSubmissions: async () => {
-            await this.waitForPendingUserMessageSubmissions(runId)
-            if (this.deps.aiRunStore.hasBackgroundInputs(run.partnerId))
-              await this.queueRunOperation(runId, () => this.attachBackgroundInputs(entry))
-          },
-          abortSignal: this.activeRuns.get(runId)?.abortController.signal,
-          sendEvent,
-          recordLlmIo: this.deps.recordLlmIo,
-          recordContextBudget: (snapshot) => {
-            if (
-              entry.deleted ||
-              this.activeRuns.get(runId) !== entry ||
-              (entry.cancelled && snapshot.basis !== 'post_compaction')
-            ) return
-            this.contextUsageSamples.set(
-              run.partnerId,
-              selectContextUsageSample(this.contextUsageSamples.get(run.partnerId), {
-                model: run.mainModel ?? null,
-                snapshot
-              })
-            )
-          },
-          llmDriver: this.deps.llmDriver,
-          requestApprovalBatch: async (request) => await this.requestApprovalBatch(runId, request),
-          requestUserQuestion: async (request) => await this.requestUserQuestion(runId, request),
-          browserUseService: this.deps.browserUseService,
-          webCrawlerService: this.deps.webCrawlerService,
-          scheduledTaskService,
-          partnerMemory: this.deps.partnerMemory,
-          userSkillService: this.deps.userSkillService,
-          humanRuntimeOverrides
-        }
-      )
+          {
+            sideOwnerId: this.deps.sideOwner?.(run.partnerId),
+            modelConfig: entry.managed?.modelConfig,
+            onFreeModelResolved: (identity) => {
+              if (!run.mainModel) return
+              entry.resolvedFreeTelemetryModel = this.deps.telemetryService?.captureRunModel(
+                run.mainModel,
+                identity
+              )
+            },
+            releaseRun: (executionRunId) => this.deps.runResourceManager.releaseRun(executionRunId),
+            backgroundTasks: this.backgroundTasks,
+            llmStore: this.deps.llmStore,
+            partnerStore: this.deps.partnerStore,
+            chatMessageLogStore: this.deps.chatMessageLogStore,
+            subagentStore: this.deps.subagentStore,
+            computerUse: this.deps.computerUse?.scope(runId),
+            isImageGenerationEnabled: this.deps.isImageGenerationEnabled,
+            documentsStore: this.deps.documentsStore,
+            embeddingService: this.deps.embeddingService,
+            ensureEmbeddingReady: this.deps.ensureEmbeddingReady,
+            hasRunningKnowledgeIndexJob: async () =>
+              await this.deps.workspaceIndexJobStore.hasRunningPrepareJob(),
+            resolveDocumentCli: this.deps.resolveDocumentCli,
+            renderWordPreview: this.deps.renderWordPreview,
+            aiFileChangeService: this.deps.aiFileChangeService,
+            isCancelled: () => this.stopping || Boolean(this.activeRuns.get(runId)?.cancelled),
+            isShuttingDown: () => this.stopping,
+            prepareFileChangeFinalization: (allowContinuation) =>
+              this.prepareFileChangeFinalization(runId, allowContinuation),
+            hasPendingUserMessages: () => this.hasPendingContinuation(entry),
+            waitForPendingUserMessageSubmissions: async () => {
+              await this.waitForPendingUserMessageSubmissions(runId)
+              if (this.deps.aiRunStore.hasBackgroundInputs(run.partnerId))
+                await this.queueRunOperation(runId, () => this.attachBackgroundInputs(entry))
+            },
+            abortSignal: this.activeRuns.get(runId)?.abortController.signal,
+            sendEvent,
+            recordLlmIo: this.deps.recordLlmIo,
+            recordContextBudget: (snapshot) => {
+              if (
+                entry.deleted ||
+                this.activeRuns.get(runId) !== entry ||
+                (entry.cancelled && snapshot.basis !== 'post_compaction')
+              )
+                return
+              this.contextUsageSamples.set(
+                run.partnerId,
+                selectContextUsageSample(this.contextUsageSamples.get(run.partnerId), {
+                  model: run.mainModel ?? null,
+                  snapshot
+                })
+              )
+            },
+            llmDriver: this.deps.llmDriver,
+            requestApprovalBatch: async (request) =>
+              await this.requestApprovalBatch(runId, request),
+            requestUserQuestion: async (request) => await this.requestUserQuestion(runId, request),
+            browserUseService: this.deps.browserUseService,
+            webCrawlerService: this.deps.webCrawlerService,
+            scheduledTaskService,
+            partnerMemory: this.deps.partnerMemory,
+            userSkillService: this.deps.userSkillService,
+            humanRuntimeOverrides
+          }
+        )
 
       let result = await execute()
       while (result.status === 'continued' && !entry.cancelled && !this.stopping) {
@@ -2489,6 +2529,11 @@ export class ChatRunService {
   }
 
   private broadcastEvent(event: AiRunEvent): void {
+    if (this.deps.sideOwner) {
+      const sideChatId = event.partnerId ?? this.activeRuns.get(event.runId)?.run.partnerId
+      if (!sideChatId || !this.deps.sideOwner(sideChatId)) return
+      event = { ...event, sideChatId }
+    }
     if (this.deps.broadcastEvent) {
       this.deps.broadcastEvent(event)
       return

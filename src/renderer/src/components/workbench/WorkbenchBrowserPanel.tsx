@@ -60,6 +60,54 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
   onStateChange
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null)
+  // Third-party dialogs and dropdowns sometimes portal directly into the parent
+  // document. Detach the native surface only while they overlap its viewport.
+  const [covered, setCovered] = useState(false)
+  useEffect(() => {
+    if (!presentationEnabled) return
+    let frame = 0
+    const inspect = () => {
+      frame = 0
+      const viewport = viewportRef.current?.getBoundingClientRect()
+      if (!viewport) return
+      const hosts = document.querySelectorAll<HTMLElement>(
+        '.ant-modal-wrap,.ant-drawer-open,.ant-dropdown:not(.ant-dropdown-hidden),.ant-popover:not(.ant-popover-hidden),.ant-select-dropdown:not(.ant-select-dropdown-hidden),.nc-ask-bar'
+      )
+      setCovered(
+        Array.from(hosts).some((host) => {
+          const box = host.getBoundingClientRect()
+          return (
+            box.width > 0 &&
+            box.height > 0 &&
+            box.right > viewport.left &&
+            box.left < viewport.right &&
+            box.bottom > viewport.top &&
+            box.top < viewport.bottom &&
+            getComputedStyle(host).visibility !== 'hidden'
+          )
+        })
+      )
+    }
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(inspect)
+    }
+    const observer = new MutationObserver(schedule)
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class', 'hidden']
+    })
+    window.addEventListener('resize', schedule)
+    document.addEventListener('transitionend', schedule)
+    inspect()
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+      window.removeEventListener('resize', schedule)
+      document.removeEventListener('transitionend', schedule)
+    }
+  }, [presentationEnabled])
   const boundsFrameRef = useRef<number | null>(null)
   const [state, setState] = useState<BrowserTabState>(() => createEmptyState(tabId))
   const [address, setAddress] = useState('')
@@ -172,7 +220,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
   }, [state.isLoading])
 
   useEffect(() => {
-    if (!presentationEnabled || dialog) return
+    if (!presentationEnabled || dialog || covered) return
     let cancelled = false
     let activePresentationId: number | null = null
     let observer: ResizeObserver | null = null
@@ -242,7 +290,7 @@ const WorkbenchBrowserPanel: React.FC<WorkbenchBrowserPanelProps> = ({
         void window.api.browserPanelHide({ presentationId: activePresentationId })
       }
     }
-  }, [presentationEnabled, tabId, dialog])
+  }, [presentationEnabled, tabId, dialog, covered])
 
   const runStateAction = async (
     action: () => Promise<{ success: boolean; state?: BrowserTabState; error?: string }>

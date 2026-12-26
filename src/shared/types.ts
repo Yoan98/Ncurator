@@ -752,7 +752,15 @@ export type MarkdownLinkAccessEntry = {
   accessStatus: MarkdownLinkAccessStatus
 }
 
+export type ChatQuote = {
+  messageId: string
+  role: 'user' | 'assistant'
+  text: string
+  offset?: number
+}
+
 export interface ChatMessage {
+  quotes?: ChatQuote[]
   id: string
   partner_id: string
   role: 'user' | 'assistant' | 'system'
@@ -819,6 +827,8 @@ export interface PartnerListItem extends Partner {
   isRunning: boolean
   needsAssistance: boolean
   hasUnreadCompletion: boolean
+  mainUnread?: boolean
+  sideChats?: { id: string; unread: boolean; running: boolean }[]
   lastUserMessagePreview: string | null
   lastActivityAt: number
 }
@@ -886,18 +896,28 @@ export type PartnerUiPanelState =
   | { kind: 'file_launcher'; title: string }
   | { kind: 'apply_workspace'; title: string; applyId: string | null }
   | { kind: 'browser'; title: string; browserTabId: string }
+  | { kind: 'side_chat'; title: string; sessionId: string }
   | { kind: 'new_tab'; title: string }
   | { kind: 'background_task'; title: string; taskId: string }
 
 export type PartnerUiResourceTab = {
   id: string
-  kind: 'new_tab' | 'file' | 'browser' | 'background_task'
+  kind: 'side_chat' | 'new_tab' | 'file' | 'browser' | 'background_task'
   title: string
   filePath?: string
   browserTabId?: string
   state: Extract<
     PartnerUiPanelState,
-    { kind: 'new_tab' | 'file_preview' | 'file_launcher' | 'apply_workspace' | 'browser' | 'background_task' }
+    {
+      kind:
+        | 'side_chat'
+        | 'new_tab'
+        | 'file_preview'
+        | 'file_launcher'
+        | 'apply_workspace'
+        | 'browser'
+        | 'background_task'
+    }
   >
 }
 
@@ -1163,6 +1183,7 @@ export type AiRunStatus =
   | 'cancelled'
 
 export type PendingChatMessage = {
+  quotes?: ChatQuote[]
   id: string
   input: string
   displayInput?: string
@@ -1393,6 +1414,7 @@ export type AiRunHumanInteractionRequest = {
 export type AiRunHumanInteractionResponse = { success: boolean; error?: string }
 
 export type ChatSubmitRequest = {
+  quotes?: ChatQuote[]
   preference?: AiPreference
   executionPermission?: AiExecutionPermission
   partnerId: string
@@ -1496,6 +1518,7 @@ export type PartnerSnapshotRequest = {
 }
 
 export type PartnerSnapshotResponse = {
+  pendingApprovals?: PartnerOpenResponse['pendingApprovals']
   messages: ChatMessage[]
   runs?: PartnerRunSnapshot[]
   activeRuns: PartnerRunSnapshot[]
@@ -2225,6 +2248,7 @@ type AiRunEventPayload =
     }
 
 export type AiRunEvent = AiRunEventPayload & {
+  sideChatId?: string
   partnerId?: string
   internal?: boolean
   stage?: AiRunEventStage
@@ -2245,6 +2269,7 @@ export type ChatMessageImageRef = {
 }
 
 export type ChatMessageLogUserContext = {
+  quotes?: ChatQuote[]
   processAnchor?: ChatMessage['processAnchor']
   selectedReferences: SelectedReference[]
   attachments: ChatAttachment[]

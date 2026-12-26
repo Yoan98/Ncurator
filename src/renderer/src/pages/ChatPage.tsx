@@ -1,3 +1,9 @@
+import { NativeOverlay } from '../components/workbench/NativeOverlay'
+import SideChatPane from '../components/workbench/SideChatPane'
+import { useSideDrafts, temporaryPanels } from '../components/workbench/sideSessionState'
+import { ChatSelectionToolbar } from '../components/workbench/ChatQuotes'
+import { useViewedCompletion } from '../components/workbench/useViewedCompletion'
+import { LuGripVertical } from 'react-icons/lu'
 import {
   VideoFeedbackContext,
   type VideoEditorHandle,
@@ -39,6 +45,7 @@ import type {
   BrowserTabState,
   ChatAttachment,
   ChatMessage,
+  ChatQuote,
   ChatMessageContentNode,
   VideoFeedbackNode,
   DocumentSelectionNode,
@@ -1138,6 +1145,11 @@ const ChatPage: React.FC = () => {
   const persistFailureNotifiedRef = useRef<Set<string>>(new Set())
   const missingAttachmentNotifiedRef = useRef<Set<string>>(new Set())
 
+  const [sideDrafts, setSideDrafts] = useSideDrafts()
+  const [closeSide, setCloseSide] = useState<{ running: boolean; close: () => Promise<void> }>()
+  const [closingSide, setClosingSide] = useState(false)
+  const draggedPartner = useRef<string | null>(null)
+  const [dropAt, setDropAt] = useState<{ id: string; after: boolean } | null>(null)
   const tabWorkspaceKey = currentPartnerId || ''
   const tabWorkspace = tabWorkspaces[tabWorkspaceKey] || EMPTY_TAB_WORKSPACE
 
@@ -1168,6 +1180,9 @@ const ChatPage: React.FC = () => {
     (key: string, state: PartnerUiStateV1): Promise<void> => {
       if (!key) return Promise.resolve()
       partnerUiStatesRef.current[key] = state
+      if (state.panel.tabs.some((tab) => tab.kind === 'side_chat'))
+        temporaryPanels.set(key, state.panel)
+      else temporaryPanels.delete(key)
       const revision = (persistRevisionsRef.current[key] || 0) + 1
       persistRevisionsRef.current[key] = revision
       const existingRetry = persistRetryTimersRef.current[key]
@@ -1184,7 +1199,21 @@ const ChatPage: React.FC = () => {
             let lastError: unknown = null
             for (let attempt = 0; attempt < 3; attempt += 1) {
               try {
-                const response = await window.api.partnerUiStateSave({ partnerId: key, state })
+                const tabs = state.panel.tabs.filter((tab) => tab.kind !== 'side_chat')
+                const active = tabs.some((tab) => tab.id === state.panel.activeTabId)
+                const panel = {
+                  ...state.panel,
+                  tabs,
+                  activeTabId: active ? state.panel.activeTabId : (tabs.at(-1)?.id ?? null),
+                  fallbackState:
+                    state.panel.fallbackState.kind === 'side_chat'
+                      ? createEmptyPanel()
+                      : state.panel.fallbackState
+                }
+                const response = await window.api.partnerUiStateSave({
+                  partnerId: key,
+                  state: { ...state, panel }
+                })
                 if (!response.success) {
                   throw new Error(
                     response.error || t(($) => $.workbench.couldNotSaveConversationState)
@@ -1466,6 +1495,15 @@ const ChatPage: React.FC = () => {
     () => partners.find((session) => session.id === currentPartnerId) || null,
     [currentPartnerId, partners]
   )
+  const resourceTabs = useMemo(() => {
+    const side = currentPartner?.sideChats
+    if (!side?.length) return tabWorkspace.tabs
+    return tabWorkspace.tabs.map((tab) =>
+      tab.kind === 'side_chat'
+        ? { ...tab, unread: side.find((entry) => entry.id === tab.id)?.unread }
+        : tab
+    )
+  }, [tabWorkspace.tabs, currentPartner?.sideChats])
   const latestUserMessageId = useMemo(
     () => currentMessages.findLast(isUserAuthoredMessage)?.id || null,
     [currentMessages]
@@ -1495,7 +1533,6 @@ const ChatPage: React.FC = () => {
     aiRunId ? 'append' : 'start'
   )
   const composerSubmitDisabledReason = useMemo(() => {
-    if (!hasSendableDraft) return null
     if (!currentPartnerId) return t(($) => $.workbench.selectAPartnerFirst)
     if (switchingPartnerId) return t(($) => $.workbench.theCurrentPartnerIsNotReady)
     if (!modelSelection.mainModel) return t(($) => $.workbench.selectAMainModelFirst)
@@ -1516,7 +1553,6 @@ const ChatPage: React.FC = () => {
     return null
   }, [
     currentPartnerId,
-    hasSendableDraft,
     managedCatalog,
     modelSelection.mainModel,
     selectedManagedId,
@@ -2802,8 +2838,10 @@ const ChatPage: React.FC = () => {
        */
       const cached = partnerUiStatesRef.current[partnerId] || null
       const fromServer = opened.uiState || null
-      const uiState =
+      const restored =
         fromServer && fromServer.composer?.modelSelection ? fromServer : cached || fromServer
+      const temporaryPanel = temporaryPanels.get(partnerId)
+      const uiState = temporaryPanel && restored ? { ...restored, panel: temporaryPanel } : restored
       applyPartnerUiState(partnerId, uiState)
       setActiveTimelineDayStart(null)
       pendingTimelineJumpDayRef.current = null
@@ -3449,12 +3487,6 @@ const ChatPage: React.FC = () => {
   openExistingPartnerRef.current = openExistingPartner
 
   const selectPartner = (session: PartnerListItem): void => {
-    setPartners((items) =>
-      items.map((item) => (item.id === session.id ? { ...item, hasUnreadCompletion: false } : item))
-    )
-    void window.api.partnerMarkViewed(session.id).then((response) => {
-      if (!response.success) void loadPartners()
-    })
     void openExistingPartner(session)
   }
 
@@ -3477,22 +3509,13 @@ const ChatPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partners])
 
-  const acknowledgeCurrentPartnerCompletion = useCallback((): void => {
-    const sessionId = currentPartnerIdRef.current
-    if (
-      !sessionId ||
-      !partners.some((session) => session.id === sessionId && session.hasUnreadCompletion)
-    ) {
-      return
-    }
-
-    setPartners((items) =>
-      items.map((item) => (item.id === sessionId ? { ...item, hasUnreadCompletion: false } : item))
-    )
-    void window.api.partnerMarkViewed(sessionId).then((response) => {
-      if (!response.success) void loadPartners()
-    })
-  }, [loadPartners, partners])
+  useViewedCompletion(
+    currentPartner?.id,
+    Boolean(currentPartner?.mainUnread && !switchingPartnerId && !loading),
+    messageListRef,
+    currentMessages.at(-1)?.id,
+    loadPartners
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -3886,6 +3909,7 @@ const ChatPage: React.FC = () => {
       })
     })
     void window.api.partnerSetPinned({ id: session.id, pinned: nextPinned }).then((response) => {
+      if (response.success) void loadPartners()
       if (!response.success) {
         emitErrorMessage(
           response.error ||
@@ -3912,6 +3936,14 @@ const ChatPage: React.FC = () => {
       delete persistRetryTimersRef.current[id]
       delete persistRevisionsRef.current[id]
       delete composerDraftByPartnerIdRef.current[id]
+      delete partnerUiStatesRef.current[id]
+      temporaryPanels.delete(id)
+      const closed = new Set(
+        (partners.find((item) => item.id === id)?.sideChats ?? []).map((tab) => tab.id)
+      )
+      setSideDrafts((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([key]) => !closed.has(key)))
+      )
       selectionLocationsRef.current.delete(id)
       partnerScrollMemory.delete(id)
       setTabWorkspaces((current) => {
@@ -4083,7 +4115,63 @@ const ChatPage: React.FC = () => {
     [expandContentPanel, presentResourceTab, tabWorkspace.tabs, updateCurrentTabWorkspace]
   )
 
-  const closeResourceTabs = useCallback(
+  const activeSideId = contentPanel.kind === 'side_chat' ? contentPanel.sessionId : undefined
+  const askInSideChat = useCallback(
+    async (quotes: ChatQuote[] = [], create = true) => {
+      if (!currentPartnerId) return
+      if (!create && activeSideId && sideDrafts[activeSideId]) {
+        setSideDrafts((prev) => {
+          const existing = prev[activeSideId]
+          return existing
+            ? { ...prev, [activeSideId]: { ...existing, quotes: [...existing.quotes, ...quotes] } }
+            : prev
+        })
+        expandContentPanel()
+        return
+      }
+      try {
+        const id = await window.api.sideChatOpen(currentPartnerId)
+        if (currentPartnerIdRef.current !== currentPartnerId) {
+          await window.api.sideChatClose([id])
+          return
+        }
+        setSideDrafts((prev) => ({
+          ...prev,
+          [id]: {
+            draft: createEmptyComposerDraft(),
+            quotes,
+            version: 0,
+            busy: false,
+            sent: false,
+            submitting: false
+          }
+        }))
+        const title = t(($) => $.workbench.sideTitle)
+        openResourceTab(
+          { id, title, kind: 'side_chat', state: { title, kind: 'side_chat', sessionId: id } },
+          contentPanel.kind === 'new_tab' ? (tabWorkspace.activeTabId ?? undefined) : undefined
+        )
+        void loadPartners()
+      } catch (error) {
+        emitErrorMessage(String(error))
+      }
+    },
+    [
+      activeSideId,
+      currentPartnerId,
+      contentPanel.kind,
+      sideDrafts,
+      expandContentPanel,
+      loadPartners,
+      openResourceTab,
+      tabWorkspace.activeTabId,
+      emitErrorMessage,
+      setSideDrafts
+    ]
+  )
+  const addChatTab = useCallback(() => void askInSideChat(), [askInSideChat])
+
+  const removeResourceTabs = useCallback(
     (closing: WorkbenchResourceTab[]): void => {
       // 保存期间可能切换伙伴或打开新标签，只关闭用户操作时的目标。
       if ((currentPartnerIdRef.current || '') !== tabWorkspaceKey) return
@@ -4114,6 +4202,50 @@ const ChatPage: React.FC = () => {
       }
     },
     [collapseContentPanel, presentResourceTab, tabWorkspaceKey, updateCurrentTabWorkspace]
+  )
+
+  const closeResourceTabs = useCallback(
+    (closing: WorkbenchResourceTab[]) => {
+      const sideIds = closing.filter((tab) => tab.kind === 'side_chat').map((tab) => tab.id)
+      if (!sideIds.length) return removeResourceTabs(closing)
+      const running = sideIds.some(
+        (id) =>
+          sideDrafts[id]?.submitting ||
+          (currentPartner?.sideChats?.find((s) => s.id === id)?.running ?? sideDrafts[id]?.busy)
+      )
+      const dirty = sideIds.some((id) => {
+        const session = sideDrafts[id]
+        return (
+          session && (session.sent || session.quotes.length || !isComposerDraftEmpty(session.draft))
+        )
+      })
+      const close = async () => {
+        if (currentPartnerIdRef.current !== tabWorkspaceKey) return
+        try {
+          await window.api.sideChatClose(sideIds)
+          setSideDrafts((prev) =>
+            Object.fromEntries(Object.entries(prev).filter(([id]) => !sideIds.includes(id)))
+          )
+          removeResourceTabs(closing)
+        } catch (error) {
+          emitErrorMessage(String(error))
+          throw error
+        }
+      }
+      if (!running && !dirty) {
+        void close().catch(() => {})
+        return
+      }
+      setCloseSide({ running, close })
+    },
+    [
+      currentPartner,
+      emitErrorMessage,
+      removeResourceTabs,
+      sideDrafts,
+      tabWorkspaceKey,
+      setSideDrafts
+    ]
   )
 
   const openAudioInPanel = useCallback(
@@ -4329,6 +4461,11 @@ const ChatPage: React.FC = () => {
     }
 
     const unsubscribe = window.api.onAiRunEvent((event) => {
+      if (event.sideChatId) {
+        if (event.type === 'run_started' || event.type === 'background_task_updated')
+          void loadPartners()
+        return
+      }
       // Internal per-chunk telemetry never affects the renderer model.
       if (event.type === 'llm_stream_delta') return
 
@@ -5386,101 +5523,7 @@ const ChatPage: React.FC = () => {
         ) : null}
         <div className="group/user-message flex justify-end">
           <div className="flex w-full min-w-0 flex-col items-end">
-            {messageItem.attachments && messageItem.attachments.length > 0 ? (
-              <div className="mb-2 w-full min-w-0 max-w-full pt-1">
-                <div
-                  className="w-full min-w-0 max-w-full overflow-x-auto overflow-y-hidden pb-1"
-                  onWheel={(event) => {
-                    const element = event.currentTarget
-                    const maxScrollLeft = element.scrollWidth - element.clientWidth
-                    if (maxScrollLeft <= 0) return
-                    const delta =
-                      Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
-                    if (!delta) return
-                    const nextScrollLeft = Math.max(
-                      0,
-                      Math.min(maxScrollLeft, element.scrollLeft + delta)
-                    )
-                    if (nextScrollLeft === element.scrollLeft) return
-                    event.preventDefault()
-                    element.scrollLeft = nextScrollLeft
-                  }}
-                >
-                  <div className="flex w-max min-w-full flex-nowrap justify-end gap-2">
-                    {messageItem.attachments.map((attachment) => (
-                      <button
-                        key={attachment.id}
-                        type="button"
-                        className={`h-[44px] shrink-0 rounded-[8px] border border-[var(--notion-line-strong)] bg-[var(--notion-page)] text-left shadow-[0_1px_2px_rgba(15,15,15,0.04)] transition hover:border-[var(--notion-line-strong)] ${
-                          attachment.kind === 'image'
-                            ? 'w-[44px] overflow-hidden p-0'
-                            : 'flex w-[200px] items-center gap-1.5 px-1.5 py-1'
-                        }`}
-                        title={attachment.name}
-                        aria-label={attachment.name}
-                        data-testid={`${workbenchSelectors.userMessageAttachmentPrefix}-${attachment.id}`}
-                        onClick={() => {
-                          if (attachment.kind === 'image') {
-                            void acquireLocalImageUrl(attachment.path).then((reference) => {
-                              if (!reference) return
-                              setPreviewImage({
-                                name: attachment.name,
-                                src: reference.url,
-                                release: reference.release
-                              })
-                            })
-                            return
-                          }
-                          if (attachment.kind === 'directory') {
-                            void openPathOrNotify(attachment.path)
-                            return
-                          }
-                          if (isAttachmentDocumentPreviewable(attachment)) {
-                            void openFile({
-                              path: attachment.path,
-                              fileName: attachment.name,
-                              origin: 'preview'
-                            })
-                            return
-                          }
-                          void revealPathOrNotify(attachment.path)
-                        }}
-                      >
-                        {attachment.kind === 'image' ? (
-                          <span className="relative flex size-full items-center justify-center bg-[var(--notion-surface)]">
-                            <FileIcon kind="image" className="size-5" />
-                            <AttachmentCover key={attachment.path} attachment={attachment} />
-                          </span>
-                        ) : attachment.kind === 'directory' ? (
-                          <>
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--notion-surface)] text-[var(--notion-text-soft)]">
-                              <FileIcon
-                                kind="directory"
-                                className="h-[21px] w-[21px] text-[var(--notion-text-soft)]"
-                              />
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[13px] font-medium leading-5 text-[var(--notion-text)]">
-                                {attachment.name}
-                              </span>
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <AttachmentFileIcon fileName={attachment.name} />
-                            <span className="min-w-0 flex-1">
-                              <span className="flex text-[13px] font-medium leading-5 text-[var(--notion-text)]">
-                                <ReferenceName name={attachment.name} />
-                              </span>
-                            </span>
-                          </>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : null}
+            {renderSentAttachments(messageItem)}
             <UserMessageBody
               onOpenFile={openWorkspaceFile}
               messageId={messageItem.id}
@@ -5714,6 +5757,49 @@ const ChatPage: React.FC = () => {
         className={`nc-sidebar-item group relative ${
           currentPartnerId === partner.id ? 'nc-sidebar-item-active' : 'bg-transparent'
         } ${deletingPartnerIds.has(partner.id) ? 'pointer-events-none opacity-60' : ''} px-3 py-2`}
+        draggable
+        data-drop={dropAt?.id === partner.id ? (dropAt.after ? 'after' : 'before') : undefined}
+        onDragStart={(e) => {
+          draggedPartner.current = partner.id
+          e.dataTransfer.effectAllowed = 'move'
+          e.dataTransfer.setData('application/x-ncurator-partner', partner.id)
+        }}
+        onDragEnd={() => {
+          draggedPartner.current = null
+          setDropAt(null)
+        }}
+        onDragOver={(e) => {
+          const source = partners.find((p) => p.id === draggedPartner.current)
+          if (!source || source.pinned !== partner.pinned || source === partner) {
+            setDropAt(null)
+            return
+          }
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'move'
+          const bounds = e.currentTarget.getBoundingClientRect()
+          setDropAt({ id: partner.id, after: e.clientY > bounds.top + bounds.height / 2 })
+        }}
+        onDrop={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          const source = partners.find((p) => p.id === draggedPartner.current)
+          draggedPartner.current = null
+          setDropAt(null)
+          if (
+            !source ||
+            source.pinned !== partner.pinned ||
+            source === partner ||
+            dropAt?.id !== partner.id
+          )
+            return
+          const next = partners.filter((p) => p !== source)
+          next.splice(next.indexOf(partner) + Number(dropAt.after), 0, source)
+          setPartners(next)
+          void window.api.partnerReorder(next.map((p) => p.id)).catch((error) => {
+            emitErrorMessage(String(error))
+            void loadPartners()
+          })
+        }}
         onClick={() => selectPartner(partner)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
@@ -5723,6 +5809,11 @@ const ChatPage: React.FC = () => {
         }}
       >
         <div className="flex min-w-0 items-start gap-2.5">
+          <LuGripVertical
+            aria-hidden
+            className="absolute left-0 top-1/2 -translate-y-1/2 cursor-grab text-[var(--notion-text-soft)] opacity-0 group-hover:opacity-100"
+            size={12}
+          />
           <PartnerAvatar
             shape={partner.avatar_shape}
             color={partner.avatar_color}
@@ -5786,7 +5877,8 @@ const ChatPage: React.FC = () => {
                     className="nc-session-running-spinner"
                     aria-label={t(($) => $.workbench.taskRunning)}
                   />
-                ) : partner.hasUnreadCompletion ? (
+                ) : null}
+                {partner.hasUnreadCompletion ? (
                   <span
                     className="nc-session-unread-dot"
                     aria-label={t(($) => $.workbench.taskCompletedUnread)}
@@ -5931,27 +6023,151 @@ const ChatPage: React.FC = () => {
       updateVideoFeedback(id)
     }),
     previewImage: setPreviewImage,
-    navigate: (node) => afterVideoSave(() => {
-      if (videoEditorRef.current?.openDraft(node.id)) {
-        expandContentPanel()
-        return
-      }
-      void openFile({
-        path: node.filePath,
-        fileName: node.filePath.split(/[/\\]/u).pop() || node.filePath,
-        origin: 'preview'
+    navigate: (node) =>
+      afterVideoSave(() => {
+        if (videoEditorRef.current?.openDraft(node.id)) {
+          expandContentPanel()
+          return
+        }
+        void openFile({
+          path: node.filePath,
+          fileName: node.filePath.split(/[/\\]/u).pop() || node.filePath,
+          origin: 'preview'
+        })
+        setVideoNavigation({ id: node.id })
       })
-      setVideoNavigation({ id: node.id })
-    })
+  }
+
+  const renderSentAttachments = (messageItem: ChatMessage) =>
+    messageItem.attachments && messageItem.attachments.length > 0 ? (
+      <div className="mb-2 w-full min-w-0 max-w-full pt-1">
+        <div
+          className="w-full min-w-0 max-w-full overflow-x-auto overflow-y-hidden pb-1"
+          onWheel={(event) => {
+            const element = event.currentTarget
+            const maxScrollLeft = element.scrollWidth - element.clientWidth
+            if (maxScrollLeft <= 0) return
+            const delta =
+              Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX
+            if (!delta) return
+            const nextScrollLeft = Math.max(0, Math.min(maxScrollLeft, element.scrollLeft + delta))
+            if (nextScrollLeft === element.scrollLeft) return
+            event.preventDefault()
+            element.scrollLeft = nextScrollLeft
+          }}
+        >
+          <div className="flex w-max min-w-full flex-nowrap justify-end gap-2">
+            {messageItem.attachments.map((attachment) => (
+              <button
+                key={attachment.id}
+                type="button"
+                className={`h-[44px] shrink-0 rounded-[8px] border border-[var(--notion-line-strong)] bg-[var(--notion-page)] text-left shadow-[0_1px_2px_rgba(15,15,15,0.04)] transition hover:border-[var(--notion-line-strong)] ${
+                  attachment.kind === 'image'
+                    ? 'w-[44px] overflow-hidden p-0'
+                    : 'flex w-[200px] items-center gap-1.5 px-1.5 py-1'
+                }`}
+                title={attachment.name}
+                aria-label={attachment.name}
+                data-testid={`${workbenchSelectors.userMessageAttachmentPrefix}-${attachment.id}`}
+                onClick={() => {
+                  if (attachment.kind === 'image') {
+                    void acquireLocalImageUrl(attachment.path).then((reference) => {
+                      if (!reference) return
+                      setPreviewImage({
+                        name: attachment.name,
+                        group: messageItem.attachments?.filter((a) => a.kind === 'image'),
+                        index: messageItem.attachments
+                          ?.filter((a) => a.kind === 'image')
+                          .indexOf(attachment),
+                        src: reference.url,
+                        release: reference.release
+                      })
+                    })
+                    return
+                  }
+                  if (attachment.kind === 'directory') {
+                    void openPathOrNotify(attachment.path)
+                    return
+                  }
+                  if (isAttachmentDocumentPreviewable(attachment)) {
+                    void openFile({
+                      path: attachment.path,
+                      fileName: attachment.name,
+                      origin: 'preview'
+                    })
+                    return
+                  }
+                  void revealPathOrNotify(attachment.path)
+                }}
+              >
+                {attachment.kind === 'image' ? (
+                  <span className="relative flex size-full items-center justify-center bg-[var(--notion-surface)]">
+                    <FileIcon kind="image" className="size-5" />
+                    <AttachmentCover key={attachment.path} attachment={attachment} />
+                  </span>
+                ) : attachment.kind === 'directory' ? (
+                  <>
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--notion-surface)] text-[var(--notion-text-soft)]">
+                      <FileIcon
+                        kind="directory"
+                        className="h-[21px] w-[21px] text-[var(--notion-text-soft)]"
+                      />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium leading-5 text-[var(--notion-text)]">
+                        {attachment.name}
+                      </span>
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <AttachmentFileIcon fileName={attachment.name} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex text-[13px] font-medium leading-5 text-[var(--notion-text)]">
+                        <ReferenceName name={attachment.name} />
+                      </span>
+                    </span>
+                  </>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    ) : null
+
+  const commonComposerProps = {
+    partnerName: currentPartner?.name,
+    partnerAvatar: currentPartner
+      ? { shape: currentPartner.avatar_shape, color: currentPartner.avatar_color }
+      : null,
+    aiPreference: composerAiPreference,
+    onAiPreferenceChange: handleAiPreferenceChange,
+    executionPermission: composerExecutionPermission,
+    onExecutionPermissionChange: handleExecutionPermissionChange,
+    modelConfigs,
+    modelListsByConfigId,
+    modelListErrorsByConfigId,
+    modelListsLoading,
+    modelSelection,
+    onModelSelectionChange: handleModelSelectionChange,
+    onRefreshModelLists: refreshModelLists,
+    onAddManualModel: addManualModel,
+    onFreeModelsChange: setFreeModels,
+    onPreviewImage: setPreviewImage,
+    onPreviewFile: (file: WorkbenchFileRef) => void openFile(file)
   }
 
   const workbench = (
-    <div
-      className="nc-app-shell"
-      data-testid={workbenchSelectors.page}
-      data-workbench-mode="ai"
-      onClick={acknowledgeCurrentPartnerCompletion}
-    >
+    <div className="nc-app-shell" data-testid={workbenchSelectors.page} data-workbench-mode="ai">
+      {currentPartnerId && (
+        <ChatSelectionToolbar
+          key={currentPartnerId}
+          viewport={messageListRef}
+          append={Boolean(activeSideId)}
+          onAsk={(parts, create) => void askInSideChat(parts, create)}
+        />
+      )}
       <div
         className="nc-left-titlebar-chrome"
         style={{
@@ -6443,36 +6659,16 @@ const ChatPage: React.FC = () => {
                                 </div>
                               ) : null}
                               <WorkbenchComposer
-                                partnerName={currentPartner?.name}
-                                partnerAvatar={
-                                  currentPartner
-                                    ? {
-                                        shape: currentPartner.avatar_shape,
-                                        color: currentPartner.avatar_color
-                                      }
-                                    : null
-                                }
-                                aiPreference={composerAiPreference}
-                                onAiPreferenceChange={handleAiPreferenceChange}
-                                executionPermission={composerExecutionPermission}
-                                onExecutionPermissionChange={handleExecutionPermissionChange}
-                                modelConfigs={modelConfigs}
-                                modelListsByConfigId={modelListsByConfigId}
-                                modelListErrorsByConfigId={modelListErrorsByConfigId}
-                                modelListsLoading={modelListsLoading}
-                                modelSelection={modelSelection}
-                                onModelSelectionChange={handleModelSelectionChange}
-                                onRefreshModelLists={refreshModelLists}
-                                onAddManualModel={addManualModel}
-                                onFreeModelsChange={setFreeModels}
+                                {...commonComposerProps}
                                 onDraftChange={handleComposerDraftChange}
                                 onSubmit={() => void handleSend()}
                                 onCancel={() => void handleCancel()}
-                                onPreviewImage={setPreviewImage}
                                 loading={loading}
                                 cancelling={cancellingRun}
                                 canSubmit={composerCanSubmit}
-                                submitDisabledReason={composerSubmitDisabledReason}
+                                submitDisabledReason={
+                                  hasSendableDraft ? composerSubmitDisabledReason : null
+                                }
                                 showCancel={Boolean(aiRunId)}
                                 draftValue={composerDraftValue}
                                 draftKey={composerDraftKey}
@@ -6481,7 +6677,6 @@ const ChatPage: React.FC = () => {
                                 }
                                 plan={composerPlan}
                                 requestAttachmentTarget={ensureAttachmentTarget}
-                                onPreviewFile={(file) => void openFile(file)}
                                 onFileDropHandlerReady={(handler) => {
                                   composerFileDropHandlerRef.current = handler
                                 }}
@@ -6594,7 +6789,7 @@ const ChatPage: React.FC = () => {
                     >
                       <WorkbenchContentPanel
                         state={contentPanel}
-                        tabs={tabWorkspace.tabs}
+                        tabs={resourceTabs}
                         activeTabId={tabWorkspace.activeTabId}
                         backgroundTasks={backgroundTasks}
                         activeApplyRecord={activeApplyRecord}
@@ -6619,6 +6814,51 @@ const ChatPage: React.FC = () => {
                         onSelectFile={selectFile}
                         onAddFileTab={addFileTab}
                         onAddBrowserTab={addBrowserTab}
+                        onAddChatTab={addChatTab}
+                        sideChat={
+                          activeSideId && sideDrafts[activeSideId] && !contentPanelCollapsed ? (
+                            <DocumentSelectionContext.Provider value={null}>
+                              <SideChatPane
+                                key={activeSideId}
+                                id={activeSideId}
+                                state={sideDrafts[activeSideId]}
+                                unread={Boolean(
+                                  currentPartner?.sideChats?.find((tab) => tab.id === activeSideId)
+                                    ?.unread
+                                )}
+                                onChange={(change, title) => {
+                                  setSideDrafts((prev) =>
+                                    prev[activeSideId]
+                                      ? {
+                                          ...prev,
+                                          [activeSideId]: { ...prev[activeSideId], ...change }
+                                        }
+                                      : prev
+                                  )
+                                  if (title)
+                                    updateCurrentTabWorkspace((workspace) => ({
+                                      ...workspace,
+                                      tabs: workspace.tabs.map((tab) =>
+                                        tab.id === activeSideId
+                                          ? { ...tab, title, state: { ...tab.state, title } }
+                                          : tab
+                                      )
+                                    }))
+                                }}
+                                onViewed={loadPartners}
+                                renderAttachments={renderSentAttachments}
+                                composer={{
+                                  ...commonComposerProps,
+                                  submitDisabledReason: composerSubmitDisabledReason
+                                }}
+                                fromSnapshot={buildAssistantTurnFromRunSnapshot}
+                                reduce={reduceAssistantTurnByRunEvent}
+                                onOpenReference={handleOpenMarkdownReference}
+                                onOpenFile={openWorkspaceFile}
+                              />
+                            </DocumentSelectionContext.Provider>
+                          ) : null
+                        }
                         onCollapse={() => collapseContentPanel()}
                         onBrowserStateChange={handleBrowserStateChange}
                         onOpenWorkspaceFile={openWorkspaceFile}
@@ -6637,183 +6877,228 @@ const ChatPage: React.FC = () => {
             </div>
           </WorkbenchFind>
         )}
-        <Modal
-          open={Boolean(applyRevertConfirm)}
-          title={
-            applyRevertConfirm?.stage === 'force'
-              ? t(($) => $.workbench.revertThisChangeAnyway)
-              : t(($) => $.workbench.revertThisChange3)
+        <NativeOverlay
+          active={
+            contentPanel.kind === 'browser' &&
+            browserPresentationEnabled &&
+            Boolean(
+              applyRevertConfirm ||
+              previewImage ||
+              createPartnerOpen ||
+              fullAccessConfirmOpen ||
+              closeSide
+            )
           }
-          okText={
-            applyRevertConfirm?.stage === 'force'
-              ? t(($) => $.workbench.revertAnyway)
-              : t(($) => $.workbench.revert)
-          }
-          cancelText={t(($) => $.common.cancel)}
-          okButtonProps={{
-            danger: applyRevertConfirm?.stage === 'force',
-            'data-testid': workbenchSelectors.applyRevertConfirmButton
-          }}
-          cancelButtonProps={{
-            'data-testid': workbenchSelectors.applyRevertCancelButton
-          }}
-          confirmLoading={applyReverting}
-          onOk={() => void handleApplyRevertConfirm()}
-          onCancel={() => setApplyRevertConfirm(null)}
-          data-testid={workbenchSelectors.applyRevertConfirmModal}
         >
-          <p>{applyRevertConfirm?.content}</p>
-        </Modal>
-        <ImageLightbox image={previewImage} onClose={() => setPreviewImage(null)} />
-        <NativeConfirmDialog
-          open={Boolean(clearConfirmPartner)}
-          title={t(($) => $.workbench.clearMessageHistory2)}
-          message={t(($) => $.workbench.clearAllConversationMessagesAndTemporaryCacheFor, {
-            value1: clearConfirmPartner?.name || t(($) => $.common.partner)
-          })}
-          checkbox={{
-            label: t(($) => $.workbench.alsoDeleteFileChangeHistory),
-            help: t(($) => $.workbench.aiEditedSourceFilesAreBackedUpDeletingThis)
-          }}
-          confirmText={t(($) => $.workbench.clear)}
-          danger
-          onConfirm={confirmClearPartnerContext}
-          onCancel={() => setClearConfirmPartner(null)}
-          onError={emitErrorMessage}
-        />
-        <NativeConfirmDialog
-          open={Boolean(deleteConfirmPartner)}
-          title={t(($) => $.workbench.deleteThisPartner)}
-          message={t(($) => $.workbench.thisDeletesThePartnerSMessagesMemoryAndRecovery)}
-          detail={
-            deleteConfirmPartner
-              ? deleteConfirmPartner.name || t(($) => $.workbench.unnamedPartner)
-              : undefined
-          }
-          confirmText={t(($) => $.common.delete)}
-          cancelText={t(($) => $.common.cancel)}
-          danger
-          onConfirm={confirmDeletePartner}
-          onCancel={() => {
-            if (deleteConfirmPartner && deletingPartnerIds.has(deleteConfirmPartner.id)) return
-            setDeleteConfirmPartner(null)
-          }}
-          onError={emitErrorMessage}
-        />
-        <ConfigurationDrawer
-          open={createPartnerOpen}
-          title={
-            editingPartnerId
-              ? t(($) => $.workbench.editPartner)
-              : t(($) => $.workbench.createPartner)
-          }
-          saveText={editingPartnerId ? t(($) => $.common.save) : t(($) => $.workbench.create)}
-          busy={createPartnerSubmitting}
-          disabled={
-            partnerSkills.loading ||
-            Boolean(partnerSkills.error) ||
-            partnerMemoryConfig.loading ||
-            Boolean(partnerMemoryConfig.error) ||
-            !createPartnerName.trim()
-          }
-          dirty={
-            partnerMemoryConfig.dirty ||
-            partnerSkills.dirty ||
-            JSON.stringify([createPartnerName, createPartnerShape, createPartnerColor]) !==
-              originalPartnerForm.current
-          }
-          onSave={() => void submitPartnerForm()}
-          onClose={() => {
-            setCreatePartnerOpen(false)
-            setEditingPartnerId(null)
-          }}
-          testId={workbenchSelectors.createPartnerModal}
-        >
-          <div className="space-y-5">
-            <label className="flex flex-col gap-1.5">
-              <ConfigurationFieldLabel required>
-                {t(($) => $.workbench.name2)}
-              </ConfigurationFieldLabel>
-              <Input
-                className="nc-document-title"
-                aria-label={t(($) => $.workbench.name2)}
-                value={createPartnerName}
-                onChange={(event) => setCreatePartnerName(event.target.value)}
-                placeholder={t(($) => $.workbench.giveThisPartnerAName)}
-                maxLength={40}
-                onPressEnter={() => void submitPartnerForm()}
-                data-testid={workbenchSelectors.createPartnerNameInput}
-              />
-            </label>
-            <div className="flex items-center gap-3">
-              <PartnerAvatar
-                shape={createPartnerShape}
-                color={createPartnerColor}
-                size={48}
-                title={createPartnerName || t(($) => $.workbench.partnerPreview)}
-                animationSeed={`preview-${createPartnerShape}-${createPartnerColor}`}
-                animated
-              />
-              <div className="text-[13px] text-[var(--notion-text-soft)]">
-                {t(($) => $.workbench.avatarPreview)}
+          <Modal
+            open={Boolean(closeSide)}
+            centered
+            width={346}
+            title={
+              closeSide?.running ? t(($) => $.workbench.sideStop) : t(($) => $.workbench.sideClose)
+            }
+            okText={
+              closeSide?.running ? t(($) => $.workbench.sideStopClose) : t(($) => $.common.close)
+            }
+            cancelText={t(($) => $.common.cancel)}
+            okButtonProps={{ danger: true }}
+            onCancel={() => {
+              if (!closingSide) setCloseSide(undefined)
+            }}
+            confirmLoading={closingSide}
+            onOk={async () => {
+              if (!closeSide || closingSide) return
+              setClosingSide(true)
+              try {
+                await closeSide.close()
+                setCloseSide(undefined)
+              } catch {
+                /* Keep the tab and allow retry. */
+              } finally {
+                setClosingSide(false)
+              }
+            }}
+          >
+            {t(($) => $.workbench.sideIrreversible)}
+          </Modal>
+          <Modal
+            open={Boolean(applyRevertConfirm)}
+            title={
+              applyRevertConfirm?.stage === 'force'
+                ? t(($) => $.workbench.revertThisChangeAnyway)
+                : t(($) => $.workbench.revertThisChange3)
+            }
+            okText={
+              applyRevertConfirm?.stage === 'force'
+                ? t(($) => $.workbench.revertAnyway)
+                : t(($) => $.workbench.revert)
+            }
+            cancelText={t(($) => $.common.cancel)}
+            okButtonProps={{
+              danger: applyRevertConfirm?.stage === 'force',
+              'data-testid': workbenchSelectors.applyRevertConfirmButton
+            }}
+            cancelButtonProps={{
+              'data-testid': workbenchSelectors.applyRevertCancelButton
+            }}
+            confirmLoading={applyReverting}
+            onOk={() => void handleApplyRevertConfirm()}
+            onCancel={() => setApplyRevertConfirm(null)}
+            data-testid={workbenchSelectors.applyRevertConfirmModal}
+          >
+            <p>{applyRevertConfirm?.content}</p>
+          </Modal>
+          <ImageLightbox image={previewImage} onClose={() => setPreviewImage(null)} />
+          <NativeConfirmDialog
+            open={Boolean(clearConfirmPartner)}
+            title={t(($) => $.workbench.clearMessageHistory2)}
+            message={t(($) => $.workbench.clearAllConversationMessagesAndTemporaryCacheFor, {
+              value1: clearConfirmPartner?.name || t(($) => $.common.partner)
+            })}
+            checkbox={{
+              label: t(($) => $.workbench.alsoDeleteFileChangeHistory),
+              help: t(($) => $.workbench.aiEditedSourceFilesAreBackedUpDeletingThis)
+            }}
+            confirmText={t(($) => $.workbench.clear)}
+            danger
+            onConfirm={confirmClearPartnerContext}
+            onCancel={() => setClearConfirmPartner(null)}
+            onError={emitErrorMessage}
+          />
+          <NativeConfirmDialog
+            open={Boolean(deleteConfirmPartner)}
+            title={t(($) => $.workbench.deleteThisPartner)}
+            message={t(($) => $.workbench.thisDeletesThePartnerSMessagesMemoryAndRecovery)}
+            detail={
+              deleteConfirmPartner
+                ? deleteConfirmPartner.name || t(($) => $.workbench.unnamedPartner)
+                : undefined
+            }
+            confirmText={t(($) => $.common.delete)}
+            cancelText={t(($) => $.common.cancel)}
+            danger
+            onConfirm={confirmDeletePartner}
+            onCancel={() => {
+              if (deleteConfirmPartner && deletingPartnerIds.has(deleteConfirmPartner.id)) return
+              setDeleteConfirmPartner(null)
+            }}
+            onError={emitErrorMessage}
+          />
+          <ConfigurationDrawer
+            open={createPartnerOpen}
+            title={
+              editingPartnerId
+                ? t(($) => $.workbench.editPartner)
+                : t(($) => $.workbench.createPartner)
+            }
+            saveText={editingPartnerId ? t(($) => $.common.save) : t(($) => $.workbench.create)}
+            busy={createPartnerSubmitting}
+            disabled={
+              partnerSkills.loading ||
+              Boolean(partnerSkills.error) ||
+              partnerMemoryConfig.loading ||
+              Boolean(partnerMemoryConfig.error) ||
+              !createPartnerName.trim()
+            }
+            dirty={
+              partnerMemoryConfig.dirty ||
+              partnerSkills.dirty ||
+              JSON.stringify([createPartnerName, createPartnerShape, createPartnerColor]) !==
+                originalPartnerForm.current
+            }
+            onSave={() => void submitPartnerForm()}
+            onClose={() => {
+              setCreatePartnerOpen(false)
+              setEditingPartnerId(null)
+            }}
+            testId={workbenchSelectors.createPartnerModal}
+          >
+            <div className="space-y-5">
+              <label className="flex flex-col gap-1.5">
+                <ConfigurationFieldLabel required>
+                  {t(($) => $.workbench.name2)}
+                </ConfigurationFieldLabel>
+                <Input
+                  className="nc-document-title"
+                  aria-label={t(($) => $.workbench.name2)}
+                  value={createPartnerName}
+                  onChange={(event) => setCreatePartnerName(event.target.value)}
+                  placeholder={t(($) => $.workbench.giveThisPartnerAName)}
+                  maxLength={40}
+                  onPressEnter={() => void submitPartnerForm()}
+                  data-testid={workbenchSelectors.createPartnerNameInput}
+                />
+              </label>
+              <div className="flex items-center gap-3">
+                <PartnerAvatar
+                  shape={createPartnerShape}
+                  color={createPartnerColor}
+                  size={48}
+                  title={createPartnerName || t(($) => $.workbench.partnerPreview)}
+                  animationSeed={`preview-${createPartnerShape}-${createPartnerColor}`}
+                  animated
+                />
+                <div className="text-[13px] text-[var(--notion-text-soft)]">
+                  {t(($) => $.workbench.avatarPreview)}
+                </div>
               </div>
-            </div>
-            <div>
-              <div className="mb-1.5">
-                <ConfigurationFieldLabel>{t(($) => $.workbench.shape)}</ConfigurationFieldLabel>
+              <div>
+                <div className="mb-1.5">
+                  <ConfigurationFieldLabel>{t(($) => $.workbench.shape)}</ConfigurationFieldLabel>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {PARTNER_AVATAR_SHAPES.map((shape) => (
+                    <button
+                      key={shape}
+                      type="button"
+                      className={`overflow-visible rounded-full p-0.5 ${
+                        createPartnerShape === shape ? 'ring-2 ring-[var(--notion-accent)]' : ''
+                      }`}
+                      onClick={() => setCreatePartnerShape(shape)}
+                      aria-label={shape}
+                    >
+                      <PartnerAvatar
+                        shape={shape}
+                        color={createPartnerColor}
+                        size={28}
+                        animationSeed={`picker-${shape}`}
+                        animated
+                      />
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {PARTNER_AVATAR_SHAPES.map((shape) => (
-                  <button
-                    key={shape}
-                    type="button"
-                    className={`overflow-visible rounded-full p-0.5 ${
-                      createPartnerShape === shape ? 'ring-2 ring-[var(--notion-accent)]' : ''
-                    }`}
-                    onClick={() => setCreatePartnerShape(shape)}
-                    aria-label={shape}
-                  >
-                    <PartnerAvatar
-                      shape={shape}
-                      color={createPartnerColor}
-                      size={28}
-                      animationSeed={`picker-${shape}`}
-                      animated
+              <div>
+                <div className="mb-1.5">
+                  <ConfigurationFieldLabel>{t(($) => $.workbench.color)}</ConfigurationFieldLabel>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {PARTNER_AVATAR_COLORS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      className={`h-6 w-6 rounded-full ${
+                        createPartnerColor === color
+                          ? 'ring-2 ring-[var(--notion-accent)] ring-offset-2'
+                          : ''
+                      }`}
+                      style={{ backgroundColor: PARTNER_AVATAR_COLOR_HEX[color] }}
+                      onClick={() => setCreatePartnerColor(color)}
+                      aria-label={color}
                     />
-                  </button>
-                ))}
+                  ))}
+                </div>
               </div>
+              <PartnerMemoryConfig draft={partnerMemoryConfig} disabled={createPartnerSubmitting} />
+              <PartnerSkillPicker draft={partnerSkills} disabled={createPartnerSubmitting} />
             </div>
-            <div>
-              <div className="mb-1.5">
-                <ConfigurationFieldLabel>{t(($) => $.workbench.color)}</ConfigurationFieldLabel>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {PARTNER_AVATAR_COLORS.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    className={`h-6 w-6 rounded-full ${
-                      createPartnerColor === color
-                        ? 'ring-2 ring-[var(--notion-accent)] ring-offset-2'
-                        : ''
-                    }`}
-                    style={{ backgroundColor: PARTNER_AVATAR_COLOR_HEX[color] }}
-                    onClick={() => setCreatePartnerColor(color)}
-                    aria-label={color}
-                  />
-                ))}
-              </div>
-            </div>
-            <PartnerMemoryConfig draft={partnerMemoryConfig} disabled={createPartnerSubmitting} />
-            <PartnerSkillPicker draft={partnerSkills} disabled={createPartnerSubmitting} />
-          </div>
-        </ConfigurationDrawer>
-        <FullAccessConfirmModal
-          open={fullAccessConfirmOpen}
-          onConfirm={handleConfirmFullAccess}
-          onCancel={handleCancelFullAccess}
-        />
+          </ConfigurationDrawer>
+          <FullAccessConfirmModal
+            open={fullAccessConfirmOpen}
+            onConfirm={handleConfirmFullAccess}
+            onCancel={handleCancelFullAccess}
+          />
+        </NativeOverlay>
       </div>
     </div>
   )

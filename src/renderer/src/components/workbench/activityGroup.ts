@@ -12,6 +12,7 @@ const groupIcons = {
   'computer-use': 'monitor',
   subagent: 'people',
   'image-generation': 'generate',
+  'chat-history': 'clock',
   'skill-management': 'sliders',
   'scheduled-tasks': 'clock',
   web: 'web',

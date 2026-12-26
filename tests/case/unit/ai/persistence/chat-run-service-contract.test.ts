@@ -1,3 +1,4 @@
+import { SideChats } from '../../../../../src/main/services/ai/SideChats'
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -33,6 +34,7 @@ vi.mock('../../../../../src/main/services/app/ServiceEnvironment', () =>
   import('../../../../harness/core/desktopGatewayEnvironment'))
 
 type TestService = {
+  deps: ConstructorParameters<typeof ChatRunService>[0]
   telemetry: TelemetryService
   workspaceRoot: string
   storage: StorageService
@@ -122,7 +124,7 @@ const createTestService = async (options?: {
     userDataPath: root, appVersion: '1.0.12', isPackaged: options?.packagedTelemetry ?? false
   })
   vi.spyOn(telemetry, 'track')
-  const service = new ChatRunService({
+  const deps: TestService['deps'] = {
     telemetryService: telemetry,
     partnerStore: storage.partner,
     partnerCacheService,
@@ -148,8 +150,9 @@ const createTestService = async (options?: {
     llmDriver: options?.llmDriver,
     bindManagedModel: options?.bindManagedModel,
     onRunTerminal: options?.onRunTerminal
-  })
-  return { workspaceRoot, storage, service, events, telemetry }
+  }
+  const service = new ChatRunService(deps)
+  return { deps, workspaceRoot, storage, service, events, telemetry }
 }
 
 const seedPartner = async (storage: StorageService): Promise<Partner> => {
@@ -241,6 +244,52 @@ afterEach(async () => {
 })
 
 describe('unit ai persistence backend', () => {
+  it('keeps parallel side chats, ordered quotes and their deletion isolated from the main partner', async () => {
+    const setup = await createTestService()
+    vi.stubEnv('NCURATOR_USER_DATA_PATH', path.join(setup.workspaceRoot, 'userData'))
+    await submitAiRun(setup)
+    const chats = new SideChats(
+      setup.deps,
+      () => {},
+      () => {}
+    )
+    try {
+      const first = await chats.open('partner-1')
+      const second = await chats.open('partner-1')
+      const quotes = [
+        { messageId: 'a', role: 'assistant' as const, text: '第一段' },
+        { messageId: 'b', role: 'user' as const, text: '第二段' }
+      ]
+      const response = await chats.submit({
+        partnerId: first,
+        preference: 'default',
+        executionPermission: 'review',
+        contentNodes: [{ kind: 'text', text: '追问' }],
+        quotes,
+        mainModel: { configId: 'mock-config', modelName: 'mock-model' }
+      })
+      expect(response.success).toBe(true)
+      const snapshot = await chats.runs.getPartnerSnapshot(first)
+      expect(snapshot.messages[0]).toMatchObject({ quotes, content: '追问' })
+      const entry = snapshot.activeRuns[0].messageLogRecords?.find(
+        (r) => r.entry.kind === 'user'
+      )?.entry
+      expect(entry?.kind === 'user' && entry.content).toContain(
+        '[1 · 主对话 · 助手]\n> 第一段\n[2 · 主对话 · 用户]\n> 第二段'
+      )
+      expect((await chats.runs.getPartnerSnapshot(second)).messages).toEqual([])
+      await chats.close(first)
+      expect(chats.owner(first)).toBeUndefined()
+      expect(chats.owner(second)).toBe('partner-1')
+      expect((await chats.runs.getPartnerSnapshot(first)).messages).toEqual([])
+      expect(
+        (await setup.service.listPartnerMessages('partner-1')).map((item) => item.content)
+      ).not.toContain('追问')
+    } finally {
+      await chats.shutdown()
+    }
+  })
+
   it('child stream markers broadcast without changing the owner run or transcript', async () => {
     const { storage, service, events } = await createTestService()
     await seedPartner(storage)

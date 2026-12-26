@@ -13,7 +13,7 @@ export const computerUseToolFamily: ToolFamilyDefinition = {
       return ctx.computerUse({
         runId,
         taskId,
-        partnerId: ctx.partnerId,
+        partnerId: ctx.partnerOwnerId ?? ctx.partnerId,
         signal: ctx.abortSignal,
         requestApproval: ctx.requestApprovalBatch,
         originToolCallId: resolveToolCallId(program ? 'cua_run_code' : 'cua_get_api_reference'),

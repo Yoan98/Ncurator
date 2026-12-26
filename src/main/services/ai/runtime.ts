@@ -136,6 +136,12 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     ownerRunId,
     listAgents: () => deps.subagentStore.list(payload.partnerId),
     isSubagent: Boolean(payload.parentToolCallId),
+    sideChat: Boolean(deps.sideOwnerId),
+    partnerOwnerId: deps.sideOwnerId,
+    readChatHistory:
+      deps.sideOwnerId || payload.parentToolCallId
+        ? undefined
+        : (args) => deps.chatMessageLogStore.history.read(payload.partnerId, args),
     acquireFile: (sourcePath) => acquireRunFile(payload.runId, sourcePath),
     runId: payload.runId,
     partnerId: payload.partnerId,
@@ -199,7 +205,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     loadMessageLog,
     writeFileChange: async (input) => {
       const result = await deps.aiFileChangeService.sessions.write(
-        payload.partnerId,
+        deps.sideOwnerId ?? payload.partnerId,
         ownerRunId,
         input
       )
@@ -208,16 +214,19 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     },
     getFileChangeSession: async (sourcePath) =>
       await deps.aiFileChangeService.sessions.read(
-        payload.partnerId,
+        deps.sideOwnerId ?? payload.partnerId,
         ownerRunId,
         sourcePath
       ),
     finalizeRunFileChanges: async () =>
-      await deps.aiFileChangeService.sessions.finalize(payload.partnerId, ownerRunId),
+      await deps.aiFileChangeService.sessions.finalize(
+        deps.sideOwnerId ?? payload.partnerId,
+        ownerRunId
+      ),
     saveFileChangeRecord: async (record) => {
       touchedPaths.add(record.path)
       record.runId = ownerRunId
-      record.partnerId = payload.partnerId
+      record.partnerId = deps.sideOwnerId ?? payload.partnerId
       await deps.aiFileChangeService.saveRecord(record)
     },
     listFileChangeRecords: async (input) => {

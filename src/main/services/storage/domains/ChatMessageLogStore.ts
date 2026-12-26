@@ -1,3 +1,4 @@
+import { ChatHistoryReader } from './ChatHistoryReader'
 import { v4 as uuidv4 } from 'uuid'
 import type { ChatMessageLogEntry, ChatMessageLogRecord } from '../../../../shared/types'
 import type { SqliteCore } from '../sqlite/SqliteCore'
@@ -33,7 +34,10 @@ const toMessageLogRecord = (row: ChatMessageLogRow): ChatMessageLogRecord | null
 export type MessageLogScope = { partnerId: string; subagentId?: string }
 
 export class ChatMessageLogStore {
-  public constructor(private readonly sqlite: SqliteCore) {}
+  readonly history: ChatHistoryReader
+  public constructor(private readonly sqlite: SqliteCore) {
+    this.history = new ChatHistoryReader(sqlite)
+  }
 
   public async appendBatch(input: {
     partnerId: string

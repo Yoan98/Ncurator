@@ -1,10 +1,19 @@
 import { t } from '../../i18n'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { HiArrowDownTray, HiMinus, HiPlus, HiXMark } from 'react-icons/hi2'
+import {
+  HiArrowDownTray,
+  HiChevronLeft,
+  HiChevronRight,
+  HiMinus,
+  HiPlus,
+  HiXMark
+} from 'react-icons/hi2'
 import { workbenchSelectors } from '../../testing/selectors'
-import { retainLocalImageUrl } from '../../utils/localImageObjectUrl'
+import { retainLocalImageUrl, acquireLocalImageUrl } from '../../utils/localImageObjectUrl'
 
 export type ImageLightboxImage = {
+  group?: Array<{ name: string; src: string } | { name: string; path: string }>
+  index?: number
   name: string
   src: string
   /** Releases the opener's reference to a cached local blob URL once closed or replaced. */
@@ -29,10 +38,54 @@ const clampScale = (value: number): number => Math.max(0.25, Math.min(4, value))
 const toolbarButtonClassName =
   'inline-flex h-11 w-11 items-center justify-center rounded-full bg-[var(--notion-page)] text-[var(--notion-text)] shadow-[0_8px_24px_rgba(0,0,0,0.28)] transition hover:bg-[var(--notion-surface-hover)]'
 
-const ImageLightbox: React.FC<ImageLightboxProps> = ({ image, onClose }) => {
+const ImageLightbox: React.FC<ImageLightboxProps> = ({ image: initial, onClose }) => {
+  const [index, setIndex] = useState(initial?.index ?? 0)
+  const [local, setLocal] = useState<{ path: string; url: string }>()
+  const group = initial?.group
+  const count = group?.length ?? 0
+  const current = group?.[index]
+  const path = current && 'path' in current ? current.path : undefined
+  useEffect(() => {
+    setIndex(initial?.index ?? 0)
+  }, [initial])
+  useEffect(() => {
+    if (!path) return
+    let active = true
+    let release: (() => void) | undefined
+    void acquireLocalImageUrl(path).then((ref) => {
+      if (!active) {
+        ref?.release()
+        return
+      }
+      release = ref?.release
+      if (ref) setLocal({ path, url: ref.url })
+    })
+    return () => {
+      active = false
+      release?.()
+    }
+  }, [path])
+  const image = useMemo(
+    () =>
+      !current
+        ? initial
+        : 'src' in current
+          ? current
+          : {
+              name: current.name,
+              src:
+                local?.path === current.path
+                  ? local.url
+                  : initial?.index === index
+                    ? initial.src
+                    : ''
+            },
+    [initial, current, index, local]
+  )
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   const [dragging, setDragging] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<{
     pointerId: number
     x: number
@@ -43,6 +96,8 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({ image, onClose }) => {
 
   useEffect(() => {
     if (!image) return
+    dragRef.current = null
+    setDragging(false)
     setScale(1)
     setOffset({ x: 0, y: 0 })
   }, [image])
@@ -52,22 +107,32 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({ image, onClose }) => {
   // image object identity changes on every open, so closing or switching images
   // releases the previous holder exactly once.
   useEffect(() => {
-    if (!image) return
-    const releaseRetained = retainLocalImageUrl(image.src)
+    if (!initial) return
+    const holds = [
+      ...new Set([
+        initial.src,
+        ...(initial.group ?? []).flatMap((item) => ('src' in item ? [item.src] : []))
+      ])
+    ].map(retainLocalImageUrl)
     return () => {
-      releaseRetained()
-      image.release?.()
+      holds.forEach((release) => release())
+      initial.release?.()
     }
-  }, [image])
+  }, [initial])
 
   useEffect(() => {
     if (!image) return
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onClose()
+      if (count > 1 && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+        event.preventDefault()
+        setIndex((i) => Math.min(count - 1, Math.max(0, i + (event.key === 'ArrowLeft' ? -1 : 1))))
+      }
     }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [image, onClose])
+    const target = containerRef.current?.ownerDocument.defaultView ?? window
+    target.addEventListener('keydown', handleKeyDown)
+    return () => target.removeEventListener('keydown', handleKeyDown)
+  }, [image, onClose, count])
 
   const scaleLabel = useMemo(() => `${Math.round(scale * 100)}%`, [scale])
 
@@ -79,6 +144,7 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({ image, onClose }) => {
 
   return (
     <div
+      ref={containerRef}
       className={LIGHTBOX_SCRIM}
       data-testid={workbenchSelectors.attachmentPreviewModal}
       onWheel={(event) => {
@@ -86,6 +152,24 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({ image, onClose }) => {
         updateScale(scale + (event.deltaY > 0 ? -0.1 : 0.1))
       }}
     >
+      {count > 1 &&
+        [-1, 1].map((step) => (
+          <button
+            key={step}
+            type="button"
+            disabled={index + step < 0 || index + step >= count}
+            aria-label={
+              step === -1 ? t(($) => $.workbench.previousImage) : t(($) => $.workbench.nextImage)
+            }
+            className={
+              'absolute top-1/2 z-[3] flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 disabled:opacity-25 ' +
+              (step === -1 ? 'left-5' : 'right-5')
+            }
+            onClick={() => setIndex((i) => i + step)}
+          >
+            {step === -1 ? <HiChevronLeft /> : <HiChevronRight />}
+          </button>
+        ))}
       <button
         type="button"
         className="absolute inset-0 z-0 cursor-default"
@@ -102,6 +186,7 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({ image, onClose }) => {
         <button
           type="button"
           className={toolbarButtonClassName}
+          disabled={!image.src}
           aria-label={t(($) => $.workbench.downloadImage)}
           title={t(($) => $.common.download)}
           onClick={() => {
@@ -130,7 +215,7 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({ image, onClose }) => {
       <div className="relative z-[1] flex h-full w-full items-center justify-center px-6 pb-24 pt-[calc(var(--window-titlebar-safe-top)+5rem)]">
         <div className="flex h-full w-full items-center justify-center overflow-hidden">
           <img
-            src={image.src}
+            src={image.src || undefined}
             alt={image.name}
             draggable={false}
             className="max-h-full max-w-full select-none object-contain"
@@ -176,6 +261,11 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({ image, onClose }) => {
       </div>
 
       <div className="absolute bottom-6 left-1/2 z-[2] flex -translate-x-1/2 items-center gap-3 rounded-full bg-[var(--notion-page)] px-2 py-1.5 text-[var(--notion-text)] shadow-[0_10px_28px_rgba(0,0,0,0.32)]">
+        {count > 1 && (
+          <span className="border-r border-[var(--notion-line)] px-3 text-sm tabular-nums">
+            {index + 1} / {count}
+          </span>
+        )}
         <button
           type="button"
           className="inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-[var(--notion-surface-hover)]"

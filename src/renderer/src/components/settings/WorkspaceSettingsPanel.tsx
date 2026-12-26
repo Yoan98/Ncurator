@@ -1,3 +1,4 @@
+import { IndexExclusions } from './IndexExclusions'
 import { t } from '../../i18n'
 import { LuFolderPlus } from 'react-icons/lu'
 import FileIcon from '../FileIcon'
@@ -680,6 +681,36 @@ const WorkspaceSettingsPanel: React.FC = () => {
     }
   }
 
+  const [indexRevision, setIndexRevision] = useState(0)
+  const reloadIndex = async () => {
+    setWorkspaceIndexJobs({})
+    setWorkspaceTreeSummaries({})
+    lastPrepareJobRef.current = undefined
+    setIndexRevision((v) => v + 1)
+    await loadWorkspaces()
+    setEmbeddingIndex((await window.api.embeddingModelsGet()).index)
+  }
+  const clearIndex = () =>
+    modal.confirm({
+      title: t(($) => $.settings.indexClearTitle),
+      content: t(($) => $.settings.indexClearHint),
+      icon: null,
+      centered: true,
+      width: 346,
+      okText: t(($) => $.settings.indexClearAction),
+      cancelText: t(($) => $.common.cancel),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await window.api.workspaceClearIndex()
+          await reloadIndex()
+        } catch (error) {
+          message.error(String(error))
+          throw error
+        }
+      }
+    })
+
   const handleDeleteWorkspace = async (): Promise<void> => {
     if (!deleteWorkspaceId) return
     try {
@@ -802,10 +833,17 @@ const WorkspaceSettingsPanel: React.FC = () => {
                               {t(($) => $.settings.addDirectory)}
                             </Button>
                           </div>
+                          <IndexExclusions
+                            workspaces={workspaces}
+                            directories={workspaceDirectories}
+                            expand={loadWorkspaceDirectory}
+                            onSaved={reloadIndex}
+                          />
                         </section>
 
                         <section className="nc-settings-side-section">
                           <KnowledgeIndexStatus
+                            onClear={clearIndex}
                             source="file"
                             pending={summedSummary.needs_index_count}
                             failed={summedSummary.failed_file_count}
@@ -1011,6 +1049,7 @@ const WorkspaceSettingsPanel: React.FC = () => {
                 ),
                 children: (
                   <WebSourcesSettingsPanel
+                    key={indexRevision}
                     staleIndexCount={embeddingIndex?.staleWebCount ?? 0}
                     focusIndex={selectedTabKey === 'web' && searchParams.get('focus') === 'index'}
                     embedded

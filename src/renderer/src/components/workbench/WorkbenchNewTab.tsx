@@ -1,3 +1,4 @@
+import { LuMessageCirclePlus } from 'react-icons/lu'
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   LuChevronRight,
@@ -15,6 +16,7 @@ import { resourceChoices, type HistoryItem, type ResourceChoice } from '../../..
 
 type Props = {
   ownerId: string
+  onChat: () => void
   onFiles: () => void
   onBrowser: (url?: string) => void
   onFile: (path: string, name: string) => void
@@ -39,7 +41,7 @@ function describe(choice: ResourceChoice, query: string) {
   }
 }
 
-export default function WorkbenchNewTab({ ownerId, onFiles, onBrowser, onFile }: Props) {
+export default function WorkbenchNewTab({ ownerId, onChat, onFiles, onBrowser, onFile }: Props) {
   const [input, setInput] = useState('')
   const [history, setHistory] = useState<HistoryItem[]>([])
   const [results, setResults] = useState<{ query: string; files: FileReference[] }>()
@@ -215,6 +217,13 @@ export default function WorkbenchNewTab({ ownerId, onFiles, onBrowser, onFile }:
               {t(($) => $.workbench.browser)}
               <LuChevronRight aria-hidden />
             </button>
+            {ownerId && (
+              <button type="button" onClick={onChat} data-testid="workbench-new-tab-chat">
+                <LuMessageCirclePlus aria-hidden />
+                {t(($) => $.workbench.sideNew)}
+                <LuChevronRight aria-hidden />
+              </button>
+            )}
           </div>
         )}
       </div>

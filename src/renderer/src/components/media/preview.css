@@ -35,6 +35,15 @@
   --media-object-fit: contain;
   --media-scale-unit: 15px;
 }
+.nc-video-downscale {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: inherit;
+  pointer-events: none;
+}
 .nc-video-overlay {
   position: absolute;
   inset: 0;

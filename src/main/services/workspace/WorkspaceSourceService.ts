@@ -1,3 +1,4 @@
+import { containsPath } from './indexExclusions'
 import fs from 'fs/promises'
 import path from 'path'
 import crypto from 'crypto'
@@ -188,6 +189,7 @@ export class WorkspaceSourceService {
   }
 
   public async scanWorkspaceTree(input: {
+    excluded?: string[]
     workspaceId: string
     rootPath: string
     now?: number
@@ -201,7 +203,10 @@ export class WorkspaceSourceService {
     const entries: WorkspaceTreeEntry[] = []
     const filter = new WorkspaceEntryFilter(normalizedRootPath)
 
-    if (await filter.isIgnored('', kind)) {
+    if (
+      input.excluded?.some((root) => containsPath(root, normalizedRootPath)) ||
+      (await filter.isIgnored('', kind))
+    ) {
       await input.onProgress?.({ scannedEntryCount: 0, supportedFileCount: 0 })
     } else if (kind === 'file') {
       const name = path.basename(normalizedRootPath)
@@ -229,6 +234,7 @@ export class WorkspaceSourceService {
         workspaceId: input.workspaceId,
         rootPath: normalizedRootPath,
         currentPath: normalizedRootPath,
+        excluded: input.excluded,
         entries,
         filter,
         progress: {
@@ -383,6 +389,7 @@ export class WorkspaceSourceService {
   }
 
   private async walkDirectory(input: {
+    excluded?: string[]
     workspaceId: string
     rootPath: string
     currentPath: string
@@ -402,6 +409,7 @@ export class WorkspaceSourceService {
 
     for (const entry of sortedEntries) {
       const absolutePath = path.join(input.currentPath, entry.name)
+      if (input.excluded?.some((root) => containsPath(root, absolutePath))) continue
       const relativePath = path.relative(input.rootPath, absolutePath)
       const normalizedRelativePath = relativePath.split(path.sep).join('/')
       if (!normalizedRelativePath) continue
