@@ -409,10 +409,20 @@ describe('workbench browser lifecycle e2e', () => {
           checkpoint('panel-restored')
 
           const menuButton = getWorkbenchLocator(page, workbenchSelectors.browserMenu)
-          const escapeMenuWindowPromise = runtime.electronApp.waitForEvent('window')
-          await menuButton.click()
-          const escapeMenuPage = await escapeMenuWindowPromise
-          await escapeMenuPage.waitForLoadState('domcontentloaded')
+          const openBrowserMenu = async () => {
+            const opening = runtime.electronApp.waitForEvent('window')
+            await menuButton.click()
+            const menu = await opening
+            // The initial blank document can be ready before the native menu is shown.
+            await menu.getByTestId(workbenchSelectors.browserZoomControls).waitFor({
+              state: 'visible',
+              timeout: 10_000
+            })
+            await menu.waitForLoadState('load')
+            await menu.waitForFunction(() => document.visibilityState === 'visible')
+            return menu
+          }
+          const escapeMenuPage = await openBrowserMenu()
           await page.waitForFunction(
             (testId) =>
               document.querySelector(`[data-testid="${testId}"]`)?.getAttribute('aria-expanded') ===
@@ -448,10 +458,7 @@ describe('workbench browser lifecycle e2e', () => {
             workbenchSelectors.browserMenu
           )
           checkpoint('escape-menu-closed')
-          const outsideMenuWindowPromise = runtime.electronApp.waitForEvent('window')
-          await menuButton.click()
-          const outsideMenuPage = await outsideMenuWindowPromise
-          await outsideMenuPage.waitForLoadState('domcontentloaded')
+          const outsideMenuPage = await openBrowserMenu()
           await page.waitForFunction(
             (testId) =>
               document.querySelector(`[data-testid="${testId}"]`)?.getAttribute('aria-expanded') ===
@@ -474,10 +481,7 @@ describe('workbench browser lifecycle e2e', () => {
             .locator(`[data-testid^="${workbenchSelectors.resourceTabPrefix}-"]`)
             .last()
           await browserTab.evaluate((element) => (element as HTMLElement).click())
-          const switchMenuWindowPromise = runtime.electronApp.waitForEvent('window')
-          await menuButton.click()
-          const switchMenuPage = await switchMenuWindowPromise
-          await switchMenuPage.waitForLoadState('domcontentloaded')
+          const switchMenuPage = await openBrowserMenu()
           const switchMenuClosePromise = switchMenuPage.waitForEvent('close', { timeout: 10_000 })
           await fileTab.evaluate((element) => (element as HTMLElement).click())
           await switchMenuClosePromise
@@ -486,10 +490,7 @@ describe('workbench browser lifecycle e2e', () => {
           await viewport.waitFor({ state: 'visible' })
           const afterMenuRect = await waitForStableViewportRect()
           const afterMenuPixels = initialPixels
-          const moveMenuWindowPromise = runtime.electronApp.waitForEvent('window')
-          await menuButton.click()
-          const moveMenuPage = await moveMenuWindowPromise
-          await moveMenuPage.waitForLoadState('domcontentloaded')
+          const moveMenuPage = await openBrowserMenu()
           const moveMenuClosePromise = moveMenuPage.waitForEvent('close', { timeout: 10_000 })
           const originalWindowPosition = await runtime.electronApp.evaluate(({ BrowserWindow }) => {
             const mainWindow = BrowserWindow.getAllWindows().find(
@@ -513,6 +514,7 @@ describe('workbench browser lifecycle e2e', () => {
               'false',
             workbenchSelectors.browserMenu
           )
+          expect(sameSize(afterMenuRect, await waitForStableViewportRect())).toBe(true)
           checkpoint('move-menu-closed')
 
           await createWorkbenchNewSession(page)
