@@ -2913,8 +2913,7 @@ const ChatPage: React.FC = () => {
         usedContextTokens: response.usedContextTokens || 0,
         ratio: response.ratio || 0,
         basis: response.basis || 'estimate',
-        updatedAt: response.updatedAt || Date.now(),
-        hasEffectiveImageContext: response.hasEffectiveImageContext === true
+        updatedAt: response.updatedAt || Date.now()
       })
     } catch (error) {
       // Context usage is advisory; failures should not block chat, but a silent
@@ -5131,7 +5130,7 @@ const ChatPage: React.FC = () => {
         delete liveAssistantTurnsByPartnerRef.current[partnerId]
         setContextUsage((previous) =>
           previous && previous.partnerId === partnerId
-            ? { ...previous, hasEffectiveImageContext: false, usedContextTokens: 0, ratio: 0 }
+            ? { ...previous, usedContextTokens: 0, ratio: 0 }
             : previous
         )
         setClearConfirmPartner(null)

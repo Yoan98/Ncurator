@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SqliteCore } from '../../../../src/main/services/storage/sqlite/SqliteCore'
 import { PartnerStore } from '../../../../src/main/services/storage/domains/PartnerStore'
 import { ChatMessageLogStore } from '../../../../src/main/services/storage/domains/ChatMessageLogStore'
@@ -164,7 +164,8 @@ describe('ai unit context usage basis', () => {
     expect(usage.ratio).toBeCloseTo(usage.usedContextTokens / usage.contextWindowTokens, 10)
   })
 
-  it('reports a measured sample for the same model and context window', async () => {
+  it('reports a matching measured sample without reading the transcript', async () => {
+    const read = vi.spyOn(logs, 'listForModel')
     const snapshot: BrainContextBudgetSnapshot = {
       evaluationId: 'eval',
       basis: 'usage_plus_delta',
@@ -182,6 +183,7 @@ describe('ai unit context usage basis', () => {
       sample: { model: null, snapshot }
     })
     expect(usage.basis).toBe('usage_plus_delta')
+    expect(read).not.toHaveBeenCalled()
     expect(usage.usedContextTokens).toBe(snapshot.budgetTokens)
     expect(usage.contextWindowTokens).toBe(resolveEffectiveContextWindowTokens())
     expect(usage.ratio).toBeCloseTo(
@@ -191,6 +193,7 @@ describe('ai unit context usage basis', () => {
   })
 
   it('keeps the post-compaction basis when the budget was re-evaluated after folding', async () => {
+    const read = vi.spyOn(logs, 'listForModel')
     const usage = await getAiContextUsage({
       partnerId: PARTNER_ID,
       chatMessageLogStore: logs,
@@ -209,6 +212,7 @@ describe('ai unit context usage basis', () => {
     })
     expect(usage.basis).toBe('post_compaction')
     expect(usage.usedContextTokens).toBe(21_000)
+    expect(read).not.toHaveBeenCalled()
   })
 
   it('holds a reliable same-scope sample over estimates, but accepts real decreases', () => {
@@ -247,6 +251,7 @@ describe('ai unit context usage basis', () => {
   })
 
   it('does not expose a stale sample for a different selected model or window', async () => {
+    const load = vi.spyOn(logs, 'listForModel')
     const base = {
       evaluationId: 'old',
       basis: 'usage_plus_delta' as const,
@@ -268,5 +273,6 @@ describe('ai unit context usage basis', () => {
     expect(
       (await read({ model: null, snapshot: { ...base, contextWindowTokens: 100_000 } })).basis
     ).toBe('estimate')
+    expect(load).toHaveBeenCalledTimes(2)
   })
 })

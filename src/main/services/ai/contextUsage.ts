@@ -9,7 +9,6 @@ import { resolveEffectiveContextWindowTokens } from './human/constants'
 import { projectMessageLogRecords } from './human/memory/transcript'
 import { estimateMessagesForContext } from './human/memory/multimodal'
 import { lookupCatalogModelContextTokens } from './modelContextWindow'
-import { hasEffectiveImageContextInMessageLog } from '../../../shared/messageLogVisionContext'
 
 export type AiContextUsage = {
   contextWindowTokens: number
@@ -17,7 +16,6 @@ export type AiContextUsage = {
   ratio: number
   basis: AiContextUsageBasis
   updatedAt: number
-  hasEffectiveImageContext: boolean
 }
 
 type ContextUsageModel = Pick<WorkbenchSelectedModel, 'configId' | 'modelName'> | null
@@ -54,7 +52,6 @@ export const getAiContextUsage = async (input: {
   workbenchUiStore: WorkbenchUiStore
   sample?: ContextUsageSample
 }): Promise<AiContextUsage> => {
-  const records = await input.chatMessageLogStore.listForModel(input.partnerId)
   const partnerState = await input.workbenchUiStore.getPartnerState(input.partnerId)
   const model = partnerState?.composer.modelSelection.mainModel ?? null
   const contextWindowTokens = resolveEffectiveContextWindowTokens(
@@ -70,14 +67,15 @@ export const getAiContextUsage = async (input: {
   const usedContextTokens =
     snapshot?.budgetTokens ??
     estimateMessagesForContext(
-      projectMessageLogRecords(records, { includeUserEntries: true }).messages
+      projectMessageLogRecords(await input.chatMessageLogStore.listForModel(input.partnerId), {
+        includeUserEntries: true
+      }).messages
     )
   return {
     contextWindowTokens,
     usedContextTokens,
     ratio: usedContextTokens / contextWindowTokens,
     basis: snapshot?.basis ?? 'estimate',
-    updatedAt: Date.now(),
-    hasEffectiveImageContext: hasEffectiveImageContextInMessageLog(records)
+    updatedAt: Date.now()
   }
 }

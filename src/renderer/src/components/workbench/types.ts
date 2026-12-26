@@ -29,7 +29,6 @@ export type WorkbenchContextUsage = {
   ratio: number
   basis: AiContextUsageBasis
   updatedAt: number
-  hasEffectiveImageContext: boolean
 }
 
 export type WorkbenchSelectOption = {

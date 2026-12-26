@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  hasEffectiveImageContextInMessageLog,
-  resolveMessageLogHistoryFloorSeq
-} from '../../../../src/shared/messageLogVisionContext'
+import { projectMessageLogRecords } from '../../../../src/main/services/ai/human/memory/transcript'
 import type { ChatMessageLogRecord } from '../../../../src/shared/types'
 
 const imageRef = {
@@ -62,19 +59,20 @@ const compaction = (seq: number, throughSeq: number): ChatMessageLogRecord => ({
   }
 })
 
-describe('messageLogVisionContext', () => {
+describe('image messages in the effective transcript', () => {
   it('resolves history floor from latest compaction checkpoint', () => {
-    expect(resolveMessageLogHistoryFloorSeq([toolWithImages(1), compaction(2, 1)])).toBe(1)
-    expect(resolveMessageLogHistoryFloorSeq([toolWithImages(1)])).toBe(-1)
+    const records = [toolWithImages(1), compaction(4, 3), compaction(2, 1), toolPlain(3)]
+    expect(projectMessageLogRecords(records).historyFloorSeq).toBe(3)
+    expect(projectMessageLogRecords([toolWithImages(1)]).historyFloorSeq).toBe(-1)
   })
 
-  it('detects images only in post-compaction effective context', () => {
-    expect(hasEffectiveImageContextInMessageLog([toolWithImages(1), toolPlain(2)])).toBe(true)
-    expect(
-      hasEffectiveImageContextInMessageLog([toolWithImages(1), compaction(2, 1), toolPlain(3)])
-    ).toBe(false)
-    expect(
-      hasEffectiveImageContextInMessageLog([toolWithImages(1), compaction(2, 1), toolWithImages(3)])
-    ).toBe(true)
+  it('projects only images after the compaction boundary', () => {
+    const images = (records: ChatMessageLogRecord[]) =>
+      projectMessageLogRecords(records).messages.flatMap(({ content }) =>
+        Array.isArray(content) ? content.filter((block) => block.type === 'image_url') : []
+      )
+    expect(images([toolWithImages(1), toolPlain(2)])).toHaveLength(1)
+    expect(images([toolWithImages(1), compaction(2, 1), toolPlain(3)])).toHaveLength(0)
+    expect(images([toolWithImages(1), compaction(2, 1), toolWithImages(3)])).toHaveLength(1)
   })
 })

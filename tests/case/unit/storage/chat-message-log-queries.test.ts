@@ -52,6 +52,27 @@ describe('chat message log queries', () => {
     await fs.rm(root, { recursive: true, force: true })
   })
 
+  it('assigns contiguous batch sequences independently for partners and child sessions', () => {
+    const child = sqlite.prepare("INSERT INTO ai_subagent VALUES (?, ?, 'a', 'b', 'running', 1, 1)")
+    child.run('one', PARTNER_ID)
+    child.run('two', PARTNER_ID)
+    const append = (partnerId: string, subagentId?: string) =>
+      logs.appendBatchSync({
+        partnerId,
+        subagentId,
+        runId: 'run',
+        entries: [userEntry('a'), userEntry('b')]
+      }).map((record) => record.seq)
+
+    expect(append(PARTNER_ID)).toEqual([1, 2])
+    expect(append(PARTNER_ID, 'one')).toEqual([1, 2])
+    expect(append(PARTNER_ID, 'one')).toEqual([3, 4])
+    expect(append(OTHER_PARTNER_ID)).toEqual([1, 2])
+    expect(append(PARTNER_ID, 'two')).toEqual([1, 2])
+    expect(append(PARTNER_ID)).toEqual([3, 4])
+    expect(append(PARTNER_ID, 'two')).toEqual([3, 4])
+  })
+
   it('lists day starts from the log without loading message contents', async () => {
     const today = startOfLocalDay(Date.now()) + 10 * 60 * 60 * 1000
     const yesterday = today - 24 * 60 * 60 * 1000

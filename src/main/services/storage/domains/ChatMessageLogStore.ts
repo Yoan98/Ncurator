@@ -33,6 +33,12 @@ const toMessageLogRecord = (row: ChatMessageLogRow): ChatMessageLogRecord | null
 
 export type MessageLogScope = { partnerId: string; subagentId?: string }
 
+// Match the partial sequence indexes. A parameterized IS ? cannot select the main-session index.
+const messageLogQuery = ({ partnerId, subagentId }: MessageLogScope) =>
+  subagentId
+    ? { scope: 'partner_id = ? AND subagent_id = ?', params: [partnerId, subagentId] }
+    : { scope: 'partner_id = ? AND subagent_id IS NULL', params: [partnerId] }
+
 export const isModelRecord = (record: ChatMessageLogRecord): boolean =>
   record.entry.kind !== 'user' || !record.entry.context.displayOnly
 
@@ -61,12 +67,12 @@ export class ChatMessageLogStore {
   }): ChatMessageLogRecord[] {
     if (input.entries.length === 0) return []
     return this.sqlite.transaction(() => {
-      const nextSeqRow = this.sqlite
-        .prepare(
-          'SELECT COALESCE(MAX(seq), 0) + 1 AS next_seq FROM chat_session_message_log WHERE partner_id = ? AND subagent_id IS ?'
-        )
-        .get(input.partnerId, input.subagentId || null) as { next_seq?: unknown }
-      const startSeq = toRequiredNumber(nextSeqRow.next_seq, 1)
+      const { scope, params } = messageLogQuery(input)
+      const nextSeq = this.sqlite
+        .prepare(`SELECT COALESCE(MAX(seq), 0) + 1 FROM chat_session_message_log WHERE ${scope}`)
+        .pluck()
+        .get(...params)
+      const startSeq = toRequiredNumber(nextSeq, 1)
       const insert = this.sqlite.prepare(
         `
         INSERT INTO chat_session_message_log (id, partner_id, subagent_id, run_id, seq, entry_json, created_at)
@@ -105,14 +111,8 @@ export class ChatMessageLogStore {
   }
 
   /** Only decode new rows. A deleted range or a reused last seq invalidates the window. */
-  public readWindow(
-    { partnerId, subagentId }: MessageLogScope,
-    previous: ChatMessageLogRecord[]
-  ): ChatMessageLogRecord[] {
-    const scope = subagentId
-      ? 'partner_id = ? AND subagent_id = ?'
-      : 'partner_id = ? AND subagent_id IS NULL'
-    const params = subagentId ? [partnerId, subagentId] : [partnerId]
+  public readWindow(input: MessageLogScope, previous: ChatMessageLogRecord[]): ChatMessageLogRecord[] {
+    const { scope, params } = messageLogQuery(input)
     const last = previous.at(-1)
     if (last) {
       const retained = this.sqlite

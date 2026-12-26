@@ -1741,8 +1741,6 @@ export type AiContextUsageResponse = {
   ratio?: number
   basis?: AiContextUsageBasis
   updatedAt?: number
-  /** 压缩后仍会进入下次模型请求的上下文是否含图片。 */
-  hasEffectiveImageContext?: boolean
   error?: string
 }
 

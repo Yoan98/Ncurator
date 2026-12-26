@@ -6,7 +6,7 @@ import {
   FREE_MODEL_CATALOG_CACHE_VERSION,
   type FreeModelCatalogEntry
 } from '../../../../../src/shared/freeModels'
-import { hasEffectiveImageContextInMessageLog } from '../../../../../src/shared/messageLogVisionContext'
+import { projectMessageLogRecords } from '../../../../../src/main/services/ai/human/memory/transcript'
 import { messagesFromLogEntries } from '../../../../../src/main/services/ai/human/memory/conversationLogMessages'
 import { projectMessagesForMainModel } from '../../../../../src/main/services/ai/human/memory/multimodal'
 import { getAppRuntime } from '../../../../../src/main/services/app/AppRuntime'
@@ -108,7 +108,9 @@ describe('ai human mock-llm backend', () => {
                   : 0),
               0
             ),
-            hasEffectiveImages: hasEffectiveImageContextInMessageLog(records),
+            hasEffectiveImages: projectMessageLogRecords(records).messages.some(
+              ({ content }) => Array.isArray(content) && content.some((block) => block.type === 'image_url')
+            ),
             sourceUnchanged: (await fs.readFile(imagePath)).equals(imageBytes)
           }
         } finally {
