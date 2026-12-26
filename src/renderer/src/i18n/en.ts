@@ -37,7 +37,7 @@ export const en = {
     online: 'Online',
     offline: 'Offline',
     request: 'Allow this device to connect?',
-    scope: 'Check the code on your phone. This device can view every partner and conversation, send tasks and approve actions.',
+    scope: 'Check that the codes match on both devices. This device can view every partner and conversation, send tasks and approve actions.',
     allow: 'Allow device',
     deny: 'Deny',
     scan: 'Scan with your phone',
@@ -47,6 +47,7 @@ export const en = {
   },
   account: {
     invite: 'Invite friends',
+    inviteReward: 'Rewards',
     currentVersion: 'Current version',
     updateDownloading: 'Downloading',
     balanceStale: 'Balance awaiting update',

@@ -280,7 +280,8 @@ UI **不读** `ai_run.partial_answer` 作历史；对话与过程均从 log 投�
 
 #### 流式与终态
 
-- brain 流式：`assistant_brain_stream_*` 事件；收到 tool 分片后归类为 Thought。
+- Brain 通过 `assistant_brain_stream_*` 事件实时展示正文，收到工具调用分片后归类为 Thought。模型调用层的原始分片留在调用层，同一段正文只投递一次。
+- 同一运行的流式草稿和仅更新活动时间的进度事件按 500 毫秒合并写入 `ai_run`。切换伙伴、重读运行快照和远程查看时读取最新内存草稿。草稿重置、角色变更、审批、交互和终态立即持久化，正常退出前补写待保存内容。工具结果和会话日志仍按原有顺序独立写入。
 - 无 tool_calls 且流正常关闭 → Answer，触发 `finalizeDelivery`。
 - 网络中断等：草稿仅 `ai_run.partial_answer`；**不进 log、不参与 resume**（第 6.5 节）。
 

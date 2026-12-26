@@ -62,7 +62,7 @@ it('account-web-navigation', async () => {
         await expect.poll(async () => (await externalUrls(runtime)).at(-1)).toBe(billingUrl)
 
         await openAccountMenu(page)
-        await menuItem(page, /^邀请好友$/).click()
+        await menuItem(page, /^邀请好友\s*有奖励$/).click()
         await expect.poll(async () => (await externalUrls(runtime)).at(-1)).toBe(inviteUrl)
 
         const differentBrowser = await service.browserPage()

@@ -68,7 +68,7 @@ const approvalRequest = (
 })
 
 const tempRoots: string[] = []
-const activeStorages: StorageService[] = []
+const activeServices: TestService[] = []
 
 const waitForCondition = async (
   check: () => Promise<boolean> | boolean,
@@ -101,7 +101,6 @@ const createTestService = async (options?: {
     dbPath: path.join(root, 'lancedb')
   })
   await storage.initialize()
-  activeStorages.push(storage)
   const aiFileChangeService = new AiFileChangeService(storage.aiFileChange)
   const embeddingService = new EmbeddingService({
     executor: {
@@ -156,13 +155,15 @@ const createTestService = async (options?: {
     onRunTerminal: options?.onRunTerminal
   }
   const service = new ChatRunService(deps)
-  return { deps, workspaceRoot, storage, service, events, telemetry }
+  const setup = { deps, workspaceRoot, storage, service, events, telemetry }
+  activeServices.push(setup)
+  return setup
 }
 
-const seedPartner = async (storage: StorageService): Promise<Partner> => {
+const seedPartner = async (storage: StorageService, id = 'partner-1'): Promise<Partner> => {
   const partner: Partner = {
-    id: 'partner-1',
-    name: '测试伙伴',
+    id,
+    name: `测试伙伴 ${id}`,
     avatar_shape: 'circle',
     avatar_color: 'blue',
     created_at: Date.now(),
@@ -241,7 +242,11 @@ const submitAiRun = async (
 }
 
 afterEach(async () => {
-  await Promise.all(activeStorages.splice(0).map((storage) => storage.close()))
+  await Promise.all(activeServices.splice(0).map(async ({ service, storage }) => {
+    service.beginShutdown()
+    await service.flushInterruptedRuns()
+    await storage.close()
+  }))
   await Promise.all(tempRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
@@ -1743,12 +1748,7 @@ describe('unit ai persistence backend', () => {
   it('approval-waiter-is-registered-before-publish-and-isolated-by-partner', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
-    const otherPartner = {
-      ...(await seedPartner(setup.storage)),
-      id: 'partner-2',
-      name: '另一个伙伴'
-    }
-    await setup.storage.partner.savePartner(otherPartner)
+    const otherPartner = await seedPartner(setup.storage, 'partner-2')
     const other = await setup.service.submit({
       partnerId: otherPartner.id,
       contentNodes: [{ kind: 'text', text: '另一个任务' }],
@@ -1788,6 +1788,107 @@ describe('unit ai persistence backend', () => {
     )
     await setup.service.cancelRun(other.run!.id)
     await expect(second).resolves.toMatchObject({ accepted: false })
+  })
+
+  it('streams visible deltas immediately and reads the live draft between periodic saves', async () => {
+    const setup = await createTestService()
+    const { service, storage, events } = setup
+    const { id: runId, partnerId } = await submitAiRun(setup)
+    const send = (text: string) => service['queueRunEvent'](runId, {
+      type: 'assistant_brain_stream_delta', runId, roundId: 'round', text, createdAt: Date.now()
+    })
+    const save = vi.spyOn(storage.aiRun, 'saveRun')
+    vi.useFakeTimers()
+    try {
+      await service['queueRunEvent'](runId, {
+        type: 'llm_stream_delta', runId, callId: 'call', caller: 'human.brain',
+        chunkIndex: 1, text: '甲', internal: true, createdAt: Date.now()
+      })
+      await send('甲')
+      vi.advanceTimersByTime(499)
+      await send('乙')
+      const opened = await service.openPartner({ partnerId })
+      expect(opened.messages.at(-1)?.content).toBe('甲乙')
+      expect(opened.activeRuns[0].run.partialAnswer).toBe('甲乙')
+      expect((await service.getPartnerRunSummaries(partnerId)).runs[0].run.partialAnswer).toBe('甲乙')
+      expect((await service.getPartnerSnapshot(partnerId)).messages.at(-1)?.content).toBe('甲乙')
+      expect(events.map(event => event.type)).toEqual([
+        'assistant_brain_stream_delta', 'assistant_brain_stream_delta'
+      ])
+      expect(save).not.toHaveBeenCalled()
+      expect((await storage.aiRun.getRun(runId))?.partialAnswer).toBe('')
+      vi.advanceTimersByTime(1)
+      expect(save).toHaveBeenCalledTimes(1)
+      expect((await storage.aiRun.getRun(runId))?.partialAnswer).toBe('甲乙')
+      await send('丙')
+      expect(opened.activeRuns[0].run.partialAnswer).toBe('甲乙')
+      await service['queueRunEvent'](runId, {
+        type: 'assistant_brain_stream_classified', runId, roundId: 'round', role: 'thought', createdAt: Date.now()
+      })
+      expect(await storage.aiRun.getRun(runId)).toMatchObject({
+        partialAnswer: '甲乙丙', partialAnswerRole: 'thought'
+      })
+      await send('丁')
+      expect((await service.openPartner({ partnerId })).activeRuns[0].run).toMatchObject({
+        partialAnswer: '甲乙丙丁', partialAnswerRole: 'thought'
+      })
+      await service['queueRunEvent'](runId, {
+        type: 'assistant_brain_stream_reset', runId, roundId: 'round', createdAt: Date.now()
+      })
+      vi.advanceTimersByTime(1000)
+      expect(save).toHaveBeenCalledTimes(3)
+      expect(await storage.aiRun.getRun(runId)).toMatchObject({
+        partialAnswer: '', partialAnswerRole: 'answer'
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('coalesces progress timestamps per run while preserving ordered events and immediate state changes', async () => {
+    const setup = await createTestService()
+    const { service, storage, events } = setup
+    const first = await submitAiRun(setup)
+    const otherPartner = await seedPartner(storage, 'partner-2')
+    const second = await service.submit({
+      partnerId: otherPartner.id, contentNodes: [{ kind: 'text', text: '另一个任务' }], mainModel: first.mainModel
+    })
+    const otherId = second.run!.id
+    const runId = first.id
+    const save = vi.spyOn(storage.aiRun, 'saveRun')
+    vi.useFakeTimers()
+    try {
+      const progress: AiRunEvent[] = [
+        { type: 'tool_call_started', runId, toolCallId: 't', toolName: 'file_read', input: {}, createdAt: Date.now() },
+        { type: 'tool_call_result', runId, toolCallId: 't', toolName: 'file_read', completedAt: Date.now() },
+        { type: 'activity', runId, activityId: 'a', actionType: 'text_file_read', status: 'completed', summary: '已读取', createdAt: Date.now() }
+      ]
+      vi.advanceTimersByTime(10)
+      const updatedAt = Date.now()
+      for (const event of progress) await service['queueRunEvent'](runId, event)
+      expect(events).toEqual(progress)
+      expect(save).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(100)
+      await service['queueRunEvent'](otherId, { type: 'answer_token', runId: otherId, token: '独立草稿' })
+      vi.advanceTimersByTime(400)
+      expect(save).toHaveBeenCalledTimes(1)
+      expect((await storage.aiRun.getRun(runId))?.updatedAt).toBe(updatedAt)
+      expect((await storage.aiRun.getRun(otherId))?.partialAnswer).toBe('')
+      await service['queueRunEvent'](otherId, { type: 'run_cancelled', runId: otherId })
+      expect(await storage.aiRun.getRun(otherId)).toMatchObject({ status: 'cancelled', partialAnswer: '独立草稿' })
+      await service['queueRunEvent'](runId, progress[0])
+      await service['queueRunEvent'](runId, {
+        type: 'approval_batch_required', runId, taskId: 'task', batchId: 'batch',
+        items: [approvalItem('t')], createdAt: Date.now()
+      })
+      expect(await storage.aiRun.getRun(runId)).toMatchObject({
+        status: 'waiting_approval', pendingApproval: { batchId: 'batch' }
+      })
+      vi.advanceTimersByTime(1000)
+      expect(save).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('run-events-update-assistant-message-and-run', async () => {
@@ -2160,7 +2261,8 @@ describe('unit ai persistence backend', () => {
     const run = await submitAiRun(setup)
     const internal = setup.service
     const pending = internal['queueRunEvent'](run.id, {
-      type: 'answer_token', runId: run.id, token: '已有输出'
+      type: 'assistant_brain_stream_delta', runId: run.id, roundId: 'round',
+      text: '已有输出', createdAt: Date.now()
     })
     setup.service.beginShutdown()
     await Promise.all([pending, setup.service.flushInterruptedRuns()])

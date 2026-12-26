@@ -37,7 +37,7 @@ export const zh = {
     online: '在线',
     offline: '离线',
     request: '允许这台设备连接？',
-    scope: '请核对手机上的连接码。此设备将能查看所有伙伴和历史，发送任务并审批操作。',
+    scope: '请核对两端的连接码。此设备将能查看所有伙伴和历史，发送任务并审批操作。',
     allow: '允许这台设备',
     deny: '拒绝',
     scan: '用手机扫码连接',
@@ -47,6 +47,7 @@ export const zh = {
   },
   account: {
     invite: '邀请好友',
+    inviteReward: '有奖励',
     currentVersion: '当前版本',
     updateDownloading: '下载中',
     balanceStale: '余额待更新',

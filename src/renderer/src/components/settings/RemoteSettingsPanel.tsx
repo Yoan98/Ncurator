@@ -4,7 +4,9 @@ import {
   HiOutlineArrowUpRight,
   HiOutlineComputerDesktop,
   HiOutlineDevicePhoneMobile,
-  HiOutlineSquare2Stack
+  HiOutlineDeviceTablet,
+  HiOutlineSquare2Stack,
+  HiOutlineWindow
 } from 'react-icons/hi2'
 import { OFFICIAL_ORIGINS } from '../../../../shared/appPreferences'
 import type { RemoteCommand, RemoteStatus } from '../../../../shared/remoteControl'
@@ -14,6 +16,17 @@ import devices from '../../assets/img/remote-devices.svg'
 
 const linkStyle =
   'inline-flex items-center gap-1 text-[13px] text-[var(--notion-text-soft)]! underline! underline-offset-4 hover:text-[var(--notion-text)]!'
+
+function RemoteDeviceIcon({ label, size }: { label: string; size: number }) {
+  const platform = label.split('·', 1)[0].trim()
+  if (platform === 'iPad' || platform === 'Android Tablet')
+    return <HiOutlineDeviceTablet size={size} aria-hidden />
+  if (platform === 'iPhone' || platform === 'Android')
+    return <HiOutlineDevicePhoneMobile size={size} aria-hidden />
+  if (['Windows', 'Macintosh', 'macOS', 'Linux', 'ChromeOS'].includes(platform))
+    return <HiOutlineComputerDesktop size={size} aria-hidden />
+  return <HiOutlineWindow size={size} aria-hidden />
+}
 
 export function RemoteHelpLink() {
   const url = getManualUrl('#remote-control')
@@ -151,7 +164,7 @@ export default function RemoteSettingsPanel() {
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-semibold">{t(($) => $.remote.request)}</h2>
-              <HiOutlineDevicePhoneMobile size={20} />
+              <RemoteDeviceIcon label={device.label} size={20} />
             </div>
             <p className="text-[var(--notion-text-soft)]">{device.label}</p>
             <div className="my-4 flex gap-1.5 font-mono text-xl font-semibold">
@@ -210,7 +223,7 @@ export default function RemoteSettingsPanel() {
               key={device.peer}
             >
               <span className={icon}>
-                <HiOutlineDevicePhoneMobile size={21} />
+                <RemoteDeviceIcon label={device.label} size={21} />
               </span>
               <div className="min-w-0 flex-1 wrap-anywhere">
                 {device.label}

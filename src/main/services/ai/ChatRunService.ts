@@ -542,12 +542,22 @@ export class ChatRunService {
     return normalizedPartnerId ? this.contextUsageSamples.get(normalizedPartnerId) : undefined
   }
 
+  // Reads can land between two draft saves. Keep the returned snapshots independent of the live run.
+  private withLiveDrafts(runs: AiRunRecord[]): AiRunRecord[] {
+    return runs.map((run) => {
+      const entry = this.activeRuns.get(run.id)
+      if (!entry?.projectionFlushTimer || entry.deleted) return run
+      const { partialAnswer, partialAnswerRole, updatedAt } = entry.run
+      return { ...run, partialAnswer, partialAnswerRole, updatedAt }
+    })
+  }
+
   private async loadPartnerHistory(partnerId: string) {
     const [records, runs] = await Promise.all([
       this.deps.chatMessageLogStore.list(partnerId),
       this.deps.aiRunStore.listRunsByPartner(partnerId)
     ])
-    return { partnerId, records, runs }
+    return { partnerId, records, runs: this.withLiveDrafts(runs) }
   }
 
   private async loadProjectedPartnerMessages(partnerId: string): Promise<ChatMessage[]> {
@@ -559,7 +569,7 @@ export class ChatRunService {
       partnerId,
       runs.map((run) => run.id)
     )
-    return buildRunSnapshots(runs, records)
+    return buildRunSnapshots(this.withLiveDrafts(runs), records)
   }
 
   /**
@@ -587,7 +597,7 @@ export class ChatRunService {
     const messages = projectAiConversationMessages({
       partnerId: input.partnerId,
       records,
-      runs: runPage.runs
+      runs: this.withLiveDrafts(runPage.runs)
     }).sort((left, right) => left.timestamp - right.timestamp)
     return { messages, hasMoreBefore: runPage.hasMoreBefore, dayStarts }
   }
@@ -2264,7 +2274,9 @@ export class ChatRunService {
   }
 
   private queueRunEvent(runId: string, event: AiRunEvent): Promise<void> {
-    if (this.stopping || this.activeRuns.get(runId)?.deleted) return Promise.resolve()
+    // The model observer also emits the visible brain delta. Raw telemetry stays within the executor.
+    if (event.type === 'llm_stream_delta' || this.stopping || this.activeRuns.get(runId)?.deleted)
+      return Promise.resolve()
     return this.queueRunOperation(runId, () => this.persistProjectAndBroadcastEvent(runId, event))
   }
 
@@ -2395,41 +2407,28 @@ export class ChatRunService {
     const entry = this.activeRuns.get(runId)
     const previousStatus = run.status
     const now = Date.now()
-    const saveImmediately = event.type !== 'answer_token'
+    let deferSave = false
 
-    if (event.type === 'assistant_brain_stream_started') {
+    if (event.type === 'assistant_brain_stream_delta' || event.type === 'answer_token') {
+      run.partialAnswer += event.type === 'answer_token' ? event.token : event.text
+      if (event.type === 'answer_token') run.partialAnswerRole = 'answer'
+      deferSave = true
+    } else if (
+      event.type === 'assistant_brain_stream_started' ||
+      event.type === 'assistant_brain_stream_reset' ||
+      event.type === 'assistant_process_thought'
+    ) {
       run.partialAnswer = ''
       run.partialAnswerRole = 'answer'
-      run.updatedAt = now
-    } else if (event.type === 'assistant_brain_stream_delta') {
-      run.partialAnswer = `${run.partialAnswer || ''}${event.text}`
-      run.updatedAt = now
-      this.scheduleProjectionFlush(runId)
-    } else if (event.type === 'assistant_brain_stream_reset') {
-      run.partialAnswer = ''
-      run.partialAnswerRole = 'answer'
-      run.updatedAt = now
     } else if (event.type === 'assistant_brain_stream_classified') {
       run.partialAnswerRole = 'thought'
-      run.updatedAt = now
     } else if (event.type === 'assistant_brain_stream_completed') {
       run.partialAnswerRole = event.role
       run.partialAnswer = event.text
-      run.updatedAt = now
-    } else if (event.type === 'assistant_process_thought') {
-      run.partialAnswer = ''
-      run.partialAnswerRole = 'answer'
-      run.updatedAt = now
-    } else if (event.type === 'answer_token') {
-      run.partialAnswer = `${run.partialAnswer || ''}${event.token}`
-      run.partialAnswerRole = 'answer'
-      run.updatedAt = now
-      this.scheduleProjectionFlush(runId)
     } else if (event.type === 'answer_completed') {
       run.partialAnswer = event.text
       run.partialAnswerRole = 'answer'
       run.finalAnswer = event.text
-      run.updatedAt = now
     } else if (event.type === 'file_artifact') {
       run.artifacts = appendArtifact(run.artifacts, {
         kind: 'file',
@@ -2439,7 +2438,6 @@ export class ChatRunService {
         operation: event.operation,
         applyId: event.applyId
       })
-      run.updatedAt = now
     } else if (event.type === 'approval_batch_required') {
       run.status = 'waiting_approval'
       run.pendingApproval = event
@@ -2450,7 +2448,6 @@ export class ChatRunService {
         items: event.items,
         source: event.source
       }
-      run.updatedAt = now
     } else if (
       (event.type === 'approval_batch_decision' || event.type === 'approval_batch_cancelled') &&
       run.pendingApproval?.batchId === event.batchId
@@ -2458,15 +2455,12 @@ export class ChatRunService {
       run.status = 'running'
       run.pendingApproval = undefined
       run.pendingInteraction = undefined
-      run.updatedAt = now
     } else if (event.type === 'human_interaction_required') {
       run.status = this.activeApprovals.has(runId) ? 'waiting_approval' : 'waiting_human'
       run.pendingInteraction = event.interaction
-      run.updatedAt = now
     } else if (event.type === 'human_interaction_resolved') {
       run.status = this.activeApprovals.has(runId) ? 'waiting_approval' : 'running'
       run.pendingInteraction = undefined
-      run.updatedAt = now
     } else if (event.type === 'run_completed') {
       run.status =
         run.status === 'failed' || run.status === 'cancelled' || run.status === 'continued'
@@ -2476,7 +2470,6 @@ export class ChatRunService {
         run.pendingApproval = undefined
         run.pendingInteraction = undefined
       }
-      run.updatedAt = now
       run.finishedAt = now
     } else if (event.type === 'run_failed') {
       run.status = 'failed'
@@ -2485,7 +2478,6 @@ export class ChatRunService {
       run.pendingInteraction = undefined
       run.error = event.message
       run.failureRawMessage = event.rawMessage
-      run.updatedAt = now
       run.finishedAt = now
       const content = run.partialAnswer
         ? `${run.partialAnswer}\n\n失败：${event.message}`
@@ -2499,26 +2491,23 @@ export class ChatRunService {
       run.pendingInteraction = undefined
       run.error = undefined
       run.failureRawMessage = undefined
-      run.updatedAt = now
       run.finishedAt = now
       run.finalAnswer = undefined
-    } else if (event.type === 'run_warning') {
-      run.updatedAt = now
     } else {
-      run.updatedAt = now
+      // Progress events only change updatedAt on the run. Tool receipts have their own transcript.
+      deferSave = true
     }
 
+    run.updatedAt = now
     if (entry) entry.run = run
     if (previousStatus !== run.status) this.reportExecutionActivity()
-    if (saveImmediately) {
-      this.clearProjectionFlush(runId)
-      await this.deps.aiRunStore.saveRun(run)
-    }
+    if (entry && deferSave) return this.scheduleProjectionFlush(entry)
+    this.clearProjectionFlush(runId)
+    await this.deps.aiRunStore.saveRun(run)
   }
 
-  private scheduleProjectionFlush(runId: string): void {
-    const entry = this.activeRuns.get(runId)
-    if (!entry || entry.projectionFlushTimer) return
+  private scheduleProjectionFlush(entry: ActiveRun): void {
+    if (entry.projectionFlushTimer) return
     entry.projectionFlushTimer = setTimeout(() => {
       entry.projectionFlushTimer = null
       void this.deps.aiRunStore.saveRun(entry.run).catch((error) => {

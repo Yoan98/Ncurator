@@ -63,7 +63,7 @@ export class RemoteFiles {
       const href = classifyMarkdownHref(link.href)
       if (href.type === 'file') paths.add(href.path)
     }
-    const result: { id: string; name: string; size: number; mime: string }[] = []
+    const result = new Map<string, { id: string; name: string; size: number; mime: string }>()
     for (const original of paths) {
       if (!isAbsolute(original) || /^[\\/]{2}/.test(original)) continue
       try {
@@ -88,12 +88,12 @@ export class RemoteFiles {
           name,
           at: Date.now()
         })
-        result.push({ id, name, size, mime: mime(path) })
+        result.set(id, { id, name, size, mime: mime(path) })
       } catch {
         /* Missing and inaccessible files do not become download targets. */
       }
     }
-    return result
+    return [...result.values()]
   }
 
   // File handles are issued from the desktop's message projection. Never accept a path from a browser.

@@ -10,6 +10,7 @@ import {
   HiOutlineCog6Tooth,
   HiOutlinePlusCircle,
   HiOutlineQuestionMarkCircle,
+  HiOutlineUserPlus,
   HiOutlineWallet
 } from 'react-icons/hi2'
 import { useDesktopAccount } from '../../contexts/DesktopAccountContext'
@@ -131,8 +132,17 @@ export function DesktopAccountMenu({ onSettings }: { onSettings?: () => void }) 
           },
           {
             key: 'invite',
-            icon: <HiOutlineGift />,
-            label: externalLabel(t(($) => $.account.invite)),
+            icon: <HiOutlineUserPlus />,
+            label: (
+              <span className="nc-account-menu-label">
+                {t(($) => $.account.invite)}
+                <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--notion-blue-bg)] px-2 py-0.5 text-[11px] leading-4 font-medium text-[var(--notion-blue)]">
+                  <HiOutlineGift size={13} aria-hidden />
+                  {t(($) => $.account.inviteReward)}
+                </span>
+                <HiOutlineArrowUpRight aria-hidden />
+              </span>
+            ),
             onClick: () => openPage('invite')
           },
           {

@@ -1528,7 +1528,8 @@ it('requires a matching desktop approval, remembers it for this account only and
       options.signal?.addEventListener('abort', () => reject(new Error('closed')), { once: true })
     })
     grants.push(body.peers)
-    return Response.json({ jobs: [{ id: randomUUID(), label: 'Test phone', peer,
+    const label = grants.length === 1 ? 'Linux · Chrome' : 'Android · Chrome'
+    return Response.json({ jobs: [{ id: randomUUID(), label, peer,
       input: { op: schedule.shift() }, expires: Date.now() + 15_000 }] })
   }))
   try {
@@ -1537,12 +1538,16 @@ it('requires a matching desktop approval, remembers it for this account only and
     expect(host.command({ action: 'status' }).enabled).toBe(false)
     host.command({ action: 'enable' })
     await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1))
-    expect(host.command({ action: 'status' }).pending[0].peer).toBe(peer)
+    const request = host.command({ action: 'status' }).pending[0]
+    expect(request).toMatchObject({ peer, label: 'Linux · Chrome' })
     expect(handle).not.toHaveBeenCalled()
     host.command({ action: 'allow', peer })
     await vi.waitFor(() => expect(handle).toHaveBeenCalledTimes(1))
+    const corrected = { ...request, label: 'Android · Chrome' }
+    expect(host.command({ action: 'status' }).peers).toEqual([corrected])
     host.stop()
     host.bind(fixture.account)
+    expect(host.command({ action: 'status' }).peers).toEqual([corrected])
     await vi.waitFor(() => expect(handle).toHaveBeenCalledTimes(2))
     host.command({ action: 'revoke', peer })
     await vi.waitFor(() => expect(replies.at(-1)).toEqual({ error: 'unpaired' }))
@@ -1575,8 +1580,12 @@ it('scopes remote uploads to a device and partner, and reads only files issued i
     await expect(files.prepare(secret(), 'blue', [token])).rejects.toThrow()
     await expect(files.prepare(peer, 'other', [token])).rejects.toThrow()
     const prepared = await files.prepare(peer, 'blue', [token])
-    const [file] = await files.describe({ id: 'question', role: 'user', partner_id: 'blue',
-      runId: 'run', content: '', timestamp: 0, attachments: prepared.items })
+    const attachment = prepared.items[0]
+    const alias = attachment.path.replace(/([/\\])([^/\\]+)$/, '$1.$1$2')
+    const resources = await files.describe({ id: 'question', role: 'user', partner_id: 'blue',
+      runId: 'run', content: '', timestamp: 0, attachments: [attachment, { ...attachment, path: alias }] })
+    expect(resources).toHaveLength(1)
+    const [file] = resources
     expect(file).toMatchObject({ name: body.name, size: 6 })
     expect(file).not.toHaveProperty('path')
     const read = { op: 'read', resource: file.id, offset: 1, length: 3 }

@@ -172,6 +172,13 @@ export class RemoteHost {
             result = { ok: true }
           }
         } else if (valid()) {
+          if (job.input.op === 'snapshot' && job.label) {
+            const device = prefs.peers.find((p) => p.peer === job.peer)
+            if (device && device.label !== job.label) {
+              device.label = job.label
+              this.persist()
+            }
+          }
           result = await this.workbench.handle(account, job.peer, job.input, valid)
           if (!valid()) result = { error: 'unpaired' }
         }
