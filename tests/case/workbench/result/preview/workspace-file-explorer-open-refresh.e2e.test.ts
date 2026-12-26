@@ -581,7 +581,12 @@ describe('workbench result e2e', () => {
           })
           await page.getByTitle(deleteFileName, { exact: true }).click({ button: 'right' })
           await page.getByRole('menuitem', { name: '删除', exact: true }).click()
-          const deleteDialog = page.getByRole('dialog', { name: '删除文件？', exact: true })
+          const deleteTitle = `删除「${deleteFileName}」？`
+          const deleteDialog = page.getByRole('dialog', { name: deleteTitle, exact: true })
+          await deleteDialog.getByText('文件将移到回收站。', { exact: true }).waitFor()
+          await expect
+            .poll(() => deleteDialog.getByText(deleteTitle, { exact: true }).getAttribute('title'))
+            .toBe(deleteFilePath)
           await deleteDialog.getByRole('button', { name: /^取\s*消$/u }).click()
           await deleteDialog.waitFor({ state: 'hidden' })
           const deleteCancelled = (await fs.stat(deleteFilePath)).isFile()
@@ -591,7 +596,7 @@ describe('workbench result e2e', () => {
           await expect
             .poll(() => deleteDialog.evaluate((dialog) => dialog.className))
             .not.toMatch(/ant-zoom-/u)
-          await deleteDialog.getByRole('button', { name: '移到回收站', exact: true }).click()
+          await deleteDialog.getByRole('button', { name: /^删\s*除$/u }).click()
           await deleteDialog.waitFor({ state: 'hidden' })
           await page.getByText('文件已删除', { exact: true }).waitFor({ state: 'visible' })
           await page.getByTitle(deleteFileName, { exact: true }).waitFor({ state: 'hidden' })
