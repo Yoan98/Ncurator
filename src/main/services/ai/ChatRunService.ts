@@ -46,6 +46,7 @@ import type {
   AiRunRecord,
   ChatMessage,
   ChatMessageContentNode,
+  ChatMessageLogRecord,
   PartnerClearContextResponse,
   PartnerOpenRequest,
   PartnerOpenResponse,
@@ -168,6 +169,17 @@ const ACTIVE_RUN_STATUSES: AiRunRecord['status'][] = [
 const isActiveRunRecord = (run: AiRunRecord): boolean =>
   ACTIVE_RUN_STATUSES.includes(run.status) ||
   (run.status === 'continued' && (run.pendingMessages?.length || 0) > 0)
+
+function buildRunSnapshots(runs: AiRunRecord[], records: ChatMessageLogRecord[]) {
+  const byRun = Map.groupBy(records, (record) => record.runId)
+  return runs.map((run) => ({
+    run,
+    messageLogRecords: byRun.get(run.id) ?? [],
+    pendingApproval: run.pendingApproval,
+    pendingInteraction: run.pendingInteraction
+  }))
+}
+
 const INTERRUPTED_RUN_MESSAGE = '运行已中断，请重新发送消息。'
 const PARTIAL_SAVE_DELAY_MS = 500
 
@@ -530,12 +542,24 @@ export class ChatRunService {
     return normalizedPartnerId ? this.contextUsageSamples.get(normalizedPartnerId) : undefined
   }
 
-  private async loadProjectedPartnerMessages(partnerId: string): Promise<ChatMessage[]> {
+  private async loadPartnerHistory(partnerId: string) {
     const [records, runs] = await Promise.all([
       this.deps.chatMessageLogStore.list(partnerId),
       this.deps.aiRunStore.listRunsByPartner(partnerId)
     ])
-    return projectAiConversationMessages({ partnerId, records, runs })
+    return { partnerId, records, runs }
+  }
+
+  private async loadProjectedPartnerMessages(partnerId: string): Promise<ChatMessage[]> {
+    return projectAiConversationMessages(await this.loadPartnerHistory(partnerId))
+  }
+
+  private async loadRunSnapshots(partnerId: string, runs: AiRunRecord[]) {
+    const records = await this.deps.chatMessageLogStore.listByPartnerRunIds(
+      partnerId,
+      runs.map((run) => run.id)
+    )
+    return buildRunSnapshots(runs, records)
   }
 
   /**
@@ -708,9 +732,9 @@ export class ChatRunService {
   public async getPartnerSnapshot(partnerId: string): Promise<PartnerSnapshotResponse> {
     const normalizedPartnerId = String(partnerId || '').trim()
     if (!normalizedPartnerId) return { messages: [], runs: [], activeRuns: [] }
-    const messages = await this.loadProjectedPartnerMessages(normalizedPartnerId)
-    const runs = await this.deps.aiRunStore.listRunsByPartner(normalizedPartnerId)
-    const runSnapshots = await Promise.all(runs.map((run) => this.buildRunSnapshot(run)))
+    const history = await this.loadPartnerHistory(normalizedPartnerId)
+    const messages = projectAiConversationMessages(history)
+    const runSnapshots = buildRunSnapshots(history.runs, history.records)
     const activeRuns = runSnapshots.filter((snapshot) => isActiveRunRecord(snapshot.run))
     return {
       messages,
@@ -722,7 +746,6 @@ export class ChatRunService {
   }
 
   public async openPartner(input: PartnerOpenRequest): Promise<PartnerOpenResponse> {
-    const startedAt = Date.now()
     const normalizedPartnerId = String(input.partnerId || '').trim()
     if (!normalizedPartnerId)
       return { messages: [], hasMoreBefore: false, activeRuns: [], messageDayStarts: [] }
@@ -738,10 +761,11 @@ export class ChatRunService {
         'continued'
       ])
     ])
-    const activeRuns = await Promise.all(
-      activeRunRecords.filter(isActiveRunRecord).map((run) => this.buildRunSnapshot(run))
+    const activeRuns = await this.loadRunSnapshots(
+      normalizedPartnerId,
+      activeRunRecords.filter(isActiveRunRecord)
     )
-    const response: PartnerOpenResponse = {
+    return {
       partner: partner || undefined,
       messages: page.messages,
       hasMoreBefore: page.hasMoreBefore,
@@ -750,30 +774,16 @@ export class ChatRunService {
       pendingApprovals: this.pendingApprovals(normalizedPartnerId),
       messageDayStarts: page.dayStarts
     }
-    this.logSlowChatQuery('partner-open', startedAt, {
-      partnerId: normalizedPartnerId,
-      messages: response.messages.length,
-      activeRuns: response.activeRuns.length
-    })
-    return response
   }
 
   public async getPartnerRunSummaries(partnerId: string): Promise<PartnerRunSummariesResponse> {
-    const startedAt = Date.now()
     const normalizedPartnerId = String(partnerId || '').trim()
     if (!normalizedPartnerId) return { runs: [] }
     const runs = await this.deps.aiRunStore.listRunsByPartner(normalizedPartnerId)
     const recentRuns = [...runs]
       .sort((left, right) => right.createdAt - left.createdAt)
       .slice(0, 50)
-    const response = {
-      runs: await Promise.all(recentRuns.map((run) => this.buildRunSnapshot(run)))
-    }
-    this.logSlowChatQuery('partner-run-summaries', startedAt, {
-      partnerId: normalizedPartnerId,
-      runs: response.runs.length
-    })
-    return response
+    return { runs: await this.loadRunSnapshots(normalizedPartnerId, recentRuns) }
   }
 
   public async retractLatestTurn(
@@ -1634,26 +1644,6 @@ export class ChatRunService {
       pending.settle({ accepted: true, decisions: normalizedDecisions })
       return { success: true }
     })
-  }
-
-  private async buildRunSnapshot(run: AiRunRecord) {
-    const records = await this.deps.chatMessageLogStore.listByRun(run.id)
-    return {
-      run,
-      messageLogRecords: records,
-      pendingApproval: run.pendingApproval,
-      pendingInteraction: run.pendingInteraction
-    }
-  }
-
-  private logSlowChatQuery(
-    label: string,
-    startedAt: number,
-    metadata: Record<string, unknown>
-  ): void {
-    const durationMs = Date.now() - startedAt
-    if (durationMs < 300 || process.env.NODE_ENV === 'production') return
-    console.debug('[CHAT-PERF]', { label, durationMs, ...metadata })
   }
 
   private async submitAi(

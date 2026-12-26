@@ -4,6 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TerminalResourceLog } from '../../../src/main/services/logging/TerminalResourceLog'
+import { ClientPerformanceLog } from '../../../src/main/services/logging/ClientPerformanceLog'
+import { systemSuspendMonitor } from '../../../src/main/services/app/systemSuspend'
 import { AppStartupLog } from '../../../src/main/services/logging/AppStartupLog'
 import {
   APP_ERROR_LOG_MAX_BYTES,
@@ -17,6 +19,76 @@ describe('AppErrorLogService', () => {
     vi.useRealTimers()
     AiPerformanceLog.configure()
     if (tempDir) await fs.rm(tempDir, { recursive: true, force: true })
+  })
+
+  it('aggregates slow client samples per minute and flushes on shutdown without raw IPC data', async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'client-performance-'))
+    const file = path.join(tempDir, 'logs', 'performance.log')
+    vi.useFakeTimers()
+    const log = new ClientPerformanceLog(tempDir, '1.2.3')
+    try {
+      log.setVisible(true)
+      const start = Date.now()
+      vi.advanceTimersByTime(1000)
+      log.renderer('frame', start, 99)
+      log.renderer('frame', start, 100)
+      log.renderer('frame', start + 100, 127)
+      log.renderer('click', start, 199)
+      log.renderer('keydown', start, Number.NaN)
+      log.renderer('input', Infinity, 250)
+      Reflect.apply(log.renderer, log, ['private text', start, 300])
+      Reflect.apply(log.renderer, log, ['mainLoop', start, 300])
+      log.record('partnerOpen', start)
+      await expect(fs.access(file)).rejects.toMatchObject({ code: 'ENOENT' })
+      vi.advanceTimersByTime(59_000)
+      const first = await fs.readFile(file, 'utf8')
+      expect(JSON.parse(first).slow).toEqual({
+        frame: { count: 2, maxMs: 127, peakAt: new Date(start + 100).toISOString() },
+        partnerOpen: { count: 1, maxMs: 1000, peakAt: new Date(start).toISOString() }
+      })
+      expect(first).not.toContain('private text')
+      vi.advanceTimersByTime(60_000)
+      expect(await fs.readFile(file, 'utf8')).toBe(first)
+      log.record('runSummaries', Date.now() - 201)
+    } finally {
+      log.dispose()
+    }
+    const lines = (await fs.readFile(file, 'utf8')).trim().split('\n')
+    expect(lines).toHaveLength(2)
+    expect(JSON.parse(lines[1]).slow).toEqual({
+      runSummaries: { count: 1, maxMs: 201, peakAt: expect.any(String) }
+    })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('discards samples from hidden windows and across system sleep', async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'client-visibility-'))
+    vi.useFakeTimers()
+    const log = new ClientPerformanceLog(tempDir, '1.2.3')
+    try {
+      log.setVisible(true)
+      const beforeHide = Date.now()
+      log.setVisible(false)
+      vi.advanceTimersByTime(1000)
+      log.record('partnerOpen', beforeHide)
+      log.setVisible(true)
+      log.renderer('partnerSwitch', beforeHide, 1000)
+      const beforeSuspend = Date.now()
+      systemSuspendMonitor.markSuspend()
+      vi.advanceTimersByTime(120_000)
+      log.record('history', beforeSuspend)
+      systemSuspendMonitor.markResume()
+      log.renderer('click', beforeSuspend, 120_000)
+      vi.advanceTimersByTime(300)
+      log.renderer('keydown', Date.now() - 200, 200)
+    } finally {
+      systemSuspendMonitor.markResume()
+      log.dispose()
+    }
+    const text = await fs.readFile(path.join(tempDir, 'logs', 'performance.log'), 'utf8')
+    expect(JSON.parse(text).slow).toEqual({
+      keydown: { count: 1, maxMs: 200, peakAt: expect.any(String) }
+    })
   })
 
   it('keeps concurrent AI runs separate, records only metrics and trims whole lines', async () => {

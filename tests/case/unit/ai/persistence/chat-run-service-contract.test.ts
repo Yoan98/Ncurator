@@ -2053,6 +2053,41 @@ describe('unit ai persistence backend', () => {
     })
   })
 
+  it('reads the latest 50 run summaries together and keeps ordered main-session records only', async () => {
+    const { service, storage } = await createTestService()
+    const { id: partnerId } = await seedPartner(storage)
+    for (let i = 1; i <= 51; i++) {
+      await seedAiTurn(storage, {
+        runId: `run-${i}`,
+        userMessageId: `user-${i}`,
+        assistantMessageId: `answer-${i}`,
+        userContent: 'hello',
+        createdAt: i
+      })
+    }
+    const [child] = storage.subagent.enqueue(partnerId, [{ name: 'helper', instruction: 'check' }])
+    const log = storage.chatMessageLog
+    const append = (runId: string, subagentId?: string) =>
+      log.appendBatch({
+        partnerId, runId, subagentId,
+        entries: [{ kind: 'annotation', eventType: 'thinking_started', payload: {} }]
+      })
+    await append('run-51')
+    await append('run-50')
+    await append('run-51', child.agentId)
+    await append('run-51')
+    const batch = vi.spyOn(log, 'listByPartnerRunIds')
+    const single = vi.spyOn(log, 'listByRun')
+    const { runs } = await service.getPartnerRunSummaries(partnerId)
+    expect(batch).toHaveBeenCalledTimes(1)
+    expect(runs.map(({ run }) => run.id)).toEqual(Array.from({ length: 50 }, (_, i) => `run-${51 - i}`))
+    expect(runs.slice(0, 3).map(r => r.messageLogRecords?.map(m => m.seq))).toEqual([[1, 3], [2], []])
+    const full = await service.getPartnerSnapshot(partnerId)
+    expect(full.runs).toHaveLength(51)
+    expect(full.runs?.at(-1)).toEqual(runs[0])
+    expect(single).not.toHaveBeenCalled()
+  })
+
   it('completed-run-message-log-is-restored-through-run-summaries', async () => {
     const setup = await createTestService()
     const run = await submitAiRun(setup)

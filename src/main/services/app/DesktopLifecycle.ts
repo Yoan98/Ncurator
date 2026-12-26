@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { productName } from '../../../shared/appPreferences'
 import { AppShutdownCoordinator } from '../AppShutdownCoordinator'
 import { AppErrorLogService } from '../logging/AppErrorLogService'
+import { ClientPerformanceLog } from '../logging/ClientPerformanceLog'
 import type { AppStartupLog } from '../logging/AppStartupLog'
 import { AppUpdateService } from '../update/AppUpdateService'
 import { getAppRuntime } from './AppRuntime'
@@ -12,6 +13,7 @@ const UI_FLUSH_TIMEOUT_MS = 2_000
 
 export class DesktopLifecycle {
   readonly shutdown = new AppShutdownCoordinator()
+  readonly performanceLog = new ClientPerformanceLog(app.getPath('userData'), app.getVersion())
   readonly errors = new AppErrorLogService({
     userDataPath: app.getPath('userData'),
     appVersion: app.getVersion()
@@ -52,6 +54,7 @@ export class DesktopLifecycle {
   }
 
   listen(): void {
+    this.shutdown.register({ name: 'client-performance', dispose: () => this.performanceLog.dispose() })
     this.shutdown.register({
       name: 'auxiliary-windows',
       dispose: () => {
@@ -185,6 +188,14 @@ export class DesktopLifecycle {
       show()
     })
     window.once('show', () => this.log.write(`main window visible id=${id}`))
+    const updateVisibility = (): void => {
+      if (window === this.mainWindow && !this.signal.aborted)
+        this.performanceLog.setVisible(window.isVisible() && !window.isMinimized())
+    }
+    window.on('show', updateVisibility)
+    window.on('hide', updateVisibility)
+    window.on('minimize', updateVisibility)
+    window.on('restore', updateVisibility)
     window.webContents.on('render-process-gone', (_event, details) => {
       if (this.signal.aborted || this.windowState === 'closing' || details.reason === 'clean-exit')
         return
@@ -214,6 +225,7 @@ export class DesktopLifecycle {
       clearTimeout(timer)
       this.log.write(`main window closed id=${id}`)
       if (this.mainWindow !== window) return
+      this.performanceLog.setVisible(false)
       this.mainWindow = undefined
       this.windowState = 'closed'
       if (!this.signal.aborted && process.platform !== 'darwin') {

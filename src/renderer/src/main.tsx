@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { initializeI18n, t } from './i18n'
 import { startBootSplash, failBootSplash } from './utils/bootSplash'
+import { observeClientPerformance } from './services/clientPerformance'
 import ErrorBoundary from './components/ErrorBoundary'
 
 const reportGlobalError = (event: ErrorEvent): void => {
@@ -95,6 +96,7 @@ const start = async (): Promise<void> => {
   }
   if (startup.locale === 'zh-CN') await import('monaco-editor/nls/lang/zh-cn.js')
   const { default: App } = await import('./App')
+  observeClientPerformance()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ErrorBoundary>

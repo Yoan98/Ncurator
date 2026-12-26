@@ -1,4 +1,5 @@
 import { NativeOverlay } from '../components/workbench/NativeOverlay'
+import { measurePartnerSwitch } from '../services/clientPerformance'
 import SideChatPane from '../components/workbench/SideChatPane'
 import { useSideDrafts, temporaryPanels } from '../components/workbench/sideSessionState'
 import { ChatSelectionToolbar, QuoteGroup, QuoteNavigation } from '../components/workbench/ChatQuotes'
@@ -2836,7 +2837,11 @@ const ChatPage: React.FC = () => {
     setLoading(Boolean(visibleActiveRun && visibleActiveRun.run.status === 'running'))
   }
 
-  const loadPartnerOpen = async (partnerId: string, requestId: number, initial = false): Promise<void> => {
+  const loadPartnerOpen = async (
+    partnerId: string,
+    requestId: number,
+    options?: { restoring?: boolean; switchStart?: number }
+  ): Promise<void> => {
     try {
       const opened = await window.api.partnerOpen({ partnerId, limit: 30 })
       if (partnerSwitchRequestRef.current !== requestId) return
@@ -2876,6 +2881,14 @@ const ChatPage: React.FC = () => {
       setSwitchingPartnerId(null)
       void restorePartnerScroll(partnerId, opened)
 
+      // Give the messages a paint before a large detail response can occupy the renderer.
+      if (options?.switchStart !== undefined && !document.hidden) {
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        })
+        if (partnerSwitchRequestRef.current !== requestId) return
+        measurePartnerSwitch(options.switchStart)
+      }
       void window.api.partnerRunSummaries({ partnerId }).then((summary) => {
         if (partnerSwitchRequestRef.current !== requestId) return
         hydratePartnerView(partnerId, opened.messages, summary.runs, opened.activeRuns)
@@ -2883,7 +2896,7 @@ const ChatPage: React.FC = () => {
       })
     } catch (error) {
       if (partnerSwitchRequestRef.current === requestId) setSwitchingPartnerId(null)
-      if (initial) throw error
+      if (options?.restoring) throw error
       console.error('Failed to open session', error)
     }
   }
@@ -3455,6 +3468,7 @@ const ChatPage: React.FC = () => {
       if (!options?.restoring) void window.api.workbenchUiStateSave({ activeViewKey: session.id })
     }
     if (session.id === currentPartnerIdRef.current && !switchingPartnerId) return
+    const switchStart = performance.now()
     const previousPartnerId = currentPartnerIdRef.current
     if (previousPartnerId) {
       // 必须先于 DOM 替换：此刻滚动区仍是上一个伙伴的布局。
@@ -3489,7 +3503,7 @@ const ChatPage: React.FC = () => {
     restoreContentPanelWithoutAnimationRef.current = false
     resetApplyWorkspaceState()
 
-    await loadPartnerOpen(session.id, requestId, options?.restoring)
+    await loadPartnerOpen(session.id, requestId, options?.restoring ? { restoring: true } : { switchStart })
     void refreshContextUsage(session.id)
   }
   const openExistingPartnerRef = useRef(openExistingPartner)

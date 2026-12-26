@@ -1,4 +1,5 @@
 import { REMOTE_COMMAND, REMOTE_SELECTION, type RemoteSelection } from '../shared/remoteControl'
+import { CLIENT_PERFORMANCE_CHANNEL } from '../shared/clientPerformance'
 import type { BrowserCommand, BrowserFindResult } from '../shared/browserActions'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { WpsIntegrationNotice } from '../shared/wpsIntegration'
@@ -468,6 +469,8 @@ const api: DesktopApi = {
     }
   },
   partnerOpen: (payload) => ipcRenderer.invoke('chat-session-open', payload),
+  reportSlowOperation: (metric, startedAt, durationMs) =>
+    ipcRenderer.send(CLIENT_PERFORMANCE_CHANNEL, metric, startedAt, durationMs),
   partnerUiStateSave: (payload) => ipcRenderer.invoke('chat-session-ui-state-save', payload),
   workbenchUiStateGet: () => ipcRenderer.invoke('workbench-ui-state-get'),
   workbenchUiStateSave: (payload) => ipcRenderer.invoke('workbench-ui-state-save', payload),

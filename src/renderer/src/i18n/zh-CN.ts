@@ -418,7 +418,7 @@ export const zh = {
       '任务成功、失败、取消或等待回答时发送系统通知。',
     errorLog: '错误日志',
     runtimeAndIndexingErrorsAreLoggedLocallyShareApp:
-      '打开日志目录查看 app.log、startup.log、terminal.log 和 ai.log。反馈问题时可检查并分享相关日志。',
+      '打开日志目录查看 app.log、startup.log、terminal.log、ai.log 和 performance.log。反馈问题时可检查并分享相关日志。',
     openErrorLogDirectory: '打开错误日志目录',
     open: '打开',
     cleanUpPartnerCache: '清理伙伴的缓存数据',

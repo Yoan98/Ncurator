@@ -1,4 +1,6 @@
 import { REMOTE_SELECTION } from '../../shared/remoteControl'
+import { CLIENT_PERFORMANCE_CHANNEL } from '../../shared/clientPerformance'
+import type { ClientPerformanceLog } from '../services/logging/ClientPerformanceLog'
 import { RemoteHost } from '../services/remote/RemoteHost'
 import { RemoteFiles } from '../services/remote/RemoteFiles'
 import { RemoteWorkbench } from '../services/remote/RemoteWorkbench'
@@ -280,6 +282,7 @@ export function registerOpenExternalHandler(): void {
 
 export function registerHandlers(services: {
   currentWindow: () => BrowserWindow | undefined
+  performanceLog: ClientPerformanceLog
   shutdownSignal: AbortSignal
   shutdownCoordinator: AppShutdownCoordinator
   rendererUrl?: string
@@ -3049,6 +3052,14 @@ export function registerHandlers(services: {
     return await serviceForRun(runId).cancelRun(runId)
   })
 
+  ipcMain.on(CLIENT_PERFORMANCE_CHANNEL, (event, metric, startedAt, durationMs) => {
+    if (
+      event.sender !== services.currentWindow()?.webContents ||
+      event.senderFrame !== event.sender.mainFrame
+    ) return
+    services.performanceLog.renderer(metric, startedAt, durationMs)
+  })
+
   ipcMain.handle('ai-context-usage-get', async (_event, payload?: { partnerId?: string }) => {
     try {
       const partnerId = String(payload?.partnerId || '').trim()
@@ -3650,6 +3661,7 @@ export function registerHandlers(services: {
   ipcMain.handle(
     'chat-session-open',
     async (_event, payload: PartnerOpenRequest): Promise<PartnerOpenResponse> => {
+      const startedAt = Date.now()
       try {
         const [opened, uiState] = await Promise.all([
           runService(payload.partnerId).openPartner(payload),
@@ -3660,6 +3672,9 @@ export function registerHandlers(services: {
       } catch (e: unknown) {
         console.error('[CHAT-SESSION-OPEN] Error:', e)
         throw e
+      } finally {
+        const metric = payload?.beforeTimestamp == null ? 'partnerOpen' : 'history'
+        services.performanceLog.record(metric, startedAt)
       }
     }
   )
@@ -3667,11 +3682,14 @@ export function registerHandlers(services: {
   ipcMain.handle(
     'chat-session-run-summaries',
     async (_event, payload: PartnerRunSummariesRequest): Promise<PartnerRunSummariesResponse> => {
+      const startedAt = Date.now()
       try {
         return await runService(payload.partnerId).getPartnerRunSummaries(payload.partnerId)
       } catch (e: unknown) {
         console.error('[CHAT-SESSION-RUN-SUMMARIES] Error:', e)
         return { runs: [] }
+      } finally {
+        services.performanceLog.record('runSummaries', startedAt)
       }
     }
   )

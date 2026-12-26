@@ -1,4 +1,5 @@
 import type { RemoteCommand, RemoteStatus, RemoteSelection } from '../shared/remoteControl'
+import type { RendererMetric } from '../shared/clientPerformance'
 import type {
   BrowserCommand,
   BrowserFindResult,
@@ -363,6 +364,7 @@ export type DesktopApi = {
   ) => Promise<ScheduledTaskMutationResponse>
   onPartnerListRefresh: (cb: () => void) => () => void
   partnerOpen: (payload: PartnerOpenRequest) => Promise<PartnerOpenResponse>
+  reportSlowOperation: (metric: RendererMetric, startedAt: number, durationMs: number) => void
   partnerUiStateSave: (payload: PartnerUiStateSaveRequest) => Promise<PartnerUiStateSaveResponse>
   workbenchUiStateGet: () => Promise<WorkbenchUiStateResponse>
   workbenchUiStateSave: (payload: WorkbenchUiStateSaveRequest) => Promise<WorkbenchUiStateResponse>

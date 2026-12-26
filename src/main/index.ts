@@ -608,6 +608,7 @@ if (!singleInstanceLock) {
 
     deliverDesktopLink = registerHandlers({
       currentWindow: () => lifecycle.window,
+      performanceLog: lifecycle.performanceLog,
       shutdownSignal: lifecycle.signal,
       shutdownCoordinator,
       taskDisplay,
