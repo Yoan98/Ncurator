@@ -1,6 +1,7 @@
 import { chatReferences } from '../../../../../shared/chatContent'
 import type {
   ChatAttachment,
+  ChatQuote,
   ChatMessageContentNode,
   DocumentSelectionNode,
   SelectedReference,
@@ -26,6 +27,12 @@ const renderAttachment = (attachment: ChatAttachment, index: number): string => 
 /** Generated boundaries do not trim or collapse the user's literal content. */
 export const renderUserBlock = (label: string, content: string): string =>
   content ? `<${label}>\n${content}\n</${label}>` : ''
+
+export const renderChatQuotes = (quotes: readonly ChatQuote[] = []): string =>
+  renderUserBlock(
+    '用户选中的文本',
+    quotes.map(({ text }, index) => `${index + 1}. ${text}`).join('\n\n')
+  )
 
 const renderSelection = (node: DocumentSelectionNode): string => {
   const anchor = node.anchor

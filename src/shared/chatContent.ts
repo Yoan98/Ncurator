@@ -1,6 +1,7 @@
 import type {
   ChatAttachment,
   ChatInlineContentNode,
+  ChatQuote,
   ChatMessageContentNode,
   DocumentSelectionNode,
   SelectedReference
@@ -69,11 +70,13 @@ export const hasMessageBody = (nodes: readonly ChatMessageContentNode[]): boolea
 export const hasChatSubmissionContent = (
   nodes: readonly ChatMessageContentNode[],
   attachments: readonly ChatAttachment[],
-  mode: 'start' | 'append'
+  mode: 'start' | 'append',
+  quotes?: readonly ChatQuote[]
 ): boolean =>
   mode === 'start'
     ? hasUserText(nodes)
     : hasMessageBody(nodes) ||
+      !!quotes?.some(({ text }) => hasVisibleText(text)) ||
       attachments.some((item) => item?.status === 'ready' && Boolean(item.path?.trim()))
 
 export const persistentChatContent = (

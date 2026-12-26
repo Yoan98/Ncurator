@@ -4,6 +4,7 @@ import type { ManagedModel } from '../../../shared/managedModels'
 
 export const accountPages = {
   overview: '/account',
+  invite: '/account/invite',
   recharge: '/account/recharge',
   billing: '/account/billing'
 } as const

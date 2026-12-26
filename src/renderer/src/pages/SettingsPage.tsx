@@ -1,3 +1,4 @@
+import RemoteSettingsPanel from '../components/settings/RemoteSettingsPanel'
 import { t, getRendererRuntime } from '../i18n'
 import React, { useEffect, useMemo, useState } from 'react'
 import { ConfigProvider } from 'antd'
@@ -22,6 +23,7 @@ import {
 
 const normalizeSettingsSection = (value: string | undefined): SettingsSectionValue | null => {
   if (!value) return null
+  if (value === 'remote' && getRendererRuntime().distribution === 'domestic') return value
   if (value === 'web-sources') return 'workspace'
   if (value === 'model-download') return 'vector'
   if (value === 'general' || value === 'model' || value === 'workspace' || value === 'vector') {
@@ -133,6 +135,7 @@ const SettingsPage: React.FC = () => {
             </div>
             <div className="space-y-1">
               {SETTINGS_SECTION_ORDER.map((section) => {
+                if (section === 'remote' && getRendererRuntime().distribution !== 'domestic') return null
                 const item = SETTINGS_SECTION_META[section]
                 return (
                   <NavLink
@@ -174,6 +177,7 @@ const SettingsPage: React.FC = () => {
               </header>
 
               <div className="min-h-0 flex-1">
+                {currentSection === 'remote' ? <RemoteSettingsPanel /> : null}
                 {currentSection === 'general' ? <GeneralSettingsPanel /> : null}
                 {currentSection === 'workspace' ? <WorkspaceSettingsPanel /> : null}
                 {currentSection === 'model' ? <ModelSettingsPanel /> : null}

@@ -1,4 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { RemoteHost } from '../../../../src/main/services/remote/RemoteHost'
+import { RemoteFiles } from '../../../../src/main/services/remote/RemoteFiles'
+import { AttachmentService } from '../../../../src/main/services/attachments/AttachmentService'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -1501,4 +1504,90 @@ it('blocks restoration after a partial save and retires only the failed session 
   ]))
   expect(store.read()?.refreshToken).toBe(value('new-session').refreshToken)
   expect(account.getSnapshot()).toMatchObject({ status: 'signed_in' })
+})
+
+it('requires a matching desktop approval, remembers it for this account only and rejects a stale relay', async () => {
+  const fixture = managedDesktopFixture(() => { throw new Error('unexpected model request') })
+  const http = globalThis.fetch
+  const handle = vi.fn(async () => ({ ok: true }))
+  const notify = vi.fn()
+  const host = new RemoteHost({ files: new RemoteFiles(new AttachmentService()), handle }, notify)
+  const peer = secret()
+  const schedule = ['pair', 'snapshot', 'snapshot', 'snapshot']
+  const grants: string[][] = []
+  const replies: { ok?: boolean; error?: string }[] = []
+  const signed: boolean[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => {
+    if (!url.endsWith('/api/auth/desktop/remote')) return http(url, options)
+    const headers = new Headers(options.headers)
+    signed.push(headers.has('x-ncurator-signature') && !!headers.get('authorization')?.startsWith('Bearer access.part.'))
+    const body = JSON.parse(String(options.body))
+    if (body.answer) { replies.push(body.result); return Response.json({ ok: true }) }
+    if (body.disable) return Response.json({ ok: true })
+    if (!body.announce) return new Promise<Response>((_, reject) => {
+      options.signal?.addEventListener('abort', () => reject(new Error('closed')), { once: true })
+    })
+    grants.push(body.peers)
+    return Response.json({ jobs: [{ id: randomUUID(), label: 'Test phone', peer,
+      input: { op: schedule.shift() }, expires: Date.now() + 15_000 }] })
+  }))
+  try {
+    await fixture.login()
+    host.bind(fixture.account)
+    expect(host.command({ action: 'status' }).enabled).toBe(false)
+    host.command({ action: 'enable' })
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1))
+    expect(host.command({ action: 'status' }).pending[0].peer).toBe(peer)
+    expect(handle).not.toHaveBeenCalled()
+    host.command({ action: 'allow', peer })
+    await vi.waitFor(() => expect(handle).toHaveBeenCalledTimes(1))
+    host.stop()
+    host.bind(fixture.account)
+    await vi.waitFor(() => expect(handle).toHaveBeenCalledTimes(2))
+    host.command({ action: 'revoke', peer })
+    await vi.waitFor(() => expect(replies.at(-1)).toEqual({ error: 'unpaired' }))
+    expect(grants).toEqual([[], [peer], [peer], []])
+    expect(handle).toHaveBeenCalledTimes(2)
+    expect(signed.every(Boolean)).toBe(true)
+    await fixture.account.logout()
+    expect(host.command({ action: 'status' })).toMatchObject({ enabled: false, peers: [], pending: [] })
+    await fixture.login(randomUUID())
+    host.bind(fixture.account)
+    expect(host.command({ action: 'status' }).enabled).toBe(false)
+  } finally { host.stop(); fixture.cleanup() }
+})
+
+it('scopes remote uploads to a device and partner, and reads only files issued in visible messages', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ncurator-remote-'))
+  vi.stubEnv('NCURATOR_USER_DATA_PATH', dir)
+  try {
+    const files = new RemoteFiles(new AttachmentService())
+    const peer = secret(), token = randomUUID()
+    const body = { token, name: '样例.txt', total: 6, offset: 0, bytes: Buffer.from('abc').toString('base64') }
+    const send = (overrides: object) => files.upload(peer, 'blue', { ...body, ...overrides })
+    await expect(send({ name: '../wrong' })).rejects.toThrow()
+    await expect(send({ total: 513 * 1024 * 1024 })).rejects.toThrow()
+    await expect(send({})).resolves.toEqual({ offset: 3 })
+    await expect(send({})).resolves.toEqual({ offset: 3 })
+    await expect(files.prepare(peer, 'blue', [token])).rejects.toThrow()
+    await expect(send({ total: 7, offset: 3 })).rejects.toThrow()
+    await expect(send({ offset: 3, bytes: 'ZGVm' })).resolves.toEqual({ offset: 6 })
+    await expect(files.prepare(secret(), 'blue', [token])).rejects.toThrow()
+    await expect(files.prepare(peer, 'other', [token])).rejects.toThrow()
+    const prepared = await files.prepare(peer, 'blue', [token])
+    const [file] = await files.describe({ id: 'question', role: 'user', partner_id: 'blue',
+      runId: 'run', content: '', timestamp: 0, attachments: prepared.items })
+    expect(file).toMatchObject({ name: body.name, size: 6 })
+    expect(file).not.toHaveProperty('path')
+    const read = { op: 'read', resource: file.id, offset: 1, length: 3 }
+    const allowed = async (id: string, run?: string) => id === 'blue' && run === 'run'
+    await expect(files.read(read, allowed)).resolves.toEqual({ bytes: Buffer.from('bcd').toString('base64') })
+    await expect(files.read({ ...read, resource: prepared.items[0].path }, allowed)).rejects.toThrow()
+    await expect(files.read({ ...read, length: 6 }, allowed)).rejects.toThrow()
+    await expect(files.read(read, async () => false)).rejects.toThrow()
+    prepared.consume()
+    files.expire(true)
+    await expect(files.read(read, allowed)).rejects.toThrow()
+    expect(readFileSync(prepared.items[0].path, 'utf8')).toBe('abcdef')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })

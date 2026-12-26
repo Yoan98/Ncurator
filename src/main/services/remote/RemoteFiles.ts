@@ -1,0 +1,278 @@
+import { nativeImage } from 'electron'
+import { createHash, randomUUID } from 'node:crypto'
+import { open, realpath, stat, unlink } from 'node:fs/promises'
+import { basename, extname, isAbsolute, join } from 'node:path'
+import { classifyMarkdownHref } from '../../../shared/markdownLink'
+import { ensurePartnerAssetBucket } from '../assets/WorkspaceAssetService'
+import type { AttachmentService } from '../attachments/AttachmentService'
+import type { ChatMessage } from '../../../shared/types'
+
+const mimeTypes: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg'
+}
+const mime = (path: string) => mimeTypes[extname(path).toLowerCase()] ?? 'application/octet-stream'
+type Resource = {
+  path: string
+  run?: string
+  partner: string
+  name: string
+  size: number
+  modified: number
+  ino: number
+  at: number
+}
+type Upload = {
+  partner: string
+  total: number
+  ino?: number
+  dev?: number
+  path: string
+  offset: number
+  at: number
+  ready: boolean
+  busy: boolean
+}
+const chunk = 384 * 1024
+const uploadMax = 512 * 1024 * 1024
+export type Input = Record<string, unknown>
+
+export class RemoteFiles {
+  private files = new Map<string, Resource>()
+  private uploads = new Map<string, Upload>()
+  private thumbs = new Map<string, Buffer>()
+  constructor(private readonly attachments: AttachmentService) {}
+
+  async describe(message: ChatMessage) {
+    const paths = new Set<string>()
+    for (const item of message.attachments ?? [])
+      if (item.kind !== 'directory' && item.status === 'ready') paths.add(item.path)
+    for (const item of message.artifacts ?? []) paths.add(item.path)
+    for (const link of message.linkAccess ?? []) {
+      if (link.resourceType !== 'file' || link.accessStatus !== 'accessible') continue
+      const href = classifyMarkdownHref(link.href)
+      if (href.type === 'file') paths.add(href.path)
+    }
+    const result: { id: string; name: string; size: number; mime: string }[] = []
+    for (const original of paths) {
+      if (!isAbsolute(original) || /^[\\/]{2}/.test(original)) continue
+      try {
+        const path = await realpath(original)
+        const { size, mtimeMs, ino } = await stat(path).then((s) => {
+          if (!s.isFile()) throw new Error('unavailable')
+          return s
+        })
+        const id = createHash('sha256')
+          .update(JSON.stringify([message.partner_id, message.id, path, mtimeMs, size, ino]))
+          .digest('base64url')
+        const name = basename(path)
+        if (!this.files.has(id) && this.files.size >= 2048)
+          this.files.delete(this.files.keys().next().value!)
+        this.files.set(id, {
+          path,
+          run: message.runId,
+          partner: message.partner_id,
+          size,
+          modified: mtimeMs,
+          ino,
+          name,
+          at: Date.now()
+        })
+        result.push({ id, name, size, mime: mime(path) })
+      } catch {
+        /* Missing and inaccessible files do not become download targets. */
+      }
+    }
+    return result
+  }
+
+  // File handles are issued from the desktop's message projection. Never accept a path from a browser.
+  async read(input: Input, stillAvailable: (id: string, run?: string) => Promise<boolean>) {
+    const id = String(input.resource)
+    const file = this.files.get(id)
+    if (!file || !(await stillAvailable(file.partner, file.run))) throw new Error('missing')
+    const handle = await open(file.path, 'r')
+    try {
+      const current = await handle.stat()
+      if (
+        !current.isFile() ||
+        current.ino !== file.ino ||
+        current.size !== file.size ||
+        current.mtimeMs !== file.modified ||
+        (await realpath(file.path)) !== file.path
+      )
+        throw new Error('changed')
+      file.at = Date.now()
+      let thumbnail: Buffer | undefined
+      if (input.preview === true && /^(image|video)\//.test(mime(file.path))) {
+        thumbnail = this.thumbs.get(id)
+        if (!thumbnail) {
+          const image = await nativeImage.createThumbnailFromPath(file.path, {
+            width: 640,
+            height: 480
+          })
+          if (image.isEmpty()) throw new Error('missing')
+          thumbnail = image.toJPEG(78)
+          if (this.thumbs.size >= 40) this.thumbs.delete(this.thumbs.keys().next().value!)
+          this.thumbs.set(id, thumbnail)
+        }
+      }
+      const size = thumbnail?.length ?? file.size
+      if (input.op === 'stat')
+        return { size, name: file.name, mime: thumbnail ? 'image/jpeg' : mime(file.path) }
+      const { offset, length } = input
+      if (
+        typeof offset !== 'number' ||
+        !Number.isSafeInteger(offset) ||
+        offset < 0 ||
+        typeof length !== 'number' ||
+        !Number.isSafeInteger(length) ||
+        length < 1 ||
+        length > chunk ||
+        offset + length > size
+      )
+        throw new Error('range')
+      if (thumbnail)
+        return { bytes: thumbnail.subarray(offset, offset + length).toString('base64') }
+      const data = Buffer.alloc(length)
+      const { bytesRead } = await handle.read(data, 0, length, offset)
+      if (bytesRead !== length) throw new Error('changed')
+      return { bytes: data.toString('base64') }
+    } finally {
+      await handle.close()
+    }
+  }
+
+  async upload(peer: string, partner: string, input: Input) {
+    const { name, offset, bytes, total, token } = input
+    if (
+      typeof name !== 'string' ||
+      !name ||
+      name.length > 180 ||
+      /[<>:"/\\|?*\p{Cc}]|[. ]$/u.test(name) ||
+      /^(con|aux|prn|nul|com\d|lpt\d)(\.|$)/i.test(name) ||
+      typeof total !== 'number' ||
+      !Number.isSafeInteger(total) ||
+      total <= 0 ||
+      total > uploadMax ||
+      typeof bytes !== 'string' ||
+      bytes.length > (chunk * 4) / 3 ||
+      typeof token !== 'string' ||
+      !/^[\da-f-]{36}$/.test(token)
+    )
+      throw new Error('invalid')
+    const key = peer + ':' + token
+    const data = Buffer.from(bytes, 'base64')
+    if (data.length === 0 || typeof offset !== 'number' || offset + data.length > total)
+      throw new Error('invalid')
+    let file = this.uploads.get(key)
+    if (!file) {
+      if (offset !== 0 || this.uploads.size >= 16) throw new Error('invalid')
+      const dir = await ensurePartnerAssetBucket(partner, randomUUID())
+      if (this.uploads.has(key)) throw new Error('busy')
+      file = {
+        partner,
+        total,
+        path: join(await realpath(dir), name),
+        offset: 0,
+        at: Date.now(),
+        ready: false,
+        busy: false
+      }
+      this.uploads.set(key, file)
+    }
+    if (
+      file.partner !== partner ||
+      total !== file.total ||
+      file.busy ||
+      basename(file.path) !== name
+    )
+      throw new Error('invalid')
+    if (file.offset === offset + data.length) return { offset: file.offset }
+    if (file.ready || offset !== file.offset) throw new Error('offset')
+    file.busy = true
+    try {
+      const handle = await open(file.path, offset ? 'r+' : 'wx')
+      try {
+        const current = await handle.stat()
+        if (
+          !current.isFile() ||
+          current.size !== offset ||
+          current.nlink !== 1 ||
+          (offset && (current.ino !== file.ino || current.dev !== file.dev)) ||
+          (await realpath(file.path)) !== file.path
+        )
+          throw new Error('changed')
+        file.ino = current.ino
+        file.dev = current.dev
+        const written = await handle.write(data, 0, data.length, offset)
+        if (written.bytesWritten !== data.length) throw new Error('incomplete')
+      } finally {
+        await handle.close()
+      }
+      file.offset += data.length
+      file.at = Date.now()
+      file.ready = file.offset === total
+      return { offset: file.offset }
+    } finally {
+      file.busy = false
+    }
+  }
+
+  async prepare(peer: string, partner: string, tokens: string[]) {
+    const items = await Promise.all(
+      tokens.map(async (token) => {
+        const file = this.uploads.get(peer + ':' + token)
+        if (!file?.ready || file.partner !== partner) throw new Error('missing')
+        const current = await stat(file.path)
+        if (
+          current.ino !== file.ino ||
+          current.dev !== file.dev ||
+          current.size !== file.total ||
+          (await realpath(file.path)) !== file.path
+        )
+          throw new Error('changed')
+        return this.attachments.createAttachmentFromPath({
+          filePath: file.path,
+          mimeType: mime(file.path)
+        })
+      })
+    )
+    return {
+      items,
+      consume: () => tokens.forEach((token) => this.uploads.delete(peer + ':' + token))
+    }
+  }
+
+  expire(all = false) {
+    for (const [key, file] of this.files)
+      if (all || Date.now() - file.at > 3600_000) {
+        this.files.delete(key)
+        this.thumbs.delete(key)
+      }
+    for (const [key, file] of this.uploads)
+      if (!file.busy && (all || Date.now() - file.at > 3600_000)) {
+        this.uploads.delete(key)
+        void stat(file.path)
+          .then(async (current) => {
+            if (
+              current.ino === file.ino &&
+              current.dev === file.dev &&
+              (await realpath(file.path)) === file.path
+            )
+              await unlink(file.path)
+          })
+          .catch(() => {})
+      }
+  }
+}

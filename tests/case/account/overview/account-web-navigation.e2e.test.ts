@@ -18,6 +18,7 @@ import { runE2ECase } from '../../../harness/e2e/run-e2e-case'
 const site = 'https://www.guanzhangai.cn'
 const overviewUrl = site + '/account'
 const rechargeUrl = site + '/account/recharge'
+const inviteUrl = site + '/account/invite'
 const billingUrl = site + '/account/billing'
 
 it('account-web-navigation', async () => {
@@ -60,6 +61,10 @@ it('account-web-navigation', async () => {
         await menuItem(page, labels.billing).click()
         await expect.poll(async () => (await externalUrls(runtime)).at(-1)).toBe(billingUrl)
 
+        await openAccountMenu(page)
+        await menuItem(page, /^邀请好友$/).click()
+        await expect.poll(async () => (await externalUrls(runtime)).at(-1)).toBe(inviteUrl)
+
         const differentBrowser = await service.browserPage()
         await service.signIn(differentBrowser, newTestEmail('browser'), rechargeUrl)
         expect(await service.userNumber(differentBrowser)).not.toBe(desktopNumber)
@@ -86,11 +91,11 @@ it('account-web-navigation', async () => {
 
         if (process.env.NCURATOR_E2E_APP_TARGET !== 'package') await service.checkOverseas()
         const urls = (await externalUrls(runtime)).slice(1)
-        expect(urls).toEqual([contact, overviewUrl, rechargeUrl, billingUrl, rechargeUrl])
+        expect(urls).toEqual([contact, overviewUrl, rechargeUrl, billingUrl, inviteUrl, rechargeUrl])
         return { count: urls.length, balance: await available(page).innerText() }
       },
       assert: async ({ count, balance }, runtime) => {
-        await runtime.assertThat(count === 5 && balance === '¥5.00', {
+        await runtime.assertThat(count === 6 && balance === '¥5.00', {
           name: 'account-web-navigation',
           message: '只打开预期的官网地址，返回桌面显示本人到账金额'
         })

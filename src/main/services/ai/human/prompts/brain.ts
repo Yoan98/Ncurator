@@ -1,3 +1,4 @@
+import type { ChatQuote } from '../../../../../shared/types'
 import { chatBodyText } from '../../../../../shared/chatContent'
 import { manualCatalogUrl } from '../../../../../shared/appPreferences'
 import { getAppRuntime } from '../../../app/AppRuntime'
@@ -8,6 +9,7 @@ import { getSkillRootDirectory } from '../../../skills/UserSkillService'
 import { PRODUCT_NAME_ZH } from '../../../../../shared/constants'
 import {
   renderAttachmentsText,
+  renderChatQuotes,
   renderSelectedReferencesText,
   renderUserBlock,
   renderVideoFeedback
@@ -132,7 +134,7 @@ ${renderUserSkills(input.ctx, input.loadedSkills)}
 
 export const buildBrainUserMessageForInput = (input: {
   userInput: string
-  quotes?: import('../../../../../shared/types').ChatQuote[]
+  quotes?: ChatQuote[]
   preference: AiRunContext['preference']
   referenceScope: AiRunContext['referenceScope']
   workspaceRoots: string[]
@@ -142,31 +144,7 @@ export const buildBrainUserMessageForInput = (input: {
   const body = feedback ? chatBodyText(input.referenceScope.contentNodes || []) : input.userInput
   return [
     renderUserBlock('用户诉求', body),
-    input.quotes?.length
-      ? renderUserBlock(
-          '对话引用',
-          input.quotes
-            .map((quote, i) => {
-              const source = quote.role === 'assistant' ? '助手' : '用户'
-              const original = quote.text
-                .replaceAll('&', '&amp;')
-                .replaceAll('<', '&lt;')
-                .replaceAll('>', '&gt;')
-              return (
-                '[' +
-                (i + 1) +
-                ' · 主对话 · ' +
-                source +
-                ']\n' +
-                original
-                  .split(/\r\n?|\n|\u2028|\u2029/)
-                  .map((line) => '> ' + line)
-                  .join('\n')
-              )
-            })
-            .join('\n')
-        )
-      : '',
+    renderChatQuotes(input.quotes),
     renderUserBlock('偏好', renderPreferenceText(input.preference)),
     renderUserBlock('默认用户工作区', renderWorkspaceRootsText(input.workspaceRoots)),
     renderUserBlock('用户@的资源', renderSelectedReferencesText(input.referenceScope)),

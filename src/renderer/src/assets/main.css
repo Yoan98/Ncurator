@@ -312,6 +312,16 @@
   padding: 6px 8px;
   border-radius: 6px;
 }
+.nc-ask-bar > button:first-child {
+  position: relative;
+}
+.nc-ask-bar > button:first-child::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  height: 14px;
+  border-right: 1px solid var(--notion-line);
+}
 .nc-ask-bar button:hover,
 .nc-quote-group button:hover {
   background: var(--notion-surface);

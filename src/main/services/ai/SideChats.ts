@@ -5,12 +5,55 @@ import { AiRunStore } from '../storage/domains/AiRunStore'
 import { AiSubagentStore } from '../storage/domains/AiSubagentStore'
 import { ChatMessageLogStore } from '../storage/domains/ChatMessageLogStore'
 import { ChatRunService, type ChatRunServiceDeps } from './ChatRunService'
-import type { ChatSubmitRequest, ChatSubmitResponse } from '../../../shared/types'
+import { getToolsetAccess } from './human/toolsets'
+import { isToolAllowed } from './run/toolPolicy'
+import type {
+  ChatMessageLogRecord,
+  ChatSubmitRequest,
+  ChatSubmitResponse
+} from '../../../shared/types'
+
+// Keep each model call and its receipt together. Old tool results must not expose
+// history lookups to a side chat, even if the main answer also used other tools.
+export function* sideChatContext(records: ChatMessageLogRecord[], inherited: Set<string>) {
+  const role = { sideChat: true, isSubagent: false }
+  const { isLoadable } = getToolsetAccess(role)
+  const omitted = new Set<string>()
+  for (const { entry, runId, seq, createdAt } of records) {
+    if (!inherited.has(runId) || entry.kind === 'terminal_sessions') continue
+    if (
+      entry.kind === 'annotation' &&
+      entry.eventType !== 'compaction_checkpoint' &&
+      entry.eventType !== 'skill_state_updated'
+    )
+      continue
+    if (
+      entry.kind === 'tool' &&
+      (omitted.has(entry.toolCallId) || !isToolAllowed(role, entry.toolName))
+    )
+      continue
+    if (entry.kind !== 'assistant') {
+      yield { seq, createdAt, entry }
+      continue
+    }
+    omitted.clear()
+    const toolCalls = entry.toolCalls.filter((call) => {
+      const groups = 'toolsetNames' in call.args ? call.args.toolsetNames : undefined
+      const allowed =
+        isToolAllowed(role, call.name) &&
+        (call.name !== 'load_toolset' ||
+          (Array.isArray(groups) && groups.every((id) => typeof id === 'string' && isLoadable(id))))
+      if (!allowed) omitted.add(call.id)
+      return allowed
+    })
+    if (toolCalls.length || entry.content) yield { seq, createdAt, entry: { ...entry, toolCalls } }
+  }
+}
 
 type Session = { owner: string; closing?: Promise<void>; pending?: Promise<ChatSubmitResponse> }
 
 // A session key partitions the same run engine's queues, transcripts, terminals and temporary files.
-// The actual partner still owns skills, browser tabs, workspace changes and preferences.
+// The actual partner still owns skills, memory, workspace changes and preferences.
 export class SideChats {
   private readonly db = new SqliteCore(':memory:')
   private readonly sessions = new Map<string, Session>()
@@ -86,16 +129,8 @@ export class SideChats {
       const insert = this.db.prepare(
         'INSERT INTO chat_session_message_log(id,partner_id,run_id,seq,entry_json,created_at) VALUES(?,?,?,?,?,?)'
       )
-      for (const record of records) {
-        const e = record.entry
-        if (!inherited.has(record.runId) || e.kind === 'terminal_sessions') continue
-        if (
-          e.kind === 'annotation' &&
-          e.eventType !== 'compaction_checkpoint' &&
-          e.eventType !== 'skill_state_updated'
-        )
-          continue
-        insert.run(randomUUID(), id, 'context', record.seq, JSON.stringify(e), record.createdAt)
+      for (const { seq, createdAt, entry } of sideChatContext(records, inherited)) {
+        insert.run(randomUUID(), id, 'context', seq, JSON.stringify(entry), createdAt)
       }
     })
     this.sessions.set(id, { owner })
@@ -119,6 +154,7 @@ export class SideChats {
     session.closing = (async () => {
       await session.pending?.catch(() => undefined)
       await this.runs.deletePartner(id)
+      await this.main.browserUseService?.closeSideChatTabs(id)
       this.sessions.delete(id)
     })()
     try {

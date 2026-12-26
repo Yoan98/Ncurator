@@ -151,6 +151,7 @@ it('account-menu-and-page', async () => {
         const items = await menu.getByRole('menuitem').allTextContents()
         expect(items.map((text) => text.replace(/\s/g, ''))).toEqual([
           expect.stringMatching(/可用余额.*¥5\.00/),
+          '邀请好友',
           '充值',
           '账单',
           '设置',

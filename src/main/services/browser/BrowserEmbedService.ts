@@ -56,7 +56,10 @@ type StagehandInstance = InstanceType<StagehandModule['Stagehand']>
 
 type BrowserTabRecord = PersistedBrowserTabState
 
-type BrowserTabRuntime = {
+// Session ownership lasts for the tab's lifetime. A child run temporarily narrows access further.
+type TabScope = Pick<BrowserUseRunInput, 'sideChatId' | 'executionScope'>
+
+type BrowserTabRuntime = TabScope & {
   persisted: BrowserTabRecord
   view: WebContentsView | null
   ready: Promise<void> | null
@@ -444,7 +447,6 @@ export class BrowserEmbedService implements BrowserUseService {
   private readonly tabs = new Map<string, BrowserTabRuntime>()
   private readonly runTabMap = new Map<string, Set<string>>()
   private readonly hydratedOwnerIds = new Set<string>()
-  private readonly childTabScopes = new Map<string, string>()
   private readonly tabOperations = new Map<string, Promise<unknown>>()
   private activeTabId: string | null = null
   private presentedTabId: string | null = null
@@ -551,8 +553,8 @@ export class BrowserEmbedService implements BrowserUseService {
     this.hydrateOwner(ownerId)
     const results = new Map<string, { url: string; title: string }>()
     const tabs = [...this.tabs.values()]
+      .filter((tab) => !tab.sideChatId && tab.persisted.ownerId === ownerId)
       .map((tab) => tab.persisted)
-      .filter((tab) => tab.ownerId === ownerId)
       .sort((a, b) => b.updatedAt - a.updatedAt)
     for (const tab of tabs) {
       const entries = [tab, ...(tab.history?.entries ?? []).slice().reverse()]
@@ -565,7 +567,15 @@ export class BrowserEmbedService implements BrowserUseService {
     return [...results.values()]
   }
 
-  public async createTab(ownerId: string, background = false): Promise<BrowserTabState> {
+  private saveTab(runtime: BrowserTabRuntime): void {
+    if (!runtime.sideChatId && this.tabs.has(runtime.persisted.id)) this.stateStore.save(runtime.persisted)
+  }
+
+  public async createTab(
+    ownerId: string,
+    background = false,
+    scope: TabScope = {}
+  ): Promise<BrowserTabState> {
     const normalizedOwnerId = String(ownerId || '').trim() || '__browser__'
     this.hydrateOwner(normalizedOwnerId)
     const now = Date.now()
@@ -579,6 +589,8 @@ export class BrowserEmbedService implements BrowserUseService {
       updatedAt: now
     }
     const runtime: BrowserTabRuntime = {
+      sideChatId: scope.sideChatId,
+      executionScope: scope.executionScope,
       persisted,
       view: null,
       ready: null,
@@ -592,8 +604,9 @@ export class BrowserEmbedService implements BrowserUseService {
       showingNetError: false
     }
     this.tabs.set(persisted.id, runtime)
-    this.stateStore.save(persisted)
-    if (!background) this.activeTabId = persisted.id
+    this.saveTab(runtime)
+    if (runtime.sideChatId) this.emitState(runtime)
+    else if (!background) this.activeTabId = persisted.id
     this.applyAllVisibility()
     return this.toState(runtime)
   }
@@ -601,9 +614,9 @@ export class BrowserEmbedService implements BrowserUseService {
   public async ensureAutomationTab(ownerId: string): Promise<BrowserTabState> {
     this.hydrateOwner(ownerId)
     const active = this.activeTabId ? this.tabs.get(this.activeTabId) : null
-    if (active?.persisted.ownerId === ownerId) return this.toState(active)
+    if (active?.persisted.ownerId === ownerId && !active.sideChatId) return this.toState(active)
     const existing = [...this.tabs.values()]
-      .filter((tab) => tab.persisted.ownerId === ownerId)
+      .filter((tab) => tab.persisted.ownerId === ownerId && !tab.sideChatId)
       .sort((left, right) => right.persisted.updatedAt - left.persisted.updatedAt)[0]
     if (existing) {
       this.activateTab(existing.persisted.id)
@@ -616,7 +629,7 @@ export class BrowserEmbedService implements BrowserUseService {
     const runtime = this.requireTab(tabId)
     this.activeTabId = tabId
     runtime.persisted.updatedAt = Date.now()
-    this.stateStore.save(runtime.persisted)
+    this.saveTab(runtime)
     this.applyAllVisibility()
     if (!runtime.view) this.prepareView(runtime)
     this.emitState(runtime)
@@ -632,12 +645,18 @@ export class BrowserEmbedService implements BrowserUseService {
       runtime.view.webContents.close()
     }
     this.tabs.delete(tabId)
-    this.stateStore.delete(tabId)
+    if (!runtime.sideChatId) this.stateStore.delete(tabId)
     if (this.activeTabId === tabId) this.activeTabId = null
     if (this.presentedTabId === tabId) {
       this.presentedTabId = null
     }
     this.applyAllVisibility()
+  }
+
+  public async closeSideChatTabs(id: string): Promise<void> {
+    for (const tab of this.tabs.values()) {
+      if (tab.sideChatId === id) await this.closeTab(tab.persisted.id)
+    }
   }
 
   public async closeOwnerTabs(ownerId: string): Promise<void> {
@@ -659,7 +678,7 @@ export class BrowserEmbedService implements BrowserUseService {
       if (runtime.persisted.ownerId !== from) continue
       runtime.persisted.ownerId = to
       runtime.persisted.updatedAt = Date.now()
-      this.stateStore.save(runtime.persisted)
+      this.saveTab(runtime)
     }
     this.stateStore.promoteOwner(from, to)
     this.hydratedOwnerIds.delete(from)
@@ -672,7 +691,7 @@ export class BrowserEmbedService implements BrowserUseService {
     this.presentedTabId = tabId
     this.presentationId += 1
     runtime.persisted.updatedAt = Date.now()
-    this.stateStore.save(runtime.persisted)
+    this.saveTab(runtime)
     this.applyAllVisibility()
     if (!runtime.view || runtime.view.webContents.isDestroyed()) {
       runtime.view = null
@@ -731,7 +750,7 @@ export class BrowserEmbedService implements BrowserUseService {
     runtime.showingNetError = false
     runtime.persisted.url = primaryUrl
     runtime.persisted.updatedAt = Date.now()
-    this.stateStore.save(runtime.persisted)
+    this.saveTab(runtime)
     this.emitState(runtime)
     startWebContentsUrl(view.webContents, primaryUrl)
     this.captureRuntimeState(runtime)
@@ -891,18 +910,17 @@ export class BrowserEmbedService implements BrowserUseService {
   }
 
   private async runScoped(input: BrowserUseRunInput): Promise<BrowserUseRunResult> {
+    if (input.abortSignal?.aborted) throw createCancelledError()
+    const inScope = (tab: BrowserTabRuntime) =>
+      tab.persisted.ownerId === input.ownerId &&
+      tab.sideChatId === input.sideChatId &&
+      tab.executionScope === input.executionScope
     if ('tabId' in input && input.tabId) {
-      const tab = this.requireTab(input.tabId)
-      if (
-        tab.persisted.ownerId !== input.ownerId ||
-        this.childTabScopes.get(input.tabId) !== input.executionScope
-      )
+      if (!inScope(this.requireTab(input.tabId)))
         throw new Error('浏览器标签页不在本次执行范围内')
     }
     if (input.action === 'list_tabs') {
-      const tabs = this.listTabs(input.ownerId).filter(
-        (tab) => this.childTabScopes.get(tab.id) === input.executionScope
-      )
+      const tabs = this.listTabs(input.ownerId).filter((tab) => inScope(this.requireTab(tab.id)))
       return {
         action: 'list_tabs',
         tabs: tabs.map((tab) => ({
@@ -919,12 +937,11 @@ export class BrowserEmbedService implements BrowserUseService {
       const plan = parseNavigatePlan(input.url)
       const tabId = input.tabId
         ? this.requireTab(input.tabId).persisted.id
-        : (await this.createTab(input.ownerId, input.background)).id
+        : (await this.createTab(input.ownerId, input.background, input)).id
       if (input.abortSignal?.aborted) throw createCancelledError()
       if (input.runId) {
         this.trackRunTab(input.runId, tabId)
       }
-      if (input.executionScope) this.childTabScopes.set(tabId, input.executionScope)
       const runtime = this.requireTab(tabId)
       runtime.lastNavigateRaw = input.url
       runtime.navGeneration += 1
@@ -935,7 +952,7 @@ export class BrowserEmbedService implements BrowserUseService {
       runtime.pendingNavigateUrl = primaryUrl
       runtime.persisted.url = primaryUrl
       runtime.persisted.updatedAt = Date.now()
-      this.stateStore.save(runtime.persisted)
+      this.saveTab(runtime)
       this.emitState(runtime)
       try {
         const outcome = await loadNavigatePlan(view.webContents, plan, input.abortSignal)
@@ -981,8 +998,9 @@ export class BrowserEmbedService implements BrowserUseService {
     if (!normalizedRunId) return
     const tabIds = this.runTabMap.get(normalizedRunId)
     this.runTabMap.delete(normalizedRunId)
-    for (const [tabId, scope] of this.childTabScopes)
-      if (scope === normalizedRunId) this.childTabScopes.delete(tabId)
+    for (const tab of this.tabs.values()) {
+      if (tab.executionScope === normalizedRunId) tab.executionScope = undefined
+    }
     this.applyAllVisibility()
     if (!tabIds || tabIds.size === 0) return
 
@@ -1186,9 +1204,11 @@ export class BrowserEmbedService implements BrowserUseService {
       })
     })
     view.webContents.setWindowOpenHandler((details) => {
-      void this.createTab(runtime.persisted.ownerId).then((state) =>
-        this.navigate(details.url, state.id)
-      )
+      if (this.tabs.has(runtime.persisted.id)) {
+        void this.createTab(runtime.persisted.ownerId, Boolean(runtime.executionScope), runtime)
+          .then((state) => this.navigate(details.url, state.id))
+          .catch(() => {})
+      }
       return { action: 'deny' }
     })
     const update = (): void => {
@@ -1275,7 +1295,7 @@ export class BrowserEmbedService implements BrowserUseService {
         runtime.persisted.history = restoredHistory
       }
       runtime.persisted.updatedAt = Date.now()
-      this.stateStore.save(runtime.persisted)
+      this.saveTab(runtime)
     } finally {
       runtime.restoring = false
     }
@@ -1338,7 +1358,7 @@ export class BrowserEmbedService implements BrowserUseService {
     runtime.persisted.zoomFactor = clampZoomFactor(current + delta)
     runtime.view?.webContents.setZoomFactor(runtime.persisted.zoomFactor)
     runtime.persisted.updatedAt = Date.now()
-    this.stateStore.save(runtime.persisted)
+    this.saveTab(runtime)
     this.emitState(runtime)
     return this.toState(runtime)
   }
@@ -1387,7 +1407,7 @@ export class BrowserEmbedService implements BrowserUseService {
         }
       }
     }
-    this.stateStore.save(runtime.persisted)
+    this.saveTab(runtime)
   }
 
   private toState(runtime: BrowserTabRuntime): BrowserTabState {
@@ -1407,6 +1427,7 @@ export class BrowserEmbedService implements BrowserUseService {
     return {
       id: runtime.persisted.id,
       ownerId: runtime.persisted.ownerId,
+      sideChatId: runtime.sideChatId,
       url,
       ...(contents?.getTitle().trim() || runtime.persisted.title
         ? { title: contents?.getTitle().trim() || runtime.persisted.title }
@@ -1424,7 +1445,7 @@ export class BrowserEmbedService implements BrowserUseService {
   }
 
   private emitState(runtime: BrowserTabRuntime): void {
-    if (!this.mainWindow.isDestroyed()) {
+    if (this.tabs.has(runtime.persisted.id) && !this.mainWindow.isDestroyed()) {
       this.mainWindow.webContents.send('browser-panel-state-change', this.toState(runtime))
     }
   }
@@ -1448,7 +1469,7 @@ export class BrowserEmbedService implements BrowserUseService {
     runtime.persisted.url = target.url
     runtime.persisted.title = target.title || runtime.persisted.title
     runtime.persisted.updatedAt = Date.now()
-    this.stateStore.save(runtime.persisted)
+    this.saveTab(runtime)
     this.emitState(runtime)
   }
 

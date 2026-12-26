@@ -282,6 +282,7 @@ export type BrowserUseRunRequest = (
   abortSignal?: AbortSignal
   runId?: string
   executionScope?: string
+  sideChatId?: string
   background?: boolean
 }
 

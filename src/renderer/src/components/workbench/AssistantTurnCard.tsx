@@ -99,6 +99,7 @@ const AssistantProcessThoughtView: React.FC<{
 }> = ({ thought, liveTail, onOpenReference }) => (
   <div
     className="min-w-0 px-2 py-0.5 -mx-2 text-[13.5px] leading-[22px] text-[var(--notion-text)]"
+    data-quote-source={`process:${thought.id}`}
     data-testid={workbenchSelectors.assistantThoughts}
   >
     <MarkdownRenderer
@@ -285,6 +286,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
                 <button
                   type="button"
                   className="mb-2 flex w-full items-center justify-start gap-1.5 text-left text-[13px] leading-5 text-[var(--notion-text-faint)]"
+                  data-quote-expand="process"
                   aria-expanded={processExpanded}
                   aria-label={t(($) => $.workbench.activityLog, {
                     value1: processExpanded
@@ -365,7 +367,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
                   )
                 })}
                 {processExpanded && streamingRole === 'thought' && streamingMarkdown.trim() ? (
-                  <div className="min-w-0 px-2 py-0.5 -mx-2 text-[13.5px] leading-[22px] text-[var(--notion-text)]">
+                  <div data-quote-source="process:stream" className="min-w-0 px-2 py-0.5 -mx-2 text-[13.5px] leading-[22px] text-[var(--notion-text)]">
                     <MarkdownRenderer
                       content={streamingMarkdown}
                       variant="thought"
@@ -391,6 +393,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
         {hasFinalAnswer ? (
           <div
             className="min-w-0 text-[15px] leading-7 text-[var(--notion-text)]"
+            data-quote-source="answer"
             data-find-chat="assistant"
             data-testid={`${workbenchSelectors.assistantFinalAnswerPrefix}-${messageId}`}
           >

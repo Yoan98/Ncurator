@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import type { SettingsSectionMeta, SettingsSectionValue } from './types'
 import {
   HiCloudArrowDown,
+  HiOutlineDevicePhoneMobile,
   HiOutlineAdjustmentsHorizontal,
   HiOutlineRectangleStack,
   HiSparkles
@@ -18,12 +19,21 @@ import mimoLogo from '../../assets/img/mimo.png'
 
 export const SETTINGS_SECTION_ORDER: SettingsSectionValue[] = [
   'general',
+  'remote',
   'model',
   'workspace',
   'vector'
 ]
 
 export const SETTINGS_SECTION_META: Record<SettingsSectionValue, SettingsSectionMeta> = {
+  remote: {
+    value: 'remote',
+    label: t(($) => $.remote.title),
+    title: t(($) => $.remote.title),
+    description: t(($) => $.remote.description),
+    path: '/settings/remote',
+    icon: <HiOutlineDevicePhoneMobile className="h-5 w-5" />
+  },
   general: {
     value: 'general',
     label: t(($) => $.settings.general),

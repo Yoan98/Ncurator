@@ -152,6 +152,7 @@ export const browserToolFamily: ToolFamilyDefinition = {
         const result = await service.run({
           ...command,
           ownerId,
+          sideChatId: ctx.sideChat ? ctx.partnerId : undefined,
           runId,
           abortSignal: ctx.abortSignal,
           llmConfig

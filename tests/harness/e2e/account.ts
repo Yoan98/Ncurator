@@ -138,7 +138,7 @@ globalThis.fetch = async (input, init) => {
 shell.openExternal = async (target) => {
   const url = new URL(target)
   if (url.origin !== 'https://www.guanzhangai.cn' ||
-      !['/desktop/authorize', '/account', '/account/recharge', '/account/billing', '/zh/contact', '/en/contact'].includes(url.pathname)) {
+      !['/desktop/authorize', '/account', '/account/recharge', '/account/invite', '/account/billing', '/zh/contact', '/en/contact'].includes(url.pathname)) {
     throw new Error('Unexpected external address')
   }
   network.urls.push(url.href)

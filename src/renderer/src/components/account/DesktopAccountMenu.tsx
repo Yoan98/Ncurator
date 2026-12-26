@@ -5,6 +5,7 @@ import {
   HiOutlineArrowLeftOnRectangle,
   HiOutlineArrowUpRight,
   HiOutlineChartBar,
+  HiOutlineGift,
   HiOutlineChevronUp,
   HiOutlineCog6Tooth,
   HiOutlinePlusCircle,
@@ -70,7 +71,7 @@ export function DesktopAccountMenu({ onSettings }: { onSettings?: () => void }) 
     }
   }
   const showOpenWebsiteError = () => message.error(t(($) => $.account.openWebsiteError))
-  const openPage = (page: 'overview' | 'recharge' | 'billing') =>
+  const openPage = (page: 'overview' | 'recharge' | 'billing' | 'invite') =>
     void openAccountPage(page).catch(showOpenWebsiteError)
   const externalLabel = (label: string) => (
     <span className="nc-account-menu-label">
@@ -127,6 +128,12 @@ export function DesktopAccountMenu({ onSettings }: { onSettings?: () => void }) 
               </span>
             ),
             onClick: () => openPage('overview')
+          },
+          {
+            key: 'invite',
+            icon: <HiOutlineGift />,
+            label: externalLabel(t(($) => $.account.invite)),
+            onClick: () => openPage('invite')
           },
           {
             key: 'recharge',

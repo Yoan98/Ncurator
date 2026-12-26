@@ -45,6 +45,7 @@ const createMockCdpEndpointService = (): CdpEndpointService =>
 const createMockMainWindow = (): BrowserWindow =>
   ({
     isDestroyed: vi.fn().mockReturnValue(false),
+    webContents: { send: vi.fn() },
     on: vi.fn(),
     once: vi.fn(),
     removeListener: vi.fn(),
@@ -149,6 +150,42 @@ const createPendingDocument = () => {
 }
 
 describe('BrowserEmbedService - Run Lifecycle & Cursor Retention', () => {
+  it('isolates background pages by session and drops only its temporary tabs on close', async () => {
+    const store = createMockStateStore()
+    const window = createMockMainWindow()
+    const service = new BrowserEmbedService(window, createMockCdpEndpointService(), store)
+    const ownerId = 'partner'
+    const main = await service.createTab(ownerId)
+    const a = await service.createTab(ownerId, false, { sideChatId: 'side-a' })
+    const b = await service.createTab(ownerId, false, { sideChatId: 'side-b' })
+    const child = await service.createTab(ownerId, true, { sideChatId: 'side-a', executionScope: 'child' })
+    expect(service.getActiveTabId()).toBe(main.id)
+    expect(store.save).toHaveBeenCalledTimes(1)
+    expect(window.webContents.send).toHaveBeenCalledWith('browser-panel-state-change', a)
+    const llmConfig = {
+      id: 'unit', name: 'unit', providerKind: 'openai-compatible' as const,
+      api_key: '', base_url: 'https://example.com', model_name: 'unit'
+    }
+    const list = async (sideChatId?: string, executionScope?: string) => {
+      const result = await service.run({ ownerId, sideChatId, executionScope, action: 'list_tabs', llmConfig })
+      if (result.action !== 'list_tabs' || !('tabs' in result)) throw new Error('expected tabs')
+      return result.tabs.map((tab) => tab.tabId)
+    }
+    expect(await list()).toEqual([main.id])
+    expect(await list('side-a')).toEqual([a.id])
+    expect(await list('side-a', 'child')).toEqual([child.id])
+    for (const [sideChatId, tabId] of [['side-a', main.id], ['side-b', a.id], [undefined, b.id]]) {
+      await expect(service.run({
+        action: 'navigate', ownerId, sideChatId, tabId, url: 'about:blank', llmConfig
+      })).rejects.toThrow('执行范围')
+    }
+    await service.releaseRun('child')
+    expect(await list('side-a')).toEqual([a.id, child.id])
+    await service.closeSideChatTabs('side-a')
+    expect(service.listTabs(ownerId).map((tab) => tab.id)).toEqual([main.id, b.id])
+    expect(store.delete).not.toHaveBeenCalled()
+  })
+
   it('rejects a stale observation before evaluating anything in the new page', async () => {
     const pending = createPendingDocument()
     const result = await pending.service.run({

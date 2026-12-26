@@ -146,6 +146,7 @@ export const projectAiConversationMessages = (input: {
         conversationRunId: run.conversationRunId || run.id,
         content: pending.displayInput ?? pending.input,
         timestamp: pendingTimestamp,
+        quotes: pending.quotes,
         contentNodes: pending.contentNodes,
         selectedReferences: pending.selectedReferences,
         attachments: pending.attachments,

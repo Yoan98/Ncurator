@@ -1,4 +1,8 @@
-import { SideChats } from '../../../../../src/main/services/ai/SideChats'
+import * as desktopAccount from '../../../../../src/main/services/officialApi/desktopAccount'
+import { RemoteWorkbench } from '../../../../../src/main/services/remote/RemoteWorkbench'
+import { RemoteFiles } from '../../../../../src/main/services/remote/RemoteFiles'
+import { AttachmentService } from '../../../../../src/main/services/attachments/AttachmentService'
+import { SideChats, sideChatContext } from '../../../../../src/main/services/ai/SideChats'
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -244,6 +248,62 @@ afterEach(async () => {
 })
 
 describe('unit ai persistence backend', () => {
+  it('preserves main chat quotes through submission, queuing and reloading', async () => {
+    const { storage, service } = await createTestService()
+    await seedPartner(storage)
+    const quotes = [{ messageId: 'source', offset: 8, text: 'line 1\n  line 2' }]
+    const request = {
+      preference: 'default' as const,
+      partnerId: 'partner-1',
+      quotes,
+      contentNodes: [{ kind: 'text' as const, text: 'explain' }],
+      mainModel: { configId: 'mock-config', modelName: 'mock-model' }
+    }
+    expect((await service.submit({ ...request, contentNodes: [] })).success).toBe(false)
+    const first = await service.submit(request)
+    expect(first.userMessage?.quotes).toEqual(quotes)
+    const logged = await storage.chatMessageLog.listForModel(request.partnerId)
+    expect(logged[0].entry).toMatchObject({
+      kind: 'user',
+      content: expect.stringContaining('<用户选中的文本>\n1. line 1\n  line 2\n</用户选中的文本>')
+    })
+    const second = await service.submit({ ...request, contentNodes: [] })
+    expect(second.queued).toBe(true)
+    expect(second.userMessage?.quotes).toEqual(quotes)
+    const { messages } = await service.getPartnerSnapshot(request.partnerId)
+    expect(messages.filter((m) => m.role === 'user').map((m) => m.quotes)).toEqual([quotes, quotes])
+  })
+
+  it('omits restricted calls and matching receipts while preserving parallel allowed calls', async () => {
+    const { storage } = await createTestService()
+    await seedPartner(storage)
+    const runId = 'parent'
+    const records = await storage.chatMessageLog.appendBatch({
+      partnerId: 'partner-1', runId,
+      entries: [
+        { kind: 'assistant', content: '', toolCalls: [
+          { id: 'load', name: 'load_toolset', args: { toolsetNames: ['chat-history'] } }
+        ] },
+        { kind: 'tool', toolName: 'load_toolset', toolCallId: 'load', ok: true, content: 'chat-history' },
+        { kind: 'assistant', content: 'working', toolCalls: [
+          { id: 'read', name: 'read_chat_history', args: {} },
+          { id: 'search', name: 'web_search', args: { query: 'item' } }
+        ] },
+        { kind: 'tool', toolName: 'read_chat_history', toolCallId: 'read', ok: true, content: 'private' },
+        { kind: 'tool', toolName: 'web_search', toolCallId: 'search', ok: true, content: 'ok' },
+        { kind: 'assistant', content: 'result', toolCalls: [] }
+      ]
+    })
+    const inherited = [...sideChatContext(records, new Set([runId]))].map((r) => r.entry)
+    expect(inherited).toEqual([
+      { kind: 'assistant', content: 'working', toolCalls: [
+        { id: 'search', name: 'web_search', args: { query: 'item' } }
+      ] },
+      records[4].entry, records[5].entry
+    ])
+    expect(records[0].entry).toMatchObject({ toolCalls: [{ id: 'load' }] })
+  })
+
   it('keeps parallel side chats, ordered quotes and their deletion isolated from the main partner', async () => {
     const setup = await createTestService()
     vi.stubEnv('NCURATOR_USER_DATA_PATH', path.join(setup.workspaceRoot, 'userData'))
@@ -257,8 +317,8 @@ describe('unit ai persistence backend', () => {
       const first = await chats.open('partner-1')
       const second = await chats.open('partner-1')
       const quotes = [
-        { messageId: 'a', role: 'assistant' as const, text: '第一段' },
-        { messageId: 'b', role: 'user' as const, text: '第二段' }
+        { messageId: 'a', source: 'process:step', offset: 15, text: '第一段\nx < y && y > z' },
+        { messageId: 'b', text: '第二段' }
       ]
       const response = await chats.submit({
         partnerId: first,
@@ -275,8 +335,12 @@ describe('unit ai persistence backend', () => {
         (r) => r.entry.kind === 'user'
       )?.entry
       expect(entry?.kind === 'user' && entry.content).toContain(
-        '[1 · 主对话 · 助手]\n> 第一段\n[2 · 主对话 · 用户]\n> 第二段'
+        '<用户诉求>\n追问\n</用户诉求>\n\n<用户选中的文本>\n1. 第一段\nx < y && y > z\n\n2. 第二段\n</用户选中的文本>'
       )
+      if (entry?.kind === 'user') {
+        expect(entry.content).not.toContain('process:step')
+        expect(entry.content.match(/<用户选中的文本>/g)).toHaveLength(1)
+      }
       expect((await chats.runs.getPartnerSnapshot(second)).messages).toEqual([])
       await chats.close(first)
       expect(chats.owner(first)).toBeUndefined()
@@ -741,6 +805,76 @@ describe('unit ai persistence backend', () => {
     session.abort()
     await waitForCondition(() => !tasks.hasWorkFromRun(run.id))
     expect(service.hasManagedSessionWork(session.signal)).toBe(false)
+  })
+
+  it('syncs the remote selection and strength to the desktop and deduplicates a retried submission', async () => {
+    const account = new desktopAccount.DesktopAccount(crypto.randomUUID(), {
+      store: { read: () => null, readForLogout: () => null, save: vi.fn(), block: vi.fn(), clear: vi.fn() },
+      post: vi.fn(), wallet: vi.fn(), profile: vi.fn(), managedCall: vi.fn(), openBrowser: vi.fn()
+    })
+    const rates = { input: '1', output: '1', cachedInput: null }
+    const models = vi.spyOn(desktopAccount, 'readManagedModels').mockResolvedValue({
+      status: 'ready', models: [{ id: '1', label: 'Fixture', description: null, capabilities: ['text'],
+        iconUrl: 'https://example.invalid/icon.png', pricing: { allDay: { reference: rates, sale: rates }, discountRate: '1' },
+        effort: { default: 'low', options: [{ value: 'low', label: '低' }, { value: 'high', label: '高' }] } }]
+    })
+    onTestFinished(() => { models.mockRestore() })
+    const { storage, service } = await createTestService({
+      bindManagedModel: ({ configId, modelName }) => ({
+        session: account.getSessionSignal(),
+        modelConfig: { id: configId, name: modelName, model_name: modelName,
+          providerKind: 'openai-compatible', base_url: 'https://example.invalid', api_key: 'synthetic' }
+      })
+    })
+    const partner = await seedPartner(storage)
+    const changed = vi.fn()
+    const remote = new RemoteWorkbench(storage, service, new RemoteFiles(new AttachmentService()), changed)
+    const call = (op: string, input = {}) => remote.handle(account, 'phone', { op, partner: partner.id, ...input }, () => true)
+    expect(await call('configure', { model: '1' })).toHaveProperty('error')
+    expect(await call('configure', { model: 'free:2', confirm: true })).toHaveProperty('error')
+    await expect(call('configure', { model: '1', effort: 'unknown', confirm: true })).rejects.toThrow()
+    expect(changed).not.toHaveBeenCalled()
+    expect(await call('configure', { model: '1', effort: 'high', confirm: true })).toEqual({ ok: true })
+    const selected = { configId: 'managed:1', modelName: 'Fixture', effort: 'high' }
+    expect(changed.mock.calls[0][0].modelSelection.mainModel).toEqual(selected)
+    expect((await storage.workbenchUi.getPartnerState(partner.id))?.composer.modelSelection.mainModel).toEqual(selected)
+    const task = { text: '整理周报', nonce: crypto.randomUUID(), model: 'managed:1', tokens: [], effort: 'high', permission: 'review' }
+    expect(await call('send', { ...task, effort: 'low' })).toHaveProperty('error')
+    expect(await Promise.all([call('send', task), call('send', task)])).toEqual([{ ok: true }, { ok: true }])
+    const snapshot = await call('snapshot')
+    expect(snapshot).toMatchObject({ model: selected, active: [{ controlled: true }] })
+    expect((await service.openPartner({ partnerId: partner.id })).messages.filter(m => m.role === 'user')).toHaveLength(1)
+    if (!('revision' in snapshot)) throw new Error('missing revision')
+    expect(await call('snapshot', { revision: snapshot.revision })).toMatchObject({ unchanged: true })
+  })
+
+  it('restricts remote submissions and run controls to the signed-in managed session', async () => {
+    const login = new AbortController(), other = new AbortController()
+    let session = login.signal
+    const { storage, service } = await createTestService({
+      bindManagedModel: ({ configId, modelName }) => ({
+        session,
+        modelConfig: { id: configId, name: modelName, model_name: modelName,
+          providerKind: 'openai-compatible', base_url: 'https://example.invalid', api_key: 'synthetic' }
+      })
+    })
+    const partner = await seedPartner(storage)
+    const submit = (configId: string) => service.submit({
+      partnerId: partner.id, mainModel: { configId, modelName: 'model' },
+      contentNodes: [{ kind: 'text', text: '移动端任务' }]
+    }, 'remote')
+    for (const id of ['custom', 'free:synthetic']) expect((await submit(id)).success).toBe(false)
+    expect((await service.openPartner({ partnerId: partner.id })).messages).toHaveLength(0)
+    const result = await submit('managed:1')
+    expect(result.success).toBe(true)
+    const runId = result.run!.id
+    expect(service.isRemoteRun(runId, partner.id, login.signal)).toBe(true)
+    expect(service.isRemoteRun(runId, 'other', login.signal)).toBe(false)
+    expect(service.isRemoteRun(runId, partner.id, other.signal)).toBe(false)
+    session = other.signal
+    expect((await submit('managed:1')).success).toBe(false)
+    login.abort()
+    expect(service.isRemoteRun(runId, partner.id, login.signal)).toBe(false)
   })
 
   it('stops only the ended session and preserves custom work and locally submitted text', async () => {

@@ -1,0 +1,368 @@
+import { getAssistantToolItemCopy, getToolDisplayStatus } from '../../../shared/assistantToolCopy'
+import { resolveRuntimeToolName } from '../../../shared/runtimeCapabilities'
+import { createHash } from 'node:crypto'
+import {
+  isManagedModelConfigId,
+  managedModelConfigId,
+  type ManagedModel
+} from '../../../shared/managedModels'
+import type {
+  AiApprovalBatchDecision,
+  AskUserQuestionAnswer,
+  ChatMessageLogRecord,
+  IpcJsonObject,
+  PartnerUiStateV1
+} from '../../../shared/types'
+import {
+  normalizeSelectionEffort,
+  rememberModelEffort,
+  selectWithRememberedEffort
+} from '../../../shared/workbenchModelSelection'
+import type { RemoteSelection } from '../../../shared/remoteControl'
+import type { ChatRunService } from '../ai/ChatRunService'
+import { getAiContextUsage } from '../ai/contextUsage'
+import { readManagedModels, type DesktopAccount } from '../officialApi/desktopAccount'
+import type { StorageService } from '../storage/StorageService'
+import { createEmptyPartnerUiState } from '../storage/domains/WorkbenchUiStore'
+import { type Input, RemoteFiles } from './RemoteFiles'
+
+function describeTool(name: string, input: IpcJsonObject | undefined, ok?: boolean) {
+  const state = getToolDisplayStatus(
+    input,
+    ok === undefined ? 'running' : ok ? 'completed' : 'failed'
+  )
+  const copy = getAssistantToolItemCopy(resolveRuntimeToolName(name) ?? 'unnamed', state, input)
+  const detail = copy.detail
+    .map((part) => part.text)
+    .join('')
+    .trim()
+    .slice(0, 1200)
+  return {
+    title: copy.headerShort,
+    state,
+    detail: detail && detail !== copy.headerShort ? detail : undefined
+  }
+}
+
+function steps(records: ChatMessageLogRecord[]) {
+  const inputs = new Map<string, IpcJsonObject>()
+  const result: { id: string; title: string; state: string; detail?: string }[] = []
+  for (const { id, entry } of records) {
+    if (entry.kind === 'assistant') {
+      for (const call of entry.toolCalls) {
+        inputs.set(call.id, call.args)
+        result.push({ id: call.id, ...describeTool(call.name, call.args) })
+      }
+    } else if (entry.kind === 'tool') {
+      const item = result.find((row) => row.id === entry.toolCallId)
+      const display = describeTool(
+        entry.toolName,
+        entry.displayInput ?? inputs.get(entry.toolCallId),
+        entry.ok
+      )
+      if (item) Object.assign(item, display)
+      else result.push({ id, ...display })
+    } else if (entry.kind === 'annotation') {
+      if (entry.eventType === 'skill_loading_completed')
+        result.push({ id, title: entry.payload.skillName, state: 'done' })
+      if (entry.eventType === 'plan_updated') {
+        for (let i = result.length - 1; i >= 0; i--)
+          if (result[i].id.startsWith('plan:')) result.splice(i, 1)
+        entry.payload.plan.forEach((item, index) =>
+          result.push({ id: 'plan:' + index, title: item.title, state: item.status })
+        )
+      }
+    }
+  }
+  return result
+}
+
+function selection(partnerId: string, state: PartnerUiStateV1): RemoteSelection {
+  const { modelSelection, aiPreference, executionPermission } = state.composer
+  return { partnerId, modelSelection, aiPreference, executionPermission }
+}
+function managed(state: PartnerUiStateV1) {
+  const model = state.composer.modelSelection.mainModel
+  return model && isManagedModelConfigId(model.configId) ? model : null
+}
+function answers(value: unknown): AskUserQuestionAnswer[] {
+  if (!Array.isArray(value)) throw new Error('invalid')
+  return value.map(({ questionId, selectedOptionIds, userText }) => {
+    if (
+      typeof questionId !== 'string' ||
+      !Array.isArray(selectedOptionIds) ||
+      selectedOptionIds.some((id) => typeof id !== 'string') ||
+      (userText !== undefined && typeof userText !== 'string')
+    )
+      throw new Error('invalid')
+    return { questionId, selectedOptionIds, userText }
+  })
+}
+function decisions(value: unknown): AiApprovalBatchDecision[] {
+  if (!Array.isArray(value)) throw new Error('invalid')
+  return value.map(({ itemId, action, message }) => {
+    if (
+      typeof itemId !== 'string' ||
+      (action !== 'approve' && action !== 'reject' && action !== 'guide') ||
+      (message !== undefined && typeof message !== 'string')
+    )
+      throw new Error('invalid')
+    return { itemId, action, message }
+  })
+}
+
+export class RemoteWorkbench {
+  private readonly sent = new Set<string>()
+  private readonly sending = new Map<string, Promise<{ ok: boolean } | { error: string }>>()
+  constructor(
+    private storage: StorageService,
+    private runs: ChatRunService,
+    readonly files: RemoteFiles,
+    private changed: (selection: RemoteSelection) => void
+  ) {}
+
+  private async snapshot(input: Input, session: AbortSignal) {
+    const store = this.storage
+    const partners = await store.partner.listPartners()
+    const busy = new Set(
+      await store.aiRun.listPartnerIdsByRunStatuses([
+        'running',
+        'waiting_human',
+        'waiting_approval'
+      ])
+    )
+    const help = new Set(this.runs.listPartnersNeedingHelp())
+    const list = partners.map((p) => ({
+      id: p.id,
+      name: p.name,
+      shape: p.avatar_shape,
+      color: p.avatar_color,
+      running: busy.has(p.id),
+      waiting: help.has(p.id)
+    }))
+    const id = partners.find((p) => p.id === input.partner)?.id ?? partners[0]?.id
+    if (!id) return { partners: list, messages: [], active: [], questions: [], approvals: [] }
+    const before = typeof input.before === 'number' ? input.before : undefined
+    const page = await this.runs.openPartner({ partnerId: id, limit: 26, beforeTimestamp: before })
+    const state = (await store.workbenchUi.getPartnerState(id)) ?? createEmptyPartnerUiState()
+    const active = page.activeRuns.map(({ run, messageLogRecords }) => ({
+      id: run.id,
+      message: run.assistantMessageId,
+      at: run.createdAt,
+      controlled: this.runs.isRemoteRun(run.id, id, session),
+      status: run.status,
+      text: run.partialAnswerRole === 'thought' ? '' : run.partialAnswer,
+      steps: steps(messageLogRecords ?? [])
+    }))
+    const messages: {
+      id: string
+      role: string
+      at: number
+      text: string
+      error?: boolean
+      pending?: boolean
+      files: Awaited<ReturnType<RemoteFiles['describe']>>
+      run?: string
+    }[] = []
+    let more = page.hasMoreBefore
+    let size = 0
+    for (const msg of page.messages.slice().reverse()) {
+      const files = await this.files.describe(msg)
+      const row = {
+        id: msg.id,
+        role: msg.role,
+        at: msg.timestamp,
+        text: msg.content || msg.assistantProgressText || '',
+        error: msg.error,
+        pending: msg.pending,
+        files,
+        run: msg.runId
+      }
+      size += Buffer.byteLength(JSON.stringify(row))
+      if (size > 520_000 && messages.length) {
+        more = true
+        break
+      }
+      messages.unshift(row)
+    }
+    const { aiPreference, executionPermission } = state.composer
+    const history = createHash('sha256').update(JSON.stringify(messages)).digest('base64url')
+    const out = {
+      partner: id,
+      partners: list,
+      history,
+      more,
+      active,
+      model: managed(state),
+      aiPreference,
+      executionPermission,
+      approvals: page.pendingApprovals ?? [],
+      questions: (page.pendingQuestions ?? []).map((question) => ({
+        ...question,
+        controlled: this.runs.isRemoteRun(question.runId, id, session)
+      }))
+    }
+    const revision = createHash('sha256').update(JSON.stringify(out)).digest('base64url')
+    if (revision === input.revision) return { unchanged: true, revision }
+    return { ...out, revision, ...(history !== input.history && { messages }) }
+  }
+
+  async handle(account: DesktopAccount, peer: string, input: Input, valid: () => boolean) {
+    const { op, partner, run } = input
+    const session = account.getSessionSignal()
+    if (op === 'snapshot') return this.snapshot(input, session)
+    if (op === 'read' || op === 'stat')
+      return this.files.read(
+        input,
+        async (id, runId) =>
+          !!(await this.storage.partner.getPartner(id)) &&
+          !!runId &&
+          (await this.storage.aiRun.getRun(runId))?.partnerId === id
+      )
+    if (typeof partner !== 'string' || !(await this.storage.partner.getPartner(partner)))
+      return { error: '伙伴不存在' }
+    if (op === 'models' || op === 'configure' || op === 'send') {
+      const catalog = await readManagedModels(account, op === 'models')
+      if (catalog.status !== 'ready') return { error: '无法获取馆长模型' }
+      if (op === 'models') {
+        const memory = (await this.storage.workbenchUi.getPartnerState(partner))?.composer
+          .modelSelection.effortMemory
+        return {
+          models: catalog.models.map(({ id, label, iconUrl, effort }) => ({
+            id,
+            label,
+            iconUrl,
+            effort,
+            selected: selectWithRememberedEffort(
+              { configId: managedModelConfigId(id), modelName: label },
+              memory
+            ).effort
+          }))
+        }
+      }
+      const state =
+        (await this.storage.workbenchUi.getPartnerState(partner)) ?? createEmptyPartnerUiState()
+      if (!valid()) throw new Error('unpaired')
+      if (op === 'configure') return this.configure(partner, state, catalog.models, input)
+      const model = managed(state)
+      if (
+        !model ||
+        !catalog.models.some((m) => managedModelConfigId(m.id) === model.configId) ||
+        model.configId !== input.model ||
+        model.effort !== input.effort ||
+        input.permission !== state.composer.executionPermission
+      )
+        return { error: '电脑配置已更改，请重新确认' }
+      const { text, tokens, nonce } = input
+      if (
+        typeof text !== 'string' ||
+        !Array.isArray(tokens) ||
+        tokens.some((t) => typeof t !== 'string') ||
+        tokens.length > 16 ||
+        typeof nonce !== 'string' ||
+        !/^[\da-f-]{36}$/.test(nonce)
+      )
+        throw new Error('invalid')
+      const key = peer + ':' + partner + ':' + nonce
+      if (this.sent.has(key)) return { ok: true }
+      const pending = this.sending.get(key)
+      if (pending) return pending
+      const submit = async () => {
+        const uploads = await this.files.prepare(peer, partner, tokens)
+        if (!valid()) throw new Error('unpaired')
+        const result = await this.runs.submit(
+          {
+            partnerId: partner,
+            mainModel: model,
+            preference: state.composer.aiPreference,
+            executionPermission: state.composer.executionPermission,
+            contentNodes: [{ kind: 'text', text }],
+            attachments: uploads.items
+          },
+          'remote'
+        )
+        if (!result.success) return { error: result.error || '发送失败' }
+        uploads.consume()
+        this.sent.add(key)
+        if (this.sent.size > 2048) this.sent.delete(this.sent.keys().next().value!)
+        return { ok: true }
+      }
+      const submitting = submit().finally(() => this.sending.delete(key))
+      this.sending.set(key, submitting)
+      return submitting
+    }
+    if (!valid()) throw new Error('unpaired')
+    if (op === 'upload') {
+      const state = await this.storage.workbenchUi.getPartnerState(partner)
+      if (!state || !managed(state) || !valid()) return { error: '请先选择馆长模型' }
+      return this.files.upload(peer, partner, input)
+    }
+    if (op === 'context') {
+      const usage = await getAiContextUsage({
+        partnerId: partner,
+        chatMessageLogStore: this.storage.chatMessageLog,
+        workbenchUiStore: this.storage.workbenchUi,
+        sample: this.runs.getContextUsageSample(partner)
+      })
+      return { ratio: usage.ratio }
+    }
+    if (typeof run !== 'string') throw new Error('invalid')
+    if (op === 'steps') {
+      const record = await this.storage.aiRun.getRun(run)
+      if (record?.partnerId !== partner) throw new Error('invalid')
+      return { steps: steps(await this.storage.chatMessageLog.listByRun(run)) }
+    }
+    if (!this.runs.isRemoteRun(run, partner, session)) return { error: '请在电脑上处理此任务' }
+    if (op === 'stop') return this.runs.cancelRun(run)
+    if (op === 'answer' && typeof input.interaction === 'string')
+      return this.runs.submitHumanInteraction({
+        runId: run,
+        interactionId: input.interaction,
+        answers: { answers: answers(input.answers) }
+      })
+    if (op === 'decide' && typeof input.batch === 'string')
+      return this.runs.decideApprovalBatch({
+        runId: run,
+        batchId: input.batch,
+        decisions: decisions(input.decisions)
+      })
+    throw new Error('invalid')
+  }
+
+  private async configure(
+    partner: string,
+    state: PartnerUiStateV1,
+    models: ManagedModel[],
+    input: Input
+  ) {
+    const { model, effort, preference, permission } = input
+    const current = managed(state)
+    if (model !== undefined) {
+      const entry = models.find((m) => m.id === model)
+      if (!entry || (!current && input.confirm !== true)) return { error: '请确认使用馆长余额' }
+      const configId = managedModelConfigId(entry.id)
+      const memory = state.composer.modelSelection.effortMemory
+      const selected = selectWithRememberedEffort({ configId, modelName: entry.label }, memory)
+      if (typeof effort === 'string' && !entry.effort?.options.some((opt) => opt.value === effort))
+        throw new Error('invalid')
+      const mainModel = normalizeSelectionEffort(
+        { ...selected, effort: typeof effort === 'string' ? effort : selected.effort },
+        entry.effort
+      )!
+      state.composer.modelSelection = mainModel.effort
+        ? rememberModelEffort(mainModel, mainModel.effort, memory)
+        : { mainModel, effortMemory: memory }
+    } else if (!current) return { error: '请先选择馆长模型' }
+    if (
+      preference === 'default' ||
+      preference === 'local_sources_relaxed' ||
+      preference === 'local_sources_strict'
+    )
+      state.composer.aiPreference = preference
+    if (permission === 'review' || (permission === 'full_access' && input.confirm === true))
+      state.composer.executionPermission = permission
+    await this.storage.workbenchUi.savePartnerState(partner, state)
+    this.changed(selection(partner, state))
+    return { ok: true }
+  }
+}

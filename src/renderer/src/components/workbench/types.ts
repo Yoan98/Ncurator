@@ -198,6 +198,7 @@ export type WorkbenchContentPanelState =
       kind: 'browser'
       title: string
       browserTabId: string
+      sideChatId?: string
     }
   | { kind: 'side_chat'; title: string; sessionId: string }
   | { kind: 'new_tab'; title: string }

@@ -10,10 +10,11 @@ export function buildMemoryTool({ ctx, runId, taskId }: ToolFamilyBuildInput) {
       ctx.checkCancelled()
       if (ctx.isSubagent) throw new Error('只有主 agent 可以修改记忆')
       if (!ctx.partnerMemory) throw new Error('记忆服务不可用')
+      const partnerId = ctx.partnerOwnerId ?? ctx.partnerId
       if (args.action === 'append' && args.content)
-        ctx.partnerMemory.propose(ctx.partnerId, { action: 'append', content: args.content })
+        ctx.partnerMemory.propose(partnerId, { action: 'append', content: args.content })
       else if (args.action === 'edit' && args.edits)
-        ctx.partnerMemory.propose(ctx.partnerId, { action: 'edit', edits: args.edits })
+        ctx.partnerMemory.propose(partnerId, { action: 'edit', edits: args.edits })
       else throw new Error('记忆变更缺少内容')
       return {}
     }

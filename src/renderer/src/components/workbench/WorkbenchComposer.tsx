@@ -1,3 +1,4 @@
+import { QuoteGroup } from './ChatQuotes'
 import VideoFeedbackGroups from './composer/VideoFeedbackGroups'
 import { VideoFeedbackContext } from './composer/VideoFeedbackContext'
 import { t, getRendererRuntime } from '../../i18n'
@@ -72,7 +73,6 @@ type MentionContext = {
 export type DroppedAttachmentItem = { file: File; kind: 'file' | 'directory' }
 
 export type WorkbenchComposerProps = {
-  quotesSlot?: React.ReactNode
   partnerName?: string | null
   /** 当前伙伴形象，用于强度滑块的滑块外观。 */
   partnerAvatar?: { shape: PartnerAvatarShape; color: PartnerAvatarColor } | null
@@ -153,7 +153,6 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
   submitDisabledReason,
   showCancel,
   draftValue,
-  quotesSlot,
   draftKey,
   contextUsage,
   plan = [],
@@ -275,6 +274,13 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
     editor.focus()
     moveEditorCaretToEnd()
   }, [moveEditorCaretToEnd])
+
+  const quoteCount = draftValue.quotes?.length ?? 0
+  const previousQuoteCount = useRef(0)
+  useEffect(() => {
+    if (quoteCount > previousQuoteCount.current) focusEditorAtEnd()
+    previousQuoteCount.current = quoteCount
+  }, [quoteCount, focusEditorAtEnd])
 
   const focusEditorAfterControlChange = useCallback(() => {
     if (controlFocusTimeoutRef.current !== null) {
@@ -833,7 +839,10 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
           focusEditorAtEnd()
         }}
       >
-        {quotesSlot}
+        <QuoteGroup
+          quotes={draftValue.quotes ?? []}
+          onChange={(quotes) => onDraftChange({ ...draftValueRef.current, quotes })}
+        />
         {currentAttachments.length > 0 ? (
           <div className="-mx-1 -mt-1.5 mb-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 py-1.5">
             {currentAttachments.map((attachment) => (

@@ -11,7 +11,6 @@ import { LuMessageCirclePlus } from 'react-icons/lu'
 import type {
   AiRunEvent,
   ChatMessage,
-  ChatQuote,
   PartnerRunSnapshot,
   PartnerSnapshotResponse
 } from '../../../../shared/types'
@@ -29,7 +28,6 @@ import { useViewedCompletion } from './useViewedCompletion'
 
 export type SideDraft = {
   draft: ComposerDraftValue
-  quotes: ChatQuote[]
   version: number
   sent: boolean
   busy: boolean
@@ -81,13 +79,6 @@ export default function SideChatPane({
   const [turns, setTurns] = useState<Record<string, AssistantTurnViewModel>>({})
   const [cancelling, setCancelling] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
-  const input = useRef<HTMLDivElement>(null)
-  const previousQuoteCount = useRef(0)
-  useEffect(() => {
-    if (state.quotes.length > previousQuoteCount.current)
-      input.current?.querySelector<HTMLElement>('[contenteditable="true"]')?.focus()
-    previousQuoteCount.current = state.quotes.length
-  }, [state.quotes.length])
   const follow = useRef(true)
   const refresh = useRef<() => void>(() => {})
   const update = useRef(onChange)
@@ -140,11 +131,12 @@ export default function SideChatPane({
       refresh.current = () => {}
     }
   }, [id, message, fromSnapshot, reduce])
-  const { draft, quotes } = state
+  const { draft } = state
   const hasContent = hasChatSubmissionContent(
     draft.contentNodes,
     draft.attachments,
-    activeId ? 'append' : 'start'
+    activeId ? 'append' : 'start',
+    draft.quotes
   )
   const canSubmit =
     !state.submitting &&
@@ -159,7 +151,7 @@ export default function SideChatPane({
         partnerId: id,
         contentNodes: draft.contentNodes,
         attachments: draft.attachments,
-        quotes: quotes.length ? quotes : undefined,
+        quotes: draft.quotes?.length ? draft.quotes : undefined,
         preference: composer.aiPreference,
         executionPermission: composer.executionPermission,
         mainModel: composer.modelSelection.mainModel ?? undefined
@@ -175,7 +167,6 @@ export default function SideChatPane({
             attachments: [],
             assetBucketId: null
           },
-          quotes: [],
           version: state.version + 1,
           sent: true,
           busy: true
@@ -254,7 +245,7 @@ export default function SideChatPane({
           )
         })}
       </div>
-      <div ref={input} className="nc-side-compose">
+      <div className="nc-side-compose">
         {question ? (
           <HumanInteractionCard
             key={question.interaction.interactionId}
@@ -295,7 +286,6 @@ export default function SideChatPane({
           <WorkbenchComposer
             {...composer}
             submitDisabledReason={hasContent ? composer.submitDisabledReason : null}
-            quotesSlot={<QuoteGroup quotes={quotes} onChange={(quotes) => onChange({ quotes })} />}
             draftKey={id + '-' + state.version}
             draftValue={draft}
             onDraftChange={(draft) => onChange({ draft })}

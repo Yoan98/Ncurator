@@ -10,7 +10,7 @@ export const isToolAllowed = (ctx: AgentToolContext, toolName: string): boolean 
   const name = resolveRuntimeToolName(toolName)
   return (
     !!name &&
-    !(ctx.sideChat && (name === 'read_chat_history' || name === 'memory')) &&
+    !(ctx.sideChat && name === 'read_chat_history') &&
     (!ctx.isSubagent || RUNTIME_TOOL_CATALOG[name].subagent)
   )
 }

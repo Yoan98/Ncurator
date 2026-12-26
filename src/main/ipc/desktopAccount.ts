@@ -1,3 +1,5 @@
+import { REMOTE_COMMAND, type RemoteCommand } from '../../shared/remoteControl'
+import type { RemoteHost } from '../services/remote/RemoteHost'
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
@@ -26,7 +28,8 @@ export function registerDesktopAccount(
   rendererUrl: string | undefined,
   runs: Pick<ChatRunService, 'hasManagedSessionWork' | 'stopManagedSession'>,
   dialogs: ConfirmDialogWindowService,
-  onDevelopmentLogin?: () => void
+  onDevelopmentLogin?: () => void,
+  remote?: RemoteHost
 ) {
   const entry = new URL(rendererUrl || pathToFileURL(join(__dirname, '../renderer/index.html')).href)
   const developmentCallback: DesktopCallbackListener | undefined = onDevelopmentLogin
@@ -73,6 +76,13 @@ export function registerDesktopAccount(
     if (!isAccountPage(event.senderFrame.url)) throw new Error('desktop_account_forbidden')
     return window
   }
+  ipcMain.handle(REMOTE_COMMAND, (event, command: RemoteCommand) => {
+    requireAccountPage(event)
+    if (!remote || getAppRuntime().distribution !== 'domestic' || account?.getSnapshot().status !== 'signed_in')
+      throw new Error('desktop_account_forbidden')
+    remote.bind(account)
+    return remote.command(command)
+  })
   ipcMain.handle(MANAGED_MODELS_GET, async (event, type?: 'image'): Promise<ManagedModelsResult | ImagePriceRange | null> => {
     requireAccountPage(event)
     if (type === 'image') return account ? readImagePriceRange(account) : null
@@ -85,6 +95,7 @@ export function registerDesktopAccount(
     if (!['restore', 'begin', 'cancel', 'logout', 'profile', 'wallet', 'refresh-wallet'].includes(command)) throw new Error('desktop_account_invalid_command')
     try {
       account ??= createDomesticDesktopAccount(snapshot => {
+        if (account) remote?.bind(account)
         const contents = currentWindow()?.webContents
         if (!contents || contents.isDestroyed()) return
         const frame = contents.mainFrame

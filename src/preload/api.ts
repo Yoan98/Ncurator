@@ -1,3 +1,4 @@
+import type { RemoteCommand, RemoteStatus, RemoteSelection } from '../shared/remoteControl'
 import type {
   BrowserCommand,
   BrowserFindResult,
@@ -217,6 +218,8 @@ export type ActiveDownloadSnapshot = {
 }
 
 export type DesktopApi = {
+  remoteControl: (command: RemoteCommand) => Promise<RemoteStatus>
+  onRemoteSelection: (listener: (selection: RemoteSelection) => void) => () => void
   desktopAccount: (command: DesktopAccountCommand) => Promise<DesktopAccountSnapshot>
   imagePriceRangeGet: () => Promise<ImagePriceRange | null>
   managedModelsGet: () => Promise<ManagedModelsResult>

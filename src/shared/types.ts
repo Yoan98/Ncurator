@@ -754,9 +754,10 @@ export type MarkdownLinkAccessEntry = {
 
 export type ChatQuote = {
   messageId: string
-  role: 'user' | 'assistant'
   text: string
+  source?: string
   offset?: number
+  length?: number
 }
 
 export interface ChatMessage {
@@ -895,7 +896,7 @@ export type PartnerUiPanelState =
     }
   | { kind: 'file_launcher'; title: string }
   | { kind: 'apply_workspace'; title: string; applyId: string | null }
-  | { kind: 'browser'; title: string; browserTabId: string }
+  | { kind: 'browser'; title: string; browserTabId: string; sideChatId?: string }
   | { kind: 'side_chat'; title: string; sessionId: string }
   | { kind: 'new_tab'; title: string }
   | { kind: 'background_task'; title: string; taskId: string }
@@ -929,6 +930,7 @@ export type PartnerUiStateV1 = {
     modelSelection: WorkbenchModelSelection
     draft: {
       formatVersion?: 2
+      quotes?: ChatQuote[]
       input: string
       contentNodes: ChatMessageContentNode[]
       selectedReferences: SelectedReference[]
@@ -1687,6 +1689,7 @@ export type BrowserPanelCaptureResponse = BrowserPanelMutationResponse & {
 
 export type BrowserTabState = {
   id: string
+  sideChatId?: string
   ownerId: string
   url: string
   title?: string

@@ -1,43 +1,67 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Popover } from 'antd'
-import { LuChevronDown, LuCopy, LuMessageCirclePlus, LuQuote, LuX } from 'react-icons/lu'
+import { LuChevronDown, LuQuote, LuX } from 'react-icons/lu'
 import type { ChatQuote } from '../../../../shared/types'
 import { t } from '../../i18n'
+import { selectedQuotes, revealQuote } from './chatQuoteSelection'
 
-function selectedQuotes(root: HTMLElement, range: Range) {
-  const parts: ChatQuote[] = []
-  for (const el of root.querySelectorAll<HTMLElement>('[data-find-chat]')) {
-    if (!range.intersectsNode(el)) continue
-    const messageId = el.closest<HTMLElement>('[data-message-id]')?.dataset.messageId
-    const role = el.dataset.findChat
-    if (!messageId || (role !== 'user' && role !== 'assistant')) continue
-    const part = document.createRange()
-    part.selectNodeContents(el)
-    if (el.contains(range.startContainer)) part.setStart(range.startContainer, range.startOffset)
-    if (el.contains(range.endContainer)) part.setEnd(range.endContainer, range.endOffset)
-    const text = part.toString().trim()
-    if (!text) continue
-    const before = document.createRange()
-    before.selectNodeContents(el)
-    before.setEnd(part.startContainer, part.startOffset)
-    parts.push({
-      role,
-      messageId,
-      text,
-      offset: before.toString().length + part.toString().indexOf(text)
-    })
-  }
-  return parts
+const QuoteJump = createContext<(quote: ChatQuote) => void>(() => {})
+
+export function QuoteNavigation({
+  children,
+  partnerId,
+  oldest,
+  loadEarlier,
+  pauseFollow
+}: {
+  children: ReactNode
+  partnerId: string | null
+  oldest?: string
+  loadEarlier?: () => Promise<void>
+  pauseFollow: () => void
+}) {
+  const [pending, setPending] = useState<{ owner: string | null; quote: ChatQuote }>()
+  const attempted = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!pending) return
+    if (pending.owner !== partnerId || revealQuote(pending.quote)) {
+      setPending(undefined)
+      return
+    }
+    if (!loadEarlier || !oldest || attempted.current === oldest) return
+    attempted.current = oldest
+    void loadEarlier()
+  }, [pending, oldest, partnerId, loadEarlier])
+  const jump = useCallback(
+    (quote: ChatQuote) => {
+      pauseFollow()
+      attempted.current = undefined
+      setPending({ owner: partnerId, quote })
+    },
+    [partnerId, pauseFollow]
+  )
+  return <QuoteJump.Provider value={jump}>{children}</QuoteJump.Provider>
 }
 
 type SelectionProps = {
   viewport: RefObject<HTMLElement | null>
   append: boolean
+  onAdd: (parts: ChatQuote[]) => void
   onAsk: (parts: ChatQuote[], create: boolean) => void
 }
-export function ChatSelectionToolbar({ viewport, append, onAsk }: SelectionProps) {
-  const [target, setTarget] = useState<{ x: number; y: number; parts: ChatQuote[] }>()
+export function ChatSelectionToolbar({ viewport, append, onAdd, onAsk }: SelectionProps) {
+  const [target, setTarget] = useState<{ range: Range; parts: ChatQuote[] }>()
   const [more, setMore] = useState(false)
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -56,100 +80,85 @@ export function ChatSelectionToolbar({ viewport, append, onAsk }: SelectionProps
       if (!root || !selection?.rangeCount || selection.isCollapsed) return clear()
       const range = selection.getRangeAt(0)
       if (!root.contains(range.commonAncestorContainer)) return clear()
-      const parts = selectedQuotes(root, range)
+      const parts = selectedQuotes(root, selection)
       if (!parts.length) return clear()
-      const bounds = range.getBoundingClientRect()
       setMore(false)
-      setTarget({
-        parts,
-        x: Math.min(innerWidth - 112, Math.max(112, bounds.left + bounds.width / 2)),
-        y: bounds.top > 52 ? bounds.top - 46 : bounds.bottom + 5
-      })
+      setTarget({ range, parts })
     }
     document.addEventListener('pointerup', update)
     document.addEventListener('keyup', update)
-    document.addEventListener('scroll', clear, true)
     window.addEventListener('resize', clear)
     return () => {
       document.removeEventListener('pointerup', update)
       document.removeEventListener('keyup', update)
-      document.removeEventListener('scroll', clear, true)
       window.removeEventListener('resize', clear)
     }
   }, [viewport])
+  // A split-pane resize or focus change in the other composer may reflow the selection.
+  useLayoutEffect(() => {
+    const menu = bar.current
+    const root = viewport.current
+    const scroller = root?.parentElement
+    if (!target || !menu || !root || !scroller) return
+    const position = () => {
+      const bounds = target.range.getBoundingClientRect()
+      const area = scroller.getBoundingClientRect()
+      if (bounds.bottom < area.top || bounds.top > area.bottom || target.range.collapsed) {
+        setTarget(undefined)
+        return
+      }
+      const inset = menu.offsetWidth / 2 + 6
+      const x = Math.min(
+        area.right - inset,
+        Math.max(area.left + inset, bounds.left + bounds.width / 2)
+      )
+      const above = bounds.top - menu.offsetHeight - 5
+      const y =
+        above >= area.top ? above : Math.min(bounds.bottom + 5, area.bottom - menu.offsetHeight)
+      menu.style.left = `${x}px`
+      menu.style.top = `${y}px`
+    }
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(root)
+    scroller.addEventListener('scroll', position, true)
+    return () => {
+      observer.disconnect()
+      scroller.removeEventListener('scroll', position, true)
+    }
+  }, [target, viewport])
   if (!target) return null
-  const ask = (create: boolean) => {
-    onAsk(target.parts, create)
+  const add = (destination: 'main' | 'side' | 'new') => {
+    if (destination === 'main') onAdd(target.parts)
+    else onAsk(target.parts, destination === 'new')
     window.getSelection()?.removeAllRanges()
     setTarget(undefined)
   }
   return createPortal(
-    <div
-      ref={bar}
-      className="nc-ask-bar"
-      style={{ left: target.x, top: target.y }}
-      onMouseDown={(e) => e.preventDefault()}
-    >
-      <button
-        title={t(($) => $.common.copy)}
-        onClick={() => {
-          void navigator.clipboard.writeText(target.parts.map((p) => p.text).join('\n'))
-          setTarget(undefined)
-        }}
-      >
-        <LuCopy />
+    <div ref={bar} className="nc-ask-bar" onMouseDown={(e) => e.preventDefault()}>
+      <button type="button" onClick={() => add('main')}>
+        {t(($) => $.workbench.addToChat)}
       </button>
-      <button onClick={() => ask(false)}>
-        <LuMessageCirclePlus />
+      <button type="button" onClick={() => add('side')}>
         {append ? t(($) => $.workbench.sideAdd) : t(($) => $.workbench.sideAsk)}
       </button>
       {append && (
-        <button aria-label={t(($) => $.workbench.sideAskNew)} onClick={() => setMore(!more)}>
+        <button
+          type="button"
+          aria-label={t(($) => $.workbench.sideAskNew)}
+          onClick={() => setMore(!more)}
+        >
           <LuChevronDown />
         </button>
       )}
       {more && (
-        <button className="nc-ask-new" onClick={() => ask(true)}>
+        <button type="button" className="nc-ask-new" onClick={() => add('new')}>
           {t(($) => $.workbench.sideAskNew)}
         </button>
       )}
     </div>,
     document.body
   )
-}
-
-function jump(quote: ChatQuote) {
-  const section = document.querySelector<HTMLElement>(
-    '[data-message-id="' + CSS.escape(quote.messageId) + '"]'
-  )
-  if (!section) return
-  const node =
-    Array.from(section.querySelectorAll<HTMLElement>('[data-find-chat]')).find((item) =>
-      item.textContent?.includes(quote.text)
-    ) ?? section
-  node.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  node.animate([{ backgroundColor: 'rgba(59,130,246,.18)' }, { backgroundColor: 'transparent' }], {
-    duration: 1600
-  })
-  const offset = quote.offset ?? 0
-  const start = node.textContent?.indexOf(quote.text, offset) ?? -1
-  if (start < 0) return
-  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
-  const range = document.createRange()
-  let pos = 0
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const end = pos + (n.textContent?.length ?? 0)
-    if (pos <= start && start < end) range.setStart(n, start - pos)
-    if (end >= start + quote.text.length) {
-      range.setEnd(n, start + quote.text.length - pos)
-      if ('highlights' in CSS) {
-        CSS.highlights.set('nc-quote', new Highlight(range))
-        window.setTimeout(() => CSS.highlights.delete('nc-quote'), 2200)
-      }
-      return
-    }
-    pos = end
-  }
 }
 
 export function QuoteGroup({
@@ -159,6 +168,7 @@ export function QuoteGroup({
   quotes: ChatQuote[]
   onChange?: (quotes: ChatQuote[]) => void
 }) {
+  const jump = useContext(QuoteJump)
   if (!quotes.length) return null
   return (
     <div className="nc-quote-group">

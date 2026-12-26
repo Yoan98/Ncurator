@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { ModelSource } from '../../../../shared/modelSources'
 import type { LLMConfig, WorkspaceIndexJobRecord } from '../../../../shared/types'
 
-export type SettingsSectionValue = 'general' | 'model' | 'workspace' | 'vector'
+export type SettingsSectionValue = 'general' | 'model' | 'workspace' | 'vector' | 'remote'
 
 export type LlmConfigFormValues = Pick<LLMConfig, 'name' | 'providerKind' | 'base_url' | 'api_key'>
 

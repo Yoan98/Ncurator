@@ -1,7 +1,7 @@
 import { NativeOverlay } from '../components/workbench/NativeOverlay'
 import SideChatPane from '../components/workbench/SideChatPane'
 import { useSideDrafts, temporaryPanels } from '../components/workbench/sideSessionState'
-import { ChatSelectionToolbar } from '../components/workbench/ChatQuotes'
+import { ChatSelectionToolbar, QuoteGroup, QuoteNavigation } from '../components/workbench/ChatQuotes'
 import { useViewedCompletion } from '../components/workbench/useViewedCompletion'
 import { LuGripVertical } from 'react-icons/lu'
 import {
@@ -97,7 +97,7 @@ import {
   type ChatScrollAnchor
 } from '../../../shared/workbench/chatScrollAnchor'
 import { dismissBootSplash, failBootSplash } from '../utils/bootSplash'
-import { HiOutlineCog6Tooth } from 'react-icons/hi2'
+import { HiOutlineCog6Tooth, HiOutlineDevicePhoneMobile } from 'react-icons/hi2'
 import { createAssistantTurn } from '../components/workbench/assistantTurn'
 import AssistantTurnCard from '../components/workbench/AssistantTurnCard'
 import WorkbenchFind from '../components/workbench/WorkbenchFind'
@@ -326,6 +326,20 @@ const createEmptyPanel = (): WorkbenchContentPanelState => ({
   title: '',
   description: ''
 })
+
+const browserResourceTab = (
+  browser: BrowserTabState,
+  title = browser.title || browser.url || t(($) => $.workbench.browser)
+): WorkbenchResourceTab => ({
+  id: `browser:${browser.id}`,
+  kind: 'browser',
+  browserTabId: browser.id,
+  title,
+  state: { kind: 'browser', title, browserTabId: browser.id, sideChatId: browser.sideChatId }
+})
+
+const isTemporaryPanel = (state: PartnerUiPanelState) =>
+  state.kind === 'side_chat' || (state.kind === 'browser' && Boolean(state.sideChatId))
 
 const createNewResourceTab = (): WorkbenchResourceTab => {
   const title = t(($) => $.workbench.newTab2)
@@ -859,6 +873,7 @@ const toPersistedComposerDraft = (
   return {
     input: chatContentText(contentNodes),
     contentNodes,
+    quotes: draft.quotes,
     selectedReferences: chatReferences(contentNodes),
     attachments: draft.attachments,
     assetBucketId: draft.assetBucketId || null,
@@ -888,6 +903,7 @@ const isComposerDraftEmpty = (draft: ComposerDraftValue): boolean =>
   !draft.input.trim() &&
   draft.contentNodes.length === 0 &&
   draft.selectedReferences.length === 0 &&
+  !draft.quotes?.length &&
   draft.attachments.length === 0
 
 const getUserMessageContentNodes = (messageItem: ChatMessage): ChatMessageContentNode[] =>
@@ -947,6 +963,7 @@ const ChatPage: React.FC = () => {
   const [loading, setLoading] = useState(false)
   const [aiRunId, setAiRunId] = useState<string | null>(null)
   const [cancellingRun, setCancellingRun] = useState(false)
+  const [composerQuotes, setComposerQuotes] = useState<ChatQuote[]>()
   const [composerContentNodes, setComposerContentNodes] = useState<ChatMessageContentNode[]>([])
   const [selectedReferences, setSelectedReferences] = useState<SelectedReference[]>([])
   const [attachments, setAttachments] = useState<ChatAttachment[]>([])
@@ -1199,14 +1216,14 @@ const ChatPage: React.FC = () => {
             let lastError: unknown = null
             for (let attempt = 0; attempt < 3; attempt += 1) {
               try {
-                const tabs = state.panel.tabs.filter((tab) => tab.kind !== 'side_chat')
+                const tabs = state.panel.tabs.filter((tab) => !isTemporaryPanel(tab.state))
                 const active = tabs.some((tab) => tab.id === state.panel.activeTabId)
                 const panel = {
                   ...state.panel,
                   tabs,
                   activeTabId: active ? state.panel.activeTabId : (tabs.at(-1)?.id ?? null),
                   fallbackState:
-                    state.panel.fallbackState.kind === 'side_chat'
+                    isTemporaryPanel(state.panel.fallbackState)
                       ? createEmptyPanel()
                       : state.panel.fallbackState
                 }
@@ -1281,8 +1298,18 @@ const ChatPage: React.FC = () => {
     await persistCurrentUiStateNow({ requireReady: true })
   }, [persistCurrentUiStateNow])
 
+  useEffect(() => window.api.onRemoteSelection?.((change) => {
+    if (change.partnerId !== uiStateReadyKeyRef.current) return
+    composerAiPreferenceRef.current = change.aiPreference
+    composerExecutionPermissionRef.current = change.executionPermission
+    modelSelectionRef.current = change.modelSelection
+    setComposerAiPreference(change.aiPreference)
+    setComposerExecutionPermission(change.executionPermission)
+    setModelSelection(change.modelSelection)
+  }), [])
+
   const openSettings = useCallback(
-    (section: 'general' | 'model' | 'workspace'): void => {
+    (section: 'general' | 'model' | 'workspace' | 'remote'): void => {
       void flushCurrentUiState().then(() => navigate(`/settings/${section}`))
     },
     [flushCurrentUiState, navigate]
@@ -1297,18 +1324,11 @@ const ChatPage: React.FC = () => {
         const workspace = current[tabWorkspaceKey] || EMPTY_TAB_WORKSPACE
         const knownIds = new Set(workspace.tabs.map((tab) => tab.id))
         const restoredTabs: WorkbenchResourceTab[] = response.tabs
-          .filter((browser) => !knownIds.has(`browser:${browser.id}`))
-          .map((browser) => ({
-            id: `browser:${browser.id}`,
-            kind: 'browser',
-            browserTabId: browser.id,
-            title: browser.title || (browser.url ? browser.url : t(($) => $.workbench.browser)),
-            state: {
-              kind: 'browser',
-              title: browser.title || (browser.url ? browser.url : t(($) => $.workbench.browser)),
-              browserTabId: browser.id
-            }
-          }))
+          .filter((browser) =>
+            !knownIds.has(`browser:${browser.id}`) &&
+            (!browser.sideChatId || knownIds.has(browser.sideChatId))
+          )
+          .map((browser) => browserResourceTab(browser))
         if (restoredTabs.length === 0) return current
         return {
           ...current,
@@ -1325,11 +1345,12 @@ const ChatPage: React.FC = () => {
     () => ({
       input,
       contentNodes: composerContentNodes,
+      quotes: composerQuotes,
       selectedReferences,
       attachments,
       assetBucketId
     }),
-    [assetBucketId, attachments, composerContentNodes, input, selectedReferences]
+    [assetBucketId, attachments, composerContentNodes, composerQuotes, input, selectedReferences]
   )
   const composerDraftValueRef = useRef<ComposerDraftValue>(composerDraftValue)
 
@@ -1398,6 +1419,7 @@ const ChatPage: React.FC = () => {
     draft = renumberComposerSelections(draft)
     composerDraftValueRef.current = draft
     setInput(draft.input)
+    setComposerQuotes(draft.quotes)
     setComposerContentNodes(draft.contentNodes)
     setSelectedReferences(draft.selectedReferences)
     setAttachments(draft.attachments || [])
@@ -1530,7 +1552,8 @@ const ChatPage: React.FC = () => {
   const hasSendableDraft = hasChatSubmissionContent(
     composerContentNodes,
     attachments,
-    aiRunId ? 'append' : 'start'
+    aiRunId ? 'append' : 'start',
+    composerQuotes
   )
   const composerSubmitDisabledReason = useMemo(() => {
     if (!currentPartnerId) return t(($) => $.workbench.selectAPartnerFirst)
@@ -2558,7 +2581,7 @@ const ChatPage: React.FC = () => {
       if (reuse && url && ownerId) {
         const list = await window.api.browserTabList({ ownerId })
         if (currentPartnerIdRef.current !== ownerId) return
-        if (list.success) browser = findBrowserTabByUrl(list.tabs, url)
+        if (list.success) browser = findBrowserTabByUrl(list.tabs.filter((tab) => !tab.sideChatId), url)
       }
       const navigationUrl = browser ? undefined : url
       if (!browser) {
@@ -2579,13 +2602,7 @@ const ChatPage: React.FC = () => {
         }
       }
       const title = browser.title || label || t(($) => $.workbench.browser)
-      openResourceTab({
-        id: `browser:${browser.id}`,
-        kind: 'browser',
-        browserTabId: browser.id,
-        title,
-        state: { kind: 'browser', title, browserTabId: browser.id }
-      }, sourceId)
+      openResourceTab(browserResourceTab(browser, title), sourceId)
       if (navigationUrl) {
         const result = await window.api.browserTabNavigate({ tabId: browser.id, url: navigationUrl })
         if (!result.success && currentPartnerIdRef.current === ownerId)
@@ -2641,16 +2658,9 @@ const ChatPage: React.FC = () => {
       void window.api.browserPanelStateGet({ tabId: browserTabId }).then((response) => {
         if (!response.success || !response.state) return
         const browser = response.state
-        const title = browser.title || browser.url || t(($) => $.workbench.browser)
         void updateBackgroundPanelState(partnerId, (state) => {
-          const resourceId = `browser:${browser.id}`
-          const tab: WorkbenchResourceTab = {
-            id: resourceId,
-            kind: 'browser',
-            browserTabId: browser.id,
-            title,
-            state: { kind: 'browser', title, browserTabId: browser.id }
-          }
+          const tab = browserResourceTab(browser)
+          const resourceId = tab.id
           const tabs = state.panel.tabs.some((item) => item.id === resourceId)
             ? state.panel.tabs.map((item) => (item.id === resourceId ? tab : item))
             : [...state.panel.tabs, tab]
@@ -4123,7 +4133,16 @@ const ChatPage: React.FC = () => {
         setSideDrafts((prev) => {
           const existing = prev[activeSideId]
           return existing
-            ? { ...prev, [activeSideId]: { ...existing, quotes: [...existing.quotes, ...quotes] } }
+            ? {
+                ...prev,
+                [activeSideId]: {
+                  ...existing,
+                  draft: {
+                    ...existing.draft,
+                    quotes: [...(existing.draft.quotes ?? []), ...quotes]
+                  }
+                }
+              }
             : prev
         })
         expandContentPanel()
@@ -4138,8 +4157,7 @@ const ChatPage: React.FC = () => {
         setSideDrafts((prev) => ({
           ...prev,
           [id]: {
-            draft: createEmptyComposerDraft(),
-            quotes,
+            draft: { ...createEmptyComposerDraft(), quotes },
             version: 0,
             busy: false,
             sent: false,
@@ -4178,7 +4196,10 @@ const ChatPage: React.FC = () => {
       const workspace = tabWorkspacesRef.current[tabWorkspaceKey]
       if (!workspace) return
       const ids = new Set(closing.map((tab) => tab.id))
-      const tabs = workspace.tabs.filter((tab) => !ids.has(tab.id))
+      const shouldRemove = (tab: WorkbenchResourceTab) =>
+        ids.has(tab.id) ||
+        (tab.state.kind === 'browser' && !!tab.state.sideChatId && ids.has(tab.state.sideChatId))
+      const tabs = workspace.tabs.filter((tab) => !shouldRemove(tab))
       if (tabs.length === workspace.tabs.length) return
       const activeIndex = workspace.tabs.findIndex((tab) => tab.id === workspace.activeTabId)
       const nextTab =
@@ -4190,7 +4211,7 @@ const ChatPage: React.FC = () => {
       }
       updateCurrentTabWorkspace((current) => ({
         ...current,
-        tabs: current.tabs.filter((tab) => !ids.has(tab.id)),
+        tabs: current.tabs.filter((tab) => !shouldRemove(tab)),
         activeTabId: nextTab?.id ?? null
       }))
       if (!nextTab) {
@@ -4215,9 +4236,7 @@ const ChatPage: React.FC = () => {
       )
       const dirty = sideIds.some((id) => {
         const session = sideDrafts[id]
-        return (
-          session && (session.sent || session.quotes.length || !isComposerDraftEmpty(session.draft))
-        )
+        return session && (session.sent || !isComposerDraftEmpty(session.draft))
       })
       const close = async () => {
         if (currentPartnerIdRef.current !== tabWorkspaceKey) return
@@ -4303,24 +4322,16 @@ const ChatPage: React.FC = () => {
         const workspace = current[ownerKey]
         if (!workspace) return current
         const tab = workspace.tabs.find((item) => item.id === resourceId)
-        if (!tab) return current
-        const currentBrowserState = tab.state.kind === 'browser' ? tab.state : null
-        if (tab.title === title && currentBrowserState?.title === title) return current
-        return {
-          ...current,
-          [ownerKey]: {
-            ...workspace,
-            tabs: workspace.tabs.map((tab) =>
-              tab.id === resourceId
-                ? {
-                    ...tab,
-                    title,
-                    state: { kind: 'browser', title, browserTabId: browser.id }
-                  }
-                : tab
-            )
-          }
+        // Only add temporary pages to a still-open session. A background page never selects itself.
+        if (!tab && (!browser.sideChatId || !workspace.tabs.some((item) => item.id === browser.sideChatId))) {
+          return current
         }
+        if (tab?.title === title && tab.state.title === title) return current
+        const updated = browserResourceTab(browser, title)
+        const tabs = tab
+          ? workspace.tabs.map((item) => item.id === resourceId ? updated : item)
+          : [...workspace.tabs, updated]
+        return { ...current, [ownerKey]: { ...workspace, tabs } }
       })
       setContentPanel((current) =>
         current.kind === 'browser' && current.browserTabId === browser.id && current.title !== title
@@ -4855,7 +4866,8 @@ const ChatPage: React.FC = () => {
     if (!hasChatSubmissionContent(
       submittedDraft.contentNodes,
       submittedDraft.attachments,
-      queueAttempt ? 'append' : 'start'
+      queueAttempt ? 'append' : 'start',
+      submittedDraft.quotes
     )) return
     const submitPartnerId = currentPartnerId
     const userQuery = submittedDraft.input
@@ -4873,6 +4885,7 @@ const ChatPage: React.FC = () => {
       processAnchor: aiRunId && !getAssistantAnswerMarkdown(activeTurn)
         ? { runId: aiRunId, at: sentAt }
         : undefined,
+      quotes: submittedDraft.quotes,
       contentNodes: submittedContentNodes.length > 0 ? submittedContentNodes : undefined,
       selectedReferences: submittedReferences.length > 0 ? submittedReferences : undefined,
       attachments: submittedAttachments.length > 0 ? submittedAttachments : undefined,
@@ -5005,6 +5018,7 @@ const ChatPage: React.FC = () => {
         preference: composerAiPreference,
         executionPermission: composerExecutionPermission,
         contentNodes: submittedContentNodes,
+        quotes: submittedDraft.quotes?.length ? submittedDraft.quotes : undefined,
         attachments: submittedAttachments.length > 0 ? submittedAttachments : undefined,
         mainModel: modelSelection.mainModel
       })
@@ -5409,6 +5423,7 @@ const ChatPage: React.FC = () => {
           .map((item) => item.id)
         const draft: ComposerDraftValue = {
           input: messageItem.content,
+          quotes: messageItem.quotes,
           contentNodes: getUserMessageContentNodes(messageItem),
           selectedReferences: chatReferences(getUserMessageContentNodes(messageItem)),
           attachments: messageItem.attachments || []
@@ -5523,6 +5538,7 @@ const ChatPage: React.FC = () => {
         ) : null}
         <div className="group/user-message flex justify-end">
           <div className="flex w-full min-w-0 flex-col items-end">
+            <QuoteGroup quotes={messageItem.quotes ?? []} />
             {renderSentAttachments(messageItem)}
             <UserMessageBody
               onOpenFile={openWorkspaceFile}
@@ -5649,6 +5665,7 @@ const ChatPage: React.FC = () => {
       draft = renumberComposerSelections(draft)
       composerDraftValueRef.current = draft
       setInput(draft.input)
+      setComposerQuotes(draft.quotes)
       setComposerContentNodes(draft.contentNodes)
       setSelectedReferences(draft.selectedReferences)
       setAttachments(draft.attachments || [])
@@ -6165,6 +6182,10 @@ const ChatPage: React.FC = () => {
           key={currentPartnerId}
           viewport={messageListRef}
           append={Boolean(activeSideId)}
+          onAdd={(parts) => {
+            const draft = composerDraftValueRef.current
+            handleComposerDraftChange({ ...draft, quotes: [...(draft.quotes ?? []), ...parts] })
+          }}
           onAsk={(parts, create) => void askInSideChat(parts, create)}
         />
       )}
@@ -6282,10 +6303,15 @@ const ChatPage: React.FC = () => {
 
         <div className="px-2 py-2">
           {getRendererRuntime().distribution === 'domestic' ? (
-            <div className="nc-account-footer">
-              <DesktopAccountMenu onSettings={() => openSettings('general')} />
-              <SidebarUpdateControl compact />
-            </div>
+            <>
+              <button type="button" className="nc-sidebar-nav-row mb-1 w-full gap-2" onClick={() => openSettings('remote')}>
+                <HiOutlineDevicePhoneMobile className="h-[18px] w-[18px]" />{t(($) => $.remote.phone)}
+              </button>
+              <div className="nc-account-footer">
+                <DesktopAccountMenu onSettings={() => openSettings('general')} />
+                <SidebarUpdateControl compact />
+              </div>
+            </>
           ) : (
             <div className="flex items-center">
               <button
@@ -7105,7 +7131,16 @@ const ChatPage: React.FC = () => {
   return (
     <DocumentSelectionContext.Provider value={selectionState}>
       <VideoFeedbackContext.Provider value={videoState}>
-        <AudioPanelContext.Provider value={audioPanelActions}>{workbench}</AudioPanelContext.Provider>
+        <AudioPanelContext.Provider value={audioPanelActions}>
+          <QuoteNavigation
+            partnerId={currentPartnerId}
+            oldest={currentMessages[0]?.id}
+            loadEarlier={hasMoreMessagesBefore && !loadingOlderMessages && !switchingPartnerId ? loadOlderMessages : undefined}
+            pauseFollow={pauseFollowForSearch}
+          >
+            {workbench}
+          </QuoteNavigation>
+        </AudioPanelContext.Provider>
       </VideoFeedbackContext.Provider>
     </DocumentSelectionContext.Provider>
   )

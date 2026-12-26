@@ -1,5 +1,6 @@
 import type {
   ChatAttachment,
+  ChatQuote,
   ChatMessageContentNode,
   DocumentSelectionNode,
   SelectedReference
@@ -23,6 +24,7 @@ export type ComposerNode =
   | { id: string; kind: 'selection'; selection: DocumentSelectionNode }
 
 export type ComposerDraftValue = {
+  quotes?: ChatQuote[]
   input: string
   contentNodes: ChatMessageContentNode[]
   selectedReferences: SelectedReference[]

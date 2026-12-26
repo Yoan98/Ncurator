@@ -1,3 +1,4 @@
+import { REMOTE_COMMAND, REMOTE_SELECTION, type RemoteSelection } from '../shared/remoteControl'
 import type { BrowserCommand, BrowserFindResult } from '../shared/browserActions'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { WpsIntegrationNotice } from '../shared/wpsIntegration'
@@ -130,6 +131,12 @@ if (isE2EFixtureMode) {
 
 // Custom APIs for renderer
 const api: DesktopApi = {
+  remoteControl: (command) => ipcRenderer.invoke(REMOTE_COMMAND, command),
+  onRemoteSelection: (listener) => {
+    const receive = (_event: Electron.IpcRendererEvent, change: RemoteSelection) => listener(change)
+    ipcRenderer.on(REMOTE_SELECTION, receive)
+    return () => ipcRenderer.removeListener(REMOTE_SELECTION, receive)
+  },
   desktopAccount: (command) => ipcRenderer.invoke(DESKTOP_ACCOUNT_COMMAND, command),
   imagePriceRangeGet: () => ipcRenderer.invoke(MANAGED_MODELS_GET, 'image'),
   managedModelsGet: () => ipcRenderer.invoke(MANAGED_MODELS_GET),

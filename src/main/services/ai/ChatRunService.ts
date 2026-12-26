@@ -572,6 +572,15 @@ export class ChatRunService {
     return await this.loadProjectedPartnerMessages(partnerId)
   }
 
+  public isRemoteRun(runId: string, partnerId: string, session: AbortSignal): boolean {
+    if (session.aborted) return false
+    const active = this.activeRuns.get(runId)
+    if (active) return active.run.partnerId === partnerId && active.managed?.session === session
+    // A pending question may outlive the foreground execution that asked it.
+    return this.backgroundBindings.get(runId)?.session === session &&
+      [...this.activeQuestions.values()].some(q => q.runId === runId && q.partnerId === partnerId)
+  }
+
   public hasActivePartnerRun(partnerId: string): boolean {
     const id = String(partnerId || '').trim()
     if (!id) return false
@@ -888,7 +897,7 @@ export class ChatRunService {
       : await clear()
   }
 
-  public async submit(payload: ChatSubmitRequest): Promise<ChatSubmitResponse> {
+  public async submit(payload: ChatSubmitRequest, source: 'desktop' | 'remote' = 'desktop'): Promise<ChatSubmitResponse> {
     if (this.stopping) return { success: false, error: '应用正在退出' }
     const partnerId = String(payload?.partnerId || '').trim()
     if (!Array.isArray(payload?.contentNodes))
@@ -910,6 +919,9 @@ export class ChatRunService {
       const activeRun = Array.from(this.activeRuns.values()).find(
         (entry) => entry.run.partnerId === partnerId && isActiveRunRecord(entry.run)
       )
+      if (source === 'remote' && (!managed || (activeRun && activeRun.managed?.session !== managed.session))) {
+        return { success: false, error: '远程控制仅支持当前账号的馆长模型' }
+      }
       const finishSubmission = activeRun && this.registerPendingUserMessageSubmission(activeRun)
       try {
         const message = await resolveUserContent(
@@ -924,14 +936,15 @@ export class ChatRunService {
           !hasChatSubmissionContent(
             message.contentNodes,
             message.attachments,
-            activeRun ? 'append' : 'start'
+            activeRun ? 'append' : 'start',
+            message.quotes
           )
         ) {
           return { success: false, error: '请输入你的想法后再发送' }
         }
         return activeRun
           ? await this.enqueueMessage(activeRun, message, managed)
-          : await this.submitAi(message, managed)
+          : await this.submitAi(message, managed, source === 'remote')
       } finally {
         finishSubmission?.()
       }
@@ -1069,6 +1082,7 @@ export class ChatRunService {
       role: 'user',
       content: queued.input,
       timestamp: queued.createdAt,
+      quotes: queued.quotes,
       contentNodes: queued.contentNodes,
       selectedReferences: queued.selectedReferences,
       attachments: queued.attachments,
@@ -1297,7 +1311,7 @@ export class ChatRunService {
       processAnchor: input.processAnchor,
       conversationRunId: run.conversationRunId || run.id, timestamp: input.createdAt,
       contentNodes: input.contentNodes, selectedReferences: input.selectedReferences,
-      attachments: input.attachments, pending: true
+      quotes: input.quotes, attachments: input.attachments, pending: true
     }
   }
 
@@ -1644,7 +1658,8 @@ export class ChatRunService {
 
   private async submitAi(
     payload: Awaited<ReturnType<typeof resolveUserContent>>,
-    managed?: ManagedRunBinding
+    managed?: ManagedRunBinding,
+    remote = false
   ): Promise<ChatSubmitResponse> {
     const partnerHasActiveRun = Array.from(this.activeRuns.values()).some(
       (entry) => entry.run.partnerId === payload.partnerId
@@ -1759,6 +1774,7 @@ export class ChatRunService {
 
     const activeRun: ActiveRun = {
       run,
+      continuationMessages: remote ? [userMessage] : undefined,
       managed,
       managedMessages: new Map(),
       telemetryModel: this.deps.telemetryService?.captureRunModel(mainModel),

@@ -129,6 +129,7 @@ export const extractComposerDraftValue = (
     input: chatContentText(contentNodes),
     contentNodes,
     selectedReferences: chatReferences(contentNodes),
+    quotes: previous?.quotes,
     attachments: previous?.attachments || [],
     assetBucketId: previous?.assetBucketId
   })

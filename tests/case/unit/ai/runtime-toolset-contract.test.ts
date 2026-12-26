@@ -80,6 +80,19 @@ describe('ai unit runtime toolset contract', () => {
     const args = { action: 'append', content: '项目目标' }
     expect(await memory.invoke(args)).toEqual({})
     expect(propose).toHaveBeenCalledWith(ctx.partnerId, args)
+
+    ctx.sideChat = true
+    ctx.partnerOwnerId = 'shared-owner'
+    expect(isToolAllowed(ctx, 'memory')).toBe(true)
+    await memory.invoke(args)
+    expect(propose).toHaveBeenLastCalledWith('shared-owner', args)
+    const edit = { action: 'edit', edits: [{ oldText: '旧', newText: '新' }] }
+    await memory.invoke(edit)
+    expect(propose).toHaveBeenLastCalledWith('shared-owner', edit)
+    expect(isToolAllowed({ ...ctx, isSubagent: true }, 'memory')).toBe(false)
+    expect(loadableToolsets(ctx)).toEqual(
+      loadableToolsets({ isSubagent: false }).filter((name) => name !== 'chat-history')
+    )
   })
 
   it('keeps skill management minimal and restricted to the main partner', () => {

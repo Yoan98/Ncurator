@@ -38,6 +38,7 @@
 - 🤝 **Subagents** — Assign tasks to multiple subagents to get them done.
 - 🖱️ **Desktop control** — As the name suggests, it can operate your computer — this is the Computer Use feature.
 - 💻 **Local terminal** — The basics: run scripts and commands in a terminal.
+- 📱 **Remote control** — On the domestic edition, sign in with the same account and approve your phone on the computer. Use managed models to send tasks, track progress, review actions and download results.
 - ⏰ **Scheduled tasks** — Runs the task automatically at the time you set.
 - 🧠 **Local knowledge base** — Build a knowledge base (vector index) from local files and configured web addresses (by crawling the web pages). This makes searching large volumes of data faster and more accurate, and reduces token use to some extent.
 - 🔍 **Web search** — Another basic: search the web like a person would, and operate the built-in browser.

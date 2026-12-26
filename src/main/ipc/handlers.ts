@@ -1,3 +1,7 @@
+import { REMOTE_SELECTION } from '../../shared/remoteControl'
+import { RemoteHost } from '../services/remote/RemoteHost'
+import { RemoteFiles } from '../services/remote/RemoteFiles'
+import { RemoteWorkbench } from '../services/remote/RemoteWorkbench'
 import { attachmentCover, cancelAttachmentCover } from '../services/attachments/attachmentCover'
 import { ComputerUseService } from '../services/computerUse/ComputerUseService'
 import { computerUseResources } from '../services/computerUse/paths'
@@ -3728,7 +3732,7 @@ export function registerHandlers(services: {
       try {
         return sideChats.owner(payload.partnerId)
           ? await sideChats.submit(payload)
-          : await chatRunService.submit({ ...payload, quotes: undefined })
+          : await chatRunService.submit(payload)
       } catch (e: unknown) {
         console.error('[CHAT-SUBMIT] Error:', e)
         return { success: false, error: getErrorMessage(e) }
@@ -4046,11 +4050,20 @@ export function registerHandlers(services: {
       return scheduledTaskService.dismissBusyNotice(payload)
     }
   )
+  const remote = new RemoteHost(
+    new RemoteWorkbench(storageService, chatRunService, new RemoteFiles(attachmentService), (change) => {
+      const window = services.currentWindow()
+      if (window && !window.isDestroyed()) window.webContents.send(REMOTE_SELECTION, change)
+    }),
+    () => services.currentWindow()?.flashFrame(true)
+  )
+  app.once('before-quit', () => remote.stop())
   return registerDesktopAccount(
     services.currentWindow,
     services.rendererUrl,
     chatRunService,
     confirmDialogService,
-    services.onDevelopmentLogin
+    services.onDevelopmentLogin,
+    remote
   )
 }
