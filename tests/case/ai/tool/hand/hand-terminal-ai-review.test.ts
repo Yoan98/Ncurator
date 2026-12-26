@@ -85,7 +85,7 @@ describe('ai tool hand terminal review', () => {
           {
             name: 'terminal-query-bypasses-review',
             message: '普通目录查询不应触发 AI 或人工审核。',
-            data: result
+            data: { status: result.output.status, reviewCount: result.reviewCount }
           }
         )
       }
@@ -173,7 +173,9 @@ describe('ai tool hand terminal review', () => {
           explanationRecorded: records.some(
             ({ entry }) =>
               entry.kind === 'assistant' &&
-              entry.toolCalls.some((call) => call.args.description === description)
+              entry.toolCalls.some(
+                ({ args }) => 'description' in args && args.description === description
+              )
           ),
           exists: await fs
             .stat(target)
@@ -247,7 +249,12 @@ describe('ai tool hand terminal review', () => {
           {
             name: 'terminal-ai-review-auto-approves',
             message: 'AI 明确通过后应直接执行并记录结论。',
-            data: result
+            data: {
+              status: result.output.status,
+              exists: result.exists,
+              requests: result.reviewRequests,
+              decisions: result.reviewDecisions
+            }
           }
         )
       }
@@ -261,7 +268,7 @@ describe('ai tool hand terminal review', () => {
       domain: 'ai',
       suite: 'tool',
       groups: ['hand'],
-      description: '验证跨轮输入逐次审核，拒绝反馈、连续拒绝转人工和原样发送。',
+      description: '验证跨轮输入逐次审核，连续拒绝逐条反馈，调整后只发送本次获批的输入。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
@@ -282,24 +289,25 @@ describe('ai tool hand terminal review', () => {
             summary: '向已打开的终端发送输入'
           })
         const decide =
-          (decision: string) =>
+          (decision: 'reject' | 'auto_approve', reason: string) =>
           ({ user }: { user: string }) => {
             requests.push(user)
             return {
               decisions: collectTerminalReviewCommandIds(user).map((commandId) => ({
                 commandId,
                 decision,
-                reason:
-                  decision === 'reject'
-                    ? '用户仅授权计算，请去掉目录创建。'
-                    : '仅执行已授权的计算。'
+                reason
               }))
             }
           }
         const runner = createHumanTestRunner(runtime, {
           approvalPolicy: 'deny-all',
           structuredOutputScript: {
-            'human.terminal_review': [decide('reject'), decide('reject'), decide('auto_approve')],
+            'human.terminal_review': [
+              decide('reject', '用户仅授权计算。'),
+              decide('reject', '创建目录违反用户要求。'),
+              decide('auto_approve', '仅执行已授权的计算。')
+            ],
             'human.brain': [
               send(blocked, Number.MAX_SAFE_INTEGER),
               send(blocked),
@@ -414,14 +422,21 @@ describe('ai tool hand terminal review', () => {
             result.requests[2].includes(
               JSON.stringify(isWindows ? result.accepted.replace('\n', '\r') : result.accepted)
             ) &&
-            decisions.join(',') === 'reject,needs_human_review,auto_approve' &&
-            filterAiRunEventsByType(result.events, 'approval_batch_required').length === 1 &&
+            decisions.join(',') === 'reject,reject,auto_approve' &&
+            filterAiRunEventsByType(result.events, 'approval_batch_required').length === 0 &&
             feedback.length === 4 &&
             !feedback[0].ok &&
             feedback[0].content.includes('readEndPosition 超出当前输出范围') &&
-            !feedback[1].ok &&
-            feedback[1].content.includes('用户仅授权计算') &&
-            !feedback[2].ok &&
+            feedback
+              .slice(1, 3)
+              .every(
+                (item) =>
+                  !item.ok &&
+                  item.content.includes('审核模型已拒绝') &&
+                  item.content.includes('未执行')
+              ) &&
+            feedback[1].content.includes('用户仅授权计算。') &&
+            feedback[2].content.includes('创建目录违反用户要求。') &&
             feedback[3].ok &&
             feedback[3].content.includes('OK5') &&
             states.length === 2 &&
@@ -430,7 +445,17 @@ describe('ai tool hand terminal review', () => {
           {
             name: 'terminal-stdin-reviewed-on-every-write',
             message: '仅发送单次获批的精确输入，审核与消息日志应当一致。',
-            data: result
+            data: {
+              status: result.output.status,
+              exists: result.exists,
+              decisions,
+              feedback: feedback.map(({ toolCallId, ok, content }) => ({
+                toolCallId,
+                ok,
+                content
+              })),
+              states
+            }
           }
         )
       }
@@ -510,7 +535,11 @@ describe('ai tool hand terminal review', () => {
           {
             name: 'terminal-ai-review-failure-escalates',
             message: '审核异常必须人工确认，拒绝后零副作用。',
-            data: result
+            data: {
+              status: result.output.status,
+              exists: result.exists,
+              decisions: result.reviewDecisions
+            }
           }
         )
       }
@@ -596,7 +625,12 @@ describe('ai tool hand terminal review', () => {
           {
             name: 'terminal-ai-review-incomplete-escalates',
             message: 'AI 审核遗漏命令时必须人工确认，拒绝后零副作用。',
-            data: result
+            data: {
+              status: result.output.status,
+              exists: result.exists,
+              calls: result.reviewCallCount,
+              decisions: result.reviewDecisions
+            }
           }
         )
       }
@@ -687,7 +721,11 @@ describe('ai tool hand terminal review', () => {
           {
             name: 'terminal-full-access-skips-review',
             message: '完全访问不进入 AI 或人工审核。',
-            data: result
+            data: {
+              status: result.output.status,
+              exists: result.exists,
+              reviewCount: result.reviewCount
+            }
           }
         )
       }

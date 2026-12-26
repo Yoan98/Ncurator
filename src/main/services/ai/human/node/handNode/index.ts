@@ -4,6 +4,7 @@ import type { ChatMessageLogEntry, JsonObject } from '../../../../../../shared/t
 import type { AiRunContext } from '../../../types'
 import { emitToolProcessCompleted, emitToolProcessStarted } from '../../../events/processEvents'
 import { mergeArtifactRefs } from '../../../utils/artifacts'
+import { buildTerminalRejectionFeedback } from '../../prompts/terminalReview'
 import { buildModelToolResultDelivery } from '../../shared/modelToolResult'
 import { buildToolFeedback } from '../../shared/toolFeedback'
 import { resolveToolErrorMessage } from '../../shared/toolError'
@@ -402,14 +403,6 @@ async function runReviewedCalls(
       commands: reviewCandidates,
       pendingIds: new Set(calls.map((c) => c.toolCallId))
     })
-    const rejected = reviewResult.decisions.filter((d) => d.decision === 'reject')
-    if (rejected.length && input.cache.previousTerminalRejection) {
-      for (const item of rejected) item.decision = 'needs_human_review'
-    }
-    input.cache.previousTerminalRejection = reviewResult.decisions.some(
-      (d) => d.decision === 'reject'
-    )
-
     await input.ctx.appendMessageLog([
       buildTerminalReviewAnnotation({ reviewId, result: reviewResult })
     ])
@@ -423,14 +416,13 @@ async function runReviewedCalls(
       })),
       completedAt: Date.now()
     })
-    if (input.cache.previousTerminalRejection) {
+    const rejected = reviewResult.decisions.filter((d) => d.decision === 'reject')
+    if (rejected.length) {
       return blocked(
         new Map(
-          rejected.map((item) => [
-            item.commandId,
-            'AI 审核拒绝，本次操作未执行。' +
-              item.reason +
-              ' 请调整方案或向用户确认，不得绕过该决定。'
+          rejected.map(({ commandId, reason }) => [
+            commandId,
+            buildTerminalRejectionFeedback(reason)
           ])
         )
       )

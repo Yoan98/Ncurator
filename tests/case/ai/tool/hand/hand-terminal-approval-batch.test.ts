@@ -1,15 +1,125 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { ToolMessage } from '@langchain/core/messages'
 import { describe, it } from 'vitest'
 import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
   buildCompleteTaskDecision,
+  buildLoadToolsetsDecision,
   collectTerminalReviewCommandIds,
   filterAiRunEventsByType
 } from '../../human/testUtils'
 
 describe('ai tool hand backend', () => {
+  it('hand-terminal-review-mixed-rejection', async () => {
+    await runBackendCase({
+      caseId: 'hand-terminal-review-mixed-rejection',
+      harnessMode: 'mock-llm',
+      domain: 'ai',
+      suite: 'tool',
+      groups: ['hand'],
+      description: '混合调用中单项被审核模型拒绝，整组不执行，主模型收到每项独立反馈。',
+      fixtures: [],
+      runMode: 'single',
+      execute: async (runtime) => {
+        const sourcePath = path.join(runtime.workspaceRoot, 'note.txt')
+        await fs.writeFile(sourcePath, '原文')
+        const calls = [
+          { toolName: 'file_read', args: { sourcePath } },
+          ...['approved', 'blocked', 'pending'].map((dir) => ({
+            toolName: 'terminal_run',
+            args: { command: 'mkdir ' + dir, workdir: runtime.workspaceRoot }
+          }))
+        ]
+        const decisions = ['auto_approve', 'reject', 'needs_human_review']
+        const reasons = ['已授权创建。', '超出指定目录范围。', '需要确认范围。']
+        let received: { id: string; content: string }[] = []
+        const runner = createHumanTestRunner(runtime, {
+          approvalPolicy: 'deny-all',
+          chatToolsWrapper: (chat) => async (request) => {
+            if (request.caller === 'human.brain') {
+              received = request.messages.flatMap((message) =>
+                message instanceof ToolMessage
+                  ? [{ id: message.tool_call_id, content: String(message.content) }]
+                  : []
+              )
+            }
+            return chat(request)
+          },
+          structuredOutputScript: {
+            'human.terminal_review': [
+              ({ user }) => ({
+                decisions: collectTerminalReviewCommandIds(user)
+                  .map((commandId, index) => ({
+                    commandId,
+                    decision: decisions[index],
+                    reason: reasons[index]
+                  }))
+                  .reverse()
+              })
+            ],
+            'human.brain': [
+              {
+                output: buildLoadToolsetsDecision({
+                  toolsetNames: ['text-file'],
+                  summary: '加载文本工具'
+                })
+              },
+              {
+                output: {
+                  thought: { next: '读取文件并创建目录' },
+                  nextAction: { action: 'hand', calls }
+                }
+              },
+              { output: buildCompleteTaskDecision({ summary: '本批操作未执行。' }) }
+            ]
+          }
+        })
+        const output = await runner.run({
+          taskId: runtime.taskId,
+          userInput: '读取 note.txt，只创建 approved 目录。'
+        })
+        const ids = (await runner.ctx.loadMessageLog()).flatMap(({ entry }) =>
+          entry.kind === 'assistant' && entry.toolCalls.length === calls.length
+            ? entry.toolCalls.map((call) => call.id)
+            : []
+        )
+        return {
+          output,
+          ids,
+          received: received.filter((item) => ids.includes(item.id)),
+          files: await fs.readdir(runtime.workspaceRoot),
+          events: runtime.eventCollector.snapshot()
+        }
+      },
+      assert: async (result, runtime) => {
+        const skipped = '同批次有操作未获批准，此工具调用未执行。'
+        runtime.assertThat(
+          result.output.status === 'completed' &&
+            result.files.join(',') === 'note.txt' &&
+            filterAiRunEventsByType(result.events, 'approval_batch_required').length === 0 &&
+            filterAiRunEventsByType(result.events, 'terminal_step_started').length === 0 &&
+            result.ids.length === 4 &&
+            result.received.length === 4 &&
+            result.received.every(
+              (item, index) =>
+                item.id === result.ids[index] &&
+                (index === 2
+                  ? item.content.includes('审核模型已拒绝') &&
+                    item.content.includes('超出指定目录范围。')
+                  : item.content === skipped)
+            ),
+          {
+            name: 'mixed-tools-receive-individual-rejection-feedback',
+            message: '被拒绝项单独说明原因，其余调用保留同批未执行反馈，工具编号顺序不变。',
+            data: { ids: result.ids, received: result.received, files: result.files }
+          }
+        )
+      }
+    })
+  })
+
   it('hand-terminal-approval-batch', async () => {
     await runBackendCase({
       caseId: 'hand-terminal-approval-batch',
