@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_E2E_TIMEOUT_MS,
-  createWorkbenchNewSession,
+  dismissWorkbenchLlmConfigMissingNotification,
   dismissWorkbenchPartnerDeleteConfirmation,
   getWorkbenchLocator,
   openWorkbenchPartnerDeleteConfirmation,
+  selectWorkbenchModel,
   sendWorkbenchMessage,
   openWorkbenchResourceTab,
   setupWorkbenchWithTempWorkspace,
   startLocalWorkbenchHttpServer,
   waitForWorkbenchAiRunCompletion,
+  waitForVisiblePartnerRow,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
 
@@ -531,7 +533,27 @@ describe('workbench browser lifecycle e2e', () => {
           ).toBe(true)
           checkpoint('move-menu-closed')
 
-          await createWorkbenchNewSession(page)
+          // With a native browser view active the partner form lives in a child window.
+          const createPartnerOverBrowser = async () => {
+            const name = `伙伴 ${Date.now()}`
+            const opening = runtime.electronApp.waitForEvent('window')
+            await getWorkbenchLocator(page, workbenchSelectors.newPartnerButton).click()
+            const overlay = await opening
+            const form = getWorkbenchLocator(overlay, workbenchSelectors.createPartnerModal)
+            const input = form.getByTestId(workbenchSelectors.createPartnerNameInput)
+            await input.fill(name)
+            await expect
+              .poll(() => form.locator('.nc-config-footer .ant-btn-primary').isEnabled())
+              .toBe(true)
+            const closed = overlay.waitForEvent('close', { timeout: 10_000 })
+            await input.press('Enter')
+            await closed
+            await waitForVisiblePartnerRow(page, name)
+            await dismissWorkbenchLlmConfigMissingNotification(page)
+            await getWorkbenchLocator(page, workbenchSelectors.input).waitFor({ state: 'visible' })
+            await selectWorkbenchModel(page, liveEnv.modelName)
+          }
+          await createPartnerOverBrowser()
           await page.waitForFunction(
             (testId) => document.querySelector(`[data-testid="${testId}"]`) === null,
             workbenchSelectors.contentPanelShell
@@ -567,7 +589,7 @@ describe('workbench browser lifecycle e2e', () => {
           const finalRuntime = await inspectBrowserRuntime()
           checkpoint('session-restored')
 
-          await createWorkbenchNewSession(page)
+          await createPartnerOverBrowser()
           await page.waitForFunction(
             (testId) => document.querySelector(`[data-testid="${testId}"]`) === null,
             workbenchSelectors.contentPanelShell
