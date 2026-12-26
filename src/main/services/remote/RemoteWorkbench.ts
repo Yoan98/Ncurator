@@ -161,6 +161,7 @@ export class RemoteWorkbench {
       text: string
       error?: boolean
       pending?: boolean
+      durationMs?: number
       files: Awaited<ReturnType<RemoteFiles['describe']>>
       run?: string
     }[] = []
@@ -175,6 +176,7 @@ export class RemoteWorkbench {
         text: msg.content || msg.assistantProgressText || '',
         error: msg.error,
         pending: msg.pending,
+        durationMs: msg.runDurationMs,
         files,
         run: msg.runId
       }
@@ -204,7 +206,14 @@ export class RemoteWorkbench {
     }
     const revision = createHash('sha256').update(JSON.stringify(out)).digest('base64url')
     if (revision === input.revision) return { unchanged: true, revision }
-    return { ...out, revision, ...(history !== input.history && { messages }) }
+    // The directory preview is needed on entry, never for polling or older pages.
+    const latest = !input.revision && before === undefined
+      ? await store.aiRun.listLatestUserInputs()
+      : undefined
+    const recent = latest && Object.fromEntries(
+      list.filter((p) => latest.has(p.id)).map((p) => [p.id, latest.get(p.id)])
+    )
+    return { ...out, revision, recent, ...(history !== input.history && { messages }) }
   }
 
   async handle(account: DesktopAccount, peer: string, input: Input, valid: () => boolean) {

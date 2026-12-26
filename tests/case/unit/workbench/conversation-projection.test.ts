@@ -38,6 +38,19 @@ const buildLogRecord = (input: {
 })
 
 describe('conversationProjection', () => {
+  it('keeps finished run time independent of delivery and excludes active runs', () => {
+    const messages = projectAiConversationMessages({
+      partnerId: 'partner-1',
+      records: [],
+      runs: [
+        buildRun({ id: 'done', createdAt: 100, finishedAt: 72100 }),
+        buildRun({ id: 'active', status: 'running', createdAt: 73000, finishedAt: undefined })
+      ]
+    })
+    expect(messages.find((m) => m.id === 'done-assistant')?.runDurationMs).toBe(72000)
+    expect(messages.find((m) => m.id === 'active-assistant')).not.toHaveProperty('runDurationMs')
+  })
+
   it('previews the last visible progress in a historical turn with no final answer', () => {
     const run = buildRun({
       id: 'continued',

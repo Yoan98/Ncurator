@@ -774,6 +774,8 @@ export interface ChatMessage {
   processAnchor?: { runId: string; at: number }
   /** Last user-visible progress message when the run has no delivery text. */
   assistantProgressText?: string
+  /** Completed run time from the desktop clock. */
+  runDurationMs?: number
   content: string
   timestamp: number
   contentNodes?: ChatMessageContentNode[]

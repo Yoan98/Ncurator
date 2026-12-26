@@ -846,11 +846,15 @@ describe('unit ai persistence backend', () => {
     const task = { text: '整理周报', nonce: crypto.randomUUID(), model: 'managed:1', tokens: [], effort: 'high', permission: 'review' }
     expect(await call('send', { ...task, effort: 'low' })).toHaveProperty('error')
     expect(await Promise.all([call('send', task), call('send', task)])).toEqual([{ ok: true }, { ok: true }])
+    const previews = vi.spyOn(storage.aiRun, 'listLatestUserInputs')
     const snapshot = await call('snapshot')
+    expect(snapshot).toMatchObject({ recent: { [partner.id]: { preview: task.text, createdAt: expect.any(Number) } } })
     expect(snapshot).toMatchObject({ model: selected, active: [{ controlled: true }] })
     expect((await service.openPartner({ partnerId: partner.id })).messages.filter(m => m.role === 'user')).toHaveLength(1)
     if (!('revision' in snapshot)) throw new Error('missing revision')
     expect(await call('snapshot', { revision: snapshot.revision })).toMatchObject({ unchanged: true })
+    await call('snapshot', { before: Date.now() })
+    expect(previews).toHaveBeenCalledTimes(1)
   })
 
   it('restricts remote submissions and run controls to the signed-in managed session', async () => {

@@ -118,6 +118,9 @@ export const projectAiConversationMessages = (input: {
         conversationRunId: run.conversationRunId || run.id,
         userMessageId: run.userMessageId,
         content: deliveryContent,
+        ...(!isActive && run.finishedAt !== undefined && run.finishedAt >= run.createdAt
+          ? { runDurationMs: run.finishedAt - run.createdAt }
+          : {}),
         ...(assistantProgressText ? { assistantProgressText } : {}),
         timestamp:
           run.status === 'continued'
