@@ -97,7 +97,7 @@ import {
   type ChatScrollAnchor
 } from '../../../shared/workbench/chatScrollAnchor'
 import { dismissBootSplash, failBootSplash } from '../utils/bootSplash'
-import { HiOutlineCog6Tooth, HiOutlineDevicePhoneMobile } from 'react-icons/hi2'
+import { HiOutlineCog6Tooth } from 'react-icons/hi2'
 import { createAssistantTurn } from '../components/workbench/assistantTurn'
 import AssistantTurnCard from '../components/workbench/AssistantTurnCard'
 import WorkbenchFind from '../components/workbench/WorkbenchFind'
@@ -1309,7 +1309,7 @@ const ChatPage: React.FC = () => {
   }), [])
 
   const openSettings = useCallback(
-    (section: 'general' | 'model' | 'workspace' | 'remote'): void => {
+    (section: 'general' | 'model' | 'workspace'): void => {
       void flushCurrentUiState().then(() => navigate(`/settings/${section}`))
     },
     [flushCurrentUiState, navigate]
@@ -6303,15 +6303,10 @@ const ChatPage: React.FC = () => {
 
         <div className="px-2 py-2">
           {getRendererRuntime().distribution === 'domestic' ? (
-            <>
-              <button type="button" className="nc-sidebar-nav-row mb-1 w-full gap-2" onClick={() => openSettings('remote')}>
-                <HiOutlineDevicePhoneMobile className="h-[18px] w-[18px]" />{t(($) => $.remote.phone)}
-              </button>
-              <div className="nc-account-footer">
-                <DesktopAccountMenu onSettings={() => openSettings('general')} />
-                <SidebarUpdateControl compact />
-              </div>
-            </>
+            <div className="nc-account-footer">
+              <DesktopAccountMenu onSettings={() => openSettings('general')} />
+              <SidebarUpdateControl compact />
+            </div>
           ) : (
             <div className="flex items-center">
               <button

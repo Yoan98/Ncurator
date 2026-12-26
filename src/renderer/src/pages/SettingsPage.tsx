@@ -1,4 +1,4 @@
-import RemoteSettingsPanel from '../components/settings/RemoteSettingsPanel'
+import RemoteSettingsPanel, { RemoteHelpLink } from '../components/settings/RemoteSettingsPanel'
 import { t, getRendererRuntime } from '../i18n'
 import React, { useEffect, useMemo, useState } from 'react'
 import { ConfigProvider } from 'antd'
@@ -173,7 +173,12 @@ const SettingsPage: React.FC = () => {
             <div className="nc-settings-content">
               <header className="nc-settings-header">
                 <h1>{sectionMeta.title}</h1>
-                {sectionMeta.description && <p>{sectionMeta.description}</p>}
+                {sectionMeta.description && (
+                  <p>
+                    {sectionMeta.description}
+                    {currentSection === 'remote' && <RemoteHelpLink />}
+                  </p>
+                )}
               </header>
 
               <div className="min-h-0 flex-1">

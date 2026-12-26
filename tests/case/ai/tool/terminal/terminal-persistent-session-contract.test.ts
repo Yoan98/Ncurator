@@ -114,6 +114,19 @@ describe('ai tool terminal backend', () => {
                 readEndPosition: read.readEndPosition
               })
             : read
+        const paged = await harness.invoke<TerminalRunResult>('terminal_run', {
+          command: isWindows
+            ? "[Console]::Write('x' * 18129); exit 23"
+            : "printf '%018129d' 0; exit 23",
+          maxWaitSeconds: 10
+        })
+        const outOfRange = await harness.invoke<{ error: string }>('terminal_write_stdin', {
+          terminalId: paged.terminalId,
+          readEndPosition: 9_007_199_254_740
+        })
+        const tail = await harness.invoke<TerminalReadResult>('terminal_write_stdin', {
+          terminalId: paged.terminalId
+        })
         const nonZero = await harness.invoke<TerminalRunResult>('terminal_run', {
           command: isWindows
             ? 'Set-Content -LiteralPath terminal-nonzero.txt -Value nonzero; cmd /c exit 1'
@@ -162,6 +175,8 @@ describe('ai tool terminal backend', () => {
           running,
           read,
           completedRead,
+          outOfRange,
+          tail,
           nonZero,
           detachedAllowed,
           redirectAllowed,
@@ -172,6 +187,19 @@ describe('ai tool terminal backend', () => {
         }
       },
       assert: async (result, runtime) => {
+        runtime.assertThat(
+          result.outOfRange.error ===
+            'readEndPosition 超出当前输出范围，当前末尾位置为 18129。\n省略 readEndPosition 可从上次交付位置 16000 继续读取。' &&
+            result.tail.output.length === 2129 &&
+            result.tail.readEndPosition === 18129 &&
+            !result.tail.hasMoreOutput &&
+            result.tail.exitCode === 23,
+          {
+            name: 'terminal-out-of-range-read-preserves-tail',
+            message: '读取位置越界应保留末页，默认续读仍可取得剩余输出与退出码。',
+            data: { outOfRange: result.outOfRange, tail: result.tail }
+          }
+        )
         runtime.assertThat(
           result.pipe.exitCode === 0 &&
             result.pipe.output.trim() === 'plain-pipe' &&

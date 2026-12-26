@@ -1,19 +1,53 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Button, Popconfirm, QRCode, Switch } from 'antd'
-import { HiOutlineComputerDesktop, HiOutlineDevicePhoneMobile } from 'react-icons/hi2'
+import { Alert, App, Button, Popconfirm, QRCode, Switch } from 'antd'
+import {
+  HiOutlineArrowUpRight,
+  HiOutlineComputerDesktop,
+  HiOutlineDevicePhoneMobile,
+  HiOutlineSquare2Stack
+} from 'react-icons/hi2'
 import { OFFICIAL_ORIGINS } from '../../../../shared/appPreferences'
 import type { RemoteCommand, RemoteStatus } from '../../../../shared/remoteControl'
-import { getRendererRuntime, t } from '../../i18n'
+import { getManualUrl, getRendererRuntime, t } from '../../i18n'
 import { useDesktopAccount } from '../../contexts/DesktopAccountContext'
+import devices from '../../assets/img/remote-devices.svg'
+
+const linkStyle =
+  'inline-flex items-center gap-1 text-[13px] text-[var(--notion-text-soft)] underline underline-offset-4 hover:text-[var(--notion-text)]'
+
+export function RemoteHelpLink() {
+  const url = getManualUrl('#remote-control')
+  return (
+    <a
+      href={url}
+      className={`ml-3 ${linkStyle}`}
+      onClick={(event) => {
+        event.preventDefault()
+        void window.api.openExternal(url)
+      }}
+    >
+      {t(($) => $.remote.help)}
+      <HiOutlineArrowUpRight aria-hidden />
+    </a>
+  )
+}
 
 export default function RemoteSettingsPanel() {
   const { snapshot, run } = useDesktopAccount()
+  const { message, modal } = App.useApp()
   const user = snapshot.status === 'signed_in' ? snapshot.userNo : undefined
   const [status, setStatus] = useState<RemoteStatus>()
   const [failed, setFailed] = useState(false)
+  const [busy, setBusy] = useState(false)
   const serial = useRef(0)
+  const writing = useRef(false)
   const update = useCallback(async (command: RemoteCommand) => {
+    if (writing.current) return
     const current = ++serial.current
+    if (command.action !== 'status') {
+      writing.current = true
+      setBusy(true)
+    }
     try {
       const value = await window.api.remoteControl(command)
       if (current === serial.current) {
@@ -22,10 +56,18 @@ export default function RemoteSettingsPanel() {
       }
     } catch {
       if (current === serial.current) setFailed(true)
+    } finally {
+      if (current === serial.current && writing.current) {
+        writing.current = false
+        setBusy(false)
+      }
     }
   }, [])
   useEffect(() => {
     setStatus(undefined)
+    setFailed(false)
+    setBusy(false)
+    writing.current = false
     if (!user) return
     const read = () => void update({ action: 'status' })
     read()
@@ -35,80 +77,159 @@ export default function RemoteSettingsPanel() {
       serial.current++
     }
   }, [update, user])
-  if (!user)
-    return (
-      <Button type="primary" onClick={() => void run('begin')}>
-        {t(($) => $.remote.login)}
-      </Button>
-    )
   const url = (getRendererRuntime().accountWebOrigin ?? OFFICIAL_ORIGINS.domestic) + '/remote'
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(url)
+      void message.success(t(($) => $.remote.copied))
+    } catch {
+      void message.error(t(($) => $.remote.copyFailed))
+    }
+  }
+  function toggle(enabled: boolean) {
+    if (!enabled && status?.peers.length) {
+      modal.confirm({
+        title: t(($) => $.remote.disable),
+        content: t(($) => $.remote.disableHint),
+        okText: t(($) => $.remote.confirmDisable),
+        okButtonProps: { danger: true },
+        onOk: () => update({ action: 'disable' })
+      })
+    } else void update({ action: enabled ? 'enable' : 'disable' })
+  }
+  const online = !!status?.enabled && status.online
+  const light = online ? 'bg-[var(--notion-green)]' : 'bg-[var(--notion-text-faint)]'
+  const icon = 'grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--notion-surface)]'
   return (
-    <div className="h-full overflow-y-auto pb-8 text-sm">
+    <div className="nc-settings-scroll h-full overflow-y-auto pb-8 text-sm">
       {failed && <Alert type="error" message={t(($) => $.remote.failed)} />}
-      <div className="flex items-center gap-3 py-4">
-        <HiOutlineComputerDesktop size={22} />
-        <b>{status?.label}</b>
-        <span
-          className={`size-2 rounded-full ${status?.online ? 'bg-green-600' : 'bg-neutral-400'}`}
-        />
-        <span>{status?.online ? t(($) => $.remote.online) : t(($) => $.remote.offline)}</span>
-        <Switch
-          className="ml-auto"
-          aria-label={t(($) => $.remote.title)}
-          disabled={!status}
-          checked={status?.enabled}
-          onChange={(enabled) => void update({ action: enabled ? 'enable' : 'disable' })}
-        />
+      <div className="flex items-center gap-3.5 border-y border-[var(--notion-line)] py-5">
+        <span className={icon}>
+          <HiOutlineComputerDesktop size={23} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <strong className="text-[15px] font-semibold wrap-anywhere">
+            {status?.label || t(($) => $.remote.computer)}
+          </strong>
+          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--notion-text-soft)]">
+            <span className={`size-2 rounded-full ${light}`} />
+            {!status?.enabled
+              ? t(($) => $.remote.off)
+              : online
+                ? t(($) => $.remote.online)
+                : t(($) => $.remote.offline)}
+          </div>
+        </div>
+        {user ? (
+          <Switch
+            aria-label={t(($) => $.remote.title)}
+            disabled={!status || busy}
+            checked={!!status?.enabled}
+            onChange={toggle}
+          />
+        ) : (
+          <Button type="primary" onClick={() => void run('begin')}>
+            {t(($) => $.remote.login)}
+          </Button>
+        )}
       </div>
-      <p className="text-[var(--notion-text-soft)]">{t(($) => $.remote.managed)}</p>
-      {status?.enabled && (
-        <>
-          {status.pending.map((device) => (
-            <div
-              key={device.peer}
-              className="my-4 rounded-xl border border-[var(--notion-border)] p-5"
-            >
-              <b>{t(($) => $.remote.request, { value1: device.label })}</b>
-              <div className="my-2 font-mono text-xl">{device.peer.slice(0, 6)}</div>
-              <p>{t(($) => $.remote.scope)}</p>
-              <div className="mt-4 flex gap-2">
-                <Button
-                  type="primary"
-                  onClick={() => void update({ action: 'allow', peer: device.peer })}
-                >
-                  {t(($) => $.remote.allow)}
-                </Button>
-                <Button onClick={() => void update({ action: 'deny', peer: device.peer })}>
-                  {t(($) => $.remote.deny)}
-                </Button>
-              </div>
+      {!online && (
+        <div className="my-7 flex flex-wrap items-center justify-center gap-5 text-[13px] text-[var(--notion-text-soft)]">
+          <img src={devices} width={156} height={91} alt="" />
+          {!user
+            ? t(($) => $.remote.loginHint)
+            : status?.enabled
+              ? t(($) => $.remote.connecting)
+              : t(($) => $.remote.offHint)}
+        </div>
+      )}
+      {online &&
+        status.pending.map((device) => (
+          <div
+            key={device.peer}
+            className="mt-5 rounded-2xl border border-[var(--notion-line-strong)] p-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">{t(($) => $.remote.request)}</h2>
+              <HiOutlineDevicePhoneMobile size={20} />
             </div>
-          ))}
-          <div className="my-4 flex flex-wrap items-center gap-6 rounded-xl bg-[var(--notion-hover)] p-5">
-            <QRCode value={url} size={140} bgColor="#fff" color="#222" />
-            <div>
-              <b>{t(($) => $.remote.scan)}</b>
-              <p className="my-2">{t(($) => $.remote.same)}</p>
-              <button className="underline" onClick={() => void window.api.openExternal(url)}>
-                {url}
-              </button>
+            <p className="text-[var(--notion-text-soft)]">{device.label}</p>
+            <div className="my-4 flex gap-1.5 font-mono text-xl font-semibold">
+              {[...device.peer.slice(0, 6)].map((char, i) => (
+                <span
+                  key={i}
+                  className="grid h-11 w-9 place-items-center rounded-lg bg-[var(--notion-surface)] [&:nth-child(3)]:mr-1"
+                >
+                  {char}
+                </span>
+              ))}
+            </div>
+            <p className="text-[13px] text-[var(--notion-text-soft)]">{t(($) => $.remote.scope)}</p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                disabled={busy}
+                onClick={() => void update({ action: 'deny', peer: device.peer })}
+              >
+                {t(($) => $.remote.deny)}
+              </Button>
+              <Button
+                disabled={busy}
+                type="primary"
+                onClick={() => void update({ action: 'allow', peer: device.peer })}
+              >
+                {t(($) => $.remote.allow)}
+              </Button>
             </div>
           </div>
+        ))}
+      {online && !status.pending.length && (
+        <div className="mt-6 flex flex-wrap items-center gap-6 rounded-2xl border border-[var(--notion-line)] bg-[var(--notion-sidebar)] p-6">
+          <QRCode value={url} size={128} bgColor="#fff" color="#222" />
+          <div className="min-w-44 flex-1">
+            <h2 className="text-[17px] font-semibold">{t(($) => $.remote.scan)}</h2>
+            <p className="my-1.5 text-[13px] text-[var(--notion-text-soft)]">
+              {t(($) => $.remote.same)}
+            </p>
+            <button
+              type="button"
+              className={`${linkStyle} min-h-8`}
+              onClick={() => void copyLink()}
+            >
+              <HiOutlineSquare2Stack size={15} />
+              {t(($) => $.remote.copy)}
+            </button>
+          </div>
+        </div>
+      )}
+      {!!status?.peers.length && (
+        <section className="mt-7">
+          <h2 className="mb-2 font-semibold">{t(($) => $.remote.devices)}</h2>
           {status.peers.map((device) => (
-            <div className="flex items-center gap-2 py-3" key={device.peer}>
-              <HiOutlineDevicePhoneMobile size={18} />
-              {device.label} · {device.peer.slice(0, 6)}
+            <div
+              className="flex items-center gap-3 border-b border-[var(--notion-line)] py-3 last:border-0"
+              key={device.peer}
+            >
+              <span className={icon}>
+                <HiOutlineDevicePhoneMobile size={21} />
+              </span>
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                {device.label}
+                <div className="text-xs text-[var(--notion-text-soft)]">
+                  {new Date(device.at).toLocaleString()}
+                </div>
+              </div>
               <Popconfirm
                 title={t(($) => $.remote.revokeTitle)}
+                description={device.label}
+                okText={t(($) => $.remote.revoke)}
+                okButtonProps={{ danger: true }}
                 onConfirm={() => update({ action: 'revoke', peer: device.peer })}
               >
-                <Button className="ml-auto" size="small">
-                  {t(($) => $.remote.revoke)}
-                </Button>
+                <Button disabled={busy}>{t(($) => $.remote.revoke)}</Button>
               </Popconfirm>
             </div>
           ))}
-        </>
+        </section>
       )}
     </div>
   )

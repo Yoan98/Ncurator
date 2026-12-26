@@ -96,6 +96,21 @@ it('persists only changed snapshots after complete tool batches and replays the 
 })
 
 describe.runIf(win || process.platform === 'darwin')('real terminal interactions', () => {
+  it('rejects out-of-range reads before waiting, writing, interrupting or closing a live PTY', async () => {
+    const manager = create()
+    const { terminalId } = await manager.run(start)
+    const key = { ...scope, terminalId }
+    const invalid = { ...key, readEndPosition: Number.MAX_SAFE_INTEGER }
+    await expect(manager.read({ ...invalid, maxWaitSeconds: 60 })).rejects.toThrow('readEndPosition')
+    await expect(manager.read({ ...invalid, chars: 'exit 9\r' })).rejects.toThrow('readEndPosition')
+    await expect(manager.read({ ...invalid, action: 'interrupt' })).rejects.toThrow('readEndPosition')
+    await expect(manager.read({ ...invalid, action: 'close' })).rejects.toThrow('readEndPosition')
+    expect(manager.list(scope)).toMatchObject([{ terminalId, status: 'running' }])
+    const result = await manager.read({ ...key, chars: 'exit 0\r', maxWaitSeconds: 6 })
+    expect(result).toMatchObject({ terminalStatus: 'exited', exitCode: 0 })
+    expect(manager.list(scope)).toHaveLength(0)
+  }, 12000)
+
   it.runIf(win)(
     'keeps long lines on page one after PTY progress redraws',
     async () => {

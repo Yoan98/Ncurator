@@ -389,6 +389,15 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       }
     },
     {
+      label: '读取位置超出当前输出末尾，保留未读内容',
+      input: { terminalId: 'term-a1b2c3', readEndPosition: 999 },
+      ok: false,
+      data: {
+        error:
+          'readEndPosition 超出当前输出范围，当前末尾位置为 642。\n省略 readEndPosition 可从上次交付位置 548 继续读取。'
+      }
+    },
+    {
       label: '读取完成（命令已结束）',
       input: { terminalId: 'term-a1b2c3', readEndPosition: 548, maxWaitSeconds: 60 },
       ok: true,

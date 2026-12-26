@@ -55,7 +55,9 @@ const collectApprovalBatchItems = (input: {
           {
             terminalId,
             chatSessionId: ctx.isSubagent ? ctx.runId : ctx.partnerId,
-            workspaceId: ''
+            workspaceId: '',
+            readEndPosition:
+              typeof call.args.readEndPosition === 'number' ? call.args.readEndPosition : undefined
           },
           call.toolCallId,
           call.args.chars,

@@ -104,9 +104,9 @@ type Session = SessionKey & {
   expiry?: NodeJS.Timeout
 }
 
-type Interaction = SessionKey &
+type InteractionTarget = SessionKey & { readEndPosition?: number }
+type Interaction = InteractionTarget &
   WatchOptions & {
-    readEndPosition?: number
     chars?: string
     action?: 'interrupt' | 'close'
     context?: AiRunContext
@@ -123,6 +123,9 @@ export type TerminalEvidence = {
 }
 type InputSnapshot = { terminalId: string; chars: string; input: string; version: number }
 type PendingPage = { toolCallId: string; cursor: number; final: boolean }
+const defaultReadPosition = (session: Session, pending?: PendingPage[]) =>
+  pending?.at(-1)?.cursor ?? session.deliveredCursor
+
 type Reservation = {
   ownerPartnerId: string
   chatSessionId: string
@@ -349,10 +352,17 @@ export class TerminalSessionManager {
     }
   }
 
-  private requireSession(key: SessionKey) {
+  private requireSession(key: InteractionTarget) {
     const s = this.sessions.get(key.terminalId)
     if (!s || key.chatSessionId !== s.chatSessionId || key.workspaceId !== s.workspaceId)
       throw Error('terminal_not_found')
+    if (key.readEndPosition !== undefined && key.readEndPosition > s.outputCursor) {
+      const position = defaultReadPosition(s, this.interactions.getStore()?.pages?.get(s))
+      throw Error(
+        `readEndPosition 超出当前输出范围，当前末尾位置为 ${s.outputCursor}。\n` +
+          `省略 readEndPosition 可从上次交付位置 ${position} 继续读取。`
+      )
+    }
     return s
   }
 
@@ -371,7 +381,7 @@ export class TerminalSessionManager {
   }
 
   prepareInput(
-    key: SessionKey,
+    key: InteractionTarget,
     callId: string,
     chars: string,
     ctx: Authority
@@ -482,7 +492,7 @@ export class TerminalSessionManager {
   private collect(s: Session, toolCallId?: string, cursor?: number): TerminalCommandResult {
     const pages = this.interactions.getStore()?.pages
     const pending = pages?.get(s)
-    const start = pending?.at(-1)?.cursor ?? s.deliveredCursor
+    const start = defaultReadPosition(s, pending)
     const page = this.readOutput(s, cursor ?? start)
     if (s.cancelled && s.status === 'exited') page.hasMoreOutput = false
     const final = s.status === 'exited' && !page.hasMoreOutput
@@ -716,7 +726,7 @@ export class TerminalSessionManager {
   private readOutput(session: Session, requestedCursor: number): TerminalOutputPage {
     const watermark = session.outputCursor
     const skippedChars = session.outputBaseCursor - requestedCursor
-    const start = Math.max(session.outputBaseCursor, Math.min(watermark, requestedCursor))
+    const start = Math.max(session.outputBaseCursor, requestedCursor)
     const end = Math.min(start + this.readMaxChars, watermark)
     const offset = start - session.outputBaseCursor
     return {

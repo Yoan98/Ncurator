@@ -270,10 +270,15 @@ describe('ai tool hand terminal review', () => {
         const blocked = createDirectoryCommand(target) + '\r'
         const accepted = isWindows ? "  'OK'+(2+3); exit 0\n" : '  echo OK$((2+3)); exit 0\r'
         let terminalId = ''
-        const send = (chars: string) => () =>
+        const send = (chars: string, readEndPosition?: number) => () =>
           buildToolDecision({
             toolName: 'terminal_write_stdin',
-            args: { terminalId, chars, maxWaitSeconds: 5 },
+            args: {
+              terminalId,
+              chars,
+              maxWaitSeconds: 5,
+              ...(readEndPosition === undefined ? {} : { readEndPosition })
+            },
             summary: '向已打开的终端发送输入'
           })
         const decide =
@@ -295,7 +300,13 @@ describe('ai tool hand terminal review', () => {
           approvalPolicy: 'deny-all',
           structuredOutputScript: {
             'human.terminal_review': [decide('reject'), decide('reject'), decide('auto_approve')],
-            'human.brain': [send(blocked), send(blocked), send(accepted), { output: complete }]
+            'human.brain': [
+              send(blocked, Number.MAX_SAFE_INTEGER),
+              send(blocked),
+              send(blocked),
+              send(accepted),
+              { output: complete }
+            ]
           }
         })
         const ctx = runner.ctx
@@ -405,12 +416,14 @@ describe('ai tool hand terminal review', () => {
             ) &&
             decisions.join(',') === 'reject,needs_human_review,auto_approve' &&
             filterAiRunEventsByType(result.events, 'approval_batch_required').length === 1 &&
-            feedback.length === 3 &&
+            feedback.length === 4 &&
             !feedback[0].ok &&
-            feedback[0].content.includes('用户仅授权计算') &&
+            feedback[0].content.includes('readEndPosition 超出当前输出范围') &&
             !feedback[1].ok &&
-            feedback[2].ok &&
-            feedback[2].content.includes('OK5') &&
+            feedback[1].content.includes('用户仅授权计算') &&
+            !feedback[2].ok &&
+            feedback[3].ok &&
+            feedback[3].content.includes('OK5') &&
             states.length === 2 &&
             states[0].includes(result.terminalId) &&
             states[1] === '<terminal_sessions>none</terminal_sessions>',

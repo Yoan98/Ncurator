@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 140">
+  <defs>
+    <g id="gg-blue"><polygon points="32,9 51,19 51,45 32,55 13,45 13,19" fill="#3b6fba" stroke="#3b6fba" stroke-width="8" stroke-linejoin="round"/></g>
+    <symbol id="gg-happy" viewBox="0 0 64 64"><use href="#gg-blue"/><path d="M21 33q4-8 9 0m4 0q4-8 9 0" stroke="#fff" fill="none" stroke-linecap="round" stroke-width="3.1"/></symbol>
+    <g id="gg-eyes" fill="#fff"><rect x="23" y="26" width="6" height="11" rx="3"/><rect x="36" y="26" width="6" height="11" rx="3"/></g>
+    <symbol id="gg-leaf" viewBox="0 0 64 64"><path d="M23 45h22c6.4 0 11.5-4.6 11.5-10.4 0-5.4-4.1-9.8-9.4-10.3C45.6 17.8 39.8 14 32.8 14 25.2 14 19 18.8 17.8 25.6 13.2 26.5 10 30.7 10 36 10 41 13.9 45 18.8 45H23Z" fill="#3d8b5a" stroke="#3d8b5a" stroke-width="8" stroke-linejoin="round"/><use href="#gg-eyes" transform="translate(0 1)"/></symbol>
+  </defs>
+  <g stroke-linejoin="round" fill="none" stroke-linecap="round">
+    <ellipse cx="120" cy="123" rx="100" ry="5.8" fill="#4b382311"/>
+    <path d="M114 38C136 6 179 5 200 32" stroke="#aaa69d" stroke-width="1.6" stroke-dasharray="3 6"/>
+    <circle cx="158" cy="15" r="4.3" fill="#26905a"/>
+    <g transform="translate(15 35) rotate(-3 72 48)" stroke="#252421" stroke-width="2.4">
+      <rect x="12" y="1" width="129" height="80" rx="8" fill="#fff"/>
+      <rect x="18" y="7" width="117" height="68" rx="4" fill="#e3edfb" stroke="none"/>
+      <path d="M2 79h149c0 6-4 10-10 10H12C6 89 2 85 2 79Z" fill="#fff"/>
+      <path d="M70 81h14" stroke-width="3.5"/>
+      <use href="#gg-happy" x="46" y="11" width="60" height="60" stroke="none"/>
+    </g>
+    <g transform="translate(169 41) rotate(9 22 42)" stroke="#252421" stroke-width="2.5">
+      <rect x="0" y="0" width="46" height="84" rx="9" fill="#fff"/>
+      <path d="M17 6h12m-11 71h10" stroke-width="2.3"/>
+      <use href="#gg-leaf" x="5" y="21" width="36" height="36" stroke="none"/>
+      <path d="M13 59h20m-16 6h12" stroke="#aaa69d" stroke-width="2"/>
+    </g>
+    <path d="M32 23v-9m-4 4.5h8M221 51l5-7m1 16 8-2" stroke="#dba12a" stroke-width="2.7"/>
+    <path d="m150 53 8-1m-5-10 5 3m-6 16 5-3" stroke="#252421" stroke-width="2.3"/>
+  </g>
+</svg>

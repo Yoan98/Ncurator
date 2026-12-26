@@ -114,6 +114,9 @@ describe('terminal transports', () => {
       manager.withInteractions([key.terminalId], work, deferred)
     await batch(async () => {
       expect((await read('a')).output).toBe('def')
+      await expect(read('beyond-end', 13)).rejects.toThrow(
+        'readEndPosition 超出当前输出范围，当前末尾位置为 12。\n省略 readEndPosition 可从上次交付位置 6 继续读取。'
+      )
       expect((await read('b')).output).toBe('ghi')
       // The second result failed to reach the transcript.
       manager.confirmDelivery(new Set(['a']))
@@ -134,6 +137,43 @@ describe('terminal transports', () => {
     })
     expect(manager.list(scope)).toHaveLength(0)
     await expect(read('g')).rejects.toThrow('terminal_not_found')
+  })
+
+  it('keeps unread output after an invalid cursor and accepts the exact end', async () => {
+    const manager = createManager(undefined, 10000, 6)
+    const first = await manager.run({
+      ...scope,
+      workspaceRootPath: await createRoot(),
+      command: platform === 'windows' ? "[Console]::Write('ABCDEFGHIJ'); exit 3" : 'printf ABCDEFGHIJ; exit 3'
+    })
+    expect(first).toMatchObject({ output: 'ABCDEF', hasMoreOutput: true, exitCode: 3 })
+    const key = { ...scope, terminalId: first.terminalId }
+    await expect(
+      manager.read({ ...key, chatSessionId: 'other', readEndPosition: 11 })
+    ).rejects.toThrow('terminal_not_found')
+    await expect(manager.read({ ...key, readEndPosition: 9_007_199_254_740 })).rejects.toThrow(
+      'readEndPosition 超出当前输出范围，当前末尾位置为 10。\n省略 readEndPosition 可从上次交付位置 6 继续读取。'
+    )
+    expect((await manager.read({ ...key, readEndPosition: 0 })).output).toBe('ABCDEF')
+    await manager.withInteractions(
+      [first.terminalId],
+      async () => {
+        expect(await manager.read({ ...key, toolCallId: 'tail' })).toMatchObject({
+          output: 'GHIJ',
+          readEndPosition: 10,
+          hasMoreOutput: false,
+          exitCode: 3
+        })
+        expect(await manager.read({ ...key, toolCallId: 'end', readEndPosition: 10 })).toMatchObject({
+          output: '',
+          readEndPosition: 10,
+          hasMoreOutput: false
+        })
+        manager.confirmDelivery(new Set(['tail', 'end']))
+      },
+      { deferDelivery: true }
+    )
+    expect(manager.list(scope)).toHaveLength(0)
   })
 
   it('executes six short launches before committing their joint receipt without exhausting capacity', async () => {

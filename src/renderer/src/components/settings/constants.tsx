@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import type { SettingsSectionMeta, SettingsSectionValue } from './types'
 import {
   HiCloudArrowDown,
-  HiOutlineDevicePhoneMobile,
+  HiOutlineComputerDesktop,
   HiOutlineAdjustmentsHorizontal,
   HiOutlineRectangleStack,
   HiSparkles
@@ -32,7 +32,7 @@ export const SETTINGS_SECTION_META: Record<SettingsSectionValue, SettingsSection
     title: t(($) => $.remote.title),
     description: t(($) => $.remote.description),
     path: '/settings/remote',
-    icon: <HiOutlineDevicePhoneMobile className="h-5 w-5" />
+    icon: <HiOutlineComputerDesktop className="h-5 w-5" />
   },
   general: {
     value: 'general',
