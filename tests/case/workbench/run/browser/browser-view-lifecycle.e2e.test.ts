@@ -546,7 +546,13 @@ describe('workbench browser lifecycle e2e', () => {
               .poll(() => form.locator('.nc-config-footer .ant-btn-primary').isEnabled())
               .toBe(true)
             const closed = overlay.waitForEvent('close', { timeout: 10_000 })
-            await input.press('Enter')
+            // Submitting can close the child before Playwright receives the key-up response.
+            try {
+              await input.press('Enter')
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error)
+              if (!/Target page, context or browser has been closed/u.test(message)) throw error
+            }
             await closed
             await waitForVisiblePartnerRow(page, name)
             await dismissWorkbenchLlmConfigMissingNotification(page)
