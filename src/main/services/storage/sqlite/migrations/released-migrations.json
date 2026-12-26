@@ -1,5 +1,5 @@
 {
-  "publishedThrough": 31,
+  "publishedThrough": 32,
   "migrations": [
     {
       "version": 1,
@@ -186,6 +186,12 @@
       "name": "memory_scopes",
       "file": "031_memory_scopes.ts",
       "sha256": "0b43ceac5dc5a3b9a2ca17eb6f173c38675388a8fa1f7f8fe68d5875ddddb08b"
+    },
+    {
+      "version": 32,
+      "name": "workbench_preferences",
+      "file": "032_workbench_preferences.ts",
+      "sha256": "1e8aa61f80dcbd7ef5e0d665d7349289afa0e4b2abdd4ddae3e9d6187a15772e"
     }
   ]
 }
