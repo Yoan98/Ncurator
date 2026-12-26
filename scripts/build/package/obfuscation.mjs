@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url)
 const obfuscatorPackage = require('javascript-obfuscator/package.json')
 
 export const MAIN_OBFUSCATION_SCHEMA_VERSION = 1
-export const MAIN_OBFUSCATION_CONFIGURATION_VERSION = 5
+export const MAIN_OBFUSCATION_CONFIGURATION_VERSION = 6
 export const MAX_MAIN_OBFUSCATION_GROWTH_BYTES = 3 * 1024 * 1024
 
 export const PROTECTED_MAIN_PLAINTEXT_MARKERS = [
@@ -71,7 +71,8 @@ export const createMainObfuscationOptions = (relativePath) => ({
   stringArrayRotate: true,
   stringArrayShuffle: true,
   splitStrings: true,
-  splitStringsChunkLength: 12,
+  // Longer fragments reduce the number of lookups in large text constants.
+  splitStringsChunkLength: 24,
   controlFlowFlattening: false,
   deadCodeInjection: false,
   debugProtection: false,
