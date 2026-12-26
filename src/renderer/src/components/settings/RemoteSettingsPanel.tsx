@@ -13,7 +13,7 @@ import { useDesktopAccount } from '../../contexts/DesktopAccountContext'
 import devices from '../../assets/img/remote-devices.svg'
 
 const linkStyle =
-  'inline-flex items-center gap-1 text-[13px] text-[var(--notion-text-soft)] underline underline-offset-4 hover:text-[var(--notion-text)]'
+  'inline-flex items-center gap-1 text-[13px] text-[var(--notion-text-soft)]! underline! underline-offset-4 hover:text-[var(--notion-text)]!'
 
 export function RemoteHelpLink() {
   const url = getManualUrl('#remote-control')
