@@ -292,7 +292,7 @@ describe('ai human context compaction node', () => {
     expect(cache.messages).toBeUndefined()
   })
 
-  it('calls history then turn-prefix prompts on a mid-turn split and keeps checkpoint in conversation', async () => {
+  const splitTurn = (chatText: AiRunContext['chatText'], withHistory = true) => {
     const lastPair = [
       logRecord(8, assistantEntry('2', 'b'.repeat(400))),
       logRecord(9, toolEntry('2', 'c'.repeat(400)))
@@ -316,36 +316,49 @@ describe('ai human context compaction node', () => {
       logRecord(7, toolEntry('1', 'n'.repeat(8000))),
       ...lastPair
     ]
-    const prompts: Array<{ system: string; user: string }> = []
+    const prompts: Parameters<AiRunContext['chatText']>[0][] = []
     const appended: ChatMessageLogEntry[] = []
     const events: AiRunEvent[] = []
-    const ctx = {
+    const ctx: AiRunContext = {
       ...createContext(),
       humanRuntimeOverrides: {
         modelContextWindowTokens: contextWindowForTail(costOf(lastPair))
       },
-      loadMessageLog: async () => records,
+      loadMessageLog: async () => withHistory ? records : records.slice(4),
       appendMessageLog: async (entries) => {
         appended.push(...entries)
       },
-      chatText: async (request) => {
-        prompts.push({ system: request.system, user: request.user })
-        return request.user.includes('原始请求') ? '前半轮摘要' : '历史摘要'
+      chatText: (request) => {
+        prompts.push(request)
+        return chatText(request)
       },
       checkCancelled: () => undefined,
       sendEvent: (event: AiRunEvent) => {
         events.push(event)
       }
-    } as AiRunContext
+    }
     const cache = createHumanRuntimeCache()
     cache.currentUserLogAppended = true
     const node = createContextCompactionNode({ ctx, cache })
-    await node(
-      createInitialHumanState({
-        taskId: 'task-split',
-        userInput: 'continue'
-      })
+    const run = () => node(createInitialHumanState({ taskId: 'task-split', userInput: 'continue' }))
+    return { ctx, cache, run, prompts, appended, events }
+  }
+
+  it('starts both summaries together and commits one ordered checkpoint when history finishes last', async () => {
+    const history = Promise.withResolvers<string>()
+    const prefix = Promise.withResolvers<string>()
+    const { run, cache, prompts, appended, events } = splitTurn(({ user }) =>
+      user.includes('## 原始请求') ? prefix.promise : history.promise
     )
+    const pending = run()
+    await Promise.resolve()
+    expect(prompts).toHaveLength(2)
+    prefix.resolve('前半轮摘要')
+    await prefix.promise
+    expect(appended).toHaveLength(0)
+    expect(cache.messages).toBeUndefined()
+    history.resolve('历史摘要')
+    await pending
 
     expect(prompts).toHaveLength(2)
     expect(prompts[0]?.user).not.toContain('<previous-summary>')
@@ -353,17 +366,18 @@ describe('ai human context compaction node', () => {
     expect(prompts[0]?.user).toContain('## 目标\n写周报')
     expect(prompts[1]?.user).toContain('## 原始请求')
     expect(prompts[1]?.user).not.toContain('<previous-summary>')
-    expect(appended[0]?.kind).toBe('annotation')
-    if (appended[0]?.kind === 'annotation' && appended[0].eventType === 'compaction_checkpoint') {
-      expect(appended[0].payload.summary).toContain('历史摘要')
-      expect(appended[0].payload.summary).toContain('**本轮上下文（本轮已拆分）**')
-      expect(appended[0].payload.summary).toContain('前半轮摘要')
-      expect(appended[0].payload.throughSeq).toBe(7)
-    }
+    expect(appended).toHaveLength(1)
+    expect(appended[0]).toMatchObject({
+      kind: 'annotation',
+      eventType: 'compaction_checkpoint',
+      payload: { summary: joinSplitCompactionSummary('历史摘要', '前半轮摘要'), throughSeq: 7 }
+    })
     expect(cache.messages?.map((message) => message.getType())).toEqual(['system', 'human', 'ai', 'tool'])
     expect(isCompactedBrainUserMessage(cache.messages![1]!)).toBe(true)
     expect(cache.messages?.some((message) => String(message.content) === 'u'.repeat(80))).toBe(false)
     expect(cache.messages?.filter(isCurrentBrainUserMessage)).toHaveLength(0)
+    expect(compactionEvents(events).started).toHaveLength(1)
+    expect(compactionEvents(events).completed).toHaveLength(1)
     expect(compactionEvents(events).completed[0]).toMatchObject({
       throughSeq: 7,
       firstKeptSeq: 8,
@@ -373,5 +387,57 @@ describe('ai human context compaction node', () => {
       foldedCount: 6,
       tailCount: 2
     })
+  })
+
+  it('skips the history request when only the current turn is folded', async () => {
+    const { run, prompts, appended } = splitTurn(async () => '前半轮摘要', false)
+    await run()
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0].user).toContain('## 原始请求')
+    expect(appended).toMatchObject([
+      { payload: { summary: joinSplitCompactionSummary('', '前半轮摘要') } }
+    ])
+  })
+
+  it.each(['history', 'prefix'])('cancels and drains the other request on %s failure', async (branch) => {
+    const failure = new Error(branch)
+    let settled = false
+    const { run, prompts, appended, cache, events } = splitTurn(async ({ user, signal }) => {
+      if ((user.includes('## 原始请求') ? 'prefix' : 'history') === branch) throw failure
+      await new Promise<void>((resolve) => signal!.addEventListener('abort', () => resolve(), { once: true }))
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      settled = true
+      throw new Error('cancelled sibling')
+    })
+    cache.lastBrainInputTokens = 42
+    await expect(run()).rejects.toBe(failure)
+    expect(prompts).toHaveLength(2)
+    expect(settled).toBe(true)
+    expect(appended).toHaveLength(0)
+    expect(cache.messages).toBeUndefined()
+    expect(cache.lastBrainInputTokens).toBe(42)
+    expect(compactionEvents(events).completed).toHaveLength(0)
+  })
+
+  it('does not fold away the original messages on a blank summary', async () => {
+    const { run, appended } = splitTurn(async ({ user }) =>
+      user.includes('## 原始请求') ? '   ' : '历史摘要'
+    )
+    await expect(run()).rejects.toMatchObject({ providerCode: 'invalid_output' })
+    expect(appended).toHaveLength(0)
+  })
+
+  it('checks for cancellation again before persisting the completed summaries', async () => {
+    let returned = 0
+    const { ctx, run, appended, events } = splitTurn(async () => {
+      returned++
+      return '摘要'
+    })
+    ctx.checkCancelled = () => {
+      if (returned === 2) throw new Error('stopped')
+    }
+    await expect(run()).rejects.toThrow('stopped')
+    expect(appended).toHaveLength(0)
+    expect(compactionEvents(events).completed).toHaveLength(0)
   })
 })

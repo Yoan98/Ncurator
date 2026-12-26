@@ -406,14 +406,14 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 - 切点之前的日志按消息顺序拼成纯文本，只在下一轮 `[user]` 前空一行。完整保留用户原文及视频意见截图引用。已有摘要从最近一次 checkpoint 读出，作为历史压缩 `<conversation>` 中的一条 `[user]`。
 - 压缩输入只取工具正文开头 2,000 个字符。终端渲染器生成的执行状态、退出码和分页信息按记录中的末尾边界完整保留，不从命令输出猜测。主模型保留区的工具结果不受此裁剪影响。
 - 工具图片归入对应的工具结果，按原顺序保留路径、尺寸、类型和字节数。完整读图结果已经列出前三项时只补字节数。主模型传图使用的附加消息不进入摘要，不改变主模型的图片预算或投递。
-- 切点落在一轮中间时：**两次**压缩。第一次压该轮 User **之前**的历史；第二次压该轮被切掉的前半（含 User）。无更早历史则第一次省略。已有 Compact User 时，旧摘要作为 conversation 里的一条 `[user]` 送进历史那次，不再使用 `<previous-summary>`。
+- 切点落在一轮中间时，从同一份日志快照并行生成两份摘要。一份概括该轮 User 之前的历史，另一份概括该轮被切掉的前半（含 User）。旧摘要作为一条 `[user]` 进入历史部分。没有更早历史和旧摘要时，只请求本轮前半的摘要。
 
 ### 5.3 执行
 
 1. `context_budget` 先将尚未写入的本轮 `user` 落库，再判断可折范围和压缩条件。预算检查按会话增量读取已提交日志，保留最近压缩边界所在行及之后的记录，过滤仅供展示的消息。发现记录删除或末行被替换时重新加载。运行恢复、审批及实际压缩读取完整历史。
 2. 压缩模型：system 只锁角色（不要继续对话，只出摘要）。格式指令在 user 侧。切点前的原文进 `<conversation>`。历史压缩只用六栏提示词；半截压缩用三栏提示词。不要 `<previous-summary>`。各栏保持简短，保留精确路径、函数名和报错原文。
 3. **先**算 `throughSeq`（全量 log 里 `< firstKept.seq` 的最大 seq，可以是 annotation；tail 为空时取全量最大 seq）。对不上则 **硬停** `compaction_bookmark_unresolved`：不调压缩模型、不发 started、不写 checkpoint。
-4. 再调压缩模型；只 append **一条** `compaction_checkpoint`（`throughSeq`、`summary` 等）。`summary` 是压缩模型原文，不含注入时的说明和标签。`context_compaction_started` / `completed` 带切点：`throughSeq`、`firstKeptSeq`、`historyFloorSeq`、`historyFloorKind`（`compaction` / `none`）、`isSplitTurn`、`foldedCount`、`tailCount`。`targetMessageCount` / `sourceMessageCount` 仍等于 `foldedCount`。
+4. 每份摘要独立重试。任一路最终失败或返回空白时，取消另一路正在执行的请求或重试等待，待两路结束后返回原始错误。所有需要的摘要都有效且任务未取消时，按历史、本轮前半的固定顺序合并，只写一条 `compaction_checkpoint`。`summary` 不含投影时的说明和标签。`context_compaction_started` / `completed` 带切点 `throughSeq`、`firstKeptSeq`、`historyFloorSeq`、`historyFloorKind`（`compaction` / `none`）、`isSplitTurn`、`foldedCount`、`tailCount`。`targetMessageCount` / `sourceMessageCount` 仍等于 `foldedCount`。
 5. 写完 checkpoint 后整段重投影：`projectBrainMessagesFromLog({ appendCurrentUser: false })`，再 `[System, …projection]`。同 run 压完时本轮 user 已在 log：若它 `seq > throughSeq` 会出现在 tail；若半截把它折进摘要，则不会再投影出来，也不得再 append 一条当前 User。投影后 `context_budget` 会把本次 run 缓存的 Workspace Instructions 重插到 System 之后。
 6. `stage → context_budget`（与图边 `context_compaction → context_budget` 一致），再由 budget 进 brain。同 run 过程继续 `appendLogEntriesToCache`，不每次全量重投影。
 
@@ -647,7 +647,7 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 `classifyManagedLlmRetry` 驱动馆长模型的自动重试，沿用 `AI_LLM_CALL_MAX_RETRY_ATTEMPTS=5`：
 
 - 与自定义 API 共用客户端的同一套重试决策、上限、固定等待和重试行 UI；分类器只判定是否可重试，不决定等待时间。分类信号按服务商事实输入，计费不参与判定；
-- 只对 `upstream_timeout`、`upstream_interrupted`、`upstream_error`、`upstream_rate_limited`、`incomplete`、`invalid_output`、`failed`、`unavailable` 且 `retryable=true` 的失败重试；瞬时传输失败（连接中断、后端短时不可用、恢复查询不可用）用**同一 requestId** 重试并采用固定 5 秒等待，仍为 5 次（约 25 秒），服务端按 requestId 去重，不会重复执行；已 settled 的失败才用新 requestId 作为新调用重试；已计费同样可重试，可能再次计费；
+- 只对 `upstream_timeout`、`upstream_interrupted`、`upstream_error`、`upstream_rate_limited`、`incomplete`、`invalid_output`、`failed`、`unavailable` 且 `retryable=true` 的失败重试；瞬时传输失败（连接中断、后端短时不可用、恢复查询不可用）用**同一 requestId** 重试，等待间隔和次数遵循下方统一规则，服务端按 requestId 去重，不会重复执行；已 settled 的失败才用新 requestId 作为新调用重试；已计费同样可重试，可能再次计费；
 - 新调用重试携带诊断字段 `retryOf`（本次调用的首个 requestId）与 `retry`（第几次换号，从 1 开始，协议范围 1–100）。首次请求不带这两个字段。同 ID 的传输重发、恢复和鉴权刷新不推进序号，独立调用重新起算。字段只由客户端调用状态生成，不接受外部透传，不参与鉴权、去重或计费决策。
 - 准入前明确未受理的 429 `model_concurrency_limited` 与 409 `settlement_in_progress` 不调用上游、不冻结或消费，按统一重试等待保留原 requestId 重试；
 - 已受理后返回的 `settlement_pending`、`settlement_in_progress`、`client_disconnected` 不重放；202/已受理且未结束时按原 requestId 查回或重试，不重新生成；已 settled 才用新 requestId；
@@ -662,18 +662,18 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 
 工具调用模式下，正常结束后既没有非空白正文，也没有可执行或待修复的工具调用时，按 `invalid_output` 重试本次模型请求。重试耗尽后报告失败，不生成空白交付，也不重放已执行的工具。内容过滤和输出截断保留各自的结束语义。
 
-`classifyLlmRetry`（自定义 API）与 `classifyManagedLlmRetry`（馆长）由同一重试循环驱动，沿用 `AI_LLM_CALL_MAX_RETRY_ATTEMPTS=5` 和固定 5 秒的 `AI_LLM_CALL_RETRY_INTERVAL_MS`，退避时间不再由分类器决定。前者按 HTTP/provider code/异常类型分类，后者信任服务端稳定 `retryable` 作为准入/终态信号，并额外把已受理后的 `settlement_pending`、`settlement_in_progress`、`client_disconnected` 视为不可重放；明确未受理的馆长准入拒绝为可重试。`billing` 不参与重试判定。
+`classifyLlmRetry`（自定义 API）与 `classifyManagedLlmRetry`（馆长）由同一重试循环驱动，首次失败后最多重试 5 次（`AI_LLM_CALL_MAX_RETRY_ATTEMPTS`），每次固定等待 10 秒（`AI_LLM_CALL_RETRY_INTERVAL_MS`）。前者按 HTTP/provider code/异常类型分类，后者信任服务端稳定 `retryable` 作为准入/终态信号，并额外把已受理后的 `settlement_pending`、`settlement_in_progress`、`client_disconnected` 视为不可重放；明确未受理的馆长准入拒绝为可重试。`billing` 不参与重试判定。
 
 浏览器 Stagehand 的馆长调用不经 `runLlmCallWithActivity`，由 `StagehandLangChainClient` 为每次逻辑调用创建独立 invocation，并复用 `runLlmAttempts` 的同一固定等待、5 次上限和取消语义；已结算失败的后续尝试使用新 requestId，未受理的准入拒绝保留原 requestId。
 
 | 优先级 | 信号 | 判定 |
 | --- | --- | --- |
-| 1 | HTTP status | 401/402/403 → 不重试；408/429/500/502/503/504 → 可重试（有上限），每次重试固定等待 5 秒 |
-| 2 | providerCode / type | `insufficient_balance`、`quota_exceeded`、`invalid_api_key`、`authentication_error` 等不重试。`rate_limit_exceeded`、`timeout`、`request_timeout`、`server_error`、`service_unavailable`、`invalid_output`、`resource_exhausted` 等可重试，沿用同一固定 5 秒等待 |
-| 3 | 类型信号 | `constructor.name` 为 `APIConnectionError` / `APIConnectionTimeoutError`，或 `error.name === 'TimeoutError'`（含一层 `cause`）→ 可重试，沿用同一固定 5 秒等待；馆长瞬时传输失败用同一 requestId 去重 |
+| 1 | HTTP status | 401/402/403 → 不重试；408/429/500/502/503/504 → 可重试 |
+| 2 | providerCode / type | `insufficient_balance`、`quota_exceeded`、`invalid_api_key`、`authentication_error` 等不重试。`rate_limit_exceeded`、`timeout`、`request_timeout`、`server_error`、`service_unavailable`、`invalid_output`、`resource_exhausted` 等可重试 |
+| 3 | 类型信号 | `constructor.name` 为 `APIConnectionError` / `APIConnectionTimeoutError`，或 `error.name === 'TimeoutError'`（含一层 `cause`）→ 可重试；馆长瞬时传输失败用同一 requestId 去重 |
 | 4 | unknown | **不重试**；不匹配文案 |
 
-馆长未受理拒绝（429 `model_concurrency_limited`、409 `settlement_in_progress`）在准入阶段由 `ManagedAdmissionRejection` 标记为可重试，使用同一固定 5 秒等待和原 requestId；其它 409 及未知 429 不纳入该入口。
+馆长未受理拒绝（429 `model_concurrency_limited`、409 `settlement_in_progress`）在准入阶段由 `ManagedAdmissionRejection` 标记为可重试，沿用原 requestId；其它 409 及未知 429 不纳入该入口。
 
 #### 告警（不停跑）
 

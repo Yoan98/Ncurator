@@ -30,6 +30,7 @@ import {
   type HistoryFloor
 } from '../../memory/transcript'
 import { renderMessagesForCompaction } from '../utils/messageTail'
+import { providerFailure } from '../../../providerFailure'
 import { createAiRunFailure } from '../../../utils/runFailure'
 
 const returnToContextBudget = (state: HumanState): HumanState => ({
@@ -40,40 +41,43 @@ const returnToContextBudget = (state: HumanState): HumanState => ({
   }
 })
 
-const compactConversation = async (input: {
+const summarize = async (input: {
   ctx: AiRunContext
   taskId: string
-  conversationText: string
+  historyText: string
+  prefixText?: string
 }): Promise<string> => {
-  const prompt = buildHistoryCompactionPrompt({
-    conversationText: input.conversationText
-  })
-  return input.ctx.chatText({
-    caller: 'human.context_compaction',
-    taskId: input.taskId,
-    system: prompt.system,
-    user: prompt.user,
-    schemaName: 'human_history_compaction',
-    temperature: 0.1
-  })
-}
+  const request = async (prompt: { system: string; user: string }, signal?: AbortSignal) => {
+    const text = await input.ctx.chatText({
+      caller: 'human.context_compaction',
+      taskId: input.taskId,
+      ...prompt,
+      schemaName: 'human_history_compaction',
+      temperature: 0.1,
+      signal
+    })
+    if (!text.trim()) throw providerFailure('invalid_output')
+    return text
+  }
 
-const compactTurnPrefix = async (input: {
-  ctx: AiRunContext
-  taskId: string
-  conversationText: string
-}): Promise<string> => {
-  const prompt = buildTurnPrefixCompactionPrompt({
-    conversationText: input.conversationText
-  })
-  return input.ctx.chatText({
-    caller: 'human.context_compaction',
-    taskId: input.taskId,
-    system: prompt.system,
-    user: prompt.user,
-    schemaName: 'human_history_compaction',
-    temperature: 0.1
-  })
+  if (input.prefixText === undefined) {
+    return request(buildHistoryCompactionPrompt({ conversationText: input.historyText }))
+  }
+  const prefix = buildTurnPrefixCompactionPrompt({ conversationText: input.prefixText })
+  if (!input.historyText) return joinSplitCompactionSummary('', await request(prefix))
+
+  const history = buildHistoryCompactionPrompt({ conversationText: input.historyText })
+  const group = new AbortController()
+  const calls = [request(history, group.signal), request(prefix, group.signal)] as const
+  try {
+    const [historySummary, prefixSummary] = await Promise.all(calls)
+    return joinSplitCompactionSummary(historySummary, prefixSummary)
+  } catch (error) {
+    // Stop the sibling's request or retry wait before propagating the original failure.
+    group.abort()
+    await Promise.allSettled(calls)
+    throw error
+  }
 }
 
 const buildCompactionCut = (
@@ -102,6 +106,7 @@ export const createContextCompactionNode = (input: {
       resolveEffectiveContextWindowTokens(input.ctx.humanRuntimeOverrides?.modelContextWindowTokens)
     )
     const currentRecords = await input.ctx.loadMessageLog()
+    input.ctx.checkCancelled()
     const split = splitLogForCompactionTail(currentRecords, retainTokens)
     if (!split.folded.length) return returnToContextBudget(state)
     const { folded, history, turnPrefix, isSplitTurn, throughSeq } = split
@@ -138,40 +143,24 @@ export const createContextCompactionNode = (input: {
     )
     const prefixText = isSplitTurn
       ? renderMessagesForCompaction(turnPrefix.map((record) => record.entry))
-      : ''
+      : undefined
     const sourceHistoryTokenEstimate = estimateTextTokens(
-      isSplitTurn ? `${historyText}\n${prefixText}` : historyText
+      prefixText === undefined ? historyText : `${historyText}\n${prefixText}`
     )
 
-    let summary: string
-    if (isSplitTurn) {
-      const historySummary = historyText.length
-        ? await compactConversation({
-            ctx: input.ctx,
-            taskId: state.task.taskId,
-            conversationText: historyText
-          })
-        : ''
-      const prefixSummary = await compactTurnPrefix({
-        ctx: input.ctx,
-        taskId: state.task.taskId,
-        conversationText: prefixText
-      })
-      summary = joinSplitCompactionSummary(historySummary, prefixSummary)
-    } else {
-      summary = await compactConversation({
-        ctx: input.ctx,
-        taskId: state.task.taskId,
-        conversationText: historyText
-      })
-    }
-
-    const tokenEstimateAfter = estimateTextTokens(String(summary || ''))
+    const summary = await summarize({
+      ctx: input.ctx,
+      taskId: state.task.taskId,
+      historyText,
+      prefixText
+    })
+    input.ctx.checkCancelled()
+    const tokenEstimateAfter = estimateTextTokens(summary)
     const compactBlockId = randomUUID()
     const compactBlock = {
       id: compactBlockId,
       kind: 'compacted_history' as const,
-      summary: String(summary || '').trim() || '已整理当前工作记忆。',
+      summary: summary.trim(),
       createdAt: Date.now(),
       tokenEstimateBefore: budgetTokensBefore,
       sourceHistoryTokenEstimate,

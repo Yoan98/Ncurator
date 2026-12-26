@@ -8,4 +8,4 @@ export const AI_LLM_CALL_IDLE_TIMEOUT_MS = 240_000
 /** Max automatic retries after the first LLM failure (UI: 正在重试 n/5). */
 export const AI_LLM_CALL_MAX_RETRY_ATTEMPTS = 5
 /** Fixed wait after each failed attempt before the next automatic retry. */
-export const AI_LLM_CALL_RETRY_INTERVAL_MS = 5_000
+export const AI_LLM_CALL_RETRY_INTERVAL_MS = 10_000

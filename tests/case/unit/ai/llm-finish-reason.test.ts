@@ -1,6 +1,7 @@
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createChatModel } from '../../../../src/main/services/llm/chatModel'
+import { AI_LLM_CALL_RETRY_INTERVAL_MS } from '../../../../src/main/services/ai/constants'
 import { createAiLlmExecutor, type AiLlmDriver } from '../../../../src/main/services/ai/llmExecutor'
 import type { AiLlmStreamingMode, LlmRuntimeConfig } from '../../../../src/shared/types'
 
@@ -53,7 +54,7 @@ describe('ai llm finish reason', () => {
     }
     vi.mocked(createChatModel).mockReturnValue({ bindTools: () => ({ stream }) } as never)
     const pending = run()
-    await vi.advanceTimersByTimeAsync(4999)
+    await vi.advanceTimersByTimeAsync(AI_LLM_CALL_RETRY_INTERVAL_MS - 1)
     expect(attempts).toBe(1)
     await vi.advanceTimersByTimeAsync(1)
     expect((await pending).message.content).toBe('done')
@@ -67,7 +68,7 @@ describe('ai llm finish reason', () => {
     const failed = expect(run(undefined, 'force_non_stream')).rejects.toMatchObject({
       providerCode: 'invalid_output'
     })
-    await vi.advanceTimersByTimeAsync(25_000)
+    await vi.advanceTimersByTimeAsync(5 * AI_LLM_CALL_RETRY_INTERVAL_MS)
     await failed
     expect(invoke).toHaveBeenCalledTimes(6)
   })

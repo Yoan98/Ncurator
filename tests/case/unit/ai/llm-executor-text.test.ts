@@ -11,6 +11,7 @@ vi.mock('../../../../src/main/services/llm/chatModel', () => ({
   createChatModel: createChatModelMock
 }))
 
+import { AI_LLM_CALL_RETRY_INTERVAL_MS } from '../../../../src/main/services/ai/constants'
 import { createAiLlmExecutor } from '../../../../src/main/services/ai/llmExecutor'
 import type { AiLlmDriver } from '../../../../src/main/services/ai/llmExecutor'
 import { LlmProviderError } from '../../../../src/main/services/ai/errors'
@@ -317,8 +318,7 @@ describe('ai unit llm executor text path', () => {
         user: 'List files.'
       })
 
-      await vi.advanceTimersByTimeAsync(5_000)
-      await vi.advanceTimersByTimeAsync(5_000)
+      await vi.advanceTimersByTimeAsync(2 * AI_LLM_CALL_RETRY_INTERVAL_MS)
       const result = await resultPromise
 
       const retryStarted = events.filter(
@@ -379,8 +379,7 @@ describe('ai unit llm executor text path', () => {
         retryOutputErrors: true
       })
 
-      await vi.advanceTimersByTimeAsync(5_000)
-      await vi.advanceTimersByTimeAsync(5_000)
+      await vi.advanceTimersByTimeAsync(2 * AI_LLM_CALL_RETRY_INTERVAL_MS)
       const result = await resultPromise
       expect(result.output).toEqual({ ok: true })
       expect(callCount).toBe(3)
@@ -561,6 +560,156 @@ describe('ai unit llm executor text path', () => {
       message: '已取消',
       code: 'CANCELLED'
     })
+  })
+
+  const textRequests = (chatText: NonNullable<AiLlmDriver['chatText']>) => {
+    const run = new AbortController()
+    const events: AiRunEvent[] = []
+    const executor = createAiLlmExecutor({
+      eventCtx: { runId: 'run-summary', sendEvent: (event) => events.push(event) },
+      getConfig: async () => baseConfig,
+      saveConfig: async () => undefined,
+      checkCancelled: () => undefined,
+      abortSignal: run.signal,
+      driver: { chatText }
+    })
+    const request = (user: string, signal?: AbortSignal) =>
+      executor.chatText({
+        caller: 'human.context_compaction',
+        schemaName: 'human_history_compaction',
+        system: 'system',
+        user,
+        signal
+      })
+    return { request, run, events }
+  }
+
+  it.each(['group', 'run'])('forwards %s cancellation to both active text requests', async (source) => {
+    const group = new AbortController()
+    const signals: AbortSignal[] = []
+    const ready = Promise.withResolvers<void>()
+    const { run, request } = textRequests(async ({ signal }) => {
+      signals.push(signal!)
+      if (signals.length === 2) ready.resolve()
+      return new Promise<never>((_, reject) => {
+        signal!.addEventListener('abort', () => reject(signal!.reason), { once: true })
+      })
+    })
+    const pending = Promise.allSettled([request('history', group.signal), request('prefix', group.signal)])
+    await ready.promise
+    if (source === 'group') group.abort()
+    else run.abort()
+    expect(await pending).toMatchObject([
+      { status: 'rejected', reason: { code: 'CANCELLED' } },
+      { status: 'rejected', reason: { code: 'CANCELLED' } }
+    ])
+    expect(signals.every((signal) => signal.aborted)).toBe(true)
+    expect(run.signal.aborted).toBe(source === 'run')
+    expect(group.signal.aborted).toBe(source === 'group')
+  })
+
+  it('cancels a pending retry without resending it or cancelling later requests', async () => {
+    vi.useFakeTimers()
+    try {
+      const group = new AbortController()
+      const calls: string[] = []
+      const { request, events } = textRequests(async ({ user }) => {
+        calls.push(user)
+        if (user === 'history') throw Object.assign(new Error('busy'), { status: 429 })
+        return { output: 'done' }
+      })
+      const pending = request('history', group.signal)
+      const result = expect(pending).rejects.toMatchObject({ code: 'CANCELLED' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(events).toContainEqual(expect.objectContaining({ type: 'assistant_process_group_started' }))
+      group.abort()
+      await result
+      await vi.advanceTimersByTimeAsync(2 * AI_LLM_CALL_RETRY_INTERVAL_MS)
+      await expect(request('new')).resolves.toBe('done')
+      expect(calls).toEqual(['history', 'new'])
+      expect(events.filter((event) => event.type === 'assistant_process_group_completed')).toHaveLength(1)
+      expect(events.some((event) => event.type === 'assistant_process_group_failed')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the shared retry row until the last parallel summary recovers', async () => {
+    vi.useFakeTimers()
+    try {
+      const calls: string[] = []
+      const history = Promise.withResolvers<{ output: string }>()
+      const { request, events } = textRequests(async ({ user }) => {
+        const first = !calls.includes(user)
+        calls.push(user)
+        if (first) throw Object.assign(new Error(user), { status: 429 })
+        return user === 'history' ? history.promise : { output: 'prefix ok' }
+      })
+      const first = request('history')
+      const second = request('prefix')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(calls).toEqual(['history', 'prefix'])
+      expect(events.filter((event) => event.type === 'assistant_process_group_started')).toHaveLength(2)
+      await vi.advanceTimersByTimeAsync(AI_LLM_CALL_RETRY_INTERVAL_MS)
+      expect(calls).toEqual(['history', 'prefix', 'history', 'prefix'])
+      await expect(second).resolves.toBe('prefix ok')
+      const starts = events.filter((event) => event.type === 'assistant_process_group_started')
+      expect(starts.at(-1)).toMatchObject({ display: { kind: 'retry', message: 'history' } })
+      expect(events.some((event) => event.type === 'assistant_process_group_completed')).toBe(false)
+      history.resolve({ output: 'history ok' })
+      await expect(first).resolves.toBe('history ok')
+      expect(events.filter((event) => event.type === 'assistant_process_group_completed')).toHaveLength(1)
+      expect(calls).toEqual(['history', 'prefix', 'history', 'prefix'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('retries only the rejected summary without replaying its completed sibling', async () => {
+    vi.useFakeTimers()
+    try {
+      const calls: string[] = []
+      const { request } = textRequests(async ({ user }) => {
+        const first = !calls.includes(user)
+        calls.push(user)
+        if (user === 'prefix' && first) throw Object.assign(new Error('busy'), { status: 429 })
+        return { output: user }
+      })
+      const results = Promise.all([request('history'), request('prefix')])
+      await vi.advanceTimersByTimeAsync(AI_LLM_CALL_RETRY_INTERVAL_MS)
+      expect(calls).toEqual(['history', 'prefix', 'prefix'])
+      await expect(results).resolves.toEqual(['history', 'prefix'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('preserves the failed retry row when the sibling is cancelled', async () => {
+    vi.useFakeTimers()
+    try {
+      const group = new AbortController()
+      let attempts = 0
+      const { request, events } = textRequests(async ({ user }) => {
+        if (user === 'history' && ++attempts > 1) {
+          throw Object.assign(new Error('fatal'), { status: 400 })
+        }
+        throw Object.assign(new Error(user), { status: 429 })
+      })
+      const calls = [request('history', group.signal), request('prefix', group.signal)]
+      const failed = Promise.all(calls).catch((error) => {
+        group.abort()
+        throw error
+      })
+      const result = expect(failed).rejects.toThrow('fatal')
+      await vi.advanceTimersByTimeAsync(AI_LLM_CALL_RETRY_INTERVAL_MS)
+      await result
+      await Promise.allSettled(calls)
+      expect(events.filter((event) => event.type === 'assistant_process_group_failed')).toHaveLength(1)
+      expect(events.some((event) => event.type === 'assistant_process_group_completed')).toBe(false)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('cancels a hanging first-token stream within 500ms', async () => {

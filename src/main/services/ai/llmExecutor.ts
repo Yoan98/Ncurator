@@ -37,7 +37,8 @@ import {
 import {
   runLlmCallWithActivity,
   type LlmCallExecutionResult,
-  type LlmCallStreamObserver
+  type LlmCallStreamObserver,
+  type PendingLlmRetries
 } from './utils/structuredChatActivity'
 import { serializeChatToolsRequestWire } from './utils/llmRequestWire'
 
@@ -123,6 +124,7 @@ export type AiLlmDriver = {
 export type AiLlmTextRequest = {
   caller: string
   taskId?: string
+  signal?: AbortSignal
   schemaName: string
   system: string
   user: string
@@ -841,6 +843,7 @@ export const createAiLlmExecutor = (input: {
   driver?: AiLlmDriver
 }): AiLlmExecutor => {
   const defaultStreamingMode = resolveStreamingMode(input.defaultStreamingMode)
+  const pendingTextRetries: PendingLlmRetries = new Map()
 
   return {
     chatStructured: async <T extends Record<string, unknown>>(
@@ -916,10 +919,16 @@ export const createAiLlmExecutor = (input: {
 
     chatText: async (request: AiLlmTextRequest): Promise<string> => {
       input.checkCancelled()
+      const runSignal = input.abortSignal ?? input.eventCtx.abortSignal
+      const abortSignal = runSignal && request.signal
+        ? AbortSignal.any([runSignal, request.signal])
+        : runSignal ?? request.signal
+      if (abortSignal?.aborted) throw createCancelledError()
       const streamingMode = request.streamingMode || defaultStreamingMode
       const cfg = forManagedInvocation(await input.getConfig())
       const result = await runLlmCallWithActivity<string>({
-        ctx: input.eventCtx,
+        ctx: { ...input.eventCtx, abortSignal },
+        pendingRetries: pendingTextRetries,
         runId: input.eventCtx.runId,
         taskId: request.taskId,
         system: request.system,
@@ -940,7 +949,7 @@ export const createAiLlmExecutor = (input: {
         execute: async (observer) =>
           await withAbortTimeout({
             timeoutMs: AI_LLM_CALL_IDLE_TIMEOUT_MS,
-            externalSignal: input.abortSignal,
+            externalSignal: abortSignal,
             execute: async (signal, touch) =>
               await invokeTextChat({
                 driver: input.driver,

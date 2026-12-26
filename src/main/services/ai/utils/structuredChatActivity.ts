@@ -28,6 +28,7 @@ import {
   classifyLlmRetry,
   isLlmTransportError,
   runLlmAttempts,
+  type LlmAttemptFailure,
   type LlmRetryDecision
 } from '../llmRetry'
 import { normalizeStructuredOutputError } from '../structuredOutput'
@@ -64,6 +65,8 @@ export type LlmCallExecutionResult<T> = {
   usageMetadata?: JsonObject
   finishReason?: string
 }
+
+export type PendingLlmRetries = Map<string, Parameters<typeof emitLlmRetryProcessStarted>[0]>
 
 const isConnectionFailure = (error: unknown): boolean => {
   const providerError = findLlmProviderError(error)
@@ -137,6 +140,7 @@ const formatLlmActivitySummary = (input: {
 
 export const runLlmCallWithActivity = async <T>(input: {
   ctx: AiEventDispatchContext
+  pendingRetries?: PendingLlmRetries
   runId: string
   taskId?: string
   system: string
@@ -179,11 +183,31 @@ export const runLlmCallWithActivity = async <T>(input: {
     })
   }
   let latestRawText = ''
-  /** 当前重试行是否还挂着：重试成功开始出内容就要立刻撤掉，不能等整次调用结束。 */
-  let retryRowVisible = false
+  // The run has one retry row. Restore the previous waiter if the latest one recovers first.
+  let pending = input.pendingRetries
+  const visibleRetry = () => pending && [...pending.values()].at(-1)
+  const showRetry = ({ retryCount, maxRetries, error, decision }: LlmAttemptFailure) => {
+    const notice = {
+      sendEvent: input.ctx.sendEvent,
+      runId: input.runId,
+      callId,
+      attempt: retryCount,
+      maxAttempts: maxRetries,
+      message: decision.message,
+      connection: isConnectionFailure(error)
+    }
+    pending ??= new Map()
+    pending.delete(callId)
+    pending.set(callId, notice)
+    emitLlmRetryProcessStarted(notice)
+  }
   const clearRetryRow = (): void => {
-    if (!retryRowVisible) return
-    retryRowVisible = false
+    if (!pending?.has(callId)) return
+    const visible = visibleRetry()?.callId === callId
+    pending.delete(callId)
+    if (!visible) return
+    const previous = visibleRetry()
+    if (previous) return emitLlmRetryProcessStarted(previous)
     emitLlmRetryProcessCompleted({
       sendEvent: input.ctx.sendEvent,
       runId: input.runId,
@@ -292,45 +316,25 @@ export const runLlmCallWithActivity = async <T>(input: {
           })
         }
       },
-      onRetry: ({ retryCount, maxRetries, error, decision }) => {
-        retries = retryCount
+      onRetry: (failure) => {
+        retries = failure.retryCount
         waitingSince = Date.now()
         latestRawText = ''
         chunkCount = 0
         firstTokenAt = undefined
         observer.onReset?.()
-        retryRowVisible = true
-        emitLlmRetryProcessStarted({
-          sendEvent: input.ctx.sendEvent,
-          runId: input.runId,
-          callId,
-          attempt: retryCount,
-          maxAttempts: maxRetries,
-          message: decision.message,
-          connection: isConnectionFailure(error)
-        })
+        showRetry(failure)
       },
-      onFinalFailure: ({ retryCount, maxRetries, error, decision }) => {
-        if (retryCount === 0) return
-        // 重试行可能已在该次调用出内容时被撤掉；收口成失败行时要重新挂回去。
-        if (!retryRowVisible) {
-          retryRowVisible = true
-          emitLlmRetryProcessStarted({
-            sendEvent: input.ctx.sendEvent,
-            runId: input.runId,
-            callId,
-            attempt: retryCount,
-            maxAttempts: maxRetries,
-            message: decision.message,
-            connection: isConnectionFailure(error)
-          })
-        }
-        retryRowVisible = false
+      onFinalFailure: (failure) => {
+        if (failure.retryCount === 0 || isCancelledError(failure.error)) return
+        if (visibleRetry()?.callId !== callId) showRetry(failure)
+        // A cancelled sibling must not clear this terminal failure.
+        pending?.clear()
         emitLlmRetryProcessFailed({
           sendEvent: input.ctx.sendEvent,
           runId: input.runId,
           callId,
-          error: decision.message
+          error: failure.decision.message
         })
       },
       finalizeFailure: ({ error, decision }) => toProviderFailure(error, decision.retryable)
@@ -398,6 +402,7 @@ export const runLlmCallWithActivity = async <T>(input: {
     })
     return result
   } catch (error) {
+    if (isCancelledError(error)) clearRetryRow()
     const durationMs = Date.now() - startedAt
     recordCall(false, durationMs)
     const reason = reasonFromError(error)

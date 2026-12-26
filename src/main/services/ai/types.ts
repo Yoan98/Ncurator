@@ -18,6 +18,7 @@ import type { EmbeddingService } from '../vector/EmbeddingService'
 import type {
   AiLlmDriver,
   AiLlmTextMessagesRequest,
+  AiLlmTextRequest,
   AiLlmToolCallRequest,
   AiLlmToolCallResult
 } from './llmExecutor'
@@ -412,16 +413,7 @@ export type AiRunContext = {
     output: T
     usage?: AiLlmUsage
   }>
-  chatText: (input: {
-    caller: string
-    taskId?: string
-    system: string
-    user: string
-    schemaName: string
-    temperature?: number
-    streamingMode?: AiLlmStreamingMode
-    onTextDelta?: (text: string) => void
-  }) => Promise<string>
+  chatText: (input: AiLlmTextRequest) => Promise<string>
   chatMessages: (input: AiLlmTextMessagesRequest) => Promise<string>
   chatTools: (input: AiLlmToolCallRequest) => Promise<AiLlmToolCallResult>
   sendEvent: (event: AiRunEvent) => void

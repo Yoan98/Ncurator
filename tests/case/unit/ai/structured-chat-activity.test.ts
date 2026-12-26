@@ -24,7 +24,7 @@ const managedTelemetry = {
   streamingMode: 'force_stream'
 } as const
 
-const RETRY_INTERVAL_MS = 5_000
+const RETRY_INTERVAL_MS = 10_000
 const useRetryClock = (): void => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 }
@@ -215,7 +215,7 @@ describe('ai unit structured chat activity', () => {
     ['model_concurrency_limited', '模型请求排队中'],
     ['settlement_in_progress', '请求处理中']
   ] as const)(
-    'waits five seconds after a verified %s admission rejection and keeps the original call ID',
+    'waits ten seconds after a verified %s admission rejection and keeps the original call ID',
     async (code, message) => {
       useRetryClock()
       try {
@@ -596,7 +596,7 @@ describe('ai unit structured chat activity', () => {
     )
   })
 
-  it('uses one fixed five-second wait and at most five automatic retries for every retryable cause', async () => {
+  it('uses one fixed ten-second wait and at most five automatic retries for every retryable cause', async () => {
     useRetryClock()
     try {
       const events: AiRunEvent[] = []

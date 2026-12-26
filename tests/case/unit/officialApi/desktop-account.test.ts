@@ -256,7 +256,7 @@ function managedSse(requestId: string, scenario: ManagedSseScenario) {
   return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
 }
 
-const RETRY_WAIT_MS = 5_000
+const RETRY_WAIT_MS = 10_000
 /** Advances only the retry timers while a managed request fixture runs. */
 const withRetryClock = async <T>(run: () => Promise<T>): Promise<T> => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -837,7 +837,7 @@ it('retries a settled browser Stagehand failure as a new call and keeps later ca
   })
 })
 
-it('keeps a browser Stagehand admission retry on the same request id with the fixed five-second wait', async () => {
+it('keeps a browser Stagehand admission retry on the same request id with the fixed ten-second wait', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   try {
     const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
