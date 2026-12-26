@@ -273,8 +273,8 @@ describe('temporary subagents through production AiRunService', () => {
           }
         }
 
-        // All three executors can request approval, but only one decision is presented at a time.
-        const targets = ['FIRST', 'SECOND', 'THIRD'].map((name) => ({
+        // Three pending approvals occupy all slots. A fourth can start only after one finishes.
+        const targets = ['FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH'].map((name) => ({
           name,
           path: path.join(runtime.workspaceRoot, name)
         }))
@@ -288,7 +288,7 @@ describe('temporary subagents through production AiRunService', () => {
         await fs.writeFile(baseline, 'original protected')
         const runner = await createChatServiceTestRunner(runtime, {
           partnerId: 'approval-fifo',
-          userInput: '三项独立核对',
+          userInput: '五项独立核对',
           executionPermission: 'review',
           llmScript: {
             'human.brain': steps(async (call) => {
@@ -345,6 +345,11 @@ describe('temporary subagents through production AiRunService', () => {
               ).length === 3
           )
           expect(childCalls.size).toBe(3)
+          const queued = () =>
+            runner.service
+              .listBackgroundTasks(runner.partnerId)
+              .filter((task) => task.status === 'queued')
+          expect(queued().map((task) => task.name)).toEqual(['FOURTH', 'FIFTH'])
           expect(
             runner.events.filter((event) => event.type === 'approval_batch_required')
           ).toHaveLength(1)
@@ -366,6 +371,15 @@ describe('temporary subagents through production AiRunService', () => {
             return !!pending && pending.batchId !== current.batchId
           })
           await waitForChildUpdates(runner.events, 'completed', 1)
+          await waitFor(
+            async () =>
+              (await runtime.storageService.chatMessageLog.listByRun(run.runId)).filter(
+                (record) =>
+                  record.entry.kind === 'annotation' &&
+                  record.entry.eventType === 'approval_requested'
+              ).length === 4
+          )
+          expect(queued().map((task) => task.name)).toEqual(['FIFTH'])
           expect(
             await exists(targets.find((item) => item.name === current.source!.name)!.path)
           ).toBe(true)
@@ -411,14 +425,16 @@ describe('temporary subagents through production AiRunService', () => {
             runner.events.filter(
               (event) => event.type === 'subagent_updated' && event.update.status === 'cancelled'
             )
-          ).toHaveLength(2)
+          ).toHaveLength(4)
+          expect(childCalls.has('FIFTH')).toBe(false)
+          expect(queued()).toHaveLength(0)
           expect(
             (await runtime.storageService.chatMessageLog.listByRun(run.runId)).filter(
               (record) =>
                 record.entry.kind === 'annotation' &&
                 record.entry.eventType === 'approval_cancelled'
             )
-          ).toHaveLength(2)
+          ).toHaveLength(3)
         } finally {
           releaseRoot()
           await runner.service.disposeBackgroundTasks()
@@ -454,16 +470,8 @@ describe('temporary subagents through production AiRunService', () => {
         let parentCalls = 0
         let active = 0
         let peak = 0
-        const started = new Set<string>()
-        let releaseChildren: () => void = () => {}
-        const allStarted = new Promise<void>((resolve) => {
-          // Release the barrier on regressions too, so the peak assertion reports the actual cap.
-          const timeout = setTimeout(resolve, 5000)
-          releaseChildren = () => {
-            clearTimeout(timeout)
-            resolve()
-          }
-        })
+        const first = Promise.withResolvers<void>()
+        const rest = Promise.withResolvers<void>()
         const runner = await createAiServiceTestRunner(runtime, {
           userInput: 'PARENT_SECRET 只存在主聊天',
           abortSignal: new AbortController().signal,
@@ -504,15 +512,25 @@ describe('temporary subagents through production AiRunService', () => {
               const task = call.user.match(/CHILD_([A-Z_0-9]+)/)?.[1] || ''
               active += 1
               peak = Math.max(peak, active)
-              started.add(task)
-              if (started.size === 12) releaseChildren()
-              await allStarted
+              await (task === 'ALPHA' ? first.promise : rest.promise)
               active -= 1
               return complete(`RESULT_${task} 核对完成`)
             })
           }
         })
         const output = await runner.run()
+        try {
+          await expect.poll(() => inputs.length).toBe(3)
+          const agents = runtime.storageService.subagent.list(runner.payload.partnerId)
+          expect(agents.filter((agent) => agent.status === 'queued')).toHaveLength(9)
+          first.resolve()
+          // A single free slot starts the fourth task while two siblings are still busy.
+          await expect.poll(() => inputs.length).toBe(4)
+          expect(inputs[3]).toContain('CHILD_DELTA')
+        } finally {
+          first.resolve()
+          rest.resolve()
+        }
         await waitForChildUpdates(runner.events, 'completed', 12)
         const records = await runtime.storageService.chatMessageLog.list(runner.payload.partnerId)
         return {
@@ -537,7 +555,7 @@ describe('temporary subagents through production AiRunService', () => {
               record.entry.error.includes('name')
           )
         ).toBe(true)
-        expect(result.peak).toBe(12)
+        expect(result.peak).toBe(3)
         expect(result.inputs.every((input) => !input.includes('PARENT_SECRET'))).toBe(true)
         const terminal = result.records.filter(
           (record) =>
@@ -581,7 +599,7 @@ describe('temporary subagents through production AiRunService', () => {
               ? [event.update.childRunId]
               : []
           )
-        expect(new Set(activeIds).size).toBe(12)
+        expect(new Set(activeIds).size).toBe(3)
         runtime.assertThat(
           result.records.some(
             (record) =>
@@ -594,6 +612,135 @@ describe('temporary subagents through production AiRunService', () => {
             message: '派发先记录回执，各子任务完成后分别记录终态。'
           }
         )
+      }
+    })
+  })
+
+  it('human-subagent-queue', async () => {
+    await runBackendCase({
+      caseId: 'human-subagent-queue',
+      domain: 'ai',
+      suite: 'human',
+      groups: ['mock-llm'],
+      harnessMode: 'mock-llm',
+      fixtures: [],
+      runMode: 'single',
+      description: '主任务交付后跨轮共享名额，排队取消、续接、失败补位和退出清理',
+      execute: async (runtime) => {
+        const gates = new Map(
+          ['A', 'B', 'C', 'D'].map((name) => [name, Promise.withResolvers<void>()])
+        )
+        const started: string[] = []
+        let round = 0
+        let resumeId = ''
+        const runner = await createChatServiceTestRunner(runtime, {
+          userInput: '先处理第一批',
+          llmScript: {
+            'human.brain': steps(async (call) => {
+              const child = call.user.match(/<用户诉求>\n(?:原任务：)?CHILD_([A-Z])/)?.[1]
+              if (child) {
+                started.push(child)
+                if (child === 'E') throw new Error('独立任务执行失败')
+                await gates.get(child)?.promise
+                return complete(`完成 ${child}`)
+              }
+              round++
+              if (round === 1) return loadSubagent()
+              if (round === 2)
+                return delegate(
+                  ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, instruction: `CHILD_${name}` }))
+                )
+              if (round === 4)
+                return buildToolDecision({ toolName: 'list_agent', args: {}, summary: '查看任务' })
+              if (round === 5) {
+                expect(call.user).toContain('queued')
+                return buildToolDecision({
+                  toolName: 'delegate_to_subagent',
+                  args: {
+                    agents: [
+                      { agentId: resumeId, instruction: '继续核对' },
+                      { name: 'F', instruction: 'CHILD_F' }
+                    ]
+                  },
+                  summary: '续接并新增'
+                })
+              }
+              return complete('已安排')
+            })
+          }
+        })
+        const { partnerId, service } = runner
+        const tasks = () => service.listBackgroundTasks(partnerId)
+        const queued = () => tasks().filter((task) => task.status === 'queued')
+        const agents = () => runtime.storageService.subagent.list(partnerId)
+        try {
+          const first = await runner.submit()
+          expect((await first.wait())?.status).toBe('completed')
+          await expect.poll(() => started.length).toBe(3)
+          expect(queued().map((task) => task.name)).toEqual(['D', 'E'])
+          const waiting = queued()[0]
+          resumeId = agents().find((agent) => agent.name === 'D')!.agentId
+          expect(waiting.startedAt).toBeUndefined()
+          expect(() =>
+            runtime.storageService.subagent.enqueue(partnerId, [
+              { agentId: resumeId, instruction: '重复占用' }
+            ])
+          ).toThrow('排队')
+          expect(await service.terminateBackgroundTask({ partnerId, taskId: waiting.id })).toBe(
+            true
+          )
+          expect(tasks().find((task) => task.id === waiting.id)).toMatchObject({
+            status: 'cancelled'
+          })
+          expect(await runtime.storageService.chatMessageLog.list(partnerId, resumeId)).toEqual([])
+          const second = await runner.submit('继续处理下一批')
+          expect((await second.wait())?.status).toBe('completed')
+          expect(queued().map((task) => task.name)).toEqual(['E', 'D', 'F'])
+          expect(started).toHaveLength(3)
+          expect(service.pendingFileChangeOwners()).toEqual(new Set([first.runId, second.runId]))
+          const resumed = queued()[1]
+          expect(resumed.id).not.toBe(waiting.id)
+          expect(resumed.avatarSeed).toBe(resumeId)
+          const stopping = service.terminateBackgroundTask({
+            partnerId,
+            taskId: tasks().find((task) => task.name === 'A')!.id
+          })
+          expect(tasks().find((task) => task.name === 'A')?.status).toBe('terminating')
+          expect(queued()).toHaveLength(3)
+          gates.get('A')!.resolve()
+          expect(await stopping).toBe(true)
+          await waitForChildUpdates(runner.events, 'failed', 1, 'E')
+          await expect.poll(() => started.length).toBe(5)
+          expect(started.slice(3)).toEqual(['E', 'D'])
+          expect(queued().map((task) => task.name)).toEqual(['F'])
+          expect(tasks().find((task) => task.id === resumed.id)?.startedAt).toBeGreaterThan(
+            resumed.createdAt
+          )
+        } finally {
+          const shutdown = service.disposeBackgroundTasks()
+          gates.forEach((gate) => gate.resolve())
+          await shutdown
+        }
+        return {
+          started,
+          tasks: tasks(),
+          agents: agents(),
+          calls: runner.io.map((record) => record.runId)
+        }
+      },
+      assert: async (result, runtime) => {
+        const waiting = result.tasks.find((task) => task.name === 'F')!
+        expect(waiting.status).toBe('interrupted')
+        expect(waiting.startedAt).toBeUndefined()
+        expect(result.agents.find((agent) => agent.name === 'F')?.status).toBe('interrupted')
+        expect(result.calls).not.toContain(waiting.id)
+        expect(result.calls).not.toContain(
+          result.tasks.find((task) => task.name === 'D' && task.status === 'cancelled')!.id
+        )
+        runtime.assertThat(!result.started.includes('F'), {
+          name: 'queue-interruption',
+          message: '退出时未启动排队中的子任务'
+        })
       }
     })
   })
@@ -1071,7 +1218,7 @@ describe('temporary subagents through production AiRunService', () => {
         expect(resumedRepair.map((message) => String(message.content)).join('\n')).toContain(
           'historical-b'
         )
-        const childInfo = runtime.storageService.subagent.start(runner.payload.partnerId, [
+        const childInfo = runtime.storageService.subagent.enqueue(runner.payload.partnerId, [
           { name: '海豹', instruction: '独立任务继续' }
         ])[0]
         const memory = createSqliteTranscript(
@@ -1161,10 +1308,32 @@ describe('temporary subagents through production AiRunService', () => {
             })
           }
         })
-        unstartedAgentId = runtime.storageService.subagent.start(unstartedRunner.partnerId, [
+        const { partnerId } = unstartedRunner
+        const [queued] = runtime.storageService.subagent.enqueue(partnerId, [
           { name: '海豹', instruction: 'CHILD_UNSTARTED_ORIGINAL' }
-        ])[0].agentId
-        runtime.storageService.subagent.interruptActive()
+        ])
+        unstartedAgentId = queued.agentId
+        runtime.storageService.aiRun.saveBackgroundTask({
+          id: 'unstarted-child',
+          partnerId,
+          runId: 'unstarted-owner',
+          ownerRunId: 'unstarted-owner',
+          kind: 'subagent',
+          name: queued.name,
+          status: 'queued',
+          createdAt: Date.now(),
+          messages: [{ id: 'unstarted-child', kind: 'request', text: queued.task }]
+        })
+        runtime.storageService.sqlite.close()
+        runtime.storageService.sqlite.initialize()
+        await unstartedRunner.service.failInterruptedRuns()
+        expect(runtime.storageService.subagent.list(partnerId)).toEqual([
+          { ...queued, status: 'interrupted' }
+        ])
+        expect(
+          runtime.storageService.aiRun.getBackgroundTask(partnerId, 'unstarted-child')
+        ).toMatchObject({ status: 'interrupted', finishedAt: expect.any(Number) })
+        expect(unstartedRunner.io).toHaveLength(0)
         const unstartedResume = await unstartedRunner.submit()
         expect((await unstartedResume.wait())?.status).toBe('completed')
         await waitForChildUpdates(unstartedRunner.events, 'completed', 1)

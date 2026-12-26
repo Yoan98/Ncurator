@@ -601,10 +601,10 @@ export class ChatRunService {
     if (this.hasActivePartnerRun(partnerId)) return '当前伙伴正在执行任务，请等待任务结束后再清空消息记录。'
     const { terminal, subagent } = this.backgroundTasks.activeTaskCounts(partnerId)
     if (terminal && subagent) {
-      return `该伙伴还有 ${terminal} 个终端和 ${subagent} 个小伙伴正在运行，请先关闭终端并终止小伙伴后再清空消息记录。`
+      return `该伙伴还有 ${terminal} 个终端和 ${subagent} 个小伙伴的任务尚未结束，请先关闭终端并终止小伙伴后再清空消息记录。`
     }
     if (terminal) return `该伙伴还有 ${terminal} 个终端正在运行，请先关闭终端后再清空消息记录。`
-    if (subagent) return `该伙伴还有 ${subagent} 个小伙伴正在运行，请先终止小伙伴后再清空消息记录。`
+    if (subagent) return `该伙伴还有 ${subagent} 个小伙伴的任务尚未结束，请先终止小伙伴后再清空消息记录。`
     return '当前伙伴仍在运行，不能清空消息记录'
   }
 
@@ -1841,6 +1841,7 @@ export class ChatRunService {
           renderWordPreview: this.deps.renderWordPreview,
           aiFileChangeService: this.deps.aiFileChangeService,
           isCancelled: () => this.stopping || Boolean(this.activeRuns.get(runId)?.cancelled),
+          isShuttingDown: () => this.stopping,
           prepareFileChangeFinalization: (allowContinuation) =>
             this.prepareFileChangeFinalization(runId, allowContinuation),
           hasPendingUserMessages: () => this.hasPendingContinuation(entry),

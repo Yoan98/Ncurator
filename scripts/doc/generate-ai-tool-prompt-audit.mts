@@ -199,7 +199,8 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       label: '命令执行中（长命令让出控制权）',
       input: {
         command: 'pnpm install',
-        workdir: '/workspace/project',
+        workdir:
+          getAiRuntimePlatform() === 'windows' ? 'C:\\workspace\\project' : '/workspace/project',
         description: '安装项目依赖，命令可能持续输出数秒'
       },
       ok: true,
@@ -754,7 +755,14 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       data: {}
     }
   ],
-  list_agent: [{ label: '查询', input: {}, ok: true, data: { agents: [] } }],
+  list_agent: [
+    {
+      label: '查询排队中的子伙伴',
+      input: {},
+      ok: true,
+      data: { agents: [{ agentId: 'a1', name: '校对', task: '核对原文', status: 'queued' }] }
+    }
+  ],
   delegate_to_subagent: [
     {
       label: '新建',

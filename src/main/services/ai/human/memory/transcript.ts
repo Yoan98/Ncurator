@@ -1,4 +1,5 @@
 import type { SubagentAssignment } from '../../types'
+import { isBackgroundTaskActive } from '../../../../../shared/workbench/backgroundTasks'
 import { AIMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages'
 import type {
   ChatMessageLogEntry,
@@ -80,9 +81,7 @@ export const repairInterruptedToolCalls = (
                             childIndex >= 0 ? remainingChildren.splice(childIndex, 1)[0] : undefined
                           if (completed?.status === 'cancelled')
                             return { ...completed, result: describeCancelledChild(completed) }
-                          return completed &&
-                            completed.status !== 'running' &&
-                            completed.status !== 'waiting_approval'
+                          return completed && !isBackgroundTaskActive(completed.status)
                             ? completed
                             : {
                                 ...(completed || assignment),

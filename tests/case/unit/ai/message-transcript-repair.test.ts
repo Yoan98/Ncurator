@@ -80,7 +80,7 @@ describe('ai unit message transcript repair', () => {
     expect(toolMessages[1].content).toContain('已中断')
   })
 
-  it('summarizes a cancelled subagent with elapsed time, last action and resumable agent id', () => {
+  it('preserves a cancelled subagent and marks a queued sibling interrupted on recovery', () => {
     const entries: ChatMessageLogEntry[] = [
       {
         kind: 'assistant',
@@ -89,7 +89,12 @@ describe('ai unit message transcript repair', () => {
           {
             id: 'delegate-1',
             name: 'delegate_to_subagent',
-            args: { agents: [{ name: 'review', instruction: '审核流程图' }] }
+            args: {
+              agents: [
+                { name: 'review', instruction: '审核流程图' },
+                { name: 'check', instruction: '核对数据' }
+              ]
+            }
           }
         ]
       },
@@ -112,6 +117,18 @@ describe('ai unit message transcript repair', () => {
             status: 'completed'
           }
         }
+      },
+      {
+        kind: 'annotation',
+        eventType: 'subagent_updated',
+        payload: {
+          agentId: 'agent-2',
+          toolCallId: 'delegate-1',
+          childRunId: 'child-2',
+          name: 'check',
+          task: '核对数据',
+          status: 'queued'
+        }
       }
     ]
     const records: ChatMessageLogRecord[] = entries.map((entry, index) => ({
@@ -131,6 +148,10 @@ describe('ai unit message transcript repair', () => {
     expect(toolMessage.content).toContain('最后动作：取时间与绘制代码指纹')
     expect(toolMessage.content).toContain('可用 agentId agent-1 续跑')
     expect(toolMessage.content).toContain('"interrupted":true')
+    expect(JSON.parse(String(toolMessage.content)).children[1]).toMatchObject({
+      agentId: 'agent-2',
+      status: 'interrupted'
+    })
   })
 
   it('keeps messages unchanged when every tool call already has a result', () => {

@@ -68,7 +68,7 @@ export const createSubagentDispatcher = (
     if (!assignments.length) throw new Error('子助手分配列表不能为空')
     const modelConfig = await ctx.getLlmConfig()
     ctx.checkCancelled()
-    const agents = deps.subagentStore.start(payload.partnerId, assignments)
+    const agents = deps.subagentStore.enqueue(payload.partnerId, assignments)
     const sourceSignal = deps.abortSignal
     const activeChildren = new Set<() => void>()
     const cancelAll = (): void => activeChildren.forEach((cancel) => cancel())
@@ -78,23 +78,23 @@ export const createSubagentDispatcher = (
       assignments.map(async (assignment, index): Promise<SubagentUpdate> => {
         const agent = agents[index]
         const childRunId = randomUUID()
-        let base: SubagentUpdate = {
-          agentId: agent.agentId,
-          toolCallId,
-          childRunId,
-          name: agent.name,
-          task: agent.task,
-          status: 'running'
-        }
+        let base: SubagentUpdate = { ...agent, toolCallId, childRunId }
         children.push(base)
         const controller = new AbortController()
+        let startedAt: number | undefined
+        let releaseSlot: (() => void) | undefined
+        const stoppedStatus = (): 'interrupted' | 'cancelled' | undefined => {
+          if (deps.isShuttingDown?.()) return 'interrupted'
+          if (controller.signal.aborted || deps.isCancelled()) return 'cancelled'
+          return undefined
+        }
         const cancel = (): void => {
           controller.abort()
-          void terminalSessionManager.closeByChatSession(childRunId).catch(() => {})
+          if (startedAt !== undefined)
+            void terminalSessionManager.closeByChatSession(childRunId).catch(() => {})
         }
         activeChildren.add(cancel)
         if (sourceSignal?.aborted) cancel()
-        const startedAt = Date.now()
         ctx.backgroundTasks.register(
           {
             id: childRunId,
@@ -104,9 +104,8 @@ export const createSubagentDispatcher = (
             name: agent.name,
             avatarSeed: agent.agentId,
             kind: 'subagent',
-            status: 'running',
-            createdAt: startedAt,
-            startedAt,
+            status: 'queued',
+            createdAt: Date.now(),
             messages: [{ id: childRunId, kind: 'request', text: assignment.instruction }]
           },
           cancel
@@ -153,20 +152,35 @@ export const createSubagentDispatcher = (
         const finalSnapshotMeta = (
           status: SubagentUpdate['status']
         ): Pick<SubagentUpdate, 'action' | 'elapsedMs'> =>
-          status === 'cancelled'
+          status === 'cancelled' && startedAt !== undefined
             ? {
                 ...(lastAction ? { action: lastAction } : {}),
                 elapsedMs: Math.max(0, Date.now() - startedAt)
               }
             : {}
         const execute = async (): Promise<SubagentUpdate> => {
-          if (controller.signal.aborted) {
-            const cancelled: SubagentUpdate = { ...base, status: 'cancelled', result: '已终止' }
-            await publish(cancelled)
-            return cancelled
-          }
           let messageId: string = randomUUID()
           try {
+            await ctx.waitForToolReceipt(toolCallId, controller.signal)
+            if (!controller.signal.aborted) {
+              await publish(base)
+              releaseSlot = await ctx.backgroundTasks.acquireSubagentSlot(
+                payload.partnerId,
+                controller.signal
+              )
+            }
+            const stopped = stoppedStatus()
+            if (!releaseSlot || stopped) {
+              const cancelled: SubagentUpdate = {
+                ...base,
+                status: stopped ?? 'cancelled',
+                result: '已终止'
+              }
+              await publish(cancelled)
+              return cancelled
+            }
+            startedAt = Date.now()
+            base = { ...base, status: 'running' }
             await publish({ ...base, retry: null })
             // A task cancelled before its first graph step has no graph messages yet; preserve its original input on first execution.
             const input =
@@ -174,6 +188,7 @@ export const createSubagentDispatcher = (
               !(await deps.chatMessageLogStore.list(payload.partnerId, agent.agentId)).length
                 ? `原任务：${agent.task}\n\n本次任务：${assignment.instruction}`
                 : assignment.instruction
+            controller.signal.throwIfAborted()
             const output = await run(
               {
                 ...payload,
@@ -344,14 +359,13 @@ export const createSubagentDispatcher = (
               }
             )
             finished = true
-            const status: SubagentUpdate['status'] =
-              blocker || output.needsParent
+            const status =
+              stoppedStatus() ??
+              (blocker || output.needsParent
                 ? 'blocked'
-                : output.status === 'completed'
-                  ? 'completed'
-                  : output.status === 'cancelled'
-                    ? 'cancelled'
-                    : 'failed'
+                : output.status === 'completed' || output.status === 'cancelled'
+                  ? output.status
+                  : 'failed')
             const update: SubagentUpdate = {
               ...base,
               status,
@@ -369,9 +383,7 @@ export const createSubagentDispatcher = (
             return update
           } catch (error) {
             finished = true
-            const status: SubagentUpdate['status'] = controller.signal.aborted
-              ? 'cancelled'
-              : 'failed'
+            const status = stoppedStatus() ?? 'failed'
             const update: SubagentUpdate = {
               ...base,
               status,
@@ -385,7 +397,6 @@ export const createSubagentDispatcher = (
           }
         }
         try {
-          await ctx.waitForToolReceipt(toolCallId, controller.signal)
           const result = await execute()
           const snapshot = ctx.backgroundTasks.get(childRunId)
           const messages: BackgroundTask['messages'] = [
@@ -398,7 +409,9 @@ export const createSubagentDispatcher = (
           ]
           await ctx.backgroundTasks.finish(
             childRunId,
-            result.status === 'completed' || result.status === 'cancelled'
+            result.status === 'completed' ||
+              result.status === 'cancelled' ||
+              result.status === 'interrupted'
               ? result.status
               : 'failed',
             {
@@ -409,22 +422,19 @@ export const createSubagentDispatcher = (
           return result
         } catch (error) {
           const snapshot = ctx.backgroundTasks.get(childRunId)
-          await ctx.backgroundTasks.finish(
-            childRunId,
-            controller.signal.aborted ? 'cancelled' : 'failed',
-            {
-              messages: [
-                ...(snapshot?.messages ?? []),
-                {
-                  id: `${childRunId}:result`,
-                  kind: 'result',
-                  text: error instanceof Error ? error.message : String(error)
-                }
-              ]
-            }
-          )
+          await ctx.backgroundTasks.finish(childRunId, stoppedStatus() ?? 'failed', {
+            messages: [
+              ...(snapshot?.messages ?? []),
+              {
+                id: `${childRunId}:result`,
+                kind: 'result',
+                text: error instanceof Error ? error.message : String(error)
+              }
+            ]
+          })
           throw error
         } finally {
+          releaseSlot?.()
           activeChildren.delete(cancel)
         }
       })

@@ -1037,6 +1037,7 @@ export const en = {
       subagent: 'Subagent',
       open: '{{value1}} · {{count}} active',
       terminate: 'Terminate {{value1}}',
+      queued: 'Queued',
       running: 'Running',
       waiting_approval: 'Awaiting approval',
       terminating: 'Terminating',

@@ -1,7 +1,8 @@
-import type { AiArtifactRef, AiRunEvent, ChatMessage } from '../types'
+import type { AiArtifactRef, AiRunEvent, ChatMessage, SubagentTaskStatus } from '../types'
 
 export type BackgroundTaskKind = 'terminal' | 'subagent'
 export type BackgroundTaskStatus =
+  | 'queued'
   | 'running'
   | 'waiting_approval'
   | 'terminating'
@@ -10,7 +11,8 @@ export type BackgroundTaskStatus =
   | 'cancelled'
   | 'interrupted'
 
-export const isBackgroundTaskActive = (status: BackgroundTaskStatus): boolean =>
+export const isBackgroundTaskActive = (status: BackgroundTaskStatus | SubagentTaskStatus): boolean =>
+  status === 'queued' ||
   status === 'running' ||
   status === 'waiting_approval' ||
   status === 'terminating'

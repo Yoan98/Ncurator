@@ -33,7 +33,7 @@ export const RUNTIME_TOOLSET_CATALOG = {
   },
   subagent: {
     source: 'external',
-    description: '委托独立任务，查询和续接已有子 Agent。'
+    description: '当任务可拆分为多个能独立推进的部分，且并行处理能明显提高效率时，主动委托子 Agent 分工协作。支持查询和续接已有子 Agent。'
   },
   browser: {
     source: 'external',

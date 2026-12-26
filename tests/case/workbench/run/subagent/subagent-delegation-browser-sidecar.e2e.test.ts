@@ -849,6 +849,98 @@ describe('subagent browser and sidecar real UI', () => {
     },
     1_800_000
   )
+  it('subagent-queue-display', async () => {
+    await runE2ECase({
+      acceptance: ['WB-SUBAGENT-001-AC1', 'WB-SUBAGENT-001-AC2', 'WB-BACKGROUND-001-AC1'],
+      caseId: 'subagent-queue-display',
+      domain: 'workbench',
+      suite: 'run',
+      groups: ['subagent'],
+      description: '派发超过三个子任务时可查看并终止排队项，剩余任务自动补位',
+      fixtures: [],
+      knowledge: 'none',
+      serviceMode: 'real',
+      execution: 'live',
+      windowMode: 'background',
+      runMode: 'single',
+      execute: async (runtime) => {
+        const { page } = runtime
+        const setup = await setupWorkbenchWithTempWorkspace(page, {
+          caseId: 'subagent-queue-display',
+          workspaceName: '子任务排队'
+        })
+        await selectWorkbenchModel(page, setup.env.modelName)
+        await selectWorkbenchExecutionPermission(page, '完全访问')
+        const delay = process.platform === 'win32' ? 'Start-Sleep -Seconds 40' : 'sleep 40'
+        const agents = ['甲', '乙', '丙', '丁', '戊'].map((name, index) => ({
+          name,
+          instruction:
+            index < 3
+              ? `调用 terminal_run，执行 ${delay}，maxWaitSeconds 设为 60。命令结束后回复「${name}完成」。`
+              : `仅回复「${name}完成」。`
+        }))
+        const started = Date.now()
+        await sendWorkbenchMessage(
+          page,
+          [
+            '请一次调用 delegate_to_subagent，按给定顺序原样派发这五个任务。派发后先回复已安排。被终止的任务不要重试。',
+            JSON.stringify({ agents })
+          ].join('\n')
+        )
+        const rows = page.getByTestId('subagent-task')
+        const queued = rows.filter({ hasText: '丁' })
+        await waitUntil(
+          async () =>
+            (await updates(runtime, started)).filter(({ update }) => update.status === 'queued')
+              .length >= 5
+        )
+        const toggle = getWorkbenchPrefixLocator(
+          page,
+          workbenchSelectors.assistantProcessTogglePrefix
+        ).first()
+        if ((await toggle.count()) && (await toggle.getAttribute('aria-expanded')) === 'false')
+          await toggle.click()
+        await revealActivityRow(queued)
+        expect(
+          await page.locator('[data-testid="subagent-task"][data-status="running"]').count()
+        ).toBe(3)
+        expect(await queued.getAttribute('data-status')).toBe('queued')
+        expect(await queued.locator('.nc-partner-avatar-animated').count()).toBe(0)
+        await queued.focus()
+        await page.locator(TASK_TOOLTIP).filter({ hasText: '排队中' }).waitFor({ state: 'visible' })
+        await page.getByTestId('workbench-background-subagent').click()
+        await page.getByRole('menuitem', { name: '丁 · 排队中' }).click()
+        const status = page.getByTestId('workbench-background-task-status')
+        await status.filter({ hasText: '排队中' }).waitFor({ state: 'visible' })
+        const panel = page.locator('.nc-task-panel[data-kind="subagent"]:visible')
+        expect(await panel.innerText()).toContain('丁完成')
+        expect(await panel.locator('.nc-task-controls').innerText()).not.toMatch(/\d+:\d+/)
+        await runtime.captureScreenshot({
+          name: 'queue',
+          message: '排队任务可查看委托，尚未开始计时'
+        })
+        await page.getByTestId('workbench-background-task-terminate').click()
+        await status.filter({ hasText: '已终止' }).waitFor({ state: 'visible' })
+        await waitUntil(async () =>
+          (await updates(runtime, started)).some(
+            ({ update }) => update.name === '戊' && update.status === 'completed'
+          )
+        )
+        const events = await updates(runtime, started)
+        expect(
+          events.some(({ update }) => update.name === '丁' && update.status === 'running')
+        ).toBe(false)
+        await assertNoWorkbenchFakeSignals(runtime, await runtime.collectSignals())
+        return events
+          .filter(({ update }) => update.status === 'cancelled')
+          .map(({ update }) => update.name)
+      },
+      assert: async (cancelled) => {
+        expect(cancelled).toEqual(['丁'])
+      }
+    })
+  }, 360_000)
+
   it('subagent-delegation-display', async () => {
     await runE2ECase({
       acceptance: ['WB-SUBAGENT-001-AC2'],

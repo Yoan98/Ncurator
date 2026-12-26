@@ -225,7 +225,14 @@ export const BackgroundTaskButtons = ({ tasks, onOpen }: TaskButtonsProps) => {
             <Dropdown
               trigger={['click']}
               menu={{
-                items: children.map((task) => ({ key: task.id, label: task.name })),
+                style: { maxHeight: 'min(540px, 80vh)', overflowY: 'auto' },
+                items: children.map((task) => ({
+                  key: task.id,
+                  label:
+                    task.status === 'queued'
+                      ? `${task.name} · ${t(($) => $.workbench.backgroundTasks.queued)}`
+                      : task.name
+                })),
                 onClick: ({ key }) => {
                   const task = children.find((item) => item.id === key)
                   if (task) onOpen(task)
@@ -252,13 +259,14 @@ const BackgroundTaskControls = ({ task, tabTitle }: { task: BackgroundTask; tabT
   }, [confirming])
   const [now, setNow] = useState(Date.now)
   const active = isBackgroundTaskActive(task.status)
+  const terminal = task.kind === 'terminal'
+  const started = terminal || task.startedAt !== undefined
   useEffect(() => {
-    if (!active) return
+    if (!active || !started) return
     setNow(Date.now())
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [active, task.id])
-  const terminal = task.kind === 'terminal'
+  }, [active, started, task.id])
   const title = terminal
     ? t(($) => $.workbench.backgroundTasks.close)
     : t(($) => $.workbench.backgroundTasks.terminate, { value1: task.name })
@@ -329,7 +337,7 @@ const BackgroundTaskControls = ({ task, tabTitle }: { task: BackgroundTask; tabT
       <span data-testid="workbench-background-task-status">
         {t(($) => $.workbench.backgroundTasks[task.status])}
       </span>
-      <span>{elapsed(task, now)}</span>
+      {started && <span>{elapsed(task, now)}</span>}
       {active && (
         <div className="ml-auto flex shrink-0 gap-1.5">
           {terminal && task.tty && (
@@ -529,14 +537,16 @@ const TaskConversation = ({
                 {item.text}
               </div>
             ))}
-        <AssistantTurnCard
-          compact
-          messageId={task.id}
-          turn={turn}
-          isStreaming={task.status === 'running'}
-          onOpenReference={onOpenReference}
-          onPreviewImage={onPreviewImage}
-        />
+        {task.status !== 'queued' && (
+          <AssistantTurnCard
+            compact
+            messageId={task.id}
+            turn={turn}
+            isStreaming={task.status === 'running'}
+            onOpenReference={onOpenReference}
+            onPreviewImage={onPreviewImage}
+          />
+        )}
         {task.artifacts?.map((file) => (
           <TaskArtifact
             key={file.path}

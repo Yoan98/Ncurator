@@ -12,6 +12,9 @@ export type FileChangeOwner = Pick<BackgroundTask, 'partnerId' | 'ownerRunId'>
 
 type DocumentWriter = FileChangeOwner & { settled: Promise<void> }
 
+const MAX_SUBAGENTS_PER_PARTNER = 3
+type SubagentQueue = { occupied: number; waiting: Set<() => void> }
+
 type ActiveTask = {
   snapshot: BackgroundTask
   abort: () => Promise<void> | void
@@ -30,12 +33,50 @@ const outputPath = (task: BackgroundTask) =>
 
 export class BackgroundTasks {
   private readonly active = new Map<string, ActiveTask>()
+  private readonly subagentQueues = new Map<string, SubagentQueue>()
   private readonly writers = new Set<DocumentWriter>()
   constructor(
     private readonly onUpdate: (task: BackgroundTask) => void = () => {},
     private readonly onStream?: (task: BackgroundTask) => void,
     private readonly onWriterFinished?: (owner: FileChangeOwner) => void
   ) {}
+
+  // Shared by every dispatch and continuation, including children whose parent has finished.
+  async acquireSubagentSlot(partnerId: string, signal: AbortSignal): Promise<(() => void) | undefined> {
+    if (signal.aborted) return
+    let queue = this.subagentQueues.get(partnerId)
+    if (!queue) {
+      queue = { occupied: 0, waiting: new Set() }
+      this.subagentQueues.set(partnerId, queue)
+    }
+    if (queue.occupied < MAX_SUBAGENTS_PER_PARTNER) {
+      queue.occupied++
+    } else {
+      const { promise, resolve } = Promise.withResolvers<boolean>()
+      const grant = () => resolve(true)
+      const cancel = () => {
+        if (queue.waiting.delete(grant)) resolve(false)
+      }
+      queue.waiting.add(grant)
+      signal.addEventListener('abort', cancel, { once: true })
+      const admitted = await promise
+      signal.removeEventListener('abort', cancel)
+      if (!admitted) return
+    }
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      // Transfer ownership before waking the next waiter so new arrivals cannot bypass it.
+      const next = queue.waiting.values().next().value
+      if (next) {
+        queue.waiting.delete(next)
+        next()
+      } else if (--queue.occupied === 0) {
+        this.subagentQueues.delete(partnerId)
+      }
+    }
+  }
 
   // A shell can run several scripts or outlive them. Only the interval from the
   // SDK handshake through the last in-flight write participates in file review.
@@ -204,7 +245,7 @@ export class BackgroundTasks {
 
   async finish(
     id: string,
-    status: 'completed' | 'failed' | 'cancelled',
+    status: 'completed' | 'failed' | 'cancelled' | 'interrupted',
     changes?: Pick<BackgroundTask, 'messages' | 'artifacts'>
   ): Promise<BackgroundTask | undefined> {
     const task = this.active.get(id)

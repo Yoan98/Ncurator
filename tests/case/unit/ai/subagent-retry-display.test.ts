@@ -28,8 +28,8 @@ const createDispatcher = (
   } as AiRunStartPayload
   const deps = {
     subagentStore: {
-      start: () => [
-        { agentId: 'agent-1', name: 'rv2', task: '审核视频', status: 'running' as const }
+      enqueue: () => [
+        { agentId: 'agent-1', name: 'rv2', task: '审核视频', status: 'queued' as const }
       ],
       publish: () => undefined
     },
@@ -55,8 +55,10 @@ const createDispatcher = (
   const start = async (...args: Parameters<typeof dispatch.start>) => {
     const children = await dispatch.start(...args)
     expect(children).toHaveLength(1)
-    expect(children[0].status).toBe('running')
+    expect(children[0].status).toBe('queued')
+    expect(snapshots[0].startedAt).toBeUndefined()
     await vi.waitFor(() => expect(['completed', 'failed']).toContain(snapshots.at(-1)?.status))
+    expect(snapshots.find((task) => task.status === 'running')?.startedAt).toBeTypeOf('number')
   }
   return { dispatch: start, updates, snapshots }
 }

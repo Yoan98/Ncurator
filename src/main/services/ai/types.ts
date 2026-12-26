@@ -325,6 +325,7 @@ export type AiRunDeps = {
   renderWordPreview?: typeof import('../documentEngines/word/render').renderWord
   aiFileChangeService: AiFileChangeService
   isCancelled: () => boolean
+  isShuttingDown?: () => boolean
   hasPendingUserMessages?: () => boolean
   prepareFileChangeFinalization?: (allowContinuation: boolean) => Promise<boolean>
   waitForPendingUserMessageSubmissions?: () => Promise<void>

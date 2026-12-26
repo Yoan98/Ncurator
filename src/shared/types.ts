@@ -1753,6 +1753,7 @@ export type AiRunFailureCode =
 export type AiRunFailureSource = 'provider' | 'internal'
 
 export type SubagentTaskStatus =
+  | 'queued'
   | 'running'
   | 'waiting_approval'
   | 'completed'

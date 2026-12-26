@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { BackgroundTasks } from '../../../../src/main/services/ai/run/BackgroundTasks'
 import { assertToolAllowed, isToolAllowed } from '../../../../src/main/services/ai/run/toolPolicy'
 import { acquireRunFile, releaseRunFiles } from '../../../../src/main/services/ai/run/fileLease'
 import { formatZodErrorForTool } from '../../../../src/main/services/ai/human/shared/schemaError'
@@ -9,6 +10,42 @@ import {
 } from '../../../../src/main/services/ai/human/tools/subagent/toolSchemas'
 
 describe('subagent policy and file leases', () => {
+  it('shares three slots per partner and passes a reserved slot on even if cancelled during handoff', async () => {
+    const tasks = new BackgroundTasks()
+    const acquire = (partner: string, signal = new AbortController().signal) =>
+      tasks.acquireSubagentSlot(partner, signal)
+    const a = await Promise.all([acquire('a'), acquire('a'), acquire('a')])
+    const b = await Promise.all([acquire('b'), acquire('b'), acquire('b')])
+    const cancelled = new AbortController()
+    const transfer = new AbortController()
+    const order: string[] = []
+    const waiting = acquire('a', cancelled.signal)
+    const next = acquire('a', transfer.signal).then((release) => {
+      order.push('next')
+      return release
+    })
+    cancelled.abort()
+    expect(await waiting).toBeUndefined()
+    b.forEach((release) => release!())
+    await Promise.resolve()
+    expect(order).toEqual([])
+    a[0]!()
+    transfer.abort()
+    const last = acquire('a').then((release) => {
+      order.push('last')
+      return release
+    })
+    a[0]!()
+    const handoff = await next
+    expect(order).toEqual(['next'])
+    handoff!()
+    const final = await last
+    expect(order).toEqual(['next', 'last'])
+    final!()
+    a[1]!()
+    a[2]!()
+  })
+
   it('denies nested dispatch, questions and scheduled management', () => {
     for (const tool of [
       'delegate_to_subagent',

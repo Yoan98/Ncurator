@@ -970,6 +970,7 @@ export const zh = {
       subagent: '子 agent',
       open: '{{value1}} · {{count}} 项后台任务',
       terminate: '终止{{value1}}',
+      queued: '排队中',
       running: '运行中',
       waiting_approval: '待审批',
       terminating: '正在终止',

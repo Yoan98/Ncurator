@@ -1,5 +1,6 @@
 import { t } from '../../i18n'
 import { getToolDisplayStatus } from '../../../../shared/assistantToolCopy'
+import { isBackgroundTaskActive } from '../../../../shared/workbench/backgroundTasks'
 import type {
   AssistantProcessDisplay,
   ChatMessageLogEntry,
@@ -276,7 +277,7 @@ export const projectProcessGroups = (input: {
   for (const group of projectedGroups) {
     if (group.subagents)
       group.subagents = group.subagents.map((child) =>
-        input.runFinished && (child.status === 'running' || child.status === 'waiting_approval')
+        input.runFinished && isBackgroundTaskActive(child.status)
           ? {
               ...child,
               status: 'interrupted',

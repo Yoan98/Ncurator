@@ -2309,11 +2309,17 @@ describe('unit ai persistence backend', () => {
     // 终端和子任务都在运行
     register('child-1', 'subagent')
     expect(await blocked()).toBe(
-      '该伙伴还有 2 个终端和 1 个小伙伴正在运行，请先关闭终端并终止小伙伴后再清空消息记录。'
+      '该伙伴还有 2 个终端和 1 个小伙伴的任务尚未结束，请先关闭终端并终止小伙伴后再清空消息记录。'
     )
     await registry.finish('terminal-1', 'completed')
     await registry.finish('terminal-2', 'cancelled')
-    expect(await blocked()).toBe('该伙伴还有 1 个小伙伴正在运行，请先终止小伙伴后再清空消息记录。')
+    expect(await blocked()).toBe('该伙伴还有 1 个小伙伴的任务尚未结束，请先终止小伙伴后再清空消息记录。')
+    registry.register({
+      ...owner, id: 'child-2', name: '排队项', kind: 'subagent', status: 'queued',
+      createdAt: Date.now(), messages: []
+    }, () => {})
+    expect(await blocked()).toBe('该伙伴还有 2 个小伙伴的任务尚未结束，请先终止小伙伴后再清空消息记录。')
+    await registry.finish('child-2', 'cancelled')
 
     // 子任务结束后恢复可清空
     await registry.finish('child-1', 'completed')
