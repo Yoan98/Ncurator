@@ -1,10 +1,6 @@
 import { getToolDisplayInput } from '../../../../../../shared/assistantToolCopy'
 import { randomUUID } from 'node:crypto'
-import type {
-  ChatMessageImageRef,
-  ChatMessageLogEntry,
-  JsonObject
-} from '../../../../../../shared/types'
+import type { ChatMessageLogEntry, JsonObject } from '../../../../../../shared/types'
 import type { AiRunContext } from '../../../types'
 import { emitToolProcessCompleted, emitToolProcessStarted } from '../../../events/processEvents'
 import { mergeArtifactRefs } from '../../../utils/artifacts'
@@ -154,31 +150,14 @@ const executeHandCalls = async (input: {
   )
 }
 
-const appendToolMessages = async (input: {
-  cache: HumanRuntimeCache
+type ToolEntry = Extract<ChatMessageLogEntry, { kind: 'tool' }>
+
+const buildToolEntries = async (input: {
   ctx: AiRunContext
   calls: HandCall[]
   results: ToolCallResult[]
-}): Promise<
-  Array<{
-    toolCallId: string
-    toolName: string
-    ok: boolean
-    content: string
-    displayInput?: JsonObject
-    error?: string
-    images?: ChatMessageImageRef[]
-  }>
-> => {
-  const transcriptEntries: Array<{
-    toolCallId: string
-    toolName: string
-    ok: boolean
-    content: string
-    displayInput?: JsonObject
-    error?: string
-    images?: ChatMessageImageRef[]
-  }> = []
+}): Promise<ToolEntry[]> => {
+  const transcriptEntries: ToolEntry[] = []
   for (let index = 0; index < input.calls.length; index += 1) {
     const call = input.calls[index]
     const result = input.results[index]
@@ -190,10 +169,10 @@ const appendToolMessages = async (input: {
       result
     })
     transcriptEntries.push({
+      kind: 'tool',
       toolCallId: call.toolCallId,
       toolName: call.toolName,
-      ok: delivery.ok,
-      content: delivery.content,
+      ...delivery,
       displayInput: getToolDisplayInput(call.toolName, call.args, result.data),
       error: delivery.ok
         ? undefined
@@ -203,19 +182,6 @@ const appendToolMessages = async (input: {
       images: result.ok ? result.imageRefs : undefined
     })
   }
-  appendLogEntriesToCache(
-    input.cache,
-    transcriptEntries.map((entry) => ({
-      kind: 'tool' as const,
-      toolCallId: entry.toolCallId,
-      toolName: entry.toolName,
-      ok: entry.ok,
-      content: entry.content,
-      displayInput: entry.displayInput,
-      error: entry.error,
-      images: entry.images
-    }))
-  )
   return transcriptEntries
 }
 
@@ -364,7 +330,13 @@ export const createHandNode = (input: { ctx: AiRunContext; cache: HumanRuntimeCa
     const ids = calls
       .filter((c) => c.toolName === 'terminal_write_stdin' && !c.args.action)
       .map((c) => readStringArg(c.args, 'terminalId') ?? '')
-    return terminalSessionManager.withInteractions(ids, () => runReviewedCalls(input, state, calls))
+    return terminalSessionManager.withInteractions(
+      ids,
+      () => runReviewedCalls(input, state, calls),
+      {
+        deferDelivery: calls.some((call) => isTerminalCall(call.toolName))
+      }
+    )
   }
 }
 
@@ -554,24 +526,12 @@ async function runReviewedCalls(
   const readyState = input.cache.currentState || state
   input.cache.toolCallCount += results.length
 
-  const toolTranscript = await appendToolMessages({
-    cache: input.cache,
-    ctx: input.ctx,
-    calls,
-    results
-  })
-  await input.ctx.appendMessageLog(
-    toolTranscript.map((entry) => ({
-      kind: 'tool' as const,
-      toolCallId: entry.toolCallId,
-      toolName: entry.toolName,
-      ok: entry.ok,
-      content: entry.content,
-      displayInput: entry.displayInput,
-      error: entry.error,
-      images: entry.images
-    }))
+  const entries = await buildToolEntries({ ctx: input.ctx, calls, results })
+  await input.ctx.appendMessageLog(entries)
+  terminalSessionManager.confirmDelivery(
+    new Set(entries.filter((entry) => entry.ok).map((entry) => entry.toolCallId))
   )
+  appendLogEntriesToCache(input.cache, entries)
 
   return returnToBrainAfterTrace({
     ctx: input.ctx,

@@ -17,6 +17,7 @@ import {
   hasUserText
 } from '../../../../src/shared/chatContent'
 import { snapVideoTime } from '../../../../src/shared/videoFeedback'
+import { renderMessagesForCompaction } from '../../../../src/main/services/ai/human/node/utils/messageTail'
 import { drawingHelp } from '../../../../src/main/services/media/engine/help'
 import { parseDrawingArgs } from '../../../../src/main/services/media/engine/protocol'
 import { resolve } from 'node:path'
@@ -277,6 +278,16 @@ describe('media timeline and context invariants', () => {
     ]
     const content = buildFeedback(contentNodes)
     const message = videoFeedbackUserMessage(content, contentNodes)
+    expect(
+      renderMessagesForCompaction([
+        {
+          kind: 'user',
+          content,
+          input: body,
+          context: { contentNodes, attachments: [], selectedReferences: [] }
+        }
+      ])
+    ).toBe('[user]\n' + JSON.stringify(message.content))
     expect(message.content).toEqual([
       { type: 'text', text: expect.stringContaining('<用户诉求>\n' + body + '\n</用户诉求>') },
       {

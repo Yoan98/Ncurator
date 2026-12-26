@@ -34,16 +34,23 @@ describe('ai unit tool result truncation', () => {
     try {
       const suffix = '[status: succeeded]\n[exitCode: 0]'
       const shortLines = 'x\n'.repeat(3000)
-      expect(await deliver(shortLines)).toEqual({ ok: true, content: shortLines + suffix })
+      const protectedSuffixLength = suffix.length + 1
+      expect(await deliver(shortLines)).toEqual({
+        ok: true,
+        content: shortLines + suffix,
+        protectedSuffixLength
+      })
       const rows = '😀'.repeat(999) + '\n'
       const exact = rows.repeat(31) + '中'.repeat(999 - suffix.length) + '\n'
       const inline = await deliver(exact)
-      expect(inline).toEqual({ ok: true, content: exact + suffix })
+      expect(inline).toEqual({ ok: true, content: exact + suffix, protectedSuffixLength })
       expect(countUnicodeCharacters(inline.content)).toBe(TOOL_RESULT_SPILL_MAX_CHARS)
       expect(await fs.readdir(root)).toEqual([])
 
       const spilled = await deliver('a' + exact)
       expect(spilled.ok).toBe(true)
+      expect(spilled.protectedSuffixLength).toBe(protectedSuffixLength)
+      expect(spilled.content.slice(-protectedSuffixLength)).toBe('\n' + suffix)
       const location = spilled.content.match(/^完整结果：(.+)$/mu)?.[1]
       if (!location) throw new Error('Missing result path')
       expect(await fs.readFile(location, 'utf8')).toBe('a' + exact + suffix)

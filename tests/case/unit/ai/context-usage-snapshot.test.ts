@@ -11,6 +11,8 @@ import {
   selectContextUsageSample
 } from '../../../../src/main/services/ai/contextUsage'
 import { projectMessageLogRecords } from '../../../../src/main/services/ai/human/memory/transcript'
+import { createSqliteTranscript } from '../../../../src/main/services/ai/human/memory/sqliteTranscript'
+import { splitLogForCompactionTail } from '../../../../src/main/services/ai/human/memory/compactionSplit'
 import { estimateMessagesForContext } from '../../../../src/main/services/ai/human/memory/multimodal'
 import { resolveEffectiveContextWindowTokens } from '../../../../src/main/services/ai/human/constants'
 import type {
@@ -69,6 +71,80 @@ describe('ai unit context usage basis', () => {
   })
 
   const readRecords = async (): Promise<ChatMessageLogRecord[]> => logs.list(PARTNER_ID)
+
+  it('reuses committed budget rows while preserving checkpoint cuts, other writers and full history', async () => {
+    const scope = { partnerId: PARTNER_ID }
+    const transcript = createSqliteTranscript(logs, scope, 'run-2')
+    const original = await transcript.load()
+    const compare = async () => {
+      const active = await transcript.load('budget')
+      const full = await logs.listForModel(PARTNER_ID)
+      for (const tokens of [1, 64, 25600]) {
+        expect(splitLogForCompactionTail(active, tokens)).toEqual(
+          splitLogForCompactionTail(full, tokens)
+        )
+      }
+      return active
+    }
+    await transcript.append([
+      {
+        kind: 'annotation',
+        eventType: 'compaction_checkpoint',
+        payload: { throughSeq: 3, compactBlockId: 'cut', sourceMessageCount: 3, summary: 'summary' }
+      }
+    ])
+    await logs.appendBatch({
+      ...scope,
+      runId: 'external',
+      entries: [
+        {
+          kind: 'user',
+          content: 'draft',
+          input: '',
+          context: { attachments: [], selectedReferences: [], displayOnly: true }
+        },
+        {
+          kind: 'user',
+          content: 'next',
+          input: 'next',
+          context: { attachments: [], selectedReferences: [] }
+        }
+      ]
+    })
+    const first = await compare()
+    expect(first.map((r) => r.seq)).toEqual([3, 4, 6])
+    expect(first[0]).toBe(original[2])
+    await transcript.append([{ kind: 'assistant', content: 'ok', toolCalls: [] }])
+    expect((await compare())[1]).toBe(first[1])
+    expect((await transcript.load()).map((r) => r.seq)).toEqual([1, 2, 3, 4, 6, 7])
+
+    sqlite.prepare('DELETE FROM chat_session_message_log WHERE run_id = ?').run('external')
+    expect((await compare()).map((r) => r.seq)).toEqual([3, 4, 7])
+    sqlite.prepare('DELETE FROM chat_session_message_log WHERE seq >= 4').run()
+    await transcript.append(
+      Array.from({ length: 4 }, () => ({
+        kind: 'assistant' as const,
+        content: 'new',
+        toolCalls: []
+      }))
+    )
+    expect((await compare()).map((r) => r.seq)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    sqlite.prepare('DELETE FROM chat_session_message_log').run()
+    expect(await compare()).toEqual([])
+  })
+
+  it('keeps independent incremental windows for main and child sessions', async () => {
+    sqlite
+      .prepare("INSERT INTO ai_subagent VALUES ('child', ?, 'a', 'b', 'running', 1, 1)")
+      .run(PARTNER_ID)
+    const child = createSqliteTranscript(logs, { partnerId: PARTNER_ID, subagentId: 'child' }, 'c')
+    const main = createSqliteTranscript(logs, { partnerId: PARTNER_ID }, 'm')
+    for (let n = 1; n <= 3; n++) {
+      await child.append([{ kind: 'assistant', content: 'child', toolCalls: [] }])
+      expect((await child.load('budget')).map((r) => r.runId)).toEqual(Array(n).fill('c'))
+      expect((await main.load('budget')).map((r) => r.runId)).toEqual(Array(3).fill('run-1'))
+    }
+  })
 
   const estimatedTokens = async (includeUserEntries: boolean): Promise<number> =>
     estimateMessagesForContext(

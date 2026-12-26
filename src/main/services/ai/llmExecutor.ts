@@ -1037,10 +1037,9 @@ export const createAiLlmExecutor = (input: {
           content: serializeMessageContentForTelemetry(message.content)
         }))
       )
-      const requestWire = serializeChatToolsRequestWire({
-        messages: request.messages,
-        tools: request.tools
-      })
+      const requestWire = input.eventCtx.recordLlmIo
+        ? serializeChatToolsRequestWire({ messages: request.messages, tools: request.tools })
+        : undefined
       const result = await runLlmCallWithActivity<AIMessage>({
         ctx: input.eventCtx,
         runId: input.eventCtx.runId,

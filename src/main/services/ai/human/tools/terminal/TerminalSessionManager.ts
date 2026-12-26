@@ -45,6 +45,7 @@ export type TerminalCommandObserver = (input: {
 
 type SessionOptions = WatchOptions & {
   runId: string
+  toolCallId?: string
   command: string
   description?: string
   observe?: TerminalCommandObserver
@@ -89,6 +90,8 @@ type Session = SessionKey & {
   output: string
   outputBaseCursor: number
   outputCursor: number
+  deliveredCursor: number
+  pendingDeliveries: number
   recentInput: string
   version: number
   previousWasCr?: boolean
@@ -119,6 +122,7 @@ export type TerminalEvidence = {
   permission: Authority['executionPermission']
 }
 type InputSnapshot = { terminalId: string; chars: string; input: string; version: number }
+type PendingPage = { toolCallId: string; cursor: number; final: boolean }
 type Reservation = {
   ownerPartnerId: string
   chatSessionId: string
@@ -246,6 +250,7 @@ export class TerminalSessionManager {
   private readonly interactions = new AsyncLocalStorage<{
     keys: Set<string>
     writes: Map<string, InputSnapshot>
+    pages?: Map<Session, PendingPage[]>
   }>()
   private readonly resultTtlMs: number
   private readonly yieldMs: number
@@ -305,20 +310,42 @@ export class TerminalSessionManager {
 
   // Reserve all target terminals synchronously in call order. UI termination never
   // waits behind a model poll or an approval dialog.
-  async withInteractions<T>(ids: string[], work: () => Promise<T>): Promise<T> {
+  async withInteractions<T>(
+    ids: string[],
+    work: () => Promise<T>,
+    options?: { deferDelivery: boolean }
+  ): Promise<T> {
     const keys = new Set(ids.filter(Boolean))
-    if (!keys.size) return work()
+    const pages = options?.deferDelivery ? new Map<Session, PendingPage[]>() : undefined
+    if (!keys.size && !pages) return work()
     const previous = [...keys].map((id) => this.queues.get(id))
     const gate = createDeferred()
     const writes = new Map<string, InputSnapshot>()
     for (const id of keys) this.queues.set(id, gate.promise)
     try {
       await Promise.all(previous)
-      return await this.interactions.run({ keys, writes }, work)
+      return await this.interactions.run({ keys, writes, pages }, work)
     } finally {
+      if (pages) {
+        for (const session of pages.keys()) session.pendingDeliveries--
+        pages.clear()
+      }
       writes.clear()
       for (const id of keys) if (this.queues.get(id) === gate.promise) this.queues.delete(id)
       gate.resolve()
+    }
+  }
+
+  // A hand round writes all tool receipts together. Never advance past a failed receipt.
+  confirmDelivery(delivered: ReadonlySet<string>) {
+    const pages = this.interactions.getStore()?.pages
+    if (!pages) return
+    for (const [session, pending] of pages) {
+      for (const page of pending) {
+        if (!delivered.has(page.toolCallId)) break
+        session.deliveredCursor = Math.max(session.deliveredCursor, page.cursor)
+        if (page.final) this.retire(session)
+      }
     }
   }
 
@@ -372,7 +399,10 @@ export class TerminalSessionManager {
     const owner = input.ownerPartnerId ?? input.chatSessionId
     const starting = [...this.starting.values()]
     const all = [...this.sessions.values()]
-    const owned = all.filter((s) => s.ownerPartnerId === owner)
+    // Completed commands in the same hand round await one joint log write.
+    // They must not block the next batch of launches in that round.
+    const pages = this.interactions.getStore()?.pages
+    const owned = all.filter((s) => s.ownerPartnerId === owner && !pages?.get(s)?.at(-1)?.final)
     if (
       all.filter((s) => s.runId === input.runId && s.status !== 'exited').length +
         starting.filter((s) => s.runId === input.runId).length >=
@@ -384,7 +414,9 @@ export class TerminalSessionManager {
       this.maxSessionsPerChat
     ) {
       const oldest = owned
-        .filter((s) => s.status === 'exited' && !this.queues.has(s.terminalId))
+        .filter(
+          (s) => s.status === 'exited' && !s.pendingDeliveries && !this.queues.has(s.terminalId)
+        )
         .sort((a, b) => a.lastUsedAt - b.lastUsedAt)[0]
       if (!oldest) throw new TerminalSessionLimitError('partner', this.maxSessionsPerChat)
       this.retire(oldest)
@@ -406,7 +438,7 @@ export class TerminalSessionManager {
       await this.closeSession(s)
       throw error
     }
-    return this.collect(s)
+    return this.collect(s, input.toolCallId)
   }
 
   async read(input: Interaction): Promise<TerminalCommandResult> {
@@ -444,13 +476,29 @@ export class TerminalSessionManager {
       s.recentInput = (s.recentInput + data).slice(-2000)
     }
     if (s.process && input.maxWaitSeconds) await watchCommand(s, input.maxWaitSeconds * 1000, input)
-    return this.collect(s, input.readEndPosition)
+    return this.collect(s, input.toolCallId, input.readEndPosition)
   }
 
-  private collect(s: Session, cursor = 0): TerminalCommandResult {
-    const page = this.readOutput(s, cursor)
+  private collect(s: Session, toolCallId?: string, cursor?: number): TerminalCommandResult {
+    const pages = this.interactions.getStore()?.pages
+    const pending = pages?.get(s)
+    const start = pending?.at(-1)?.cursor ?? s.deliveredCursor
+    const page = this.readOutput(s, cursor ?? start)
     if (s.cancelled && s.status === 'exited') page.hasMoreOutput = false
-    if (s.status === 'exited' && !page.hasMoreOutput) this.retire(s)
+    const final = s.status === 'exited' && !page.hasMoreOutput
+    const next = Math.max(start, page.readEndPosition)
+    if (pages && toolCallId) {
+      const receipt = { toolCallId, cursor: next, final }
+      if (pending) pending.push(receipt)
+      else {
+        s.pendingDeliveries++
+        pages.set(s, [receipt])
+      }
+    } else {
+      // Direct callers consume the page on return, without a transcript.
+      s.deliveredCursor = next
+      if (final) this.retire(s)
+    }
     return {
       ...page,
       terminalId: s.terminalId,
@@ -568,6 +616,8 @@ export class TerminalSessionManager {
       output: '',
       outputBaseCursor: 0,
       outputCursor: 0,
+      deliveredCursor: 0,
+      pendingDeliveries: 0,
       recentInput: '',
       version: 0,
       runtime: input.runtime,
@@ -663,7 +713,7 @@ export class TerminalSessionManager {
   // 从请求游标读到当前末尾，但单次最多返回 readMaxChars 个字符；
   // readEndPosition 是本次返回内容之后的下一个位置，模型原样传回即可续读；
   // hasMoreOutput 表示缓冲里是否还有更新的输出未读完。
-  private readOutput(session: Session, requestedCursor = 0): TerminalOutputPage {
+  private readOutput(session: Session, requestedCursor: number): TerminalOutputPage {
     const watermark = session.outputCursor
     const skippedChars = session.outputBaseCursor - requestedCursor
     const start = Math.max(session.outputBaseCursor, Math.min(watermark, requestedCursor))

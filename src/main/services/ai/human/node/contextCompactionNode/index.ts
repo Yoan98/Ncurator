@@ -1,6 +1,6 @@
 import { currentAiLog } from '../../../../logging/AiPerformanceLog'
 import { randomUUID } from 'node:crypto'
-import { SystemMessage, type BaseMessage } from '@langchain/core/messages'
+import { SystemMessage } from '@langchain/core/messages'
 import type {
   ChatMessageLogEntry,
   ChatMessageLogRecord,
@@ -11,8 +11,7 @@ import { resolveCompactionTailTokens, resolveEffectiveContextWindowTokens } from
 import {
   buildHistoryCompactionPrompt,
   buildTurnPrefixCompactionPrompt,
-  joinSplitCompactionSummary,
-  wrapCompactionCheckpointContent
+  joinSplitCompactionSummary
 } from '../../prompts/compaction'
 import { buildBrainSystemPrompt } from '../../prompts/brain'
 import type { HumanRuntimeCache, HumanState } from '../../types'
@@ -24,14 +23,13 @@ import {
   splitLogForCompactionTail,
   type CompactionLogSplit
 } from '../../memory/compactionSplit'
-import { messagesFromLogEntries } from '../../memory/conversationLogMessages'
 import { estimateMessagesForContext } from '../../memory/multimodal'
 import {
   resolveHistoryFloor,
   resolveMaxMessageLogSeq,
   type HistoryFloor
 } from '../../memory/transcript'
-import { createCompactedBrainUserMessage, renderMessagesForCompaction } from '../utils/messageTail'
+import { renderMessagesForCompaction } from '../utils/messageTail'
 import { createAiRunFailure } from '../../../utils/runFailure'
 
 const returnToContextBudget = (state: HumanState): HumanState => ({
@@ -78,9 +76,6 @@ const compactTurnPrefix = async (input: {
   })
 }
 
-const messagesFromRecords = (records: ChatMessageLogRecord[]): BaseMessage[] =>
-  messagesFromLogEntries(records.map((record) => record.entry))
-
 const buildCompactionCut = (
   split: CompactionLogSplit,
   throughSeq: number,
@@ -95,19 +90,6 @@ const buildCompactionCut = (
   tailCount: split.tail.length
 })
 
-const prependFloorHistoryUsers = (
-  records: ChatMessageLogRecord[],
-  conversation: BaseMessage[]
-): BaseMessage[] => {
-  const floor = resolveHistoryFloor(records)
-  const prefix: BaseMessage[] = []
-  const checkpointSummary = floor.compactionCheckpoint?.summary.trim()
-  if (checkpointSummary) {
-    prefix.push(createCompactedBrainUserMessage(wrapCompactionCheckpointContent(checkpointSummary)))
-  }
-  return [...prefix, ...conversation]
-}
-
 export const createContextCompactionNode = (input: {
   ctx: AiRunContext
   cache: HumanRuntimeCache
@@ -120,11 +102,8 @@ export const createContextCompactionNode = (input: {
       resolveEffectiveContextWindowTokens(input.ctx.humanRuntimeOverrides?.modelContextWindowTokens)
     )
     const currentRecords = await input.ctx.loadMessageLog()
-    if (!hasCompressibleCompactionHistory(currentRecords, retainTokens)) {
-      return returnToContextBudget(state)
-    }
-
     const split = splitLogForCompactionTail(currentRecords, retainTokens)
+    if (!split.folded.length) return returnToContextBudget(state)
     const { folded, history, turnPrefix, isSplitTurn, throughSeq } = split
     if (throughSeq === undefined) {
       throw createAiRunFailure({
@@ -153,10 +132,12 @@ export const createContextCompactionNode = (input: {
       ...cut
     })
 
-    const historyMessages = prependFloorHistoryUsers(currentRecords, messagesFromRecords(history))
-    const historyText = renderMessagesForCompaction(historyMessages)
+    const historyText = renderMessagesForCompaction(
+      history.map((record) => record.entry),
+      floor.compactionCheckpoint?.summary
+    )
     const prefixText = isSplitTurn
-      ? renderMessagesForCompaction(messagesFromRecords(turnPrefix))
+      ? renderMessagesForCompaction(turnPrefix.map((record) => record.entry))
       : ''
     const sourceHistoryTokenEstimate = estimateTextTokens(
       isSplitTurn ? `${historyText}\n${prefixText}` : historyText
@@ -164,7 +145,7 @@ export const createContextCompactionNode = (input: {
 
     let summary: string
     if (isSplitTurn) {
-      const historySummary = historyMessages.length
+      const historySummary = historyText.length
         ? await compactConversation({
             ctx: input.ctx,
             taskId: state.task.taskId,

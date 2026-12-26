@@ -33,6 +33,9 @@ const toMessageLogRecord = (row: ChatMessageLogRow): ChatMessageLogRecord | null
 
 export type MessageLogScope = { partnerId: string; subagentId?: string }
 
+export const isModelRecord = (record: ChatMessageLogRecord): boolean =>
+  record.entry.kind !== 'user' || !record.entry.context.displayOnly
+
 export class ChatMessageLogStore {
   readonly history: ChatHistoryReader
   public constructor(private readonly sqlite: SqliteCore) {
@@ -98,20 +101,44 @@ export class ChatMessageLogStore {
   }
 
   public async list(partnerId: string, subagentId?: string): Promise<ChatMessageLogRecord[]> {
-    const rows = this.sqlite
-      .prepare(
-        'SELECT * FROM chat_session_message_log WHERE partner_id = ? AND subagent_id IS ? ORDER BY seq ASC'
-      )
-      .all(partnerId, subagentId || null) as ChatMessageLogRow[]
-    return rows
-      .map(toMessageLogRecord)
-      .filter((record): record is ChatMessageLogRecord => record !== null)
+    return this.readWindow({ partnerId, subagentId }, [])
   }
 
-  public async listForModel(partnerId: string, subagentId?: string): Promise<ChatMessageLogRecord[]> {
-    return (await this.list(partnerId, subagentId)).filter(record =>
-      record.entry.kind !== 'user' || !record.entry.context.displayOnly
+  /** Only decode new rows. A deleted range or a reused last seq invalidates the window. */
+  public readWindow(
+    { partnerId, subagentId }: MessageLogScope,
+    previous: ChatMessageLogRecord[]
+  ): ChatMessageLogRecord[] {
+    const scope = subagentId
+      ? 'partner_id = ? AND subagent_id = ?'
+      : 'partner_id = ? AND subagent_id IS NULL'
+    const params = subagentId ? [partnerId, subagentId] : [partnerId]
+    const last = previous.at(-1)
+    if (last) {
+      const retained = this.sqlite
+        .prepare(
+          `SELECT COUNT(*) FROM chat_session_message_log WHERE ${scope}
+           AND seq BETWEEN ? AND ? AND (seq < ? OR id = ?)`
+        )
+        .pluck()
+        .get(...params, previous[0]!.seq, last.seq, last.seq, last.id)
+      if (retained !== previous.length) previous = []
+    }
+    const rows = this.sqlite
+      .prepare(`SELECT * FROM chat_session_message_log WHERE ${scope} AND seq > ? ORDER BY seq ASC`)
+      .all(...params, previous.at(-1)?.seq ?? -1) as ChatMessageLogRow[]
+    return previous.concat(
+      rows
+        .map(toMessageLogRecord)
+        .filter((record): record is ChatMessageLogRecord => record !== null)
     )
+  }
+
+  public async listForModel(
+    partnerId: string,
+    subagentId?: string
+  ): Promise<ChatMessageLogRecord[]> {
+    return (await this.list(partnerId, subagentId)).filter(isModelRecord)
   }
 
   /** 只取指定轮次的记录：命中 (partner_id, seq) 索引，避免为分页解析整段历史。 */

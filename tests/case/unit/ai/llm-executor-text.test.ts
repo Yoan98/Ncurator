@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod/v4'
-import { HumanMessage } from '@langchain/core/messages'
+import { AIMessage, HumanMessage } from '@langchain/core/messages'
+import * as wire from '../../../../src/main/services/ai/utils/llmRequestWire'
 
 const { createChatModelMock } = vi.hoisted(() => ({
   createChatModelMock: vi.fn()
@@ -27,6 +28,37 @@ const baseConfig: LlmRuntimeConfig = {
 describe('ai unit llm executor text path', () => {
   beforeEach(() => {
     createChatModelMock.mockReset()
+  })
+
+  it('serializes the diagnostic tool request only for an active observer', async () => {
+    const serialize = vi.spyOn(wire, 'serializeChatToolsRequestWire')
+    const records: AiLlmIoRecord[] = []
+    const messages = [new HumanMessage('hello')]
+    const chatTools = vi.fn<NonNullable<AiLlmDriver['chatTools']>>(async () => ({
+      message: new AIMessage('done')
+    }))
+    try {
+      for (const observed of [false, true]) {
+        const executor = createAiLlmExecutor({
+          eventCtx: {
+            runId: 'test',
+            sendEvent: () => undefined,
+            recordLlmIo: observed ? (record) => records.push(record) : undefined
+          },
+          defaultStreamingMode: 'force_non_stream',
+          getConfig: async () => baseConfig,
+          saveConfig: async () => undefined,
+          checkCancelled: () => undefined,
+          driver: { chatTools }
+        })
+        await executor.chatTools({ caller: 'human.brain', messages, tools: [] })
+        expect(serialize).toHaveBeenCalledTimes(observed ? 1 : 0)
+        expect(chatTools.mock.lastCall?.[0].messages).toEqual(messages)
+      }
+      expect(records[0]?.requestWire).toEqual(serialize.mock.results[0]?.value)
+    } finally {
+      serialize.mockRestore()
+    }
   })
 
   it('aborts a stalled terminal review in 30 seconds without main-model retries', async () => {

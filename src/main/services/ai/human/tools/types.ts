@@ -35,7 +35,9 @@ export type ModelResultRendererInput = {
 export type ModelResultRenderer = (input: ModelResultRendererInput) => string
 
 export type ModelResultSpec = {
-  renderSuccess: ModelResultRenderer
+  renderSuccess: (
+    input: ModelResultRendererInput
+  ) => string | { content: string; protectedSuffixLength: number }
   renderError?: ModelResultRenderer
 }
 

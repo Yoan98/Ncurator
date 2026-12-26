@@ -1,5 +1,5 @@
 import type { JsonObject, JsonValue } from '../../../../../shared/types'
-import type { ModelResultRenderer, ModelResultRendererInput } from '../tools/types'
+import type { ModelResultRenderer, ModelResultRendererInput, ModelResultSpec } from '../tools/types'
 import { resolveToolErrorMessage } from './toolError'
 import {
   formatReadRangeFooter,
@@ -87,12 +87,20 @@ const buildTerminalMarkers = (
     .filter(([, value]) => value !== undefined && value !== '')
     .map(([key, value]) => formatTerminalMarker(key, value as string | number | boolean))
 
-const renderTerminalResult: ModelResultRenderer = ({ data }) => {
+export const renderTerminalRunModelResult = ({
+  data,
+  toolName,
+  args
+}: ModelResultRendererInput) => {
   const obj = isObject(data) ? data : {}
   const status = readString(obj.status) || 'succeeded'
   const readable = status === 'running' || obj.hasMoreOutput === true
   return renderTerminalStream({
-    output: readString(obj.output) || '',
+    output:
+      readString(obj.output) ||
+      (toolName === 'terminal_write_stdin' && args.readEndPosition === undefined
+        ? '（无新增输出）'
+        : '（无输出）'),
     markers: buildTerminalMarkers([
       ['status', status],
       ['exitCode', status !== 'running' ? readNumber(obj.exitCode) : undefined],
@@ -103,8 +111,6 @@ const renderTerminalResult: ModelResultRenderer = ({ data }) => {
     ])
   })
 }
-
-export const renderTerminalRunModelResult = renderTerminalResult
 
 export const renderTerminalRunModelError: ModelResultRenderer = ({ toolName, data }) => {
   const obj = isObject(data) ? data : {}
@@ -536,6 +542,9 @@ export const renderLoadToolsetModelResult: ModelResultRenderer = ({ data }) => {
 }
 
 export const renderModelResultWith = (
-  renderer: ModelResultRenderer | undefined,
+  renderer: ModelResultSpec['renderSuccess'] | undefined,
   input: ModelResultRendererInput
-): string => (renderer || renderGenericModelResult)(input)
+) => {
+  const result = (renderer || renderGenericModelResult)(input)
+  return typeof result === 'string' ? { content: result } : result
+}

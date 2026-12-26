@@ -84,27 +84,90 @@ describe('terminal transports', () => {
     platform
   } as const
 
-  it('executes six short launches from an empty run without exhausting terminal capacity', async () => {
+  it('commits successive implicit pages only with their tool receipts, including the last page', async () => {
+    const manager = createManager(undefined, 10000, 3)
+    const workspaceRootPath = await createRoot()
+    const command =
+      platform === 'windows'
+        ? "[Console]::Write('abcdefghijkl'); exit 3"
+        : 'printf abcdefghijkl; exit 3'
+    const deferred = { deferDelivery: true }
+    const first = await manager.withInteractions(
+      [],
+      async () => {
+        const page = await manager.run({
+          ...scope,
+          toolCallId: 'start',
+          workspaceRootPath,
+          command
+        })
+        expect(page).toMatchObject({ output: 'abc', exitCode: 3, hasMoreOutput: true })
+        manager.confirmDelivery(new Set(['start']))
+        return page
+      },
+      deferred
+    )
+    const key = { ...scope, terminalId: first.terminalId }
+    const read = (toolCallId: string, readEndPosition?: number) =>
+      manager.read({ ...key, toolCallId, readEndPosition })
+    const batch = (work: () => Promise<void>) =>
+      manager.withInteractions([key.terminalId], work, deferred)
+    await batch(async () => {
+      expect((await read('a')).output).toBe('def')
+      expect((await read('b')).output).toBe('ghi')
+      // The second result failed to reach the transcript.
+      manager.confirmDelivery(new Set(['a']))
+    })
+    await expect(
+      batch(async () => {
+        expect((await read('c')).output).toBe('ghi')
+        expect((await read('d')).output).toBe('jkl')
+        throw Error('log write failed')
+      })
+    ).rejects.toThrow('log write failed')
+    await batch(async () => {
+      expect((await read('back', 0)).output).toBe('abc')
+      expect((await read('e')).output).toBe('ghi')
+      expect(await read('f')).toMatchObject({ output: 'jkl', exitCode: 3, hasMoreOutput: false })
+      expect(manager.list(scope)).toHaveLength(1)
+      manager.confirmDelivery(new Set(['back', 'e', 'f']))
+    })
+    expect(manager.list(scope)).toHaveLength(0)
+    await expect(read('g')).rejects.toThrow('terminal_not_found')
+  })
+
+  it('executes six short launches before committing their joint receipt without exhausting capacity', async () => {
     const root = await createRoot()
-    const manager = createManager(undefined, 5000)
+    const manager = new TerminalSessionManager({ maxSessionsPerChat: 5, yieldMs: 5000 })
+    managers.push(manager)
     const calls = Array.from({ length: 6 }, (_, index) => ({
       toolName: 'terminal_run',
       toolCallId: String(index),
       args: {}
     }))
-    const results = await runHandBatches(
-      calls,
-      async (call) => {
-        const result = await manager.run({
-          ...scope,
-          workspaceRootPath: root,
-          tty: false,
-          command: platform === 'windows' ? 'Write-Output ok' : 'printf ok'
-        })
-        return { id: call.toolCallId, result }
+    const results = await manager.withInteractions(
+      [],
+      async () => {
+        const pages = await runHandBatches(
+          calls,
+          async (call) => {
+            const result = await manager.run({
+              ...scope,
+              toolCallId: call.toolCallId,
+              workspaceRootPath: root,
+              tty: false,
+              command: platform === 'windows' ? 'Write-Output ok' : 'printf ok'
+            })
+            return { id: call.toolCallId, result }
+          },
+          () => {}
+        )
+        manager.confirmDelivery(new Set(calls.map((c) => c.toolCallId)))
+        return pages
       },
-      () => {}
+      { deferDelivery: true }
     )
+    expect(manager.list(scope)).toHaveLength(0)
     expect(results.map(({ id }) => id)).toEqual(calls.map(({ toolCallId }) => toolCallId))
     for (const { result } of results) {
       expect(result.exitCode).toBe(0)
@@ -397,7 +460,8 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
     expect(first.skippedChars).toBe(lost)
     const read = (readEndPosition?: number) =>
       manager.read({ ...scope, terminalId: first.terminalId, readEndPosition })
-    expect((await read()).skippedChars).toBe(lost)
+    expect((await read()).skippedChars).toBeUndefined()
+    expect((await read(0)).skippedChars).toBe(lost)
     expect((await read(12)).skippedChars).toBe(lost - 12)
     const second = await read(first.readEndPosition)
     expect(second.skippedChars).toBeUndefined()

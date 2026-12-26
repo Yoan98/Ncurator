@@ -118,7 +118,7 @@ export const createContextBudgetNode = (input: { ctx: AiRunContext; cache: Human
 
     await appendTerminalSessions(input.ctx, input.cache)
     const currentMessageTokenEstimate = estimateMessagesForContext(messages)
-    const records = await input.ctx.loadMessageLog()
+    const records = await input.ctx.loadMessageLog('budget')
     const hasCompressibleHistory = hasCompressibleCompactionHistory(records, retainTokens)
     const contextBudgetSnapshot = buildBudgetSnapshot({
       cache: input.cache,

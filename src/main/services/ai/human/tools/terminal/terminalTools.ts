@@ -182,6 +182,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
             timing?.prepared()
             const result = await sessionManager.run({
               ...scope,
+              toolCallId: session.toolCallId,
               tty,
               timing,
               runtime,

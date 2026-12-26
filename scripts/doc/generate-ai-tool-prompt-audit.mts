@@ -319,6 +319,18 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
   ],
   terminal_write_stdin: [
     {
+      label: '默认续读，进程退出且没有新增输出',
+      input: { terminalId: 'term-a1b2c3' },
+      ok: true,
+      data: {
+        status: 'failed',
+        exitCode: 1,
+        output: '',
+        readEndPosition: 312,
+        hasMoreOutput: false
+      }
+    },
+    {
       label: '向 PTY 发送输入',
       input: { terminalId: 'term-pty', chars: '2+3\r', readEndPosition: 12 },
       ok: true,
@@ -924,7 +936,7 @@ const renderToolSection = (toolName: string): string => {
     lines.push('输出：')
     lines.push(mdCode('json', JSON.stringify(ex.data ?? null, null, 2)))
     lines.push('渲染结果：')
-    lines.push(mdCode('text', rendered))
+    lines.push(mdCode('text', rendered.content))
     lines.push('')
   })
 

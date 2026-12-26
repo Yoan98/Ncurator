@@ -2425,6 +2425,8 @@ export type ChatMessageLogEntry =
       toolName: string
       ok: boolean
       content: string
+      /** UTF-16 length of the renderer's footer, including its separating newline. */
+      protectedSuffixLength?: number
       /** UI projection only, excluded from model arguments and transcript content. */
       displayInput?: JsonObject
       error?: string

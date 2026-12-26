@@ -155,13 +155,16 @@ export type HistoryFloor = {
 }
 
 export const resolveHistoryFloor = (records: readonly ChatMessageLogRecord[]): HistoryFloor => {
-  const ordered = orderMessageLogBySeq([...records])
-  const compactionCheckpointRecord = [...ordered]
-    .reverse()
-    .find(
-      (record) =>
-        record.entry.kind === 'annotation' && record.entry.eventType === 'compaction_checkpoint'
-    )
+  let compactionCheckpointRecord: ChatMessageLogRecord | undefined
+  for (const record of records) {
+    if (
+      record.entry.kind === 'annotation' &&
+      record.entry.eventType === 'compaction_checkpoint' &&
+      (!compactionCheckpointRecord || record.seq >= compactionCheckpointRecord.seq)
+    ) {
+      compactionCheckpointRecord = record
+    }
+  }
   const compactionCheckpoint =
     compactionCheckpointRecord?.entry.kind === 'annotation' &&
     compactionCheckpointRecord.entry.eventType === 'compaction_checkpoint'

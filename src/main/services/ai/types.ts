@@ -298,7 +298,7 @@ export type BrowserUseService = {
 
 export type AiTranscript = {
   append: (entries: ChatMessageLogEntry[], options?: { runId?: string }) => Promise<void>
-  load: () => Promise<ChatMessageLogRecord[]>
+  load: (scope?: 'budget') => Promise<ChatMessageLogRecord[]>
 }
 
 export type { SubagentAssignment }
@@ -446,7 +446,7 @@ export type AiRunContext = {
   userSkillService?: import('./human/userSkills').UserSkillAccess
   scheduledTaskService?: import('../scheduler/ScheduledTaskService').ScheduledTaskService
   appendMessageLog: (entries: ChatMessageLogEntry[], options?: { runId?: string }) => Promise<void>
-  loadMessageLog: () => Promise<ChatMessageLogRecord[]>
+  loadMessageLog: AiTranscript['load']
   writeFileChange: (input: FileChangeWrite) => Promise<ConfirmedFileWrite>
   getFileChangeSession: (sourcePath: string) => Promise<FileChangeSession | undefined>
   finalizeRunFileChanges: () => Promise<AiFileChangeRecord[]>

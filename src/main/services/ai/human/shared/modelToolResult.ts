@@ -19,6 +19,7 @@ import {
 export type ModelToolResultDelivery = {
   content: string
   ok: boolean
+  protectedSuffixLength?: number
 }
 
 export const buildModelToolResultDelivery = async (input: {
@@ -33,16 +34,17 @@ export const buildModelToolResultDelivery = async (input: {
     args: input.args,
     data: input.result.data
   }
-  const content = renderModelResultWith(
+  const rendered = renderModelResultWith(
     input.result.ok
       ? spec?.modelResult?.renderSuccess
       : spec?.modelResult?.renderError || renderGenericModelError,
     rendererInput
   )
 
+  const { content } = rendered
   if (!input.result.ok) return { content, ok: false }
   const totalChars = countUnicodeCharacters(content)
-  if (totalChars <= TOOL_RESULT_SPILL_MAX_CHARS) return { content, ok: true }
+  if (totalChars <= TOOL_RESULT_SPILL_MAX_CHARS) return { ...rendered, ok: true }
 
   let filePath: string
   try {
@@ -55,6 +57,7 @@ export const buildModelToolResultDelivery = async (input: {
     }
   }
   return {
+    ...rendered,
     ok: true,
     content: buildTruncatedToolResultMessage({
       filePath,

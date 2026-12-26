@@ -403,12 +403,14 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 - 真 User = `kind === 'user'`。图片不是 log 行，Compact User 不是 log 行，都不能当切点。碰到 User **不停**（整组可留在 tail）。
 - 切断必须落在完整组上，禁止拆开一对 tool_call / result。单轮自己大于 keep 时允许切在轮中间（split）。
 - 刀落在 `user`：只做历史压缩（该 user 起为 tail）。刀落在 `assistant|tool`：往前最近 `user` 到刀 = 当前轮压缩；再往前 = 历史压缩。
-- 压缩对象是切点之前的那一段。按消息顺序拼成纯文本：一轮内部不要空行；只在下一轮 `[user]` 前空一行。User 原文整段进去。这里的 tool 正文 **从头 2000 字符**；主模型 tail 里的 tool **不截**。已有 Compact User 从 floor checkpoint 读出，作为历史压缩 `<conversation>` 里的一条 `[user]`，没有单独标签。
+- 切点之前的日志按消息顺序拼成纯文本，只在下一轮 `[user]` 前空一行。完整保留用户原文及视频意见截图引用。已有摘要从最近一次 checkpoint 读出，作为历史压缩 `<conversation>` 中的一条 `[user]`。
+- 压缩输入只取工具正文开头 2,000 个字符。终端渲染器生成的执行状态、退出码和分页信息按记录中的末尾边界完整保留，不从命令输出猜测。主模型保留区的工具结果不受此裁剪影响。
+- 工具图片归入对应的工具结果，按原顺序保留路径、尺寸、类型和字节数。完整读图结果已经列出前三项时只补字节数。主模型传图使用的附加消息不进入摘要，不改变主模型的图片预算或投递。
 - 切点落在一轮中间时：**两次**压缩。第一次压该轮 User **之前**的历史；第二次压该轮被切掉的前半（含 User）。无更早历史则第一次省略。已有 Compact User 时，旧摘要作为 conversation 里的一条 `[user]` 送进历史那次，不再使用 `<previous-summary>`。
 
 ### 5.3 执行
 
-1. `context_budget` **先** append 本轮 `user`（若尚未写入），再 load 伙伴 log 判断有无可折、是否 compact。当前 User 必须已经在 log 里再切。
+1. `context_budget` 先将尚未写入的本轮 `user` 落库，再判断可折范围和压缩条件。预算检查按会话增量读取已提交日志，保留最近压缩边界所在行及之后的记录，过滤仅供展示的消息。发现记录删除或末行被替换时重新加载。运行恢复、审批及实际压缩读取完整历史。
 2. 压缩模型：system 只锁角色（不要继续对话，只出摘要）。格式指令在 user 侧。切点前的原文进 `<conversation>`。历史压缩只用六栏提示词；半截压缩用三栏提示词。不要 `<previous-summary>`。各栏保持简短，保留精确路径、函数名和报错原文。
 3. **先**算 `throughSeq`（全量 log 里 `< firstKept.seq` 的最大 seq，可以是 annotation；tail 为空时取全量最大 seq）。对不上则 **硬停** `compaction_bookmark_unresolved`：不调压缩模型、不发 started、不写 checkpoint。
 4. 再调压缩模型；只 append **一条** `compaction_checkpoint`（`throughSeq`、`summary` 等）。`summary` 是压缩模型原文，不含注入时的说明和标签。`context_compaction_started` / `completed` 带切点：`throughSeq`、`firstKeptSeq`、`historyFloorSeq`、`historyFloorKind`（`compaction` / `none`）、`isSplitTurn`、`foldedCount`、`tailCount`。`targetMessageCount` / `sourceMessageCount` 仍等于 `foldedCount`。
@@ -560,7 +562,9 @@ brain 返回 update_plan
 
 仅 PTY 接受非空输入，不裁剪或追加回车。macOS 原样发送，Windows 在审批前将换行规范化为 CR、退格转为 DEL。跨两次输入的 CRLF 只发送一次回车。仅成功写入更新末尾 CR 状态，中断重置，轮询和拒绝不影响状态。
 
-进程退出与输出读完彼此独立。每次最多读取 16,000 个 UTF-16 游标单位，历史保留 100 万个单位。起点早于可读范围时报告缺失量。退出且读完末页后释放会话，未读结果最多保留 10 分钟。容量紧张时优先回收最久未用的已退出会话。主子共享容量，按身份隔离读写，达到上限时只展示该范围内可见的会话。
+进程退出与输出读完彼此独立。启动与后续读取共用会话的输出游标。省略 `readEndPosition` 时从已交付位置续读，显式传入位置可回读，传 0 从会话起点读取。每次最多读取 16,000 个 UTF-16 游标单位，历史保留 100 万个单位。起点早于可读范围时报告缺失量。没有新增输出也返回最新执行状态。
+
+同轮连续读取共用临时位置。工具回执写入日志后才确认游标，回读不会倒退，写入失败不消费输出。正常退出的末页确认后释放会话，未读结果最多保留 10 分钟。容量紧张时优先回收最久未用的已退出会话。主子共享容量，按身份隔离读写，达到上限时只展示该范围内可见的会话。
 
 - 浏览器标签发现与操作限定在当前伙伴、会话及执行范围内，以真实 Target ID 定位。子任务释放控制后标签归发起任务的会话。导航、检查响应取消，恢复与清理有时限，避免后续调用无限排队。
 - sidecar 搜索与抓取共用 FIFO 串行队列；排队可取消且不计入执行超时。已提交请求取消后仍占位到完成或超时，不关闭共享进程。

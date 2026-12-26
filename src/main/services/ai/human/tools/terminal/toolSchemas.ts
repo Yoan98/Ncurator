@@ -62,7 +62,9 @@ export const TERMINAL_WRITE_STDIN_SCHEMA = z
       .int()
       .nonnegative()
       .optional()
-      .describe('上次结果中的读取结束位置，省略时从会话起点读取')
+      .describe(
+        '读取输出的起始位置。省略时从上次已交付的位置续读，传 0 从会话起点回读，受历史保留范围限制。'
+      )
   })
   .refine((x) => !(x.action && x.chars), {
     path: ['chars'],
