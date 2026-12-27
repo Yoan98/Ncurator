@@ -355,25 +355,23 @@ describe('workbench result e2e', () => {
           await addedLines.last().click()
           await diffViewer.locator('.editor.modified [role="textbox"]').focus()
           await page.keyboard.press(process.platform === 'darwin' ? 'Meta+End' : 'Control+End')
+          // Avoid repeatedly opening the destination during Windows atomic replacement.
+          // Both edits change its length. Verify the bytes after each replacement.
+          const fileSize = async () => (await fs.stat(targetPath)).size
+          const beforeTyping = await fileSize()
           await page.keyboard.press('Enter')
-          await page.keyboard.type('REVIEW_MANUAL_C')
-          let reviewEditSaved = false
-          for (let i = 0; i < 100; i++) {
-            if ((await fs.readFile(targetPath, 'utf8')).includes('REVIEW_MANUAL_C')) {
-              reviewEditSaved = true
-              break
-            }
-            await page.waitForTimeout(100)
-          }
+          const marker = 'REVIEW_MANUAL_C'
+          await page.keyboard.type(marker)
+          await expect
+            .poll(fileSize, { timeout: 10_000, interval: 250 })
+            .toBeGreaterThanOrEqual(beforeTyping + Buffer.byteLength(marker))
+          const editedSize = await fileSize()
+          const reviewEditSaved = (await fs.readFile(targetPath, 'utf8')).includes(marker)
+          expect(reviewEditSaved).toBe(true)
           await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
-          let reviewUndoSaved = false
-          for (let i = 0; i < 100; i++) {
-            if (!(await fs.readFile(targetPath, 'utf8')).includes('REVIEW_MANUAL_C')) {
-              reviewUndoSaved = true
-              break
-            }
-            await page.waitForTimeout(100)
-          }
+          await expect.poll(fileSize, { timeout: 10_000, interval: 250 }).toBeLessThan(editedSize)
+          const reviewUndoSaved = !(await fs.readFile(targetPath, 'utf8')).includes(marker)
+          expect(await diffViewer.getByRole('alert').count()).toBe(0)
           const targetResourceTabCount = await getWorkbenchPrefixLocator(
             page,
             workbenchSelectors.resourceTabPrefix
