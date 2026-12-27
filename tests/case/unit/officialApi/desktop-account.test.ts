@@ -16,7 +16,7 @@ import { AI_LLM_CALL_RETRY_INTERVAL_MS } from '../../../../src/main/services/ai/
 import { createAiLlmExecutor } from '../../../../src/main/services/ai/llmExecutor'
 import { findLlmProviderError } from '../../../../src/main/services/ai/errors'
 import { lookupCatalogModelContextTokens } from '../../../../src/main/services/ai/modelContextWindow'
-import { managedModelConfigId, parseManagedModels } from '../../../../src/shared/managedModels'
+import { managedDiscount, managedModelConfigId, parseManagedModels } from '../../../../src/shared/managedModels'
 import { desktopProtocolLink, registerDesktopAccount } from '../../../../src/main/ipc/desktopAccount'
 import { ConfirmDialogWindowService } from '../../../../src/main/services/ConfirmDialogWindowService'
 import type { AiRunEvent, ConfirmDialogResponse } from '../../../../src/shared/types'
@@ -175,6 +175,23 @@ it('reads managed pricing with the active account and drops a response delivered
     late.resolve(response('0.75'))
     fixture.cleanup()
   }
+})
+
+it('restores the regular discount in a cached catalog at Beijing midnight', () => {
+  const rates = { input: '1', cachedInput: null, output: '2' }
+  const parse = (badge: object) => parseManagedModels({ protocolVersion: 1, models: [{
+    id: '1', kind: 'managed', label: 'Fixture', description: null, capabilities: ['text'],
+    contextWindowTokens: 96_000, iconUrl: 'https://www.guanzhangai.cn/llm/guanzhang.png',
+    pricing: { discountRate: '0.6', allDay: { reference: rates, sale: rates }, badge }
+  }] })[0].pricing
+  const offer = { type: 'limited_discount', regularRate: '0.75', endsOn: '2027-01-31' }
+  const pricing = parse(offer)
+  const expires = Date.parse('2027-01-31T16:00:00Z')
+  expect(managedDiscount(pricing, expires - 1)).toEqual({ rate: '0.6', regularRate: '0.75' })
+  expect(managedDiscount(pricing, expires)).toEqual({ rate: '0.75' })
+  expect(parse({ type: 'future' })).not.toHaveProperty('badge')
+  expect(() => parse({ ...offer, endsOn: '2027-02-29' })).toThrow('Invalid limited discount')
+  expect(() => parse({ ...offer, regularRate: '0.5' })).toThrow('Invalid limited discount')
 })
 
 it('reads weekly pricing with or without legacy calendar fields and keeps only the weekly rule', () => {

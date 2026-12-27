@@ -1173,6 +1173,8 @@ export const zh = {
     noManagedModels: '暂无可用馆长模型',
     managedDiscount: '{{value}}折',
     currentDiscount: '当前优惠',
+    limitedDiscount: '限时',
+    previousDiscount: '原',
     modelBillingMethod: '计费方式',
     modelBillingBalance: '馆长余额',
     modelBillingCustomApi: '自定义 API',

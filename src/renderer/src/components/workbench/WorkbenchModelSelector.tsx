@@ -23,7 +23,6 @@ import {
   HiMagnifyingGlass,
   HiOutlineArrowUpRight
 } from 'react-icons/hi2'
-import { PiCoinBold } from 'react-icons/pi'
 import type { PartnerAvatarColor, PartnerAvatarShape } from '../../../../shared/types'
 import type {
   LLMConfig,
@@ -39,7 +38,7 @@ import {
   type LlmPriceTier
 } from '../../../../shared/llmPresets'
 import { type FreeModelPublicEntry } from '../../../../shared/freeModels'
-import { isManagedModelConfigId, managedModelConfigId, type ManagedModel } from '../../../../shared/managedModels'
+import { isManagedModelConfigId, managedDiscount, managedModelConfigId, type ManagedModel } from '../../../../shared/managedModels'
 import { resolveLlmProvider } from '../../../../shared/llmProvider'
 import {
   isPresetModelAvailableInRemoteList,
@@ -107,8 +106,8 @@ type FreeInspector = {
 type ModelInspector = PresetInspector | FreeInspector | { kind: 'managed'; id: string; top: number }
 
 const discountLabel = (rate: string) => {
-  if (rate === '1') return null
   const ratio = Number(rate)
+  if (ratio >= 1) return null
   if (getRendererRuntime().locale === 'en') {
     return t(($) => $.workbench.managedDiscount, {
       value: new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 4 }).format(1 - ratio)
@@ -188,33 +187,32 @@ const isSameSelection = (
 const isCatalogFetchedAtStale = (fetchedAt: number | null | undefined, now = Date.now()): boolean =>
   typeof fetchedAt !== 'number' || now - fetchedAt >= PRESET_MODEL_CATALOG_TTL_MS
 
-const PRICE_TIER_COIN_SIZE = 12
-const PRICE_TIER_COIN_STEP = 4
-const PRICE_TIER_COIN_GAP_PX = 2
-const PRICE_TIER_TEXT_LINE_PX = 13
-
-const PriceTierCoins: React.FC<{ tier: LlmPriceTier }> = ({ tier }) => {
+function PriceTierCoins({ tier }: { tier: LlmPriceTier }) {
   const count = PRICE_TIER_COIN_COUNT[tier]
+  const top = 10 - count * 2
   return (
-    <span
+    <svg
+      role="img"
       aria-label={t(($) => $.workbench.priceTier, { value1: priceTierLabel(tier) })}
-      className="relative top-[2px] inline-block shrink-0 overflow-visible"
-      style={{ width: PRICE_TIER_COIN_SIZE, height: PRICE_TIER_TEXT_LINE_PX }}
+      width="18"
+      height="18"
+      viewBox="0 0 20 20"
+      className="shrink-0"
+      stroke="var(--model-coin-edge)"
+      strokeWidth="1.3"
+      strokeLinejoin="round"
     >
       {Array.from({ length: count }, (_, index) => (
-        <PiCoinBold
+        <path
           key={index}
-          aria-hidden="true"
-          className="pointer-events-none absolute left-0 block text-[var(--notion-text-faint)]"
-          style={{
-            width: PRICE_TIER_COIN_SIZE,
-            height: PRICE_TIER_COIN_SIZE,
-            bottom: index * PRICE_TIER_COIN_STEP,
-            zIndex: index + 1
-          }}
+          transform={`translate(0 ${top + index * 4})`}
+          fill="var(--model-coin-side)"
+          d="M2.5 0c0 4 15 4 15 0v4c0 4-15 4-15 0Z"
         />
       ))}
-    </span>
+      <ellipse cx="10" cy={top} rx="7.5" ry="3" fill="var(--model-coin-face)" />
+      <path d={`M7 ${top}l3-1.25L13 ${top}l-3 1.25Z`} stroke="none" fill="var(--model-coin-edge)" />
+    </svg>
   )
 }
 
@@ -222,19 +220,54 @@ const CatalogModelIcon: React.FC<{ src: string; alt: string }> = ({ src, alt }) 
   <img src={src} alt={alt} className="h-4 w-4 shrink-0 rounded-[3px] object-contain" />
 )
 
-function ModelDiscountTag({ children }: { children: string }) {
+function CatalogOptionContents({ model, selected, managed = false, children }: {
+  model: Pick<ManagedModel, 'label' | 'iconUrl'>
+  selected: boolean
+  managed?: boolean
+  children: React.ReactNode
+}) {
   return (
-    <span className="shrink-0 rounded-full bg-[var(--notion-yellow-bg)] px-1.5 py-0.5 text-[11px] font-medium leading-4 tabular-nums text-[var(--model-offer-text)]">
+    <>
+      <CatalogModelIcon src={model.iconUrl} alt={model.label} />
+      <span className={joinClassNames(
+        'min-w-0 flex-1 truncate tracking-[-0.02em]',
+        managed ? 'text-[var(--model-offer-text)]' : 'text-[var(--notion-text)]'
+      )}>
+        {model.label}
+      </span>
       {children}
-    </span>
+      <span className="w-3.5 shrink-0 text-[var(--notion-text)]" aria-hidden="true">
+        {selected && <HiCheck className="h-3.5 w-3.5" />}
+      </span>
+    </>
+  )
+}
+
+function discountTag(model: ManagedModel, detail = false) {
+  const { rate, regularRate } = managedDiscount(model.pricing)
+  const current = discountLabel(rate)
+  if (!current) return null
+  if (!regularRate) return <span className="model-discount-tag">{current}</span>
+  const previous = detail && discountLabel(regularRate)
+  return (
+    <>
+      {previous && (
+        <span className="whitespace-nowrap text-[11px] font-normal text-[var(--notion-text-soft)]">
+          {t(($) => $.workbench.previousDiscount)} <del>{previous}</del>
+        </span>
+      )}
+      <span className="model-discount-tag limited">
+        {t(($) => $.workbench.limitedDiscount)}<strong>{current}</strong>
+      </span>
+    </>
   )
 }
 
 function ModelInspectorDetail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-2 py-0.5">
+    <div className="flex flex-wrap items-center justify-between gap-[3px] py-0.5">
       <dt className="text-[var(--notion-text-soft)]">{label}</dt>
-      <dd className="flex items-center gap-1.5 font-medium text-[var(--notion-text)]">
+      <dd className="ml-auto flex flex-wrap items-center justify-end gap-[5px] font-medium text-[var(--notion-text)]">
         {children}
       </dd>
     </div>
@@ -471,6 +504,17 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
   useEffect(() => {
     if (open && view === 'preset' && signedIn) void loadManagedCatalog()
   }, [open, view, signedIn, loadManagedCatalog])
+
+  useEffect(() => {
+    if (!open || view !== 'preset' || !managedModels) return
+    const now = Date.now()
+    const next = Math.min(...managedModels.flatMap(({ pricing: { badge } }) =>
+      badge && badge.expiresAt > now ? [badge.expiresAt] : []
+    ))
+    if (!Number.isFinite(next)) return
+    const timer = window.setTimeout(() => void loadManagedCatalog(), Math.min(next - now, 2_147_483_647))
+    return () => window.clearTimeout(timer)
+  }, [open, view, managedModels, loadManagedCatalog])
 
   useEffect(() => {
     if (inspectedModel?.kind === 'managed' && !managedModels?.some(model => model.id === inspectedModel.id)) {
@@ -801,7 +845,7 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
         aria-disabled={!available}
         data-testid={`${workbenchSelectors.modelSelectPresetOptionPrefix}-${model.id}`}
         className={joinClassNames(
-          'workbench-select-option',
+          'workbench-select-option model-catalog-row',
           selected ? 'workbench-select-option-selected' : '',
           !available ? 'workbench-select-option-disabled' : ''
         )}
@@ -826,19 +870,9 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
           })
         }
       >
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <CatalogModelIcon src={model.iconUrl} alt={model.label} />
-          <span className="inline-flex items-end" style={{ gap: PRICE_TIER_COIN_GAP_PX }}>
-            <span
-              className="whitespace-nowrap text-[13px] font-medium text-[var(--notion-text)]"
-              style={{ lineHeight: `${PRICE_TIER_TEXT_LINE_PX}px` }}
-            >
-              {model.label}
-            </span>
-            <PriceTierCoins tier={model.priceTier} />
-          </span>
-        </span>
-        {selected ? <HiCheck className="h-3.5 w-3.5 shrink-0 text-[var(--notion-text)]" /> : null}
+        <CatalogOptionContents model={model} selected={selected}>
+          <PriceTierCoins tier={model.priceTier} />
+        </CatalogOptionContents>
       </button>
     )
   }
@@ -856,7 +890,7 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
         aria-selected={selected}
         data-testid={`${workbenchSelectors.modelSelectFreeOptionPrefix}-${model.id}`}
         className={joinClassNames(
-          'workbench-select-option',
+          'workbench-select-option model-catalog-row',
           selected ? 'workbench-select-option-selected' : ''
         )}
         onClick={() => selectModel(model.configId, model.modelName)}
@@ -875,29 +909,16 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
           })
         }
       >
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <CatalogModelIcon src={model.iconUrl} alt={model.label} />
-          <span
-            className="inline-flex items-end gap-1.5"
-            style={{ lineHeight: `${PRICE_TIER_TEXT_LINE_PX}px` }}
-          >
-            <span className="whitespace-nowrap text-[13px] font-medium text-[var(--notion-text)]">
-              {model.label}
-            </span>
-            <span className="relative top-[1px] text-[11px] font-medium leading-none text-[var(--notion-text-faint)]">
-              {t(($) => $.preferences.free)}
-            </span>
-          </span>
-        </span>
-        {selected ? <HiCheck className="h-3.5 w-3.5 shrink-0 text-[var(--notion-text)]" /> : null}
+        <CatalogOptionContents model={model} selected={selected}>
+          <span className="text-[11px] text-[var(--notion-text-soft)]">{t(($) => $.preferences.free)}</span>
+        </CatalogOptionContents>
       </button>
     )
   }
 
-  const renderManagedModelOption = (model: ManagedModel, index: number): React.ReactNode => {
+  const renderManagedModelOption = (model: ManagedModel): React.ReactNode => {
     const configId = managedModelConfigId(model.id)
     const selected = value.mainModel?.configId === configId
-    const discount = discountLabel(model.pricing.discountRate)
     const inspect = (event: React.SyntheticEvent<HTMLButtonElement>) =>
       setInspectedModel({ kind: 'managed', id: model.id, top: event.currentTarget.getBoundingClientRect().top })
     return (
@@ -908,22 +929,16 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
         aria-selected={selected}
         data-testid={`${workbenchSelectors.modelSelectManagedOptionPrefix}-${model.id}`}
         className={joinClassNames(
-          'workbench-select-option',
+          'workbench-select-option model-catalog-row',
           selected && 'workbench-select-option-selected'
         )}
-        style={index === 0 ? { paddingRight: 40 } : undefined}
         onClick={() => selectModel(configId, model.label)}
         onMouseEnter={inspect}
         onFocus={inspect}
       >
-        <span className="flex min-w-0 flex-1 items-center gap-2">
-          <CatalogModelIcon src={model.iconUrl} alt={model.label} />
-          <span className="truncate text-[13px] font-medium text-[var(--model-offer-text)]">
-            {model.label}
-          </span>
-        </span>
-        {discount && <ModelDiscountTag>{discount}</ModelDiscountTag>}
-        {selected && <HiCheck className="h-3.5 w-3.5 shrink-0 text-[var(--notion-text)]" />}
+        <CatalogOptionContents model={model} selected={selected} managed>
+          {discountTag(model)}
+        </CatalogOptionContents>
       </button>
     )
   }
@@ -1397,7 +1412,7 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
     if (!model) return null
 
     const priceTier = 'priceTier' in model ? model.priceTier : undefined
-    const discount = managed && discountLabel(managed.pricing.discountRate)
+    const discount = managed && discountTag(managed, true)
     const free = inspectedModel.kind === 'free'
     const unavailable =
       inspectedModel.kind === 'preset' && !inspectedModel.available ? inspectedModel.model : null
@@ -1463,7 +1478,7 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
               )}
               {discount && (
                 <ModelInspectorDetail label={t(($) => $.workbench.currentDiscount)}>
-                  <ModelDiscountTag>{discount}</ModelDiscountTag>
+                  {discount}
                 </ModelInspectorDetail>
               )}
             </dl>

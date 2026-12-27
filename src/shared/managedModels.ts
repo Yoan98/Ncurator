@@ -24,7 +24,8 @@ type TimeRule = {
   peakWeekdays: number[]
   peakWindows: { start: string; end: string }[]
 }
-type Pricing = { discountRate: string } & (
+type LimitedDiscount = { type: 'limited_discount'; regularRate: string; expiresAt: number }
+type Pricing = { discountRate: string; badge?: LimitedDiscount } & (
   { allDay: PricePeriod } | { offPeak: PricePeriod; peak: PricePeriod; timeRule: TimeRule }
 )
 export type ManagedModel = {
@@ -76,6 +77,26 @@ const parseDiscountRate = (value: unknown) => {
   return rate
 }
 
+function parseBadge(value: unknown, rate: string): LimitedDiscount | undefined {
+  if (!value || typeof value !== 'object' || !('type' in value) || value.type !== 'limited_discount') return
+  const { regularRate, endsOn } = record(value)
+  const base = parseDiscountRate(regularRate)
+  if (Number(rate) >= Math.min(1, Number(base)) || typeof endsOn !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(endsOn) || !Number.isFinite(Date.parse(endsOn)) ||
+      new Date(endsOn).toISOString().slice(0, 10) !== endsOn) {
+    throw new Error('Invalid limited discount')
+  }
+  return { type: 'limited_discount', regularRate: base, expiresAt: Date.parse(endsOn + 'T23:59:59.999+08:00') + 1 }
+}
+
+// A cached catalog may outlive the offer while the model picker is open or offline.
+export function managedDiscount(pricing: Pricing, now = Date.now()) {
+  const { discountRate, badge } = pricing
+  if (!badge) return { rate: discountRate }
+  if (now >= badge.expiresAt) return { rate: badge.regularRate }
+  return { rate: discountRate, regularRate: badge.regularRate }
+}
+
 const prices = (value: unknown): Prices => {
   const { input, cachedInput, output } = record(value)
   return { input: decimal(input), cachedInput: cachedInput === null ? null : decimal(cachedInput), output: decimal(output) }
@@ -118,6 +139,7 @@ export function parseManagedModels(value: unknown): ManagedModel[] {
     ids.add(id)
     const price = record(pricing)
     const discountRate = parseDiscountRate(price.discountRate)
+    const badge = parseBadge(price.badge, discountRate)
     const publicPrice = price.allDay
       ? { discountRate, allDay: period(price.allDay) }
       : { discountRate, offPeak: period(price.offPeak), peak: period(price.peak), timeRule: schedule(price.timeRule) }
@@ -126,7 +148,7 @@ export function parseManagedModels(value: unknown): ManagedModel[] {
       contextWindowTokens: parseCatalogContextWindowTokens(value.contextWindowTokens),
       ...(priceTier === 'low' || priceTier === 'mid' || priceTier === 'high' ? { priceTier } : {}),
       ...(effort && { effort }),
-      pricing: publicPrice
+      pricing: badge ? { ...publicPrice, badge } : publicPrice
     }
   })
 }

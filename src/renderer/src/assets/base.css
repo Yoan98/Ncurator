@@ -53,6 +53,11 @@
   --notion-scrollbar-thumb: #d8d6d0;
   --notion-scrollbar-thumb-hover: #9b9a97;
   --model-offer-text: #875016;
+  --model-limited-bg: #ffdc8c;
+  --model-limited-text: #693805;
+  --model-coin-edge: #967039;
+  --model-coin-face: #ffedba;
+  --model-coin-side: #efc26a;
 
   /* 兼容旧 utility 命名，语义已切到 Notion-like */
   --ink-canvas: var(--notion-canvas);
@@ -163,6 +168,11 @@
   --notion-scrollbar-thumb: #4a4a4a;
   --notion-scrollbar-thumb-hover: #5f5f5f;
   --model-offer-text: #d9b267;
+  --model-limited-bg: #66481d;
+  --model-limited-text: #ffe2a1;
+  --model-coin-edge: #dabc80;
+  --model-coin-face: #896934;
+  --model-coin-side: #5e4523;
 
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.6);
@@ -2601,6 +2611,41 @@ svg[data-file-icon='file'],
 
 .workbench-select-option {
   @apply flex w-full items-center justify-between gap-3 px-4 py-2 text-left transition hover:bg-[var(--notion-surface-sunken)];
+}
+
+.workbench-select-option.model-catalog-row {
+  gap: 7px;
+  height: 36px;
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.model-discount-tag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 3px;
+  white-space: nowrap;
+  border-radius: 12px;
+  padding: 2px 7px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 540;
+  font-variant-numeric: tabular-nums;
+  color: var(--model-offer-text);
+  background: var(--notion-yellow-bg);
+}
+
+.model-discount-tag.limited {
+  color: var(--model-limited-text);
+  background: var(--model-limited-bg);
+  font-weight: 630;
+}
+
+.model-discount-tag.limited strong {
+  font-size: 12px;
+  font-weight: 720;
 }
 
 .workbench-select-option-with-description {

@@ -1249,6 +1249,8 @@ export const en = {
     noManagedModels: 'No managed models available',
     managedDiscount: '{{value}} off',
     currentDiscount: 'Current discount',
+    limitedDiscount: 'Limited',
+    previousDiscount: 'Was',
     modelBillingMethod: 'Billing method',
     modelBillingBalance: 'NCurator balance',
     modelBillingCustomApi: 'Custom API',
