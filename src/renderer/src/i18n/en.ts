@@ -899,16 +899,26 @@ export const en = {
   workbench: {
     voice: {
       start: 'Voice input',
-      consent: 'Download the Chinese speech pack (about 23 MB) and use your microphone for local transcription. Audio stays on this device.',
+      consent: 'Download the speech model (about 23 MB) for Mandarin dictation. Audio stays on this device.',
       install: 'Download',
+      downloading: 'Downloading speech model',
       loading: 'Preparing voice input…',
       ready: 'Ready. Click the microphone to record.',
+      recording: 'Recording',
+      remaining: '{{seconds}}s left',
       stop: 'Stop and transcribe',
+      send: 'Transcribe and send',
       cancel: 'Cancel',
       transcribing: 'Transcribing…',
+      sending: 'Transcribing, then sending…',
       empty: 'No speech detected. Try again.',
       failed: 'Voice input failed. Please try again.',
-      mic: 'Check your microphone and permissions'
+      downloadFailed: 'Could not download the speech model. Check your connection.',
+      mic: 'Check your microphone and permissions.',
+      retry: 'Retry',
+      downloadAgain: 'Download again',
+      recordAgain: 'Record again',
+      dismiss: 'Dismiss'
     },
     sideClearQuotes: 'Clear quotes',
     sideStopClose: 'Stop and close',

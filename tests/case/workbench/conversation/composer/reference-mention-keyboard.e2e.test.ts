@@ -160,6 +160,18 @@ describe('workbench conversation e2e', () => {
           const tokenStableAfterTyping =
             (await input.locator('[data-role="scope-token"]').innerHTML()) === tokenBeforeTyping &&
             (await input.textContent())?.endsWith('继续输入')
+          const composer = getWorkbenchLocator(page, workbenchSelectors.referenceField)
+          await composer.getByRole('button', { name: '语音输入' }).click()
+          await composer.getByText('首次使用需下载语音模型').waitFor()
+          await runtime.captureScreenshot({
+            name: 'composer-voice-consent',
+            message: '语音模型下载说明与原有引用和文字同时可见。'
+          })
+          await composer.getByRole('button', { name: '取消', exact: true }).click()
+          await composer.getByRole('button', { name: '语音输入' }).waitFor()
+          expect(await input.getAttribute('contenteditable')).toBe('true')
+          expect(await input.locator('[data-role="scope-token"]').innerHTML()).toBe(tokenBeforeTyping)
+          expect(await input.textContent()).toMatch(/继续输入$/)
           await runtime.captureScreenshot({
             name: 'composer-reference-icons',
             message:

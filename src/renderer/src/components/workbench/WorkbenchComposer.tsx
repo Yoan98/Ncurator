@@ -164,6 +164,8 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
   const documentSelections = useContext(DocumentSelectionContext)
   const videos = useContext(VideoFeedbackContext)
   const [voiceBusy, setVoiceBusy] = useState(false)
+  const [voiceNoticeTarget, setVoiceNoticeTarget] = useState<HTMLDivElement | null>(null)
+  const voiceSubmission = useRef<{ key: string; input: string } | null>(null)
   const locked = Boolean(documentSelections?.locked)
   const { message } = AntdApp.useApp()
   const editorRef = useRef<HTMLSpanElement | null>(null)
@@ -325,6 +327,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
     const draft = extractComposerDraftValue(nodes, draftValueRef.current)
     rememberScopes(nodes)
     onDraftChange(draft)
+    return draft
   }, [onDraftChange, rememberScopes, stripCaretPlaceholderFromEditor, ensureEditorHasCaretTarget])
 
   const getMentionContext = useCallback((): MentionContext | null => {
@@ -817,9 +820,24 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
   const composerHint =
     !showCancel && !loading && !canSubmit && submitDisabledReason ? sendButtonTooltip : ''
 
+  // Both chat panes submit from the committed draft, including when it was empty before dictation.
+  useLayoutEffect(() => {
+    const pending = voiceSubmission.current
+    if (!pending) return
+    voiceSubmission.current = null
+    if (pending.key !== draftKey || pending.input !== draftValue.input || locked || document.hidden)
+      return
+    if (canSubmit && !sendButtonDisabled) onSubmit()
+    else
+      void message.warning(
+        submitDisabledReason || t(($) => $.workbench.sendingIsCurrentlyUnavailable)
+      )
+  })
+
   return (
     <div className="relative" inert={locked || undefined}>
       <WorkbenchPlanProgress plan={plan} running={loading && showCancel && !cancelling} />
+      <div ref={setVoiceNoticeTarget} />
       {mention.query !== null ? (
         <ReferenceMentionPanel
           {...mention}
@@ -1057,10 +1075,18 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
               <VoiceInput
                 key={draftKey}
                 setBusy={setVoiceBusy}
-                onText={(text) => {
+                noticeTarget={voiceNoticeTarget}
+                sendDisabledReason={
+                  cancelling || (loading && !showCancel)
+                    ? sendButtonTooltip
+                    : submitDisabledReason ||
+                      (!modelSelection.mainModel ? t(($) => $.workbench.selectAMainModelFirst) : null)
+                }
+                onText={(text, send) => {
                   renderDraftNodes([...draftNodesRef.current, createTextNode(text)])
-                  syncDraftFromEditor()
-                  requestAnimationFrame(focusEditorAtEnd)
+                  const draft = syncDraftFromEditor()
+                  if (send && draft) voiceSubmission.current = { key: draftKey, input: draft.input }
+                  else requestAnimationFrame(focusEditorAtEnd)
                 }}
               />
             )}
