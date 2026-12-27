@@ -514,7 +514,9 @@ export function registerHandlers(services: {
   const badge = new CompletionBadge(services.currentWindow)
   let mainRunning = false,
     sideRunning = false
+  let notifyRemote = (): void => {}
   const deps: ChatRunServiceDeps = {
+    onRemoteChange: () => notifyRemote(),
     computerUse,
     onExecutionActivityChange: (running) => {
       mainRunning = running
@@ -639,6 +641,7 @@ export function registerHandlers(services: {
   const webSourceService = new WebSourceService()
 
   const emitSessionListRefreshToAll = () => {
+    notifyRemote()
     BrowserWindow.getAllWindows().forEach((window) => {
       if (!window.webContents.isDestroyed()) {
         window.webContents.send('chat-session-list-refresh')
@@ -3545,6 +3548,7 @@ export function registerHandlers(services: {
         partnerMemory.setEnabled(partner.id, payload.memoryEnabled ?? true)
       })
       await workbenchUiStore.savePartnerState(partner.id, createEmptyPartnerUiState())
+      notifyRemote()
       return { success: true, partner }
     } catch (e: unknown) {
       console.error('[PARTNER-CREATE] Error:', e)
@@ -3578,6 +3582,7 @@ export function registerHandlers(services: {
             partnerMemory.setEnabled(partner.id, payload.memoryEnabled)
         })
         partnerMemory.notify(partner.id)
+        notifyRemote()
         return { success: true, partner }
       } catch (e: unknown) {
         console.error('[PARTNER-UPDATE] Error:', e)
@@ -3605,6 +3610,7 @@ export function registerHandlers(services: {
     async (_event, payload: PartnerUiStateSaveRequest): Promise<PartnerUiStateSaveResponse> => {
       try {
         const updatedAt = await workbenchUiStore.savePartnerState(payload.partnerId, payload.state)
+        notifyRemote()
         return { success: true, updatedAt }
       } catch (e: unknown) {
         console.error('[CHAT-SESSION-UI-STATE-SAVE] Error:', e)
@@ -4132,6 +4138,7 @@ export function registerHandlers(services: {
     ),
     () => services.currentWindow()?.flashFrame(true)
   )
+  notifyRemote = () => remote.changed()
   app.once('before-quit', () => remote.stop())
   return registerDesktopAccount(
     services.currentWindow,

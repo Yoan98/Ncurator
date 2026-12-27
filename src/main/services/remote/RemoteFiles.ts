@@ -47,7 +47,7 @@ type Upload = {
   ready: boolean
   busy: boolean
 }
-const chunk = 384 * 1024
+const chunk = 64 * 1024
 const uploadMax = 512 * 1024 * 1024
 export type Input = Record<string, unknown>
 
@@ -247,11 +247,11 @@ export class RemoteFiles {
       )
         throw new Error('range')
       if (thumbnail)
-        return { bytes: thumbnail.subarray(offset, offset + length).toString('base64') }
+        return { bytes: thumbnail.subarray(offset, offset + length) }
       const data = Buffer.alloc(length)
       const { bytesRead } = await handle.read(data, 0, length, offset)
       if (bytesRead !== length) throw new Error('changed')
-      return { bytes: data.toString('base64') }
+      return { bytes: data }
     } finally {
       await handle.close()
     }
@@ -269,14 +269,14 @@ export class RemoteFiles {
       !Number.isSafeInteger(total) ||
       total <= 0 ||
       total > uploadMax ||
-      typeof bytes !== 'string' ||
-      bytes.length > (chunk * 4) / 3 ||
+      !Buffer.isBuffer(bytes) ||
+      bytes.length > chunk ||
       typeof token !== 'string' ||
       !/^[\da-f-]{36}$/.test(token)
     )
       throw new Error('invalid')
     const key = peer + ':' + token
-    const data = Buffer.from(bytes, 'base64')
+    const data = bytes
     if (data.length === 0 || typeof offset !== 'number' || offset + data.length > total)
       throw new Error('invalid')
     let file = this.uploads.get(key)

@@ -147,6 +147,7 @@ export type ChatRunServiceDeps = {
   errorLogService?: AppErrorLogService
   llmDriver?: AiRunDeps['llmDriver']
   recordLlmIo?: (record: AiLlmIoRecord) => void
+  onRemoteChange?: () => void
   broadcastEvent?: (event: AiRunEvent) => void
   onExecutionActivityChange?: (running: boolean) => void
   autoStartRuns?: boolean
@@ -2524,6 +2525,7 @@ export class ChatRunService {
   }
 
   private broadcastEvent(event: AiRunEvent): void {
+    if (!this.deps.sideOwner) this.deps.onRemoteChange?.()
     if (this.deps.sideOwner) {
       const sideChatId = event.partnerId ?? this.activeRuns.get(event.runId)?.run.partnerId
       if (!sideChatId || !this.deps.sideOwner(sideChatId)) return

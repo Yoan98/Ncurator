@@ -1,3 +1,5 @@
+import { WebSocketServer } from 'ws'
+import * as runtimeForSocket from '../../../../src/main/services/app/AppRuntime'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { RemoteHost } from '../../../../src/main/services/remote/RemoteHost'
 import { RemoteFiles } from '../../../../src/main/services/remote/RemoteFiles'
@@ -1525,30 +1527,34 @@ it('blocks restoration after a partial save and retires only the failed session 
 
 it('requires a matching desktop approval, remembers it for this account only and rejects a stale relay', async () => {
   const fixture = managedDesktopFixture(() => { throw new Error('unexpected model request') })
-  const http = globalThis.fetch
   const handle = vi.fn(async () => ({ ok: true }))
   const notify = vi.fn()
   const host = new RemoteHost({ files: new RemoteFiles(new AttachmentService()), handle }, notify)
   const peer = secret()
   const schedule = ['pair', 'snapshot', 'snapshot', 'snapshot']
   const grants: string[][] = []
+  let changes = 0
   const replies: { ok?: boolean; error?: string }[] = []
   const signed: boolean[] = []
-  vi.stubGlobal('fetch', vi.fn(async (url: string, options: RequestInit) => {
-    if (!url.endsWith('/api/auth/desktop/remote')) return http(url, options)
-    const headers = new Headers(options.headers)
-    signed.push(headers.has('x-ncurator-signature') && !!headers.get('authorization')?.startsWith('Bearer access.part.'))
-    const body = JSON.parse(String(options.body))
-    if (body.answer) { replies.push(body.result); return Response.json({ ok: true }) }
-    if (body.disable) return Response.json({ ok: true })
-    if (!body.announce) return new Promise<Response>((_, reject) => {
-      options.signal?.addEventListener('abort', () => reject(new Error('closed')), { once: true })
+  const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  await new Promise<void>(resolve => server.once('listening', resolve))
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Missing port')
+  const originalUrl = runtimeForSocket.serviceApiUrl
+  const endpoint = vi.spyOn(runtimeForSocket, 'serviceApiUrl').mockImplementation((_route, path) =>
+    path.endsWith('/desktop/remote') ? 'http://127.0.0.1:' + address.port + path : originalUrl(_route, path))
+  server.on('connection', (socket, request) => {
+    signed.push(!!request.headers['x-ncurator-signature'] && !!request.headers.authorization?.startsWith('Bearer access.part.'))
+    socket.on('message', data => {
+      const body = JSON.parse(data.toString())
+      if (body.result) { replies.push(body.result); return }
+      if (body.event === 'change') changes++
+      if (body.event !== 'hello') return
+      grants.push(body.peers)
+      const label = grants.length === 1 ? 'Linux · Chrome' : 'Android · Chrome'
+      socket.send(JSON.stringify({ id: randomUUID(), expires: Date.now() + 18000, label, peer, input: { op: schedule.shift() } }))
     })
-    grants.push(body.peers)
-    const label = grants.length === 1 ? 'Linux · Chrome' : 'Android · Chrome'
-    return Response.json({ jobs: [{ id: randomUUID(), label, peer,
-      input: { op: schedule.shift() }, expires: Date.now() + 15_000 }] })
-  }))
+  })
   try {
     await fixture.login()
     host.bind(fixture.account)
@@ -1562,6 +1568,14 @@ it('requires a matching desktop approval, remembers it for this account only and
     await vi.waitFor(() => expect(handle).toHaveBeenCalledTimes(1))
     const corrected = { ...request, label: 'Android · Chrome' }
     expect(host.command({ action: 'status' }).peers).toEqual([corrected])
+    const [link] = server.clients
+    link.send(JSON.stringify({ id: randomUUID(), expires: Date.now() - 100, peer, input: { op: 'send' } }))
+    link.send(JSON.stringify({ event: 'watch', watched: true }))
+    await vi.waitFor(() => expect(changes).toBe(1))
+    expect(handle).toHaveBeenCalledTimes(1)
+    for (let n = 0; n < 10; n++) host.changed()
+    await vi.waitFor(() => expect(changes).toBe(2))
+    link.send(JSON.stringify({ event: 'watch', watched: false }))
     host.stop()
     host.bind(fixture.account)
     expect(host.command({ action: 'status' }).peers).toEqual([corrected])
@@ -1576,7 +1590,13 @@ it('requires a matching desktop approval, remembers it for this account only and
     await fixture.login(randomUUID())
     host.bind(fixture.account)
     expect(host.command({ action: 'status' }).enabled).toBe(false)
-  } finally { host.stop(); fixture.cleanup() }
+  } finally {
+    host.stop()
+    endpoint.mockRestore()
+    for (const socket of server.clients) socket.terminate()
+    server.close()
+    fixture.cleanup()
+  }
 })
 
 it('scopes remote uploads to a device and partner, and reads only files issued in visible messages', async () => {
@@ -1585,7 +1605,7 @@ it('scopes remote uploads to a device and partner, and reads only files issued i
   try {
     const files = new RemoteFiles(new AttachmentService())
     const peer = secret(), token = randomUUID()
-    const body = { token, name: '样例.txt', total: 6, offset: 0, bytes: Buffer.from('abc').toString('base64') }
+    const body = { token, name: '样例.txt', total: 6, offset: 0, bytes: Buffer.from('abc') }
     const send = (overrides: object) => files.upload(peer, 'blue', { ...body, ...overrides })
     await expect(send({ name: '../wrong' })).rejects.toThrow()
     await expect(send({ total: 513 * 1024 * 1024 })).rejects.toThrow()
@@ -1593,7 +1613,7 @@ it('scopes remote uploads to a device and partner, and reads only files issued i
     await expect(send({})).resolves.toEqual({ offset: 3 })
     await expect(files.prepare(peer, 'blue', [token])).rejects.toThrow()
     await expect(send({ total: 7, offset: 3 })).rejects.toThrow()
-    await expect(send({ offset: 3, bytes: 'ZGVm' })).resolves.toEqual({ offset: 6 })
+    await expect(send({ offset: 3, bytes: Buffer.from('def') })).resolves.toEqual({ offset: 6 })
     await expect(files.prepare(secret(), 'blue', [token])).rejects.toThrow()
     await expect(files.prepare(peer, 'other', [token])).rejects.toThrow()
     const prepared = await files.prepare(peer, 'blue', [token])
@@ -1607,7 +1627,7 @@ it('scopes remote uploads to a device and partner, and reads only files issued i
     expect(file).not.toHaveProperty('path')
     const read = { op: 'read', resource: file.id, offset: 1, length: 3 }
     const allowed = async (id: string, run?: string) => id === 'blue' && run === 'run'
-    await expect(files.read(read, allowed)).resolves.toEqual({ bytes: Buffer.from('bcd').toString('base64') })
+    await expect(files.read(read, allowed)).resolves.toEqual({ bytes: Buffer.from('bcd') })
     await expect(files.read({ ...read, resource: prepared.items[0].path }, allowed)).rejects.toThrow()
     await expect(files.read({ ...read, length: 6 }, allowed)).rejects.toThrow()
     await expect(files.read(read, async () => false)).rejects.toThrow()
@@ -1630,7 +1650,7 @@ it('scopes remote uploads to a device and partner, and reads only files issued i
     expect([...reads.keys()]).toEqual(['pic', 'text'])
     expect(reads.get('pic')?.[0]).toMatchObject({ name: '封面.png', mime: 'image/png' })
     expect(JSON.stringify([...reads])).not.toContain(dir)
-    await expect(files.read({ ...read, resource: reads.get('text')?.[0].id }, allowed)).resolves.toEqual({ bytes: Buffer.from('bcd').toString('base64') })
+    await expect(files.read({ ...read, resource: reads.get('text')?.[0].id }, allowed)).resolves.toEqual({ bytes: Buffer.from('bcd') })
     writeFileSync(image, 'changed')
     await expect(files.read({ ...read, resource: reads.get('pic')?.[0].id }, allowed)).rejects.toThrow()
     prepared.consume()
