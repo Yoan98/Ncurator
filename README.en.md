@@ -72,7 +72,7 @@ See the [website](https://www.ncurator.com/en) for demos and real task examples.
 
 ### ⏳ Planned
 
-- **Integrations** — Connect WeCom, email, and other services through official Skills.
+- **Integrations** — Connect email and other everyday services through official Skills.
 
 ## Get involved
 
