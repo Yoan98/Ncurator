@@ -6,7 +6,11 @@ import {
   currentDomesticDesktopAccount,
   DesktopAccountError
 } from '../../../../officialApi/desktopAccount'
-import { imageRequestId, requestManagedImage } from '../../../../officialApi/managedImage'
+import {
+  confirmSavedImage,
+  imageRequestId,
+  requestManagedImage
+} from '../../../../officialApi/managedImage'
 import { recordCreatedMedia } from '../../../fileChanges/recordCreatedMedia'
 import type { AiRunContext } from '../../../types'
 import type { GenerateImageInput, GenerateImageOutput } from './toolSchemas'
@@ -105,15 +109,14 @@ export async function generateImage(
   const scope = account.managedCallScope()
   const format = path.extname(args.outputPath).toLowerCase() === '.png' ? 'png' : 'jpeg'
   ctx.acquireFile(args.outputPath)
-  // 图片生成保持总时长超时：服务端 image-routes 的 deadlineSeconds=300，
-  // 桌面 330 秒必须大于服务端的 300 秒，保证服务端先返回明确结果，桌面不抢先中断。
-  const signal = AbortSignal.any([
+  // Once submitted, finish this image. Session changes still cancel the transfer.
+  const beforeSubmit = AbortSignal.any([
     scope.session,
-    AbortSignal.timeout(330_000),
     ...(ctx.abortSignal ? [ctx.abortSignal] : [])
   ])
+  const signal = scope.session
   const requestId = imageRequestId(ctx.runId, toolCallId)
-  const references = await referenceImages(args.referencePaths ?? [], signal)
+  const references = await referenceImages(args.referencePaths ?? [], beforeSubmit)
   const dir = path.dirname(args.outputPath)
   await fs.mkdir(dir, { recursive: true })
   const exists = await fs.lstat(args.outputPath).catch((error: NodeJS.ErrnoException) => {
@@ -141,12 +144,14 @@ export async function generateImage(
         transparent: args.transparent,
         ...(references.length && { referenceImages: references })
       },
-      signal
+      beforeSubmit
     )
     generated = true
-    const bytes = await download(image.url, signal).catch((error) => {
+    const attempt = () =>
+      download(image.url, AbortSignal.any([signal, AbortSignal.timeout(60_000)]))
+    const bytes = await attempt().catch((error) => {
       if (signal.aborted) throw error
-      return download(image.url, signal)
+      return attempt()
     })
     const decoded = await inspectImage(bytes, !!args.transparent)
     if (
@@ -163,6 +168,7 @@ export async function generateImage(
     scope.assertCurrent()
     await fs.link(partial, args.outputPath)
     saved = true
+    if (image.deliveryRequired) await confirmSavedImage(scope, requestId)
     await recordCreatedMedia(ctx, args.outputPath, 'image', bytes)
     const actualSize = `${decoded.width}x${decoded.height}`
     return args.size && args.size !== actualSize ? { actualSize } : {}

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { channel } from 'node:diagnostics_channel'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod/v4'
@@ -24,6 +26,7 @@ const resultSchema = z.object({
   }),
   ncurator: z.object({
     requestId: z.string(),
+    deliveryRequired: z.boolean().optional(),
     billing: z.object({
       status: z.enum(['settled', 'settlement_pending', 'unconfirmed']),
       wallet: z.unknown().optional(),
@@ -69,6 +72,82 @@ async function applyImageBilling(
   scope.assertCurrent()
 }
 
+// Electron main uses Node fetch. Correlate the upload with this call only,
+// including when multiple images are submitted to the same URL concurrently.
+const uploads = new AsyncLocalStorage<symbol>()
+async function submitImage(
+  send: typeof fetch,
+  url: string,
+  init: RequestInit,
+  session: AbortSignal
+) {
+  const key = Symbol()
+  const created = channel('undici:request:create')
+  const sent = channel('undici:request:bodySent')
+  const limit = new AbortController()
+  const signal = AbortSignal.any([session, limit.signal])
+  let request: object | undefined
+  const expire = () => limit.abort(new DOMException('Image request timed out', 'TimeoutError'))
+  let timer = setTimeout(expire, 120_000)
+  function onCreate(event: unknown) {
+    if (uploads.getStore() === key) request = (event as { request: object }).request
+  }
+  function onSent(event: unknown) {
+    if (!request || (event as { request: object }).request !== request) return
+    clearTimeout(timer)
+    timer = setTimeout(expire, 330_000)
+  }
+  created.subscribe(onCreate)
+  sent.subscribe(onSent)
+  try {
+    const response = await uploads.run(key, () => send(url, { ...init, signal }))
+    const data = await response.json().catch(() => undefined)
+    return { response, data, timedOut: false }
+  } catch (error) {
+    const timedOut =
+      limit.signal.aborted || (error instanceof Error && error.name === 'TimeoutError')
+    return { response: undefined, data: undefined, timedOut }
+  } finally {
+    created.unsubscribe(onCreate)
+    sent.unsubscribe(onSent)
+    clearTimeout(timer)
+  }
+}
+
+export async function confirmSavedImage(scope: Scope, requestId: string) {
+  const url = serviceApiUrl('domestic', '/api/v2/managed/images/generations')
+  const body = JSON.stringify({ requestId, delivered: true })
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const token = await scope.accessToken()
+      scope.assertCurrent()
+      const signal = AbortSignal.any([scope.session, AbortSignal.timeout(5000)])
+      const response = await fetch(url, {
+        method: 'POST',
+        body,
+        signal,
+        redirect: 'error',
+        cache: 'no-store',
+        headers: {
+          ...buildDesktopAppGatewayHeaders({ method: 'POST', url, body }),
+          authorization: 'Bearer ' + token,
+          'content-type': 'application/json'
+        }
+      })
+      const receipt = resultSchema.shape.ncurator.safeParse(await response.json())
+      scope.assertCurrent()
+      if (response.ok && receipt.success && receipt.data.requestId === requestId) {
+        await applyImageBilling(scope, receipt.data, signal)
+        return
+      }
+    } catch {
+      scope.assertCurrent()
+    }
+  }
+  // A lost acknowledgement must never cause another generation.
+  await scope.recover(requestId, AbortSignal.timeout(5000)).catch(() => undefined)
+}
+
 export async function requestManagedImage(
   scope: Scope,
   requestId: string,
@@ -91,21 +170,24 @@ export async function requestManagedImage(
       authorization: 'Bearer ' + token,
       'content-type': 'application/json'
     }
-    const response = await send(url, {
-      method: 'POST',
-      headers,
-      body,
-      signal,
-      redirect: 'error',
-      cache: 'no-store'
-    }).catch(() => undefined)
+    const { response, data, timedOut } = await submitImage(
+      send,
+      url,
+      {
+        method: 'POST',
+        headers,
+        body,
+        redirect: 'error',
+        cache: 'no-store'
+      },
+      scope.session
+    )
     scope.assertCurrent()
-    if (signal.aborted) {
+    if (!response && signal.aborted) {
       // The provider may already have admitted this request even after the user stopped it.
       void scope.recover(requestId, AbortSignal.timeout(5000)).catch(() => undefined)
       signal.throwIfAborted()
     }
-    const data = await response?.json().catch(() => undefined)
     if (response?.status === 401 && data?.error === 'access_token_expired' && !refreshed) {
       token = await scope.accessToken(token)
       refreshed = true
@@ -144,12 +226,12 @@ export async function requestManagedImage(
       parsed.data.ncurator.requestId === requestId
     ) {
       const { image, ncurator } = parsed.data
-      await applyImageBilling(scope, ncurator, signal)
-      return image
+      if (!ncurator.deliveryRequired) await applyImageBilling(scope, ncurator, scope.session)
+      return { ...image, deliveryRequired: ncurator.deliveryRequired }
     }
     const status = await imageRecovery(scope, requestId, signal).catch(() => undefined)
     signal.throwIfAborted()
-    if (status?.status === 'not_found' && !retried && !response) {
+    if (status?.status === 'not_found' && !timedOut && !retried && !response) {
       retried = true
       continue
     }

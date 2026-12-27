@@ -82,11 +82,17 @@ describe('managed image generation', () => {
   it('blocks model image generation even with a previously enabled preference and loaded toolset', async () => {
     const args = { prompt: '横幅', outputPath: join(directory, 'disabled.png') }
     const result = await executeToolCall({
-      ctx, cache: createHumanRuntimeCache(), taskId: 'task', toolCallId, toolName: 'generate_image',
-      args, loadedToolsetIds: ['image-generation']
+      ctx,
+      cache: createHumanRuntimeCache(),
+      taskId: 'task',
+      toolCallId,
+      toolName: 'generate_image',
+      args,
+      loadedToolsetIds: ['image-generation']
     })
     expect(result).toEqual({
-      toolName: 'generate_image', ok: false,
+      toolName: 'generate_image',
+      ok: false,
       data: { error: '工具 generate_image 未加载或当前不可用。' }
     })
     expect(isImageGenerationEnabled).not.toHaveBeenCalled()
@@ -301,6 +307,16 @@ describe('managed image generation', () => {
     expect(await readdir(directory)).toEqual([])
   })
 
+  it('looks up a generation timeout without submitting another paid request', async () => {
+    scope.recover.mockResolvedValueOnce({ status: 'not_found' })
+    mockFetch.mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
+    await expect(
+      generateImage(ctx, { prompt: 'test', outputPath: join(directory, 'out.png') }, toolCallId)
+    ).rejects.toThrow(requestId)
+    expect(scope.recover).toHaveBeenCalledTimes(1)
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+  })
+
   it('uses the same id after a not-admitted disconnect and only downloads again when the first download fails', async () => {
     scope.recover.mockResolvedValueOnce({ status: 'not_found' })
     const bytes = await createCanvas(32, 32).encode('png')
@@ -328,6 +344,38 @@ describe('managed image generation', () => {
     await generateImage(ctx, { prompt: 'test', outputPath }, toolCallId)
     expect(scope.recover.mock.calls[0][0]).toBe(requestId)
     expect(await readFile(outputPath)).toEqual(bytes)
+  })
+
+  it('finishes only the submitted image on stop and acknowledges after the file is saved', async () => {
+    const stop = new AbortController()
+    const outputPath = join(directory, 'saved.png')
+    const bytes = await createCanvas(32, 32).encode('png')
+    mockFetch
+      .mockImplementationOnce(async () => {
+        stop.abort()
+        return Response.json({
+          image: { url: imageUrl, width: 32, height: 32, format: 'png' },
+          ncurator: { requestId, deliveryRequired: true, billing: { status: 'settlement_pending' } }
+        })
+      })
+      .mockResolvedValueOnce(new Response(bytes))
+      .mockResolvedValueOnce(
+        Response.json({
+          requestId,
+          billing: { status: 'settled', wallet: {}, feeDecision: 'charge' }
+        })
+      )
+    const stopped = { ...ctx, abortSignal: stop.signal }
+    await generateImage(stopped, { prompt: 'test', outputPath }, toolCallId)
+    expect(JSON.parse(String(mockFetch.mock.calls[2][1]?.body))).toEqual({
+      requestId,
+      delivered: true
+    })
+    expect(await readFile(outputPath)).toEqual(bytes)
+    await expect(
+      generateImage(stopped, { prompt: 'test', outputPath: join(directory, 'next.png') }, 'next')
+    ).rejects.toThrow()
+    expect(mockFetch).toHaveBeenCalledTimes(3)
   })
 
   it('recovers a duplicate submission by the original billing request id', async () => {
