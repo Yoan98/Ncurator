@@ -163,7 +163,7 @@ describe('sqlite storage core and stores', () => {
 
   it('excludes descendants during indexing without affecting directory browsing or matching siblings', async () => {
     const source = new WorkspaceSourceService()
-    const rootPath = path.join(tempDir, 'samples')
+    const rootPath = path.join(await fs.realpath(tempDir), 'samples')
     for (const name of ['art', 'article']) {
       await fs.mkdir(path.join(rootPath, name), { recursive: true })
       await fs.writeFile(path.join(rootPath, name, 'sample.txt'), 'hello')
