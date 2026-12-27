@@ -6,7 +6,6 @@ import {
   effortClampToTrack,
   effortFillWidth,
   effortIndexFromOffset,
-  effortPaletteFromAvatarColor,
   EFFORT_TRACK_RADIUS,
   effortStopPositions
 } from '../../../../src/shared/effortSliderGeometry'
@@ -167,51 +166,6 @@ describe('fill never pokes out from behind the thumb', () => {
       expect(effortFillWidth(points[count - 1], width, true)).toBe(
         width - EFFORT_TRACK_RADIUS * 2
       )
-    }
-  })
-})
-
-describe('effortPaletteFromAvatarColor', () => {
-  const ALL_COLORS = [
-    '#1F1F1F', '#8B5A2B', '#C44536', '#E07A3D',
-    '#E2B714', '#3D8B5A', '#2A9D8F', '#3B6FBA',
-    '#7B5EA7', '#D46A92', '#C8C6C2', '#5C5B58'
-  ]
-
-  /** 从 hsl() 字符串取明度，用来验证「不同主色的明度落在同一区间」。 */
-  const lightnessOf = (color: string): number => Number(color.match(/(\d+)%\)$/)?.[1] ?? NaN)
-
-  it('keeps every avatar colour in one lightness band so the UI stays coherent', () => {
-    for (const hex of ALL_COLORS) {
-      const { fill } = effortPaletteFromAvatarColor(hex)
-      expect(fill, hex).toMatch(/^hsl\(/)
-      const lightness = lightnessOf(fill)
-      // 填充色明度收敛在 46%~58%：够深压住白底，又不会黑成一条。
-      expect(lightness, `${hex} → ${fill}`).toBeGreaterThanOrEqual(46)
-      expect(lightness, `${hex} → ${fill}`).toBeLessThanOrEqual(58)
-    }
-  })
-
-  it('gives each avatar colour its own hue instead of a single shared colour', () => {
-    const hues = new Set(
-      ALL_COLORS.map((hex) => effortPaletteFromAvatarColor(hex).fill.match(/^hsl\((\d+)/)?.[1])
-    )
-    // 至少要有明显多种色相，否则等于所有人共用一个颜色。
-    expect(hues.size).toBeGreaterThanOrEqual(8)
-  })
-
-  it('keeps the track much lighter than the fill so the two never blend', () => {
-    for (const hex of ALL_COLORS) {
-      const { fill, track } = effortPaletteFromAvatarColor(hex)
-      expect(lightnessOf(track), hex).toBeGreaterThan(lightnessOf(fill) + 25)
-    }
-  })
-
-  it('stays near-neutral for greys instead of inventing a colour', () => {
-    // 近灰的主色饱和度极低，派生色不该突然变成彩色。
-    for (const hex of ['#1F1F1F', '#C8C6C2', '#5C5B58']) {
-      const saturation = Number(effortPaletteFromAvatarColor(hex).fill.match(/(\d+)% \d+%\)$/)?.[1] ?? NaN)
-      expect(saturation, hex).toBeLessThanOrEqual(8)
     }
   })
 })

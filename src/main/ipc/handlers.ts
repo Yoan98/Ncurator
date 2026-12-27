@@ -581,7 +581,9 @@ export function registerHandlers(services: {
   )
   const runService = (id: string) => (sideChats.owner(id) ? sideChats.runs : chatRunService)
   const serviceForRun = (id: string) => (sideChats.hasRun(id) ? sideChats.runs : chatRunService)
+  let unreadRevision = 0
   async function unread() {
+    const revision = ++unreadRevision
     const main = new Set(await partnerStore.listUnreadCompletedPartnerIds())
     const ids = new Set(main)
     const side = new Set<string>()
@@ -593,7 +595,8 @@ export function registerHandlers(services: {
           side.add(id)
         }
       }
-    void badge.update(ids.size)
+    // Older reads can finish after the user has already viewed a result.
+    if (revision === unreadRevision) void badge.update(ids.size)
     return { main, ids, side }
   }
   function refreshBadge() {

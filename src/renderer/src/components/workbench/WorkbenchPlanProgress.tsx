@@ -50,13 +50,13 @@ const WorkbenchPlanProgress: React.FC<WorkbenchPlanProgressProps> = ({ plan, run
         }`}
       >
         <svg viewBox="0 0 20 20" className="h-5 w-5 -rotate-90" aria-hidden="true">
-          <circle cx="10" cy="10" r={radius} fill="none" stroke="#EEEDE9" strokeWidth="2" />
+          <circle cx="10" cy="10" r={radius} fill="none" stroke="var(--notion-line-strong)" strokeWidth="2" />
           <circle
             cx="10"
             cy="10"
             r={radius}
             fill="none"
-            stroke="#787774"
+            stroke="var(--notion-accent-blue)"
             strokeWidth="2"
             strokeLinecap="round"
             strokeDasharray={circumference}

@@ -10,7 +10,6 @@ import {
   effortClampToTrack,
   effortFillWidth,
   effortIndexFromOffset,
-  effortPaletteFromAvatarColor,
   effortStopPositions
 } from '../../../../shared/effortSliderGeometry'
 import PartnerAvatar, { PARTNER_AVATAR_COLOR_HEX } from './PartnerAvatar'
@@ -109,14 +108,12 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
    */
   const atLastStop = count > 1 && activeX >= (positions[count - 1] ?? Infinity) - 0.5
   const fillWidth = effortFillWidth(activeX, width, atLastStop)
-
-  /**
-   * 配色跟随伙伴主色：填充与轨道都由形象色派生。
-   * 没有伙伴形象时退回默认蓝，保证滑块区域始终有明确配色。
-   */
-  const palette = avatar
-    ? effortPaletteFromAvatarColor(PARTNER_AVATAR_COLOR_HEX[avatar.color])
-    : { fill: '#3983F7', track: '#E8E7E7' }
+  const fill = avatar ? PARTNER_AVATAR_COLOR_HEX[avatar.color] : 'var(--notion-accent-blue)'
+  const passedDot = !avatar
+    ? 'var(--notion-accent-contrast)'
+    : avatar.color === 'black'
+      ? '#fff'
+      : 'rgba(21, 23, 53, 0.6)'
 
   /**
    * 轨道宽度必须始终是最新值：点位、填充、滑块位置全部由它推导。
@@ -269,8 +266,7 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
       <div className="relative">
         <div
           data-testid={workbenchSelectors.effortValue}
-          className="truncate text-center text-[16px] font-semibold leading-[22px]"
-          style={{ color: palette.fill }}
+          className="truncate text-center text-[16px] font-semibold leading-[22px] text-[var(--notion-text)]"
         >
           {displayOption.label}
         </div>
@@ -316,7 +312,7 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
         aria-label={t(($) => $.workbench.effortSlider)}
         data-testid={workbenchSelectors.effortSlider}
         tabIndex={disabled ? -1 : 0}
-        className="relative mt-[15px] cursor-pointer select-none outline-none"
+        className="relative mt-[15px] cursor-pointer select-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--notion-accent-blue)]"
         // 轨道容器高度必须容得下 48px 形象：菜单容器是 overflow-hidden，
         // 容器比形象矮时形象上下会被裁掉一截。用像素常量，别用 h-* 类。
         style={{ touchAction: 'none', height: THUMB_SIZE }}
@@ -333,26 +329,28 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
         {/* 轨道条两端内缩一个轨道半径：它的圆头圆心才落在形象中心该在的位置，
             形象于是「站在轨道端头的中间」，左右两端对称。 */}
         <div
+          data-testid={workbenchSelectors.effortTrack}
           className="pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full"
           style={{
             height: EFFORT_TRACK_HEIGHT,
             left: EFFORT_TRACK_RADIUS,
             right: EFFORT_TRACK_RADIUS,
-            background: palette.track
+            background: 'var(--notion-line-strong)'
           }}
         />
         {/* 填充：从轨道左端画到滑块中心，末端由形象盖住 */}
         <div
+          data-testid={workbenchSelectors.effortFill}
           className="pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full"
           style={{
             height: EFFORT_TRACK_HEIGHT,
             left: EFFORT_TRACK_RADIUS,
-            background: palette.fill,
+            background: fill,
             width: fillWidth,
             transition: dragging ? 'none' : 'width 160ms cubic-bezier(0.22, 1, 0.36, 1)'
           }}
         />
-        {/* 档位小点：4px，已过档位用浅蓝 */}
+        {/* 档位小点随填充位置切换对比色 */}
         {effort.options.map((option, optionIndex) => {
           const active = optionIndex === index
           /**
@@ -377,20 +375,19 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
                 selectIndex(optionIndex)
               }}
               onPointerDown={(event) => event.stopPropagation()}
-              className="absolute top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full"
+              className="absolute top-1/2 h-[4px] w-[4px] -translate-x-1/2 -translate-y-1/2 rounded-full"
               style={{
                 left: positions[optionIndex] ?? 0,
                 // 每个点始终绘制——被选中的那个由形象自然盖住，不需要额外隐藏；
                 // 之前把选中点设成透明，拖动时下标还没更新，那个点就凭空消失了。
-                // 已过的点用半透明白：填充色随伙伴变化，写死浅蓝只在蓝色下好看。
-                background: passed ? 'rgba(255, 255, 255, 0.62)' : '#B4B4B5',
+                background: passed ? passedDot : 'var(--notion-text-soft)',
                 cursor: 'pointer'
               }}
             />
           )
         })}
         {/* 滑块：直接就是伙伴形象本身，不垫白色圆底。
-            形象压在轨道上，靠一层很轻的投影与蓝色填充区分开；
+            形象压在轨道上，靠一层很轻的投影与同色填充区分开；
             抓住时换成 tickled 表情并触发「被挠到翻」的动作。 */}
         <div
           aria-hidden="true"
@@ -411,7 +408,7 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
               color={avatar.color}
               size={THUMB_SIZE}
               mood={tickled ? 'tickled' : 'idle'}
-              className="nc-effort-avatar"
+              className="nc-effort-avatar drop-shadow-sm"
             />
           ) : (
             // 没有伙伴形象时退回一个中性圆点，避免滑块位置空着。
@@ -420,7 +417,7 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
               style={{
                 width: THUMB_SIZE,
                 height: THUMB_SIZE,
-                boxShadow: `0 0 0 1px ${dragging ? '#D8D8D9' : '#E4E4E5'}`
+                boxShadow: `0 0 0 1px ${dragging ? 'var(--notion-accent-blue)' : 'var(--notion-line-strong)'}`
               }}
             />
           )}

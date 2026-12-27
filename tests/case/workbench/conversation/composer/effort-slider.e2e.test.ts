@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import { listConfiguredLiveLlmTargets } from '../../../../harness/core/liveProviders'
 import {
@@ -97,6 +97,25 @@ describe('workbench conversation e2e', () => {
 
           // 1) 目录配了强度：卡片出现，档位名与胶囊一致。
           await effortCard.waitFor({ state: 'visible', timeout: 30_000 })
+          // 用实际头像的轮廓填色核对滑杆，避免两边各自派生颜色。
+          const colors = await effortCard.evaluate((card, selectors) => {
+            const read = (id: string) =>
+              getComputedStyle(card.querySelector('[data-testid="' + id + '"]')!)
+            return {
+              dark: document.documentElement.dataset.theme === 'dark',
+              label: read(selectors.effortValue).color,
+              fill: read(selectors.effortFill).backgroundColor,
+              portrait: getComputedStyle(card.querySelector('.nc-effort-avatar svg path')!).fill,
+              track: read(selectors.effortTrack).backgroundColor
+            }
+          }, {
+            effortValue: workbenchSelectors.effortValue,
+            effortFill: workbenchSelectors.effortFill,
+            effortTrack: workbenchSelectors.effortTrack
+          })
+          expect(colors.label).toBe(colors.dark ? 'rgb(212, 212, 212)' : 'rgb(55, 53, 47)')
+          expect(colors.fill).toBe(colors.portrait)
+          expect(colors.track).toBe(colors.dark ? 'rgb(61, 61, 61)' : 'rgb(224, 223, 220)')
           const initialTier = await tierOf()
           if (!initialTier) throw new Error('初始档位名为空')
           if ((await pillOf()) !== initialTier) {

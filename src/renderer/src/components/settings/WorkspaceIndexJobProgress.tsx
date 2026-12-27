@@ -48,8 +48,8 @@ const WorkspaceIndexJobProgress: React.FC<WorkspaceIndexJobProgressProps> = ({ j
         status={!progress.hasDeterminateProgress || progress.percent > 0 ? 'active' : 'normal'}
         showInfo={false}
         size="small"
-        strokeColor="#37352F"
-        trailColor="#E8E6E3"
+        strokeColor="var(--notion-accent-blue)"
+        trailColor="var(--notion-line-strong)"
         className="mt-1.5"
       />
       {shouldHideMessage ? null : (

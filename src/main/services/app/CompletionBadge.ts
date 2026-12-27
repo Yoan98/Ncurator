@@ -1,49 +1,67 @@
 import { app, nativeImage, type BrowserWindow } from 'electron'
-import iconPath from '../../../../resources/icon.png?asset'
+import { mainText } from './i18n'
 
-// setOverlayIcon has a fixed lower-right anchor. Compose the number into the app icon instead.
+type BadgeState = { window: BrowserWindow; count: number }
+
 export class CompletionBadge {
-  private current?: { window: BrowserWindow; count: number }
-  private revision = 0
+  private current?: BadgeState
+
   constructor(private readonly getWindow: () => BrowserWindow | undefined) {}
-  async update(count: number) {
+
+  // A hidden window can receive its first count before Windows creates its taskbar button.
+  private readonly reapply = (): void => {
+    const state = this.current
+    if (state?.count) void this.apply(state)
+  }
+
+  async update(count: number): Promise<void> {
     const win = this.getWindow()
-    if (!win || win.isDestroyed() || (win === this.current?.window && this.current.count === count))
-      return
-    const revision = ++this.revision
+    if (!win || win.isDestroyed()) return
+    const previous = this.current
+    if (previous?.window === win && previous.count === count) return
+    if (process.platform === 'win32' && previous?.window !== win) {
+      previous?.window.off('show', this.reapply)
+      win.off('show', this.reapply).on('show', this.reapply)
+    }
     this.current = { window: win, count }
+    await this.apply(this.current)
+  }
+
+  private async apply(state: BadgeState): Promise<void> {
+    const { window: win, count } = state
     try {
       if (process.platform === 'darwin') {
         app.setBadgeCount(count)
         return
       }
-      if (process.platform !== 'win32') return
+      if (process.platform !== 'win32' || win.isDestroyed()) return
       if (!count) {
-        win.setIcon(nativeImage.createFromPath(iconPath))
+        win.setOverlayIcon(null, '')
         return
       }
-      const { createCanvas, loadImage } = await import('@napi-rs/canvas')
-      const logo = await loadImage(iconPath)
-      if (this.revision !== revision || win.isDestroyed()) return
-      const canvas = createCanvas(128, 128)
+      const { createCanvas } = await import('@napi-rs/canvas')
+      if (this.current !== state || win.isDestroyed() || win !== this.getWindow()) return
+      const canvas = createCanvas(64, 64)
       const ctx = canvas.getContext('2d')
-      ctx.drawImage(logo, 0, 20, 114, 114)
       ctx.beginPath()
-      ctx.arc(96, 32, 30, 0, Math.PI * 2)
+      ctx.arc(32, 32, 30.5, 0, Math.PI * 2)
       ctx.fillStyle = '#202027'
       ctx.fill()
       ctx.strokeStyle = '#fff'
-      ctx.lineWidth = 4
+      ctx.lineWidth = 3
       ctx.stroke()
       ctx.font =
         'bold ' + (count < 10 ? '45' : count <= 99 ? '37' : '30') + 'px "Segoe UI", sans-serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillStyle = '#fff'
-      ctx.fillText(count > 99 ? '99+' : String(count), 96, 32, 52)
-      win.setIcon(nativeImage.createFromBuffer(canvas.toBuffer('image/png')))
+      ctx.fillText(count > 99 ? '99+' : String(count), 32, 32, 53)
+      win.setOverlayIcon(
+        nativeImage.createFromBuffer(canvas.toBuffer('image/png')),
+        mainText('unreadPartners', { total: String(count) })
+      )
     } catch (error) {
-      this.current = undefined
+      if (this.current === state) this.current = undefined
       console.warn('[completion-badge]', error)
     }
   }

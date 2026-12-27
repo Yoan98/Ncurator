@@ -248,6 +248,8 @@ export const workbenchSelectors = {
   effortReset: 'workbench-effort-reset',
   effortModelName: 'workbench-effort-model-name',
   effortSlider: 'workbench-effort-slider',
+  effortTrack: 'workbench-effort-track',
+  effortFill: 'workbench-effort-fill',
   effortStopPrefix: 'workbench-effort-stop',
   effortPill: 'workbench-effort-pill',
   modelSelectCustomEntry: 'workbench-model-custom-entry',
