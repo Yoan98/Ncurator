@@ -367,7 +367,6 @@ describe('subagent browser and sidecar real UI', () => {
           await getWorkbenchPrefixLocator(runtime.page, workbenchSelectors.partnerItemPrefix)
             .filter({ hasText: primary })
             .click()
-          await selectWorkbenchModel(runtime.page, setup.env.modelName)
           await selectWorkbenchExecutionPermission(runtime.page, '完全访问')
           const config = path.join(setup.workspace.rootPath, 'subagent-checkout-config.ts')
           const baseline = await fs.readFile(config, 'utf8')
@@ -382,7 +381,6 @@ describe('subagent browser and sidecar real UI', () => {
             .locator('button[aria-current="page"]')
             .waitFor({ state: 'visible' })
           expect(await selectedResource.locator('button[aria-current="page"]').count()).toBe(1)
-          await selectWorkbenchModel(runtime.page, setup.env.modelName)
           await waitUntil(
             async () =>
               !(
@@ -869,7 +867,6 @@ describe('subagent browser and sidecar real UI', () => {
           caseId: 'subagent-queue-display',
           workspaceName: '子任务排队'
         })
-        await selectWorkbenchModel(page, setup.env.modelName)
         await selectWorkbenchExecutionPermission(page, '完全访问')
         const delay = process.platform === 'win32' ? 'Start-Sleep -Seconds 40' : 'sleep 40'
         const agents = ['甲', '乙', '丙', '丁', '戊'].map((name, index) => ({

@@ -81,7 +81,8 @@ describe('subagent approvals through the shared execution chain', () => {
                 ? setup.workspaceName
                 : await createPartnerThroughWorkbenchUi(runtime.page, `子审批-${mode}`)
             await switchTo(primary)
-            await selectWorkbenchModel(runtime.page, setup.env.modelName)
+            // Setup already selected the model for the original partner.
+            if (mode !== 'decisions') await selectWorkbenchModel(runtime.page, setup.env.modelName)
             await selectWorkbenchExecutionPermission(runtime.page, '审核')
             const directories = ['A', 'B'].map((name) =>
               path.join(setup.workspace.rootPath, `cleanup-${mode}-${name}`)
