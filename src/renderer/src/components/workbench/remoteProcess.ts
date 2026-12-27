@@ -18,7 +18,7 @@ export function bindRemoteTurns(read: Lookup): () => void {
   }
 }
 
-// Only display strings cross the device boundary. Never forward tool args, raw results or the log.
+// Main joins read calls to their approved resources. Never forward tool args, raw results or the log.
 export function projectRemoteProcess({
   run,
   messageLogRecords = []
@@ -60,6 +60,7 @@ export function projectRemoteProcess({
       const active = running && event === timeline.at(-1) && !run.partialAnswer
       const header = activityHeader(event, undefined, reviews, active)
       const details: string[] = []
+      const readCalls: string[] = []
       for (const row of event.rows) {
         if (row.kind === 'child') {
           const child = row.child
@@ -68,6 +69,8 @@ export function projectRemoteProcess({
           )
         } else if (row.kind === 'tool') {
           const item = row.item
+          if (item.toolName === 'read_image' || item.toolName === 'file_read')
+            readCalls.push(item.id)
           details.push(
             getActivityItemText(item)
               .map((p) => p.text)
@@ -105,6 +108,7 @@ export function projectRemoteProcess({
         title: header.text,
         glyph: header.glyph,
         state: header.animate ? 'running' : 'done',
+        ...(readCalls.length && { readCalls }),
         detail: details.filter(Boolean).join('\n') || undefined
       })
     }

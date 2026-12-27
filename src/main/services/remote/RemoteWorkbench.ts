@@ -56,7 +56,7 @@ function describeTool(name: string, input: IpcJsonObject | undefined, ok?: boole
 
 function steps(records: ChatMessageLogRecord[]) {
   const inputs = new Map<string, IpcJsonObject>()
-  const result: { id: string; title: string; state: string; detail?: string }[] = []
+  const result: RemoteStep[] = []
   for (const { id, entry } of records) {
     if (entry.kind === 'assistant') {
       for (const call of entry.toolCalls) {
@@ -133,14 +133,21 @@ export class RemoteWorkbench {
     private project: (snapshot: ProcessSnapshot) => Promise<RemoteStep[] | null>
   ) {}
 
-  private async process({ run, messageLogRecords = [] }: ProcessSnapshot) {
+  private async process(partner: string, { run, messageLogRecords = [] }: ProcessSnapshot) {
     const { id, assistantMessageId, status, pendingApproval, partialAnswerRole, partialAnswer } =
       run
     const rows = await this.project({
       run: { id, assistantMessageId, status, pendingApproval, partialAnswerRole, partialAnswer },
       messageLogRecords
     })
-    return rows ?? steps(messageLogRecords)
+    const projected = rows ?? steps(messageLogRecords)
+    const reads = await this.files.processFiles(partner, id, assistantMessageId, messageLogRecords)
+    return projected.map(({ readCalls, ...step }) => {
+      const files = (readCalls ?? [step.id]).flatMap((call) => reads.get(call) ?? [])
+      return files.length
+        ? { ...step, files: [...new Map(files.map((file) => [file.id, file])).values()] }
+        : step
+    })
   }
 
   private async snapshot(input: Input, session: AbortSignal) {
@@ -194,7 +201,7 @@ export class RemoteWorkbench {
             plan?.kind === 'annotation' && plan.eventType === 'plan_updated'
               ? plan.payload.plan
               : [],
-          steps: await this.process({ run, messageLogRecords })
+          steps: await this.process(id, { run, messageLogRecords })
         }
       })
     )
@@ -399,7 +406,7 @@ export class RemoteWorkbench {
       const record = await this.storage.aiRun.getRun(run)
       if (record?.partnerId !== partner) throw new Error('invalid')
       return {
-        steps: await this.process({
+        steps: await this.process(partner, {
           run: record,
           messageLogRecords: await this.storage.chatMessageLog.listByRun(run)
         })

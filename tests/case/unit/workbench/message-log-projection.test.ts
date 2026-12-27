@@ -48,7 +48,7 @@ it('renders desktop activity and thoughts remotely without forwarding tool paylo
     ]
   })
   expect(rows).toContainEqual(
-    expect.objectContaining({ kind: 'activity', state: 'done', title: expect.any(String) })
+    expect.objectContaining({ kind: 'activity', state: 'done', title: expect.any(String), readCalls: ['picture'] })
   )
   expect(rows).toContainEqual(expect.objectContaining({ kind: 'text', title: '检查图片' }))
   expect(JSON.stringify(rows)).not.toContain('private-image-payload')

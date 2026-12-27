@@ -2,10 +2,14 @@ import { nativeImage } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { open, realpath, stat, unlink } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join } from 'node:path'
+import {
+  readImagePathsFromInput,
+  readImageDisplayName
+} from '../../../shared/workbench/readImageThumbUtils'
 import { classifyMarkdownHref } from '../../../shared/markdownLink'
 import { ensurePartnerAssetBucket } from '../assets/WorkspaceAssetService'
 import type { AttachmentService } from '../attachments/AttachmentService'
-import type { AiFileChangeRecord, ChatMessage } from '../../../shared/types'
+import type { AiFileChangeRecord, ChatMessage, ChatMessageLogRecord } from '../../../shared/types'
 
 const mimeTypes: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -53,6 +57,81 @@ export class RemoteFiles {
   private thumbs = new Map<string, Buffer>()
   constructor(private readonly attachments: AttachmentService) {}
 
+  // Resolve only calls paired with a successful result in this run. Never trust a
+  // path from the remote client or the renderer, even during live projection.
+  async processFiles(
+    partner: string,
+    run: string,
+    message: string,
+    records: ChatMessageLogRecord[]
+  ) {
+    type FileInfo = Awaited<ReturnType<RemoteFiles['describe']>>[number]
+    const reads = new Map<string, (FileInfo & { web?: string })[]>()
+    const inputs = new Map<string, { name: string; paths: string[] }>()
+    for (const { entry, partnerId, runId, createdAt } of records) {
+      if (partnerId !== partner || runId !== run) continue
+      if (entry.kind === 'assistant') {
+        for (const { id, name, args } of entry.toolCalls) {
+          if (name === 'read_image') inputs.set(id, { name, paths: readImagePathsFromInput(args) })
+          if (name === 'file_read' && 'sourcePath' in args && typeof args.sourcePath === 'string')
+            inputs.set(id, { name, paths: [args.sourcePath] })
+        }
+      }
+      if (entry.kind !== 'tool') continue
+      const call = inputs.get(entry.toolCallId)
+      inputs.delete(entry.toolCallId)
+      if (!entry.ok || !call || entry.toolName !== call.name) continue
+      const files: (FileInfo & { web?: string })[] = []
+      for (const [index, path] of call.paths.entries()) {
+        const image = entry.images?.[index]
+        if (call.name === 'read_image') {
+          if (!image || !image.mimeType.startsWith('image/')) continue
+          if (/^https?:\/\//i.test(path)) {
+            if (image.path === path)
+              files.push({
+                id: entry.toolCallId + ':' + index,
+                name: readImageDisplayName(path),
+                size: image.sizeBytes,
+                mime: image.mimeType,
+                web: path
+              })
+            continue
+          }
+        }
+        const file = await this.issue(partner, run, message, path, createdAt)
+        if (file) files.push(file)
+      }
+      if (files.length) reads.set(entry.toolCallId, files)
+    }
+    return reads
+  }
+
+  private async issue(
+    partner: string,
+    run: string | undefined,
+    message: string,
+    original: string,
+    readAt?: number
+  ) {
+    if (!isAbsolute(original) || /^[\\/]{2}/.test(original)) return
+    try {
+      const path = await realpath(original)
+      const current = await stat(path)
+      const { size, mtimeMs, ino } = current
+      if (!current.isFile() || (readAt !== undefined && Math.floor(mtimeMs) > readAt)) return
+      const id = createHash('sha256')
+        .update(JSON.stringify([partner, message, path, mtimeMs, size, ino]))
+        .digest('base64url')
+      const name = basename(path)
+      if (!this.files.has(id) && this.files.size >= 2048)
+        this.files.delete(this.files.keys().next().value!)
+      this.files.set(id, { path, run, partner, size, modified: mtimeMs, ino, name, at: Date.now() })
+      return { id, name, size, mime: mime(path) }
+    } catch {
+      return
+    }
+  }
+
   async describe(message: ChatMessage, changes: AiFileChangeRecord[] = []) {
     const paths = new Set<string>()
     const links = new Map<string, string[]>()
@@ -97,49 +176,25 @@ export class RemoteFiles {
         insertCount: record.insertCount,
         deleteCount: record.deleteCount
       }
-      try {
-        const path = await realpath(original)
-        const { size, mtimeMs, ino } = await stat(path).then((s) => {
-          if (!s.isFile()) throw new Error('unavailable')
-          return s
-        })
-        const id = createHash('sha256')
-          .update(JSON.stringify([message.partner_id, message.id, path, mtimeMs, size, ino]))
-          .digest('base64url')
-        const name = basename(path)
-        if (!this.files.has(id) && this.files.size >= 2048)
-          this.files.delete(this.files.keys().next().value!)
-        this.files.set(id, {
-          path,
-          run: message.runId,
-          partner: message.partner_id,
-          size,
-          modified: mtimeMs,
-          ino,
-          name,
-          at: Date.now()
-        })
+      const file = await this.issue(message.partner_id, message.runId, message.id, original)
+      if (file) {
+        const { id } = file
         const previous = result.get(id)
         result.set(id, {
-          id,
-          name,
-          size,
-          mime: mime(path),
+          ...file,
           change: previous?.change ?? change,
           links: [...(previous?.links ?? []), ...(links.get(original) ?? [])]
         })
-      } catch {
-        if (change && record) {
-          const id = 'missing-' + record.id
-          result.set(id, {
-            id,
-            name: basename(original),
-            size: 0,
-            mime: mime(original),
-            change,
-            missing: true
-          })
-        }
+      } else if (change && record) {
+        const id = 'missing-' + record.id
+        result.set(id, {
+          id,
+          name: basename(original),
+          size: 0,
+          mime: mime(original),
+          change,
+          missing: true
+        })
       }
     }
     return [...result.values()]

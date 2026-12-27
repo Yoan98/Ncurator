@@ -8,6 +8,8 @@ export type RemoteStep = {
   title: string
   glyph?: string
   detail?: string
+  /** IPC only. Main resolves successful reads before sending the projection. */
+  readCalls?: string[]
   kind?: 'text' | 'activity' | 'status'
 }
 export type ProcessSnapshot = Pick<PartnerRunSnapshot, 'messageLogRecords'> & {
