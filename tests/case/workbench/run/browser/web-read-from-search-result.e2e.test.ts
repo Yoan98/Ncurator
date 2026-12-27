@@ -13,7 +13,7 @@ import {
 
 const CASE_ID = 'web-read-from-search-result'
 const PROMPT =
-  '请用网页搜索工具搜索一次「DeepSeek 最近融资」，从结果里选 1 条最相关新闻链接，再用 fetch 读取该页正文后总结。只搜索一次、只 fetch 一个 URL，不要重复搜索或多个网页，不要编造。'
+  '请用网页搜索工具搜索一次「DeepSeek 最近融资」，从结果里选 1 条最相关新闻链接，用 fetch 读取该页正文后总结。仅当该网页拒绝访问时，可从这次搜索结果中另选 1 条相关新闻链接读取正文。不要重复搜索，不要编造。'
 
 const isObjectRecord = (value: JsonValue | undefined): value is Record<string, JsonValue> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
