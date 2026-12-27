@@ -529,6 +529,8 @@ export async function withAccountFixture(
         // On restart the blocked pre-test request can finish before fixture routing is attached.
         // Reloading the renderer uses the application's own restore path.
         const page = await application.firstWindow()
+        // firstWindow can still be blank. Reloading during loadFile aborts app startup.
+        await page.waitForURL((url) => url.protocol === 'file:', { waitUntil: 'load' })
         await page.reload()
       }
     : undefined
