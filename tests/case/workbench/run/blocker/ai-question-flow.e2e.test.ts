@@ -397,7 +397,15 @@ describe('workbench AI question e2e', () => {
               event.interactionId === required.interactionId
           )
           if (!resolved) throw new Error('question resolved event was not recorded')
-          const videoPreview = page.getByTestId('workbench-video-preview')
+          const messages = await page.evaluate(
+            (partnerId) => window.api.partnerMessageList(partnerId),
+            assistancePartnerId
+          )
+          const answer = messages.findLast((message) => message.role === 'assistant')
+          if (!answer?.content) throw new Error('completed answer is missing')
+          const videoPreview = page
+            .getByTestId(`${workbenchSelectors.assistantFinalAnswerPrefix}-${answer.id}`)
+            .getByTestId('workbench-video-preview')
           await videoPreview.locator('[data-video-state="ready"]').waitFor({ timeout: 30000 })
           await videoPreview.getByRole('button', { name: '播放', exact: true }).last().click()
           await expect
@@ -411,12 +419,6 @@ describe('workbench AI question e2e', () => {
             await videoPreview.locator('video').evaluate((video: HTMLVideoElement) => video.paused),
             { name: 'conversation-inline-video', message: '真实 AI 回复中的视频可直接起播并暂停。' }
           )
-          const messages = await page.evaluate(
-            (partnerId) => window.api.partnerMessageList(partnerId),
-            assistancePartnerId
-          )
-          const answer = messages.findLast((message) => message.role === 'assistant')
-          if (!answer?.content) throw new Error('completed answer is missing')
           const copy = page.getByTestId(`workbench-assistant-copy-${answer.id}`)
           await copy.click()
           await expect

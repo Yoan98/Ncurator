@@ -210,8 +210,9 @@ describe('workbench conversation e2e', () => {
           '验证模型目录、搜索与服务错误反馈，以及手填型号的绑定、保存、刷新失败保留和重启恢复。',
         fixtures: [],
         serviceMode: 'real',
-        execution: 'live',
-        windowMode: 'background',
+        // The usage tooltip needs uninterrupted pointer focus across model changes.
+        execution: 'exclusive',
+        windowMode: 'visible',
         runMode: 'single',
         execute: async (runtime) => {
           let { page } = runtime
