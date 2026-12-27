@@ -174,7 +174,11 @@ export class RemoteHost {
         } else if (valid()) {
           if (job.input.op === 'snapshot' && job.label) {
             const device = prefs.peers.find((p) => p.peer === job.peer)
-            if (device && device.label !== job.label) {
+            if (
+              device &&
+              (device.label !== job.label || Date.now() - (device.lastUsedAt ?? 0) >= 60_000)
+            ) {
+              device.lastUsedAt = Date.now()
               device.label = job.label
               this.persist()
             }

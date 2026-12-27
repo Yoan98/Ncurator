@@ -62,7 +62,7 @@ const isCaretAnchorElement = (node: Node | null): node is HTMLElement =>
 const firstContentText = (node: Node | null): Text | null =>
   node instanceof Text && node.data.length > 0 ? node : null
 
-const createTextNode = (text = ''): ComposerNode => ({
+export const createTextNode = (text = ''): ComposerNode => ({
   id: crypto.randomUUID(),
   kind: 'text',
   text

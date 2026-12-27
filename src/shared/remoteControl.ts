@@ -1,11 +1,31 @@
-import type { PartnerUiStateV1 } from './types'
+import type { PartnerUiStateV1, PartnerRunSnapshot } from './types'
 
 export const REMOTE_COMMAND = 'remote-control'
+export const REMOTE_PROCESS = 'remote-process'
+export type RemoteStep = {
+  id: string
+  state: string
+  title: string
+  glyph?: string
+  detail?: string
+  kind?: 'text' | 'activity' | 'status'
+}
+export type ProcessSnapshot = Pick<PartnerRunSnapshot, 'messageLogRecords'> & {
+  run: Pick<
+    PartnerRunSnapshot['run'],
+    | 'id'
+    | 'assistantMessageId'
+    | 'status'
+    | 'pendingApproval'
+    | 'partialAnswerRole'
+    | 'partialAnswer'
+  >
+}
 export const REMOTE_SELECTION = 'remote-selection'
 export type RemoteCommand =
   | { action: 'status' | 'enable' | 'disable' }
   | { action: 'allow' | 'deny' | 'revoke'; peer: string }
-export type RemoteDevice = { peer: string; label: string; at: number }
+export type RemoteDevice = { peer: string; label: string; at: number; lastUsedAt?: number }
 export type RemoteStatus = {
   enabled: boolean
   online: boolean

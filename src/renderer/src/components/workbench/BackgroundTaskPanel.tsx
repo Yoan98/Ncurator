@@ -14,7 +14,7 @@ import {
   type BackgroundTask,
   type BackgroundTaskKind
 } from '../../../../shared/workbench/backgroundTasks'
-import PartnerAvatar from './PartnerAvatar'
+import { SubagentAvatar } from './PartnerAvatar'
 import { getSubagentAvatar } from './utils'
 import ImageAttachmentPreview from './composer/AttachmentFileIcon'
 
@@ -30,11 +30,12 @@ export const BackgroundTaskIcon = ({
   task.kind === 'terminal' ? (
     <TerminalTaskIcon running={Boolean(animated) && task.status === 'running'} />
   ) : (
-    <PartnerAvatar
+    <SubagentAvatar
       {...getSubagentAvatar(task.avatarSeed || task.id)}
       size={size}
-      activity={animated ? 'run' : undefined}
-      animated={animated && task.status === 'running'}
+      waiting={task.status === 'waiting_approval'}
+      completed={task.status === 'completed'}
+      running={animated && task.status === 'running'}
     />
   )
 

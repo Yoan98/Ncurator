@@ -1,30 +1,8 @@
-import React, { useEffect, useId, useState } from 'react'
-import { prefersReducedMotion } from '../../utils/renderPreferences'
+import type { CSSProperties } from 'react'
 import type { PartnerAvatarColor, PartnerAvatarShape } from '../../../../shared/types'
+import { PartnerPortrait, partnerColors } from './PartnerPortrait'
 
-const AVATAR_COLOR_HEX: Record<PartnerAvatarColor, string> = {
-  black: '#1F1F1F',
-  brown: '#8B5A2B',
-  red: '#C44536',
-  orange: '#E07A3D',
-  yellow: '#E2B714',
-  green: '#3D8B5A',
-  teal: '#2A9D8F',
-  blue: '#3B6FBA',
-  purple: '#7B5EA7',
-  pink: '#D46A92',
-  light_grey: '#C8C6C2',
-  dark_grey: '#5C5B58'
-}
-
-export const PARTNER_AVATAR_COLOR_HEX = AVATAR_COLOR_HEX
-
-/**
- * 表情状态。
- * - idle：默认，完全静止（不蹦跳、不眨眼），符合「默认不动」的要求。
- * - tickled：被抓住时的「被抓痒笑」——笑眼 + 腮红。
- */
-type PartnerAvatarMood = 'idle' | 'tickled'
+export const PARTNER_AVATAR_COLOR_HEX = partnerColors
 
 type PartnerAvatarProps = {
   shape: PartnerAvatarShape
@@ -34,246 +12,95 @@ type PartnerAvatarProps = {
   title?: string
   animationSeed?: string
   animated?: boolean
-  activity?: 'run'
-  /** 表情状态；不传等于 idle。 */
-  mood?: PartnerAvatarMood
-  /** 是否画腮红（tickled 时由内部自动打开，也可单独控制）。 */
-  blush?: boolean
+  unread?: boolean
+  mood?: 'idle' | 'tickled'
 }
 
-type EyeGlance = {
-  x: number
-  y: number
-  rotate: number
-}
-
-const REST_GLANCE: EyeGlance = { x: 0, y: 0, rotate: 0 }
-
-const EYE_GLANCES: EyeGlance[] = [
-  REST_GLANCE,
-  { x: 0, y: -5.4, rotate: 0 },
-  { x: 0, y: 5, rotate: 0 },
-  { x: -5.2, y: 0, rotate: 0 },
-  { x: 5.2, y: 0, rotate: 0 },
-  { x: -4, y: -4.2, rotate: -8 },
-  { x: 4, y: -4.2, rotate: 8 },
-  { x: -4, y: 3.8, rotate: -6 },
-  { x: 4, y: 3.8, rotate: 6 },
-  { x: 0, y: -3.2, rotate: 5 },
-  { x: 0, y: 3.4, rotate: -5 }
-]
-
-const ShapeFill: React.FC<{
-  shape: PartnerAvatarShape
-  fill: string
-  roundedStroke?: boolean
-}> = ({ shape, fill, roundedStroke = false }) => {
-  const paint = {
-    fill,
-    ...(roundedStroke
-      ? { stroke: fill, strokeWidth: 8, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
-      : {})
-  }
-  switch (shape) {
-    case 'circle':
-      return <circle cx="32" cy="32" r="20" {...paint} />
-    case 'rounded_square':
-      return <rect x="12" y="12" width="40" height="40" rx="18" {...paint} />
-    case 'pill':
-      return <rect x="7" y="21" width="50" height="22" rx="11" {...paint} />
-    case 'hexagon':
-      return <polygon points="32,10 50,19 50,45 32,54 14,45 14,19" {...paint} />
-    case 'cloud':
-      return (
-        <path
-          {...paint}
-          d="M23 45h22c6.4 0 11.5-4.6 11.5-10.4 0-5.4-4.1-9.8-9.4-10.3C45.6 17.8 39.8 14 32.8 14 25.2 14 19 18.8 17.8 25.6 13.2 26.5 10 30.7 10 36 10 41 13.9 45 18.8 45H23Z"
-        />
-      )
-    case 'teardrop':
-      return (
-        <path
-          {...paint}
-          d="M32 12c9.8 10.4 18 19.6 18 29.2C50 50.4 42.2 54 32 54S14 50.4 14 41.2C14 31.6 22.2 22.4 32 12Z"
-        />
-      )
-  }
-}
-
-const hashSeed = (seed: string): number => {
-  let hash = 2166136261
-  for (let index = 0; index < seed.length; index += 1) {
-    hash ^= seed.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return hash >>> 0
-}
-
-const usePartnerEyeMotion = (
-  seed: string,
-  enabled: boolean
-): { glance: EyeGlance; blinking: boolean } => {
-  const [glance, setGlance] = useState<EyeGlance>(REST_GLANCE)
-  const [blinking, setBlinking] = useState(false)
-
-  useEffect(() => {
-    if (!enabled || prefersReducedMotion()) {
-      setGlance(REST_GLANCE)
-      setBlinking(false)
-      return undefined
-    }
-
-    let cancelled = false
-    const timeoutIds = new Set<number>()
-    const later = (fn: () => void, ms: number): void => {
-      const id = window.setTimeout(() => {
-        timeoutIds.delete(id)
-        if (!cancelled) fn()
-      }, ms)
-      timeoutIds.add(id)
-    }
-
-    const glanceOnce = (): void => {
-      setGlance(EYE_GLANCES[Math.floor(Math.random() * EYE_GLANCES.length)])
-      later(glanceOnce, 700 + Math.random() * 2400)
-    }
-
-    const blinkOnce = (): void => {
-      setBlinking(true)
-      later(() => setBlinking(false), 80 + Math.random() * 70)
-      if (Math.random() < 0.25) {
-        later(() => {
-          setBlinking(true)
-          later(() => setBlinking(false), 70)
-        }, 150)
-      }
-      later(blinkOnce, 1500 + Math.random() * 3600)
-    }
-
-    later(glanceOnce, 180 + Math.random() * 900)
-    later(blinkOnce, 420 + Math.random() * 1400)
-
-    return () => {
-      cancelled = true
-      timeoutIds.forEach((id) => window.clearTimeout(id))
-    }
-  }, [enabled, seed])
-
-  return { glance, blinking }
-}
-
-const PartnerAvatar: React.FC<PartnerAvatarProps> = ({
+export default function PartnerAvatar({
   shape,
   color,
   size = 28,
-  className,
   title,
-  animationSeed,
-  animated = false,
-  activity,
-  mood = 'idle',
-  blush
-}) => {
-  const reactId = useId().replace(/:/g, '')
-  const fill = AVATAR_COLOR_HEX[color]
-  const seed = animationSeed || `${shape}-${color}`
-  const hash = hashSeed(seed)
-  const { glance, blinking } = usePartnerEyeMotion(seed, animated && !activity)
-  const tickled = mood === 'tickled'
-  const showBlush = blush ?? tickled
-  const bodyClipId = `partner-body-${reactId}`
-
+  className = '',
+  animationSeed = shape + color,
+  animated,
+  unread,
+  mood
+}: PartnerAvatarProps) {
+  const state = mood === 'tickled' ? 'tickled' : unread ? 'unread' : animated ? 'animated' : 'idle'
+  const delay = Array.from(animationSeed).reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 4300, 0)
   return (
     <div
-      className={`nc-partner-avatar-stage ${animated ? 'nc-partner-avatar-animated' : ''} ${
-        tickled ? 'nc-partner-avatar-tickled' : ''
-      } ${animated && activity ? `nc-partner-avatar-${activity}` : ''} ${className || ''}`.trim()}
+      className={`nc-partner-avatar-stage nc-partner-avatar-${state} ${className}`}
       role="img"
       aria-hidden={title ? undefined : true}
       aria-label={title}
-      style={
-        {
-          width: size,
-          height: size,
-          '--nc-avatar-delay': `${(hash % 2800) / 1000}s`,
-          '--nc-avatar-turn-delay': `${((hash >>> 8) % 3400) / 1000}s`,
-          '--nc-avatar-jump-duration': `${5.4 + ((hash >>> 16) % 1800) / 1000}s`,
-          '--nc-avatar-turn-duration': `${8.4 + ((hash >>> 20) % 2200) / 1000}s`
-        } as React.CSSProperties
-      }
+      style={{ width: size, height: size, '--nc-gaze-delay': `-${delay}ms` } as CSSProperties}
     >
       <div className="nc-partner-avatar-hop">
-        <div className="nc-partner-avatar-tilt">
-          <svg viewBox="0 0 64 64" className="nc-partner-avatar-face" aria-hidden="true">
-            <defs>
-              <clipPath id={bodyClipId}>
-                <ShapeFill shape={shape} fill="#000" roundedStroke />
-              </clipPath>
-            </defs>
-            <ShapeFill shape={shape} fill={fill} roundedStroke />
-            <g clipPath={`url(#${bodyClipId})`}>
-              <g className="nc-partner-avatar-orbit">
-                <g
-                  className="nc-partner-avatar-eyes"
-                  style={{
-                    transform: `translate(${glance.x}px, ${glance.y}px) rotate(${glance.rotate}deg) scaleY(${
-                      blinking ? 0.12 : 1
-                    })`,
-                    transition: blinking ? 'transform 80ms ease' : 'transform 220ms ease'
-                  }}
-                >
-                  {tickled ? (
-                    // 笑眼：两条向上弯的弧线，替代默认的竖条。
-                    <>
-                      <path
-                        d="M21.5 32.5c1.4-2.6 2.9-3.9 4.5-3.9s3.1 1.3 4.5 3.9"
-                        fill="none"
-                        stroke="#FFFFFF"
-                        strokeWidth="2.6"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d="M33.5 32.5c1.4-2.6 2.9-3.9 4.5-3.9s3.1 1.3 4.5 3.9"
-                        fill="none"
-                        stroke="#FFFFFF"
-                        strokeWidth="2.6"
-                        strokeLinecap="round"
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <rect x="23" y="26" width="6" height="11" rx="3" fill="#FFFFFF" />
-                      <rect x="36" y="26" width="6" height="11" rx="3" fill="#FFFFFF" />
-                    </>
-                  )}
-                </g>
-              </g>
-              {showBlush ? (
-                <>
-                  <circle
-                    cx="20.5"
-                    cy="37.5"
-                    r="3.4"
-                    fill="#E8888A"
-                    className="nc-partner-avatar-blush"
-                    style={{ opacity: 0.38 }}
-                  />
-                  <circle
-                    cx="43.5"
-                    cy="37.5"
-                    r="3.4"
-                    fill="#E8888A"
-                    className="nc-partner-avatar-blush"
-                    style={{ opacity: 0.38 }}
-                  />
-                </>
-              ) : null}
-            </g>
-          </svg>
-        </div>
+        <PartnerPortrait
+          shape={shape}
+          color={color}
+          small={size <= 20}
+          smiling={state === 'tickled'}
+        />
       </div>
     </div>
   )
 }
 
-export default PartnerAvatar
+type RunnerProps = {
+  color: PartnerAvatarColor
+  size: number
+  running?: boolean
+  waiting?: boolean
+  completed?: boolean
+}
+
+export function SubagentAvatar({ color, size, running, waiting, completed }: RunnerProps) {
+  const fill = partnerColors[color]
+  const small = size <= 20
+  return (
+    <span
+      className={`nc-partner-avatar-stage nc-partner-runner${running ? ' nc-partner-avatar-animated' : ''}`}
+      aria-hidden="true"
+      style={{ width: size, height: size }}
+    >
+      <svg className="nc-partner-avatar-hop" viewBox="0 0 100 100">
+        <g transform={waiting ? 'rotate(-9 50 50)' : undefined}>
+          <path
+            fill={fill}
+            d="M20 51C14 44 2 43 5 35C7 28 20 33 30 33C25 29 14 23 20 17C25 12 39 21 54 20C80 17 91 35 91 56C91 76 74 87 52 87C26 87 17 72 20 51Z"
+          />
+          <g className="nc-partner-avatar-orbit">
+            <path
+              d="M24 55Q37 52 53 53M73 31Q86 33 93 25"
+              stroke="#2345D0"
+              strokeWidth={small ? 10 : 8}
+              fill="none"
+              strokeLinecap="round"
+            />
+            <circle cx="71" cy="51" r={small ? 27 : 25} fill="#2345D0" />
+            <circle cx="71" cy="51" r={small ? 18 : 17} fill="white" />
+            {completed ? (
+              <path
+                d="M65 54q7-12 14 0"
+                fill="none"
+                stroke="#151735"
+                strokeLinecap="round"
+                strokeWidth="5"
+              />
+            ) : (
+              <circle
+                cx={running ? 76 : 71}
+                cy={waiting ? 46 : 51}
+                r={small ? 8 : 6.4}
+                fill="#151735"
+              />
+            )}
+          </g>
+        </g>
+      </svg>
+    </span>
+  )
+}

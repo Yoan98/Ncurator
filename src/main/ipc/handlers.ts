@@ -1,4 +1,7 @@
-import { REMOTE_SELECTION } from '../../shared/remoteControl'
+import { loadVoicePack } from '../services/voice/VoicePack'
+import { OFFICIAL_ORIGINS } from '../../shared/appPreferences'
+import { MessageChannelMain, net } from 'electron'
+import { REMOTE_PROCESS, REMOTE_SELECTION } from '../../shared/remoteControl'
 import { CLIENT_PERFORMANCE_CHANNEL } from '../../shared/clientPerformance'
 import type { ClientPerformanceLog } from '../services/logging/ClientPerformanceLog'
 import { RemoteHost } from '../services/remote/RemoteHost'
@@ -485,6 +488,29 @@ export function registerHandlers(services: {
   app.once('will-quit', () => {
     void computerUse.shutdown()
   })
+  let voiceLoad: AbortController | undefined
+  ipcMain.handle('voice-pack', async ({ sender }, action: 'load' | 'install' | 'cancel') => {
+    if (sender !== services.currentWindow()?.webContents) throw new Error('Invalid voice request')
+    voiceLoad?.abort()
+    if (action === 'cancel') return null
+    const controller = new AbortController()
+    voiceLoad = controller
+    try {
+      return await loadVoicePack(
+        app.getPath('userData'),
+        OFFICIAL_ORIGINS[getAppRuntime().serviceRoute],
+        action === 'install',
+        AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]),
+        (percent) => {
+          if (!sender.isDestroyed()) sender.send('voice-progress', percent)
+        },
+        (url, init) => net.fetch(String(url), init)
+      )
+    } finally {
+      if (voiceLoad === controller) voiceLoad = undefined
+    }
+  })
+
   const badge = new CompletionBadge(services.currentWindow)
   let mainRunning = false,
     sideRunning = false
@@ -3494,36 +3520,36 @@ export function registerHandlers(services: {
     }
   })
 
-  ipcMain.handle(
-    'partner-create',
-    async (_event, payload: PartnerCreateRequest): Promise<PartnerCreateResponse> => {
-      try {
-        const name = String(payload?.name || '').trim()
-        if (!name) return { success: false, error: '请填写伙伴名称' }
-        const now = Date.now()
-        const partner: Partner = {
-          id: uuidv4(),
-          name,
-          avatar_shape: payload.avatar_shape,
-          avatar_color: payload.avatar_color,
-          created_at: now,
-          updated_at: now,
-          last_viewed_at: now,
-          pinned: false,
-          pinned_at: null
-        }
-        storageService.sqlite.transaction(() => {
-          partnerStore.savePartner(partner)
-          userSkillService.setEnabled(partner.id, payload.skillNames)
-          partnerMemory.setEnabled(partner.id, payload.memoryEnabled ?? true)
-        })
-        await workbenchUiStore.savePartnerState(partner.id, createEmptyPartnerUiState())
-        return { success: true, partner }
-      } catch (e: unknown) {
-        console.error('[PARTNER-CREATE] Error:', e)
-        return { success: false, error: getErrorMessage(e) }
+  const createPartner = async (payload: PartnerCreateRequest): Promise<PartnerCreateResponse> => {
+    try {
+      const name = String(payload?.name || '').trim()
+      if (!name) return { success: false, error: '请填写伙伴名称' }
+      const now = Date.now()
+      const partner: Partner = {
+        id: uuidv4(),
+        name,
+        avatar_shape: payload.avatar_shape,
+        avatar_color: payload.avatar_color,
+        created_at: now,
+        updated_at: now,
+        last_viewed_at: now,
+        pinned: false,
+        pinned_at: null
       }
+      storageService.sqlite.transaction(() => {
+        partnerStore.savePartner(partner)
+        userSkillService.setEnabled(partner.id, payload.skillNames)
+        partnerMemory.setEnabled(partner.id, payload.memoryEnabled ?? true)
+      })
+      await workbenchUiStore.savePartnerState(partner.id, createEmptyPartnerUiState())
+      return { success: true, partner }
+    } catch (e: unknown) {
+      console.error('[PARTNER-CREATE] Error:', e)
+      return { success: false, error: getErrorMessage(e) }
     }
+  }
+  ipcMain.handle('partner-create', (_event, payload: PartnerCreateRequest) =>
+    createPartner(payload)
   )
 
   ipcMain.handle(
@@ -4069,10 +4095,38 @@ export function registerHandlers(services: {
     }
   )
   const remote = new RemoteHost(
-    new RemoteWorkbench(storageService, chatRunService, new RemoteFiles(attachmentService), (change) => {
-      const window = services.currentWindow()
-      if (window && !window.isDestroyed()) window.webContents.send(REMOTE_SELECTION, change)
-    }),
+    new RemoteWorkbench(
+      storageService,
+      chatRunService,
+      new RemoteFiles(attachmentService),
+      (change) => {
+        const window = services.currentWindow()
+        if (window && !window.isDestroyed()) window.webContents.send(REMOTE_SELECTION, change)
+      },
+      async (payload) => {
+        const result = await createPartner(payload)
+        if (result.success) emitSessionListRefreshToAll()
+        return result
+      },
+      (snapshot) =>
+        new Promise((resolve) => {
+          const win = services.currentWindow()
+          if (!win || win.isDestroyed()) return resolve(null)
+          // The desktop renderer owns localized activity labels, grouping and icons.
+          const { port1, port2 } = new MessageChannelMain()
+          const timer = setTimeout(() => {
+            port1.close()
+            resolve(null)
+          }, 2500)
+          port1.once('message', ({ data }) => {
+            clearTimeout(timer)
+            port1.close()
+            resolve(Array.isArray(data) ? data : null)
+          })
+          port1.start()
+          win.webContents.postMessage(REMOTE_PROCESS, snapshot, [port2])
+        })
+    ),
     () => services.currentWindow()?.flashFrame(true)
   )
   app.once('before-quit', () => remote.stop())

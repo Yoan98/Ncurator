@@ -1,10 +1,58 @@
 import { describe, expect, it } from 'vitest'
 import { reduceAssistantProcessGroups } from '../../../harness/core/assistantProcessGroups'
 import {
+  projectRemoteProcess,
   applyQuestionInteractionResult,
   projectProcessGroups
 } from '../../../harness/core/messageLogProjection'
 import type { AiRunEvent, ChatMessageLogRecord } from '../../../../src/shared/types'
+
+it('renders desktop activity and thoughts remotely without forwarding tool payloads', () => {
+  const rows = projectRemoteProcess({
+    run: { id: 'run', assistantMessageId: 'reply', status: 'completed' },
+    messageLogRecords: [
+      {
+        id: 'start',
+        partnerId: 'partner',
+        runId: 'run',
+        seq: 0,
+        createdAt: 9,
+        entry: { kind: 'annotation', eventType: 'thinking_started', payload: {} }
+      },
+      {
+        id: 'thought',
+        partnerId: 'partner',
+        runId: 'run',
+        seq: 1,
+        createdAt: 10,
+        entry: {
+          kind: 'assistant',
+          content: '检查图片',
+          toolCalls: [{ id: 'picture', name: 'read_image', args: { paths: ['a.png'] } }]
+        }
+      },
+      {
+        id: 'tool',
+        partnerId: 'partner',
+        runId: 'run',
+        seq: 2,
+        createdAt: 21,
+        entry: {
+          kind: 'tool',
+          toolCallId: 'picture',
+          toolName: 'read_image',
+          ok: true,
+          content: 'private-image-payload'
+        }
+      }
+    ]
+  })
+  expect(rows).toContainEqual(
+    expect.objectContaining({ kind: 'activity', state: 'done', title: expect.any(String) })
+  )
+  expect(rows).toContainEqual(expect.objectContaining({ kind: 'text', title: '检查图片' }))
+  expect(JSON.stringify(rows)).not.toContain('private-image-payload')
+})
 
 it('restores the original order of simultaneous calls including plan updates', () => {
   const { processGroups } = projectProcessGroups({

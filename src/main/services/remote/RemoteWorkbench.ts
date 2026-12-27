@@ -18,12 +18,22 @@ import {
   rememberModelEffort,
   selectWithRememberedEffort
 } from '../../../shared/workbenchModelSelection'
-import type { RemoteSelection } from '../../../shared/remoteControl'
+import {
+  filterVisibleFileChangeRecords,
+  groupConversationChanges
+} from '../../../shared/fileChangeVisibility'
+import type { ProcessSnapshot, RemoteStep, RemoteSelection } from '../../../shared/remoteControl'
 import type { ChatRunService } from '../ai/ChatRunService'
 import { getAiContextUsage } from '../ai/contextUsage'
 import { readManagedModels, type DesktopAccount } from '../officialApi/desktopAccount'
 import type { StorageService } from '../storage/StorageService'
 import { createEmptyPartnerUiState } from '../storage/domains/WorkbenchUiStore'
+import {
+  PARTNER_AVATAR_COLORS,
+  PARTNER_AVATAR_SHAPES,
+  type PartnerCreateRequest,
+  type PartnerCreateResponse
+} from '../../../shared/types'
 import { type Input, RemoteFiles } from './RemoteFiles'
 
 function describeTool(name: string, input: IpcJsonObject | undefined, ok?: boolean) {
@@ -118,8 +128,20 @@ export class RemoteWorkbench {
     private storage: StorageService,
     private runs: ChatRunService,
     readonly files: RemoteFiles,
-    private changed: (selection: RemoteSelection) => void
+    private changed: (selection: RemoteSelection) => void,
+    private createPartner: (payload: PartnerCreateRequest) => Promise<PartnerCreateResponse>,
+    private project: (snapshot: ProcessSnapshot) => Promise<RemoteStep[] | null>
   ) {}
+
+  private async process({ run, messageLogRecords = [] }: ProcessSnapshot) {
+    const { id, assistantMessageId, status, pendingApproval, partialAnswerRole, partialAnswer } =
+      run
+    const rows = await this.project({
+      run: { id, assistantMessageId, status, pendingApproval, partialAnswerRole, partialAnswer },
+      messageLogRecords
+    })
+    return rows ?? steps(messageLogRecords)
+  }
 
   private async snapshot(input: Input, session: AbortSignal) {
     const store = this.storage
@@ -141,19 +163,44 @@ export class RemoteWorkbench {
       waiting: help.has(p.id)
     }))
     const id = partners.find((p) => p.id === input.partner)?.id ?? partners[0]?.id
-    if (!id) return { partners: list, messages: [], active: [], questions: [], approvals: [] }
+    if (!id)
+      return {
+        canCreatePartner: true,
+        partners: list,
+        messages: [],
+        active: [],
+        questions: [],
+        approvals: []
+      }
     const before = typeof input.before === 'number' ? input.before : undefined
     const page = await this.runs.openPartner({ partnerId: id, limit: 26, beforeTimestamp: before })
     const state = (await store.workbenchUi.getPartnerState(id)) ?? createEmptyPartnerUiState()
-    const active = page.activeRuns.map(({ run, messageLogRecords }) => ({
-      id: run.id,
-      message: run.assistantMessageId,
-      at: run.createdAt,
-      controlled: this.runs.isRemoteRun(run.id, id, session),
-      status: run.status,
-      text: run.partialAnswerRole === 'thought' ? '' : run.partialAnswer,
-      steps: steps(messageLogRecords ?? [])
-    }))
+    const active = await Promise.all(
+      page.activeRuns.map(async ({ run, messageLogRecords = [] }) => {
+        const plan = messageLogRecords.findLast(
+          ({ entry }) =>
+            entry.kind === 'annotation' &&
+            (entry.eventType === 'plan_updated' || entry.eventType === 'finalizing_started')
+        )?.entry
+        return {
+          id: run.id,
+          group: run.conversationRunId || run.id,
+          message: run.assistantMessageId,
+          at: run.createdAt,
+          controlled: this.runs.isRemoteRun(run.id, id, session),
+          status: run.status,
+          text: run.partialAnswerRole === 'thought' ? '' : run.partialAnswer,
+          plan:
+            plan?.kind === 'annotation' && plan.eventType === 'plan_updated'
+              ? plan.payload.plan
+              : [],
+          steps: await this.process({ run, messageLogRecords })
+        }
+      })
+    )
+    const userPaths = page.messages.flatMap((m) => m.attachments?.map((a) => a.path) ?? [])
+    const seen = this.runs.pendingFileChangeOwners()
+    for (const run of active) seen.add(run.group)
     const messages: {
       id: string
       role: string
@@ -161,6 +208,7 @@ export class RemoteWorkbench {
       text: string
       error?: boolean
       pending?: boolean
+      group?: string
       durationMs?: number
       files: Awaited<ReturnType<RemoteFiles['describe']>>
       run?: string
@@ -168,12 +216,24 @@ export class RemoteWorkbench {
     let more = page.hasMoreBefore
     let size = 0
     for (const msg of page.messages.slice().reverse()) {
-      const files = await this.files.describe(msg)
+      const group = msg.conversationRunId || msg.runId
+      const completed = group && msg.role === 'assistant' && !seen.has(group)
+      if (group && completed) seen.add(group)
+      const records =
+        group && completed
+          ? (await store.aiFileChange.listRecords({ partnerId: id, runId: group })).items
+          : []
+      const changes =
+        group && records.length
+          ? groupConversationChanges(filterVisibleFileChangeRecords(records, userPaths)).get(group)
+          : undefined
+      const files = await this.files.describe(msg, changes)
       const row = {
         id: msg.id,
         role: msg.role,
         at: msg.timestamp,
-        text: msg.content || msg.assistantProgressText || '',
+        group,
+        text: msg.content || '',
         error: msg.error,
         pending: msg.pending,
         durationMs: msg.runDurationMs,
@@ -190,6 +250,7 @@ export class RemoteWorkbench {
     const { aiPreference, executionPermission } = state.composer
     const history = createHash('sha256').update(JSON.stringify(messages)).digest('base64url')
     const out = {
+      canCreatePartner: true,
       partner: id,
       partners: list,
       history,
@@ -207,18 +268,36 @@ export class RemoteWorkbench {
     const revision = createHash('sha256').update(JSON.stringify(out)).digest('base64url')
     if (revision === input.revision) return { unchanged: true, revision }
     // The directory preview is needed on entry, never for polling or older pages.
-    const latest = !input.revision && before === undefined
-      ? await store.aiRun.listLatestUserInputs()
-      : undefined
-    const recent = latest && Object.fromEntries(
-      list.filter((p) => latest.has(p.id)).map((p) => [p.id, latest.get(p.id)])
-    )
+    const latest =
+      !input.revision && before === undefined ? await store.aiRun.listLatestUserInputs() : undefined
+    const recent =
+      latest &&
+      Object.fromEntries(list.filter((p) => latest.has(p.id)).map((p) => [p.id, latest.get(p.id)]))
     return { ...out, revision, recent, ...(history !== input.history && { messages }) }
   }
 
   async handle(account: DesktopAccount, peer: string, input: Input, valid: () => boolean) {
     const { op, partner, run } = input
     const session = account.getSessionSignal()
+    if (op === 'createPartner') {
+      const shape = PARTNER_AVATAR_SHAPES.find((s) => s === input.shape)
+      const color = PARTNER_AVATAR_COLORS.find((c) => c === input.color)
+      const name = typeof input.name === 'string' ? input.name.trim() : ''
+      if (!shape || !color || !name || name.length > 80) return { error: '请检查伙伴名称和形象' }
+      if (!valid()) throw new Error('unpaired')
+      const result = await this.createPartner({
+        name,
+        avatar_shape: shape,
+        avatar_color: color,
+        skillNames: []
+      })
+      if (result.success && result.partner) return { id: result.partner.id }
+      return {
+        error: result.error?.includes('名称已存在')
+          ? '伙伴名称已存在，请换一个名称'
+          : '无法创建伙伴'
+      }
+    }
     if (op === 'snapshot') return this.snapshot(input, session)
     if (op === 'read' || op === 'stat')
       return this.files.read(
@@ -319,7 +398,12 @@ export class RemoteWorkbench {
     if (op === 'steps') {
       const record = await this.storage.aiRun.getRun(run)
       if (record?.partnerId !== partner) throw new Error('invalid')
-      return { steps: steps(await this.storage.chatMessageLog.listByRun(run)) }
+      return {
+        steps: await this.process({
+          run: record,
+          messageLogRecords: await this.storage.chatMessageLog.listByRun(run)
+        })
+      }
     }
     if (!this.runs.isRemoteRun(run, partner, session)) return { error: '请在电脑上处理此任务' }
     if (op === 'stop') return this.runs.cancelRun(run)

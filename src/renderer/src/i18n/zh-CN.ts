@@ -40,8 +40,10 @@ export const zh = {
     scope: '请核对两端的连接码。此设备将能查看所有伙伴和历史，发送任务并审批操作。',
     allow: '允许这台设备',
     deny: '拒绝',
-    scan: '用手机扫码连接',
-    same: '登录同一账号，首次连接在这里确认。',
+    scan: '用手机相机扫码连接',
+    same: '登录同一账号，首次连接在这里确认。iPhone 建议在 Safari 中打开后登录。',
+    lastUsed: '最近使用',
+    granted: '授权时间',
     revokeTitle: '撤销这台设备的访问权限？',
     revoke: '撤销授权'
   },
@@ -836,6 +838,19 @@ export const zh = {
     schedule: '已更新定时任务'
   },
   workbench: {
+    voice: {
+      start: '语音输入',
+      consent: '下载中文识别包（约 23 MB），使用麦克风在本机转写。录音不上传。',
+      install: '下载',
+      loading: '准备语音输入…',
+      ready: '已就绪，点击麦克风开始录音',
+      stop: '停止并转为文字',
+      cancel: '取消',
+      transcribing: '转写中…',
+      empty: '没听清，请重试',
+      failed: '语音输入失败，请重试',
+      mic: '无法使用麦克风，请检查设备和权限'
+    },
     sideClearQuotes: '清除引用',
     sideStopClose: '停止并关闭',
     sideIrreversible: '关闭后无法恢复。',

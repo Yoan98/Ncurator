@@ -9,7 +9,7 @@ import type {
 } from '../../../../shared/types'
 import { chatSelectors } from '../../testing/selectors'
 import { buildPartnerGuidePlaceholder } from './composer/constants'
-import PartnerAvatar from './PartnerAvatar'
+import { SubagentAvatar } from './PartnerAvatar'
 import { getSubagentAvatar } from './utils'
 import {
   WorkbenchInteractionCard,
@@ -112,7 +112,7 @@ const ApprovalInteractionCard: React.FC<Props> = ({
       source={
         source && (
           <>
-            <PartnerAvatar {...getSubagentAvatar(source.agentId || source.childRunId)} size={24} />
+            <SubagentAvatar {...getSubagentAvatar(source.agentId || source.childRunId)} waiting size={24} />
             <span className="min-w-0 break-words" data-testid={chatSelectors.approvalBatchSource}>
               {name}
             </span>

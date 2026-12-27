@@ -1,4 +1,10 @@
-import type { RemoteCommand, RemoteStatus, RemoteSelection } from '../shared/remoteControl'
+import type {
+  RemoteCommand,
+  RemoteStatus,
+  RemoteSelection,
+  ProcessSnapshot,
+  RemoteStep
+} from '../shared/remoteControl'
 import type { RendererMetric } from '../shared/clientPerformance'
 import type {
   BrowserCommand,
@@ -220,6 +226,9 @@ export type ActiveDownloadSnapshot = {
 
 export type DesktopApi = {
   remoteControl: (command: RemoteCommand) => Promise<RemoteStatus>
+  voicePack: (action: 'load' | 'install' | 'cancel') => Promise<Uint8Array[] | null>
+  onVoiceProgress: (listener: (percent: number) => void) => () => void
+  onRemoteProcess: (project: (input: ProcessSnapshot) => Promise<RemoteStep[]>) => void
   onRemoteSelection: (listener: (selection: RemoteSelection) => void) => () => void
   desktopAccount: (command: DesktopAccountCommand) => Promise<DesktopAccountSnapshot>
   imagePriceRangeGet: () => Promise<ImagePriceRange | null>

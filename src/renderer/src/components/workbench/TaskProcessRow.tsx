@@ -5,7 +5,7 @@ import type { BackgroundTask } from '../../../../shared/workbench/backgroundTask
 import { presentRunFailureText } from '../../../../shared/llmFailureText'
 import { t } from '../../i18n'
 import { workbenchSelectors } from '../../testing/selectors'
-import PartnerAvatar from './PartnerAvatar'
+import { SubagentAvatar } from './PartnerAvatar'
 import type { ActivityRow } from './assistantTimeline'
 import { getSubagentAvatar } from './utils'
 
@@ -52,11 +52,12 @@ export default function TaskProcessRow({
         <ActivityIcon iconKind="terminal" />
       ) : (
         seed && (
-          <PartnerAvatar
+          <SubagentAvatar
             {...getSubagentAvatar(seed)}
             size={16}
-            activity="run"
-            animated={!!child && status === 'running'}
+            waiting={status === 'waiting_approval'}
+            completed={status === 'completed'}
+            running={!!child && status === 'running'}
           />
         )
       )}

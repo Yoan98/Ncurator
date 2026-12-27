@@ -41,6 +41,7 @@ import { useReferenceMention } from './composer/useReferenceMention'
 import type { ComposerDraftValue, ComposerNode } from './composer/types'
 import {
   anchorCaretInTextNode,
+  createTextNode,
   clearCaretPlaceholders,
   createComposerNodesFromDraftValue,
   createScopeTokenElement,
@@ -57,6 +58,7 @@ import {
   syncComposerTokens
 } from './composer/utils'
 import WorkbenchSelect from './WorkbenchSelect'
+import { VoiceInput } from './composer/VoiceInput'
 import WorkbenchModelSelector from './WorkbenchModelSelector'
 import type { PartnerAvatarColor, PartnerAvatarShape } from '../../../../shared/types'
 import { AI_PREFERENCE_OPTIONS, EXECUTION_PERMISSION_OPTIONS } from './selectOptions'
@@ -161,6 +163,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
 }) => {
   const documentSelections = useContext(DocumentSelectionContext)
   const videos = useContext(VideoFeedbackContext)
+  const [voiceBusy, setVoiceBusy] = useState(false)
   const locked = Boolean(documentSelections?.locked)
   const { message } = AntdApp.useApp()
   const editorRef = useRef<HTMLSpanElement | null>(null)
@@ -749,7 +752,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
       return
     }
 
-    if (handleMentionKeyDown(event.nativeEvent)) return
+    if (voiceBusy || handleMentionKeyDown(event.nativeEvent)) return
 
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
@@ -891,7 +894,7 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
         <div className={videos?.nodes.length ? 'relative min-h-8' : 'relative min-h-[46px]'}>
           <span
             ref={editorRef}
-            contentEditable={!locked}
+            contentEditable={!locked && !voiceBusy}
             suppressContentEditableWarning
             role="textbox"
             aria-multiline="true"
@@ -965,7 +968,13 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
         </div>
 
         <div className="mx-[-4px] mt-1.5 flex items-center justify-between gap-2 px-1">
-          <div className="flex shrink-0 items-center gap-1.5 text-[var(--notion-text-faint)]">
+          <div
+            className={
+              voiceBusy
+                ? 'hidden'
+                : 'flex shrink-0 items-center gap-1.5 text-[var(--notion-text-faint)]'
+            }
+          >
             <button
               type="button"
               className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--notion-text-soft)] transition hover:bg-[var(--notion-surface)] hover:text-[var(--notion-text)]"
@@ -1011,38 +1020,57 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
             />
           </div>
 
-          <div className="flex min-w-0 items-center gap-2">
-            <UsageRing
-              ratio={contextUsage?.ratio ?? null}
-              label={contextUsageTitle}
-              tooltip={contextUsageTooltip}
-              testId={workbenchSelectors.contextRing}
-            />
+          <div
+            className={
+              voiceBusy ? 'flex w-full min-w-0 items-center' : 'flex min-w-0 items-center gap-2'
+            }
+          >
+            {!voiceBusy && (
+              <>
+                <UsageRing
+                  ratio={contextUsage?.ratio ?? null}
+                  label={contextUsageTitle}
+                  tooltip={contextUsageTooltip}
+                  testId={workbenchSelectors.contextRing}
+                />
 
-            <WorkbenchModelSelector
-              configs={modelConfigs}
-              modelListsByConfigId={modelListsByConfigId}
-              modelListErrorsByConfigId={modelListErrorsByConfigId}
-              modelListsLoading={modelListsLoading}
-              value={modelSelection}
-              onChange={onModelSelectionChange}
-              onAfterChange={focusEditorAfterControlChange}
-              onRefreshModelLists={onRefreshModelLists}
-              onAddManualModel={onAddManualModel}
-              partnerAvatar={partnerAvatar}
-              onFreeModelsChange={onFreeModelsChange}
-              noDrag
-              hideTriggerIcon
-              className="workbench-composer-model-select"
-              data-testid={workbenchSelectors.modelSelect}
-            />
+                <WorkbenchModelSelector
+                  configs={modelConfigs}
+                  modelListsByConfigId={modelListsByConfigId}
+                  modelListErrorsByConfigId={modelListErrorsByConfigId}
+                  modelListsLoading={modelListsLoading}
+                  value={modelSelection}
+                  onChange={onModelSelectionChange}
+                  onAfterChange={focusEditorAfterControlChange}
+                  onRefreshModelLists={onRefreshModelLists}
+                  onAddManualModel={onAddManualModel}
+                  partnerAvatar={partnerAvatar}
+                  onFreeModelsChange={onFreeModelsChange}
+                  noDrag
+                  hideTriggerIcon
+                  className="workbench-composer-model-select"
+                  data-testid={workbenchSelectors.modelSelect}
+                />
+              </>
+            )}
+            {!locked && (
+              <VoiceInput
+                key={draftKey}
+                setBusy={setVoiceBusy}
+                onText={(text) => {
+                  renderDraftNodes([...draftNodesRef.current, createTextNode(text)])
+                  syncDraftFromEditor()
+                  requestAnimationFrame(focusEditorAtEnd)
+                }}
+              />
+            )}
 
             <Tooltip title={sendButtonDisabled ? sendButtonTooltip : ''}>
-              <span className="inline-flex h-7 w-7 shrink-0">
+              <span className={voiceBusy ? 'hidden' : 'inline-flex h-7 w-7 shrink-0'}>
                 <button
                   type="button"
                   onClick={stoppingRun ? onCancel : onSubmit}
-                  disabled={sendButtonDisabled || locked}
+                  disabled={sendButtonDisabled || locked || voiceBusy}
                   className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition ${
                     showCancel
                       ? cancelling

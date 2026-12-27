@@ -226,14 +226,18 @@ export default function RemoteSettingsPanel() {
                 <RemoteDeviceIcon label={device.label} size={21} />
               </span>
               <div className="min-w-0 flex-1 wrap-anywhere">
-                {device.label}
+                {device.label}{' '}
+                <span className="text-xs font-mono text-[var(--notion-text-soft)]">
+                  {device.peer.slice(0, 6)}
+                </span>
                 <div className="text-xs text-[var(--notion-text-soft)]">
-                  {new Date(device.at).toLocaleString()}
+                  {device.lastUsedAt ? t(($) => $.remote.lastUsed) : t(($) => $.remote.granted)}{' '}
+                  {new Date(device.lastUsedAt ?? device.at).toLocaleString()}
                 </div>
               </div>
               <Popconfirm
                 title={t(($) => $.remote.revokeTitle)}
-                description={device.label}
+                description={device.label + ' · ' + device.peer.slice(0, 6)}
                 okText={t(($) => $.remote.revoke)}
                 okButtonProps={{ danger: true }}
                 onConfirm={() => update({ action: 'revoke', peer: device.peer })}

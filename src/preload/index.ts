@@ -1,4 +1,10 @@
-import { REMOTE_COMMAND, REMOTE_SELECTION, type RemoteSelection } from '../shared/remoteControl'
+import {
+  REMOTE_COMMAND,
+  REMOTE_SELECTION,
+  REMOTE_PROCESS,
+  type ProcessSnapshot,
+  type RemoteSelection
+} from '../shared/remoteControl'
 import { CLIENT_PERFORMANCE_CHANNEL } from '../shared/clientPerformance'
 import type { BrowserCommand, BrowserFindResult } from '../shared/browserActions'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
@@ -133,6 +139,24 @@ if (isE2EFixtureMode) {
 // Custom APIs for renderer
 const api: DesktopApi = {
   remoteControl: (command) => ipcRenderer.invoke(REMOTE_COMMAND, command),
+  voicePack: (action) => ipcRenderer.invoke('voice-pack', action),
+  onVoiceProgress: (listener) => {
+    const receive = (_event: Electron.IpcRendererEvent, value: number) => listener(value)
+    ipcRenderer.on('voice-progress', receive)
+    return () => ipcRenderer.removeListener('voice-progress', receive)
+  },
+  onRemoteProcess: (project) => {
+    ipcRenderer.on(REMOTE_PROCESS, (event, snapshot: ProcessSnapshot) => {
+      const port = event.ports[0]
+      if (!port) return
+      void project(snapshot)
+        .then(
+          (rows) => port.postMessage(rows),
+          () => port.postMessage(null)
+        )
+        .finally(() => port.close())
+    })
+  },
   onRemoteSelection: (listener) => {
     const receive = (_event: Electron.IpcRendererEvent, change: RemoteSelection) => listener(change)
     ipcRenderer.on(REMOTE_SELECTION, receive)

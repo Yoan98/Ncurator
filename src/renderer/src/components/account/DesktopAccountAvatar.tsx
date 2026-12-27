@@ -1,4 +1,4 @@
-import { HiOutlineUser } from 'react-icons/hi2'
+import { HiOutlineUser, HiUser } from 'react-icons/hi2'
 
 export function DesktopAccountAvatar({
   signedIn,
@@ -9,7 +9,7 @@ export function DesktopAccountAvatar({
 }) {
   const [initial] = maskedEmail?.trim().toUpperCase() ?? ''
   const color = signedIn
-    ? 'border border-[var(--notion-line-strong)] bg-[var(--notion-surface)] text-[var(--notion-text)]'
+    ? 'bg-[#E2EBFF] text-[#365AEA]'
     : 'bg-[var(--notion-surface-hover)] text-[var(--notion-text-soft)]'
 
   return (
@@ -18,7 +18,11 @@ export function DesktopAccountAvatar({
       data-testid="desktop-account-avatar"
       className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${color}`}
     >
-      {signedIn && initial ? initial : <HiOutlineUser className="size-4" />}
+      {signedIn ? (
+        initial || <HiUser className="size-[18px]" />
+      ) : (
+        <HiOutlineUser className="size-4" />
+      )}
     </span>
   )
 }

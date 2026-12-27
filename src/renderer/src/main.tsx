@@ -7,6 +7,11 @@ import { startBootSplash, failBootSplash } from './utils/bootSplash'
 import { observeClientPerformance } from './services/clientPerformance'
 import ErrorBoundary from './components/ErrorBoundary'
 
+window.api.onRemoteProcess?.(async (input) => {
+  const { projectRemoteProcess } = await import('./components/workbench/remoteProcess')
+  return projectRemoteProcess(input)
+})
+
 const reportGlobalError = (event: ErrorEvent): void => {
   console.error('[APP-ERROR] uncaught', event.error || event.message)
 }

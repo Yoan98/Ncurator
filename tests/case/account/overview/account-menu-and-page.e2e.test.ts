@@ -107,34 +107,16 @@ it('account-menu-and-page', async () => {
         const avatar = trigger.getByTestId('desktop-account-avatar')
         await expect.poll(() => avatar.innerText()).toBe(email[0].toUpperCase())
         const readAvatarPalette = (element: HTMLElement | SVGElement) => {
-          const channels = ['backgroundColor', 'borderTopColor', 'color'] as const
-          const tokens = ['--notion-surface', '--notion-line-strong', '--notion-text'] as const
-          const style = getComputedStyle(element)
-          const tokenValues = tokens.map((token) => style.getPropertyValue(token).trim())
-          if (tokenValues.some((value) => !value))
-            throw new Error('Missing account avatar theme token')
-          const actual = channels.map((channel) => style[channel])
-          const reference = document.createElement('span')
-          reference.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none'
-          channels.forEach((channel, index) => {
-            reference.style[channel] = tokenValues[index]
-          })
-          element.parentElement!.append(reference)
-          try {
-            const expectedStyle = getComputedStyle(reference)
-            return { actual, expected: channels.map((channel) => expectedStyle[channel]) }
-          } finally {
-            reference.remove()
-          }
+          const { backgroundColor, color } = getComputedStyle(element)
+          return { backgroundColor, color }
         }
-        const avatarPalette = await avatar.evaluate(readAvatarPalette)
-        expect(avatarPalette.actual).toEqual(avatarPalette.expected)
+        const signedInPalette = { backgroundColor: 'rgb(226, 235, 255)', color: 'rgb(54, 90, 234)' }
+        expect(await avatar.evaluate(readAvatarPalette)).toEqual(signedInPalette)
         await openAccountMenu(page)
         expect(await menu.getByText(offerText, { exact: true }).count()).toBe(0)
         const menuAvatar = menu.getByTestId('desktop-account-avatar')
         expect(await menuAvatar.innerText()).toBe(email[0].toUpperCase())
-        const menuAvatarPalette = await menuAvatar.evaluate(readAvatarPalette)
-        expect(menuAvatarPalette.actual).toEqual(menuAvatarPalette.expected)
+        expect(await menuAvatar.evaluate(readAvatarPalette)).toEqual(signedInPalette)
         expect(await menu.getByText(email, { exact: true }).count()).toBe(0)
         web = await service.continueInBrowser(web)
         const websiteNumber = await service.userNumber(web)

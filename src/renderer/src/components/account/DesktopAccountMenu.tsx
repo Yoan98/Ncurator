@@ -105,7 +105,7 @@ export function DesktopAccountMenu({ onSettings }: { onSettings?: () => void }) 
                 {avatar}
                 <div className="min-w-0">
                   <div className="break-all text-[var(--notion-text)]">{identity}</div>
-                  <div className="text-xs">{t(($) => $.account.signedIn)}</div>
+                  <div className="text-xs text-[var(--notion-blue)]">{t(($) => $.account.signedIn)}</div>
                 </div>
               </div>
             )
@@ -295,6 +295,7 @@ export function DesktopAccountMenu({ onSettings }: { onSettings?: () => void }) 
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid="desktop-account-menu"
+        data-signed-in={signedIn}
         className="nc-sidebar-nav-row nc-account-trigger flex min-w-0 flex-1 gap-2"
         onKeyDown={(event) => {
           if (event.key === 'Escape') setOpen(false)

@@ -5,7 +5,7 @@ import { basename, extname, isAbsolute, join } from 'node:path'
 import { classifyMarkdownHref } from '../../../shared/markdownLink'
 import { ensurePartnerAssetBucket } from '../assets/WorkspaceAssetService'
 import type { AttachmentService } from '../attachments/AttachmentService'
-import type { ChatMessage } from '../../../shared/types'
+import type { AiFileChangeRecord, ChatMessage } from '../../../shared/types'
 
 const mimeTypes: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -53,19 +53,50 @@ export class RemoteFiles {
   private thumbs = new Map<string, Buffer>()
   constructor(private readonly attachments: AttachmentService) {}
 
-  async describe(message: ChatMessage) {
+  async describe(message: ChatMessage, changes: AiFileChangeRecord[] = []) {
     const paths = new Set<string>()
-    for (const item of message.attachments ?? [])
-      if (item.kind !== 'directory' && item.status === 'ready') paths.add(item.path)
-    for (const item of message.artifacts ?? []) paths.add(item.path)
+    const links = new Map<string, string[]>()
+    const changed = new Map(changes.map((record) => [record.path, record]))
+    if (message.role === 'user') {
+      for (const item of message.attachments ?? [])
+        if (item.kind !== 'directory' && item.status === 'ready') paths.add(item.path)
+    }
     for (const link of message.linkAccess ?? []) {
       if (link.resourceType !== 'file' || link.accessStatus !== 'accessible') continue
       const href = classifyMarkdownHref(link.href)
-      if (href.type === 'file') paths.add(href.path)
+      if (href.type !== 'file') continue
+      paths.add(href.path)
+      links.set(href.path, [...(links.get(href.path) ?? []), link.href])
     }
-    const result = new Map<string, { id: string; name: string; size: number; mime: string }>()
+    for (const item of changes) if (item.path) paths.add(item.path)
+    const result = new Map<
+      string,
+      {
+        id: string
+        name: string
+        size: number
+        mime: string
+        links?: string[]
+        change?: {
+          order: number
+          status: string
+          operation: string
+          insertCount?: number
+          deleteCount?: number
+        }
+        missing?: boolean
+      }
+    >()
     for (const original of paths) {
       if (!isAbsolute(original) || /^[\\/]{2}/.test(original)) continue
+      const record = changed.get(original)
+      const change = record && {
+        order: changes.indexOf(record),
+        status: record.status,
+        operation: record.operation,
+        insertCount: record.insertCount,
+        deleteCount: record.deleteCount
+      }
       try {
         const path = await realpath(original)
         const { size, mtimeMs, ino } = await stat(path).then((s) => {
@@ -88,9 +119,27 @@ export class RemoteFiles {
           name,
           at: Date.now()
         })
-        result.set(id, { id, name, size, mime: mime(path) })
+        const previous = result.get(id)
+        result.set(id, {
+          id,
+          name,
+          size,
+          mime: mime(path),
+          change: previous?.change ?? change,
+          links: [...(previous?.links ?? []), ...(links.get(original) ?? [])]
+        })
       } catch {
-        /* Missing and inaccessible files do not become download targets. */
+        if (change && record) {
+          const id = 'missing-' + record.id
+          result.set(id, {
+            id,
+            name: basename(original),
+            size: 0,
+            mime: mime(original),
+            change,
+            missing: true
+          })
+        }
       }
     }
     return [...result.values()]

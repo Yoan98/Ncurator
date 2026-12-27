@@ -24,3 +24,21 @@ export const filterVisibleFileChangeRecords = (
         .some((filePath) => preservedPaths.has(filePath.replace(/\\/g, '/')))
   )
 }
+
+export function groupConversationChanges(records: AiFileChangeRecord[]) {
+  // The file session uses the first run's ID for all continuation writes.
+  const groups = new Map<string, Map<string, AiFileChangeRecord>>()
+  for (const record of records) {
+    const files = groups.get(record.runId) ?? new Map<string, AiFileChangeRecord>()
+    const key = record.path || record.id
+    const previous = files.get(key)
+    if (!previous || previous.updatedAt < record.updatedAt) files.set(key, record)
+    groups.set(record.runId, files)
+  }
+  return new Map(
+    Array.from(groups, ([id, files]) => [
+      id,
+      [...files.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+    ])
+  )
+}

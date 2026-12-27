@@ -79,6 +79,7 @@ mac:
   entitlements: build/entitlements.mac.inherit.plist
   entitlementsInherit: build/entitlements.mac.inherit.plist
   extendInfo:
+    - NSMicrophoneUsageDescription: Use the microphone to transcribe speech into an editable draft on this device.
     - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false

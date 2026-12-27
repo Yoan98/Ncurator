@@ -1,7 +1,12 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { HiChevronRight } from 'react-icons/hi2'
 import { detailIcon, toolAction, type ActivityGroup } from './activityGroup'
-import { activityHeader, inputTerminalTask, terminalCommand } from './activitySummary'
+import {
+  getActivityItemText,
+  activityHeader,
+  inputTerminalTask,
+  terminalCommand
+} from './activitySummary'
 import type { ComputerUseConsent } from '../../../../shared/types'
 import {
   reviewsForCall,
@@ -13,12 +18,8 @@ import { t } from '../../i18n'
 import { localizeSystemText } from '../../i18n/systemText'
 import { workbenchSelectors } from '../../testing/selectors'
 import type { ActivityEntry } from './assistantTimeline'
-import type {
-  AssistantProcessGroup,
-  AssistantProcessGroupItem,
-  AssistantRichTextSegment
-} from './types'
-import { getProcessText, resolveQuestionInteraction } from './utils'
+import type { AssistantProcessGroup, AssistantProcessGroupItem } from './types'
+import { resolveQuestionInteraction } from './utils'
 import ActivityIcon from './ActivityIcon'
 import TaskProcessRow from './TaskProcessRow'
 import ReadImageThumbs from './ReadImageThumbs'
@@ -28,42 +29,6 @@ export type TaskActions = {
   tasksById?: ReadonlyMap<string, BackgroundTask>
   terminalTasks?: ReadonlyMap<string, BackgroundTask>
   onOpenTask?: (id: string) => void
-}
-
-const getActivityItemText = (
-  item: AssistantProcessGroupItem,
-  command?: string
-): AssistantRichTextSegment[] => {
-  if (command && !item.terminalReviewState)
-    return [...getProcessText(item), { text: ' ' }, { text: command, param: true }]
-  const action = toolAction(item)
-  if (
-    action === 'scheduled_task_create' ||
-    action === 'update_schedule' ||
-    action === 'delete_schedule'
-  ) {
-    const name = item.input && 'name' in item.input ? item.input.name : undefined
-    const label = t(($) => $.activity[action].detail)
-    return typeof name === 'string' && name.trim()
-      ? [{ text: label + ' ' }, { text: name, param: true }]
-      : [{ text: label }]
-  }
-  if (action === 'memory' || action === 'memory_edit' || action === 'list_agent')
-    return [{ text: t(($) => $.activity[action].detail) }]
-  if (!item.terminalReviewState) return getProcessText(item)
-  const prefix = {
-    reviewing: t(($) => $.workbench.reviewingCommand),
-    ready_to_execute: t(($) => $.workbench.approvedPreparingCommand),
-    waiting_approval: t(($) => $.workbench.waitingForApprovalOfCommand),
-    not_executed: t(($) => $.workbench.commandDidNotRun)
-  }[item.terminalReviewState]
-  const commandSegments = command ? [{ text: command, param: true }] : item.runningText.slice(1)
-  return [
-    { text: prefix },
-    ...(commandSegments.length > 0
-      ? commandSegments
-      : [{ text: t(($) => $.workbench.terminalCommand) }])
-  ]
 }
 
 const InteractionResultView: React.FC<{

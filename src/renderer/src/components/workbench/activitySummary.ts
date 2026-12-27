@@ -6,11 +6,47 @@ import { localizeSystemText } from '../../i18n/systemText'
 import { t } from '../../i18n'
 import { toolAction, groupIcon, detailIcon } from './activityGroup'
 import type { ActivityEntry } from './assistantTimeline'
-import type { AssistantProcessGroupItem } from './types'
-import { resolveQuestionInteraction } from './utils'
+import type { AssistantProcessGroupItem, AssistantRichTextSegment } from './types'
+import { getProcessText, resolveQuestionInteraction } from './utils'
 import type { ActivityGlyph } from './ActivityIcon'
 
 type Item = AssistantProcessGroupItem
+export const getActivityItemText = (
+  item: AssistantProcessGroupItem,
+  command?: string
+): AssistantRichTextSegment[] => {
+  if (command && !item.terminalReviewState)
+    return [...getProcessText(item), { text: ' ' }, { text: command, param: true }]
+  const action = toolAction(item)
+  if (
+    action === 'scheduled_task_create' ||
+    action === 'update_schedule' ||
+    action === 'delete_schedule'
+  ) {
+    const name = item.input && 'name' in item.input ? item.input.name : undefined
+    const label = t(($) => $.activity[action].detail)
+    return typeof name === 'string' && name.trim()
+      ? [{ text: label + ' ' }, { text: name, param: true }]
+      : [{ text: label }]
+  }
+  if (action === 'memory' || action === 'memory_edit' || action === 'list_agent')
+    return [{ text: t(($) => $.activity[action].detail) }]
+  if (!item.terminalReviewState) return getProcessText(item)
+  const prefix = {
+    reviewing: t(($) => $.workbench.reviewingCommand),
+    ready_to_execute: t(($) => $.workbench.approvedPreparingCommand),
+    waiting_approval: t(($) => $.workbench.waitingForApprovalOfCommand),
+    not_executed: t(($) => $.workbench.commandDidNotRun)
+  }[item.terminalReviewState]
+  const commandSegments = command ? [{ text: command, param: true }] : item.runningText.slice(1)
+  return [
+    { text: prefix },
+    ...(commandSegments.length > 0
+      ? commandSegments
+      : [{ text: t(($) => $.workbench.terminalCommand) }])
+  ]
+}
+
 export function inputTerminalTask(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) {
   if (item.toolName !== 'terminal_write_stdin') return
   const id = item.input && 'terminalId' in item.input ? item.input.terminalId : undefined

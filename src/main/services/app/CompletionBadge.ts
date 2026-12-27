@@ -27,7 +27,7 @@ export class CompletionBadge {
       if (this.revision !== revision || win.isDestroyed()) return
       const canvas = createCanvas(128, 128)
       const ctx = canvas.getContext('2d')
-      ctx.drawImage(logo, 0, 0, 128, 128)
+      ctx.drawImage(logo, 0, 20, 114, 114)
       ctx.beginPath()
       ctx.arc(96, 32, 30, 0, Math.PI * 2)
       ctx.fillStyle = '#202027'

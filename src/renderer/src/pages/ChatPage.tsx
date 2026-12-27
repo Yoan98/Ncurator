@@ -100,6 +100,7 @@ import {
 import { dismissBootSplash, failBootSplash } from '../utils/bootSplash'
 import { HiOutlineCog6Tooth } from 'react-icons/hi2'
 import { createAssistantTurn } from '../components/workbench/assistantTurn'
+import { bindRemoteTurns } from '../components/workbench/remoteProcess'
 import AssistantTurnCard from '../components/workbench/AssistantTurnCard'
 import WorkbenchFind from '../components/workbench/WorkbenchFind'
 import UserMessageBody from '../components/workbench/UserMessageBody'
@@ -234,7 +235,7 @@ import {
 } from '../../../shared/aiFileChangeScope'
 import { userSkillsSelectors, workbenchSelectors } from '../testing/selectors'
 import SidebarPanelIcon from '../components/SidebarPanelIcon'
-import brandIcon from '../../../../assets/brand/png/ncurator-logo-24.png'
+import brandIcon from '../../../../assets/brand/ncurator-logo-small.svg'
 import PartnerAvatar, { PARTNER_AVATAR_COLOR_HEX } from '../components/workbench/PartnerAvatar'
 import { DesktopAccountMenu } from '../components/account/DesktopAccountMenu'
 import SidebarUpdateControl from '../components/update/SidebarUpdateControl'
@@ -1053,6 +1054,10 @@ const ChatPage: React.FC = () => {
   const liveAssistantTurnsByPartnerRef = useRef<
     Record<string, Record<string, AssistantTurnViewModel>>
   >({})
+  useEffect(() => bindRemoteTurns((runId, messageId) => {
+    const partner = activeRunPartnerIdsRef.current[runId]
+    return partner ? liveAssistantTurnsByPartnerRef.current[partner]?.[messageId] : undefined
+  }), [])
   const assistantArtifactsRef = useRef<Record<string, AiArtifactRef[]>>({})
   const currentPartnerIdRef = useRef<string | null>(null)
   const submitInFlightRef = useRef(false)
@@ -5850,6 +5855,7 @@ const ChatPage: React.FC = () => {
             size={40}
             title={partner.name}
             animationSeed={partner.id}
+            unread={partner.hasUnreadCompletion}
             animated={partner.isRunning}
           />
           <div className="min-w-0 flex-1">
@@ -6245,7 +6251,7 @@ const ChatPage: React.FC = () => {
               <img
                 src={brandIcon}
                 alt=""
-                className="h-[22px] w-[22px] shrink-0"
+                className="nc-brand-mark h-[22px] w-[22px] shrink-0"
                 aria-hidden="true"
               />
               <span className="truncate text-[14px] font-semibold text-[var(--notion-text)]">

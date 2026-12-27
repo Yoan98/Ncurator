@@ -40,8 +40,10 @@ export const en = {
     scope: 'Check that the codes match on both devices. This device can view every partner and conversation, send tasks and approve actions.',
     allow: 'Allow device',
     deny: 'Deny',
-    scan: 'Scan with your phone',
-    same: 'Sign in to the same account on both devices. Confirm the first connection here.',
+    scan: 'Scan with your phone camera',
+    same: 'Sign in with the same account and confirm here the first time. On iPhone, open in Safari before signing in.',
+    lastUsed: 'Last used',
+    granted: 'Authorized',
     revokeTitle: 'Revoke access for this device?',
     revoke: 'Revoke'
   },
@@ -895,6 +897,19 @@ export const en = {
     schedule: 'Updated scheduled tasks'
   },
   workbench: {
+    voice: {
+      start: 'Voice input',
+      consent: 'Download the Chinese speech pack (about 23 MB) and use your microphone for local transcription. Audio stays on this device.',
+      install: 'Download',
+      loading: 'Preparing voice input…',
+      ready: 'Ready. Click the microphone to record.',
+      stop: 'Stop and transcribe',
+      cancel: 'Cancel',
+      transcribing: 'Transcribing…',
+      empty: 'No speech detected. Try again.',
+      failed: 'Voice input failed. Please try again.',
+      mic: 'Check your microphone and permissions'
+    },
     sideClearQuotes: 'Clear quotes',
     sideStopClose: 'Stop and close',
     sideIrreversible: 'This cannot be undone.',
