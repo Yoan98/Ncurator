@@ -1,10 +1,10 @@
 import { EventEmitter } from 'node:events'
-import type { BrowserWindow } from 'electron'
+import { app, type BrowserWindow } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 import { CompletionBadge } from '../../../../src/main/services/app/CompletionBadge'
 
 vi.mock('electron', () => ({
-  app: {},
+  app: { setBadgeCount: vi.fn() },
   nativeImage: { createFromBuffer: (png: Buffer) => png }
 }))
 
@@ -14,6 +14,19 @@ function testWindow() {
     setOverlayIcon: vi.fn<(icon: Buffer | null, description: string) => void>()
   })
 }
+
+it.runIf(process.platform === 'darwin')(
+  'updates and clears the Dock badge without a taskbar overlay',
+  async () => {
+    const win = testWindow()
+    const badge = new CompletionBadge(() => win as unknown as BrowserWindow)
+    await badge.update(2)
+    await badge.update(2)
+    await badge.update(0)
+    expect(vi.mocked(app.setBadgeCount).mock.calls).toEqual([[2], [0]])
+    expect(win.setOverlayIcon).not.toHaveBeenCalled()
+  }
+)
 
 describe.runIf(process.platform === 'win32')('Windows completion badge', () => {
   it('overlays the taskbar, reapplies on show and clears when read', async () => {
