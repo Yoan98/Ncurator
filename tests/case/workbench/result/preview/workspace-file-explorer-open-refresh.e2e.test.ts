@@ -130,8 +130,13 @@ const startFileCreation = async (
 describe('workbench result e2e', () => {
   it(
     CASE_ID,
-    async () => {
+    async ({ onTestFinished }) => {
       const modelsPath = path.join(os.tmpdir(), `ncurator-empty-models-${randomUUID()}`)
+      // Keep unrelated WPS registration out of the user's macOS app containers across restarts.
+      const home = process.platform === 'darwin'
+        ? await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-e2e-home-'))
+        : undefined
+      if (home) onTestFinished(() => fs.rm(home, { recursive: true, force: true }))
       await runE2ECase({
         acceptance: [
           'WB-PANEL-003-AC13',
@@ -153,7 +158,7 @@ describe('workbench result e2e', () => {
         serviceMode: 'real',
         // The real Trash operation uses the desktop session shared by installed app instances.
         execution: 'exclusive',
-        extraEnv: { NCURATOR_MODELS_PATH: modelsPath },
+        extraEnv: { NCURATOR_MODELS_PATH: modelsPath, ...(home && { HOME: home }) },
         windowMode: 'visible',
         runMode: 'single',
         execute: async (runtime) => {

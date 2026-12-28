@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { accountButton, labels, menuItem, openAccountMenu } from '../../../../harness/e2e/account'
@@ -21,7 +22,12 @@ const CASE_ID = 'partner-ui-state-restart-persistence'
 describe('workbench conversation e2e', () => {
   it(
     CASE_ID,
-    async () => {
+    async ({ onTestFinished }) => {
+      // Keep unrelated WPS registration out of the user's macOS app containers across restarts.
+      const home = process.platform === 'darwin'
+        ? await mkdtemp(path.join(os.tmpdir(), 'ncurator-e2e-home-'))
+        : undefined
+      if (home) onTestFinished(() => rm(home, { recursive: true, force: true }))
       await runE2ECase({
         acceptance: [
           // 未登录正常启动及重启的阶段、耗时、显示与退出日志。白屏、故障和重复启动另验。
@@ -40,6 +46,7 @@ describe('workbench conversation e2e', () => {
         description: '验证正常重启后恢复最后伙伴、输入、右侧浏览器 URL、历史和缩放。',
         fixtures: [],
         serviceMode: 'real',
+        extraEnv: home ? { HOME: home } : undefined,
         windowMode: 'visible',
         runMode: 'single',
         execute: async (runtime) => {
