@@ -1076,7 +1076,8 @@ describe.skipIf(process.platform !== 'win32')('terminal session manager on Windo
   })
 
   it('reads output in bounded chunks while advancing the cursor for continuous reading', async () => {
-    const manager = createManager(undefined, 100, 20)
+    // Five estimated tokens fit 20 ASCII characters per page.
+    const manager = createManager(undefined, 100, 5)
     const root = await createRoot()
     const running = await manager.run({
       chatSessionId: 'chat-chunk',
