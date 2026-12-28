@@ -13,7 +13,7 @@ export const TERMINAL_MAX_CONCURRENT_SESSIONS = 5
 export const TERMINAL_MAX_SESSIONS_PER_CHAT = 8
 
 // terminal_run 未指定 maxWaitSeconds 时，默认盯命令结束的秒数；到点后让出控制权，命令继续执行。
-export const TERMINAL_DEFAULT_WATCH_SECONDS = 8
+export const TERMINAL_DEFAULT_WATCH_SECONDS = 10
 
 // 单次调用盯命令结束的上限秒数。它是「最多等多久」而不是「必须等这么久」：
 // 命令提前结束就提前返回，到这里只是让出控制权的天花板。

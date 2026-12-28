@@ -12,7 +12,10 @@ import {
   getTerminalRunSchema,
   TERMINAL_WRITE_STDIN_SCHEMA
 } from '../../../../src/main/services/ai/human/tools/terminal/toolSchemas'
-import { TERMINAL_MAX_WATCH_SECONDS } from '../../../../src/main/services/ai/human/tools/terminal/terminalConstants'
+import {
+  TERMINAL_DEFAULT_WATCH_SECONDS,
+  TERMINAL_MAX_WATCH_SECONDS
+} from '../../../../src/main/services/ai/human/tools/terminal/terminalConstants'
 import { terminalToolSpecs } from '../../../../src/main/services/ai/human/tools/terminal/toolSpecs'
 import { mapTerminalRunStatus } from '../../../../src/main/services/ai/human/tools/terminal/terminalToolStatus'
 
@@ -21,7 +24,10 @@ const TERMINAL_RUN_SCHEMA = getTerminalRunSchema('macos')
 describe('ai unit terminal tool contract', () => {
   it('binds all tools to the terminal toolset', () => {
     expect(Object.keys(terminalToolSpecs)).toEqual(['terminal_run', 'terminal_write_stdin'])
-    expect(TOOLSET_DEFINITIONS.terminal.toolNames).toEqual(['terminal_run', 'terminal_write_stdin'])
+    expect(TOOLSET_DEFINITIONS.terminal?.toolNames).toEqual([
+      'terminal_run',
+      'terminal_write_stdin'
+    ])
     Object.values(terminalToolSpecs).forEach((spec) => {
       expect(typeof spec.modelResult.renderSuccess).toBe('function')
     })
@@ -97,6 +103,7 @@ describe('ai unit terminal tool contract', () => {
         maxWaitSeconds
       })
     // 上限本身就是合法值，超出一秒即拒绝，由模型改在范围内重试。
+    expect(TERMINAL_DEFAULT_WATCH_SECONDS).toBe(10)
     expect(TERMINAL_MAX_WATCH_SECONDS).toBe(120)
     expect(call(TERMINAL_MAX_WATCH_SECONDS).success).toBe(true)
     expect(call(TERMINAL_MAX_WATCH_SECONDS + 1).success).toBe(false)
@@ -108,10 +115,9 @@ describe('ai unit terminal tool contract', () => {
   })
 
   it('tells the model the upper bound and that the command keeps running', () => {
-    const schema = toJSONSchema(TERMINAL_RUN_SCHEMA) as {
-      properties: { maxWaitSeconds: { description?: string; maximum?: number } }
-    }
-    const { description, maximum } = schema.properties.maxWaitSeconds
+    const wait = toJSONSchema(TERMINAL_RUN_SCHEMA).properties?.maxWaitSeconds
+    if (typeof wait !== 'object') throw new Error('Missing maxWaitSeconds schema')
+    const { description, maximum } = wait
     // JSON Schema 里也要带上限，模型才能提前知道边界。
     expect(maximum).toBe(TERMINAL_MAX_WATCH_SECONDS)
     expect(description).not.toContain(String(TERMINAL_MAX_WATCH_SECONDS))

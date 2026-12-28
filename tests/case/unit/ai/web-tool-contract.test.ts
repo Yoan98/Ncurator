@@ -744,9 +744,34 @@ describe('browser command grammar', () => {
       parseBrowserCommand(['scroll', 't', '--percentage', '200', '--direction', 'up'])
     ).toMatchObject({ direction: 'up', percentage: 200 })
     expect(parseBrowserCommand(['screenshot', 't'])).toEqual({ action: 'screenshot', tabId: 't' })
-    for (const verb of ['tabs', 'open', 'extract', 'observe', 'act', 'scroll', 'screenshot'])
-      expect(browserHelp).toContain(verb)
-    expect(browserHelp.toLowerCase()).not.toContain('stagehand')
+  })
+  it('shares typed usage between general and command-specific help', () => {
+    const all = browserHelp()
+    for (const verb of ['tabs', 'open', 'extract', 'observe', 'act', 'scroll', 'screenshot']) {
+      const section = browserHelp(verb)
+      expect(section.startsWith('ncurator-browser ' + verb)).toBe(true)
+      expect(all).toContain(section.slice('ncurator-browser '.length))
+    }
+    expect(all.toLowerCase()).not.toContain('stagehand')
+    expect(browserHelp('act')).toContain('--action-id: string，必填')
+    expect(browserHelp('act')).toContain('--text: string，可选')
+    expect(browserHelp('act')).toContain('--instruction: string，必填')
+    expect(browserHelp('act')).not.toContain('scroll <')
+    expect(browserHelp('scroll')).toContain('--percentage: number')
+    expect(browserHelp('scroll')).toContain('默认 80')
+    expect(() => browserHelp('constructor')).toThrow(/未知/)
+  })
+  it('identifies missing fields, duplicates, incompatible modes and bounds', () => {
+    expect(() => parseBrowserCommand(['screenshot'])).toThrow(/tabId/)
+    expect(() => parseBrowserCommand(['act', '--text', 'hello'])).toThrow(/--action-id/)
+    expect(() => parseBrowserCommand(['act', '--tab', 't'])).toThrow(/--instruction/)
+    expect(() => parseBrowserCommand(['act', '--action-id', 'a', '--tab', 't'])).toThrow(/--tab/)
+    expect(() => parseBrowserCommand(['open', 'x', '--tab', 'a', '--tab', 'b'])).toThrow(
+      /--tab.*一次/
+    )
+    expect(() => parseBrowserCommand(['scroll', 't', '--percentage', '201'])).toThrow(
+      /--percentage.*200/
+    )
   })
   it('rejects invalid requests before invoking the browser', () => {
     for (const args of [

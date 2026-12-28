@@ -28,6 +28,7 @@ import {
   resolveEffectiveContextWindowTokens
 } from '../../../../src/main/services/ai/human/constants'
 import { messagesFromLogEntries } from '../../../../src/main/services/ai/human/memory/conversationLogMessages'
+import { projectBrainMessagesFromLog } from '../../../../src/main/services/ai/human/memory/brainMessageProjection'
 import { estimateMessagesForContext } from '../../../../src/main/services/ai/human/memory/multimodal'
 
 const contextWindowForTail = (retainTokens: number): number => {
@@ -44,8 +45,8 @@ const contextWindowForTail = (retainTokens: number): number => {
   return modelContextTokens
 }
 
-const createContext = (): AiRunContext =>
-  ({
+const createContext = (): AiRunContext => {
+  const ctx: Partial<AiRunContext> = {
     platform: 'macos',
     runId: 'run-compaction-shape',
     partnerId: 'partner-compaction-shape',
@@ -58,7 +59,9 @@ const createContext = (): AiRunContext =>
       selectedReferences: [],
       attachments: []
     }
-  }) as AiRunContext
+  }
+  return ctx as AiRunContext
+}
 
 describe('ai human history compaction prompt', () => {
   it('puts the format in the user message and locks the system role', () => {
@@ -117,7 +120,7 @@ const logRecord = (
   createdAt: seq
 })
 
-const userEntry = (content: string): ChatMessageLogEntry => ({
+const userEntry = (content: string): Extract<ChatMessageLogEntry, { kind: 'user' }> => ({
   kind: 'user',
   content,
   input: content,
@@ -235,10 +238,7 @@ describe('ai human context compaction node', () => {
     expect(cache.messages?.filter((m) => m.content === 'same rules')).toHaveLength(1)
     expect(cache.messages?.[1]?.content).toBe('same rules')
     expect(isCompactedBrainUserMessage(cache.messages![2])).toBe(true)
-    expect(String(cache.messages![2].content)).toBe(
-      wrapCompactionCheckpointContent('## 目标\n继续交付') +
-        '\n\n<当前任务原始要求>\nold task\n</当前任务原始要求>'
-    )
+    expect(cache.messages![2].content).toBe(wrapCompactionCheckpointContent('## 目标\n继续交付'))
     expect(String(cache.messages![3].content)).toBe('continue the task')
     expect(isCurrentBrainUserMessage(cache.messages![3])).toBe(false)
     expect(cache.messages?.filter(isCurrentBrainUserMessage)).toHaveLength(0)
@@ -269,7 +269,7 @@ describe('ai human context compaction node', () => {
     })
   })
 
-  it('commits tail toolset selection with the checkpoint and keeps only current original requests across repeated compactions', async () => {
+  it('commits tail toolsets and preserves the saved summary across repeated compactions and runs', async () => {
     const ctx = createContext()
     const cache = createHumanRuntimeCache()
     const records = [
@@ -315,7 +315,11 @@ describe('ai human context compaction node', () => {
     ctx.humanRuntimeOverrides = { modelContextWindowTokens: 2000 }
     ctx.checkCancelled = () => {}
     ctx.sendEvent = () => {}
-    ctx.chatText = async () => 'summary'
+    const requests: string[] = []
+    ctx.chatText = async ({ user }) => {
+      requests.push(user)
+      return batches.length ? 'updated summary' : 'initial summary'
+    }
     ctx.loadMessageLog = async () => [...records]
     ctx.appendMessageLog = async (entries) => {
       batches.push([...entries])
@@ -332,8 +336,13 @@ describe('ai human context compaction node', () => {
       { eventType: 'compaction_checkpoint' },
       { eventType: 'toolset_state_updated', payload: next.toolsets }
     ])
-    expect(String(cache.messages![1].content)).toContain('current request')
-    expect(String(cache.messages![1].content)).not.toMatch(/previous input|generated/)
+    expect(requests.join('\n')).toContain('current request')
+    expect(cache.messages![1].content).toBe(
+      wrapCompactionCheckpointContent(
+        joinSplitCompactionSummary('initial summary', 'initial summary')
+      )
+    )
+    requests.length = 0
     records.push(
       logRecord(11, userEntry('correction')),
       logRecord(12, assistantEntry('new', 'work')),
@@ -341,8 +350,34 @@ describe('ai human context compaction node', () => {
     )
     const final = await node(next)
     expect(final.toolsets.loadedToolsetIds).toEqual([])
-    expect(String(cache.messages![1].content)).toContain('current request\ncorrection')
-    expect(String(cache.messages![1].content).match(/current request/g)).toHaveLength(1)
+    expect(requests.join('\n')).toContain('initial summary')
+    expect(requests.join('\n')).toContain('correction')
+    expect(requests.join('\n')).not.toContain('current request')
+    const summary = joinSplitCompactionSummary('updated summary', 'updated summary')
+    expect(cache.messages![1].content).toBe(wrapCompactionCheckpointContent(summary))
+
+    const projected = cache.messages!.slice(1)
+    const resumed = projectBrainMessagesFromLog({
+      records,
+      ctx,
+      state: final,
+      appendCurrentUser: false
+    })
+    expect(resumed.messages).toEqual(projected)
+    const followup = projectBrainMessagesFromLog({
+      records: [
+        ...records,
+        logRecord(
+          records.length + 1,
+          { ...userEntry('follow up'), messageId: 'follow' },
+          'next-run'
+        )
+      ],
+      ctx: { ...ctx, runId: 'next-run', userMessageId: 'follow' },
+      state: final
+    })
+    expect(followup.messages.slice(0, -1)).toEqual(projected)
+    expect(followup.messages.at(-1)?.content).toBe('follow up')
   })
 
   it('returns to budget when the log has nothing compressible', async () => {

@@ -3,7 +3,12 @@ import { browserHelp } from './command'
 async function main() {
   const args = process.argv.slice(2)
   if (!args.length || args[0] === '--help' || (args.length === 2 && args[1] === '--help')) {
-    console.log(browserHelp)
+    try {
+      console.log(browserHelp(args[0] === '--help' ? args[1] : args[0]))
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error))
+      process.exitCode = 1
+    }
     return
   }
   const url = process.env.NCURATOR_BROWSER_REQUEST

@@ -121,6 +121,8 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
   ]
 }
 
+const browserHelpOutput = browserHelp() + '\n'
+
 const OUTPUT_CASES: Record<string, OutputCase[]> = {
   read_chat_history: [
     {
@@ -170,8 +172,8 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       data: {
         status: 'succeeded',
         exitCode: 0,
-        output: browserHelp + '\n',
-        readEndPosition: browserHelp.length + 1,
+        output: browserHelpOutput,
+        readEndPosition: browserHelpOutput.length,
         hasMoreOutput: false
       }
     },

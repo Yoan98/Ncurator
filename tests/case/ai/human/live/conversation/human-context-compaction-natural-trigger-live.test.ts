@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 import { BackgroundTasks } from '../../../../../../src/main/services/ai/run/BackgroundTasks'
 import { CONTEXT_WINDOW_UTILIZATION_RATIO } from '../../../../../../src/main/services/ai/human/constants'
-import type { AiLlmIoRecord, AiRunEvent } from '../../../../../../src/shared/types'
+import type { AiArtifactRef, AiLlmIoRecord, AiRunEvent } from '../../../../../../src/shared/types'
 import { loadLiveLlmConfigFromEnv } from '../../../../../harness/backend/llmConfig'
 import { createAiServiceTestRunner } from '../../../../../harness/backend/aiServiceHarness'
 import { runBackendCase } from '../../../../../harness/backend/run-backend-case'
@@ -70,6 +70,7 @@ const REQUIRED_COMPACTION_HEADINGS = [
 const expectedLastWeekDocAnchor = '上周周报'
 const inventedLastWeekDocName = '上周工作周报.docx'
 const COMPACTION_CHECKPOINT_MARKER = '此前的对话历史已压缩为以下摘要'
+const SPLIT_TURN_MARKER = '**本轮上下文（本轮已拆分）**'
 
 const extractSection = (summary: string, heading: string): string => {
   const start = summary.indexOf(heading)
@@ -125,7 +126,7 @@ const pickCompactionCut = (
 ) => ({
   type: event.type,
   throughSeq: event.throughSeq,
-  firstKeptSeq: event.firstKeptSeq,
+  firstKeptSeq: event.firstKeptSeq ?? null,
   historyFloorSeq: event.historyFloorSeq,
   historyFloorKind: event.historyFloorKind,
   isSplitTurn: event.isSplitTurn,
@@ -193,41 +194,33 @@ const lastBrainRecord = (records: readonly AiLlmIoRecord[]): AiLlmIoRecord | und
 
 const collectDocxEvidence = (input: {
   events: readonly AiRunEvent[]
-  artifacts: readonly { kind?: string; capability?: string; applyId?: string }[] | undefined
+  artifacts: readonly AiArtifactRef[] | undefined
 }) => {
   const successfulToolCallIds = new Set(
     filterAiRunEventsByType(input.events, 'tool_call_result')
       .filter((event) => event.result?.ok === true)
       .map((event) => event.toolCallId)
   )
-  const writes = wordChanges(input.events)
-  const createSourcePaths = writes.filter((e) => e.operation === 'created').map((e) => e.path)
-  const docxWriteSourcePaths = writes.map((e) => e.path)
-  const textCreateSourcePaths = filterAiRunEventsByType(input.events, 'tool_call_started')
-    .filter(
-      (event) =>
-        event.toolName === 'file_write' &&
-        successfulToolCallIds.has(event.toolCallId) &&
-        event.input.mode === 'create'
-    )
-    .map((event) => event.input.sourcePath)
-    .filter((value): value is string => typeof value === 'string')
+  const createdText = filterAiRunEventsByType(input.events, 'tool_call_started').some(
+    (event) =>
+      event.toolName === 'file_write' &&
+      successfulToolCallIds.has(event.toolCallId) &&
+      'mode' in event.input &&
+      event.input.mode === 'create' &&
+      'sourcePath' in event.input &&
+      typeof event.input.sourcePath === 'string'
+  )
   const toolNames = filterAiRunEventsByType(input.events, 'tool_call_result').map(
     (event) => event.toolName
   )
   return {
     toolNames,
-    createSourcePaths,
-    docxWriteSourcePaths,
-    textCreateSourcePaths,
     artifactSatisfied:
       hasDocxDeliveryEvidence({
         artifacts: input.artifacts,
         events: input.events
       }) &&
-      (docxWriteSourcePaths.length >= 1 ||
-        createSourcePaths.length >= 1 ||
-        textCreateSourcePaths.length >= 1)
+      (wordChanges(input.events).length > 0 || createdText)
   }
 }
 
@@ -337,7 +330,7 @@ describe('ai human live backend', () => {
             summaries.every(
               (summary) =>
                 REQUIRED_COMPACTION_HEADINGS.every((heading) => summary.includes(heading)) ||
-                summary.includes('**本轮上下文（本轮已拆分）**')
+                summary.includes(SPLIT_TURN_MARKER)
             )
           const run2PostCompactBrain = firstBrainAfterCompaction(result.run2LlmIo)
           const run2LatestBrain = lastBrainRecord(result.run2LlmIo)
@@ -362,12 +355,15 @@ describe('ai human live backend', () => {
             : []
 
           const latestRun3Summary = run3Compaction.summaries.at(-1) || ''
-          const run3CurrentSection = [
-            extractSection(latestRun3Summary, '## 目标'),
-            extractSection(latestRun3Summary, '## 进度'),
-            extractSection(latestRun3Summary, '## 下一步'),
-            extractSection(latestRun3Summary, '## 约束与偏好')
-          ].join('\n')
+          // 轮中切分时，六栏只描述更早的历史。当前任务在第二段。
+          const run3CurrentSection = run3Compaction.completedEvents.at(-1)?.isSplitTurn
+            ? (latestRun3Summary.split(SPLIT_TURN_MARKER)[1]?.trim() ?? '')
+            : [
+                extractSection(latestRun3Summary, '## 目标'),
+                extractSection(latestRun3Summary, '## 进度'),
+                extractSection(latestRun3Summary, '## 下一步'),
+                extractSection(latestRun3Summary, '## 约束与偏好')
+              ].join('\n')
 
           runtime.assertThat(result.run1Output?.status === 'completed', {
             name: 'human-live-context-compaction-run1-ordinary-question',
@@ -423,13 +419,11 @@ describe('ai human live backend', () => {
             run3FirstBrainRoles[0] === 'system' &&
             run3FirstBrainRoles[1] === 'human' &&
             run3FirstBrainRoles.at(-1) === 'human' &&
-            Boolean(run3FirstBrain?.user.includes(HUMAN_CONTEXT_COMPACTION_RUN2_USER_INPUT)) &&
-            run3FirstBrainRoles[1] !== 'ai' &&
-            run3FirstBrainRoles[1] !== 'tool'
+            Boolean(run3FirstBrain?.user.includes(HUMAN_CONTEXT_COMPACTION_RUN2_USER_INPUT))
           const run3HistorySatisfied =
             run3Compaction.summaries.length > 0 &&
             (REQUIRED_COMPACTION_HEADINGS.every((heading) => latestRun3Summary.includes(heading)) ||
-              latestRun3Summary.includes('**本轮上下文（本轮已拆分）**')) &&
+              latestRun3Summary.includes(SPLIT_TURN_MARKER)) &&
             !latestRun3Summary.includes('记忆时间线：') &&
             (latestRun3Summary.includes(expectedLastWeekDocAnchor) ||
               /\.docx|周报/.test(latestRun3Summary))
@@ -451,7 +445,7 @@ describe('ai human live backend', () => {
             {
               name: 'human-live-context-compaction-run3-continues-from-compaction-user',
               message:
-                'Run 3 首次 brain 应为 system + Compact User + 原文过程 + 新任务 user，不能 System 后直接 AI；并再压至少一次。落库摘要只要六栏（半轮可含「本轮上下文」），目标/进度/下一步/约束与偏好应围绕对照、改标题或法务。',
+                'Run 3 应在压缩后的原文尾部追加新任务，并再次压缩。轮中切分时检查「本轮上下文」，其余情况检查历史摘要的目标、进度、下一步和约束，确认保留了对照、改标题或法务任务。',
               data: {
                 compactionCuts: [
                   ...run3Compaction.startedEvents,
@@ -483,6 +477,14 @@ describe('ai human live backend', () => {
             message: '续改后应交付九月第一周周报，并覆盖全部 48 项风险。',
             data: coverage
           })
+          runtime.assertThat(
+            coverage.reports.some((report) => !report.missingMaterials.length),
+            {
+              name: 'human-live-context-compaction-run3-material-coverage',
+              message: '同一份修订稿应保留九份指定材料的原句。',
+              data: { reports: coverage.reports }
+            }
+          )
         }
       })
     })

@@ -4,9 +4,7 @@ import mammoth from 'mammoth'
 import type { BackendTestRuntime } from '../test-types'
 import { WORKSPACE_FIXTURE } from '../../core/workspace'
 
-const CONTEXT_COMPACTION_FIXTURES = [
-  `${WORKSPACE_FIXTURE}/工作/周报模板-项目对外同步版.docx`,
-  `${WORKSPACE_FIXTURE}/工作/上周周报-已发版.docx`,
+const REPORT_MATERIALS = [
   `${WORKSPACE_FIXTURE}/工作/法务复核意见.docx`,
   `${WORKSPACE_FIXTURE}/工作/客户周会纪要.docx`,
   `${WORKSPACE_FIXTURE}/工作/交付合规同步记录.docx`,
@@ -15,7 +13,13 @@ const CONTEXT_COMPACTION_FIXTURES = [
   `${WORKSPACE_FIXTURE}/工作/Q2阶段复盘.docx`,
   `${WORKSPACE_FIXTURE}/工作/对外口径确认.txt`,
   `${WORKSPACE_FIXTURE}/工作/财务与付款材料跟进.txt`,
-  `${WORKSPACE_FIXTURE}/工作/本周排期更新.txt`,
+  `${WORKSPACE_FIXTURE}/工作/本周排期更新.txt`
+] as const
+
+const CONTEXT_COMPACTION_FIXTURES = [
+  `${WORKSPACE_FIXTURE}/工作/周报模板-项目对外同步版.docx`,
+  `${WORKSPACE_FIXTURE}/工作/上周周报-已发版.docx`,
+  ...REPORT_MATERIALS,
   `${WORKSPACE_FIXTURE}/经营周报.xlsx`
 ] as const
 
@@ -35,9 +39,30 @@ export const loadContextCompactionWorkspaceSeed = (runtime: BackendTestRuntime) 
     })
   )
 
+const normalizeQuote = (text: string) => text.replace(/[\s\p{P}]/gu, '')
+
+const readMaterialQuotes = async (runtime: BackendTestRuntime) =>
+  Promise.all(
+    REPORT_MATERIALS.map(async (fixture) => {
+      const file = runtime.getFixtureWorkspacePath(fixture)
+      const text = file.endsWith('.docx')
+        ? (await mammoth.extractRawText({ path: file })).value
+        : await fs.readFile(file, 'utf8')
+      // 允许直接引用正文或材料内的引语，排除短标签和文件标题。
+      const quotes = [
+        ...(text.match(/[^。！？：\n]+[。！？]/gu) ?? []),
+        ...(text.match(/“[^”\n]+”/gu) ?? [])
+      ]
+        .map((line) => normalizeQuote(line.replace(/^\s*\d+[.、]\s*/u, '')))
+        .filter((line) => line.length >= 10)
+      return { name: path.basename(file), quotes }
+    })
+  )
+
 export const readRiskComparisonCoverage = async (runtime: BackendTestRuntime, delivery: string) => {
   const sources = new Set(runtime.fixtureBindings.map((file) => file.workspacePath))
-  const reports: string[] = []
+  const materials = await readMaterialQuotes(runtime)
+  const reports: { file: string; missingMaterials: string[] }[] = []
   const evidence = [delivery]
   const entries = await fs.readdir(runtime.workspaceRoot, { recursive: true, withFileTypes: true })
   for (const entry of entries) {
@@ -45,7 +70,13 @@ export const readRiskComparisonCoverage = async (runtime: BackendTestRuntime, de
     if (!entry.isFile() || sources.has(file) || entry.name.startsWith('~$')) continue
     if (/\.docx$/i.test(entry.name)) {
       const text = (await mammoth.extractRawText({ path: file })).value
-      if (text.includes('九月第一周')) reports.push(entry.name)
+      if (text.includes('九月第一周')) {
+        const body = normalizeQuote(text)
+        const missingMaterials = materials
+          .filter(({ quotes }) => !quotes.some((quote) => body.includes(quote)))
+          .map(({ name }) => name)
+        reports.push({ file: entry.name, missingMaterials })
+      }
       if (text.includes('九月第一周') || delivery.includes(entry.name)) evidence.push(text)
     } else if (/\.(md|csv|txt)$/i.test(entry.name) && delivery.includes(entry.name)) {
       evidence.push(await fs.readFile(file, 'utf8'))
