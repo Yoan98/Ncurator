@@ -130,8 +130,13 @@ const startFileCreation = async (
 describe('workbench result e2e', () => {
   it(
     CASE_ID,
-    async () => {
+    async ({ onTestFinished }) => {
       const modelsPath = path.join(os.tmpdir(), `ncurator-empty-models-${randomUUID()}`)
+      // Keep unrelated WPS registration out of the user's macOS app containers across restarts.
+      const home = process.platform === 'darwin'
+        ? await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-e2e-home-'))
+        : undefined
+      if (home) onTestFinished(() => fs.rm(home, { recursive: true, force: true }))
       await runE2ECase({
         acceptance: [
           'WB-PANEL-003-AC13',
@@ -153,7 +158,7 @@ describe('workbench result e2e', () => {
         serviceMode: 'real',
         // The real Trash operation uses the desktop session shared by installed app instances.
         execution: 'exclusive',
-        extraEnv: { NCURATOR_MODELS_PATH: modelsPath },
+        extraEnv: { NCURATOR_MODELS_PATH: modelsPath, ...(home && { HOME: home }) },
         windowMode: 'visible',
         runMode: 'single',
         execute: async (runtime) => {
@@ -597,7 +602,8 @@ describe('workbench result e2e', () => {
             .poll(() => deleteDialog.evaluate((dialog) => dialog.className))
             .not.toMatch(/ant-zoom-/u)
           await deleteDialog.getByRole('button', { name: /^删\s*除$/u }).click()
-          await deleteDialog.waitFor({ state: 'hidden' })
+          // Wait for the OS trash operation, not just the modal transition.
+          await deleteDialog.waitFor({ state: 'hidden', timeout: 120_000 })
           await page.getByText('文件已删除', { exact: true }).waitFor({ state: 'visible' })
           await page.getByTitle(deleteFileName, { exact: true }).waitFor({ state: 'hidden' })
           await page.waitForTimeout(1200)
