@@ -602,7 +602,8 @@ describe('workbench result e2e', () => {
             .poll(() => deleteDialog.evaluate((dialog) => dialog.className))
             .not.toMatch(/ant-zoom-/u)
           await deleteDialog.getByRole('button', { name: /^删\s*除$/u }).click()
-          await deleteDialog.waitFor({ state: 'hidden' })
+          // Wait for the OS trash operation, not just the modal transition.
+          await deleteDialog.waitFor({ state: 'hidden', timeout: 120_000 })
           await page.getByText('文件已删除', { exact: true }).waitFor({ state: 'visible' })
           await page.getByTitle(deleteFileName, { exact: true }).waitFor({ state: 'hidden' })
           await page.waitForTimeout(1200)
