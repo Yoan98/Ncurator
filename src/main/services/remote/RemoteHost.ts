@@ -1,6 +1,6 @@
 import WebSocket from 'ws'
-import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -19,6 +19,9 @@ export class RemoteHost {
   private account?: DesktopAccount
   private owner?: string
   private prefs?: Preferences
+  private unsaved = false
+  private session?: AbortSignal
+  private readonly endSession = () => this.stop()
   private online = false
   private controller?: AbortController
   private socket?: WebSocket
@@ -33,6 +36,24 @@ export class RemoteHost {
     private readonly notify: () => void
   ) {}
 
+  notice(
+    partner: string,
+    status: 'completed' | 'failed' | 'cancelled' | 'waiting_human',
+    eventId: string
+  ) {
+    if (
+      !this.prefs?.enabled ||
+      !this.prefs.peers.length ||
+      this.socket?.readyState !== WebSocket.OPEN
+    )
+      return
+    const tag = createHash('sha256')
+      .update([this.prefs.id, partner, eventId].join('/'))
+      .digest('base64url')
+      .slice(0, 32)
+    this.socket.send(JSON.stringify({ event: 'notice', partner, status, tag }))
+  }
+
   changed() {
     if (!this.watched || this.changeTimer) return
     this.changeTimer = setTimeout(() => {
@@ -46,10 +67,16 @@ export class RemoteHost {
     if (!this.prefs || this.socket?.readyState !== WebSocket.OPEN) return
     const { id, peers } = this.prefs
     for (const [peer, until] of this.denied) if (until <= Date.now()) this.denied.delete(peer)
-    this.socket.send(JSON.stringify({
-      event: 'hello', id, disabled: !this.prefs.enabled, label: this.label, peers: peers.map(p => p.peer),
-      denied: [...this.denied.keys()].slice(-64)
-    }))
+    this.socket.send(
+      JSON.stringify({
+        event: 'hello',
+        id,
+        disabled: !this.prefs.enabled,
+        label: this.label,
+        peers: peers.map((p) => p.peer),
+        denied: [...this.denied.keys()].slice(-64)
+      })
+    )
   }
 
   private path() {
@@ -58,11 +85,17 @@ export class RemoteHost {
     return join(dir, 'remote-' + this.owner + '.json')
   }
 
-  private persist() {
+  private persist(prefs: Preferences) {
     const path = this.path()
     const tmp = path + '.' + randomUUID()
-    writeFileSync(tmp, JSON.stringify(this.prefs), { mode: 0o600 })
-    renameSync(tmp, path)
+    try {
+      writeFileSync(tmp, JSON.stringify(prefs), { mode: 0o600 })
+      renameSync(tmp, path)
+      this.unsaved = false
+    } catch (error) {
+      rmSync(tmp, { force: true })
+      throw error
+    }
   }
 
   bind(account: DesktopAccount) {
@@ -83,16 +116,17 @@ export class RemoteHost {
         /^[a-f\d-]{36}$/.test(data.id) &&
         data.peers.every((p) => /^[\w-]{43}$/.test(p.peer))
       )
-        this.prefs = data
+        this.prefs = data.enabled ? data : { ...data, peers: [] }
     } catch {
       /* A browser never has access without a readable local grant. */
     }
     this.prefs ??= { id: randomUUID(), enabled: false, peers: [] }
-    account.getSessionSignal().addEventListener('abort', () => this.stop(), { once: true })
+    this.session = account.getSessionSignal()
+    this.session.addEventListener('abort', this.endSession, { once: true })
     if (this.prefs.enabled) this.start()
   }
 
-  stop() {
+  private disconnect() {
     this.controller?.abort()
     this.controller = undefined
     this.online = false
@@ -100,6 +134,13 @@ export class RemoteHost {
     this.socket = undefined
     clearTimeout(this.changeTimer)
     this.changeTimer = undefined
+  }
+
+  stop() {
+    this.disconnect()
+    this.session?.removeEventListener('abort', this.endSession)
+    this.session = undefined
+    this.unsaved = false
     this.owner = undefined
     this.account = undefined
     this.prefs = undefined
@@ -112,32 +153,45 @@ export class RemoteHost {
     const prefs = this.prefs
     this.pending = this.pending.filter((p) => Date.now() - p.at < 120_000)
     if (prefs && input.action !== 'status') {
-      if (input.action === 'enable') prefs.enabled = true
-      else if (input.action === 'disable') {
-        prefs.enabled = false
-        prefs.peers = []
-        this.pending = []
-        this.workbench.files.expire(true)
-      } else if ('peer' in input) {
+      if (input.action === 'enable') {
+        this.persist({ ...prefs, enabled: true })
+        prefs.enabled = true
+      } else if (input.action === 'allow') {
         const request = this.pending.find((p) => p.peer === input.peer)
-        if (input.action === 'allow' && request && prefs.peers.length < 32)
-          prefs.peers.push(request)
-        if (input.action === 'revoke')
+        if (!prefs.enabled || !request || prefs.peers.length >= 32) throw new Error('unavailable')
+        const peers = [...prefs.peers, request]
+        this.persist({ ...prefs, peers })
+        prefs.peers = peers
+      } else if (input.action === 'disable' || input.action === 'revoke') {
+        // Remove access immediately, even if the settings file cannot be replaced.
+        if (input.action === 'disable') {
+          prefs.enabled = false
+          prefs.peers = []
+          this.pending = []
+          this.workbench.files.expire(true)
+        } else if (input.action === 'revoke') {
           prefs.peers = prefs.peers.filter((p) => p.peer !== input.peer)
+          this.workbench.files.expirePeer(input.peer)
+        }
+        try {
+          this.persist(prefs)
+        } catch {
+          this.unsaved = true
+        }
+      } else if (input.action === 'retry' && this.unsaved) {
+        this.persist(prefs)
+      }
+      if ('peer' in input) {
         if (input.action === 'deny' || input.action === 'revoke')
           this.denied.set(input.peer, Date.now() + 60_000)
         this.pending = this.pending.filter((p) => p.peer !== input.peer)
       }
-      this.persist()
       this.announce()
-      if (!prefs.enabled) {
-        this.controller?.abort()
-        this.controller = undefined
-        this.online = false
-        this.watched = false
-      } else if (!this.controller) this.start()
+      if (!prefs.enabled) this.disconnect()
+      else if (!this.controller) this.start()
     }
     return {
+      unsaved: this.unsaved,
       label: this.label,
       enabled: !!prefs?.enabled,
       online: this.online,
@@ -156,8 +210,10 @@ export class RemoteHost {
     const scope = account.managedCallScope()
     const previous = new Map<string, { revision: string; text: Map<string, string> }>()
     const handle = async (socket: WebSocket, job: Job) => {
-      const connected = () => !signal.aborted && socket.readyState === WebSocket.OPEN && socket === this.socket
-      const valid = () => connected() && prefs.peers.some(p => p.peer === job.peer)
+      const connected = () =>
+        !signal.aborted && socket.readyState === WebSocket.OPEN && socket === this.socket
+      const device = prefs.peers.find((p) => p.peer === job.peer)
+      const valid = () => connected() && !!device && prefs.peers.includes(device)
       let result: object = { error: 'unpaired' }
       try {
         if (!connected() || !Number.isSafeInteger(job.expires) || Date.now() >= job.expires) return
@@ -177,28 +233,44 @@ export class RemoteHost {
           }
         } else if (valid()) {
           if (job.input.op === 'snapshot' && job.label) {
-            const device = prefs.peers.find((p) => p.peer === job.peer)
             if (
               device &&
               (device.label !== job.label || Date.now() - (device.lastUsedAt ?? 0) >= 60_000)
             ) {
               device.lastUsedAt = Date.now()
               device.label = job.label
-              this.persist()
+              try {
+                this.persist(prefs)
+              } catch {
+                // Display metadata must not block an authorized snapshot.
+              }
             }
           }
           const value = await this.workbench.handle(account, job.peer, job.input, valid)
           result = value
           // Send only appended text when the browser still has the exact previous revision.
-          if (valid() && job.input.op === 'snapshot' && !job.input.before && 'revision' in value &&
-              value.revision && 'active' in value && value.active) {
+          if (
+            valid() &&
+            job.input.op === 'snapshot' &&
+            !job.input.before &&
+            'revision' in value &&
+            value.revision &&
+            'active' in value &&
+            value.active
+          ) {
             const base = previous.get(job.peer)
             const text = new Map<string, string>()
-            const active = value.active.map(run => {
+            const active = value.active.map((run) => {
               if (typeof run.text !== 'string') return run
               text.set(run.id, run.text)
               const prefix = base?.text.get(run.id)
-              if (!base || !prefix || base.revision !== job.input.revision || !run.text.startsWith(prefix)) return run
+              if (
+                !base ||
+                !prefix ||
+                base.revision !== job.input.revision ||
+                !run.text.startsWith(prefix)
+              )
+                return run
               return { ...run, text: run.text.slice(prefix.length), appendTo: base.revision }
             })
             if (previous.size >= 32) previous.clear()
@@ -206,7 +278,12 @@ export class RemoteHost {
             result = { ...value, active }
           }
           if (!valid()) result = { error: 'unpaired' }
-          else if (['configure', 'createPartner', 'send', 'answer', 'decide', 'stop'].includes(String(job.input.op))) this.changed()
+          else if (
+            ['configure', 'createPartner', 'send', 'answer', 'decide', 'stop'].includes(
+              String(job.input.op)
+            )
+          )
+            this.changed()
         }
         if (!connected()) return
         if ('bytes' in result && Buffer.isBuffer(result.bytes)) {
@@ -233,20 +310,27 @@ export class RemoteHost {
           rejected = undefined
           if (signal.aborted) break
           const socket = new WebSocket(url.replace(/^http/, 'ws'), {
-            headers: { ...buildDesktopAppGatewayHeaders({ url, method: 'GET' }), authorization: 'Bearer ' + token },
-            handshakeTimeout: 10000, maxPayload: 128 * 1024, perMessageDeflate: false
+            headers: {
+              ...buildDesktopAppGatewayHeaders({ url, method: 'GET' }),
+              authorization: 'Bearer ' + token
+            },
+            handshakeTimeout: 10000,
+            maxPayload: 128 * 1024,
+            perMessageDeflate: false
           })
           previous.clear()
           this.socket = socket
           const close = () => socket.close()
           signal.addEventListener('abort', close, { once: true })
-          await new Promise<void>(resolve => {
+          await new Promise<void>((resolve) => {
             let lastPing = Date.now()
             const heartbeat = setInterval(() => {
               this.workbench.files.expire()
               if (Date.now() - lastPing > 45000) socket.terminate()
             }, 15000)
-            socket.on('ping', () => { lastPing = Date.now() })
+            socket.on('ping', () => {
+              lastPing = Date.now()
+            })
             socket.once('open', () => {
               if (signal.aborted) return close()
               this.online = true
@@ -267,7 +351,9 @@ export class RemoteHost {
                 if (binary) frame.input.bytes = data.subarray(size + 4)
                 if (socket.bufferedAmount > 2 * 1024 * 1024) return socket.terminate()
                 void handle(socket, frame).catch(() => socket.terminate())
-              } catch { socket.close(1007) }
+              } catch {
+                socket.close(1007)
+              }
             })
             socket.once('unexpected-response', (_req, response) => {
               if (response.statusCode === 401) rejected = token
@@ -275,7 +361,7 @@ export class RemoteHost {
               socket.terminate()
             })
             socket.on('error', () => socket.terminate())
-            socket.once('close', code => {
+            socket.once('close', (code) => {
               if (code === 4001) rejected = token
               clearInterval(heartbeat)
               signal.removeEventListener('abort', close)
@@ -287,9 +373,13 @@ export class RemoteHost {
               resolve()
             })
           })
-        } catch { /* A transient connection failure does not remove device grants. */ }
+        } catch {
+          /* A transient connection failure does not remove device grants. */
+        }
         if (!signal.aborted)
-          await delay(Math.min(15000, 800 * 2 ** failures++) + Math.random() * 400, undefined, { signal }).catch(() => {})
+          await delay(Math.min(15000, 800 * 2 ** failures++) + Math.random() * 400, undefined, {
+            signal
+          }).catch(() => {})
       }
     }
     void connect()

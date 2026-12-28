@@ -2,7 +2,7 @@ import { normalizeUserFacingError } from '../../utils/userFacingError'
 import React, { useEffect, useState } from 'react'
 import { Switch, message } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { updateRendererRoute, appSettingsErrorText } from '../../i18n'
+import { appSettingsErrorText } from '../../i18n'
 import { LuFolderOpen } from 'react-icons/lu'
 import type { AppSettings } from '../../../../shared/types'
 import { settingsSelectors } from '../../testing/selectors'
@@ -115,7 +115,6 @@ const GeneralSettingsPanel: React.FC = () => {
             : normalizeUserFacingError(response.error, '') || t(($) => $.preferences.saveFailed)
         )
       setSettings(response.settings)
-      updateRendererRoute(response.settings.serviceRoute)
       if (patch.language) message.info(t(($) => $.preferences.restartRequired))
     } catch (error) {
       message.error(

@@ -33,6 +33,10 @@ describe('workbench result e2e', () => {
           'WB-PANEL-003-AC29',
           'WB-PANEL-003-AC13',
           'WB-PANEL-003-AC14',
+          // 核对净稿、审核和预览的回退入口及恢复内容，未读取内部记录状态。
+          'WB-APPLY-001-AC1',
+          'WB-APPLY-002-AC1',
+          'WB-APPLY-003-AC1'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

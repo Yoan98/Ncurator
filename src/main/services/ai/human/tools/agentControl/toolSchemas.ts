@@ -48,10 +48,6 @@ export const ASK_USER_QUESTION_SCHEMA = z.strictObject({
     .max(3)
 })
 
-export type AskUserQuestionInput = z.infer<typeof ASK_USER_QUESTION_SCHEMA>
-
-export type { ReadImageItem, ReadImageOutput, UpdatePlanOutput } from './outputTypes'
-
 const memoryRule = 'append 只填写 content，edit 只填写 edits'
 export const MEMORY_SCHEMA = z
   .strictObject({

@@ -4,7 +4,7 @@ export type WebSearchLinkItem = {
   title?: string
 }
 
-export type WebSearchResultItem = {
+type WebSearchResultItem = {
   rank: number
   title: string
   url: string

@@ -1,3 +1,4 @@
+import { registerBrowserHandlers } from './browser'
 import { loadVoicePack } from '../services/voice/VoicePack'
 import { OFFICIAL_ORIGINS } from '../../shared/appPreferences'
 import { MessageChannelMain, net } from 'electron'
@@ -70,6 +71,8 @@ import { getAiContextUsage } from '../services/ai/contextUsage'
 import { lookupCatalogModelContextTokens } from '../services/ai/modelContextWindow'
 import { createEmptyPartnerUiState } from '../services/storage/domains/WorkbenchUiStore'
 import type {
+  ExportExcelFileRequest,
+  WriteExcelFileRequest,
   AiLlmIoRecord,
   FileWatchCheckResponse,
   FileWatchMutationRequest,
@@ -144,23 +147,8 @@ import type {
   AiRunCancelResponse,
   AiRunApprovalBatchDecisionRequest,
   AiRunApprovalBatchDecisionResponse,
-  BrowserPanelBoundsRequest,
-  BrowserPanelFollowRequest,
-  BrowserPanelCaptureResponse,
-  BrowserPanelHideRequest,
-  BrowserPanelMenuRequest,
-  BrowserPanelMutationResponse,
-  BrowserPanelPresentationResponse,
-  BrowserPanelShowRequest,
-  BrowserPanelStateResponse,
-  BrowserTabCreateRequest,
-  BrowserTabCreateResponse,
-  BrowserTabListRequest,
-  BrowserTabListResponse,
   WorkbenchUiStateResponse,
   WorkbenchUiStateSaveRequest,
-  BrowserTabMutationRequest,
-  BrowserTabNavigateRequest,
   GetAiFileChangeRecordRequest,
   GetAiFileChangeRecordResponse,
   ListAiFileChangeRecordsRequest,
@@ -178,14 +166,10 @@ import type {
   OpenFileWithApplicationRequest,
   OpenFileWithApplicationResponse,
   PickDirectoryResponse,
-  PickFileResponse,
   ReferenceItemListResponse,
-  SetWorkspaceRootPathRequest,
-  RefreshWebSourceRequest,
   DeleteWebSourceRequest,
   SelectedReference,
   WebSourceListResponse,
-  WebSourceMutationResponse,
   DeleteWebSourceResponse,
   WebSourceRecord,
   WorkspaceIndexJobRecord,
@@ -498,13 +482,17 @@ export function registerHandlers(services: {
     try {
       return await loadVoicePack(
         app.getPath('userData'),
-        OFFICIAL_ORIGINS[getAppRuntime().serviceRoute],
+        OFFICIAL_ORIGINS[getAppRuntime().distribution],
         action === 'install',
-        AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]),
+        controller.signal,
         (percent) => {
           if (!sender.isDestroyed()) sender.send('voice-progress', percent)
         },
-        (url, init) => net.fetch(String(url), init)
+        (url, init) =>
+          net.fetch(String(url), {
+            ...init,
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(90000)])
+          })
       )
     } finally {
       if (voiceLoad === controller) voiceLoad = undefined
@@ -514,6 +502,7 @@ export function registerHandlers(services: {
   const badge = new CompletionBadge(services.currentWindow)
   let mainRunning = false,
     sideRunning = false
+  let pushRemote: RemoteHost['notice'] = () => {}
   let notifyRemote = (): void => {}
   const deps: ChatRunServiceDeps = {
     onRemoteChange: () => notifyRemote(),
@@ -563,9 +552,11 @@ export function registerHandlers(services: {
     },
     onRunTerminal: async (run, status) => {
       void refreshBadge()
+      pushRemote(run.partnerId, status, run.id)
       await services.systemNotificationService?.notifyRunTerminal(run, status)
     },
     onQuestionRequired: async (run, interactionId) => {
+      pushRemote(run.partnerId, 'waiting_human', interactionId)
       await services.systemNotificationService?.notifyRunQuestion(run, interactionId)
     }
   }
@@ -1362,131 +1353,6 @@ export function registerHandlers(services: {
     }
   }
 
-  const refreshWebSourceRecord = async (
-    event: Electron.IpcMainInvokeEvent,
-    source: WebSourceRecord
-  ): Promise<{ source: WebSourceRecord; chunkCount: number }> => {
-    const now = Date.now()
-    const nextDocumentId = source.document_id || uuidv4()
-    const nextPendingSource: WebSourceRecord = {
-      ...source,
-      document_id: nextDocumentId,
-      index_status: 'crawling',
-      last_error: undefined,
-      updated_at: now
-    }
-    await webSourceStore.saveWebSource(nextPendingSource)
-
-    const existingDocument = source.document_id
-      ? await documentsStore.getDocumentById(source.document_id)
-      : null
-    if (existingDocument) {
-      await documentsStore.updateDocumentById(existingDocument.id, {
-        name: source.title || source.url,
-        file_path: source.url,
-        source_type: 'web',
-        workspace_id: WEB_INDEX_OWNER
-      })
-      await documentsStore.markDocumentIndexing(existingDocument.id, now)
-    } else {
-      await documentsStore.addDocument({
-        id: nextDocumentId,
-        name: source.title || source.url,
-        source_type: 'web',
-        workspace_id: WEB_INDEX_OWNER,
-        file_path: source.url,
-        created_at: now,
-        import_status: 1,
-        source_id: source.id,
-        source_url: source.url,
-        source_title: source.title,
-        normalized_source_url: source.normalized_url
-      })
-    }
-
-    emitSourceListRefresh(event.sender)
-
-    let inspection: Awaited<ReturnType<WebSourceService['inspectUrl']>>
-    try {
-      inspection = await webSourceService.inspectUrl({
-        url: source.url,
-        includeSelectors: source.include_selectors,
-        excludeSelectors: source.exclude_selectors
-      })
-    } catch (error) {
-      await documentsStore
-        .markDocumentIndexFailed(nextDocumentId, getErrorMessage(error))
-        .catch(() => {})
-      const failedAt = Date.now()
-      const failedSource: WebSourceRecord = {
-        ...nextPendingSource,
-        index_status: 'crawl_failed',
-        last_checked_at: failedAt,
-        last_error: getErrorMessage(error),
-        updated_at: failedAt
-      }
-      await webSourceStore.saveWebSource(failedSource)
-      emitSourceListRefresh(event.sender)
-      throw error
-    }
-
-    const crawledAt = Date.now()
-    const crawlingDoneSource: WebSourceRecord = {
-      ...nextPendingSource,
-      title: inspection.title || nextPendingSource.title,
-      index_status: 'indexing',
-      last_checked_at: crawledAt,
-      last_crawled_at: crawledAt,
-      etag: inspection.etag,
-      last_modified: inspection.lastModified,
-      content_length: inspection.contentLength,
-      content_hash: inspection.contentHash,
-      updated_at: crawledAt
-    }
-    await webSourceStore.saveWebSource(crawlingDoneSource)
-    emitSourceListRefresh(event.sender)
-
-    try {
-      const documentName = inspection.title?.trim() || source.url
-      const indexed = await workspaceKnowledgePrepareService.indexWebText({
-        sourceType: 'web',
-        workspaceId: WEB_INDEX_OWNER,
-        documentId: nextDocumentId,
-        documentName,
-        sourceUrl: source.url,
-        rawText: inspection.text,
-        contentHash: inspection.contentHash,
-        cache: createWorkspaceKnowledgeCache() || undefined
-      })
-
-      const refreshedSource: WebSourceRecord = {
-        ...crawlingDoneSource,
-        title: indexed.documentName,
-        index_status: 'indexed',
-        fetched_at: Date.now(),
-        last_indexed_at: Date.now(),
-        last_error: undefined,
-        updated_at: Date.now()
-      }
-      await webSourceStore.saveWebSource(refreshedSource)
-      emitSourceListRefresh(event.sender)
-      return { source: refreshedSource, chunkCount: indexed.chunkCount }
-    } catch (error) {
-      await documentsStore
-        .markDocumentIndexFailed(nextDocumentId, getErrorMessage(error))
-        .catch(() => {})
-      const failedSource: WebSourceRecord = {
-        ...crawlingDoneSource,
-        index_status: 'index_failed',
-        last_error: getErrorMessage(error),
-        updated_at: Date.now()
-      }
-      await webSourceStore.saveWebSource(failedSource)
-      emitSourceListRefresh(event.sender)
-      throw error
-    }
-  }
-
   const crawlWebSourceForIndexJob = async (
     sender: Electron.WebContents,
     source: WebSourceRecord
@@ -1941,66 +1807,6 @@ export function registerHandlers(services: {
   )
 
   registerIndexWriter(
-    'ingest-web',
-    async (
-      event,
-      payload: {
-        url: string
-        includeSelectors?: string[]
-        excludeSelectors?: string[]
-      }
-    ) => {
-      try {
-        await ensureWebSourcesHydrated()
-        const rawUrl = String(payload?.url || '').trim()
-        if (!rawUrl) throw new Error('URL 不能为空')
-        const { url, normalizedUrl } = webSourceService.normalizeUrl(rawUrl)
-        const existing = await webSourceStore.getWebSourceByNormalizedUrl(normalizedUrl)
-        const source =
-          existing ||
-          webSourceService.createWebSource({
-            url,
-            normalizedUrl,
-            includeSelectors: payload.includeSelectors,
-            excludeSelectors: payload.excludeSelectors,
-            indexStatus: 'needs_index'
-          })
-        const nextSource: WebSourceRecord = {
-          ...source,
-          url,
-          normalized_url: normalizedUrl,
-          include_selectors: payload.includeSelectors,
-          exclude_selectors: payload.excludeSelectors,
-          index_status: 'needs_index',
-          last_error: undefined,
-          updated_at: Date.now()
-        }
-        if (!existing) {
-          await webSourceStore.saveWebSource(nextSource)
-        } else {
-          await webSourceStore.updateWebSource(existing.id, {
-            url,
-            include_selectors: payload.includeSelectors,
-            exclude_selectors: payload.excludeSelectors,
-            index_status: 'needs_index',
-            last_error: undefined,
-            updated_at: nextSource.updated_at
-          })
-        }
-        emitSourceListRefresh(event.sender)
-        return {
-          success: true,
-          count: 0,
-          source: nextSource
-        }
-      } catch (error) {
-        console.error('? [INGEST-WEB] ERROR:', error)
-        return { success: false, error: getErrorMessage(error) }
-      }
-    }
-  )
-
-  registerIndexWriter(
     'ingest-webs',
     async (
       event,
@@ -2188,27 +1994,6 @@ export function registerHandlers(services: {
       if (result.canceled || result.filePaths.length === 0) {
         return { canceled: true }
       }
-      return { canceled: false, path: result.filePaths[0] }
-    } catch (error) {
-      return { canceled: true, error: getErrorMessage(error) }
-    }
-  })
-
-  ipcMain.handle('pick-file', async (event, defaultPath?: string): Promise<PickFileResponse> => {
-    try {
-      const e2eSelectedPath = takeE2ENativeDialogSelection(event.sender.id, 'file')
-      if (e2eSelectedPath) return { canceled: false, path: e2eSelectedPath }
-      const dialogOptions: OpenDialogOptions = {
-        title: mainText('openFile'),
-        buttonLabel: mainText('open'),
-        defaultPath: String(defaultPath || '').trim() || undefined,
-        properties: ['openFile', 'dontAddToRecent']
-      }
-      const ownerWindow = BrowserWindow.fromWebContents(event.sender)
-      const result = ownerWindow
-        ? await dialog.showOpenDialog(ownerWindow, dialogOptions)
-        : await dialog.showOpenDialog(dialogOptions)
-      if (result.canceled || result.filePaths.length === 0) return { canceled: true }
       return { canceled: false, path: result.filePaths[0] }
     } catch (error) {
       return { canceled: true, error: getErrorMessage(error) }
@@ -2403,84 +2188,6 @@ export function registerHandlers(services: {
         return { success: true, deletedWorkspaceId: id }
       } catch (error) {
         console.error('? [WORKSPACE-DELETE] ERROR:', error)
-        return { success: false, error: getErrorMessage(error) }
-      }
-    }
-  )
-
-  registerIndexWriter(
-    'workspace-set-root-path',
-    async (event, payload: SetWorkspaceRootPathRequest): Promise<WorkspaceMutationResponse> => {
-      try {
-        const workspaceId = String(payload?.workspaceId || '').trim()
-        const rootPath = String(payload?.rootPath || '').trim()
-        if (!workspaceId) return { success: false, error: 'workspaceId is required' }
-        if (!rootPath) return { success: false, error: '文件目录不能为空' }
-
-        const currentWorkspace = await workspaceStore.getWorkspaceById(workspaceId)
-        if (!currentWorkspace) {
-          return { success: false, error: 'workspace not found' }
-        }
-        const existingWorkspaces = await workspaceStore.listWorkspaces()
-        const classified = await workspaceService.classifyCandidateRoot(
-          rootPath,
-          existingWorkspaces
-            .filter((workspace) => workspace.id !== workspaceId)
-            .map((workspace) => workspace.root_path)
-        )
-        if (classified.sameAsExisting) {
-          return { success: false, error: '该地址已存在' }
-        }
-        if (classified.nestedUnderExisting) {
-          return { success: false, error: '不能把工作空间设置到已包含在现有地址内的路径' }
-        }
-        for (const workspace of existingWorkspaces) {
-          if (workspace.id === workspaceId) continue
-          if (
-            classified.containedExistingRootPaths.some(
-              (contained) => path.resolve(contained) === path.resolve(workspace.root_path)
-            )
-          ) {
-            await removeWorkspace(workspace.id)
-          }
-        }
-
-        const activeJob = await workspaceIndexJobStore.getActiveJob(workspaceId, 'file')
-        if (activeJob) return { success: false, error: '当前工作空间正在处理文件索引' }
-        const normalizedRootPath = classified.normalizedRootPath
-        const now = Date.now()
-        const oldRecords = await listWorkspaceFileRecords(workspaceId)
-        const oldDocumentIds = oldRecords
-          .map((record) => record.document_id)
-          .filter((documentId): documentId is string => Boolean(documentId))
-        if (currentWorkspace.root_path !== normalizedRootPath)
-          workspaceStore.clearWorkspaceExclusions(workspaceId)
-        await workspaceStore.deleteWorkspaceFileIndexRecords(workspaceId)
-        if (oldDocumentIds.length > 0) await documentsStore.deleteDocumentsByIds(oldDocumentIds)
-        const workspace: WorkspaceSource = {
-          ...currentWorkspace,
-          root_path: normalizedRootPath,
-          updated_at: now
-        }
-        await workspaceStore.saveWorkspace(workspace)
-        const jobKey = getWorkspaceIndexJobKey(workspaceId, 'file')
-        const job = await saveAndEmitWorkspaceIndexJob(
-          createWorkspaceIndexJob({
-            workspaceId,
-            sourceKind: 'file',
-            action: 'scan',
-            phase: 'scan',
-            stepIndex: 1,
-            stepTotal: 1,
-            message: '正在扫描工作目录'
-          })
-        )
-        activeWorkspaceIndexJobs.add(jobKey)
-        void runFileScanJob({ sender: event.sender, job })
-        emitSourceListRefresh(event.sender)
-        return { success: true, workspace }
-      } catch (error) {
-        console.error('? [WORKSPACE-SET-ROOT-PATH] ERROR:', error)
         return { success: false, error: getErrorMessage(error) }
       }
     }
@@ -2836,28 +2543,6 @@ export function registerHandlers(services: {
   })
 
   registerIndexWriter(
-    'web-source-refresh',
-    async (event, payload: RefreshWebSourceRequest): Promise<WebSourceMutationResponse> => {
-      try {
-        const webSourceId = String(payload?.webSourceId || '').trim()
-        await ensureWebSourcesHydrated()
-        if (!webSourceId) {
-          return { success: false, error: 'webSourceId is required' }
-        }
-        const source = await getWebSourceById(webSourceId)
-        if (!source) {
-          return { success: false, error: 'web source not found' }
-        }
-        const refreshed = await refreshWebSourceRecord(event, source)
-        return { success: true, source: refreshed.source }
-      } catch (error) {
-        console.error('? [WEB-SOURCE-REFRESH] ERROR:', error)
-        return { success: false, error: getErrorMessage(error) }
-      }
-    }
-  )
-
-  registerIndexWriter(
     'web-source-delete',
     async (event, payload: DeleteWebSourceRequest): Promise<DeleteWebSourceResponse> => {
       try {
@@ -2958,12 +2643,12 @@ export function registerHandlers(services: {
   )
   ipcMain.handle(
     'export-excel-file',
-    async (_event, payload: import('../../shared/types').ExportExcelFileRequest) =>
+    async (_event, payload: ExportExcelFileRequest) =>
       exportExcelEdits(payload.bytes, payload.before, payload.after)
   )
   ipcMain.handle(
     'write-excel-file',
-    async (_event, payload: import('../../shared/types').WriteExcelFileRequest) => {
+    async (_event, payload: WriteExcelFileRequest) => {
       try {
         return await writeExcelFile(payload)
       } catch (error) {
@@ -3108,310 +2793,7 @@ export function registerHandlers(services: {
     }
   })
 
-  ipcMain.handle(
-    'browser-panel-set-bounds',
-    async (_event, payload: BrowserPanelBoundsRequest): Promise<BrowserPanelMutationResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        browserEmbedService.setBounds(
-          String(payload?.tabId || ''),
-          Number(payload?.presentationId || 0),
-          {
-            x: Number(payload?.x || 0),
-            y: Number(payload?.y || 0),
-            width: Number(payload?.width || 0),
-            height: Number(payload?.height || 0)
-          }
-        )
-        return { success: true }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.on('browser-panel-set-follow', (_event, payload: BrowserPanelFollowRequest) => {
-    if (!browserEmbedService) return
-    browserEmbedService.setFollowLayout({
-      splitLeft: Number(payload?.splitLeft || 0),
-      rightMargin: Number(payload?.rightMargin || 0),
-      ratio: Number(payload?.ratio || 0),
-      minWidth: Number(payload?.minWidth || 0),
-      middleMin: Number(payload?.middleMin || 0),
-      maxRatio: Number(payload?.maxRatio || 0)
-    })
-  })
-
-  ipcMain.handle(
-    'browser-tab-list',
-    async (_event, payload: BrowserTabListRequest): Promise<BrowserTabListResponse> => {
-      try {
-        if (!browserEmbedService)
-          return { success: false, tabs: [], error: 'browser service unavailable' }
-        const ownerId = String(payload?.ownerId || '')
-        return {
-          success: true,
-          tabs: browserEmbedService.listTabs(ownerId),
-          ...(payload?.includeHistory ? { history: browserEmbedService.listHistory(ownerId) } : {})
-        }
-      } catch (e) {
-        return { success: false, tabs: [], error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-tab-create',
-    async (_event, payload: BrowserTabCreateRequest): Promise<BrowserTabCreateResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        return {
-          success: true,
-          state: await browserEmbedService.createTab(String(payload?.ownerId || ''))
-        }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-tab-activate',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelStateResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        return {
-          success: true,
-          state: browserEmbedService.activateTab(String(payload?.tabId || ''))
-        }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-tab-close',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelMutationResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        await browserEmbedService.closeTab(String(payload?.tabId || ''))
-        return { success: true }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-panel-show',
-    async (
-      _event,
-      payload?: BrowserPanelShowRequest
-    ): Promise<BrowserPanelPresentationResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        const presentationId = browserEmbedService.show(String(payload?.tabId || ''))
-        return { success: true, presentationId }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-panel-hide',
-    async (_event, payload?: BrowserPanelHideRequest): Promise<BrowserPanelMutationResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        browserEmbedService.hide(payload?.presentationId)
-        return { success: true }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-panel-open-menu',
-    async (_event, payload: BrowserPanelMenuRequest): Promise<BrowserPanelMutationResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        await browserEmbedService.popupMenu(
-          String(payload?.tabId || ''),
-          Number(payload?.x || 0),
-          Number(payload?.y || 0)
-        )
-        return { success: true }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-find',
-    (_event, request: import('../../shared/browserActions').BrowserFindRequest) =>
-      browserEmbedService?.find(request) ?? -1
-  )
-  ipcMain.handle('browser-clear-data', async (event) => {
-    if (
-      !browserEmbedService ||
-      services.currentWindow()?.webContents !== event.sender ||
-      event.senderFrame !== event.sender.mainFrame
-    )
-      throw new Error('browser unavailable')
-    await browserEmbedService.clearData()
-  })
-
-  ipcMain.handle('browser-panel-close-menu', (): BrowserPanelMutationResponse => {
-    if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-    browserEmbedService.closePopupMenu()
-    return { success: true }
-  })
-
-  ipcMain.handle(
-    'browser-panel-capture',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelCaptureResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        const dataUrl = await browserEmbedService.capture(String(payload?.tabId || ''))
-        return { success: true, ...(dataUrl ? { dataUrl } : {}) }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-tab-navigate',
-    async (_event, payload: BrowserTabNavigateRequest): Promise<BrowserPanelStateResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        await browserEmbedService.navigate(String(payload?.url || ''), String(payload?.tabId || ''))
-        return { success: true, state: browserEmbedService.getState(String(payload?.tabId || '')) }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-tab-back',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelStateResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        return {
-          success: true,
-          state: await browserEmbedService.goBack(String(payload?.tabId || ''))
-        }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-tab-forward',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelStateResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        return {
-          success: true,
-          state: await browserEmbedService.goForward(String(payload?.tabId || ''))
-        }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-panel-reload',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelMutationResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        browserEmbedService.reload(String(payload?.tabId || ''))
-        return { success: true }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-panel-stop',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelMutationResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        browserEmbedService.stop(String(payload?.tabId || ''))
-        return { success: true }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-panel-open-external',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelMutationResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        browserEmbedService.openExternal(String(payload?.tabId || ''))
-        return { success: true }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-panel-state-get',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelStateResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        return { success: true, state: browserEmbedService.getState(String(payload?.tabId || '')) }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-panel-zoom-in',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelStateResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        return { success: true, state: browserEmbedService.zoomIn(String(payload?.tabId || '')) }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-panel-zoom-out',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelStateResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        return { success: true, state: browserEmbedService.zoomOut(String(payload?.tabId || '')) }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
-
-  ipcMain.handle(
-    'browser-panel-zoom-reset',
-    async (_event, payload: BrowserTabMutationRequest): Promise<BrowserPanelStateResponse> => {
-      try {
-        if (!browserEmbedService) return { success: false, error: 'browser service unavailable' }
-        return { success: true, state: browserEmbedService.zoomReset(String(payload?.tabId || '')) }
-      } catch (e) {
-        return { success: false, error: e instanceof Error ? e.message : String(e) }
-      }
-    }
-  )
+  registerBrowserHandlers(browserEmbedService, services.currentWindow)
 
   ipcMain.handle(
     'ai-run-approval-batch-decide',
@@ -3590,20 +2972,6 @@ export function registerHandlers(services: {
       }
     }
   )
-
-  ipcMain.handle('chat-session-save', async (_event, partner: Partner) => {
-    try {
-      const existing = await partnerStore.getPartner(partner.id)
-      await partnerStore.savePartner(partner)
-      if (!existing) {
-        await workbenchUiStore.savePartnerState(partner.id, createEmptyPartnerUiState())
-      }
-      return { success: true }
-    } catch (e: unknown) {
-      console.error('[CHAT-SESSION-SAVE] Error:', e)
-      return { success: false, error: getErrorMessage(e) }
-    }
-  })
 
   ipcMain.handle(
     'chat-session-ui-state-save',
@@ -3938,8 +3306,7 @@ export function registerHandlers(services: {
         systemNotificationsEnabled: true,
         knowledgeIndexSpeed: 'slow',
         language: 'system',
-        theme: getAppRuntime().theme,
-        serviceRoute: getAppRuntime().serviceRoute
+        theme: getAppRuntime().theme
       }
     }
   })
@@ -4138,6 +3505,7 @@ export function registerHandlers(services: {
     ),
     () => services.currentWindow()?.flashFrame(true)
   )
+  pushRemote = remote.notice.bind(remote)
   notifyRemote = () => remote.changed()
   app.once('before-quit', () => remote.stop())
   return registerDesktopAccount(

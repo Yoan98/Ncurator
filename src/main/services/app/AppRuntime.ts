@@ -16,8 +16,7 @@ import {
   type AppLanguage,
   type AppResolvedTheme,
   type AppRuntimeSnapshot,
-  type AppTheme,
-  type ServiceRoute
+  type AppTheme
 } from '../../../shared/appPreferences'
 
 type DistributionConfiguration = { distribution: AppDistribution; appKey?: string }
@@ -54,21 +53,21 @@ export function configureServiceEnvironment(
   if (packaged) return
   sourceService = undefined
   distribution = resolveDistribution(inherited.NCURATOR_DISTRIBUTION || 'domestic')
-  runtime = { distribution, locale: runtime.locale, serviceRoute: distribution, theme: runtime.theme }
+  runtime = { distribution, locale: runtime.locale, theme: runtime.theme }
   if (distribution === 'domestic') sourceService = readDesktopServiceEnvironment(root, inherited)
 }
 
 export const usesLocalService = () => sourceService?.environment === 'local'
-export const serviceApiUrl = (route: ServiceRoute, pathname: string) =>
+export const serviceApiUrl = (route: AppDistribution, pathname: string) =>
   route === 'domestic' && sourceService
     ? sourceService.api + pathname
     : officialApiUrl(route, pathname)
-export const serviceWebUrl = (route: ServiceRoute, pathname: string) =>
+export const serviceWebUrl = (route: AppDistribution, pathname: string) =>
   route === 'domestic' && sourceService
     ? sourceService.web + pathname
     : officialUrl(route, pathname)
 
-export function routeForServiceUrl(value: string): ServiceRoute | null {
+export function routeForServiceUrl(value: string): AppDistribution | null {
   const route = routeForOfficialUrl(value)
   if (!sourceService) return route
   try {
@@ -83,20 +82,18 @@ export function routeForServiceUrl(value: string): ServiceRoute | null {
 let runtime: AppRuntimeSnapshot = {
   distribution,
   locale: 'zh-CN',
-  serviceRoute: distribution,
   theme: 'light'
 }
 export const getAppRuntime = (): Readonly<AppRuntimeSnapshot> => runtime
 /** `followsDark` is Main's read of the OS preference; callers pass it so `system` resolves here. */
 export const initializeAppRuntime = (
   systemLanguages: readonly string[],
-  settings?: { language: AppLanguage; serviceRoute: ServiceRoute; theme?: AppTheme },
+  settings?: { language: AppLanguage; theme?: AppTheme },
   followsDark = false
 ): void => {
   runtime = {
     distribution,
     locale: resolveAppLocale(settings?.language || 'system', systemLanguages),
-    serviceRoute: distribution,
     theme: resolveAppTheme(settings?.theme ?? 'system', followsDark),
     ...(sourceService && { accountWebOrigin: sourceService.web })
   }

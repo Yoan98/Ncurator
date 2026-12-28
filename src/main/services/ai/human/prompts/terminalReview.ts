@@ -9,7 +9,7 @@ export type TerminalReviewPromptCommand = {
   evidence?: import('../tools/terminal/TerminalSessionManager').TerminalEvidence
 }
 
-export const TERMINAL_REVIEW_SYSTEM_PROMPT = `逐条判断待审终端操作现在能否直接执行。自动通过后不会再请求用户确认。
+const TERMINAL_REVIEW_SYSTEM_PROMPT = `逐条判断待审终端操作现在能否直接执行。自动通过后不会再请求用户确认。
 
 结合用户请求、后续补充、人工审批记录、相关工具调用结果、运行环境和待执行操作，判断操作的实际效果、目标范围、重要副作用、风险及用户授权。
 

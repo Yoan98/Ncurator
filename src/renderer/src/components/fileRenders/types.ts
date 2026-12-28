@@ -2,7 +2,7 @@ import type { PdfBox } from '../../../../shared/pdfReview'
 import type { ReviewLocation } from '../../../../shared/fileReview'
 import type { IDocument } from 'react-doc-viewer'
 
-export type FileRenderMetadata = {
+type FileRenderMetadata = {
   viewKey?: string
   location?: { id: number; target: ReviewLocation }
   pageNumber?: number

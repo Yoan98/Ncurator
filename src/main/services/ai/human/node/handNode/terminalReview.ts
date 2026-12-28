@@ -13,7 +13,7 @@ import { getTerminalStartDirectory } from '../../tools/terminal/workingDirectory
 
 export type TerminalReviewCandidate = TerminalReviewPromptCommand
 
-export type TerminalReviewDecision = {
+type TerminalReviewDecision = {
   commandId: string
   decision: 'auto_approve' | 'needs_human_review' | 'reject'
   reason: string

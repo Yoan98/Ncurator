@@ -23,13 +23,12 @@ import {
 import type { LlmRuntimeConfig } from '../../../shared/types'
 import { cacheModelIcons, resolveCachedIconUrls } from './modelIconCache'
 import { getUserDataPath } from '../../utils/paths'
-import { buildDesktopAppGatewayHeaders } from '../officialApi/appClient'
+import { fetchPublicCatalog } from './fetchPublicCatalog'
 import { ensureFreeModelToken, readJwtExpiryMs } from '../officialApi/freeModelToken'
 
 export type FreeModelIdentity = Pick<FreeModelCatalogEntry, 'id' | 'executionId'>
 
 const CACHE_FILE_NAME = 'free-models-catalog.json'
-const FETCH_TIMEOUT_MS = 15_000
 const DOMESTIC_CATALOG_CACHE_VERSION = 4
 
 type CachePayload = {
@@ -184,7 +183,7 @@ export class FreeModelCatalogService {
 
   static getInstance(): FreeModelCatalogService {
     const context = { ...getAppRuntime() }
-    const key = `${context.serviceRoute}-${context.locale}`
+    const key = `${context.distribution}-${context.locale}`
     let instance = this.instances.get(key)
     if (!instance) {
       instance = new FreeModelCatalogService(context)
@@ -196,13 +195,13 @@ export class FreeModelCatalogService {
   private resolveIconUrl(value: string): string {
     if (!routeForOfficialUrl(value)) return value
     const url = new URL(value)
-    return officialUrl(this.context.serviceRoute, `${url.pathname}${url.search}`)
+    return officialUrl(this.context.distribution, `${url.pathname}${url.search}`)
   }
 
   private cachePath(): string {
     return path.join(
       getUserDataPath(),
-      `${this.context.serviceRoute}-${this.context.locale}-${CACHE_FILE_NAME}`
+      `${this.context.distribution}-${this.context.locale}-${CACHE_FILE_NAME}`
     )
   }
 
@@ -227,7 +226,7 @@ export class FreeModelCatalogService {
   private isStale(cache: CachePayload | null, now = Date.now()): boolean {
     if (
       !cache ||
-      (this.context.serviceRoute === 'domestic' &&
+      (this.context.distribution === 'domestic' &&
         cache.schemaVersion !== DOMESTIC_CATALOG_CACHE_VERSION)
     )
       return true
@@ -247,7 +246,7 @@ export class FreeModelCatalogService {
         const raw = await fs.readFile(this.cachePath(), 'utf8')
         const parsed = JSON.parse(raw) as Partial<CachePayload>
         const current =
-          this.context.serviceRoute === 'domestic' &&
+          this.context.distribution === 'domestic' &&
           parsed.schemaVersion === DOMESTIC_CATALOG_CACHE_VERSION
         if (
           (!current && parsed.schemaVersion !== FREE_MODEL_CATALOG_CACHE_VERSION) ||
@@ -259,7 +258,7 @@ export class FreeModelCatalogService {
         const models: FreeModelCatalogEntry[] = []
         for (const item of parsed.models) {
           const entry = parseEntry(item, current)
-          if (!entry || routeForServiceUrl(entry.baseUrl) !== this.context.serviceRoute)
+          if (!entry || routeForServiceUrl(entry.baseUrl) !== this.context.distribution)
             throw new Error('免费模型缓存无效')
           models.push(entry)
         }
@@ -288,54 +287,31 @@ export class FreeModelCatalogService {
   }
 
   private async fetchRemote(): Promise<CachePayload> {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
-    try {
-      const domestic = this.context.serviceRoute === 'domestic'
-      const url = serviceApiUrl(
-        this.context.serviceRoute,
-        domestic ? '/api/v1/model-catalog' : '/api/v1/free-models'
-      )
-      const baseUrl = serviceApiUrl(
-        this.context.serviceRoute,
-        domestic ? '/api/v2/free' : '/api/v1/free'
-      )
-      const response = await fetch(url, {
-        method: 'GET',
-        redirect: 'error',
-        headers: {
-          Accept: 'application/json',
-          ...buildDesktopAppGatewayHeaders({ method: 'GET', url, body: '' })
-        },
-        signal: controller.signal
-      })
-      if (!response.ok) {
-        const body = await response.text()
-        throw new Error(
-          [`HTTP ${response.status} ${response.statusText}`.trim(), body]
-            .filter(Boolean)
-            .join('\n\n')
-        )
-      }
-      const body: unknown = await response.json()
-      const parsed = domestic ? parseDomesticResponse(body, baseUrl) : parseResponse(body)
-      if (parsed)
-        parsed.models = parsed.models.map((model) => ({
-          ...model,
-          baseUrl,
-          iconUrl: this.resolveIconUrl(model.iconUrl)
-        }))
-      if (!parsed) {
-        throw new Error('免费模型目录数据无效')
-      }
-      return {
-        schemaVersion: domestic ? DOMESTIC_CATALOG_CACHE_VERSION : FREE_MODEL_CATALOG_CACHE_VERSION,
-        fetchedAt: Date.now(),
-        updatedAt: parsed.updatedAt,
-        models: parsed.models
-      }
-    } finally {
-      clearTimeout(timer)
+    const domestic = this.context.distribution === 'domestic'
+    const url = serviceApiUrl(
+      this.context.distribution,
+      domestic ? '/api/v1/model-catalog' : '/api/v1/free-models'
+    )
+    const baseUrl = serviceApiUrl(
+      this.context.distribution,
+      domestic ? '/api/v2/free' : '/api/v1/free'
+    )
+    const body = await fetchPublicCatalog(url)
+    const parsed = domestic ? parseDomesticResponse(body, baseUrl) : parseResponse(body)
+    if (parsed)
+      parsed.models = parsed.models.map((model) => ({
+        ...model,
+        baseUrl,
+        iconUrl: this.resolveIconUrl(model.iconUrl)
+      }))
+    if (!parsed) {
+      throw new Error('免费模型目录数据无效')
+    }
+    return {
+      schemaVersion: domestic ? DOMESTIC_CATALOG_CACHE_VERSION : FREE_MODEL_CATALOG_CACHE_VERSION,
+      fetchedAt: Date.now(),
+      updatedAt: parsed.updatedAt,
+      models: parsed.models
     }
   }
 
@@ -353,8 +329,7 @@ export class FreeModelCatalogService {
   async refresh(): Promise<FreeModelsSnapshot> {
     if (this.refreshPromise) return await this.refreshPromise
     this.refreshPromise = (async () => {
-      await this.ensureLoaded()
-      const next = await this.fetchRemote()
+      const [next] = await Promise.all([this.fetchRemote(), this.ensureLoaded()])
       this.cache = next
       await this.persist(next)
       await cacheModelIcons(next.models.map((item) => item.iconUrl))

@@ -1,6 +1,4 @@
-import type { TerminalCommandSegment } from '../types'
-
-export type TerminalDecision = 'auto_allow' | 'approval_required'
+import type { TerminalCommandSegment, TerminalExecutionPolicy } from '../types'
 
 export type TerminalRiskReason =
   | 'destructive_command'
@@ -20,7 +18,7 @@ export type DangerousCommandRule = {
 }
 
 export type TerminalRiskAnalysis = {
-  decision: TerminalDecision
+  decision: TerminalExecutionPolicy
   matchedRuleIds: string[]
   reasons: TerminalRiskReason[]
   reasonCode: TerminalRiskReason | 'none'

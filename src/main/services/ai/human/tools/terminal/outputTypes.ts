@@ -9,15 +9,3 @@ export type TerminalRunOutput = {
   hasMoreOutput: boolean
   skippedChars?: number
 }
-
-export type TerminalSessionEntry = {
-  terminalId: string
-  status: 'exited' | 'running' | 'stopping'
-  command: string
-  runningSeconds: number
-}
-
-export type TerminalSessionLimitOutput = {
-  error: 'terminal_session_limit_reached'
-  sessions: TerminalSessionEntry[]
-}

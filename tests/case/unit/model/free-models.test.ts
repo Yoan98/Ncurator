@@ -389,3 +389,31 @@ it('uses numeric domestic model identity and ignores retired alias metadata', as
     await fs.rm(folder, { recursive: true, force: true })
   }
 })
+
+it('shares concurrent domestic catalog requests and clears both failed and completed requests', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'catalog-shared-'))
+  vi.stubEnv('NCURATOR_USER_DATA_PATH', root)
+  vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-domestic-catalog-app-key')
+  const response = () => Response.json({ protocolVersion: 1, revision: 'a'.repeat(64), models: [] })
+  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockImplementation(async () => response())
+  vi.stubGlobal('fetch', request)
+  try {
+    const free = new FreeModelCatalogService()
+    const preset = new PresetModelCatalogService()
+    await Promise.all([free.getSnapshot(), preset.getSnapshot()])
+    const failed = await Promise.allSettled([free.refresh(), preset.refresh()])
+    expect(failed.map(item => item.status)).toEqual(['rejected', 'rejected'])
+    expect(request).toHaveBeenCalledTimes(1)
+    const [a, b] = await Promise.all([free.refresh(), preset.refresh()])
+    expect(a.models).toEqual([])
+    expect(b.providers).toBeDefined()
+    expect(request).toHaveBeenCalledTimes(2)
+    await free.refresh()
+    expect(request).toHaveBeenCalledTimes(3)
+  } finally {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})

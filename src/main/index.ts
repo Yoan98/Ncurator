@@ -424,8 +424,6 @@ if (!singleInstanceLock) {
       optimizer.watchWindowShortcuts(window)
     })
 
-    ipcMain.on('ping', () => console.log('pong'))
-
     app.on('child-process-gone', (_event, details) => {
       if (details.reason === 'clean-exit') return
       lifecycle.log.write(

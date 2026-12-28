@@ -12,7 +12,8 @@ import {
   effortIndexFromOffset,
   effortStopPositions
 } from '../../../../shared/effortSliderGeometry'
-import PartnerAvatar, { PARTNER_AVATAR_COLOR_HEX } from './PartnerAvatar'
+import PartnerAvatar from './PartnerAvatar'
+import { partnerColors } from './partnerColors'
 import type { PartnerAvatarColor, PartnerAvatarShape } from '../../../../shared/types'
 import { workbenchSelectors } from '../../testing/selectors'
 
@@ -108,7 +109,7 @@ export const WorkbenchEffortCard: React.FC<WorkbenchEffortCardProps> = ({
    */
   const atLastStop = count > 1 && activeX >= (positions[count - 1] ?? Infinity) - 0.5
   const fillWidth = effortFillWidth(activeX, width, atLastStop)
-  const fill = avatar ? PARTNER_AVATAR_COLOR_HEX[avatar.color] : 'var(--notion-accent-blue)'
+  const fill = avatar ? partnerColors[avatar.color] : 'var(--notion-accent-blue)'
   const passedDot = !avatar
     ? 'var(--notion-accent-contrast)'
     : avatar.color === 'black'

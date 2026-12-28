@@ -9,6 +9,7 @@ import type { EmbeddingIndexSnapshot } from '../../../../shared/embeddingModels'
 import EmbeddingIndexNotice from './EmbeddingIndexNotice'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import type {
+  KnowledgeIndexSpeed,
   WorkspaceIndexJobRecord,
   WorkspaceListItem,
   WorkspaceTreeEntry,
@@ -27,7 +28,7 @@ import { normalizeUserFacingError } from '../../utils/userFacingError'
 import WebSourcesSettingsPanel from './WebSourcesSettingsPanel'
 import WorkspaceIndexJobProgress from './WorkspaceIndexJobProgress'
 import { KnowledgeIndexStatus } from './KnowledgeIndexStatus'
-import { KnowledgeIndexSpeedControl } from './KnowledgeIndexSpeedControl'
+import { KnowledgeIndexSpeedControl, type IndexSpeedSettings } from './KnowledgeIndexSpeedControl'
 import IndexPrepareCancelModal from './IndexPrepareCancelModal'
 import { getTreeEntryStatusMeta } from './utils/workspace'
 import { prepareWorkspacesSequentially } from '../../../../shared/prepareWorkspacesSequentially'
@@ -66,7 +67,45 @@ const HELD_FILE_PREPARE_JOB: WorkspaceIndexJobRecord = {
 const getRootDisplayName = (workspace: WorkspaceListItem): string =>
   workspace.root_path.split(/[/\\]/).filter(Boolean).pop() || workspace.root_path
 
+const useIndexSpeed = (): IndexSpeedSettings => {
+  const [current, setCurrent] = useState<KnowledgeIndexSpeed>()
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    void window.api
+      .appSettingsGet()
+      .then((settings) => setCurrent(settings.knowledgeIndexSpeed))
+      .catch(() => message.error(t(($) => $.settings.couldNotLoadIndexingSpeed)))
+  }, [])
+
+  const update = async (knowledgeIndexSpeed: KnowledgeIndexSpeed): Promise<void> => {
+    if (!current || saving || current === knowledgeIndexSpeed) return
+    setSaving(true)
+    setCurrent(knowledgeIndexSpeed)
+    try {
+      const response = await window.api.appSettingsSave({ knowledgeIndexSpeed })
+      if (!response.success)
+        throw new Error(
+          normalizeUserFacingError(response.error, '') || t(($) => $.common.couldNotSave)
+        )
+      setCurrent(response.settings?.knowledgeIndexSpeed ?? knowledgeIndexSpeed)
+    } catch (error) {
+      setCurrent(current)
+      message.error(
+        error instanceof Error
+          ? normalizeUserFacingError(error.message)
+          : t(($) => $.settings.couldNotSaveIndexingSpeed)
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return { current, saving, update }
+}
+
 const WorkspaceSettingsPanel: React.FC = () => {
+  const indexSpeed = useIndexSpeed()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const requestedTab = searchParams.get('source') === 'web' ? 'web' : 'files'
@@ -855,7 +894,10 @@ const WorkspaceSettingsPanel: React.FC = () => {
                               summedSummary.file_count === summedSummary.indexed_file_count
                             }
                           />
-                          <KnowledgeIndexSpeedControl prepareRunning={filePrepareRunning} />
+                          <KnowledgeIndexSpeedControl
+                            speed={indexSpeed}
+                            prepareRunning={filePrepareRunning}
+                          />
                           {vectorModelError || vectorModelStatus ? (
                             <div
                               role={vectorModelError ? 'alert' : 'status'}
@@ -1050,6 +1092,7 @@ const WorkspaceSettingsPanel: React.FC = () => {
                 children: (
                   <WebSourcesSettingsPanel
                     key={indexRevision}
+                    indexSpeed={indexSpeed}
                     staleIndexCount={embeddingIndex?.staleWebCount ?? 0}
                     focusIndex={selectedTabKey === 'web' && searchParams.get('focus') === 'index'}
                     embedded

@@ -17,6 +17,8 @@ export const zh = {
     sessionError: '无法打开上次的会话'
   },
   remote: {
+    unsaved: '本次已阻止访问，但变更未保存。重新登录或重启后，旧授权可能恢复，请重试保存。',
+    updateFailed: '远程控制更新失败，请重试。',
     title: '远程控制',
     description: '用手机控制电脑上的馆长',
     help: '使用帮助',
@@ -188,7 +190,6 @@ export const zh = {
     modelScopeMirror: 'ModelScope 镜像',
     huggingFaceMirror: 'Hugging Face 镜像 (hf-mirror)',
     invalidLanguage: '界面语言选项无效',
-    invalidServiceRoute: '官方服务线路选项无效',
     invalidIndexSpeed: '索引速度选项无效',
     invalidNotifications: '通知设置无效',
     selectionEdit: '编辑所选内容：',
@@ -212,10 +213,6 @@ export const zh = {
     simplifiedChinese: '简体中文',
     english: 'English',
     restartRequired: '语言已保存，重启应用后生效。',
-    serviceRoute: '官方服务线路',
-    serviceRouteDescription: '用于免费模型和官方目录，更新渠道保持不变。',
-    domestic: '中国大陆',
-    international: '国际',
     saveFailed: '保存设置失败',
     loadFailed: '读取设置失败',
     invalidTheme: '界面主题选项无效'
@@ -840,7 +837,7 @@ export const zh = {
   workbench: {
     voice: {
       start: '语音输入',
-      consent: '首次使用需下载语音模型（约 23 MB）。录音仅在本机转写，不会上传。',
+      consent: '首次使用需下载语音模型（约 132 MB），支持中英文混说和自动标点。录音仅在本机转写，不会上传。',
       install: '下载',
       downloading: '正在下载语音模型',
       loading: '正在准备语音输入…',
@@ -1684,7 +1681,6 @@ export const zh = {
     filePreviewUnavailable: '文件暂时无法预览：{{value1}}',
     previewIsNotSupportedForFiles: '{{value1}} 文件暂不支持预览。',
     filePreviewUnavailable2: '文件暂时无法预览',
-    filePreview: '文件预览',
     couldNotLoadTheTextPreview: '文本预览加载失败',
     emptyFile: '空文件',
     thisFileIsLargeShowingOnlyTheFirst: '文件较大，仅展示前',

@@ -16,7 +16,7 @@ describe('workbench conversation e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-SESSION-009-AC2'],
+        acceptance: ['WB-SESSION-009-AC2', 'WB-SESSION-009-AC3'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',
@@ -70,7 +70,11 @@ describe('workbench conversation e2e', () => {
           await page.mouse.move(0, 0)
           await pinButton.waitFor({ state: 'hidden' })
           const partnerVisibleAfterUnpin = await partnerA.isVisible()
-          const pinHiddenAfterUnpin = !(await pinButton.isVisible().catch(() => false))
+          const pinHiddenAfterUnpin = !(await pinButton.isVisible())
+          const headingAfterUnpin = await page.getByText('已置顶', { exact: true }).isVisible()
+          const unpinned = (await page.evaluate(() => window.api.partnerList())).find(
+            (item) => item.id === first.id
+          )
 
           return {
             firstItemId,
@@ -78,7 +82,9 @@ describe('workbench conversation e2e', () => {
             pinnedHeadingVisible,
             pinVisibleWithoutHover,
             partnerVisibleAfterUnpin,
-            pinHiddenAfterUnpin
+            pinHiddenAfterUnpin,
+            headingAfterUnpin,
+            unpinned: unpinned?.pinned === false
           }
         },
         assert: async (result, runtime) => {
@@ -87,7 +93,9 @@ describe('workbench conversation e2e', () => {
               result.pinnedHeadingVisible === false &&
               result.pinVisibleWithoutHover &&
               result.partnerVisibleAfterUnpin &&
-              result.pinHiddenAfterUnpin,
+              result.pinHiddenAfterUnpin &&
+              !result.headingAfterUnpin &&
+              result.unpinned,
             {
               name: 'workbench-partner-pin-toggle',
               message:

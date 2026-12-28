@@ -93,7 +93,13 @@ describe('workbench result e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-PANEL-001-AC1', 'WB-APPLY-005-AC5'],
+        acceptance: [
+          'WB-PANEL-001-AC1',
+          'WB-APPLY-005-AC5',
+          // 两份文件来回切换，核对当前记录和标签隔离，不覆盖跨轮历史。
+          'WB-PANEL-003-AC2',
+          'WB-APPLY-005-AC2'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

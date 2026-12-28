@@ -1,14 +1,10 @@
+X-ASR-zh-en, Apache-2.0, https://github.com/Gilgamesh-J/X-ASR
+sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05
+Repacked with a modified Emscripten package table, 64 MiB initial memory and gzip chunks.
 Sherpa-ONNX speech recognition
 https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.23
 https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
-https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01
-
 Copyright (c) Xiaomi Corporation and sherpa-onnx contributors
-Apache License 2.0
-Modified for Guanzhang. The package table loads the Chinese Zipformer small
-streaming CTC INT8 model and vocabulary. The WASM initial memory is reduced
-to 64 MiB with growth enabled. Both binaries are gzip compressed.
-
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/

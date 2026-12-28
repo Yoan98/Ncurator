@@ -3,7 +3,7 @@ import { Tooltip } from 'antd'
 import { HiQuestionMarkCircle } from 'react-icons/hi2'
 import type { WorkbenchAiPreference, WorkbenchExecutionPermission, WorkbenchSelectOption } from './types'
 
-function SettingIcon({ value }: { value: WorkbenchAiPreference | WorkbenchExecutionPermission }) {
+function settingIcon(value: WorkbenchAiPreference | WorkbenchExecutionPermission) {
   const warning = value === 'full_access'
   return (
     <svg
@@ -38,7 +38,7 @@ export const AI_PREFERENCE_OPTIONS: WorkbenchSelectOption[] = [
   {
     value: 'default',
     label: t(($) => $.workbench.default),
-    icon: <SettingIcon value="default" />,
+    icon: settingIcon('default'),
     description: t(($) => $.workbench.aiDecidesHowToProceed),
     trailing: (
       <Tooltip title={t(($) => $.workbench.aiDecidesHowToProceed)}>
@@ -56,14 +56,14 @@ export const AI_PREFERENCE_OPTIONS: WorkbenchSelectOption[] = [
   {
     value: 'local_sources',
     label: t(($) => $.workbench.localSources),
-    icon: <SettingIcon value="local_sources_relaxed" />,
+    icon: settingIcon('local_sources_relaxed'),
     description: t(($) => $.workbench.theSystemManagesTheKnowledgeBaseAndLocalSources),
     children: [
       {
         value: 'local_sources_relaxed',
         label: t(($) => $.workbench.flexible),
         triggerLabel: t(($) => $.workbench.localSources),
-        icon: <SettingIcon value="local_sources_relaxed" />,
+        icon: settingIcon('local_sources_relaxed'),
         description: t(($) => $.workbench.prioritizeLocalSources),
         trailing: (
           <Tooltip title={t(($) => $.workbench.prioritizeContentFromLocalSources)}>
@@ -82,7 +82,7 @@ export const AI_PREFERENCE_OPTIONS: WorkbenchSelectOption[] = [
         value: 'local_sources_strict',
         label: t(($) => $.workbench.strict),
         triggerLabel: t(($) => $.workbench.localSources),
-        icon: <SettingIcon value="local_sources_strict" />,
+        icon: settingIcon('local_sources_strict'),
         description: t(($) => $.workbench.aiCanOnlyUseLocalSources),
         trailing: (
           <Tooltip title={t(($) => $.workbench.useOnlyTheContentOfLocalSourcesToPerform)}>
@@ -105,13 +105,13 @@ export const EXECUTION_PERMISSION_OPTIONS: WorkbenchSelectOption[] = [
   {
     value: 'review',
     label: t(($) => $.workbench.review),
-    icon: <SettingIcon value="review" />,
+    icon: settingIcon('review'),
     description: t(($) => $.workbench.potentiallyRiskyOperationsRequireYourApproval)
   },
   {
     value: 'full_access',
     label: t(($) => $.workbench.fullAccess),
-    icon: <SettingIcon value="full_access" />,
+    icon: settingIcon('full_access'),
     description: t(($) => $.workbench.operateYourComputerWithoutRestrictions),
     labelClassName: '!text-[var(--notion-warning)]',
     descriptionClassName: '!text-[var(--notion-warning)]'

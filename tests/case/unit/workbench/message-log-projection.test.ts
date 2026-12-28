@@ -48,7 +48,7 @@ it('renders desktop activity and thoughts remotely without forwarding tool paylo
     ]
   })
   expect(rows).toContainEqual(
-    expect.objectContaining({ kind: 'activity', state: 'done', title: expect.any(String), readCalls: ['picture'] })
+    expect.objectContaining({ kind: 'activity', state: 'done', title: expect.any(String), rows: [expect.objectContaining({ id: 'picture', glyph:'photo', state:'completed' })] })
   )
   expect(rows).toContainEqual(expect.objectContaining({ kind: 'text', title: '检查图片' }))
   expect(JSON.stringify(rows)).not.toContain('private-image-payload')
@@ -168,8 +168,9 @@ describe('message log question projection', () => {
               name: 'ask_user_question',
               args: {
                 questions: hasDisplayInput
-                  ? questions.map(({ id: _id, options, ...question }) => ({
-                      ...question,
+                  ? questions.map(({ question, multiSelect, options }) => ({
+                      question,
+                      ...(multiSelect ? { multiSelect } : {}),
                       options: options.map(({ label }) => ({ label }))
                     }))
                   : questions

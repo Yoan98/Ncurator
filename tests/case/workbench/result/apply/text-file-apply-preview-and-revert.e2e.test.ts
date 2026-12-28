@@ -37,7 +37,13 @@ describe('workbench result e2e', () => {
           'WB-EDIT-001-AC16',
           'WB-EDIT-001-AC18',
           'WB-APPLY-005-AC4',
-          'WB-EDIT-001-AC7'
+          'WB-EDIT-001-AC7',
+          // 核对同路径标签、行号、折叠展开、改动标记和写回，未覆盖全部历史与终态组合。
+          'WB-PANEL-001-AC2',
+          'WB-PANEL-003-AC5',
+          'WB-PANEL-003-AC6',
+          'WB-PANEL-003-AC7',
+          'WB-APPLY-002-AC3'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

@@ -24,7 +24,7 @@ const renderLeafMessage = (issue: ZodIssueLike): string => {
   return issue.code ? `无效值（${issue.code}）` : '无效值'
 }
 
-export const formatZodError = (error: ZodErrorLike, maxIssues = 3): string => {
+const formatZodError = (error: ZodErrorLike, maxIssues = 3): string => {
   const leaves: Array<{ path: string; message: string }> = []
 
   const walk = (issues: ZodIssueLike[], basePath: PropertyKey[]): void => {

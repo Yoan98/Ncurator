@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import type { AudioPreviewSnapshot } from '../../../../shared/preview'
 
-export type AudioPlaybackStatus = 'loading' | 'preparing' | 'ready' | 'failed' | 'missing'
+type AudioPlaybackStatus = 'loading' | 'preparing' | 'ready' | 'failed' | 'missing'
 
 export type AudioPlaybackState = {
   status: AudioPlaybackStatus
@@ -450,7 +450,7 @@ export const useAudioPlayback = (
 }
 
 /** The source currently shown as a card in the right panel, if any. */
-let rightOwner: { source: string; key: string; token: object } | null = null
+let rightOwner: { source: string; token: object } | null = null
 const rightListeners = new Set<() => void>()
 
 const emitRight = (): void => {
@@ -466,7 +466,7 @@ const subscribeRight = (listener: () => void): (() => void) => {
 
 export const publishRightAudioSource = (source: string): (() => void) => {
   const token = {}
-  rightOwner = { source, key: audioSourceKey(source), token }
+  rightOwner = { source, token }
   emitRight()
   return () => {
     if (rightOwner?.token !== token) return
@@ -474,8 +474,6 @@ export const publishRightAudioSource = (source: string): (() => void) => {
     emitRight()
   }
 }
-
-export const rightAudioSourceKey = (): string | null => rightOwner?.key ?? null
 
 export const useRightAudioSource = (): string | null =>
   useSyncExternalStore(subscribeRight, getRightSource, getRightSource)

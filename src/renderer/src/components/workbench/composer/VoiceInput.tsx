@@ -130,7 +130,7 @@ export function VoiceInput({
     setNotice(result)
     setPhase('idle')
     setBusy(false)
-    if (worker.current) timer.current = window.setTimeout(dispose, 60000)
+    if (worker.current) timer.current = window.setTimeout(dispose, 30000)
   }
 
   function cancel(): void {

@@ -1,10 +1,9 @@
-import { normalizeUserFacingError } from '../../utils/userFacingError'
 import { t } from '../../i18n'
-import React, { useEffect, useState } from 'react'
-import { Button, Tooltip, message } from 'antd'
+import React from 'react'
+import { Button, Tooltip } from 'antd'
 import { HiOutlineQuestionMarkCircle } from 'react-icons/hi2'
 import { LuRabbit, LuTurtle } from 'react-icons/lu'
-import type { AppSettings, KnowledgeIndexSpeed } from '../../../../shared/types'
+import type { KnowledgeIndexSpeed } from '../../../../shared/types'
 import { importSelectors } from '../../testing/selectors'
 
 const SPEED_HELP = (
@@ -20,47 +19,18 @@ const SPEED_HELP = (
   </div>
 )
 
-export const KnowledgeIndexSpeedControl: React.FC<{ prepareRunning: boolean }> = ({
-  prepareRunning
-}) => {
-  const [settings, setSettings] = useState<AppSettings | null>(null)
-  const [saving, setSaving] = useState(false)
+export type IndexSpeedSettings = {
+  current?: KnowledgeIndexSpeed
+  saving: boolean
+  update: (speed: KnowledgeIndexSpeed) => Promise<void>
+}
 
-  useEffect(() => {
-    void window.api
-      .appSettingsGet()
-      .then(setSettings)
-      .catch(() => message.error(t(($) => $.settings.couldNotLoadIndexingSpeed)))
-  }, [])
-
-  const locked = !settings || saving || prepareRunning
-
-  const updateSpeed = async (knowledgeIndexSpeed: KnowledgeIndexSpeed): Promise<void> => {
-    if (!settings || locked || settings.knowledgeIndexSpeed === knowledgeIndexSpeed) return
-    const previous = settings
-    const next = { ...settings, knowledgeIndexSpeed }
-    setSettings(next)
-    setSaving(true)
-    try {
-      const response = await window.api.appSettingsSave({ knowledgeIndexSpeed })
-      if (!response.success)
-        throw new Error(
-          normalizeUserFacingError(response.error, '') || t(($) => $.common.couldNotSave)
-        )
-      setSettings(response.settings || next)
-    } catch (error) {
-      setSettings(previous)
-      message.error(
-        error instanceof Error
-          ? normalizeUserFacingError(error.message)
-          : t(($) => $.settings.couldNotSaveIndexingSpeed)
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const current = settings?.knowledgeIndexSpeed || 'slow'
+export const KnowledgeIndexSpeedControl: React.FC<{
+  speed: IndexSpeedSettings
+  prepareRunning: boolean
+}> = ({ speed, prepareRunning }) => {
+  const locked = !speed.current || speed.saving || prepareRunning
+  const current = speed.current || 'slow'
 
   return (
     <div className="mt-3">
@@ -82,8 +52,7 @@ export const KnowledgeIndexSpeedControl: React.FC<{ prepareRunning: boolean }> =
           size="small"
           type={current === 'slow' ? 'primary' : 'text'}
           icon={<LuTurtle className="h-3.5 w-3.5" />}
-          onClick={() => void updateSpeed('slow')}
-          loading={!settings && saving}
+          onClick={() => void speed.update('slow')}
           disabled={locked}
           className="!h-7 flex-1 !rounded-none"
           data-testid={importSelectors.workspaceIndexSpeedSlow}
@@ -94,7 +63,7 @@ export const KnowledgeIndexSpeedControl: React.FC<{ prepareRunning: boolean }> =
           size="small"
           type={current === 'fast' ? 'primary' : 'text'}
           icon={<LuRabbit className="h-3.5 w-3.5" />}
-          onClick={() => void updateSpeed('fast')}
+          onClick={() => void speed.update('fast')}
           disabled={locked}
           className="!h-7 flex-1 !rounded-none"
           data-testid={importSelectors.workspaceIndexSpeedFast}

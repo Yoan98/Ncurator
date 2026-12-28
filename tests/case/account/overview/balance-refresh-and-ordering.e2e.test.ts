@@ -47,7 +47,7 @@ it('balance-refresh-and-ordering', async () => {
         const email = newTestEmail('ordering')
         await service.authorize(runtime, web, email)
         web = await service.continueInBrowser(web)
-        await service.recharge(web)
+        await service.recharge(web, email)
         await refreshWallet(page)
         await openAccountMenu(page)
         await expect.poll(() => available(page).innerText()).toBe('¥5.00')

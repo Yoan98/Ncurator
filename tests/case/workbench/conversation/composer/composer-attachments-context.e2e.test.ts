@@ -174,6 +174,11 @@ describe('workbench conversation e2e', () => {
           'WB-COMPOSER-013-AC2',
           'WB-COMPOSER-013-AC3',
           'WB-COMPOSER-013-AC4',
+          // 核对大文件、多选、目录、滚动边界和附件音频图标，未穷举平台、大小与其他图标位置。
+          'WB-COMPOSER-010-AC3',
+          'WB-COMPOSER-010-AC5',
+          'WB-COMPOSER-010-AC6',
+          'WB-PANEL-007-AC8'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

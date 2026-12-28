@@ -20,10 +20,3 @@ export const KB_LIST_DOCUMENTS_SCHEMA = z.object({
   pageSize: z.number().int().min(1).max(50).optional().describe('每页条数；默认 20'),
   documentIds: z.array(z.string()).optional().describe('限定文档 ID 范围')
 })
-
-export type {
-  KbListDocumentItem,
-  KbListDocumentsOutput,
-  KbSearchOutput,
-  KbSearchResultItem
-} from './outputTypes'

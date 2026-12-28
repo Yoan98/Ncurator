@@ -57,24 +57,18 @@ describe('application language and service preferences', () => {
     sqlite
       .prepare("UPDATE app_settings SET service_route = 'domestic' WHERE id = 'singleton'")
       .run()
-    const international = new AppSettingsStore(sqlite, 'international')
-    expect(await international.get()).toMatchObject({
-      language: 'system',
-      serviceRoute: 'international'
-    })
+    const store = new AppSettingsStore(sqlite)
+    expect(await store.get()).toMatchObject({ language: 'system' })
+    expect(await store.get()).not.toHaveProperty('serviceRoute')
     await Promise.all([
-      international.save({ language: 'en' }),
-      international.save({ systemNotificationsEnabled: false })
+      store.save({ language: 'en' }),
+      store.save({ systemNotificationsEnabled: false })
     ])
-    expect(await international.get()).toMatchObject({
-      language: 'en',
-      systemNotificationsEnabled: false,
-      serviceRoute: 'international'
-    })
-    const domestic = new AppSettingsStore(sqlite, 'domestic')
-    expect((await domestic.get()).serviceRoute).toBe('domestic')
-    await domestic.save({ serviceRoute: 'domestic' })
-    expect((await international.get()).serviceRoute).toBe('international')
+    const saved = await store.get()
+    expect(saved).toMatchObject({ language: 'en', systemNotificationsEnabled: false })
+    expect(saved).not.toHaveProperty('serviceRoute')
+    expect(sqlite.prepare("SELECT service_route FROM app_settings WHERE id = 'singleton'").get())
+      .toEqual({ service_route: 'domestic' })
   })
 
   it('persists independent display, Office navigation and image preferences across reopening the database', async () => {
@@ -82,7 +76,7 @@ describe('application language and service preferences', () => {
       file = path.join(directory, 'office.sqlite')
     const first = new SqliteCore(file)
     first.initialize()
-    const store = new AppSettingsStore(first, 'domestic')
+    const store = new AppSettingsStore(first)
     expect((await store.get()).openOfficeDiffInWps).toBe(false)
     expect((await store.get()).imageGenerationEnabled).toBe(false)
     expect((await store.get()).keepScreenOnDuringTasks).toBe(false)
@@ -96,7 +90,7 @@ describe('application language and service preferences', () => {
     const second = new SqliteCore(file)
     cores.push(second)
     second.initialize()
-    expect(await new AppSettingsStore(second, 'domestic').get()).toMatchObject({
+    expect(await new AppSettingsStore(second).get()).toMatchObject({
       keepScreenOnDuringTasks: true,
       allowAiComputerUse: true,
       imageGenerationEnabled: true,
@@ -108,8 +102,7 @@ describe('application language and service preferences', () => {
   it('separates help routing from distribution-specific download entrypoints', () => {
     const runtime = {
       distribution: 'international',
-      locale: 'en',
-      serviceRoute: 'domestic'
+      locale: 'en'
     } as const
     expect(manualUrl(runtime)).toBe('https://www.ncurator.com/en/manual')
     expect(manualCatalogUrl(runtime)).toBe('https://www.ncurator.com/manual/en/index.md')

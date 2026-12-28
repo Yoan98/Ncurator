@@ -3,10 +3,8 @@ import type { AppSettings, KnowledgeIndexSpeed } from '../../../../shared/types'
 import {
   isAppLanguage,
   isAppTheme,
-  type AppDistribution,
   type AppTheme
 } from '../../../../shared/appPreferences'
-import { getAppRuntime } from '../../app/AppRuntime'
 import type { SqliteCore } from '../sqlite/SqliteCore'
 
 const SETTINGS_ROW_ID = 'singleton'
@@ -24,17 +22,13 @@ const normalizeIndexSpeed = (value: string | undefined): KnowledgeIndexSpeed =>
   value === 'fast' ? 'fast' : 'slow'
 
 export class AppSettingsStore {
-  public constructor(
-    private readonly sqlite: SqliteCore,
-    private readonly distribution: AppDistribution = getAppRuntime().distribution
-  ) {}
+  public constructor(private readonly sqlite: SqliteCore) {}
 
   public async get(): Promise<AppSettings> {
     this.sqlite.prepare('INSERT OR IGNORE INTO app_settings (id) VALUES (?)').run(SETTINGS_ROW_ID)
     const row = this.sqlite
       .prepare('SELECT * FROM app_settings WHERE id = ?')
       .get(SETTINGS_ROW_ID) as AppSettingsRow
-    const serviceRoute = this.distribution
     const language = isAppLanguage(row.language) ? row.language : 'system'
     if (row.language !== language) {
       this.sqlite
@@ -55,8 +49,7 @@ export class AppSettingsStore {
       allowAiComputerUse: row.allow_ai_computer_use === 1,
       knowledgeIndexSpeed: normalizeIndexSpeed(row.knowledge_index_speed),
       language,
-      theme,
-      serviceRoute
+      theme
     }
   }
 

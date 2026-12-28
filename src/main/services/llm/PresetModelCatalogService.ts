@@ -22,10 +22,9 @@ import { parseCatalogContextWindowTokens } from '../../../shared/freeModels'
 import { parseEffort } from '../../../shared/llmEffort'
 import { cacheModelIcons, resolveCachedIconUrls } from './modelIconCache'
 import { getUserDataPath } from '../../utils/paths'
-import { buildDesktopAppGatewayHeaders } from '../officialApi/appClient'
+import { fetchPublicCatalog } from './fetchPublicCatalog'
 
 const CACHE_FILE_NAME = 'preset-models-catalog.json'
-const FETCH_TIMEOUT_MS = 15_000
 
 type CachePayload = {
   fetchedAt: number
@@ -160,7 +159,7 @@ export class PresetModelCatalogService {
 
   static getInstance(): PresetModelCatalogService {
     const context = { ...getAppRuntime() }
-    const key = `${context.serviceRoute}-${context.locale}`
+    const key = `${context.distribution}-${context.locale}`
     let instance = this.instances.get(key)
     if (!instance) {
       instance = new PresetModelCatalogService(context)
@@ -172,13 +171,13 @@ export class PresetModelCatalogService {
   private resolveIconUrl(value: string): string {
     if (!routeForOfficialUrl(value)) return value
     const url = new URL(value)
-    return officialUrl(this.context.serviceRoute, `${url.pathname}${url.search}`)
+    return officialUrl(this.context.distribution, `${url.pathname}${url.search}`)
   }
 
   private cachePath(): string {
     return path.join(
       getUserDataPath(),
-      `${this.context.serviceRoute}-${this.context.locale}-${CACHE_FILE_NAME}`
+      `${this.context.distribution}-${this.context.locale}-${CACHE_FILE_NAME}`
     )
   }
 
@@ -250,51 +249,28 @@ export class PresetModelCatalogService {
   }
 
   private async fetchRemote(): Promise<CachePayload> {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
-    try {
-      const domestic = this.context.serviceRoute === 'domestic'
-      const url = serviceApiUrl(
-        this.context.serviceRoute,
-        domestic ? '/api/v1/model-catalog' : '/api/v1/preset-models'
-      )
-      const response = await fetch(url, {
-        method: 'GET',
-        redirect: 'error',
-        headers: {
-          Accept: 'application/json',
-          ...buildDesktopAppGatewayHeaders({ method: 'GET', url, body: '' })
-        },
-        signal: controller.signal
-      })
-      if (!response.ok) {
-        const body = await response.text()
-        throw new Error(
-          [`HTTP ${response.status} ${response.statusText}`.trim(), body]
-            .filter(Boolean)
-            .join('\n\n')
-        )
-      }
-      const body: unknown = await response.json()
-      const parsed = domestic ? parseDomesticResponse(body) : parseResponse(body)
-      if (parsed)
-        parsed.providers = parsed.providers.map((provider) => ({
-          ...provider,
-          models: provider.models.map((model) => ({
-            ...model,
-            iconUrl: this.resolveIconUrl(model.iconUrl)
-          }))
+    const domestic = this.context.distribution === 'domestic'
+    const url = serviceApiUrl(
+      this.context.distribution,
+      domestic ? '/api/v1/model-catalog' : '/api/v1/preset-models'
+    )
+    const body = await fetchPublicCatalog(url)
+    const parsed = domestic ? parseDomesticResponse(body) : parseResponse(body)
+    if (parsed)
+      parsed.providers = parsed.providers.map((provider) => ({
+        ...provider,
+        models: provider.models.map((model) => ({
+          ...model,
+          iconUrl: this.resolveIconUrl(model.iconUrl)
         }))
-      if (!parsed) {
-        throw new Error('预设模型目录数据无效')
-      }
-      return {
-        fetchedAt: Date.now(),
-        updatedAt: parsed.updatedAt,
-        providers: mergePresetCatalogProviders(parsed.providers)
-      }
-    } finally {
-      clearTimeout(timer)
+      }))
+    if (!parsed) {
+      throw new Error('预设模型目录数据无效')
+    }
+    return {
+      fetchedAt: Date.now(),
+      updatedAt: parsed.updatedAt,
+      providers: mergePresetCatalogProviders(parsed.providers)
     }
   }
 
@@ -311,8 +287,7 @@ export class PresetModelCatalogService {
   async refresh(): Promise<PresetModelsSnapshot> {
     if (this.refreshPromise) return this.refreshPromise
     this.refreshPromise = (async () => {
-      await this.ensureLoaded()
-      const next = await this.fetchRemote()
+      const [next] = await Promise.all([this.fetchRemote(), this.ensureLoaded()])
       this.cache = next
       await this.persist(next)
       await cacheModelIcons(this.collectIconUrls(next.providers))

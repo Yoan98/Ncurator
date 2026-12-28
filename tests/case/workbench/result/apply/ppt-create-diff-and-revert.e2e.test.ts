@@ -78,7 +78,14 @@ describe('workbench result e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-APPLY-005-AC1'],
+        acceptance: [
+          'WB-APPLY-005-AC1',
+          // 核对新建两页、表格、仅右侧可见与回退删除，未测试删除页。
+          'WB-PPT-001-AC1',
+          'WB-PPT-001-AC2',
+          'WB-PPT-002-AC4',
+          'WB-APPLY-003-AC2'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

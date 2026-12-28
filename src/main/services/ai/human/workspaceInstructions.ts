@@ -11,7 +11,7 @@ export const WORKSPACE_INSTRUCTION_MAX_FILE_BYTES = 16 * 1024
 const WORKSPACE_INSTRUCTION_HEAD_BYTES = 10 * 1024
 const WORKSPACE_INSTRUCTION_TAIL_BYTES = 6 * 1024
 
-export type WorkspaceInstructionFile = {
+type WorkspaceInstructionFile = {
   absolutePath: string
   originalBytes: number
   includedBytes: number

@@ -21,6 +21,9 @@ describe('settings workspace web e2e', () => {
           'SET-WEB-002-AC4',
           'SET-WEB-002-AC2',
           'SET-WEB-002-AC3',
+          'SET-WEB-003-AC5',
+          // 仅核对空列表的索引入口，清理行为另需已安装的模型。
+          'SET-WEB-004-AC9'
         ],
         caseId: 'web-add-sources-dialog',
         domain: 'settings',
@@ -33,6 +36,9 @@ describe('settings workspace web e2e', () => {
         execute: async (runtime) => {
           const { page } = runtime
           const urlTextarea = page.getByPlaceholder('每行一个 URL')
+          const scan = page.getByRole('button', { name: '检查更新', exact: true })
+          const prepare = page.getByRole('button', { name: '更新索引', exact: true })
+          let emptyListDisabled = false
           let emptyWarningShown = false
           let modalClosedAfterSubmit = false
           let maskClickPreservedInput = false
@@ -49,6 +55,8 @@ describe('settings workspace web e2e', () => {
               })
               await navigateToSettingsSection(page, 'workspace')
               await page.getByRole('tab', { name: /网页/u }).click()
+              await scan.waitFor({ state: 'visible' })
+              emptyListDisabled = (await scan.isDisabled()) && (await prepare.isDisabled())
               webManagementEmbedded =
                 (await getSettingsLocator(page, importSelectors.webSourceSection).isVisible()) &&
                 (await getSettingsLocator(page, importSelectors.webSourceList).isVisible()) &&
@@ -99,6 +107,11 @@ describe('settings workspace web e2e', () => {
             }
           })
 
+          const scanEnabled = await scan.isEnabled()
+          const pending = await getSettingsLocator(
+            page,
+            importSelectors.webSourcePendingIndexCount
+          ).innerText()
           await runtime.step({
             name: 'reopen-dialog',
             message: '重新打开弹窗，检查输入内容是否已经清空。',
@@ -109,6 +122,9 @@ describe('settings workspace web e2e', () => {
           })
 
           return {
+            emptyListDisabled,
+            scanEnabled,
+            pending,
             emptyWarningShown,
             modalClosedAfterSubmit,
             maskClickPreservedInput,
@@ -128,6 +144,15 @@ describe('settings workspace web e2e', () => {
               '网页资料列表和添加入口应直接位于当前工作空间详情中，并保持在工作空间设置路由，对齐 SET-WORKSPACE-005-AC3、SET-WEB-001-AC3。',
             data: result
           })
+
+          await runtime.assertThat(
+            result.emptyListDisabled && result.scanEnabled && result.pending === '2',
+            {
+              name: 'web-source-list-action-availability',
+              message: '空列表不允许检查或索引，添加两条待索引网页后可以检查更新。',
+              data: result
+            }
+          )
 
           await runtime.assertThat(result.emptyWarningShown, {
             name: 'empty-submit-is-blocked',

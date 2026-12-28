@@ -1,7 +1,7 @@
 import type { KillableProcess } from './commandProcess'
 import type { AiRuntimePlatform } from '../../../../types'
 
-export type TerminalShellConfig = {
+type TerminalShellConfig = {
   executable: string
   args: string[]
 }

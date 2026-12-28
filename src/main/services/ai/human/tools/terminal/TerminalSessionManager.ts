@@ -29,7 +29,7 @@ type WatchOptions = {
 }
 type Authority = Pick<AiRunContext, 'executionPermission' | 'workspaceRoots'>
 type TerminalTiming = ReturnType<AiPerformanceLog['terminal']>
-export type TerminalSessionStatus = 'running' | 'stopping' | 'exited'
+type TerminalSessionStatus = 'running' | 'stopping' | 'exited'
 export type TerminalCommandObserver = (input: {
   terminalId: string
   tty: boolean

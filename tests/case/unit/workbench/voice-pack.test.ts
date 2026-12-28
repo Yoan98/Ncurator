@@ -15,7 +15,7 @@ it('requires opt-in, rejects damaged speech packs and respects cancellation', as
     expect(await load(false)).toBeNull()
     expect(request).not.toHaveBeenCalled()
     await expect(load(true)).rejects.toThrow('integrity')
-    expect(progress).toHaveBeenCalledWith(1)
+    expect(progress).toHaveBeenCalledWith(0)
     expect(await readdir(root)).toEqual([])
     controller.abort()
     await expect(load(true)).rejects.toHaveProperty('name', 'AbortError')

@@ -89,7 +89,9 @@ async function openDocument(runtime: E2ETestRuntime, caseId: string) {
       )
     ).stdout.trim()
     if (previous && !/^\d+(,\d+)*$/u.test(previous)) throw new Error('无法确认已有记事本进程')
-    const app = spawn('notepad.exe', [file], { cwd: homedir(), stdio: 'ignore' })
+    const windows = process.env.SystemRoot
+    if (!windows) throw new Error('无法定位 Windows 系统目录')
+    const app = spawn(path.join(windows, 'System32', 'notepad.exe'), [file], { cwd: homedir(), stdio: 'ignore' })
     await new Promise<void>((resolve, reject) => {
       app.once('spawn', resolve)
       app.once('error', reject)

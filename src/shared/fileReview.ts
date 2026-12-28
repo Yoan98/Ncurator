@@ -2,7 +2,7 @@ import type { PdfReview } from './pdfReview'
 import { z } from 'zod'
 import type { WpsIntegrationIssue } from './wpsIntegration'
 
-export const reviewLocationSchema = z.discriminatedUnion('kind', [
+const reviewLocationSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('docx'),
     part: z.string(),
@@ -32,7 +32,7 @@ export const reviewLocationSchema = z.discriminatedUnion('kind', [
   })
 ])
 export type ReviewLocation = z.infer<typeof reviewLocationSchema>
-export const reviewRegionSchema = z.object({
+const reviewRegionSchema = z.object({
   id: z.string().min(1),
   surface: z.string(),
   key: z.string(),

@@ -51,6 +51,52 @@ describe('conversationProjection', () => {
     expect(messages.find((m) => m.id === 'active-assistant')).not.toHaveProperty('runDurationMs')
   })
 
+  it('replays persisted timing, follow-up order and attachments together (WB-COMPOSER-016-AC3)', () => {
+    const run = buildRun({ id: 'task', createdAt: 1000, finishedAt: 43000, finalAnswer: '完成' })
+    const attachment = {
+      id: 'file',
+      name: 'notes.txt',
+      path: 'notes.txt',
+      status: 'ready',
+      kind: 'file'
+    }
+    const input = (seq: number, messageId: string) =>
+      buildLogRecord({
+        runId: run.id,
+        seq,
+        createdAt: 1000 + seq,
+        entry: {
+          kind: 'user',
+          messageId,
+          input: messageId,
+          content: messageId,
+          context: { selectedReferences: [], attachments: seq === 2 ? [attachment] : [] }
+        }
+      })
+    const records = [
+      buildLogRecord({
+        runId: run.id,
+        seq: 3,
+        createdAt: 3000,
+        entry: { kind: 'assistant', content: '完成', toolCalls: [] }
+      }),
+      input(2, 'follow-up'),
+      input(1, run.userMessageId)
+    ]
+    const messages = projectAiConversationMessages({
+      partnerId: run.partnerId,
+      runs: [run],
+      records
+    })
+    expect(messages.map((item) => item.id)).toEqual([
+      run.userMessageId,
+      'follow-up',
+      run.assistantMessageId
+    ])
+    expect(messages[1].attachments).toEqual([attachment])
+    expect(messages[2]).toMatchObject({ content: '完成', timestamp: 3000, runDurationMs: 42000 })
+  })
+
   it('previews the last visible progress in a historical turn with no final answer', () => {
     const run = buildRun({
       id: 'continued',

@@ -1,7 +1,6 @@
 import { PRODUCT_NAME_EN, PRODUCT_NAME_ZH } from './constants'
 
 export type AppDistribution = 'domestic' | 'international'
-export type ServiceRoute = AppDistribution
 export type AppLocale = 'zh-CN' | 'en'
 export type AppLanguage = 'system' | AppLocale
 /** Three-state appearance: the OS preference is only honoured by `system`. */
@@ -12,20 +11,19 @@ export type AppResolvedTheme = 'light' | 'dark'
 export interface AppRuntimeSnapshot {
   distribution: AppDistribution
   locale: AppLocale
-  serviceRoute: ServiceRoute
   /** Resolved appearance. Main resolves the OS preference so the first frame is never wrong. */
   theme: AppResolvedTheme
   accountWebOrigin?: string
 }
 
-const isServiceRoute = (value: string | undefined | null): value is ServiceRoute =>
+const isAppDistribution = (value: string | undefined | null): value is AppDistribution =>
   value === 'domestic' || value === 'international'
 export const isAppLanguage = (value: string | undefined | null): value is AppLanguage =>
   value === 'system' || value === 'zh-CN' || value === 'en'
 export const isAppTheme = (value: string | undefined | null): value is AppTheme =>
   value === 'system' || value === 'light' || value === 'dark'
 export const resolveDistribution = (value?: string | null): AppDistribution => {
-  if (!isServiceRoute(value)) throw new Error('Invalid application distribution')
+  if (!isAppDistribution(value)) throw new Error('Invalid application distribution')
   return value
 }
 
@@ -48,11 +46,11 @@ export const resolveAppLocale = (
   return 'en'
 }
 
-export const OFFICIAL_ORIGINS: Record<ServiceRoute, string> = {
+export const OFFICIAL_ORIGINS: Record<AppDistribution, string> = {
   domestic: 'https://www.guanzhangai.cn',
   international: 'https://www.ncurator.com'
 }
-export const OFFICIAL_API_ORIGINS: Record<ServiceRoute, string> = {
+export const OFFICIAL_API_ORIGINS: Record<AppDistribution, string> = {
   domestic: 'https://api.guanzhangai.cn',
   international: OFFICIAL_ORIGINS.international
 }
@@ -63,9 +61,9 @@ export const desktopAppName = (locale: AppLocale, development: boolean): string 
   if (!development) return name
   return locale === 'zh-CN' ? `${name}（开发版）` : `${name} (Development)`
 }
-export const officialUrl = (route: ServiceRoute, pathname: string): string =>
+export const officialUrl = (route: AppDistribution, pathname: string): string =>
   `${OFFICIAL_ORIGINS[route]}${pathname}`
-export const officialApiUrl = (route: ServiceRoute, pathname: string): string =>
+export const officialApiUrl = (route: AppDistribution, pathname: string): string =>
   `${OFFICIAL_API_ORIGINS[route]}${pathname}`
 export const manualUrl = (runtime: AppRuntimeSnapshot, anchor = ''): string =>
   officialUrl(runtime.distribution, `/${runtime.locale === 'zh-CN' ? 'zh' : 'en'}/manual${anchor}`)
@@ -75,7 +73,7 @@ export const contactUrl = (runtime: AppRuntimeSnapshot): string =>
   officialUrl(runtime.distribution, `/${runtime.locale === 'zh-CN' ? 'zh' : 'en'}/contact`)
 export const downloadPageUrl = (runtime: AppRuntimeSnapshot): string =>
   officialUrl(runtime.distribution, `/${runtime.locale === 'zh-CN' ? 'zh' : 'en'}`)
-export const routeForOfficialUrl = (value: string): ServiceRoute | null => {
+export const routeForOfficialUrl = (value: string): AppDistribution | null => {
   try {
     const origin = new URL(value).origin
     if (origin === OFFICIAL_ORIGINS.domestic || origin === OFFICIAL_API_ORIGINS.domestic) return 'domestic'

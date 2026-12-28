@@ -142,11 +142,9 @@ export class RemoteWorkbench {
     })
     const projected = rows ?? steps(messageLogRecords)
     const reads = await this.files.processFiles(partner, id, assistantMessageId, messageLogRecords)
-    return projected.map(({ readCalls, ...step }) => {
-      const files = (readCalls ?? [step.id]).flatMap((call) => reads.get(call) ?? [])
-      return files.length
-        ? { ...step, files: [...new Map(files.map((file) => [file.id, file])).values()] }
-        : step
+    return projected.map((step) => {
+      if (!step.rows) return { ...step, files: reads.get(step.id) }
+      return { ...step, rows: step.rows.map((row) => ({ ...row, files: reads.get(row.id) })) }
     })
   }
 
@@ -234,13 +232,19 @@ export class RemoteWorkbench {
         group && records.length
           ? groupConversationChanges(filterVisibleFileChangeRecords(records, userPaths)).get(group)
           : undefined
-      const files = await this.files.describe(msg, changes)
+      const receipt =
+        msg.inputSource === 'subagent' || msg.inputSource === 'termination'
+          ? msg.inputSource
+          : undefined
+      const files = receipt ? [] : await this.files.describe(msg, changes)
       const row = {
         id: msg.id,
         role: msg.role,
         at: msg.timestamp,
+        anchor: msg.role === 'user' ? msg.processAnchor : undefined,
+        receipt,
         group,
-        text: msg.content || '',
+        text: receipt ? '' : msg.content || '',
         error: msg.error,
         pending: msg.pending,
         durationMs: msg.runDurationMs,
@@ -364,20 +368,25 @@ export class RemoteWorkbench {
       if (pending) return pending
       const submit = async () => {
         const uploads = await this.files.prepare(peer, partner, tokens)
-        if (!valid()) throw new Error('unpaired')
-        const result = await this.runs.submit(
-          {
-            partnerId: partner,
-            mainModel: model,
-            preference: state.composer.aiPreference,
-            executionPermission: state.composer.executionPermission,
-            contentNodes: [{ kind: 'text', text }],
-            attachments: uploads.items
-          },
-          'remote'
-        )
-        if (!result.success) return { error: result.error || '发送失败' }
-        uploads.consume()
+        let consumed = false
+        try {
+          if (!valid()) throw new Error('unpaired')
+          const result = await this.runs.submit(
+            {
+              partnerId: partner,
+              mainModel: model,
+              preference: state.composer.aiPreference,
+              executionPermission: state.composer.executionPermission,
+              contentNodes: [{ kind: 'text', text }],
+              attachments: uploads.items
+            },
+            'remote'
+          )
+          if (!result.success) return { error: result.error || '发送失败' }
+          consumed = true
+        } finally {
+          uploads.release(consumed)
+        }
         this.sent.add(key)
         if (this.sent.size > 2048) this.sent.delete(this.sent.keys().next().value!)
         return { ok: true }

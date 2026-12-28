@@ -36,13 +36,14 @@ import {
   HiPencilSquare,
   HiOutlineTrash
 } from 'react-icons/hi2'
-import { MODEL_SOURCES, type ModelSource } from '../../../../shared/modelSources'
-import type {
-  ModelInfo,
-  DownloadProgressPayload,
-  ActiveDownloadSnapshot,
-  DownloadStatus
-} from './types'
+import {
+  MODEL_SOURCES,
+  type ModelSource,
+  type ModelInfo,
+  type ModelDownloadProgress,
+  type ActiveVectorDownloadSnapshot,
+  type DownloadStatus
+} from '../../../../shared/modelSources'
 import { vectorSelectors } from '../../testing/selectors'
 
 const modelSourceLabel: Record<ModelSource, string> = {
@@ -375,7 +376,7 @@ const VectorModelSettingsPanel: React.FC = () => {
 
   const applyDownloadState = useCallback(
     (
-      data: DownloadProgressPayload | ActiveDownloadSnapshot,
+      data: ModelDownloadProgress | ActiveVectorDownloadSnapshot,
       status: DownloadStatus = 'downloading'
     ): void => {
       if (status === 'downloading') {
@@ -434,7 +435,7 @@ const VectorModelSettingsPanel: React.FC = () => {
   useEffect(() => {
     let disposed = false
 
-    const handleProgress = (data: DownloadProgressPayload) => {
+    const handleProgress = (data: ModelDownloadProgress) => {
       if (disposed) return
       applyDownloadState(data, data.status)
     }

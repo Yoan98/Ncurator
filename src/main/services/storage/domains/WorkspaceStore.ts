@@ -165,10 +165,6 @@ export class WorkspaceStore {
     })
   }
 
-  public clearWorkspaceExclusions(id: string): void {
-    this.sqlite.prepare('DELETE FROM workspace_index_exclusion WHERE workspace_id=?').run(id)
-  }
-
   public async deleteWorkspace(id: string): Promise<void> {
     this.sqlite.transaction(() => {
       this.sqlite.prepare('DELETE FROM workspace_source WHERE id = ?').run(id)
@@ -270,10 +266,6 @@ export class WorkspaceStore {
     >
   ): Promise<void> {
     updateById(this.sqlite, 'workspace_file_index', id, values)
-  }
-
-  public async deleteWorkspaceFileIndexRecords(workspaceId: string): Promise<void> {
-    this.sqlite.prepare('DELETE FROM workspace_file_index WHERE workspace_id = ?').run(workspaceId)
   }
 
   public async deleteWorkspaceFileIndexRecordsByIds(ids: string[]): Promise<void> {

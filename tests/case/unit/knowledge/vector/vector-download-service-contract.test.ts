@@ -5,10 +5,8 @@ import { afterEach, beforeEach, describe, it, vi } from 'vitest'
 import { EmbeddingService } from '../../../../../src/main/services/vector/EmbeddingService'
 import { ModelService } from '../../../../../src/main/services/model/ModelService'
 import { VectorModelDownloadService } from '../../../../../src/main/services/model/VectorModelDownloadService'
-import type {
-  ModelDownloadProgress,
-  ModelDownloadProgressReporter
-} from '../../../../../src/main/services/model/ModelService'
+import type { ModelDownloadProgress } from '../../../../../src/shared/modelSources'
+import type { ModelDownloadProgressReporter } from '../../../../../src/main/services/model/ModelService'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import { TransformersEmbeddingExecutor } from '../../../../../src/main/services/vector/runtime/TransformersEmbeddingExecutor'
 

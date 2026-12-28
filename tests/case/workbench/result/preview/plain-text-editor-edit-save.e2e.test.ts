@@ -39,6 +39,8 @@ describe('workbench result e2e', () => {
           'WB-EDIT-001-AC4',
           'WB-EDIT-001-AC6',
           'WB-EDIT-001-AC10',
+          // 仅核对 TXT 和 JSON 文本编辑路径。
+          'WB-PANEL-003-AC4'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

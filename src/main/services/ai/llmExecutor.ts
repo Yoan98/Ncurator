@@ -76,7 +76,7 @@ type BaseLlmInvocationInput = {
   onActivity?: () => void
 }
 
-export type AiLlmTextInvocationInput = BaseLlmInvocationInput
+type AiLlmTextInvocationInput = BaseLlmInvocationInput
 
 type AiLlmStructuredDriverInput = BaseLlmInvocationInput & {
   schema: z.ZodType<Record<string, unknown>>
@@ -92,7 +92,7 @@ export type AiLlmTextDriverResult = {
   usageMetadata?: JsonObject
 }
 
-export type AiLlmTextMessagesDriverInput = {
+type AiLlmTextMessagesDriverInput = {
   caller: string
   cfg: LlmRuntimeConfig
   schemaName: string
@@ -144,7 +144,7 @@ export type AiLlmTextMessagesRequest = {
   onTextDelta?: (text: string) => void
 }
 
-export type AiLlmStructuredRequest<T extends Record<string, unknown>> = {
+type AiLlmStructuredRequest<T extends Record<string, unknown>> = {
   caller: string
   taskId?: string
   schemaName: string
@@ -157,7 +157,7 @@ export type AiLlmStructuredRequest<T extends Record<string, unknown>> = {
   retryOutputErrors?: boolean
 }
 
-export type AiLlmToolCallDriverInput = {
+type AiLlmToolCallDriverInput = {
   caller: string
   cfg: LlmRuntimeConfig
   schemaName: string
@@ -180,7 +180,7 @@ export type AiLlmToolCallDriverResult = {
   finishReason?: AiLlmFinishReason
 }
 
-export type AiLlmFinishReason =
+type AiLlmFinishReason =
   | 'stop'
   | 'tool_calls'
   | 'length'

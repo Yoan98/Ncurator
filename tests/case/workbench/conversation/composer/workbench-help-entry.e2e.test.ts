@@ -25,21 +25,21 @@ describe('workbench conversation e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          const { serviceRoute } = await page.evaluate(() => window.api.appSettingsGet())
+          const { distribution } = await page.evaluate(() => window.api.appStartupGetStatus())
           const locale = await page.locator('html').getAttribute('lang')
           const origin =
-            serviceRoute === 'domestic' ? 'https://www.guanzhangai.cn' : 'https://www.ncurator.com'
+            distribution === 'domestic' ? 'https://www.guanzhangai.cn' : 'https://www.ncurator.com'
           const contactUrl = origin + (locale === 'zh-CN' ? '/zh/contact' : '/en/contact')
           await navigateToWorkbench(page, { waitForSessionListText: false })
-          if (serviceRoute === 'domestic') await page.getByTestId('desktop-account-menu').click()
+          if (distribution === 'domestic') await page.getByTestId('desktop-account-menu').click()
           const helpButton =
-            serviceRoute === 'domestic'
+            distribution === 'domestic'
               ? page.getByRole('menuitem', { name: /^(帮助|Help)$/u })
               : getWorkbenchLocator(page, workbenchSelectors.settingsHelpButton)
           await helpButton.waitFor({ state: 'visible' })
           const routeBeforeClick = await page.evaluate(() => window.location.hash)
           const accessibleName =
-            serviceRoute === 'domestic'
+            distribution === 'domestic'
               ? await helpButton.innerText()
               : (await helpButton.getAttribute('aria-label')) || ''
           await helpButton.click()

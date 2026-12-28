@@ -70,9 +70,3 @@ export const TERMINAL_WRITE_STDIN_SCHEMA = z
     path: ['chars'],
     message: 'action 与非空 chars 不能同时提供'
   })
-
-export type {
-  TerminalRunOutput,
-  TerminalSessionLimitOutput,
-  TerminalToolStatus
-} from './outputTypes'

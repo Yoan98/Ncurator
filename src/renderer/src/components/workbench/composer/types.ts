@@ -6,13 +6,13 @@ import type {
   SelectedReference
 } from '../../../../../shared/types'
 
-export type ComposerTextNode = {
+type ComposerTextNode = {
   id: string
   kind: 'text'
   text: string
 }
 
-export type ComposerScopeNode = {
+type ComposerScopeNode = {
   id: string
   kind: 'scope'
   scope: SelectedReference

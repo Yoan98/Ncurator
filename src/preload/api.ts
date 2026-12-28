@@ -52,7 +52,12 @@ import type {
   OpenFileReviewLocationRequest,
   ReviewNavigationResult
 } from '../shared/fileReview'
-import type { ModelSource } from '../shared/modelSources'
+import type {
+  ActiveVectorDownloadSnapshot,
+  ModelDownloadProgress,
+  ModelInfo,
+  ModelSource
+} from '../shared/modelSources'
 import type { WpsIntegrationNotice } from '../shared/wpsIntegration'
 import type {
   PartnerCacheRequest,
@@ -65,6 +70,8 @@ import type { PresetModelsSnapshot } from '../shared/llmPresets'
 import type { DesktopAccountCommand, DesktopAccountSnapshot } from '../shared/desktopAccount'
 import type { ImagePriceRange, ManagedModelsResult } from '../shared/managedModels'
 import type {
+  ExportExcelFileRequest,
+  WriteExcelFileRequest,
   AppSettings,
   ComputerUsePermissionAction,
   ConfirmDialogRequest,
@@ -105,7 +112,6 @@ import type {
   AttachmentCreateFromPathRequest,
   AttachmentProcessResponse,
   AttachmentSaveRequest,
-  Partner,
   PartnerListItem,
   PartnerCreateRequest,
   PartnerCreateResponse,
@@ -145,9 +151,7 @@ import type {
   LlmManualModelAddRequest,
   LlmManualModelAddResponse,
   PrepareWorkspaceRequest,
-  RefreshWebSourceRequest,
   PickDirectoryResponse,
-  PickFileResponse,
   ListOpenWithApplicationsRequest,
   ListOpenWithApplicationsResponse,
   OpenFileWithApplicationRequest,
@@ -156,11 +160,9 @@ import type {
   ReferenceItemListResponse,
   ScanWebSourcesRequest,
   WebSourceListResponse,
-  WebSourceMutationResponse,
   WorkspaceIndexCancelRequest,
   WorkspaceIndexPrepareSessionBeginRequest,
   WebIngestPayload,
-  SetWorkspaceRootPathRequest,
   GetAiFileChangeRecordRequest,
   GetAiFileChangeRecordResponse,
   ListAiFileChangeRecordsRequest,
@@ -193,37 +195,6 @@ import type {
   WriteTextFileResponse
 } from '../shared/types'
 
-export type ModelInfo = {
-  id: string
-  name: string
-  description: string
-  tags: string[]
-  isDownloaded: boolean
-}
-
-export type DownloadProgress = {
-  repoId: string
-  file?: string
-  status: 'downloading' | 'completed' | 'error' | 'cancelled'
-  progress: number
-  totalFiles?: number
-  completedFiles?: number
-  error?: string
-  source?: ModelSource
-  failedSource?: ModelSource
-}
-
-export type ActiveDownloadSnapshot = {
-  repoId: string
-  status: 'downloading'
-  progress: number
-  currentFile: string
-  totalFiles: number
-  completedFiles: number
-  source: ModelSource
-  updatedAt: number
-}
-
 export type DesktopApi = {
   remoteControl: (command: RemoteCommand) => Promise<RemoteStatus>
   voicePack: (action: 'load' | 'install' | 'cancel') => Promise<Uint8Array[] | null>
@@ -234,9 +205,6 @@ export type DesktopApi = {
   imagePriceRangeGet: () => Promise<ImagePriceRange | null>
   managedModelsGet: () => Promise<ManagedModelsResult>
   onDesktopAccountChanged: (listener: (snapshot: DesktopAccountSnapshot) => void) => () => void
-  ingestWeb: (
-    payload: WebIngestPayload
-  ) => Promise<{ success: boolean; count?: number; error?: string }>
   ingestWebs: (
     payload: WebIngestPayload[]
   ) => Promise<{ success: boolean; created?: number; error?: string }>
@@ -248,13 +216,11 @@ export type DesktopApi = {
   onFileWatchChange: (cb: (event: FileWatchChangeEvent) => void) => () => void
   revealPath: (filePath: string) => Promise<{ success: boolean; error?: string }>
   pickDirectory: () => Promise<PickDirectoryResponse>
-  pickFile: (defaultPath?: string) => Promise<PickFileResponse>
   workspaceExclusions: () => Promise<string[]>
   workspaceSetExclusions: (paths: string[]) => Promise<void>
   workspaceClearIndex: () => Promise<void>
   workspaceList: () => Promise<WorkspaceListResponse>
   workspaceCreate: (payload: CreateWorkspaceSourceRequest) => Promise<WorkspaceMutationResponse>
-  workspaceSetRootPath: (payload: SetWorkspaceRootPathRequest) => Promise<WorkspaceMutationResponse>
   workspaceDelete: (workspaceId: string) => Promise<DeleteWorkspaceSourceResponse>
   workspaceTree: (payload: ListWorkspaceTreeRequest) => Promise<WorkspaceTreeListResponse>
   workspaceDirectoryList: (
@@ -277,16 +243,15 @@ export type DesktopApi = {
   webSourceList: (payload: ListWebSourcesRequest) => Promise<WebSourceListResponse>
   webSourcesScan: (payload: ScanWebSourcesRequest) => Promise<WorkspaceJobResponse>
   webSourcesPrepare: (payload: PrepareWebSourcesRequest) => Promise<WorkspaceJobResponse>
-  webSourceRefresh: (payload: RefreshWebSourceRequest) => Promise<WebSourceMutationResponse>
   webSourceDelete: (payload: DeleteWebSourceRequest) => Promise<DeleteWebSourceResponse>
   sourceListRefresh: (cb: () => void) => () => void
   downloadModel: (
     repoId: string,
     source?: ModelSource
   ) => Promise<{ success: boolean; error?: string }>
-  onDownloadProgress: (cb: (progressData: DownloadProgress) => void) => void
+  onDownloadProgress: (cb: (progressData: ModelDownloadProgress) => void) => void
   removeDownloadProgressListeners: () => void
-  getActiveDownload: () => Promise<ActiveDownloadSnapshot | null>
+  getActiveDownload: () => Promise<ActiveVectorDownloadSnapshot | null>
   deleteModel: (repoId: string) => Promise<{ success: boolean; error?: string }>
   getModels: () => Promise<ModelInfo[]>
   getEmbeddingStatus: () => Promise<EmbeddingRuntimeSnapshot>
@@ -298,12 +263,8 @@ export type DesktopApi = {
   readFile: (filePath: string) => Promise<Uint8Array>
   fileExists: (filePath: string) => Promise<boolean>
   canWriteOfficeFile: (filePath: string) => Promise<boolean>
-  exportExcelFile: (
-    payload: import('../shared/types').ExportExcelFileRequest
-  ) => Promise<Uint8Array>
-  writeExcelFile: (
-    payload: import('../shared/types').WriteExcelFileRequest
-  ) => Promise<WriteTextFileResponse>
+  exportExcelFile: (payload: ExportExcelFileRequest) => Promise<Uint8Array>
+  writeExcelFile: (payload: WriteExcelFileRequest) => Promise<WriteTextFileResponse>
   writeOfficeFile: (payload: WriteOfficeFileRequest) => Promise<WriteTextFileResponse>
   writeTextFile: (payload: WriteTextFileRequest) => Promise<WriteTextFileResponse>
   attachmentCover: (path: string, id: string) => Promise<string | null>
@@ -326,7 +287,6 @@ export type DesktopApi = {
   partnerList: () => Promise<PartnerListItem[]>
   partnerCreate: (payload: PartnerCreateRequest) => Promise<PartnerCreateResponse>
   partnerUpdate: (payload: PartnerUpdateRequest) => Promise<PartnerUpdateResponse>
-  partnerSave: (partner: Partner) => Promise<{ success: boolean; error?: string }>
   sideChatOpen: (ownerId: string) => Promise<string>
   sideChatClose: (ids: string[]) => Promise<void>
   partnerReorder: (ids: string[]) => Promise<void>
@@ -445,7 +405,6 @@ export type DesktopApi = {
   browserPanelShow: (payload: BrowserPanelShowRequest) => Promise<BrowserPanelPresentationResponse>
   browserPanelHide: (payload?: BrowserPanelHideRequest) => Promise<BrowserPanelMutationResponse>
   browserPanelOpenMenu: (payload: BrowserPanelMenuRequest) => Promise<BrowserPanelMutationResponse>
-  browserPanelCloseMenu: () => Promise<BrowserPanelMutationResponse>
   browserPanelCapture: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelCaptureResponse>
   browserPanelReload: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelMutationResponse>
   browserPanelStop: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelMutationResponse>
@@ -453,9 +412,6 @@ export type DesktopApi = {
     payload: BrowserTabMutationRequest
   ) => Promise<BrowserPanelMutationResponse>
   browserPanelStateGet: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelStateResponse>
-  browserPanelZoomIn: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelStateResponse>
-  browserPanelZoomOut: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelStateResponse>
-  browserPanelZoomReset: (payload: BrowserTabMutationRequest) => Promise<BrowserPanelStateResponse>
   onBrowserPanelStateChange: (cb: (state: BrowserTabState) => void) => () => void
   aiFileChangeList: (
     payload?: ListAiFileChangeRecordsRequest

@@ -1,3 +1,4 @@
+import type { TextFileReadOutput } from './outputTypes'
 import { bindTool } from '../utils/bindTool'
 import { applyUniqueTextEdits } from '../../../../../utils/textEdits'
 import fs from 'node:fs/promises'
@@ -22,8 +23,7 @@ import {
   TEXT_FILE_READ_MAX_LINES,
   type FileWriteInput,
   type FileEditInput,
-  type FileReadInput,
-  type FileReadOutput
+  type FileReadInput
 } from './toolSchemas'
 import {
   calculateBufferChecksum,
@@ -215,7 +215,7 @@ const truncateTextFileLine = (value: string): string => {
   return `${characters.slice(0, TEXT_FILE_READ_MAX_LINE_CHARS).join('')}...（本行已截断至 ${TEXT_FILE_READ_MAX_LINE_CHARS} 个字符）`
 }
 
-const readTextFile = async (args: FileReadInput): Promise<FileReadOutput> => {
+const readTextFile = async (args: FileReadInput): Promise<TextFileReadOutput> => {
   const sourcePath = await resolveSafeTextFilePath({
     sourcePath: args.sourcePath,
     allowMissing: false

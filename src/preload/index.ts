@@ -31,18 +31,18 @@ import {
   APP_THEME_CHANGED_CHANNEL
 } from '../shared/constants'
 import type { AppResolvedTheme } from '../shared/appPreferences'
-import type { DesktopApi, DownloadProgress } from './api'
+import type { DesktopApi } from './api'
 import {
   DESKTOP_ACCOUNT_CHANGED,
   DESKTOP_ACCOUNT_COMMAND,
   type DesktopAccountSnapshot
 } from '../shared/desktopAccount'
 import { MANAGED_MODELS_GET } from '../shared/managedModels'
-import { isModelSource, type ModelSource } from '../shared/modelSources'
+import { isModelSource, type ModelDownloadProgress, type ModelSource } from '../shared/modelSources'
 
 const isE2EFixtureMode = process.env.NCURATOR_E2E_MODE === '1'
 const isE2EObserverEnabled = isE2EFixtureMode || process.env.NCURATOR_E2E_OBSERVER === '1'
-const downloadProgressListeners = new Set<(progressData: DownloadProgress) => void>()
+const downloadProgressListeners = new Set<(progressData: ModelDownloadProgress) => void>()
 const workspaceIndexJobProgressListeners = new Set<(job: WorkspaceIndexJobRecord) => void>()
 const appUpdateFixtureListeners = new Set<(snapshot: AppUpdateSnapshot) => void>()
 const systemNotificationPartnerListeners = new Set<(partnerId: string) => void>()
@@ -98,7 +98,7 @@ const emitE2ELlmIo = (record: AiLlmIoRecord): void => {
   )
 }
 
-const emitDownloadProgress = (payload: DownloadProgress): void => {
+const emitDownloadProgress = (payload: ModelDownloadProgress): void => {
   for (const listener of downloadProgressListeners) {
     listener(payload)
   }
@@ -181,8 +181,6 @@ const api: DesktopApi = {
   },
   startupAction: (action, detail) => ipcRenderer.invoke('startup-action', action, detail),
   appQuit: () => ipcRenderer.invoke(APP_QUIT_CHANNEL),
-  ingestWeb: (payload): Promise<{ success: boolean; count?: number; error?: string }> =>
-    ipcRenderer.invoke('ingest-web', payload),
   ingestWebs: (payload): Promise<{ success: boolean; created?: number; error?: string }> =>
     ipcRenderer.invoke('ingest-webs', payload),
   openExternal: async (url: string): Promise<{ success: boolean; error?: string }> => {
@@ -239,7 +237,6 @@ const api: DesktopApi = {
     emitE2EIpcCall('pickDirectoryResult', response)
     return response
   },
-  pickFile: (defaultPath?: string) => ipcRenderer.invoke('pick-file', defaultPath),
   getFileReview: (payload) => ipcRenderer.invoke('file-review-get', payload),
   getFileReviewVersion: (payload) => ipcRenderer.invoke('file-review-version', payload),
   openFileReviewLocation: (payload) => ipcRenderer.invoke('file-review-open-location', payload),
@@ -273,7 +270,6 @@ const api: DesktopApi = {
   workspaceClearIndex: () => ipcRenderer.invoke('workspace-clear-index'),
   workspaceList: () => ipcRenderer.invoke('workspace-list'),
   workspaceCreate: (payload) => ipcRenderer.invoke('workspace-create', payload),
-  workspaceSetRootPath: (payload) => ipcRenderer.invoke('workspace-set-root-path', payload),
   workspaceDelete: (workspaceId: string) => ipcRenderer.invoke('workspace-delete', workspaceId),
   workspaceTree: (payload) => ipcRenderer.invoke('workspace-tree', payload),
   workspaceDirectoryList: (payload) => {
@@ -320,12 +316,6 @@ const api: DesktopApi = {
   webSourceList: (payload) => ipcRenderer.invoke('web-source-list', payload),
   webSourcesScan: (payload) => ipcRenderer.invoke('web-sources-scan', payload),
   webSourcesPrepare: (payload) => ipcRenderer.invoke('web-sources-prepare', payload),
-  webSourceRefresh: async (payload) => {
-    emitE2EIpcCall('webSourceRefresh', {
-      webSourceId: String(payload.webSourceId || '').trim()
-    })
-    return ipcRenderer.invoke('web-source-refresh', payload)
-  },
   webSourceDelete: (payload) => ipcRenderer.invoke('web-source-delete', payload),
   sourceListRefresh: (cb: () => void) => {
     const listener = (): void => cb()
@@ -419,7 +409,6 @@ const api: DesktopApi = {
   partnerList: () => ipcRenderer.invoke('chat-session-list'),
   partnerCreate: (payload) => ipcRenderer.invoke('partner-create', payload),
   partnerUpdate: (payload) => ipcRenderer.invoke('partner-update', payload),
-  partnerSave: (partner) => ipcRenderer.invoke('chat-session-save', partner),
   sideChatOpen: (owner) => ipcRenderer.invoke('side-chat-open', owner),
   sideChatClose: (ids) => ipcRenderer.invoke('side-chat-close', ids),
   partnerReorder: (ids) => ipcRenderer.invoke('partner-reorder', ids),
@@ -581,15 +570,11 @@ const api: DesktopApi = {
   browserPanelShow: (payload) => ipcRenderer.invoke('browser-panel-show', payload),
   browserPanelHide: (payload) => ipcRenderer.invoke('browser-panel-hide', payload),
   browserPanelOpenMenu: (payload) => ipcRenderer.invoke('browser-panel-open-menu', payload),
-  browserPanelCloseMenu: () => ipcRenderer.invoke('browser-panel-close-menu'),
   browserPanelCapture: (payload) => ipcRenderer.invoke('browser-panel-capture', payload),
   browserPanelReload: (payload) => ipcRenderer.invoke('browser-panel-reload', payload),
   browserPanelStop: (payload) => ipcRenderer.invoke('browser-panel-stop', payload),
   browserPanelOpenExternal: (payload) => ipcRenderer.invoke('browser-panel-open-external', payload),
   browserPanelStateGet: (payload) => ipcRenderer.invoke('browser-panel-state-get', payload),
-  browserPanelZoomIn: (payload) => ipcRenderer.invoke('browser-panel-zoom-in', payload),
-  browserPanelZoomOut: (payload) => ipcRenderer.invoke('browser-panel-zoom-out', payload),
-  browserPanelZoomReset: (payload) => ipcRenderer.invoke('browser-panel-zoom-reset', payload),
   aiFileChangeList: (payload) => ipcRenderer.invoke('ai-file-change-list', payload),
   aiFileChangeGet: (payload) => ipcRenderer.invoke('ai-file-change-get', payload),
   aiFileChangeRevert: (payload) => {
@@ -766,7 +751,7 @@ const api: DesktopApi = {
   }
 }
 
-ipcRenderer.on('download-progress', (_event, data: DownloadProgress) => {
+ipcRenderer.on('download-progress', (_event, data: ModelDownloadProgress) => {
   emitDownloadProgress(data)
 })
 

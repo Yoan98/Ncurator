@@ -19,7 +19,7 @@ export type ToolFamilyBuildInput = {
   taskId: string
 }
 
-export type ToolFamilyBuilder = (input: ToolFamilyBuildInput) => StructuredToolInterface[]
+type ToolFamilyBuilder = (input: ToolFamilyBuildInput) => StructuredToolInterface[]
 
 export type ToolFamilyDefinition = {
   familyId: AiToolFamilyId
@@ -41,7 +41,7 @@ export type ModelResultSpec = {
   renderError?: ModelResultRenderer
 }
 
-export type CapabilityActivityStatus = 'started' | 'completed' | 'failed'
+type CapabilityActivityStatus = 'started' | 'completed' | 'failed'
 
 export type CapabilityActivityInput = {
   actionType: string

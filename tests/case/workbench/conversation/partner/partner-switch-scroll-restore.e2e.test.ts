@@ -312,7 +312,14 @@ describe('workbench conversation e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-SESSION-002-AC6', 'WB-SESSION-002-AC7', 'WB-COMPOSER-016-AC2'],
+        acceptance: [
+          'WB-SESSION-002-AC6',
+          'WB-SESSION-002-AC7',
+          'WB-COMPOSER-016-AC2',
+          // 验证长短历史切换、回到底部及重新跟随，不测动画和精确阈值。
+          'WB-SESSION-002-AC1',
+          'WB-COMPOSER-003-AC11'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',

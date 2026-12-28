@@ -67,6 +67,9 @@ describe('workbench browser lifecycle e2e', () => {
           'WB-PANEL-004-AC8',
           'WB-PANEL-004-AC14',
           'WB-PANEL-004-AC12',
+          // 核对后台心跳、导航和恢复后的内容，不代表所有 AI 动作或登录态。
+          'WB-PANEL-004-AC3',
+          'WB-PANEL-004-AC11'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

@@ -1,9 +1,21 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'eslint/config'
 import tseslint from '@electron-toolkit/eslint-config-ts'
 import eslintConfigPrettier from '@electron-toolkit/eslint-config-prettier'
 import eslintPluginReact from 'eslint-plugin-react'
 import eslintPluginReactHooks from 'eslint-plugin-react-hooks'
 import eslintPluginReactRefresh from 'eslint-plugin-react-refresh'
+
+// Check the generated Emscripten bundle by content and JS syntax. All other voice scripts use project rules.
+const voiceLoader = 'src/renderer/public/voice/bilingual-v1/loader.js'
+const source = readFileSync(new URL(voiceLoader, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+if (
+  createHash('sha256').update(source).digest('hex') !==
+  '3a4b29bf48cc18419ec34b6cf3f941e7c0a0935e2510c22533dda69fc727607d'
+) {
+  throw new Error('语音加载器内容已变更，请核对来源、NOTICE 和生成参数后更新校验值')
+}
 
 export default defineConfig(
   {
@@ -21,7 +33,8 @@ export default defineConfig(
       'resources/web_crawler_sidecar/bin'
     ]
   },
-  tseslint.configs.recommended,
+  { files: [voiceLoader], languageOptions: { sourceType: 'script' } },
+  { ignores: [voiceLoader], extends: tseslint.configs.recommended },
   eslintPluginReact.configs.flat.recommended,
   eslintPluginReact.configs.flat['jsx-runtime'],
   {

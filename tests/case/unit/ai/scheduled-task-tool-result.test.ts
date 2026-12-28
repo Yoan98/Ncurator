@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   renderScheduledTaskListModelResult,
-  renderScheduledTaskModelError,
+  renderGenericModelError,
   renderScheduledTaskMutationModelResult
 } from '../../../../src/main/services/ai/human/shared/modelToolResultRenderers'
 
@@ -44,7 +44,7 @@ describe('scheduled task model result renderer', () => {
       })
     ).toBe('已创建定时任务，id=task-1。')
     expect(
-      renderScheduledTaskModelError({
+      renderGenericModelError({
         toolName: 'scheduled_task_create',
         args: {},
         data: { error: '请选择星期几' }

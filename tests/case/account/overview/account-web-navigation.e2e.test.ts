@@ -76,7 +76,7 @@ it('account-web-navigation', async () => {
         await openAccountMenu(page)
         await menuItem(page, labels.recharge).click()
         await expect.poll(async () => (await externalUrls(runtime)).at(-1)).toBe(rechargeUrl)
-        await service.recharge(web)
+        await service.recharge(web, desktopEmail)
         const before = await walletReads(runtime)
         await returnToDesktop(runtime)
         await expect.poll(() => walletReads(runtime)).toBe(before + 1)

@@ -246,8 +246,7 @@ export class RemoteFiles {
         offset + length > size
       )
         throw new Error('range')
-      if (thumbnail)
-        return { bytes: thumbnail.subarray(offset, offset + length) }
+      if (thumbnail) return { bytes: thumbnail.subarray(offset, offset + length) }
       const data = Buffer.alloc(length)
       const { bytesRead } = await handle.read(data, 0, length, offset)
       if (bytesRead !== length) throw new Error('changed')
@@ -280,32 +279,29 @@ export class RemoteFiles {
     if (data.length === 0 || typeof offset !== 'number' || offset + data.length > total)
       throw new Error('invalid')
     let file = this.uploads.get(key)
-    if (!file) {
+    if (file) {
+      if (
+        file.partner !== partner ||
+        total !== file.total ||
+        file.busy ||
+        basename(file.path) !== name
+      )
+        throw new Error('invalid')
+      if (file.offset === offset + data.length) return { offset: file.offset }
+      if (file.ready || offset !== file.offset) throw new Error('offset')
+    } else {
       if (offset !== 0 || this.uploads.size >= 16) throw new Error('invalid')
-      const dir = await ensurePartnerAssetBucket(partner, randomUUID())
-      if (this.uploads.has(key)) throw new Error('busy')
-      file = {
-        partner,
-        total,
-        path: join(await realpath(dir), name),
-        offset: 0,
-        at: Date.now(),
-        ready: false,
-        busy: false
-      }
+      // Reserve before the first await so cancellation and concurrent uploads see the slot.
+      file = { partner, total, path: '', offset: 0, at: Date.now(), ready: false, busy: false }
       this.uploads.set(key, file)
     }
-    if (
-      file.partner !== partner ||
-      total !== file.total ||
-      file.busy ||
-      basename(file.path) !== name
-    )
-      throw new Error('invalid')
-    if (file.offset === offset + data.length) return { offset: file.offset }
-    if (file.ready || offset !== file.offset) throw new Error('offset')
     file.busy = true
     try {
+      if (!file.path) {
+        const dir = await ensurePartnerAssetBucket(partner, randomUUID())
+        file.path = join(await realpath(dir), name)
+        if (this.uploads.get(key) !== file) throw new Error('cancelled')
+      }
       const handle = await open(file.path, offset ? 'r+' : 'wx')
       try {
         const current = await handle.stat()
@@ -324,38 +320,84 @@ export class RemoteFiles {
       } finally {
         await handle.close()
       }
+      if (this.uploads.get(key) !== file) throw new Error('cancelled')
       file.offset += data.length
       file.at = Date.now()
       file.ready = file.offset === total
       return { offset: file.offset }
+    } catch (error) {
+      if (this.uploads.get(key) === file) this.uploads.delete(key)
+      this.discard(file)
+      throw error
     } finally {
       file.busy = false
     }
   }
 
   async prepare(peer: string, partner: string, tokens: string[]) {
-    const items = await Promise.all(
-      tokens.map(async (token) => {
-        const file = this.uploads.get(peer + ':' + token)
-        if (!file?.ready || file.partner !== partner) throw new Error('missing')
-        const current = await stat(file.path)
-        if (
-          current.ino !== file.ino ||
-          current.dev !== file.dev ||
-          current.size !== file.total ||
-          (await realpath(file.path)) !== file.path
-        )
-          throw new Error('changed')
-        return this.attachments.createAttachmentFromPath({
-          filePath: file.path,
-          mimeType: mime(file.path)
-        })
-      })
-    )
-    return {
-      items,
-      consume: () => tokens.forEach((token) => this.uploads.delete(peer + ':' + token))
+    const entries = tokens.map((token) => {
+      const key = peer + ':' + token
+      const file = this.uploads.get(key)
+      if (!file?.ready || file.busy || file.partner !== partner) throw new Error('missing')
+      return { key, file }
+    })
+    // A send owns its attachments until submit settles, even if the user signs out.
+    for (const { file } of entries) file.busy = true
+    const release = (consumed: boolean) => {
+      for (const { key, file } of entries) {
+        file.busy = false
+        if (this.uploads.get(key) === file) {
+          if (consumed) this.uploads.delete(key)
+        } else if (!consumed) this.discard(file)
+      }
     }
+    try {
+      const items = await Promise.all(
+        entries.map(async ({ file }) => {
+          const current = await stat(file.path)
+          if (
+            current.ino !== file.ino ||
+            current.dev !== file.dev ||
+            current.size !== file.total ||
+            (await realpath(file.path)) !== file.path
+          )
+            throw new Error('changed')
+          return this.attachments.createAttachmentFromPath({
+            filePath: file.path,
+            mimeType: mime(file.path)
+          })
+        })
+      )
+      if (entries.some(({ key, file }) => this.uploads.get(key) !== file))
+        throw new Error('cancelled')
+      return { items, release }
+    } catch (error) {
+      release(false)
+      throw error
+    }
+  }
+
+  private discard(file: Upload) {
+    if (file.ino === undefined) return
+    void stat(file.path)
+      .then(async (current) => {
+        if (
+          current.ino === file.ino &&
+          current.dev === file.dev &&
+          (await realpath(file.path)) === file.path
+        )
+          await unlink(file.path)
+      })
+      .catch(() => {})
+  }
+
+  private cancel(key: string, file: Upload) {
+    this.uploads.delete(key)
+    if (!file.busy) this.discard(file)
+  }
+
+  expirePeer(peer: string) {
+    for (const [key, file] of this.uploads) if (key.startsWith(peer + ':')) this.cancel(key, file)
   }
 
   expire(all = false) {
@@ -365,18 +407,6 @@ export class RemoteFiles {
         this.thumbs.delete(key)
       }
     for (const [key, file] of this.uploads)
-      if (!file.busy && (all || Date.now() - file.at > 3600_000)) {
-        this.uploads.delete(key)
-        void stat(file.path)
-          .then(async (current) => {
-            if (
-              current.ino === file.ino &&
-              current.dev === file.dev &&
-              (await realpath(file.path)) === file.path
-            )
-              await unlink(file.path)
-          })
-          .catch(() => {})
-      }
+      if (all || (!file.busy && Date.now() - file.at > 3600_000)) this.cancel(key, file)
   }
 }

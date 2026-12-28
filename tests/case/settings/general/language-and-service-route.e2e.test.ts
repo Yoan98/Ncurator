@@ -76,7 +76,10 @@ describe('application language and service region', () => {
             name: 'chinese-grouped-settings',
             message: '中文通用页分组面板与限宽布局'
           })
-          const initial = await runtime.page.evaluate(() => window.api.appSettingsGet())
+          const initial = await runtime.page.evaluate(async () => ({
+            ...await window.api.appSettingsGet(),
+            distribution: (await window.api.appStartupGetStatus()).distribution
+          }))
           await runtime.page.getByTestId('settings-language-en').click()
           await runtime.page.waitForFunction(
             async () => (await window.api.appSettingsGet()).language === 'en'
@@ -85,7 +88,10 @@ describe('application language and service region', () => {
           await runtime.restartApp()
           await runtime.page.setViewportSize({ width: 1600, height: 1000 })
           await navigateToSettingsSection(runtime.page, 'general')
-          const saved = await runtime.page.evaluate(() => window.api.appSettingsGet())
+          const saved = await runtime.page.evaluate(async () => ({
+            ...await window.api.appSettingsGet(),
+            distribution: (await window.api.appStartupGetStatus()).distribution
+          }))
           const language = await runtime.page.locator('html').getAttribute('lang')
           const englishVisible = await runtime.page
             .getByText('Interface language', { exact: true })
@@ -178,7 +184,7 @@ describe('application language and service region', () => {
             }
           )
           await runtime.assertThat(
-            result.initial.serviceRoute === (process.env.NCURATOR_DISTRIBUTION || 'domestic') &&
+            result.initial.distribution === (process.env.NCURATOR_DISTRIBUTION || 'domestic') &&
               result.initial.language === 'system',
             {
               name: 'distribution-initial-preferences',
@@ -188,7 +194,7 @@ describe('application language and service region', () => {
           )
           await runtime.assertThat(
             result.saved.language === 'en' &&
-              result.saved.serviceRoute === result.initial.serviceRoute &&
+              result.saved.distribution === result.initial.distribution &&
               result.saved.systemNotificationsEnabled === false &&
               result.language === 'en' &&
               result.englishVisible &&

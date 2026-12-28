@@ -165,6 +165,7 @@
     "@vitejs/plugin-react": "^5.1.1",
     "electron-builder": "^26.0.12",
     "electron-vite": "^5.0.0",
+    "esbuild": "0.27.2",
     "eslint": "^9.39.1",
     "exceljs": "^4.4.0",
     "eslint-plugin-react": "^7.37.5",

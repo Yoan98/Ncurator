@@ -1,8 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { PartnerAvatarColor, PartnerAvatarShape } from '../../../../shared/types'
-import { PartnerPortrait, partnerColors } from './PartnerPortrait'
-
-export const PARTNER_AVATAR_COLOR_HEX = partnerColors
+import { PartnerPortrait } from './PartnerPortrait'
+import { partnerColors } from './partnerColors'
 
 type PartnerAvatarProps = {
   shape: PartnerAvatarShape

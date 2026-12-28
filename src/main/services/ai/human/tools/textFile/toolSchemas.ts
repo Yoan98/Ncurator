@@ -1,5 +1,4 @@
 import { z } from 'zod/v4'
-import type { TextFileEditOutput, TextFileReadOutput } from './outputTypes'
 
 const STRUCTURED_FILE_EXTENSION_PATTERN = /\.(?:doc|docx|ppt|pptx|pdf|xls|xlsx|odt|ods|odp)$/iu
 
@@ -55,8 +54,3 @@ export const TEXT_FILE_EDIT_SCHEMA = z
 export type FileWriteInput = z.infer<typeof TEXT_FILE_WRITE_SCHEMA>
 export type FileReadInput = z.infer<typeof TEXT_FILE_READ_SCHEMA>
 export type FileEditInput = z.infer<typeof TEXT_FILE_EDIT_SCHEMA>
-
-export type FileReadOutput = TextFileReadOutput
-export type FileEditOutput = TextFileEditOutput
-
-export type { TextFileEditOutput, TextFileReadOutput } from './outputTypes'

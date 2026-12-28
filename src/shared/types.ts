@@ -1,9 +1,9 @@
 import type { IWorkbookData } from '@univerjs/core'
-import type { AppLanguage, AppRuntimeSnapshot, AppTheme, ServiceRoute } from './appPreferences'
+import type { AppLanguage, AppRuntimeSnapshot, AppTheme } from './appPreferences'
 import type { BackgroundTask, RunInputSource } from './workbench/backgroundTasks'
 
-export type DocumentSourceType = 'file' | 'web'
-export type DocumentImportStatus = 1 | 2 | 3
+type DocumentSourceType = 'file' | 'web'
+type DocumentImportStatus = 1 | 2 | 3
 export type WebSourceIdentityKind = 'normalized_url'
 export type WebSourceIndexStatus =
   | 'needs_index'
@@ -12,20 +12,20 @@ export type WebSourceIndexStatus =
   | 'indexing'
   | 'indexed'
   | 'index_failed'
-export type WorkspaceNodeKind = 'directory' | 'file'
+type WorkspaceNodeKind = 'directory' | 'file'
 export type WorkspaceFileIndexStatus = 'needs_index' | 'indexing' | 'indexed' | 'failed'
 export type ReferenceKind = 'directory' | 'file' | 'web'
 export type KbAvailability = 'indexed' | 'partial' | 'not_indexed'
-export type JsonPrimitive = string | number | boolean | null
+type JsonPrimitive = string | number | boolean | null
 export type JsonValue = JsonPrimitive | JsonObject | JsonArray
 export type JsonObject = { [key: string]: JsonValue }
-export type JsonArray = JsonValue[]
-export type IpcJsonPrimitive = JsonPrimitive
+type JsonArray = JsonValue[]
+type IpcJsonPrimitive = JsonPrimitive
 export type IpcJsonObject = object
 export type IpcJsonArray = IpcJsonValue[]
 export type IpcJsonValue = IpcJsonPrimitive | IpcJsonObject | IpcJsonArray
 
-export type AppUpdateStatus =
+type AppUpdateStatus =
   | 'idle'
   | 'checking'
   | 'available'
@@ -219,13 +219,6 @@ export interface WorkspaceListItem extends WorkspaceSource {
   root_kind: 'file' | 'directory'
 }
 
-export interface WorkspaceRuntimeBinding {
-  workspaceId: string
-  workspaceName: string
-  rootPath: string
-  policyProfile?: string
-}
-
 export interface DirectoryReference {
   kind: 'directory'
   workspaceId: string
@@ -262,7 +255,7 @@ export interface WebReference {
 
 export type SelectedReference = DirectoryReference | FileReference | WebReference
 
-export interface WorkspaceSyncProgress {
+interface WorkspaceSyncProgress {
   workspace_id: string
   phase: 'scan' | 'diff' | 'prepare' | 'inspect' | 'index' | 'complete'
   total: number
@@ -310,16 +303,6 @@ export interface WorkspaceTreeListResponse {
   summary: WorkspaceFileSummary
 }
 
-export interface WorkspaceTreeNodeView {
-  key: string
-  title: string
-  subtitle: string
-  kind: WorkspaceNodeKind
-  supportedForIndex: boolean
-  indexStatus?: WorkspaceFileIndexStatus
-  children?: WorkspaceTreeNodeView[]
-}
-
 export interface ReferenceItemListResponse {
   items: SelectedReference[]
   workspaceRoots: Record<string, { name: string; path: string }>
@@ -349,9 +332,9 @@ export interface CreateWorkspaceSourceRequest {
   rootPath: string
 }
 
-export type WorkspaceRootConflictReason = 'exists' | 'nested' | 'contains'
+type WorkspaceRootConflictReason = 'exists' | 'nested' | 'contains'
 
-export interface WorkspaceRootConflict {
+interface WorkspaceRootConflict {
   reason: WorkspaceRootConflictReason
   existingPaths: string[]
 }
@@ -363,18 +346,7 @@ export interface WorkspaceMutationResponse {
   conflict?: WorkspaceRootConflict
 }
 
-export interface SetWorkspaceRootPathRequest {
-  workspaceId: string
-  rootPath: string
-}
-
 export interface PickDirectoryResponse {
-  canceled: boolean
-  path?: string
-  error?: string
-}
-
-export interface PickFileResponse {
   canceled: boolean
   path?: string
   error?: string
@@ -384,10 +356,6 @@ export interface DeleteWorkspaceSourceResponse {
   success: boolean
   deletedWorkspaceId?: string
   error?: string
-}
-
-export interface ScanWorkspaceRequest {
-  workspaceId: string
 }
 
 export interface PrepareWorkspaceRequest {
@@ -456,10 +424,6 @@ export interface WorkspaceIndexJobResponse {
   error?: string
 }
 
-export interface RefreshWebSourceRequest {
-  webSourceId: string
-}
-
 export interface ScanWebSourcesRequest {
   sourceKind?: 'web'
 }
@@ -481,12 +445,6 @@ export interface DeleteWebSourceRequest {
 }
 
 export type ListWebSourcesRequest = Record<string, never>
-
-export interface WebSourceMutationResponse {
-  success: boolean
-  source?: WebSourceRecord
-  error?: string
-}
 
 export interface DeleteWebSourceResponse {
   success: boolean
@@ -515,7 +473,7 @@ export interface SearchResult {
   document?: DocumentRecord
 }
 
-export interface ChunkListItem {
+interface ChunkListItem {
   id: string
   text: string
   document_name: string
@@ -697,8 +655,8 @@ export type ChatMessageContentNode =
   | DocumentSelectionNode
   | VideoFeedbackNode
 
-export type ChatAttachmentKind = 'image' | 'file' | 'directory'
-export type ChatAttachmentStatus = 'ready' | 'processing' | 'failed'
+type ChatAttachmentKind = 'image' | 'file' | 'directory'
+type ChatAttachmentStatus = 'ready' | 'processing' | 'failed'
 
 export type ChatAttachment = {
   id: string
@@ -742,7 +700,7 @@ export type AttachmentSaveRequest = {
   kind?: Exclude<ChatAttachmentKind, 'directory'>
 }
 
-export type MarkdownLinkAccessStatus = 'accessible' | 'unavailable'
+type MarkdownLinkAccessStatus = 'accessible' | 'unavailable'
 export type MarkdownLinkResourceType = 'file' | 'web'
 
 /** Sidecar for assistant delivery links; body markdown is never rewritten. */
@@ -877,7 +835,7 @@ export type PartnerClearContextResponse = {
   clearedAt?: number
 }
 
-export type PartnerUiFileRef = {
+type PartnerUiFileRef = {
   path: string
   fileName: string
   origin: 'search_hit' | 'read' | 'artifact' | 'preview' | 'source'
@@ -903,7 +861,7 @@ export type PartnerUiPanelState =
   | { kind: 'new_tab'; title: string }
   | { kind: 'background_task'; title: string; taskId: string }
 
-export type PartnerUiResourceTab = {
+type PartnerUiResourceTab = {
   id: string
   kind: 'side_chat' | 'new_tab' | 'file' | 'browser' | 'background_task'
   title: string
@@ -1130,7 +1088,7 @@ export interface RevertAiFileChangeResponse {
   error?: string
 }
 
-export interface FileChangeSummaryItem {
+interface FileChangeSummaryItem {
   id: string
   fileName: string
   path: string
@@ -1202,7 +1160,7 @@ export type PendingChatMessage = {
   workspaceRoots: string[]
   createdAt: number
 }
-export type AiRunWarningCode =
+type AiRunWarningCode =
   | 'workspace_binding_missing'
   | 'workspace_missing'
   | 'workspace_path_unavailable'
@@ -1223,14 +1181,14 @@ export type AssistantProcessDisplay =
   | { kind: 'retry'; attempt: number; maxAttempts: number; message: string; connection?: boolean }
   | { kind: 'compaction' }
   | { kind: 'finalizing' }
-export type AssistantProcessKind =
+type AssistantProcessKind =
   | 'thinking'
   | 'toolset'
   | 'toolset_loading'
   | 'retry'
   | 'compaction'
   | 'finalizing'
-export type AiToolResourceContext = {
+type AiToolResourceContext = {
   family: string
   sourcePath?: string
   currentRevisionRef?: string
@@ -1254,7 +1212,7 @@ export type BrainContextBudgetSnapshot = {
   deltaTokenEstimate?: number
 }
 
-export type ContextCompactionHistoryFloorKind = 'compaction' | 'none'
+type ContextCompactionHistoryFloorKind = 'compaction' | 'none'
 
 export type ContextCompactionCut = {
   throughSeq: number
@@ -1335,13 +1293,13 @@ export type AiLlmIoRecord = {
   status: 'completed' | 'failed'
   reason?: string
 }
-export type HumanStepAction =
+type HumanStepAction =
   | 'brain_decision'
   | 'load_toolset'
   | 'load_skill'
   | 'call_tool'
   | 'deliver_result'
-export type HumanStepResultStatus = 'ok' | 'error'
+type HumanStepResultStatus = 'ok' | 'error'
 
 export type AppSettings = {
   imageGenerationEnabled: boolean
@@ -1352,10 +1310,9 @@ export type AppSettings = {
   knowledgeIndexSpeed: KnowledgeIndexSpeed
   language: AppLanguage
   theme: AppTheme
-  serviceRoute: ServiceRoute
 }
 
-export type AiFileArtifactCapability = AiFileChangeCapability
+type AiFileArtifactCapability = AiFileChangeCapability
 export type AiFileArtifactOperation = AiFileChangeOperation
 export type AiFileArtifactRef = {
   kind: 'file'
@@ -1370,7 +1327,7 @@ export type AiArtifactRef = AiFileArtifactRef
 export type AiPreference = 'default' | 'local_sources_relaxed' | 'local_sources_strict'
 export type AiExecutionPermission = 'review' | 'full_access'
 
-export type UserQuestionOption = {
+type UserQuestionOption = {
   id: string
   label: string
   description?: string
@@ -1529,7 +1486,7 @@ export type PartnerSnapshotResponse = {
   pendingQuestions?: PendingPartnerQuestion[]
 }
 
-export type PendingPartnerQuestion = {
+type PendingPartnerQuestion = {
   runId: string
   interaction: Extract<PendingHumanInteraction, { kind: 'question' }>
 }
@@ -1634,7 +1591,7 @@ export type AiRunApprovalBatchDecisionResponse = {
   error?: string
 }
 
-export type BrowserPanelBounds = {
+type BrowserPanelBounds = {
   x: number
   y: number
   width: number
@@ -1788,7 +1745,7 @@ export type SubagentTaskStatus =
   | 'blocked'
   | 'interrupted'
 
-export type SubagentAction = {
+type SubagentAction = {
   id: string
   toolName: string
   text: string
@@ -1796,7 +1753,7 @@ export type SubagentAction = {
   feedback?: string
 }
 
-export type SubagentRetryState = {
+type SubagentRetryState = {
   attempt: number
   maxAttempts: number
   connection?: boolean
@@ -2271,7 +2228,7 @@ export type ChatMessageImageRef = {
   height: number
 }
 
-export type ChatMessageLogUserContext = {
+type ChatMessageLogUserContext = {
   quotes?: ChatQuote[]
   processAnchor?: ChatMessage['processAnchor']
   selectedReferences: SelectedReference[]

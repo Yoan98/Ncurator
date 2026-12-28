@@ -17,6 +17,8 @@ export const en = {
     sessionError: 'Could not open the last conversation'
   },
   remote: {
+    unsaved: 'Access is blocked for now. The change could not be saved. Access may return after signing in again or restarting. Retry saving.',
+    updateFailed: 'Could not update remote control. Please try again.',
     title: 'Remote control',
     description: 'Control NCurator on your computer from your phone',
     help: 'How to connect',
@@ -198,7 +200,6 @@ export const en = {
     modelScopeMirror: 'ModelScope mirror',
     huggingFaceMirror: 'Hugging Face mirror (hf-mirror)',
     invalidLanguage: 'Invalid interface language',
-    invalidServiceRoute: 'Invalid official service region',
     invalidIndexSpeed: 'Invalid indexing speed',
     invalidNotifications: 'Invalid notification setting',
     selectionEdit: 'Edit selected content: ',
@@ -222,11 +223,6 @@ export const en = {
     simplifiedChinese: '简体中文',
     english: 'English',
     restartRequired: 'Language saved. Restart the app to apply it.',
-    serviceRoute: 'Official service region',
-    serviceRouteDescription:
-      'For free models and official catalogs. The update channel stays fixed.',
-    domestic: 'Mainland China',
-    international: 'International',
     saveFailed: 'Could not save settings',
     loadFailed: 'Could not load settings',
     invalidTheme: 'Invalid appearance option'
@@ -899,7 +895,7 @@ export const en = {
   workbench: {
     voice: {
       start: 'Voice input',
-      consent: 'Download the speech model (about 23 MB) for Mandarin dictation. Audio stays on this device.',
+      consent: 'Download the speech model (about 132 MB) for Mandarin and English dictation with automatic punctuation. Audio stays on this device.',
       install: 'Download',
       downloading: 'Downloading speech model',
       loading: 'Preparing voice input…',
@@ -1780,7 +1776,6 @@ export const en = {
     filePreviewUnavailable: 'File preview unavailable: {{value1}}',
     previewIsNotSupportedForFiles: 'Preview is not supported for {{value1}} files.',
     filePreviewUnavailable2: 'File preview unavailable',
-    filePreview: 'File preview',
     couldNotLoadTheTextPreview: 'Could not load the text preview',
     emptyFile: 'Empty file',
     thisFileIsLargeShowingOnlyTheFirst: 'This file is large. Showing only the first',

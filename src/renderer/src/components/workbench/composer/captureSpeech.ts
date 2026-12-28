@@ -1,10 +1,10 @@
 const constraints = { audio: { channelCount: 1 } }
 
-export function stopTracks(stream?: MediaStream) {
+function stopTracks(stream?: MediaStream) {
   stream?.getTracks().forEach((track) => track.stop())
 }
 
-export function requestMic() {
+function requestMic() {
   return navigator.mediaDevices.getUserMedia(constraints)
 }
 

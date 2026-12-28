@@ -31,7 +31,7 @@ const partnerStore = (name: string | null | Error = '写作助手') => ({
 })
 
 const locale = (value: 'zh-CN' | 'en'): void =>
-  initializeAppRuntime([], { language: value, serviceRoute: 'domestic' })
+  initializeAppRuntime([], { language: value })
 
 describe('SystemNotificationService', () => {
   it.each([

@@ -5,7 +5,12 @@ import path from 'path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
-import { defaultModelSource, type ModelSource } from '../../../shared/modelSources'
+import {
+  defaultModelSource,
+  type ModelDownloadProgress,
+  type ModelInfo,
+  type ModelSource
+} from '../../../shared/modelSources'
 import { getModelsPath } from '../../utils/paths'
 
 const HF_ENDPOINT = 'https://hf-mirror.com'
@@ -96,18 +101,6 @@ const MODEL_DEFINITIONS: readonly ModelDefinition[] = [
   }
 ]
 
-export type ModelDownloadProgress = {
-  repoId: string
-  file?: string
-  status: 'downloading' | 'completed' | 'error' | 'cancelled'
-  progress: number
-  totalFiles?: number
-  completedFiles?: number
-  error?: string
-  source?: ModelSource
-  failedSource?: ModelSource
-}
-
 export type ModelDownloadProgressReporter = (event: ModelDownloadProgress) => void
 
 export class ModelDownloadError extends Error {
@@ -118,14 +111,6 @@ export class ModelDownloadError extends Error {
     this.name = 'ModelDownloadError'
     this.source = source
   }
-}
-
-export interface ModelInfo {
-  id: string
-  name: string
-  description: string
-  tags: string[]
-  isDownloaded: boolean
 }
 
 export class ModelService {
@@ -528,7 +513,7 @@ export class ModelService {
     repoId: string,
     reporter?: ModelDownloadProgressReporter,
     signal?: AbortSignal,
-    source: ModelSource = defaultModelSource(getAppRuntime().serviceRoute)
+    source: ModelSource = defaultModelSource(getAppRuntime().distribution)
   ): Promise<{ success: boolean }> {
     const modelPath = this.resolveModelPath(repoId)
 
@@ -681,7 +666,7 @@ export class ModelService {
     repoId: string,
     reporter?: ModelDownloadProgressReporter,
     signal?: AbortSignal,
-    source: ModelSource = defaultModelSource(getAppRuntime().serviceRoute)
+    source: ModelSource = defaultModelSource(getAppRuntime().distribution)
   ): Promise<{ success: boolean }> {
     const releaseLock = await this.acquireDownloadLock(repoId)
     try {

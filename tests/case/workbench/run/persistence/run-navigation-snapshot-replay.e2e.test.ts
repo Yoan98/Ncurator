@@ -25,7 +25,7 @@ describe('workbench run persistence e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-COMPOSER-003-AC7', 'WB-COMPOSER-016-AC3'],
+        acceptance: ['WB-COMPOSER-003-AC7'],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',
@@ -99,7 +99,7 @@ describe('workbench run persistence e2e', () => {
             {
               name: 'workbench-run-navigation-snapshot-replay',
               message:
-                'AI 输出中离开 Workbench 再返回时，应通过消息记录投影恢复过程流和最终回答，对齐 WB-SESSION-002-AC3、WB-COMPOSER-003-AC7。',
+                'AI 输出中离开 Workbench 再返回时，应通过消息记录投影恢复过程流和最终回答，对齐 WB-COMPOSER-003-AC7。',
               data: result
             }
           )

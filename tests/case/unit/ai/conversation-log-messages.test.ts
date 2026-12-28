@@ -14,8 +14,7 @@ import {
 import {
   renderGenericModelError,
   renderBrowserUseModelError,
-  renderKbModelError,
-  renderScheduledTaskModelError
+  renderKbModelError
 } from '../../../../src/main/services/ai/human/shared/modelToolResultRenderers'
 import { repairInterruptedToolCalls } from '../../../../src/main/services/ai/human/memory/transcript'
 
@@ -306,11 +305,10 @@ describe('ai unit tool feedback text', () => {
     }
   )
 
-  it('uses the same fallback for generic and specialized renderers', () => {
-    for (const render of [renderGenericModelError, renderScheduledTaskModelError])
-      expect(render({ toolName: 'test', args: {}, data: { error: ' ' } })).toBe(
-        '工具 test 调用失败。'
-      )
+  it.each(['test', 'scheduled_task_create'])('uses the fallback for a blank %s error', (toolName) => {
+    expect(renderGenericModelError({ toolName, args: {}, data: { error: ' ' } })).toBe(
+      `工具 ${toolName} 调用失败。`
+    )
   })
 
   it('preserves browser error and context even when a separate message is present', () => {

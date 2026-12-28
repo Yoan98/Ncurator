@@ -11,7 +11,7 @@ export type ChatScrollAnchor =
 export const AT_BOTTOM_SCROLL_ANCHOR: ChatScrollAnchor = { atBottom: true }
 
 /** 距滚动底 ≤1px 才算真正到底；不能用几十像素的容差，否则用户小幅上滚就被拉回底部。 */
-export const SCROLL_BOTTOM_PIN_EPSILON = 1
+const SCROLL_BOTTOM_PIN_EPSILON = 1
 /** 一次滚动事件里 scrollTop 回退超过该值，视为用户主动上滚。 */
 export const SCROLL_UP_EPSILON = 0.5
 

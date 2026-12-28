@@ -10,11 +10,7 @@
 import type { MarkdownLinkAccessEntry, MarkdownLinkResourceType } from './types'
 import { parseNcuratorRefHref } from './ncuratorRef'
 
-export type {
-  MarkdownLinkAccessEntry,
-  MarkdownLinkAccessStatus,
-  MarkdownLinkResourceType
-} from './types'
+export type { MarkdownLinkAccessEntry } from './types'
 
 export type OpenableMarkdownReference = {
   resourceType: MarkdownLinkResourceType

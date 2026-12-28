@@ -40,7 +40,12 @@ describe('database version update required e2e', () => {
     'database-version-update-required',
     async () => {
       await runE2ECase({
-        acceptance: ['WB-COMPOSER-012-AC4', 'WB-COMPOSER-012-AC5'],
+        acceptance: [
+          'WB-COMPOSER-012-AC4',
+          'WB-COMPOSER-012-AC5',
+          // 仅覆盖数据库版本过高时的启动恢复。
+          'WB-CORE-010-AC3'
+        ],
         caseId: 'database-version-update-required',
         domain: 'workbench',
         suite: 'conversation',

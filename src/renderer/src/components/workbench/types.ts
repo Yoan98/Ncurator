@@ -47,7 +47,7 @@ export type WorkbenchSelectOption = {
   children?: WorkbenchSelectOption[]
 }
 
-export type WorkbenchFileOrigin = 'search_hit' | 'read' | 'artifact' | 'preview' | 'source'
+type WorkbenchFileOrigin = 'search_hit' | 'read' | 'artifact' | 'preview' | 'source'
 
 export type WorkbenchFileRef = {
   path: string
@@ -62,13 +62,13 @@ export type WorkbenchFileRef = {
 
 export type AssistantProcessStatus = AssistantExecutionStatus
 
-export type AssistantProcessSourceEventType = 'thinking' | AiRunEvent['type']
+type AssistantProcessSourceEventType = 'thinking' | AiRunEvent['type']
 
 export type AssistantRichTextSegment = AssistantExecutionTextSegment
 export type AssistantToolName = RuntimeToolName | 'unnamed'
 export type AssistantProcessIconKind = AssistantExecutionIconKind
 
-export type AssistantProcessGroupKind =
+type AssistantProcessGroupKind =
   | 'thinking'
   | 'toolset'
   | 'retry'
@@ -138,7 +138,7 @@ export type AssistantProcessThought = {
   sourceEventType: Extract<AiRunEvent['type'], 'assistant_process_thought'>
 }
 
-export type AssistantArtifactItem = WorkbenchFileRef & {
+type AssistantArtifactItem = WorkbenchFileRef & {
   operation?: 'created' | 'updated' | 'deleted' | 'renamed'
 }
 

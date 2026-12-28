@@ -22,7 +22,17 @@ describe('workbench conversation e2e', () => {
     async () => {
       await runE2ECase({
         // 输入区关联只验证伙伴名称。
-        acceptance: ['WB-COMPOSER-001-AC4', 'WB-MEMORY-001-AC1', 'WB-MEMORY-002-AC1'],
+        acceptance: [
+          'WB-COMPOSER-001-AC4',
+          'WB-MEMORY-001-AC1',
+          'WB-MEMORY-002-AC1',
+          // 核对名称、形象、伙伴身份及记忆隔离，未覆盖已有消息、历史同名数据及删除后的记忆。
+          'WB-SESSION-001-AC6',
+          'WB-SESSION-012-AC1',
+          'WB-SESSION-012-AC2',
+          'WB-SESSION-012-AC3',
+          'WB-MEMORY-001-AC2'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',
@@ -298,7 +308,22 @@ describe('workbench conversation e2e', () => {
             message: '记忆气泡、两个 tab 与底边线输入。'
           })
           await trigger.click()
-          const secondName = await createPartnerThroughWorkbenchUi(page, '第二位伙伴')
+          const secondName = '第二位伙伴'
+          await getWorkbenchLocator(page, workbenchSelectors.newPartnerButton).click()
+          await nameInput.fill('   ')
+          const blankBlocked = await modal
+            .locator('.nc-config-footer .ant-btn-primary')
+            .isDisabled()
+          const duplicate = page.getByText('伙伴名称已存在，请换一个名称', { exact: true })
+          await nameInput.fill('  ' + UPDATED_NAME + '  ')
+          await nameInput.press('Enter')
+          await duplicate.waitFor({ state: 'visible' })
+          const rejectedCreation =
+            (await nameInput.isVisible()) &&
+            (await page.evaluate(() => window.api.partnerList())).length === 1
+          await nameInput.fill(secondName)
+          await nameInput.press('Enter')
+          await waitForVisiblePartnerRow(page, secondName)
           await trigger.click()
           await partnerPane.locator('.nc-memory-note').filter({ hasText: secondName }).waitFor()
           await emptyPlaceholder.waitFor({ state: 'visible' })
@@ -309,7 +334,21 @@ describe('workbench conversation e2e', () => {
             message: '新伙伴专属记忆为空，全局记忆沿用用户已保存的内容。'
           })
           await trigger.click()
+          await duplicate.waitFor({ state: 'hidden' })
+          await partnerItem.hover()
+          await editButton.click()
+          await nameInput.fill(secondName)
+          await nameInput.press('Enter')
+          await duplicate.waitFor({ state: 'visible' })
+          const rejectedRename =
+            (await nameInput.isVisible()) &&
+            (await page.evaluate(() => window.api.partnerList())).some(
+              (item) => item.id === created.id && item.name === UPDATED_NAME
+            )
           return {
+            blankBlocked,
+            rejectedCreation,
+            rejectedRename,
             plainEditor,
             normalRailStyle,
             emptyHeight,
@@ -336,6 +375,14 @@ describe('workbench conversation e2e', () => {
           }
         },
         assert: async (result, runtime) => {
+          await runtime.assertThat(
+            result.blankBlocked && result.rejectedCreation && result.rejectedRename,
+            {
+              name: 'partner-name-uniqueness',
+              message: '空名称不能提交，创建和改名拒绝重名并保留表单与原记录。',
+              data: result
+            }
+          )
           await runtime.assertThat(
             !result.plainEditor.striped &&
               Math.abs(result.normalRailStyle.width - 8) <= 0.05 &&

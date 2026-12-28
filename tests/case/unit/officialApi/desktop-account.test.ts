@@ -30,10 +30,20 @@ const electron = vi.hoisted(() => ({
 vi.mock('../../../../src/main/services/app/ServiceEnvironment', () =>
   import('../../../harness/core/desktopGatewayEnvironment'))
 vi.mock('electron', () => electron)
-const filesystem = vi.hoisted(() => ({ denyCredentialDeletion: false }))
+const filesystem = vi.hoisted(() => ({ denyCredentialDeletion: false, denyRemoteRename: false, denyRemoteWrite: false }))
 vi.mock('node:fs', async importOriginal => {
   const real = await importOriginal<typeof import('node:fs')>()
-  return { ...real, rmSync: (...args: Parameters<typeof real.rmSync>) => {
+  return { ...real, writeFileSync: (...args: Parameters<typeof real.writeFileSync>) => {
+    if (filesystem.denyRemoteWrite && String(args[0]).includes('remote-' + userNo + '.json.')) {
+      real.writeFileSync(args[0], 'partial')
+      throw new Error('synthetic write failure')
+    }
+    return real.writeFileSync(...args)
+  }, renameSync: (...args: Parameters<typeof real.renameSync>) => {
+    if (filesystem.denyRemoteRename && String(args[1]).endsWith('remote-' + userNo + '.json'))
+      throw new Error('synthetic rename failure')
+    return real.renameSync(...args)
+  }, rmSync: (...args: Parameters<typeof real.rmSync>) => {
     if (filesystem.denyCredentialDeletion && String(args[0]).endsWith('credentials.json')) throw new Error('synthetic removal failure')
     return real.rmSync(...args)
   } }
@@ -48,6 +58,8 @@ afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   filesystem.denyCredentialDeletion = false
+  filesystem.denyRemoteRename = false
+  filesystem.denyRemoteWrite = false
 })
 
 type ManagedDirectFixture = {
@@ -1138,6 +1150,31 @@ it('keeps the verifier in Main and coalesces matching callbacks until secure sto
   expect(await account.acceptCallback(approved)).toBeUndefined()
 })
 
+it('keeps simultaneous installed and development authorizations separate (ACC-LOGIN-001-AC5)', async () => {
+  const installed = fixture()
+  const development = fixture(accept => listenForDesktopCallback(accept, 'zh-CN', () => {}))
+  try {
+    await Promise.all([installed.account.begin(), development.account.begin()])
+    const target = String(development.post.mock.calls[0][1]?.redirectUri)
+    const native = installed.callback()
+    const loopback = target + new URL(development.callback()).search
+    expect((await fetch(target + new URL(native).search)).status).toBe(400)
+    expect(await installed.account.acceptCallback(loopback)).toBeUndefined()
+    expect(await installed.account.acceptCallback(development.callback())).toBeUndefined()
+    expect(installed.store.save).not.toHaveBeenCalled()
+    expect(development.store.save).not.toHaveBeenCalled()
+    const [result, response] = await Promise.all([installed.account.acceptCallback(native), fetch(loopback)])
+    expect(result).toBe(userNo)
+    expect(response.status).toBe(200)
+    for (const client of [installed, development]) {
+      expect(client.store.save).toHaveBeenCalledOnce()
+      expect(client.account.getSnapshot()).toEqual({ status: 'signed_in', userNo })
+    }
+  } finally {
+    await Promise.all([installed.account.cancel(), development.account.cancel()])
+  }
+})
+
 it('binds development callbacks to the active loopback listener', async () => {
   const focusWindow = vi.fn()
   const { account, post, callback, store, url } = fixture(accept => listenForDesktopCallback(accept, 'zh-CN', focusWindow))
@@ -1533,6 +1570,7 @@ it('requires a matching desktop approval, remembers it for this account only and
   const peer = secret()
   const schedule = ['pair', 'snapshot', 'snapshot', 'snapshot']
   const grants: string[][] = []
+  const notices: object[] = []
   let changes = 0
   const replies: { ok?: boolean; error?: string }[] = []
   const signed: boolean[] = []
@@ -1548,6 +1586,7 @@ it('requires a matching desktop approval, remembers it for this account only and
     socket.on('message', data => {
       const body = JSON.parse(data.toString())
       if (body.result) { replies.push(body.result); return }
+      if (body.event === 'notice') notices.push(body)
       if (body.event === 'change') changes++
       if (body.event !== 'hello') return
       grants.push(body.peers)
@@ -1559,13 +1598,27 @@ it('requires a matching desktop approval, remembers it for this account only and
     await fixture.login()
     host.bind(fixture.account)
     expect(host.command({ action: 'status' }).enabled).toBe(false)
+    filesystem.denyRemoteRename = true
+    expect(() => host.command({ action: 'enable' })).toThrow('synthetic rename failure')
+    expect(host.command({ action: 'status' }).enabled).toBe(false)
+    filesystem.denyRemoteRename = false
     host.command({ action: 'enable' })
     await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1))
     const request = host.command({ action: 'status' }).pending[0]
     expect(request).toMatchObject({ peer, label: 'Linux · Chrome' })
     expect(handle).not.toHaveBeenCalled()
+    filesystem.denyRemoteWrite = true
+    expect(() => host.command({ action: 'allow', peer })).toThrow('synthetic write failure')
+    expect(host.command({ action: 'status' })).toMatchObject({ pending: [request], peers: [] })
+    const dir = join(process.env.NCURATOR_USER_DATA_PATH!, 'domestic-account')
+    expect(readdirSync(dir).filter(name => name.startsWith('remote-'))).toEqual(['remote-' + userNo + '.json'])
+    filesystem.denyRemoteWrite = false
     host.command({ action: 'allow', peer })
     await vi.waitFor(() => expect(handle).toHaveBeenCalledTimes(1))
+    host.notice('blue', 'completed', 'event-id')
+    await vi.waitFor(() => expect(notices).toEqual([{
+      event: 'notice', partner: 'blue', status: 'completed', tag: expect.stringMatching(/^[\w-]{32}$/)
+    }]))
     const corrected = { ...request, label: 'Android · Chrome' }
     expect(host.command({ action: 'status' }).peers).toEqual([corrected])
     const [link] = server.clients
@@ -1580,11 +1633,21 @@ it('requires a matching desktop approval, remembers it for this account only and
     host.bind(fixture.account)
     expect(host.command({ action: 'status' }).peers).toEqual([corrected])
     await vi.waitFor(() => expect(handle).toHaveBeenCalledTimes(2))
-    host.command({ action: 'revoke', peer })
+    filesystem.denyRemoteRename = true
+    expect(host.command({ action: 'revoke', peer })).toMatchObject({ unsaved: true, peers: [] })
+    host.notice('blue', 'completed', 'after-revoke')
     await vi.waitFor(() => expect(replies.at(-1)).toEqual({ error: 'unpaired' }))
+    expect(notices).toHaveLength(1)
     expect(grants).toEqual([[], [peer], [peer], []])
     expect(handle).toHaveBeenCalledTimes(2)
     expect(signed.every(Boolean)).toBe(true)
+    expect(host.command({ action: 'disable' })).toMatchObject({ unsaved: true, online: false, enabled: false })
+    expect(() => host.command({ action: 'retry' })).toThrow()
+    filesystem.denyRemoteRename = false
+    expect(host.command({ action: 'retry' }).unsaved).toBe(false)
+    host.stop()
+    host.bind(fixture.account)
+    expect(host.command({ action: 'status' })).toMatchObject({ enabled: false, peers: [] })
     await fixture.account.logout()
     expect(host.command({ action: 'status' })).toMatchObject({ enabled: false, peers: [], pending: [] })
     await fixture.login(randomUUID())
@@ -1653,9 +1716,40 @@ it('scopes remote uploads to a device and partner, and reads only files issued i
     await expect(files.read({ ...read, resource: reads.get('text')?.[0].id }, allowed)).resolves.toEqual({ bytes: Buffer.from('bcd') })
     writeFileSync(image, 'changed')
     await expect(files.read({ ...read, resource: reads.get('pic')?.[0].id }, allowed)).rejects.toThrow()
-    prepared.consume()
+    prepared.release(true)
     files.expire(true)
     await expect(files.read(read, allowed)).rejects.toThrow()
     expect(readFileSync(prepared.items[0].path, 'utf8')).toBe('abcdef')
   } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+it('cancels pending remote writes and protects submitted attachments during sign-out', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ncurator-upload-'))
+  vi.stubEnv('NCURATOR_USER_DATA_PATH', dir)
+  try {
+    const files = new RemoteFiles(new AttachmentService())
+    const peer = secret()
+    const other = secret()
+    const token = randomUUID()
+    const send = (device: string, id = token) => files.upload(device, 'blue', {
+      token: id, name: 'sample.txt', total: 3, offset: 0, bytes: Buffer.from('abc')
+    })
+    const pending = Array.from({ length: 16 }, () => send(peer, randomUUID()))
+    const cancelled = Promise.allSettled(pending)
+    await expect(send(other)).rejects.toThrow('invalid')
+    files.expire(true)
+    expect((await cancelled).every(result => result.status === 'rejected')).toBe(true)
+    await Promise.all([send(peer), send(other)])
+    const first = await files.prepare(peer, 'blue', [token])
+    files.expirePeer(peer)
+    first.release(false)
+    await vi.waitFor(() => expect(existsSync(first.items[0].path)).toBe(false))
+    const second = await files.prepare(other, 'blue', [token])
+    files.expire(true)
+    second.release(true)
+    expect(readFileSync(second.items[0].path, 'utf8')).toBe('abc')
+    await expect(files.prepare(other, 'blue', [token])).rejects.toThrow()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

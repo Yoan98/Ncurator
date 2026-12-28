@@ -863,7 +863,7 @@ describe('subagent browser and sidecar real UI', () => {
       runMode: 'single',
       execute: async (runtime) => {
         const { page } = runtime
-        const setup = await setupWorkbenchWithTempWorkspace(page, {
+        await setupWorkbenchWithTempWorkspace(page, {
           caseId: 'subagent-queue-display',
           workspaceName: '子任务排队'
         })

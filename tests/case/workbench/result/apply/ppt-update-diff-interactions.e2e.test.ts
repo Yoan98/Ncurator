@@ -106,7 +106,18 @@ describe('workbench result e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-PANEL-003-AC19'],
+        acceptance: [
+          'WB-PANEL-003-AC19',
+          // 核对现有样例的双栏、过滤、标记、计数、同步变换、外部改动隔离与回退，未遍历所有编辑和手势。
+          'WB-PPT-001-AC4',
+          'WB-PPT-002-AC1',
+          'WB-PPT-002-AC2',
+          'WB-PPT-002-AC3',
+          'WB-PPT-002-AC6',
+          'WB-PPT-002-AC10',
+          'WB-PPT-002-AC11',
+          'WB-APPLY-003-AC6'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

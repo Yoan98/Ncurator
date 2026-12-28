@@ -46,6 +46,9 @@ describe('settings workspace web e2e', () => {
           'SET-WEB-004-AC3',
           'SET-WEB-004-AC4',
           'SET-WEB-004-AC10',
+          'SET-WEB-003-AC5',
+          // 核对零待索引时清理入口可用，不验证是否再次抓取。
+          'SET-WEB-004-AC9',
         ],
         caseId: 'web-prepare-summary',
         domain: 'settings',
@@ -187,6 +190,12 @@ describe('settings workspace web e2e', () => {
             scanSummary,
             retryRowHidden,
             scanStatuses,
+            scanEnabled: await page
+              .getByRole('button', { name: '检查更新', exact: true })
+              .isEnabled(),
+            prepareEnabled: await page
+              .getByRole('button', { name: '更新索引', exact: true })
+              .isEnabled(),
             uiSummary,
             summary: webList.summary,
             statuses: webList.items.map((item) => item.index_status)
@@ -223,7 +232,9 @@ describe('settings workspace web e2e', () => {
           )
 
           await runtime.assertThat(
-            result.uiSummary.pending === 0 &&
+            result.scanEnabled &&
+              result.prepareEnabled &&
+              result.uiSummary.pending === 0 &&
               result.uiSummary.failed === 1 &&
               !result.progressText.includes('已处理'),
             {

@@ -6,15 +6,14 @@ import {
   transformAssistantMarkdownUrl,
   repairMarkdownLinkDestinations,
   resolveMarkdownLinkForRender,
-  type OpenableMarkdownReference,
-  type ResolvedMarkdownLink
+  type OpenableMarkdownReference
 } from '../../../shared/markdownLink'
 import {
   normalizeNcuratorRefMarkdownLinks,
   repairInlineCodeWrappedNcuratorLinks
 } from '../../../shared/ncuratorRef'
 import type { MarkdownLinkResourceType } from '../../../shared/types'
-export type { OpenableMarkdownReference, ResolvedMarkdownLink }
+export type { OpenableMarkdownReference }
 export {
   findMarkdownLinkAccess,
   repairMarkdownLinkDestinations,

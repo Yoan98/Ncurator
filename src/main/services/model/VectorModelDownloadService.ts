@@ -3,25 +3,19 @@ import fs from 'fs'
 import path from 'path'
 import type { EmbeddingService } from '../vector/EmbeddingService'
 import { getModelsPath } from '../../utils/paths'
-import { defaultModelSource, isModelSource, type ModelSource } from '../../../shared/modelSources'
-import type { ModelDownloadProgress } from './ModelService'
+import {
+  defaultModelSource,
+  isModelSource,
+  type ActiveVectorDownloadSnapshot,
+  type ModelDownloadProgress,
+  type ModelSource
+} from '../../../shared/modelSources'
 import { ModelDownloadError, ModelService } from './ModelService'
 
 const ACTIVE_DOWNLOAD_SNAPSHOT_FILE = '.active-vector-download.json'
 
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
-
-export type ActiveVectorDownloadSnapshot = {
-  repoId: string
-  status: 'downloading'
-  progress: number
-  currentFile: string
-  totalFiles: number
-  completedFiles: number
-  source: ModelSource
-  updatedAt: number
-}
 
 type VectorDownloadListener = (payload: ModelDownloadProgress) => void
 
@@ -107,7 +101,7 @@ export class VectorModelDownloadService {
     const resolvedSource =
       source ??
       (this.activeSnapshot?.repoId === repoId ? this.activeSnapshot.source : undefined) ??
-      defaultModelSource(getAppRuntime().serviceRoute)
+      defaultModelSource(getAppRuntime().distribution)
 
     this.setSnapshot({
       repoId,
@@ -241,7 +235,7 @@ export class VectorModelDownloadService {
       source:
         this.activeSnapshot?.repoId === payload.repoId && this.activeSnapshot
           ? this.activeSnapshot.source
-          : (payload.source ?? defaultModelSource(getAppRuntime().serviceRoute)),
+          : (payload.source ?? defaultModelSource(getAppRuntime().distribution)),
       updatedAt: Date.now()
     })
     this.emit(payload)
@@ -274,7 +268,7 @@ export class VectorModelDownloadService {
         completedFiles: Math.max(0, Number(parsed.completedFiles || 0)),
         source: isModelSource(parsed.source)
           ? parsed.source
-          : defaultModelSource(getAppRuntime().serviceRoute),
+          : defaultModelSource(getAppRuntime().distribution),
         updatedAt: Number(parsed.updatedAt || Date.now())
       }
     } catch {

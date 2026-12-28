@@ -47,7 +47,7 @@ it('balance-display-and-funds-state', async () => {
           await page.keyboard.press('Escape')
         }
         await checkAmount('¥0.00', '0')
-        const orderNo = await service.recharge(web)
+        const orderNo = await service.recharge(web, email)
         await refreshWallet(page)
         await checkAmount('¥5.00', '5')
 

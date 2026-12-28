@@ -1,7 +1,7 @@
 import type { JsonObject } from '../../../../../../shared/types'
 import type { HumanDispatchItem, HumanNextAction, HumanState } from '../../types'
 
-export type HumanDispatchTarget = HumanDispatchItem['target']
+type HumanDispatchTarget = HumanDispatchItem['target']
 
 const classifyToolCallTarget = (toolName: string): HumanDispatchTarget => {
   const normalized = String(toolName || '').trim()

@@ -31,7 +31,7 @@ export const sceneManifestSchema = z
 
 export type SceneManifest = z.infer<typeof sceneManifestSchema> & { durationSeconds: number }
 
-export const drawingFormatSchema = z.enum(['png', 'jpeg', 'webp', 'mp4', 'webm'])
+const drawingFormatSchema = z.enum(['png', 'jpeg', 'webp', 'mp4', 'webm'])
 export type DrawingFormat = z.infer<typeof drawingFormatSchema>
 
 export const parseTimes = (raw?: string): number[] => {

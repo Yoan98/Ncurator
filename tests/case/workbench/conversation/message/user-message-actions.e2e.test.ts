@@ -140,6 +140,9 @@ describe('workbench conversation e2e', () => {
           'WB-SESSION-013-AC2',
           'WB-SESSION-013-AC3',
           'WB-SESSION-013-AC4',
+          // 验证运行中隐藏编辑和确认撤回，不覆盖取消、旧消息及全部草稿字段。
+          'WB-SESSION-006-AC2',
+          'WB-SESSION-006-AC3'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

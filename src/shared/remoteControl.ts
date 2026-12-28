@@ -8,8 +8,17 @@ export type RemoteStep = {
   title: string
   glyph?: string
   detail?: string
-  /** IPC only. Main resolves successful reads before sending the projection. */
-  readCalls?: string[]
+  at?: number
+  shimmer?: boolean
+  retry?: boolean
+  rows?: {
+    child?: boolean
+    id: string
+    title: string
+    glyph: string
+    state: string
+    detail?: string
+  }[]
   kind?: 'text' | 'activity' | 'status'
 }
 export type ProcessSnapshot = Pick<PartnerRunSnapshot, 'messageLogRecords'> & {
@@ -25,10 +34,11 @@ export type ProcessSnapshot = Pick<PartnerRunSnapshot, 'messageLogRecords'> & {
 }
 export const REMOTE_SELECTION = 'remote-selection'
 export type RemoteCommand =
-  | { action: 'status' | 'enable' | 'disable' }
+  | { action: 'status' | 'enable' | 'disable' | 'retry' }
   | { action: 'allow' | 'deny' | 'revoke'; peer: string }
 export type RemoteDevice = { peer: string; label: string; at: number; lastUsedAt?: number }
 export type RemoteStatus = {
+  unsaved: boolean
   enabled: boolean
   online: boolean
   label: string

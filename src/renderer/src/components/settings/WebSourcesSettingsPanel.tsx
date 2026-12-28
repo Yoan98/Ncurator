@@ -19,12 +19,13 @@ import { normalizeUserFacingError } from '../../utils/userFacingError'
 import StatusTag from './StatusTag'
 import WorkspaceIndexJobProgress from './WorkspaceIndexJobProgress'
 import { KnowledgeIndexStatus } from './KnowledgeIndexStatus'
-import { KnowledgeIndexSpeedControl } from './KnowledgeIndexSpeedControl'
+import { KnowledgeIndexSpeedControl, type IndexSpeedSettings } from './KnowledgeIndexSpeedControl'
 import IndexPrepareCancelModal from './IndexPrepareCancelModal'
 import { formatDateTime, getWebStatusBadge } from './utils/workspace'
 import { beginPrepareHeld, endPrepareHeld } from './prepareHeld'
 
 type WebSourcesSettingsPanelProps = {
+  indexSpeed: IndexSpeedSettings
   staleIndexCount?: number
   focusIndex?: boolean
   embedded?: boolean
@@ -52,6 +53,7 @@ const HELD_WEB_PREPARE_JOB: WorkspaceIndexJobRecord = {
 }
 
 const WebSourcesSettingsPanel: React.FC<WebSourcesSettingsPanelProps> = ({
+  indexSpeed,
   hasVectorModel,
   vectorModelStatus,
   onVectorModelSettingsOpen,
@@ -366,7 +368,7 @@ const WebSourcesSettingsPanel: React.FC<WebSourcesSettingsPanelProps> = ({
               webSources.every((item) => item.index_status === 'indexed')
             }
           />
-          <KnowledgeIndexSpeedControl prepareRunning={webPrepareRunning} />
+          <KnowledgeIndexSpeedControl speed={indexSpeed} prepareRunning={webPrepareRunning} />
           {vectorModelStatus ? (
             <div
               role={hasVectorModel === false ? 'alert' : 'status'}

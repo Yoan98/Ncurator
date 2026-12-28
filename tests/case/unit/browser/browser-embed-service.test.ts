@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { WebContentsView } from 'electron'
+import { WebContentsView, ipcMain } from 'electron'
+import { registerBrowserHandlers } from '../../../../src/main/ipc/browser'
 import type { BrowserWindow } from 'electron'
 import { BrowserEmbedService } from '../../../../src/main/services/browser/BrowserEmbedService'
 import { BROWSER_CURSOR_OVERLAY_ID } from '../../../../src/main/services/browser/BrowserActionVisualizer'
@@ -16,6 +17,7 @@ import {
 
 vi.mock('electron', () => ({
   WebContentsView: vi.fn(),
+  ipcMain: { handle: vi.fn(), on: vi.fn() },
   BrowserWindow: vi.fn(),
   screen: { getDisplayMatching: vi.fn(), getCursorScreenPoint: vi.fn() },
   shell: { openExternal: vi.fn() }
@@ -517,4 +519,21 @@ describe('BrowserEmbedService - Run Lifecycle & Cursor Retention', () => {
     await resourceManager.releaseRun('test-run-id')
     expect(releaseMock).toHaveBeenCalledWith('test-run-id')
   })
+})
+
+it('only accepts browser data clearing from the current window main frame', async () => {
+  const window = createMockMainWindow()
+  const service = new BrowserEmbedService(window, createMockCdpEndpointService(), createMockStateStore())
+  const clear = vi.spyOn(service, 'clearData').mockResolvedValue(undefined)
+  registerBrowserHandlers(service, () => window)
+  const handler = vi.mocked(ipcMain.handle).mock.calls.find(([name]) => name === 'browser-clear-data')![1]
+  const frame = {}
+  Object.assign(window.webContents, { mainFrame: frame })
+  const request = (sender: object, senderFrame: object) =>
+    handler({ sender, senderFrame } as Electron.IpcMainInvokeEvent)
+  await expect(request({ mainFrame: frame }, frame)).rejects.toThrow('browser unavailable')
+  await expect(request(window.webContents, {})).rejects.toThrow('browser unavailable')
+  expect(clear).not.toHaveBeenCalled()
+  await request(window.webContents, frame)
+  expect(clear).toHaveBeenCalledOnce()
 })

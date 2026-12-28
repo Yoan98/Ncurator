@@ -14,16 +14,12 @@ const i18n = createInstance()
 let runtime: AppRuntimeSnapshot = {
   locale: 'zh-CN',
   distribution: 'domestic',
-  serviceRoute: 'domestic',
   theme: 'light'
 }
 export const getRendererRuntime = (): Readonly<AppRuntimeSnapshot> => runtime
 export const getProductName = (): string => productName(runtime.locale)
 export const getManualUrl = (anchor = ''): string => manualUrl(runtime, anchor)
 export const getContactUrl = (): string => contactUrl(runtime)
-export const updateRendererRoute = (serviceRoute: AppRuntimeSnapshot['serviceRoute']): void => {
-  runtime = { ...runtime, serviceRoute }
-}
 void i18n.use(initReactI18next).init({
   lng: 'zh-CN',
   fallbackLng: 'en',
@@ -41,7 +37,6 @@ export const initializeI18n = async (snapshot: AppRuntimeSnapshot): Promise<void
   document.title = desktopAppName(snapshot.locale, import.meta.env.DEV)
 }
 export const t = i18n.t.bind(i18n)
-export default i18n
 
 export const providerDisplayName = (id: string, fallback: string): string => {
   if (runtime.locale === 'zh-CN') return fallback
@@ -63,8 +58,6 @@ export const appSettingsErrorText = (code: AppSettingsErrorCode): string => {
   switch (code) {
     case 'invalid_language':
       return t(($) => $.preferences.invalidLanguage)
-    case 'invalid_service_route':
-      return t(($) => $.preferences.invalidServiceRoute)
     case 'invalid_index_speed':
       return t(($) => $.preferences.invalidIndexSpeed)
     case 'invalid_theme':

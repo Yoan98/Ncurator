@@ -21,7 +21,7 @@ const effects = {
   visualEffects: z.array(z.strictObject({ ...effectFields, effect: visualEffect })).optional(),
   audioEffects: z.array(z.strictObject({ ...effectFields, effect: audioEffect })).optional()
 }
-export const clipSchema = z.strictObject({
+const clipSchema = z.strictObject({
   id: z.string().min(1),
   // Existing project files may contain lineage. New clips only need an id.
   lineage: z.string().min(1).optional(),

@@ -61,7 +61,7 @@ const ReadImageThumbs: React.FC<ReadImageThumbsProps> = ({ paths, onPreviewImage
           <button
             key={`${pathValue}-${String(index)}`}
             type="button"
-            className="h-[72px] max-w-full min-w-6 shrink-0 overflow-hidden rounded-[8px] border border-[var(--notion-line-strong)] bg-[var(--notion-page)] p-0 text-left shadow-[0_1px_2px_rgba(15,15,15,0.04)] transition hover:border-[var(--notion-line-strong)]"
+            className="size-[54px] shrink-0 overflow-hidden rounded-[8px] border border-[var(--notion-line-strong)] bg-[var(--notion-page)] p-0 text-left shadow-[0_1px_2px_rgba(15,15,15,0.04)] transition hover:border-[var(--notion-line-strong)]"
             title={name}
             data-testid={`${workbenchSelectors.readImageThumbPrefix}-${String(index)}`}
             onClick={() => {
@@ -82,7 +82,7 @@ const ReadImageThumbs: React.FC<ReadImageThumbsProps> = ({ paths, onPreviewImage
           >
             <span className="flex h-full w-full items-center justify-center bg-[var(--notion-surface)] text-[var(--notion-text-soft)]">
               {src ? (
-                <img src={src} alt={name} className="h-full w-auto object-cover" />
+                <img src={src} alt={name} className="h-full w-full object-contain" />
               ) : (
                 <HiPhoto className="h-5 w-5" />
               )}

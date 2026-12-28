@@ -68,13 +68,13 @@ export type WebCrawlerSidecarRequest =
       }
     }
 
-export type WebCrawlerSidecarSuccessResponse = {
+type WebCrawlerSidecarSuccessResponse = {
   id: string
   ok: true
   data: JsonObject
 }
 
-export type WebCrawlerSidecarErrorResponse = {
+type WebCrawlerSidecarErrorResponse = {
   id: string
   ok: false
   error: string

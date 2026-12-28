@@ -110,7 +110,7 @@ export type WorkspacePrepareWorkerInput =
       cachedSplit?: WorkspaceKnowledgeSplitSnapshot | null
     }
 
-export type WorkspaceKnowledgeIndexedChunk = WorkspaceKnowledgeChunkSnapshot & {
+type WorkspaceKnowledgeIndexedChunk = WorkspaceKnowledgeChunkSnapshot & {
   id: string
 }
 

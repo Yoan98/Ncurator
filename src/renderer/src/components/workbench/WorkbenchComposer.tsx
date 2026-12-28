@@ -1083,7 +1083,12 @@ const WorkbenchComposer: React.FC<WorkbenchComposerProps> = ({
                       (!modelSelection.mainModel ? t(($) => $.workbench.selectAMainModelFirst) : null)
                 }
                 onText={(text, send) => {
-                  renderDraftNodes([...draftNodesRef.current, createTextNode(text)])
+                  const last = draftNodesRef.current.at(-1)
+                  const gap =
+                    last?.kind === 'text' && /[a-z0-9.!?]$/i.test(last.text) && /^[a-z0-9]/i.test(text)
+                      ? ' '
+                      : ''
+                  renderDraftNodes([...draftNodesRef.current, createTextNode(gap + text)])
                   const draft = syncDraftFromEditor()
                   if (send && draft) voiceSubmission.current = { key: draftKey, input: draft.input }
                   else requestAnimationFrame(focusEditorAtEnd)

@@ -6,5 +6,3 @@ export type TextFileReadOutput = {
   nextStartLine?: number
   outputLimit?: number
 }
-
-export type TextFileEditOutput = { changeCount: number }

@@ -299,7 +299,6 @@ describe('workbench run e2e', () => {
           'WB-COMPOSER-009-AC12',
           'WB-COMPOSER-016-AC1',
           'WB-COMPOSER-016-AC2',
-          'WB-COMPOSER-016-AC3',
         ],
         caseId: CASE_ID,
         domain: 'workbench',

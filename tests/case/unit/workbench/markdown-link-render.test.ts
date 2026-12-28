@@ -101,5 +101,8 @@ describe('reference icon kind', () => {
     expect(getFileIconKind('index.tsx')).toBe('code')
     expect(getFileIconKind('component', '.js')).toBe('code')
     expect(getFileIconKind('recording.m4a')).toBe('audio')
+    expect(getFileIconKind('https://example.com/clip.OPUS?download=1')).toBe('audio')
+    expect(getFileIconKind('notes.constructor')).toBe('file')
+    expect(getFileIconKind('notes.__proto__')).toBe('file')
   })
 })

@@ -320,7 +320,7 @@ async function loadFixture(vision: boolean): Promise<Fixture> {
   return fixture
 }
 
-async function completeLoginPuzzle(
+async function completeVerificationPuzzle(
   page: Page,
   challenge: { width: number; pieceWidth: number },
   answer: number
@@ -369,7 +369,7 @@ type Service = {
   approveDesktop: (page: Page) => Promise<URL>
   userNumber: (page: Page) => Promise<string>
   creditBalance: (userNo: string) => Promise<void>
-  recharge: (page: Page) => Promise<string>
+  recharge: (page: Page, email: string) => Promise<string>
   manager: () => Promise<Page>
   checkOverseas: () => Promise<void>
   launchSecondDesktop: (input?: {
@@ -553,6 +553,32 @@ export async function withAccountFixture(
     const started = await post('/begin-case', {})
     if (!started.ok)
       throw new Error(`Isolated account fixture could not start the case (${started.status})`)
+    const { phone } = (await started.json()) as { phone: string }
+    async function requestCode(
+      page: Page,
+      email: string,
+      channel: 'email' | 'binding',
+      trigger: () => Promise<void>
+    ) {
+      const [puzzle] = await Promise.all([
+        page.waitForResponse(
+          (response) => response.url() === api + '/api/auth/verification/challenge'
+        ),
+        trigger()
+      ])
+      expect(puzzle.status()).toBe(200)
+      const { challenge } = (await puzzle.json()) as {
+        challenge: { id: string; width: number; pieceWidth: number }
+      }
+      const testPuzzle = await post('/verification-puzzle', { email, id: challenge.id })
+      expect(testPuzzle.status).toBe(200)
+      const { answer } = (await testPuzzle.json()) as { answer: number }
+      const [sent] = await Promise.all([
+        page.waitForResponse((response) => response.url() === api + '/api/auth/' + channel + '/send'),
+        completeVerificationPuzzle(page, challenge, answer)
+      ])
+      expect(sent.status()).toBe(200)
+    }
     if (packaged) {
       const port = await new Promise<number>((done, fail) => {
         denyProxy.once('error', fail)
@@ -669,24 +695,9 @@ export async function withAccountFixture(
           expect(new URL(page.url()).searchParams.get('returnTo')).toBe(new URL(target).pathname)
           await page.getByRole('button', { name: '邮箱登录', exact: true }).click()
           await page.getByLabel('邮箱', { exact: true }).fill(email)
-          const [puzzle] = await Promise.all([
-            page.waitForResponse(
-              (response) => response.url() === api + '/api/auth/verification/challenge'
-            ),
+          await requestCode(page, email, 'email', () =>
             page.getByRole('button', { name: '继续', exact: true }).click()
-          ])
-          expect(puzzle.status()).toBe(200)
-          const { challenge } = (await puzzle.json()) as {
-            challenge: { id: string; width: number; pieceWidth: number }
-          }
-          const testPuzzle = await post('/email-login-puzzle', { email, id: challenge.id })
-          expect(testPuzzle.status).toBe(200)
-          const { answer } = (await testPuzzle.json()) as { answer: number }
-          const [sent] = await Promise.all([
-            page.waitForResponse((response) => response.url() === api + '/api/auth/email/send'),
-            completeLoginPuzzle(page, challenge, answer)
-          ])
-          expect(sent.status()).toBe(200)
+          )
           const mail = await post('/otp', { email })
           expect(mail.status).toBe(200)
           const { code } = (await mail.json()) as { code: string }
@@ -731,7 +742,7 @@ export async function withAccountFixture(
         async creditBalance(userNo) {
           expect((await post('/credit-balance', { userNo })).status).toBe(204)
         },
-        async recharge(page) {
+        async recharge(page, email) {
           if (new URL(page.url()).pathname !== '/account/recharge')
             await page.goto(site + '/account/recharge')
           const payable = page
@@ -753,6 +764,21 @@ export async function withAccountFixture(
           try {
             await page.getByText('¥5', { exact: true }).click()
             await expect.poll(() => payable.innerText()).toBe('¥5.00')
+            const bind = page.getByRole('button', { name: '绑定手机号', exact: true })
+            await bind.click()
+            const dialog = page.getByRole('dialog')
+            await dialog.getByLabel('手机号', { exact: true }).fill(phone)
+            await requestCode(page, email, 'binding', () =>
+              dialog.getByRole('button', { name: '获取验证码', exact: true }).click()
+            )
+            const sms = await post('/otp', { phone })
+            expect(sms.status).toBe(200)
+            const { code } = (await sms.json()) as { code: string }
+            await dialog.getByLabel('验证码', { exact: true }).fill(code)
+            await dialog.waitFor({ state: 'hidden' })
+            await bind.waitFor({ state: 'hidden' })
+            expect(attempts).toEqual([])
+            expect(await payable.innerText()).toBe('¥5.00')
             const submit = page.getByRole('button', { name: '去支付' })
             expect(
               await submit.evaluate((button: HTMLButtonElement) => button.form?.checkValidity())
@@ -791,12 +817,13 @@ export async function withAccountFixture(
           })
           try {
             await app.page.waitForFunction(() => !!window.api)
-            const preferences = await app.page.evaluate(() => window.api.appSettingsGet())
-            expect(preferences.serviceRoute).toBe('international')
+            const startup = await app.page.evaluate(() => window.api.appStartupGetStatus())
+            expect(startup.distribution).toBe('international')
             expect(await accountButton(app.page).count()).toBe(0)
             await app.page.getByRole('button', { name: labels.settings, exact: true }).click()
             await app.page.locator('a[href="#/settings/model"]').waitFor()
             expect(await settingsAccount(app.page).count()).toBe(0)
+            expect(await app.page.locator('a[href="#/settings/remote"]').count()).toBe(0)
             expect(await accountButton(app.page).count()).toBe(0)
             expect(
               await app.electronApp.evaluate(

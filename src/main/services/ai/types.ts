@@ -24,6 +24,8 @@ import type {
 } from './llmExecutor'
 import type { WebCrawlerService } from '../webCrawler/types'
 import type { AiFileChangeService } from './fileChanges/AiFileChangeService'
+import type { UserSkillAccess } from './human/userSkills'
+import type { TerminalCommandObserver } from './human/tools/terminal/TerminalSessionManager'
 import type { z } from 'zod/v4'
 import type {
   AiApprovalBatchDecision,
@@ -37,7 +39,6 @@ import type {
   AiPreference,
   AiRunEvent,
   AiRunEventStage,
-  AiRunStatus,
   AiFileChangeRecord,
   ChatAttachment,
   ChatMessageContentNode,
@@ -51,7 +52,7 @@ import type { LlmRuntimeConfig } from '../../../shared/types'
 import type { HumanState, HumanTaskInput, HumanTaskOutput } from './human/types'
 import { aiRunStateContractSchema } from './schema'
 
-export type { AiRunStatus, HumanTaskInput, HumanTaskOutput }
+export type { HumanTaskInput, HumanTaskOutput }
 
 export type HumanRunDispatchOptions = {
   emitAnswerEvents?: boolean
@@ -88,7 +89,7 @@ export type AiRunStartPayload = {
   workspaceRoots: string[]
 }
 
-export type AiWorkspaceBinding = {
+type AiWorkspaceBinding = {
   workspaceId: string
   workspaceName: string
   rootPath: string
@@ -122,7 +123,7 @@ export type AiApprovalBatchResult =
       error: string
     }
 
-export type BrowserUseAction =
+type BrowserUseAction =
   | 'navigate'
   | 'list_tabs'
   | 'extract'
@@ -146,7 +147,7 @@ export type BrowserActionCandidate = {
   selector: string
 }
 
-export type BrowserUseTabItem = {
+type BrowserUseTabItem = {
   tabId: string
   title: string
   url: string
@@ -161,14 +162,14 @@ export type BrowserStagehandAction = {
   selector: string
 }
 
-export type BrowserUseActResult = {
+type BrowserUseActResult = {
   success: boolean
   message: string
   actionDescription: string
   executed: BrowserActionCandidate
 }
 
-export type BrowserUseScrollResult = {
+type BrowserUseScrollResult = {
   message: string
   scrolledPixels: number
 }
@@ -354,7 +355,7 @@ export type AiRunDeps = {
     import('../storage/domains/PartnerMemoryStore').PartnerMemoryStore,
     'get' | 'propose'
   >
-  userSkillService?: import('./human/userSkills').UserSkillAccess
+  userSkillService?: UserSkillAccess
   scheduledTaskService?: import('../scheduler/ScheduledTaskService').ScheduledTaskService
   humanRuntimeOverrides?: {
     graphRecursionLimit?: number
@@ -435,7 +436,7 @@ export type AiRunContext = {
     import('../storage/domains/PartnerMemoryStore').PartnerMemoryStore,
     'get' | 'propose'
   >
-  userSkillService?: import('./human/userSkills').UserSkillAccess
+  userSkillService?: UserSkillAccess
   scheduledTaskService?: import('../scheduler/ScheduledTaskService').ScheduledTaskService
   appendMessageLog: (entries: ChatMessageLogEntry[], options?: { runId?: string }) => Promise<void>
   loadMessageLog: AiTranscript['load']
@@ -475,7 +476,7 @@ export type TerminalToolContext = Pick<
   openCommandRuntime?: (cwd: string) => Promise<TerminalRuntime | undefined>
   observeTerminal?: (
     toolCallId: string
-  ) => import('./human/tools/terminal/TerminalSessionManager').TerminalCommandObserver
+  ) => TerminalCommandObserver
 }
 
 export type KnowledgeRetrievalContext = Pick<

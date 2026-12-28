@@ -25,7 +25,13 @@ describe('workbench scheduled-task e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['ST-PARTNER-001-AC1', 'ST-SWITCH-001-AC3'],
+        acceptance: [
+          'ST-PARTNER-001-AC1',
+          'ST-SWITCH-001-AC3',
+          // 定时任务页确认删除伙伴，列表仍展示已配置任务并标记未绑定。
+          'ST-VIEW-001-AC5',
+          'ST-LIST-001-AC1'
+        ],
         caseId: CASE_ID,
         execution: 'exclusive',
         domain: 'workbench',

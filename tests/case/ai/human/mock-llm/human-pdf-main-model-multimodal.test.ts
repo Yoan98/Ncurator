@@ -50,9 +50,9 @@ describe('ai human mock-llm backend', () => {
         }
         await fs.mkdir(userDataPath, { recursive: true })
         await fs.writeFile(imagePath, imageBytes)
-        const { serviceRoute, locale } = getAppRuntime()
+        const { distribution, locale } = getAppRuntime()
         await fs.writeFile(
-          path.join(userDataPath, `${serviceRoute}-${locale}-free-models-catalog.json`),
+          path.join(userDataPath, `${distribution}-${locale}-free-models-catalog.json`),
           JSON.stringify({
             schemaVersion: FREE_MODEL_CATALOG_CACHE_VERSION,
             fetchedAt: Date.now(),

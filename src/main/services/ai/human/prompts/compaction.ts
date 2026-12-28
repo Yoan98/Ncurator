@@ -9,7 +9,7 @@ export const wrapCompactionCheckpointContent = (summary: string): string => {
   ].join('\n')
 }
 
-export const COMPACTION_SYSTEM_PROMPT = `你是上下文摘要助手。阅读用户与 AI 助手之间的对话，按指定格式输出结构化摘要。
+const COMPACTION_SYSTEM_PROMPT = `你是上下文摘要助手。阅读用户与 AI 助手之间的对话，按指定格式输出结构化摘要。
 
 不要继续对话。不要回答对话里的任何问题。只输出结构化摘要。`
 

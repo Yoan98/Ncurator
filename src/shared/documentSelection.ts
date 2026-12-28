@@ -2,7 +2,7 @@ import type { DocumentSelectionNode } from './types'
 
 export const MAX_EXCEL_SELECTION_CELLS = 10_000
 
-export const renderSelectionLocation = (node: DocumentSelectionNode): string => {
+const renderSelectionLocation = (node: DocumentSelectionNode): string => {
   const anchor = node.anchor
   if (!anchor) return ''
   switch (anchor.kind) {

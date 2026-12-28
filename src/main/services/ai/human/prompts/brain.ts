@@ -21,7 +21,7 @@ import {
 import type { HumanState } from '../types'
 import { renderToolsetCatalog } from '../toolsets'
 
-export const renderLocalContextText = (
+const renderLocalContextText = (
   ctx: Pick<AiRunContext, 'partnerId' | 'platform' | 'userSkillService'>
 ): string =>
   [
@@ -40,10 +40,10 @@ export const renderLocalContextText = (
     '</本机信息与文件约定>'
   ].join('\n')
 
-export const renderWorkspaceRootsText = (workspaceRoots: string[]): string =>
+const renderWorkspaceRootsText = (workspaceRoots: string[]): string =>
   workspaceRoots.map((rootPath) => `- ${rootPath}`).join('\n')
 
-export const renderCurrentTimeText = (runStartedAt: number): string => {
+const renderCurrentTimeText = (runStartedAt: number): string => {
   const startedAt = new Date(runStartedAt)
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown'
   const offsetMinutes = -startedAt.getTimezoneOffset()

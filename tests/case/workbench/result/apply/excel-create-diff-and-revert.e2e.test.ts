@@ -24,7 +24,13 @@ describe('workbench result e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-EXCEL-002-AC9'],
+        acceptance: [
+          'WB-EXCEL-002-AC9',
+          // 新建工作簿的实际内容、单份审核及回退删除，不覆盖重复编辑。
+          'WB-EXCEL-001-AC6',
+          'WB-APPLY-002-AC6',
+          'WB-APPLY-003-AC2'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',
@@ -126,7 +132,8 @@ describe('workbench result e2e', () => {
         },
         assert: async (result, runtime) => {
           await runtime.assertThat(
-            result.sheetNames.includes('Data') &&
+            result.sheetNames.length === 2 &&
+              result.sheetNames.includes('Data') &&
               result.sheetNames.includes('Notes') &&
               result.dataValue === 12 &&
               result.notesValue === 'created by AI' &&

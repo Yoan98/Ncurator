@@ -33,7 +33,14 @@ describe('workbench run e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-COMPOSER-006-AC1', 'WB-COMPOSER-007-AC19', 'WB-COMPOSER-017-AC8'],
+        acceptance: [
+          'WB-COMPOSER-006-AC1',
+          'WB-COMPOSER-007-AC19',
+          'WB-COMPOSER-017-AC8',
+          // 核对按钮、排队样式、工具结果及续接顺序，不检查发给模型的完整上下文。
+          'WB-COMPOSER-017-AC1',
+          'WB-COMPOSER-017-AC2'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

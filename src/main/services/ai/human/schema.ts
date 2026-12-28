@@ -3,7 +3,6 @@ import { AI_FILE_CHANGE_CAPABILITIES, CHAT_PLAN_STATUSES } from '../../../../sha
 import { aiArtifactRefSchema } from '../schema'
 import { jsonObjectSchema, jsonValueSchema, toolResourceContextSchema } from './toolSchemas'
 import {
-  HUMAN_ROUND_EXECUTION_KINDS,
   HUMAN_STAGES,
   HUMAN_STATUSES,
   HUMAN_STEP_ACTIONS,
@@ -12,17 +11,16 @@ import {
 } from './constants'
 import { BUILTIN_RUNTIME_TOOLSET_IDS } from './toolsets'
 
-export const runtimeToolsetIdSchema = z.enum(RUNTIME_TOOLSET_IDS)
-export const humanStageSchema = z.enum(HUMAN_STAGES)
-export const humanStatusSchema = z.enum(HUMAN_STATUSES)
-export const humanRoundExecutionKindSchema = z.enum(HUMAN_ROUND_EXECUTION_KINDS)
+const runtimeToolsetIdSchema = z.enum(RUNTIME_TOOLSET_IDS)
+const humanStageSchema = z.enum(HUMAN_STAGES)
+const humanStatusSchema = z.enum(HUMAN_STATUSES)
 
 export const humanTaskInputSchema = z.object({
   taskId: z.string(),
   userInput: z.string()
 })
 
-export const toolCallParamSchema = z.object({
+const toolCallParamSchema = z.object({
   toolCallId: z.string().min(1),
   toolName: z.string().min(1),
   args: jsonObjectSchema
@@ -60,9 +58,9 @@ export const toolCallResultSchema = z.discriminatedUnion('ok', [
   })
 ])
 
-export const handCallsSchema = z.array(toolCallParamSchema)
+const handCallsSchema = z.array(toolCallParamSchema)
 
-export const humanSkillLoadingOutcomeSchema = z.object({
+const humanSkillLoadingOutcomeSchema = z.object({
   requestedSkillNames: z.array(z.string().min(1)),
   loadedSkillNames: z.array(z.string().min(1)),
   skippedDuplicateSkillNames: z.array(z.string().min(1)),
@@ -127,11 +125,11 @@ export const humanNextActionSchema = z.discriminatedUnion('action', [
   })
 ])
 
-export const humanDeliveryPayloadSchema = z.object({
+const humanDeliveryPayloadSchema = z.object({
   deliveryMarkdown: z.string().default('')
 })
 
-export const fileChangeSummaryItemSchema = z.object({
+const fileChangeSummaryItemSchema = z.object({
   id: z.string().min(1),
   fileName: z.string().min(1),
   path: z.string().min(1),
@@ -143,7 +141,7 @@ export const fileChangeSummaryItemSchema = z.object({
   status: z.enum(['applied', 'reverted', 'failed'])
 })
 
-export const fileChangesSummarySchema = z.object({
+const fileChangesSummarySchema = z.object({
   changed_files: z.array(fileChangeSummaryItemSchema)
 })
 
@@ -201,7 +199,7 @@ export const humanExecutionSchema = z.object({
     .optional()
 })
 
-export const humanCompactionBlockSchema = z.object({
+const humanCompactionBlockSchema = z.object({
   id: z.string().min(1),
   kind: z.literal('compacted_history'),
   summary: z.string().min(1),

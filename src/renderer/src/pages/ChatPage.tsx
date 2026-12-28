@@ -26,7 +26,7 @@ import {
   flushReferencedTextFiles
 } from '../components/fileRenders/pendingTextSaves'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { App as AntdApp, Input, Modal, Tooltip } from 'antd'
+import { App as AntdApp, Modal, Tooltip } from 'antd'
 import {
   HiOutlineArrowDown,
   HiOutlineClipboardDocument,
@@ -55,8 +55,6 @@ import type {
   PartnerRunSnapshot,
   PartnerUiPanelState,
   PartnerUiStateV1,
-  PartnerAvatarShape,
-  PartnerAvatarColor,
   LLMConfig,
   LlmRemoteModel,
   ScheduledTask,
@@ -69,7 +67,7 @@ import type {
   AiRunHumanInteractionRequest,
   AiApprovalBatchDecision
 } from '../../../shared/types'
-import { PARTNER_AVATAR_SHAPES, PARTNER_AVATAR_COLORS } from '../../../shared/types'
+import PartnerEditor from '../components/workbench/PartnerEditor'
 import { NO_EFFECTIVE_FILE_CHANGE_MESSAGE } from '../../../shared/constants'
 import { findBrowserTabByUrl } from '../../../shared/browserUrl'
 import {
@@ -135,14 +133,7 @@ import { useBackgroundTasks } from '../components/workbench/useBackgroundTasks'
 import { isTaskReceipt, isUserAuthoredMessage, type BackgroundTask } from '../../../shared/workbench/backgroundTasks'
 import ClearChatIcon from '../components/workbench/ClearChatIcon'
 import UserSkillsView from '../components/userSkills/UserSkillsView'
-import PartnerSkillPicker from '../components/userSkills/PartnerSkillPicker'
 import PartnerMemoryPopover from '../components/partnerMemory/PartnerMemoryPopover'
-import PartnerMemoryConfig from '../components/partnerMemory/PartnerMemoryConfig'
-import { usePartnerMemoryConfig } from '../components/partnerMemory/usePartnerMemoryConfig'
-import { usePartnerSkillDraft } from '../components/userSkills/usePartnerSkillDraft'
-import { skillError } from '../components/userSkills/skillErrors'
-import ConfigurationDrawer from '../components/workbench/ConfigurationDrawer'
-import ConfigurationFieldLabel from '../components/workbench/ConfigurationFieldLabel'
 import ScheduledTasksView from '../components/scheduledTasks/ScheduledTasksView'
 import ScheduledTaskCountChip from '../components/scheduledTasks/ScheduledTaskCountChip'
 import MessageActionCapsule from '../components/workbench/MessageActionCapsule'
@@ -236,7 +227,7 @@ import {
 import { userSkillsSelectors, workbenchSelectors } from '../testing/selectors'
 import SidebarPanelIcon from '../components/SidebarPanelIcon'
 import brandIcon from '../../../../assets/brand/ncurator-logo-small.svg'
-import PartnerAvatar, { PARTNER_AVATAR_COLOR_HEX } from '../components/workbench/PartnerAvatar'
+import PartnerAvatar from '../components/workbench/PartnerAvatar'
 import { DesktopAccountMenu } from '../components/account/DesktopAccountMenu'
 import SidebarUpdateControl from '../components/update/SidebarUpdateControl'
 
@@ -946,15 +937,7 @@ const ChatPage: React.FC = () => {
     name: string
   } | null>(null)
   const [deletingPartnerIds, setDeletingPartnerIds] = useState<Set<string>>(() => new Set())
-  const [createPartnerOpen, setCreatePartnerOpen] = useState(false)
-  const [editingPartnerId, setEditingPartnerId] = useState<string | null>(null)
-  const [createPartnerName, setCreatePartnerName] = useState('')
-  const [createPartnerShape, setCreatePartnerShape] = useState<PartnerAvatarShape>('circle')
-  const [createPartnerColor, setCreatePartnerColor] = useState<PartnerAvatarColor>('blue')
-  const [createPartnerSubmitting, setCreatePartnerSubmitting] = useState(false)
-  const partnerSkills = usePartnerSkillDraft(createPartnerOpen, editingPartnerId)
-  const partnerMemoryConfig = usePartnerMemoryConfig(createPartnerOpen, editingPartnerId)
-  const originalPartnerForm = useRef('')
+  const [partnerEditor, setPartnerEditor] = useState<{ partner?: PartnerListItem } | null>(null)
   const [busyCancelTask, setBusyCancelTask] = useState<ScheduledTask | null>(null)
   const [activeTimelineDayStart, setActiveTimelineDayStart] = useState<number | null>(null)
   const [composerAiPreference, setComposerAiPreference] = useState<WorkbenchAiPreference>('default')
@@ -5199,96 +5182,9 @@ const ChatPage: React.FC = () => {
     }
   }, [busyCancelTask, message])
 
-  const submitPartnerForm = useCallback(async (): Promise<void> => {
-    const name = createPartnerName.trim()
-    if (!name) {
-      message.warning(t(($) => $.workbench.enterAPartnerName))
-      return
-    }
-    if (
-      createPartnerSubmitting ||
-      partnerSkills.loading ||
-      partnerSkills.error ||
-      partnerMemoryConfig.loading ||
-      partnerMemoryConfig.error
-    )
-      return
-    setCreatePartnerSubmitting(true)
-    try {
-      if (editingPartnerId) {
-        const response = await window.api.partnerUpdate({
-          id: editingPartnerId,
-          name,
-          avatar_shape: createPartnerShape,
-          avatar_color: createPartnerColor,
-          skillNames: partnerSkills.names,
-          memoryEnabled: partnerMemoryConfig.enabled
-        })
-        if (!response.success || !response.partner) {
-          emitErrorMessage(
-            skillError(response.error || t(($) => $.workbench.couldNotSaveThePartner))
-          )
-          return
-        }
-        setCreatePartnerOpen(false)
-        setEditingPartnerId(null)
-        setCreatePartnerName('')
-        void loadPartners()
-        return
-      }
-      const response = await window.api.partnerCreate({
-        name,
-        avatar_shape: createPartnerShape,
-        avatar_color: createPartnerColor,
-        skillNames: partnerSkills.names,
-        memoryEnabled: partnerMemoryConfig.enabled
-      })
-      if (!response.success || !response.partner) {
-        emitErrorMessage(
-          skillError(response.error || t(($) => $.workbench.couldNotCreateThePartner))
-        )
-        return
-      }
-      setCreatePartnerOpen(false)
-      setCreatePartnerName('')
-      await openExistingPartnerRef.current(response.partner, { saveCurrentDraft: false })
-      void loadPartners()
-    } catch (error) {
-      emitErrorMessage(
-        error instanceof Error
-          ? error.message
-          : editingPartnerId
-            ? t(($) => $.workbench.couldNotSaveThePartner)
-            : t(($) => $.workbench.couldNotCreateThePartner)
-      )
-    } finally {
-      setCreatePartnerSubmitting(false)
-    }
-  }, [
-    createPartnerColor,
-    createPartnerName,
-    createPartnerShape,
-    createPartnerSubmitting,
-    partnerSkills.names,
-    partnerSkills.loading,
-    partnerSkills.error,
-    partnerMemoryConfig.enabled,
-    partnerMemoryConfig.loading,
-    partnerMemoryConfig.error,
-    editingPartnerId,
-    emitErrorMessage,
-    loadPartners,
-    message
-  ])
-
   const openCreatePartnerModal = (): void => {
     setWorkbenchView('chat')
-    setEditingPartnerId(null)
-    originalPartnerForm.current = JSON.stringify(['', 'circle', 'blue'])
-    setCreatePartnerName('')
-    setCreatePartnerShape('circle')
-    setCreatePartnerColor('blue')
-    setCreatePartnerOpen(true)
+    setPartnerEditor({})
   }
 
   const openEditPartnerModal = (
@@ -5296,16 +5192,7 @@ const ChatPage: React.FC = () => {
     partner: PartnerListItem
   ): void => {
     event.stopPropagation()
-    originalPartnerForm.current = JSON.stringify([
-      partner.name,
-      partner.avatar_shape,
-      partner.avatar_color
-    ])
-    setEditingPartnerId(partner.id)
-    setCreatePartnerName(partner.name)
-    setCreatePartnerShape(partner.avatar_shape)
-    setCreatePartnerColor(partner.avatar_color)
-    setCreatePartnerOpen(true)
+    setPartnerEditor({ partner })
   }
 
   useEffect(() => {
@@ -6924,7 +6811,7 @@ const ChatPage: React.FC = () => {
             Boolean(
               applyRevertConfirm ||
               previewImage ||
-              createPartnerOpen ||
+              partnerEditor !== null ||
               fullAccessConfirmOpen ||
               closeSide
             )
@@ -7024,115 +6911,19 @@ const ChatPage: React.FC = () => {
             }}
             onError={emitErrorMessage}
           />
-          <ConfigurationDrawer
-            open={createPartnerOpen}
-            title={
-              editingPartnerId
-                ? t(($) => $.workbench.editPartner)
-                : t(($) => $.workbench.createPartner)
-            }
-            saveText={editingPartnerId ? t(($) => $.common.save) : t(($) => $.workbench.create)}
-            busy={createPartnerSubmitting}
-            disabled={
-              partnerSkills.loading ||
-              Boolean(partnerSkills.error) ||
-              partnerMemoryConfig.loading ||
-              Boolean(partnerMemoryConfig.error) ||
-              !createPartnerName.trim()
-            }
-            dirty={
-              partnerMemoryConfig.dirty ||
-              partnerSkills.dirty ||
-              JSON.stringify([createPartnerName, createPartnerShape, createPartnerColor]) !==
-                originalPartnerForm.current
-            }
-            onSave={() => void submitPartnerForm()}
-            onClose={() => {
-              setCreatePartnerOpen(false)
-              setEditingPartnerId(null)
-            }}
-            testId={workbenchSelectors.createPartnerModal}
-          >
-            <div className="space-y-5">
-              <label className="flex flex-col gap-1.5">
-                <ConfigurationFieldLabel required>
-                  {t(($) => $.workbench.name2)}
-                </ConfigurationFieldLabel>
-                <Input
-                  className="nc-document-title"
-                  aria-label={t(($) => $.workbench.name2)}
-                  value={createPartnerName}
-                  onChange={(event) => setCreatePartnerName(event.target.value)}
-                  placeholder={t(($) => $.workbench.giveThisPartnerAName)}
-                  maxLength={40}
-                  onPressEnter={() => void submitPartnerForm()}
-                  data-testid={workbenchSelectors.createPartnerNameInput}
-                />
-              </label>
-              <div className="flex items-center gap-3">
-                <PartnerAvatar
-                  shape={createPartnerShape}
-                  color={createPartnerColor}
-                  size={48}
-                  title={createPartnerName || t(($) => $.workbench.partnerPreview)}
-                  animationSeed={`preview-${createPartnerShape}-${createPartnerColor}`}
-                  animated
-                />
-                <div className="text-[13px] text-[var(--notion-text-soft)]">
-                  {t(($) => $.workbench.avatarPreview)}
-                </div>
-              </div>
-              <div>
-                <div className="mb-1.5">
-                  <ConfigurationFieldLabel>{t(($) => $.workbench.shape)}</ConfigurationFieldLabel>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {PARTNER_AVATAR_SHAPES.map((shape) => (
-                    <button
-                      key={shape}
-                      type="button"
-                      className={`overflow-visible rounded-full p-0.5 ${
-                        createPartnerShape === shape ? 'ring-2 ring-[var(--notion-accent)]' : ''
-                      }`}
-                      onClick={() => setCreatePartnerShape(shape)}
-                      aria-label={shape}
-                    >
-                      <PartnerAvatar
-                        shape={shape}
-                        color={createPartnerColor}
-                        size={28}
-                        animationSeed={`picker-${shape}`}
-                        animated
-                      />
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <div className="mb-1.5">
-                  <ConfigurationFieldLabel>{t(($) => $.workbench.color)}</ConfigurationFieldLabel>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {PARTNER_AVATAR_COLORS.map((color) => (
-                    <button
-                      key={color}
-                      type="button"
-                      className={`h-6 w-6 rounded-full ${
-                        createPartnerColor === color
-                          ? 'ring-2 ring-[var(--notion-accent)] ring-offset-2'
-                          : ''
-                      }`}
-                      style={{ backgroundColor: PARTNER_AVATAR_COLOR_HEX[color] }}
-                      onClick={() => setCreatePartnerColor(color)}
-                      aria-label={color}
-                    />
-                  ))}
-                </div>
-              </div>
-              <PartnerMemoryConfig draft={partnerMemoryConfig} disabled={createPartnerSubmitting} />
-              <PartnerSkillPicker draft={partnerSkills} disabled={createPartnerSubmitting} />
-            </div>
-          </ConfigurationDrawer>
+          {partnerEditor && (
+            <PartnerEditor
+              partner={partnerEditor.partner}
+              onClose={() => setPartnerEditor(null)}
+              onError={emitErrorMessage}
+              onSaved={async (partner) => {
+                setPartnerEditor(null)
+                if (!partnerEditor.partner)
+                  await openExistingPartnerRef.current(partner, { saveCurrentDraft: false })
+                void loadPartners()
+              }}
+            />
+          )}
           <FullAccessConfirmModal
             open={fullAccessConfirmOpen}
             onConfirm={handleConfirmFullAccess}

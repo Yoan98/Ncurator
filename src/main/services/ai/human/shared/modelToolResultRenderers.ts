@@ -22,7 +22,7 @@ import {
   wrapModelTextLines
 } from './renderFamilies/shared'
 
-export const renderGenericModelResult: ModelResultRenderer = ({ toolName }) =>
+const renderGenericModelResult: ModelResultRenderer = ({ toolName }) =>
   wrapModelTextLines(`${toolName} 执行成功。`)
 
 export const renderAskUserQuestionModelResult: ModelResultRenderer = () =>
@@ -77,8 +77,6 @@ export const renderScheduledTaskMutationModelResult: ModelResultRenderer = ({ to
   const verb = action === 'create' ? '创建' : action === 'update' ? '更新' : '删除'
   return `已${verb}定时任务${id ? `，id=${id}` : ''}。`
 }
-
-export const renderScheduledTaskModelError: ModelResultRenderer = renderGenericModelError
 
 const buildTerminalMarkers = (
   entries: Array<[string, string | number | boolean | undefined]>

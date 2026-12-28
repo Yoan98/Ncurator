@@ -30,12 +30,6 @@ const DOCX_ALL_FIXTURE_PATHS = [
 export const HUMAN_KB_GUIDED_DOCX_COMPARISON_DRAFT_USER_INPUT =
   '我工作区里课件和教学材料有点多，我忘了哪两份课件专门讲过反走样和过拟合。你先在工作区知识库里搜索并缩小资料范围，只能依据工作区里实际写到的内容，再把适合老师讲“概念区分”的备课备注追加到工作区根目录两份目标文档的末尾：过拟合补到“航空航天模型课程标准（试行版）.docx”，反走样补到“中小学幼儿园教师培训课程指导标准(数学).docx”。两个目标文件不需要从知识库查找，写法尽量像备课备注和课堂引导语，不要像教材摘抄。'
 
-export const buildHumanWebCrawlMultiHopCrossDomainUserInput = (entryUrl: string): string =>
-  `帮我基于这个网站整理杭州灵活就业补贴的申请说明：${entryUrl}。我需要知道谁可以申请、需要哪些材料、截止时间和线上办理方式。`
-
-export const HUMAN_WEB_CRAWL_URL_INFERENCE_USER_INPUT =
-  '帮我基于 pandas 官网文档分别看下 read_csv 和 DataFrame.to_csv 这两个条目，说明它们分别是做什么的，以及最直接的使用区别。不要用终端命令，也不要打开浏览器操作。'
-
 export type SelectedDocxFixture = {
   sourcePath: string
   workspacePath: string

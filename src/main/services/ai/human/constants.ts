@@ -35,7 +35,6 @@ export const HUMAN_GRAPH_RECURSION_LIMIT = 3000
 export const DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS = 256_000
 export const CONTEXT_WINDOW_UTILIZATION_RATIO = 0.8
 export const CONTEXT_COMPACTION_TAIL_RATIO = 0.1
-export const HUMAN_ROUND_EXECUTION_KINDS = ['toolset_loading', 'skill_loading', 'hand'] as const
 
 export const resolveModelContextTokens = (override?: number): number => {
   if (typeof override === 'number' && Number.isFinite(override) && override > 0) {

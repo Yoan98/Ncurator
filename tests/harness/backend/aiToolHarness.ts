@@ -32,7 +32,7 @@ type ToolLike = {
   invoke: (input: ToolArgs) => Promise<ToolOutput>
 }
 
-export type CapturedToolActivity = {
+type CapturedToolActivity = {
   actionType: string
   status: 'started' | 'completed' | 'failed'
   summary: string

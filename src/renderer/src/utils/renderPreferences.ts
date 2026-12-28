@@ -1,4 +1,4 @@
-export const prefersReducedMotion = (): boolean => {
+const prefersReducedMotion = (): boolean => {
   try {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches
   } catch {

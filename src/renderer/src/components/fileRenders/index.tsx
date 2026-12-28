@@ -1,6 +1,6 @@
 import { t } from '../../i18n'
 import React, { useEffect, useRef, useState } from 'react'
-import { Empty, Modal, Spin } from 'antd'
+import { Empty, Spin } from 'antd'
 import DocViewer from 'react-doc-viewer'
 import CustomPDFRenderer from './pdf'
 import { CustomMarkdownRenderer, CustomPlainTextRenderer } from './markdown'
@@ -18,7 +18,7 @@ import type {
   LoadedFileRenderDocument,
   UnsupportedFileRenderDocument
 } from './types'
-export type { FileRenderDocument, FileRenderMetadata } from './types'
+export type { FileRenderDocument } from './types'
 
 type FileRenderViewerProps = {
   documents: FileRenderDocument[]
@@ -26,14 +26,6 @@ type FileRenderViewerProps = {
   className?: string
   framed?: boolean
   actionsContainer?: HTMLElement | null
-}
-
-type FileRenderProps = {
-  open: boolean
-  documents: FileRenderDocument[]
-  onCancel: () => void
-  title?: string
-  modalTestId?: string
 }
 
 const getDocumentsSignature = (documents: FileRenderDocument[]): string =>
@@ -310,29 +302,3 @@ export const FileRenderViewer = React.memo(
     previous.actionsContainer === next.actionsContainer &&
     getDocumentsSignature(previous.documents) === getDocumentsSignature(next.documents)
 )
-
-const FileRender: React.FC<FileRenderProps> = ({
-  open,
-  documents,
-  onCancel,
-  title,
-  modalTestId
-}) => {
-  return (
-    <Modal
-      className="file-preview-modal"
-      width="72vw"
-      styles={{ body: { height: '72vh', minHeight: 480, padding: 4, overflow: 'hidden' } }}
-      destroyOnClose
-      footer={null}
-      title={title || documents[0]?.fileName || t(($) => $.editors.filePreview)}
-      open={open}
-      onCancel={onCancel}
-      data-testid={modalTestId}
-    >
-      <FileRenderViewer documents={documents} />
-    </Modal>
-  )
-}
-
-export default FileRender

@@ -30,6 +30,9 @@ describe('workbench conversation e2e', () => {
           'WB-CORE-008-AC1',
           'WB-PANEL-001-AC6',
           'WB-PANEL-001-AC3',
+          // 核对初始面板和菜单前后的视口尺寸，未测完整动画与多屏边界。
+          'WB-PANEL-001-AC8',
+          'WB-PANEL-004-AC7'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

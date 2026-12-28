@@ -4,7 +4,8 @@ import type { ProcessSnapshot, RemoteStep } from '../../../../shared/remoteContr
 import { projectProcessGroups, projectApprovalReviews } from './messageLogProjection'
 import { buildAssistantTimeline } from './assistantTimeline'
 import { activityHeader, getActivityItemText } from './activitySummary'
-import { getProcessText } from './utils'
+import { detailIcon } from './activityGroup'
+import { getProcessText, resolveQuestionInteraction } from './utils'
 import { reviewsForCall } from '../../../../shared/workbench/approvalReview'
 
 type Lookup = (runId: string, messageId: string) => AssistantTurnViewModel | undefined
@@ -33,6 +34,23 @@ export function projectRemoteProcess({
   const reviews = live?.approvalReviews ?? projectApprovalReviews({ records: messageLogRecords })
   const timeline = buildAssistantTimeline({
     messageId: run.assistantMessageId,
+    inserts: messageLogRecords.flatMap(({ entry, partnerId }) => {
+      if (
+        entry.kind !== 'user' ||
+        !entry.messageId ||
+        entry.context.processAnchor?.runId !== run.id
+      )
+        return []
+      return [
+        {
+          id: entry.messageId,
+          role: 'user' as const,
+          partner_id: partnerId,
+          content: '',
+          timestamp: entry.context.processAnchor.at
+        }
+      ]
+    }),
     groups: projection.processGroups,
     thoughts: projection.processThoughts,
     pending: run.pendingApproval?.items,
@@ -43,7 +61,7 @@ export function projectRemoteProcess({
   for (const event of timeline) {
     const id = event.id
     if (event.kind === 'decision') {
-      rows.push({ id, kind: 'text', state: 'done', title: event.thought.text })
+      rows.push({ id, at: event.createdAt, kind: 'text', state: 'done', title: event.thought.text })
     } else if (event.kind === 'group') {
       const title = getProcessText(event.group)
         .map((p) => p.text)
@@ -51,7 +69,19 @@ export function projectRemoteProcess({
       if (title)
         rows.push({
           id,
+          at: event.createdAt,
           kind: 'status',
+          ...(event.group.kind === 'retry' && {
+            retry: true,
+            detail: event.group.items
+              .map((item) =>
+                getProcessText(item)
+                  .map((p) => p.text)
+                  .join('')
+              )
+              .filter(Boolean)
+              .join('\n')
+          }),
           state: event.group.status,
           title,
           glyph: event.group.iconKind
@@ -59,23 +89,32 @@ export function projectRemoteProcess({
     } else if (event.kind === 'activity') {
       const active = running && event === timeline.at(-1) && !run.partialAnswer
       const header = activityHeader(event, undefined, reviews, active)
-      const details: string[] = []
-      const readCalls: string[] = []
+      const entries: NonNullable<RemoteStep['rows']> = []
       for (const row of event.rows) {
         if (row.kind === 'child') {
           const child = row.child
-          details.push(
-            [child.name, child.task, child.message || child.result].filter(Boolean).join(' · ')
-          )
+          entries.push({
+            id: row.id,
+            child: true,
+            glyph: 'people',
+            title: child.name,
+            state: child.status,
+            detail: [child.task, child.message || child.result].filter(Boolean).join(' · ')
+          })
         } else if (row.kind === 'tool') {
           const item = row.item
-          if (item.toolName === 'read_image' || item.toolName === 'file_read')
-            readCalls.push(item.id)
-          details.push(
-            getActivityItemText(item)
-              .map((p) => p.text)
-              .join('')
-          )
+          const details: string[] = []
+          const interaction = resolveQuestionInteraction(item)
+          for (const question of interaction?.questions ?? []) {
+            const answer = interaction?.answers?.find((a) => a.questionId === question.id)
+            const selected =
+              question.options
+                ?.filter((opt) => answer?.selectedOptionIds.includes(opt.id))
+                .map((opt) => opt.label) ?? []
+            details.push(
+              [question.question, ...selected, answer?.userText].filter(Boolean).join('\n')
+            )
+          }
           if (item.terminalReviewDecision)
             details.push(
               t(($) => $.activity.review) +
@@ -94,12 +133,22 @@ export function projectRemoteProcess({
                   reject: t(($) => $.workbench.rejectThisOperation),
                   guide: t(($) => $.activity.advice)
                 }[review.action],
+                review.computerUse?.kind === 'application' ? review.computerUse.name : undefined,
                 review.message
               ]
                 .filter(Boolean)
                 .join(' · ')
             )
           }
+          entries.push({
+            id: row.id,
+            glyph: detailIcon(event.category, item),
+            state: item.status,
+            title: getActivityItemText(item)
+              .map((part) => part.text)
+              .join(''),
+            detail: details.filter(Boolean).join('\n') || undefined
+          })
         }
       }
       rows.push({
@@ -108,8 +157,9 @@ export function projectRemoteProcess({
         title: header.text,
         glyph: header.glyph,
         state: header.animate ? 'running' : 'done',
-        ...(readCalls.length && { readCalls }),
-        detail: details.filter(Boolean).join('\n') || undefined
+        at: event.rows[0]?.createdAt,
+        shimmer: header.shimmer,
+        rows: entries
       })
     }
   }

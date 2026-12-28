@@ -2,13 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile, realpath } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-
-const require = createRequire(import.meta.url)
-const { build } = require(
-  require.resolve('esbuild', {
-    paths: [path.dirname(require.resolve('vite/package.json'))]
-  })
-)
+import { build } from 'esbuild'
 
 // esbuild's graph follows runtime imports and erases type-only imports. Changes to
 // unrelated application modules therefore do not invalidate computation results.

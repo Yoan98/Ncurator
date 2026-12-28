@@ -346,7 +346,7 @@ const timeEdit = z.discriminatedUnion('type', [
     sourceAt: secondsSchema.optional().describe('指定原素材帧，省略时取定格点对应帧')
   })
 ])
-export const effectSchema = z.union([visualEffect, audioEffect])
+const effectSchema = z.union([visualEffect, audioEffect])
 export const trackMixSchema = mixSchema.omit({ loop: true })
 const id = objectIdSchema
 const target = { id: id.optional(), track: trackSchema.optional() }
@@ -503,7 +503,6 @@ export type Operation = z.infer<typeof operationSchema>
 export type Rate = z.infer<typeof rateSchema>
 export type Range = z.infer<typeof rangeSchema>
 export type Transform = z.infer<typeof transformSchema>
-export type Effect = z.infer<typeof effectSchema>
 export type ExportInput =
   | { kind: 'frames'; sourcePath: string; times: number[]; outputDir: string }
   | ({ editPath: string; outputPath: string; range?: Range } & (

@@ -22,7 +22,13 @@ describe('workbench conversation e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-SESSION-008-AC1', 'WB-SESSION-008-AC2', 'WB-COMPOSER-007-AC9'],
+        acceptance: [
+          'WB-SESSION-008-AC1',
+          'WB-SESSION-008-AC2',
+          'WB-COMPOSER-007-AC9',
+          // 核对切换完成后的输入和面板，不覆盖加载中间帧。
+          'WB-SESSION-002-AC2'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',

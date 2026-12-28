@@ -1,0 +1,162 @@
+[
+  {
+    "name": "model-0.bin",
+    "size": 4194304,
+    "hash": "151d28b8bea4e66fb10c316f798bf01b00684fcd0c05b10fefef42c4a0e4ba0d"
+  },
+  {
+    "name": "model-1.bin",
+    "size": 4194304,
+    "hash": "2531b9bdd3a8dcaaba8ca2396dc816848b89372f8d0a7978d5b1e6cf15024d0d"
+  },
+  {
+    "name": "model-2.bin",
+    "size": 4194304,
+    "hash": "8af60752c32fcf245d96953bed5be1ebec71571c93572486bb9baed6cf2eb175"
+  },
+  {
+    "name": "model-3.bin",
+    "size": 4194304,
+    "hash": "01f9bae41948ff97d785a3aa2faca62dc4b287eebe91f44749febe674b3a8bf9"
+  },
+  {
+    "name": "model-4.bin",
+    "size": 4194304,
+    "hash": "68b3b4bdbbd79e2d5a99dac8048c2aeb23727579feaed177509c5e87d51ae751"
+  },
+  {
+    "name": "model-5.bin",
+    "size": 4194304,
+    "hash": "46ecf60a3c5ba7109fc0cc91fdf91083d9047536cbfc476e7e16998f094b6f84"
+  },
+  {
+    "name": "model-6.bin",
+    "size": 4194304,
+    "hash": "63e67a9f6a5684d06a4df60b050629870a34b067bdd58c9dccedb2781290e3e5"
+  },
+  {
+    "name": "model-7.bin",
+    "size": 4194304,
+    "hash": "942d6f511b9146721da0adf2cf8cee1c591830c2d2e3e0409ec0751e634ad8eb"
+  },
+  {
+    "name": "model-8.bin",
+    "size": 4194304,
+    "hash": "c0fa481a88413367954fcdae959c0ca2207d4bf23770fd79dd669ee326841eaf"
+  },
+  {
+    "name": "model-9.bin",
+    "size": 4194304,
+    "hash": "0bbeb0a76e70436e2c8737bc2366437faebd71cde7073d1a6b03abc4a5deeea2"
+  },
+  {
+    "name": "model-10.bin",
+    "size": 4194304,
+    "hash": "111b594705e4d75794362a4fda54d950b6d887f8f7c5c0ef99f1e2fc37bd814a"
+  },
+  {
+    "name": "model-11.bin",
+    "size": 4194304,
+    "hash": "9b74b70a7aad1f90b685005d5d25fe572f52061190aecdf48c5b2a1bf31c5d63"
+  },
+  {
+    "name": "model-12.bin",
+    "size": 4194304,
+    "hash": "b272a2a357d9e50f0f586e796b3bc202c4f19dad7f550706aed0f34e4c3399b2"
+  },
+  {
+    "name": "model-13.bin",
+    "size": 4194304,
+    "hash": "42506a7ff6b28351852fab75fcc39509f733ab81d003c01ba33ea0e551fc1e1d"
+  },
+  {
+    "name": "model-14.bin",
+    "size": 4194304,
+    "hash": "7bfc02bc752c2b5f0d77809ac7d422eeb530b4086bb9250666f2939f94451cd0"
+  },
+  {
+    "name": "model-15.bin",
+    "size": 4194304,
+    "hash": "f363bcd358d27bebde1525ca7c2dccf0e5f1fad9e70d0d8cb0868a5af7c292e3"
+  },
+  {
+    "name": "model-16.bin",
+    "size": 4194304,
+    "hash": "94632f0670972ceeb3fcfd77746b56702ee3a5546713ab9d873412284830f7ee"
+  },
+  {
+    "name": "model-17.bin",
+    "size": 4194304,
+    "hash": "15e83bbaff97e476f7474490124202fe17809849dae5038dec438b0fa9a3775f"
+  },
+  {
+    "name": "model-18.bin",
+    "size": 4194304,
+    "hash": "2ec323cadaa28846ec5427d4cb3090c30dddcaa458e476931ea26f0886b934ed"
+  },
+  {
+    "name": "model-19.bin",
+    "size": 4194304,
+    "hash": "43a7135e735d512bea0a8a4b874d569313672836df9d990dedc68eb0e4ac2888"
+  },
+  {
+    "name": "model-20.bin",
+    "size": 4194304,
+    "hash": "58fa4ddfabef600b640cf55e79758784f772060be7d78362016ae8bd7bb0a8ed"
+  },
+  {
+    "name": "model-21.bin",
+    "size": 4194304,
+    "hash": "7d405443e60daa7c24a008f033eceea7b74dda77b3d0284cb30fea9a63b2a129"
+  },
+  {
+    "name": "model-22.bin",
+    "size": 4194304,
+    "hash": "b0784f404a008fe6101716bb45dddb60ef20b193de1f58d24eb08c1042993ea0"
+  },
+  {
+    "name": "model-23.bin",
+    "size": 4194304,
+    "hash": "75299df24a4a0d40b92ccdda76b346ee3950d69df364cd72ac1dda1e8f90e914"
+  },
+  {
+    "name": "model-24.bin",
+    "size": 4194304,
+    "hash": "41db379b8d1acbab15d3d8ba68ecaeb229dab3ac15ef4e7c5469656f53a8d668"
+  },
+  {
+    "name": "model-25.bin",
+    "size": 4194304,
+    "hash": "e8921922706e812f7e0090ede8eb824d72bf750a35bafefd10ed4150c843c6c1"
+  },
+  {
+    "name": "model-26.bin",
+    "size": 4194304,
+    "hash": "184a73fe31ffa0dbb9cb23bed73077bfd99f29a63376dc5f6773d8ef0830345d"
+  },
+  {
+    "name": "model-27.bin",
+    "size": 4194304,
+    "hash": "28efc71710e361c145bcf640140031594cc8d9f8aa8c8106eca2b2512e67d6d8"
+  },
+  {
+    "name": "model-28.bin",
+    "size": 4194304,
+    "hash": "d7a8d269ec904d32fcd9c9cddafbf8a3d1c844922c6900e446be75da9b9d2ad7"
+  },
+  {
+    "name": "model-29.bin",
+    "size": 4194304,
+    "hash": "ae0f4a3b043680b823dd500fe22c85abea3532724a4fed71e3a8927b51cd5b1d"
+  },
+  {
+    "name": "model-30.bin",
+    "size": 1902979,
+    "hash": "ec0cef12bac2c2ab8eb5655abf8e849c3a80b857b442ffd767729777bfa21acc"
+  },
+  {
+    "name": "runtime.bin",
+    "size": 3142919,
+    "hash": "82634aed4e860ca3f333733a9f5a4563ca3d3290daf223d8026474122aab4c57"
+  }
+]

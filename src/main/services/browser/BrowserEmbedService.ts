@@ -853,7 +853,7 @@ export class BrowserEmbedService implements BrowserUseService {
     })
   }
 
-  public closePopupMenu(): void {
+  private closePopupMenu(): void {
     this.menuWindowService.close()
   }
 
@@ -869,15 +869,15 @@ export class BrowserEmbedService implements BrowserUseService {
     return this.toState(this.requireTab(tabId))
   }
 
-  public zoomIn(tabId: string): BrowserTabState {
+  private zoomIn(tabId: string): BrowserTabState {
     return this.changeZoom(tabId, ZOOM_STEP)
   }
 
-  public zoomOut(tabId: string): BrowserTabState {
+  private zoomOut(tabId: string): BrowserTabState {
     return this.changeZoom(tabId, -ZOOM_STEP)
   }
 
-  public zoomReset(tabId: string): BrowserTabState {
+  private zoomReset(tabId: string): BrowserTabState {
     const runtime = this.requireTab(tabId)
     runtime.persisted.zoomFactor = 1
     runtime.view?.webContents.setZoomFactor(1)

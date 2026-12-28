@@ -84,7 +84,7 @@ export const normalizeToolCallArgs = (args: Record<string, unknown>): Record<str
   return normalized
 }
 
-export type ToolArgRepair = {
+type ToolArgRepair = {
   path: Array<string | number>
   kind: 'boolean_string'
   from: string

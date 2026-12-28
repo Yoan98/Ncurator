@@ -538,8 +538,7 @@ describe('sqlite storage core and stores', () => {
       systemNotificationsEnabled: false,
       knowledgeIndexSpeed: 'fast',
       language: 'system',
-      theme: 'dark',
-      serviceRoute: 'domestic'
+      theme: 'dark'
     })
 
     expect(tables).toEqual([{ name: 'app_settings' }])
@@ -551,8 +550,7 @@ describe('sqlite storage core and stores', () => {
       systemNotificationsEnabled: false,
       knowledgeIndexSpeed: 'fast',
       language: 'system',
-      theme: 'dark',
-      serviceRoute: 'domestic'
+      theme: 'dark'
     })
     expect(await settingsStore.get()).toEqual({
       openOfficeDiffInWps: false,
@@ -562,8 +560,7 @@ describe('sqlite storage core and stores', () => {
       systemNotificationsEnabled: false,
       knowledgeIndexSpeed: 'fast',
       language: 'system',
-      theme: 'dark',
-      serviceRoute: 'domestic'
+      theme: 'dark'
     })
   })
 

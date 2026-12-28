@@ -52,42 +52,39 @@ export default function RemoteSettingsPanel() {
   const [status, setStatus] = useState<RemoteStatus>()
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const serial = useRef(0)
-  const writing = useRef(false)
+  const active = useRef<RemoteCommand | null>(null)
   const update = useCallback(async (command: RemoteCommand) => {
-    if (writing.current) return
-    const current = ++serial.current
-    if (command.action !== 'status') {
-      writing.current = true
-      setBusy(true)
-    }
+    if (active.current && (command.action === 'status' || active.current.action !== 'status')) return
+    active.current = command
+    if (command.action !== 'status') setBusy(true)
     try {
       const value = await window.api.remoteControl(command)
-      if (current === serial.current) {
+      if (active.current === command) {
         setStatus(value)
         setFailed(false)
       }
     } catch {
-      if (current === serial.current) setFailed(true)
+      if (active.current !== command) return
+      if (command.action === 'status') setFailed(true)
+      else void message.error(t(($) => $.remote.updateFailed))
     } finally {
-      if (current === serial.current && writing.current) {
-        writing.current = false
-        setBusy(false)
+      if (active.current === command) {
+        active.current = null
+        if (command.action !== 'status') setBusy(false)
       }
     }
-  }, [])
+  }, [message])
   useEffect(() => {
     setStatus(undefined)
     setFailed(false)
     setBusy(false)
-    writing.current = false
     if (!user) return
     const read = () => void update({ action: 'status' })
     read()
     const timer = setInterval(read, 1500)
     return () => {
       clearInterval(timer)
-      serial.current++
+      active.current = null
     }
   }, [update, user])
   const url = (getRendererRuntime().accountWebOrigin ?? OFFICIAL_ORIGINS.domestic) + '/remote'
@@ -115,6 +112,17 @@ export default function RemoteSettingsPanel() {
   const icon = 'grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--notion-surface)]'
   return (
     <div className="nc-settings-scroll h-full overflow-y-auto pb-8 text-sm">
+      {status?.unsaved && (
+        <Alert
+          type="warning"
+          message={t(($) => $.remote.unsaved)}
+          action={
+            <Button disabled={busy} onClick={() => void update({ action: 'retry' })}>
+              {t(($) => $.common.retry)}
+            </Button>
+          }
+        />
+      )}
       {failed && <Alert type="error" message={t(($) => $.remote.failed)} />}
       <div className="flex items-center gap-3.5 border-y border-[var(--notion-line)] py-5">
         <span className={icon}>
