@@ -33,6 +33,7 @@ describe('workbench conversation e2e', () => {
           'WB-SESSION-001-AC4',
           'WB-SESSION-001-AC5',
           'WB-SESSION-003-AC2',
+          'WB-SESSION-003-AC3'
         ],
         caseId: CASE_ID,
         domain: 'workbench',
@@ -88,6 +89,10 @@ describe('workbench conversation e2e', () => {
             { page, blockerPolicy: 'auto_approve' }
           )
           recordWorkbenchAiEvidence(runtime, firstEvidence, 0.8)
+          await page
+            .getByTestId(workbenchSelectors.topbar)
+            .getByText(PARTNER_NAME, { exact: true })
+            .waitFor()
           const afterFirstListText = await readPartnerListText(page)
 
           const secondStartedAtMs = Date.now()
@@ -106,7 +111,11 @@ describe('workbench conversation e2e', () => {
             emptyListText,
             emptyHintVisible,
             autoCreatedPartnerCount,
-            createdPartner,
+            createdPartner: createdPartner && {
+              name: createdPartner.name,
+              avatar_shape: createdPartner.avatar_shape,
+              avatar_color: createdPartner.avatar_color
+            },
             afterCreateListText,
             afterFirstListText,
             afterSecondListText,

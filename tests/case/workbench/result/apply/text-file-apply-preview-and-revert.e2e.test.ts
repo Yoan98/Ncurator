@@ -29,6 +29,8 @@ describe('workbench result e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 核对未变行展开与右侧当前文本。完整审核产物、损坏和跨格式另验。
+          'WB-APPLY-003-AC15',
           'WB-PANEL-003-AC11',
           'WB-PANEL-003-AC13',
           'WB-PANEL-003-AC14',
@@ -143,7 +145,8 @@ describe('workbench result e2e', () => {
           const associatedPreviewMode = (
             await getWorkbenchLocator(page, workbenchSelectors.documentModeTag).textContent()
           )?.trim()
-          const documentViewPreserved = await originalDocumentView?.evaluate(
+          if (!originalDocumentView) throw new Error('未取得初始文档视图')
+          const documentViewPreserved = await originalDocumentView.evaluate(
             (element) => element.isConnected
           )
           const applyEntry = await waitForApplyEntryByFileName(page, 'workbench-preview.md')
@@ -755,7 +758,13 @@ describe('workbench result e2e', () => {
               name: 'workbench-text-file-preview-diff-revert-real',
               message:
                 'Markdown 打开即编辑态并展示最新内容；AI 运行完成后修改入口在未点击时已显示非零修改数量，切换会话再切回后不点击仍保持真实数量，点击后展示文本 diff，并能恢复原始 bytes。',
-              data: result
+              data: {
+                restoredBytes: result.restoredBytes,
+                reviewEditSaved: result.reviewEditSaved,
+                reviewUndoSaved: result.reviewUndoSaved,
+                documentViewPreserved: result.documentViewPreserved,
+                fileStillVisible: result.fileStillVisible
+              }
             }
           )
           await assertNoWorkbenchFakeSignals(runtime)

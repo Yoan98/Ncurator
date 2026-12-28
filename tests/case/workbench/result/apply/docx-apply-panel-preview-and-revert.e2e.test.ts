@@ -1,4 +1,9 @@
-import { assertEmptyDocxOverview } from '../../../../harness/e2e/docxOverview'
+import {
+  openDocxReview,
+  docxReviewChecks,
+  inspectAndRevertDocx,
+  assertEmptyDocxOverview
+} from '../../../../harness/e2e/docxOverview'
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
@@ -13,7 +18,6 @@ import {
   sendWorkbenchMessageWithReferences,
   setupWorkbenchWithTempWorkspace,
   waitForApplyEntry,
-  waitForWorkbenchApplyRecordStatus,
   waitForWorkbenchAiRunCompletion,
   workbenchSelectors
 } from '../../../../harness/e2e/workbench'
@@ -73,27 +77,7 @@ describe('workbench result e2e', () => {
           recordWorkbenchAiEvidence(runtime, evidence, 0.8)
           const afterApplyText = await readDocxPlainText(targetPath)
           const applyEntry = await waitForApplyEntry(page)
-          const applyEntryText = ((await applyEntry.textContent()) || '').trim()
-          const modificationCountsVisibleBeforeClick = /[+-][1-9]\d*/u.test(applyEntryText)
-          const applyEntryLines = await applyEntry.evaluate((element) =>
-            element instanceof HTMLElement
-              ? element.innerText
-                  .split('\n')
-                  .map((line) => line.trim())
-                  .filter(Boolean)
-              : []
-          )
-          const artifactChipCount = await getWorkbenchLocator(page, workbenchSelectors.page)
-            .locator(`[data-testid^="${workbenchSelectors.assistantTurnArtifactPrefix}-"]`)
-            .count()
-          await applyEntry.click()
-          await getWorkbenchLocator(page, workbenchSelectors.applyPanel).waitFor({
-            state: 'visible'
-          })
-          await getWorkbenchLocator(page, workbenchSelectors.docxViewer).waitFor({
-            state: 'visible',
-            timeout: 30_000
-          })
+          const entry = await openDocxReview(page, applyEntry)
           await getWorkbenchLocator(page, workbenchSelectors.applyPanel)
             .locator('.superdoc-page')
             .getByText(MARKER)
@@ -122,14 +106,15 @@ describe('workbench result e2e', () => {
           )
           const documentModeTag = getWorkbenchLocator(page, workbenchSelectors.documentModeTag)
           const initialToggleLabel = await documentModeToggle.getAttribute('aria-label')
-          const initialModeTag = (await documentModeTag.textContent())?.trim()
+          const initialModeTag = (await documentModeTag.textContent())?.trim() ?? null
           await documentModeToggle.click()
           await assertEmptyDocxOverview(runtime)
           const fileModeToggleLabel = await documentModeToggle.getAttribute('aria-label')
-          const previewModeTag = (await documentModeTag.textContent())?.trim()
-          const previewToolbarText = (
-            await getWorkbenchLocator(page, workbenchSelectors.documentToolbar).textContent()
-          )?.trim()
+          const previewModeTag = (await documentModeTag.textContent())?.trim() ?? null
+          const previewToolbarText =
+            (
+              await getWorkbenchLocator(page, workbenchSelectors.documentToolbar).textContent()
+            )?.trim() ?? null
           const previewRevertButtonCount = await getWorkbenchLocator(
             page,
             workbenchSelectors.applyRevertButton
@@ -137,7 +122,7 @@ describe('workbench result e2e', () => {
           await applyEntry.click()
           await documentModeTag.getByText('审核', { exact: true }).waitFor()
           const restoredToggleLabel = await documentModeToggle.getAttribute('aria-label')
-          const restoredModeTag = (await documentModeTag.textContent())?.trim()
+          const restoredModeTag = (await documentModeTag.textContent())?.trim() ?? null
           await documentModeToggle.click()
           await documentModeTag.getByText('预览', { exact: true }).waitFor()
           const openOrdinaryFile = async (name: string): Promise<void> => {
@@ -154,7 +139,7 @@ describe('workbench result e2e', () => {
             .filter({ hasText: 'sample-edit.docx' })
           await originalTab.getByRole('button').first().click()
           await documentModeTag.getByText('预览', { exact: true }).waitFor()
-          const modeAfterTabSwitch = (await documentModeTag.textContent())?.trim()
+          const modeAfterTabSwitch = (await documentModeTag.textContent())?.trim() ?? null
           await openOrdinaryFile('sample-edit.docx')
           await documentModeTag.getByText('预览', { exact: true }).waitFor()
           await applyEntry.click()
@@ -171,63 +156,13 @@ describe('workbench result e2e', () => {
               data: { restoredModeTag, modeAfterTabSwitch, tabCount: await originalTab.count() }
             }
           )
-          const openSystemButtonVisible = await getWorkbenchLocator(
-            page,
-            workbenchSelectors.applyOpenSystemButton
-          )
-            .isVisible()
-            .catch(() => false)
-          const documentToolbar = getWorkbenchLocator(page, workbenchSelectors.documentToolbar)
-          const standaloneRevealButtonCount = await documentToolbar
-            .getByRole('button', { name: '定位文件' })
-            .count()
-          await getWorkbenchLocator(page, workbenchSelectors.openWithMenu)
-            .getByRole('button', { name: '选择打开应用' })
-            .click()
-          const revealMenuItemVisible = await page
-            .getByRole('menuitem', { name: '打开所在文件夹' })
-            .last()
-            .waitFor({ state: 'visible', timeout: 10_000 })
-            .then(() => true)
-            .catch(() => false)
-          await page.keyboard.press('Escape')
-          const revertButtonVisible = await getWorkbenchLocator(
-            page,
-            workbenchSelectors.applyRevertButton
-          )
-            .isVisible()
-            .catch(() => false)
-          const documentViewVisible = await getWorkbenchLocator(
-            page,
-            workbenchSelectors.documentView
-          )
-            .evaluate(
-              (element) =>
-                element instanceof HTMLElement &&
-                element.offsetWidth > 0 &&
-                element.offsetHeight > 0 &&
-                element.getClientRects().length > 0
-            )
-            .catch(() => false)
-          const documentViewNoHorizontalOverflow = await getWorkbenchLocator(
-            page,
-            workbenchSelectors.documentView
-          )
-            .evaluate((element) => {
-              if (!(element instanceof HTMLElement)) return false
-              return element.scrollWidth <= element.clientWidth + 1
-            })
-            .catch(() => false)
-          await getWorkbenchLocator(page, workbenchSelectors.applyRevertButton).click()
-          await page.getByText('回退这次修改？').waitFor({ state: 'visible' })
-          await getWorkbenchLocator(page, workbenchSelectors.applyRevertConfirmButton).click()
-          await waitForWorkbenchApplyRecordStatus(page, 'reverted')
+          const controls = await inspectAndRevertDocx(page)
           await documentModeTag.getByText('预览', { exact: true }).waitFor({ state: 'visible' })
           await assertEmptyDocxOverview(runtime)
           await applyEntry.click()
           await documentModeTag.getByText('预览', { exact: true }).waitFor()
           await assertEmptyDocxOverview(runtime)
-          const revertedModeTag = (await documentModeTag.textContent())?.trim()
+          const revertedModeTag = (await documentModeTag.textContent())?.trim() ?? null
           const revertedToggleLabel = await documentModeToggle.getAttribute('aria-label')
           const revertedRevertButtonCount = await getWorkbenchLocator(
             page,
@@ -239,85 +174,42 @@ describe('workbench result e2e', () => {
           ).trim()
 
           return {
-            beforeText,
-            afterApplyText,
-            afterRevertText,
-            applyEntryText,
-            applyEntryLines,
-            modificationCountsVisibleBeforeClick,
-            artifactChipCount,
-            applyPanelText,
-            externalApplicationHintVisible,
-            initialToggleLabel,
-            fileModeToggleLabel,
-            restoredToggleLabel,
-            initialModeTag,
-            previewModeTag,
-            previewToolbarText,
-            previewRevertButtonCount,
-            restoredModeTag,
-            revertedModeTag,
-            revertedToggleLabel,
-            revertedRevertButtonCount,
-            openSystemButtonVisible,
-            standaloneRevealButtonCount,
-            revealMenuItemVisible,
-            revertButtonVisible,
-            revertedPanelText,
-            documentViewVisible,
-            documentViewNoHorizontalOverflow,
-            fileArtifactCount: evidence.events.filter((event) => event.type === 'file_artifact')
-              .length
+            checks: {
+              markerAbsentBefore: !beforeText.includes(MARKER),
+              markerAdded: afterApplyText.includes(MARKER),
+              textRestored: afterRevertText === beforeText,
+              artifactRecorded: evidence.events.some((event) => event.type === 'file_artifact'),
+              ...entry,
+              ...docxReviewChecks(
+                {
+                  controls,
+                  applyPanelText,
+                  externalApplicationHintVisible,
+                  initialToggleLabel,
+                  fileModeToggleLabel,
+                  restoredToggleLabel,
+                  initialModeTag,
+                  previewModeTag,
+                  previewToolbarText,
+                  previewRevertButtonCount,
+                  restoredModeTag,
+                  revertedModeTag,
+                  revertedToggleLabel,
+                  revertedRevertButtonCount,
+                  revertedPanelText
+                },
+                MARKER
+              )
+            }
           }
         },
         assert: async (result, runtime) => {
-          await runtime.assertThat(
-            !result.beforeText.includes(MARKER) &&
-              result.afterApplyText.includes(MARKER) &&
-              result.afterRevertText === result.beforeText &&
-              result.applyEntryText.includes('sample-edit.docx') &&
-              result.modificationCountsVisibleBeforeClick &&
-              result.applyEntryLines.filter((line) => line.includes('sample-edit.docx')).length ===
-                1 &&
-              !result.applyEntryText.includes('已修改') &&
-              result.artifactChipCount === 0 &&
-              result.initialModeTag === '审核' &&
-              result.previewModeTag === '预览' &&
-              !result.previewToolbarText?.includes('+') &&
-              !result.previewToolbarText?.includes('已回退') &&
-              !result.previewToolbarText?.includes('已删除') &&
-              result.previewRevertButtonCount === 0 &&
-              result.restoredModeTag === '审核' &&
-              result.revertedModeTag === '预览' &&
-              result.revertedToggleLabel === '切换到审核模式' &&
-              result.revertedRevertButtonCount === 0 &&
-              !result.applyPanelText.includes('已修改') &&
-              !result.applyPanelText.includes('其他应用') &&
-              !result.applyPanelText.includes('处修改') &&
-              !result.applyPanelText.includes('最新改动') &&
-              !result.applyPanelText.includes('修改前') &&
-              !result.applyPanelText.includes('修改后') &&
-              result.initialToggleLabel === '切换到预览模式' &&
-              result.fileModeToggleLabel === '切换到审核模式' &&
-              result.restoredToggleLabel === '切换到预览模式' &&
-              result.openSystemButtonVisible &&
-              result.standaloneRevealButtonCount === 0 &&
-              result.revealMenuItemVisible &&
-              result.revertButtonVisible &&
-              !result.revertedPanelText.includes('已回退') &&
-              !result.revertedPanelText.includes('已删除') &&
-              result.applyPanelText.includes(MARKER) &&
-              result.externalApplicationHintVisible &&
-              result.documentViewVisible &&
-              result.documentViewNoHorizontalOverflow &&
-              result.fileArtifactCount >= 1,
-            {
-              name: 'workbench-docx-apply-preview-revert-real',
-              message:
-                'AI 修改真实 docx 后应展示修改文件入口和右侧 apply 工作区；无后续修改时回退应恢复 checkpoint 并刷新状态，对齐 WB-APPLY-001、WB-APPLY-002、WB-APPLY-003、WB-PANEL-003。',
-              data: result
-            }
-          )
+          await runtime.assertThat(Object.values(result.checks).every(Boolean), {
+            name: 'workbench-docx-apply-preview-revert-real',
+            message:
+              'AI 修改真实 docx 后应展示修改文件入口和右侧 apply 工作区；无后续修改时回退应恢复 checkpoint 并刷新状态，对齐 WB-APPLY-001、WB-APPLY-002、WB-APPLY-003、WB-PANEL-003。',
+            data: result.checks
+          })
           await assertNoWorkbenchFakeSignals(runtime)
         }
       })

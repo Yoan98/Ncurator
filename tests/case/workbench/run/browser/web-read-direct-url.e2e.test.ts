@@ -111,7 +111,14 @@ describe('workbench run e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-CORE-007-AC4', 'WB-PANEL-004-AC20', 'WB-PANEL-004-AC21'],
+        acceptance: [
+          // 直接链接返回校验码，主张只到正文读取成功，失败与超时另验。
+          'WB-CORE-007-AC6',
+          'WB-COMPOSER-003-AC8',
+          'WB-CORE-007-AC4',
+          'WB-PANEL-004-AC20',
+          'WB-PANEL-004-AC21'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',
@@ -214,6 +221,7 @@ describe('workbench run e2e', () => {
           )
 
           const requestsDuringRun = bodyRequests
+          // AC8 只验证最终回答的 Markdown 网页链接，文件与图片分支另验。
           await checkSourceLink(runtime, sourceUrl)
           return {
             finalAnswerText: evidence.finalAnswerText,

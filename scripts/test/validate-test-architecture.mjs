@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { readTestCaseIds, resolveString, stringConstants } from './case-ids.mjs'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -97,18 +98,91 @@ const walk = async (directory, allowMissing = false) => {
   return files
 }
 
-const fixturePathConstants = (source) =>
-  new Set(
-    [...source.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=[^;]*tests\/fixtures[^;]*;/gu)].map(
-      (match) => match[1]
-    )
-  )
+const writeOperations = new Set([
+  'writeFile',
+  'appendFile',
+  'writeFileSync',
+  'appendFileSync',
+  'mkdir',
+  'mkdirSync',
+  'rm',
+  'rmSync',
+  'rmdir',
+  'rmdirSync',
+  'rename',
+  'renameSync',
+  'unlink',
+  'unlinkSync'
+])
+const destinationOperations = new Set([
+  'copyFile',
+  'copyFileSync',
+  'cp',
+  'cpSync',
+  'symlink',
+  'symlinkSync',
+  'rename',
+  'renameSync'
+])
+
+// Restrict each path check to its own expression, including files without semicolons.
+function checkFixtureWrites(tree, failures) {
+  const paths = new Set()
+  const targets = []
+  function visit(node) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      if (fixtureLiteral(node.initializer.getText())) paths.add(node.name.text)
+    }
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression
+      const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : callee.getText()
+      // A rename modifies both paths. Copying a fixture into a workspace is read-only at source.
+      if (writeOperations.has(name) && node.arguments[0]) targets.push(node.arguments[0])
+      if (destinationOperations.has(name) && node.arguments[1]) targets.push(node.arguments[1])
+    }
+    ts.forEachChild(node, visit)
+  }
+  const fixtureLiteral = (text) =>
+    text.includes('tests/fixtures') ||
+    /path\.(?:resolve|join)\(\s*(?:['"`][^'"`,)]*['"`]\s*,\s*)?['"`]fixtures['"`]/u.test(text)
+  const referencesFixture = (node) =>
+    (ts.isIdentifier(node) && paths.has(node.text)) || ts.forEachChild(node, referencesFixture)
+  visit(tree)
+  for (const target of targets) {
+    const text = target.getText()
+    if (/\bgetFixtureWorkspacePath\b/u.test(text)) continue
+    if (fixtureLiteral(text) || referencesFixture(target)) {
+      failures.push(
+        `${tree.fileName}: 禁止向 tests/fixtures/** 写入或修改（fixture 只读，需要写入时复制到隔离 workspace）：${text.slice(0, 100)}`
+      )
+    }
+  }
+}
 
 // Read the literal metadata on each invocation. Never run the app or count IDs in comments.
-function readAcceptance(file, source, constants, failures) {
-  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+function readAcceptance(tree, constants, failures) {
+  const { fileName: file, text: source } = tree
   const byCase = new Map()
   function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const call = node.expression.getText()
+      if (
+        /^(it|test|describe)\.(skip|todo|only)$/u.test(call) ||
+        (['it', 'test', 'describe'].includes(call) &&
+          node.arguments.some(
+            (arg) =>
+              ts.isObjectLiteralExpression(arg) &&
+              arg.properties.some(
+                (p) =>
+                  ts.isPropertyAssignment(p) &&
+                  p.name.getText() === 'skip' &&
+                  p.initializer.kind === ts.SyntaxKind.TrueKeyword
+              )
+          ))
+      ) {
+        failures.push(`${file}: 产品 E2E 不允许固定跳过或只执行单个用例`)
+      }
+    }
     if (ts.isCallExpression(node) && node.expression.getText() === 'runE2ECase') {
       const arg = node.arguments[0]
       const properties = arg && ts.isObjectLiteralExpression(arg) ? arg.properties : []
@@ -125,6 +199,8 @@ function readAcceptance(file, source, constants, failures) {
         failures.push(`${file}: runE2ECase 需要明确的 caseId 和字面量 acceptance 数组`)
       } else {
         const refs = entries.elements.map((entry) => entry.text)
+        if (refs.length === 0 && !/\/\/\s*\S/u.test(source.slice(entries.end).split('\n', 1)[0]))
+          failures.push(`${file}: ${id} 空验收数组须同行说明独立工程门槛`)
         if (new Set(refs).size !== refs.length) failures.push(`${file}: ${id} 重复验收编号`)
         byCase.set(id, new Set([...(byCase.get(id) ?? []), ...refs]))
       }
@@ -133,6 +209,38 @@ function readAcceptance(file, source, constants, failures) {
   }
   visit(tree)
   return byCase
+}
+
+// Compare only changed files. The base revision supplies the prior links, not a stored gap list.
+const base = process.argv.find((arg) => arg.startsWith('--base='))?.slice(7)
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 8 * 1024 ** 2 })
+function checkNewGaps(domain, rule, gaps) {
+  if (!base || !gaps.length) return
+  const prd = git('show', `${base}:doc/prd/${rule.prd}`)
+  const original = validateAcceptanceDeclarations(rule, prd, [])
+  const removed = new Set()
+  const changed = git(
+    'diff',
+    '--no-renames',
+    '--name-only',
+    '-z',
+    '--diff-filter=MD',
+    base,
+    '--',
+    `tests/case/${domain}`
+  )
+  for (const file of changed.split('\0').filter((name) => name.endsWith('.e2e.test.ts'))) {
+    const source = git('show', `${base}:${file}`)
+    for (const refs of readAcceptance(
+      ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true),
+      stringConstants(source),
+      []
+    ).values())
+      for (const ref of refs) removed.add(ref)
+  }
+  for (const id of gaps) {
+    if (!original.has(id) || removed.has(id)) failures.push(`${rule.prd}: 新增 E2E 关联缺口 ${id}`)
+  }
 }
 
 const failures = []
@@ -157,6 +265,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
   for (const filePath of files) {
     const source = await readFile(filePath, 'utf8')
     const relativePath = path.relative(ROOT, filePath)
+    const tree = ts.createSourceFile(relativePath, source, ts.ScriptTarget.Latest, true)
     const relativeParts = path.relative(domainRoot, filePath).split(path.sep)
     const expectedSuite = relativeParts.length > 1 ? relativeParts[0] : null
     const isE2E = filePath.endsWith('.e2e.test.ts')
@@ -177,7 +286,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
         failures.push(`${relativePath}: unsupported knowledge policy ${match[1]}`)
     }
     if (declared && isE2E) {
-      const acceptance = readAcceptance(relativePath, source, constants, failures)
+      const acceptance = readAcceptance(tree, constants, failures)
       for (const id of caseIds) {
         const refs = acceptance.get(id)
         if (!refs || (!refs.size && domain === 'account'))
@@ -213,73 +322,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
         `${relativePath}: 完整生产工具 runtime 流程必须放到 ai/tool，不允许由 Unit 直接拥有`
       )
     }
-    const fixtureConstants = fixturePathConstants(source)
-    const writeTargetArgIndex = {
-      writeFile: 0,
-      appendFile: 0,
-      writeFileSync: 0,
-      appendFileSync: 0,
-      mkdir: 0,
-      mkdirSync: 0,
-      rm: 0,
-      rmSync: 0,
-      unlink: 0,
-      unlinkSync: 0,
-      copyFile: 1,
-      copyFileSync: 1,
-      cp: 1,
-      rename: 1,
-      renameSync: 1
-    }
-    const writeOpPattern = new RegExp(
-      `\\b(${Object.keys(writeTargetArgIndex).join('|')})\\s*\\(`,
-      'gu'
-    )
-    const extractArgs = (sourceText, argsStart) => {
-      const args = []
-      let depth = 1
-      let current = ''
-      let inString = null
-      for (let index = argsStart; index < sourceText.length && depth > 0; index += 1) {
-        const char = sourceText[index]
-        if (inString) {
-          current += char
-          if (char === inString && sourceText[index - 1] !== '\\') inString = null
-        } else if (char === '"' || char === "'" || char === '`') {
-          inString = char
-          current += char
-        } else if (char === '(') {
-          depth += 1
-          current += char
-        } else if (char === ')') {
-          depth -= 1
-          if (depth === 0) {
-            args.push(current)
-            break
-          }
-          current += char
-        } else if (char === ',' && depth === 1) {
-          args.push(current)
-          current = ''
-        } else {
-          current += char
-        }
-      }
-      return args
-    }
-    for (const match of source.matchAll(writeOpPattern)) {
-      const targetIndex = writeTargetArgIndex[match[1]]
-      const targetArg = extractArgs(source, match.index + match[0].length)[targetIndex] ?? ''
-      const targetsFixture =
-        targetArg.includes('tests/fixtures') ||
-        /path\.(?:resolve|join)\(\s*['"`](?:[^'"`,)]*,\s*)?fixtures['"`]/u.test(targetArg) ||
-        [...fixtureConstants].some((name) => new RegExp(`\\b${name}\\b`, 'u').test(targetArg))
-      if (targetsFixture && !/\bgetFixtureWorkspacePath\b/u.test(targetArg)) {
-        failures.push(
-          `${relativePath}: 禁止向 tests/fixtures/** 写入或修改（fixture 只读，需要写入时复制到隔离 workspace）：${targetArg.slice(0, 100)}`
-        )
-      }
-    }
+    checkFixtureWrites(tree, failures)
     const isAiLive = relativePath.split(path.sep).join('/').includes('tests/case/ai/human/live/')
     if ((domain === 'ai' || domain === 'knowledge') && /\bvi\.(?:fn|mock|spyOn)\b/u.test(source)) {
       failures.push(
@@ -360,6 +403,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     if (rule.plan)
       commands.push([rule.plan, await readFile(path.join(PLAN_ROOT, rule.plan), 'utf8')])
     const gaps = declared ? [...declared].filter((id) => !linked.has(id)) : []
+    if (declared) checkNewGaps(domain, rule, gaps)
     if (showGaps && gaps.length) console.log(`[${domain}] 未关联本域用例：${gaps.join(' ')}`)
     const summary = declared ? ` / 验收项 ${declared.size}（未关联本域用例 ${gaps.length}）` : ''
     summaries.push(`${domain} ${files.length} files / ${actualCaseIds.length} cases${summary}`)

@@ -152,10 +152,16 @@ describe('AudioPreviewService', () => {
     await expect(service.open('/tmp/ncurator-missing-audio.mp3')).rejects.toThrow()
   })
 
-  it('probes nothing up front for HTTPS sources and converts from a download when asked', async () => {
+  it('returns the HTTPS URL directly and downloads the media body only for conversion', async () => {
     const bytes = await fs.readFile(await createAudio('remote.wav', 'pcm_s16le'))
+    // Count body downloads separately from metadata requests. This does not verify absence of HEAD.
+    let downloads = 0
     const { service } = createService({
-      fetch: async () => new Response(new Uint8Array(bytes), { status: 200 })
+      fetch: async (_url, init) => {
+        if (init?.method === 'HEAD') return new Response(null, { status: 200 })
+        downloads++
+        return new Response(new Uint8Array(bytes), { status: 200 })
+      }
     })
 
     const opened = await service.open('https://media.example.com/talk.wav')
@@ -166,11 +172,13 @@ describe('AudioPreviewService', () => {
       converted: false
     })
     expect(opened.duration).toBeUndefined()
+    expect(downloads).toBe(0)
 
     const converting = service.convert(opened.id)
     expect(converting.status).toBe('converting')
     const ready = await waitForReady(service, opened.id)
     expect(ready).toMatchObject({ status: 'ready', converted: true, codec: 'aac' })
+    expect(downloads).toBe(1)
     expect(ready.url).toMatch(/^ncurator-preview:\/\//u)
   })
 

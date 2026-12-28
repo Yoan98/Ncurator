@@ -59,6 +59,22 @@ export const WPS_OFFICE_COVERAGE_TARGETS: WpsOfficeCoverageTarget[] = [
   }
 ]
 
+export function coversSelectedHosts(
+  hosts: ReadonlySet<string>,
+  outcomes: readonly { kind: string; status: 'covered' | 'failed' | 'skipped' }[]
+): boolean {
+  return (
+    hosts.size > 0 &&
+    !outcomes.some((item) => item.status === 'failed') &&
+    [...hosts].every((host) => {
+      const target = WPS_OFFICE_COVERAGE_TARGETS.find((item) => item.component === host)
+      return (
+        target && outcomes.some((item) => item.kind === target.kind && item.status === 'covered')
+      )
+    })
+  )
+}
+
 export const prepareWpsOfficeFixtures = async (
   rootPath: string
 ): Promise<WpsOfficeCoverageTarget[]> => {

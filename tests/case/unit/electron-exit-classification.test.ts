@@ -145,7 +145,7 @@ describe('macOS desktop exit observation', () => {
       ...exit,
       data: { ...exit.data, launcherExitCode: 1 }
     })
-  ])('rejects an unverified exit', (...lifecycleEntries) => {
+  ])('rejects an unverified exit (row %$)', (...lifecycleEntries) => {
     expect(
       isExpectedMacDesktopTeardownExit({ platform: 'darwin', testPassed: true, lifecycleEntries })
     ).toBe(false)

@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { accountButton, labels, menuItem, openAccountMenu } from '../../../../harness/e2e/account'
 import { settingsSelectors } from '../../../../../src/renderer/src/testing/selectors'
@@ -21,7 +23,16 @@ describe('workbench conversation e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-SESSION-008-AC3', 'WB-PANEL-004-AC12'],
+        acceptance: [
+          // 未登录正常启动及重启的阶段、耗时、显示与退出日志。白屏、故障和重复启动另验。
+          'WB-CORE-009-AC2',
+          'WB-CORE-009-AC3',
+          'WB-CORE-010-AC4',
+          // 验证浏览器分区跨重启保留持久 Cookie 和本地存储。其他存储及缓存另验。
+          'WB-PANEL-004-AC6',
+          'WB-SESSION-008-AC3',
+          'WB-PANEL-004-AC12'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',
@@ -33,7 +44,13 @@ describe('workbench conversation e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const server = await startLocalWorkbenchHttpServer(
-            '<html><body>restart state</body></html>'
+            `<html><body>restart state<script>
+                if (location.search === '?step=1') {
+                  document.cookie = 'restart=kept; Max-Age=600; Path=/'
+                  localStorage.setItem('restart', 'kept')
+                }
+                document.title = [document.cookie, localStorage.getItem('restart')].join('|')
+              </script></body></html>`
           )
           runtime.registerResource({
             name: 'partner-ui-restart-server',
@@ -49,6 +66,7 @@ describe('workbench conversation e2e', () => {
                   .map((contents) => ({
                     url: contents.getURL(),
                     isLoading: contents.isLoadingMainFrame(),
+                    title: contents.getTitle(),
                     activeIndex: contents.navigationHistory.getActiveIndex(),
                     entries: contents.navigationHistory
                       .getAllEntries()
@@ -183,6 +201,7 @@ describe('workbench conversation e2e', () => {
                   (item) =>
                     item.url === `${server.url}?step=2` &&
                     !item.isLoading &&
+                    item.title === 'restart=kept|kept' &&
                     item.activeIndex > 0 &&
                     item.entries.some((entry) => entry.url === `${server.url}?step=1`)
                 )
@@ -199,6 +218,26 @@ describe('workbench conversation e2e', () => {
             { tabId: browser.id, ownerId: partner.id }
           )
           const browserHistoryAfterRestart = await inspectBrowserHistory()
+          const startup = await readFile(
+            path.join(runtime.userDataDir, 'logs', 'startup.log'),
+            'utf8'
+          )
+          const launches = startup.split('start version=').slice(1)
+          expect(launches).toHaveLength(2)
+          for (const launch of launches) {
+            const stages = Array.from(
+              launch.matchAll(/completed stage=(\w+) duration=\d+ms/g),
+              (match) => match[1]
+            )
+            expect(stages).toEqual(['database', 'settings', 'services', 'workbench'])
+            expect(launch.includes('main window visible')).toBe(true)
+            expect(launch.includes('first frame ready')).toBe(true)
+            expect(launch.includes('failure stage=')).toBe(false)
+          }
+          expect(launches[0].includes('shutdown complete failures=0')).toBe(true)
+          expect(startup.includes('重启后仍在的草稿')).toBe(false)
+          expect(startup.includes(server.url)).toBe(false)
+          expect(startup.includes(runtime.userDataDir)).toBe(false)
           const input = (
             (await getWorkbenchLocator(page, workbenchSelectors.input).textContent()) || ''
           ).trim()

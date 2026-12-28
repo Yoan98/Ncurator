@@ -88,8 +88,7 @@ print(json.dumps(module.build_browser_config().kwargs))
     })
   })
 
-  it('retries transient ddgs failures without exposing attempts in the result', async () => {
-    const script = String.raw`
+  const searchSetup = String.raw`
 import asyncio
 import importlib.util
 import json
@@ -139,7 +138,12 @@ class FakeDDGS:
 
     def text(self, query, max_results):
         FakeDDGS.attempts += 1
-        if FakeDDGS.attempts < 3:
+`
+
+  it('retries transient ddgs failures without exposing attempts in the result', async () => {
+    const script =
+      searchSetup +
+      String.raw`        if FakeDDGS.attempts < 3:
             raise RuntimeError("transient ddgs failure")
         return [
             {
@@ -183,57 +187,9 @@ asyncio.run(main())
   })
 
   it('fails after the configured internal retry limit', async () => {
-    const script = String.raw`
-import asyncio
-import importlib.util
-import json
-import sys
-import types
-from pathlib import Path
-
-class DependencyStub:
-    pass
-
-crawl4ai = types.ModuleType("crawl4ai")
-crawl4ai.AsyncWebCrawler = DependencyStub
-crawl4ai.BrowserConfig = DependencyStub
-crawl4ai.CrawlerRunConfig = DependencyStub
-crawl4ai.LinkPreviewConfig = DependencyStub
-content_filter_strategy = types.ModuleType("crawl4ai.content_filter_strategy")
-content_filter_strategy.PruningContentFilter = DependencyStub
-markdown_generation_strategy = types.ModuleType("crawl4ai.markdown_generation_strategy")
-markdown_generation_strategy.DefaultMarkdownGenerator = DependencyStub
-async_crawler_strategy = types.ModuleType("crawl4ai.async_crawler_strategy")
-async_crawler_strategy.AsyncPlaywrightCrawlerStrategy = DependencyStub
-browser_manager = types.ModuleType("crawl4ai.browser_manager")
-browser_manager.BrowserManager = DependencyStub
-ddgs = types.ModuleType("ddgs")
-ddgs.DDGS = DependencyStub
-sys.modules["crawl4ai"] = crawl4ai
-sys.modules["crawl4ai.content_filter_strategy"] = content_filter_strategy
-sys.modules["crawl4ai.markdown_generation_strategy"] = markdown_generation_strategy
-sys.modules["crawl4ai.async_crawler_strategy"] = async_crawler_strategy
-sys.modules["crawl4ai.browser_manager"] = browser_manager
-sys.modules["ddgs"] = ddgs
-
-sidecar_path = Path("resources/web_crawler_sidecar/web_crawler_sidecar.py").resolve()
-spec = importlib.util.spec_from_file_location("web_crawler_sidecar_under_test", sidecar_path)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-module.resolve_search_retry_delay = lambda attempt: 0
-
-class FakeDDGS:
-    attempts = 0
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        return False
-
-    def text(self, query, max_results):
-        FakeDDGS.attempts += 1
-        raise RuntimeError("ddgs still unavailable")
+    const script =
+      searchSetup +
+      String.raw`        raise RuntimeError("ddgs still unavailable")
 
 module.DDGS = FakeDDGS
 

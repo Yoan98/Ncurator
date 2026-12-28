@@ -2,12 +2,13 @@ import { lstat, mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { JINA_REPO as MODEL_ID, QWEN_REPO } from '../../../../src/shared/embeddingModels'
 import { vectorSelectors } from '../../../../src/renderer/src/testing/selectors'
 import { runE2ECase } from '../../../harness/e2e/run-e2e-case'
 import { getSettingsLocator, navigateToSettingsSection } from '../../../harness/e2e/settings'
 
 const CASE_ID = 'vector-model-download-delete-while-active'
-const MODEL_ID = 'jinaai/jina-embeddings-v2-base-zh'
+
 const VECTOR_DOWNLOAD_START_E2E_TIMEOUT_MS = 5 * 60 * 1000
 
 const modelLocator = (testIdPrefix: string) => `${testIdPrefix}-${MODEL_ID}`
@@ -19,7 +20,13 @@ describe('settings vector real download e2e', () => {
       const modelsPath = await mkdtemp(path.join(os.tmpdir(), 'ncurator-vector-delete-active-'))
       try {
         await runE2ECase({
-          acceptance: ['SET-VECTOR-002-AC2', 'SET-VECTOR-004-AC5', 'SET-VECTOR-004-AC6'],
+          acceptance: [
+            // 冷启动真实下载过程中，第二个本地模型禁用，取消完成后恢复。
+            'SET-VECTOR-002-AC1',
+            'SET-VECTOR-002-AC2',
+            'SET-VECTOR-004-AC5',
+            'SET-VECTOR-004-AC6'
+          ],
           caseId: CASE_ID,
           domain: 'settings',
           suite: 'vector',
@@ -43,10 +50,16 @@ describe('settings vector real download e2e', () => {
               modelLocator(vectorSelectors.downloadButtonPrefix)
             )
             await downloadButton.waitFor({ state: 'visible' })
+            const other = getSettingsLocator(
+              page,
+              `${vectorSelectors.downloadButtonPrefix}-${QWEN_REPO}`
+            )
+            await expect.poll(() => other.isEnabled()).toBe(true)
             await downloadButton.click()
 
             const progress = getSettingsLocator(page, modelLocator(vectorSelectors.progressPrefix))
             await progress.waitFor({ state: 'visible', timeout: 180_000 })
+            expect(await other.isDisabled()).toBe(true)
             await page.waitForFunction(
               (testId) =>
                 Boolean(
@@ -94,6 +107,7 @@ describe('settings vector real download e2e', () => {
             await downloadButton.waitFor({ state: 'visible', timeout: 60_000 })
             await progress.waitFor({ state: 'hidden', timeout: 60_000 })
 
+            await expect.poll(() => other.isEnabled()).toBe(true)
             const modelDirExists = await lstat(modelPath)
               .then(() => true)
               .catch((error: NodeJS.ErrnoException) => {

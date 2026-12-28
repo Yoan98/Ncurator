@@ -20,6 +20,8 @@ describe('video feedback workbench', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 切回预览后保留编辑时的播放位置与倍速，长视频按需加载另验。
+          'WB-PANEL-006-AC5',
           'WB-VIDEO-002-AC1',
           'WB-VIDEO-002-AC2',
           'WB-VIDEO-002-AC3',

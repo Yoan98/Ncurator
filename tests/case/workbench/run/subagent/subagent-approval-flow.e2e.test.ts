@@ -46,7 +46,13 @@ describe('subagent approvals through the shared execution chain', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-SUBAGENT-001-AC8', 'WB-SUBAGENT-001-AC9', 'WB-SUBAGENT-001-AC2'],
+        acceptance: [
+          // 检查子任务审批在切换伙伴、刷新后的归属和可提交性。
+          'WB-SESSION-002-AC4',
+          'WB-SUBAGENT-001-AC8',
+          'WB-SUBAGENT-001-AC9',
+          'WB-SUBAGENT-001-AC2'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',
@@ -114,6 +120,7 @@ describe('subagent approvals through the shared execution chain', () => {
                 const partner = partners.find((item) => item.name === partnerName)
                 if (!partner) throw new Error('主伙伴不存在')
                 const snapshot = await window.api.partnerSnapshotGet({ partnerId: partner.id })
+                if (!snapshot.runs) throw new Error('未取得主伙伴任务快照')
                 return snapshot.runs.find((run) => run.pendingApproval)
               }, primary)
             const start = Date.now()

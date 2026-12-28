@@ -160,7 +160,20 @@ if (!app.isPackaged) {
   process.env.NCURATOR_BETTER_SQLITE3_NATIVE_BINDING = join(settings.main, '../../..', 'node_modules', '.native-cache',
     'better-sqlite3', native, 'better_sqlite3.node')
   process.chdir(app.getAppPath())
-  require(settings.main)
+  // Source-only transport routing. Preserve the real client, signed handshake and all frames.
+  if (settings.remote) {
+    const appRequire = require('node:module').createRequire(settings.main)
+    const ws = appRequire('ws')
+    const binding = appRequire.cache[appRequire.resolve('ws')]
+    binding.exports = class LocalSocket extends ws {
+      constructor(url, options) {
+        if (url !== 'wss://api.guanzhangai.cn/api/auth/desktop/remote')
+          throw new Error('Unexpected WebSocket target during pairing')
+        super('ws://' + origin.host + new URL(url).pathname, options)
+      }
+    }
+    try { require(settings.main) } finally { binding.exports = ws }
+  } else require(settings.main)
 }
 `
 
@@ -482,8 +495,10 @@ export async function withAccountFixture(
     },
     service: Service
   ) => Promise<void>,
-  options?: { nodeOneAcceptance?: true; realModels?: true; vision?: true }
+  options?: { nodeOneAcceptance?: true; realModels?: true; vision?: true; remote?: true }
 ) {
+  if (options?.remote && process.env.NCURATOR_E2E_APP_TARGET !== 'source')
+    throw new Error('Isolated WebSocket routing requires a source build')
   const fixture = await loadFixture(options?.vision === true)
   if (options?.nodeOneAcceptance && (!options.realModels || fixture.acceptance?.mode !== 'live'))
     throw new Error('node-one:real-models-required-synthetic-paused')
@@ -511,6 +526,7 @@ export async function withAccountFixture(
     socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
   })
   const settings = {
+    remote: options?.remote,
     api: fixture.api,
     main: resolve('out/main/index.js'),
     assets: fixture.assets,

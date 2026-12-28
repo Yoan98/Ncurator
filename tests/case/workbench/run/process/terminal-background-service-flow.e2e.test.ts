@@ -20,11 +20,11 @@ import {
 const CASE_ID = 'terminal-background-service-flow'
 const PAGE_MARKER = 'NCURATOR_TERMINAL_BACKGROUND_OK'
 
-const reservePort = async (): Promise<number> =>
+const bindAndReleasePort = async (requestedPort = 0): Promise<number> =>
   await new Promise<number>((resolve, reject) => {
     const server = net.createServer()
     server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(requestedPort, '127.0.0.1', () => {
       const address = server.address()
       const port = typeof address === 'object' && address ? address.port : 0
       server.close((error) => (error ? reject(error) : resolve(port)))
@@ -41,7 +41,13 @@ describe('workbench terminal e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-BACKGROUND-001-AC2', 'WB-BACKGROUND-001-AC3', 'WB-BACKGROUND-001-AC4'],
+        acceptance: [
+          'WB-BACKGROUND-001-AC2',
+          'WB-BACKGROUND-001-AC3',
+          'WB-BACKGROUND-001-AC4',
+          // 仅核对手动终止后端口释放且输出可重开，分页、退出码和其他回收入口另验。
+          'WB-TERMINAL-001-AC3'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',
@@ -65,7 +71,7 @@ describe('workbench terminal e2e', () => {
           const setup = await setupWorkbenchWithTempWorkspace(runtime.page, {
             caseId: CASE_ID
           })
-          const port = await reservePort()
+          const port = await bindAndReleasePort()
           await fs.writeFile(
             path.join(setup.workspace.rootPath, 'terminal-service.html'),
             `<!doctype html><title>Terminal service</title><main>${PAGE_MARKER}</main>\n`
@@ -132,6 +138,7 @@ describe('workbench terminal e2e', () => {
           const taskStatus = runtime.page.getByTestId('workbench-background-task-status')
           await expect.poll(() => taskStatus.textContent(), { timeout: 10_000 }).toBe('已终止')
           await expect.poll(() => terminalEntry.count()).toBe(0)
+          await expect.poll(() => bindAndReleasePort(port), { timeout: 4000 }).toBe(port)
           const terminal = events.find(event => event.type === 'terminal_command_yielded')
           if (!terminal) throw new Error('找不到终端退出前的执行 ID')
           const notice = runtime.page.getByText(

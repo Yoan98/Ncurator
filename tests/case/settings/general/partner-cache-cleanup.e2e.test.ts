@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import dayjs from 'dayjs'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { settingsSelectors } from '../../../../src/renderer/src/testing/selectors'
 import { runE2ECase, type E2ETestRuntime } from '../../../harness/e2e/run-e2e-case'
 import {
@@ -23,7 +23,10 @@ const exists = async (file: string): Promise<boolean> =>
   fs
     .access(file)
     .then(() => true)
-    .catch(() => false)
+    .catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return false
+      throw error
+    })
 const generateCache = async (
   runtime: E2ETestRuntime,
   name: string,
@@ -75,7 +78,10 @@ describe('settings partner cache e2e', () => {
           'SET-GENERAL-004-AC4',
           'SET-GENERAL-004-AC5',
           'SET-GENERAL-004-AC6',
-          'SET-GENERAL-004-AC7'
+          'SET-GENERAL-004-AC7',
+          // 选中后同步删除历史和备份，未选中时按字节保留。回退、草稿和运行互斥另验。
+          'SET-GENERAL-004-AC8',
+          'SET-GENERAL-004-AC9'
         ],
         caseId: 'partner-cache-cleanup',
         domain: 'settings',
@@ -100,6 +106,18 @@ describe('settings partner cache e2e', () => {
           const sourceAfter = await fs.readFile(source, 'utf8')
           if (sourceAfter.trim() !== 'updated formal file')
             throw new Error('真实工具没有修改正式文件')
+          const history = async () =>
+            page.evaluate(
+              async (partnerId) => (await window.api.aiFileChangeList({ partnerId })).items,
+              first.partnerId
+            )
+          const change = (await history()).find((record) => record.path === source)
+          if (!change?.beforeSnapshotPath || !change.previewPath)
+            throw new Error('修改未生成可核对的原件和审核材料')
+          const materials = [change.beforeSnapshotPath, change.previewPath]
+          const original = await Promise.all(materials.map((file) => fs.readFile(file)))
+          expect(original[0].toString()).toBe('retain formal file')
+          expect(original[1].length).toBeGreaterThan(0)
           await navigateToSettingsSection(page, 'general')
           await page.getByTestId(settingsSelectors.cacheCleanupOpen).click()
           const dialog = page.getByTestId(settingsSelectors.cacheCleanupModal)
@@ -275,6 +293,21 @@ describe('settings partner cache e2e', () => {
             name: 'partner-cache-cleanup',
             message: '伙伴缓存管理展示目录入口、日期汇总和清理范围。'
           })
+          // 只清临时资源，确认未选的历史记录及其文件仍然匹配。
+          const historyCategory = page.getByTestId(
+            settingsSelectors.cacheCategoryPrefix + '-file-changes'
+          )
+          await historyCategory.click()
+          const assetsOnly = await openNativeConfirmation(runtime, clean, '清理这些缓存数据？')
+          await dismissNativeConfirmation(assetsOnly, 'confirm', '清理')
+          await expect.poll(() => exists(first.file)).toBe(false)
+          await waitForPreview()
+          await expect.poll(() => clean.isDisabled()).toBe(true)
+          expect((await history()).some((record) => record.id === change.id)).toBe(true)
+          for (const [index, file] of materials.entries())
+            expect((await fs.readFile(file)).equals(original[index])).toBe(true)
+          await historyCategory.click()
+          await expect.poll(() => clean.isEnabled()).toBe(true)
           const confirmation = await openNativeConfirmation(runtime, clean, '清理这些缓存数据？')
           await dismissNativeConfirmation(confirmation, 'confirm', '清理')
           await page.waitForFunction(
@@ -313,13 +346,10 @@ describe('settings partner cache e2e', () => {
             messagesRetained: opened.messages.length > 0,
             partnerRetained: Boolean(opened.partner),
             allPartnerOpenDisabled,
-            historyDeleted:
-              (
-                await page.evaluate(
-                  async (id) => window.api.aiFileChangeList({ partnerId: id }),
-                  first.partnerId
-                )
-              ).items.length === 0,
+            historyDeleted: (await history()).length === 0,
+            materialsDeleted: (await Promise.all(materials.map(exists))).every(
+              (present) => !present
+            ),
             openedDirectory: signals.ipcInvokeEntries.some(
               (entry) => entry.name === 'partnerCacheOpenDirectory'
             ),
@@ -366,11 +396,11 @@ describe('settings partner cache e2e', () => {
               result.messagesRetained &&
               result.partnerRetained &&
               result.historyDeleted &&
+              result.materialsDeleted &&
               result.completed,
             {
               name: 'partner-cache-cleanup-preserves-chat-and-other-partners',
-              message:
-                '取消不删，确认后只清理目标附件，聊天/伙伴/其他伙伴/工作目录保留，符合 SET-GENERAL-004-AC6/AC7。',
+              message: '取消不删，按目录清理资源及历史，保护聊天、伙伴、未选历史及工作目录。',
               data: result
             }
           )

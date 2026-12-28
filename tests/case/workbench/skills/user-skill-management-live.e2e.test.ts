@@ -29,6 +29,8 @@ describe('skill management UI live', () => {
     async () =>
       runE2ECase({
         acceptance: [
+          // 核对对话创建后已启用。批量写入、预算回滚和损坏项停用另验。
+          'WB-SKILL-002-AC3',
           'WB-SKILL-002-AC1',
           'WB-SKILL-002-AC2',
           'WB-SKILL-002-AC4',
@@ -83,6 +85,8 @@ describe('skill management UI live', () => {
           await page.getByTestId(selectors.editor).waitFor({ state: 'hidden' })
           const partners = await page.evaluate(() => window.api.partnerList())
           const partner = partners.find((item) => item.name === '规范管理伙伴')!
+          const enabled = await page.evaluate((id) => window.api.userSkillsGetEnabled(id), partner.id)
+          expect(enabled.skillNames).toContain(skill.name)
           await page.getByTestId(`${workbenchSelectors.partnerItemPrefix}-${partner.id}`).click()
           at = Date.now()
           await sendWorkbenchMessage(
@@ -245,7 +249,13 @@ describe('skill management UI live', () => {
             {
               name: 'chat-management-ui-roundtrip',
               message: '真实聊天管理后目录与配置同步，未保存草稿保留，交付采用最新规则。',
-              data: result
+              data: {
+                name: result.name,
+                resourceVisible: result.resourceVisible,
+                draftPreserved: result.draftPreserved,
+                notice: result.notice,
+                checked: result.checked
+              }
             }
           )
           await runtime.assertThat(

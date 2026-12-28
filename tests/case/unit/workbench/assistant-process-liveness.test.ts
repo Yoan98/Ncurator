@@ -23,20 +23,23 @@ describe('latest activity', () => {
     ['browser_act_instruction', {}, 'browser', 'click'],
     ['browser_scroll', {}, 'browser', 'scroll'],
     ['browser_screenshot', {}, 'browser', 'camera']
-  ] as const)('groups %s and renders its current action icon', (toolName, input, category, glyph) => {
-    const groups = reduceAssistantProcessGroups([], {
-      type: 'assistant_process_item_started',
-      runId: 'run',
-      groupId: 'group',
-      itemId: 'item',
-      createdAt: 1,
-      display: { kind: 'tool', toolName, input }
-    })
-    const [entry] = buildAssistantTimeline({ groups, messageId: 'message', thoughts: [] })
-    if (entry.kind !== 'activity') throw Error('expected activity')
-    expect(entry.category).toBe(category)
-    expect(activityHeader(entry, undefined, [], true).glyph).toBe(glyph)
-  })
+  ] as const)(
+    'groups %s and renders its current action icon (row %$)',
+    (toolName, input, category, glyph) => {
+      const groups = reduceAssistantProcessGroups([], {
+        type: 'assistant_process_item_started',
+        runId: 'run',
+        groupId: 'group',
+        itemId: 'item',
+        createdAt: 1,
+        display: { kind: 'tool', toolName, input }
+      })
+      const [entry] = buildAssistantTimeline({ groups, messageId: 'message', thoughts: [] })
+      if (entry.kind !== 'activity') throw Error('expected activity')
+      expect(entry.category).toBe(category)
+      expect(activityHeader(entry, undefined, [], true).glyph).toBe(glyph)
+    }
+  )
 
   it.each([
     [
@@ -78,31 +81,34 @@ describe('latest activity', () => {
     ['load_toolset', { toolsetNames: ['browser'] }, '正在加载 内置浏览器'],
     ['load_skill', { skillNames: ['demo'] }, '正在加载 demo'],
     ['update_plan', {}, '正在更新任务计划']
-  ] as const)('retains the %s title until the next visible event', (toolName, input, text) => {
-    const groups = reduceAssistantProcessGroups([], {
-      type: 'assistant_process_item_started',
-      runId: 'run',
-      groupId: 'group',
-      itemId: 'item',
-      createdAt: 1,
-      display: { kind: 'tool', toolName, input }
-    })
-    const [entry] = buildAssistantTimeline({ groups, messageId: 'msg', thoughts: [] })
-    if (entry.kind !== 'activity' || entry.rows[0].kind !== 'tool') throw Error('expected tool')
-    const item = entry.rows[0].item
-    for (const status of ['running', 'completed', 'failed', 'partial_failed'] as const) {
-      item.status = status
-      expect(activityHeader(entry, undefined, [], true)).toMatchObject({
-        text,
-        animate: true,
-        shimmer: true
+  ] as const)(
+    'retains the %s title until the next visible event (row %$)',
+    (toolName, input, text) => {
+      const groups = reduceAssistantProcessGroups([], {
+        type: 'assistant_process_item_started',
+        runId: 'run',
+        groupId: 'group',
+        itemId: 'item',
+        createdAt: 1,
+        display: { kind: 'tool', toolName, input }
       })
-      expect(activityHeader(entry, undefined, [], false)).toMatchObject({
-        animate: false,
-        shimmer: false
-      })
+      const [entry] = buildAssistantTimeline({ groups, messageId: 'msg', thoughts: [] })
+      if (entry.kind !== 'activity' || entry.rows[0].kind !== 'tool') throw Error('expected tool')
+      const item = entry.rows[0].item
+      for (const status of ['running', 'completed', 'failed', 'partial_failed'] as const) {
+        item.status = status
+        expect(activityHeader(entry, undefined, [], true)).toMatchObject({
+          text,
+          animate: true,
+          shimmer: true
+        })
+        expect(activityHeader(entry, undefined, [], false)).toMatchObject({
+          animate: false,
+          shimmer: false
+        })
+      }
     }
-  })
+  )
 
   it('counts only distinct successfully processed files, even after a failed edit', () => {
     let groups: Parameters<typeof buildAssistantTimeline>[0]['groups'] = []
@@ -156,21 +162,25 @@ describe('latest activity', () => {
       return activityHeader(entry, undefined, [], active)
     }
 
-    for (const [index, [toolName, input]] of [
-      ['file_read', { path: 'a.txt' }],
-      ['file_edit', { path: 'a.txt' }]
-    ].entries()) {
+    for (const [index, [toolName, input]] of (
+      [
+        ['file_read', { path: 'a.txt' }],
+        ['file_edit', { path: 'a.txt' }]
+      ] as const
+    ).entries()) {
       started(toolName, input, 'file')
       expect(headerOf(true, 'file')).toMatchObject({ animate: true, shimmer: true })
       expect(headerOf(true, 'file').glyph).toBe(['file', 'pen'][index])
     }
     expect(headerOf(false, 'file')).toMatchObject({ glyph: 'file', animate: false, shimmer: false })
 
-    for (const [index, [toolName, input]] of [
-      ['browser_open', { url: 'https://example.com/' }],
-      ['browser_act', { actionId: 'click-1' }],
-      ['browser_screenshot', { tabId: 'tab' }]
-    ].entries()) {
+    for (const [index, [toolName, input]] of (
+      [
+        ['browser_open', { url: 'https://example.com/' }],
+        ['browser_act', { actionId: 'click-1' }],
+        ['browser_screenshot', { tabId: 'tab' }]
+      ] as const
+    ).entries()) {
       started(toolName, input, 'browser')
       expect(headerOf(true, 'browser')).toMatchObject({
         glyph: ['navigate', 'click', 'camera'][index],
@@ -214,6 +224,7 @@ describe('latest activity', () => {
     waiting.waitingApproval = false
     expect(activityHeader(waiting, undefined, [], true).glyph).toBe('file')
     const reviewing = entry()
+    if (!('item' in reviewing.rows[0])) throw new Error('expected terminal activity')
     reviewing.rows[0].item.terminalReviewState = 'reviewing'
     expect(activityHeader(reviewing, undefined, [], true).glyph).toBe('inspect')
     expect(activityHeader(reviewing, undefined, [], false).glyph).toBe('file')

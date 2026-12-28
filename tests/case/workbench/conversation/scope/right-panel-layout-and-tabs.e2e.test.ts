@@ -24,11 +24,15 @@ describe('workbench conversation e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 验空会话无时间导轨、自动建页与搜索候选。多日期及文件精确匹配另验。
+          'WB-PANEL-001-AC4',
+          'WB-SESSION-016-AC4',
           'WB-PANEL-001-AC10',
           'WB-PANEL-001-AC9',
           'WB-COMPOSER-009-AC11',
           'WB-CORE-008-AC1',
           'WB-PANEL-001-AC6',
+          'WB-PANEL-001-AC7',
           'WB-PANEL-001-AC3',
           // 核对初始面板和菜单前后的视口尺寸，未测完整动画与多屏边界。
           'WB-PANEL-001-AC8',
@@ -144,6 +148,13 @@ describe('workbench conversation e2e', () => {
             expect(await tabs.locator('[aria-current="page"]').textContent()).toBe('新标签页')
           }
           await assertDefaultTab()
+          expect(await page.getByTestId(workbenchSelectors.conversationOutline).count()).toBe(0)
+          const search = newTab.getByRole('combobox')
+          await search.fill('测试检索候选')
+          await newTab.locator('[data-kind="search"][aria-selected="true"]').waitFor({ timeout: 5000 })
+          await search.press('Escape')
+          await newTab.locator('[data-kind="search"][aria-selected="true"]').waitFor({ state: 'hidden' })
+          await search.clear()
           const firstTabId = await tabs.first().getAttribute('data-testid')
           await tabs.first().locator('button[aria-label^="关闭 "]').click()
           await getWorkbenchLocator(page, workbenchSelectors.contentPanelShell).waitFor({
@@ -434,6 +445,21 @@ describe('workbench conversation e2e', () => {
             await openWorkbenchResourceTab(runtime, 'browser')
           }
           await tabs.nth(7).waitFor({ state: 'visible' })
+          // Playwright clicks scroll their target into view. Check auto-scroll before clicking.
+          await expect
+            .poll(() =>
+              scroller.evaluate((bar) => {
+                const active = bar.querySelector('[aria-current="page"]')?.getBoundingClientRect()
+                const bounds = bar.getBoundingClientRect()
+                return Boolean(
+                  active &&
+                  bar.scrollLeft > 0 &&
+                  active.left >= bounds.left - 1 &&
+                  active.right <= bounds.right + 1
+                )
+              })
+            )
+            .toBe(true)
           await tabs.first().click()
           await page.waitForFunction((testId) => {
             const element = document.querySelector(`[data-testid="${testId}"]`)
@@ -614,9 +640,9 @@ describe('workbench conversation e2e', () => {
               nativeChildCountDuringMenu,
               zoomControlBoxes,
               menuStayedOpenAfterZoom,
-              zoomBeforeMenu: zoomBeforeMenu.state?.zoomPercent,
-              zoomDuringMenu: zoomDuringMenu.state?.zoomPercent,
-              zoomAfterMenu: zoomAfterMenu.state?.zoomPercent
+              zoomBeforeMenu: zoomBeforeMenu.state?.zoomPercent ?? null,
+              zoomDuringMenu: zoomDuringMenu.state?.zoomPercent ?? null,
+              zoomAfterMenu: zoomAfterMenu.state?.zoomPercent ?? null
             },
             browserGoButtonVisible,
             hoverOverflow,
@@ -678,7 +704,8 @@ describe('workbench conversation e2e', () => {
             result.launcher.fileVisible &&
               result.launcher.browserVisible &&
               result.tabCount === 8 &&
-              Math.round(result.chromeLayout?.tabbarHeight ?? 0) === 44 &&
+              result.chromeLayout !== null &&
+              Math.round(result.chromeLayout.tabbarHeight) === 44 &&
               result.chromeLayout.tabbarBorderBottom === '0px' &&
               result.chromeLayout.toggleInsideTabbar &&
               result.chromeLayout.toggleAppRegion === 'no-drag' &&

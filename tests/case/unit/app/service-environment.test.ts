@@ -239,7 +239,7 @@ describe('domestic service environment selection', () => {
     ['local', 'NCURATOR_LOCAL_WEB_ORIGIN', 'http://127.0.0.1:5998/'],
     ['local', 'NCURATOR_LOCAL_API_ORIGIN', 'http://user:password@127.0.0.1:6010'],
     ['local', 'NCURATOR_LOCAL_API_ORIGIN', '']
-  ])('rejects invalid %s field %s', (environment, name, value) => {
+  ])('rejects invalid %s field %s (row %$)', (environment, name, value) => {
     const { root } = fixture()
     expect(() =>
       readDesktopServiceEnvironment(root, { NCURATOR_SERVICE_ENV: environment, [name]: value })

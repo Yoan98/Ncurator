@@ -20,6 +20,7 @@ describe('settings workspace e2e', () => {
           'SET-WORKSPACE-004-AC13',
           'SET-WORKSPACE-004-AC3',
           'SET-WORKSPACE-004-AC14',
+          'SET-WORKSPACE-004-AC15'
         ],
         caseId: 'workspace-prepare-cancel',
         domain: 'settings',
@@ -32,35 +33,47 @@ describe('settings workspace e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          const workspaceRoot = await copySettingsWorkspace('workspace-prepare-cancel')
-          const workspace = await createRealWorkspaceWithRoot(page, {
-            name: '文件取消索引工作区',
-            rootPath: workspaceRoot
-          })
-          const workspaceId = workspace.workspace!.id
-
+          // Both roots have work. Observe the actual start order instead of assuming list order.
+          const roots: string[] = []
+          for (const name of ['文件取消索引工作区', '排队的文件地址']) {
+            const rootPath = await copySettingsWorkspace('workspace-prepare-cancel')
+            const added = await createRealWorkspaceWithRoot(page, { name, rootPath })
+            const id = added.workspace!.id
+            await waitForFileIndexJobIdle(page, id)
+            roots.push(id)
+          }
           await navigateToSettingsSection(page, 'workspace')
+          const observed = await page.evaluateHandle(() => {
+            const started = new Set<string>()
+            const unsubscribe = window.api.onWorkspaceIndexJobProgress((job) => {
+              if (job.source_kind === 'file' && job.action === 'prepare')
+                started.add(job.workspace_id)
+            })
+            return { started, unsubscribe }
+          })
           await getSettingsLocator(page, importSelectors.workspaceQuickPrepareButton).click()
           await getSettingsLocator(page, importSelectors.workspaceIndexJobProgress).waitFor({
             state: 'visible'
           })
+          await expect.poll(() => observed.evaluate(({ started }) => started.size)).toBe(1)
+          const workspaceId = await observed.evaluate(({ started }) => [...started][0])
+          const queuedId = roots.find((id) => id !== workspaceId)!
+          expect(roots).toContain(workspaceId)
           await page.waitForFunction(
-            async (selectedWorkspaceId) => {
-              const response = await window.api.workspaceIndexJobGet({
-                workspaceId: selectedWorkspaceId,
+            async (id) => {
+              const { job } = await window.api.workspaceIndexJobGet({
+                workspaceId: id,
                 sourceKind: 'file'
               })
-              return Boolean(
-                response.job &&
-                response.job.status === 'running' &&
-                response.job.total_count > 1 &&
-                response.job.processed_count < response.job.total_count
+              return (
+                job?.status === 'running' &&
+                job.total_count > 1 &&
+                job.processed_count < job.total_count
               )
             },
             workspaceId,
             { timeout: SETTINGS_REAL_WORKSPACE_LONG_E2E_TIMEOUT_MS }
           )
-
           const prepareButton = getSettingsLocator(
             page,
             importSelectors.workspaceQuickPrepareButton
@@ -88,12 +101,16 @@ describe('settings workspace e2e', () => {
             workspaceId,
             SETTINGS_REAL_WORKSPACE_LONG_E2E_TIMEOUT_MS
           )
-          const idleButtonName = (
-            (await getSettingsLocator(
-              page,
-              importSelectors.workspaceQuickPrepareButton
-            ).innerText()) || ''
-          ).trim()
+          await expect.poll(() => prepareButton.innerText()).toContain('更新索引')
+          const idleButtonName = (await prepareButton.innerText()).trim()
+          const queued = await waitForFileIndexJobIdle(page, queuedId)
+          const started = await observed.evaluate((state) => {
+            state.unsubscribe()
+            return [...state.started]
+          })
+          expect(started).toEqual([workspaceId])
+          expect(queued.tree.summary.needs_index_count).toBeGreaterThan(0)
+          expect(queued.tree.summary.indexed_file_count).toBe(0)
 
           return {
             cancelLabel,
@@ -101,7 +118,7 @@ describe('settings workspace e2e', () => {
             dialogText,
             continuedProgressVisible,
             idleButtonName,
-            summary: idle.tree.summary
+            summary: { ...idle.tree.summary }
           }
         },
         assert: async (result, runtime) => {
@@ -128,7 +145,7 @@ describe('settings workspace e2e', () => {
           )
           await runtime.assertThat(
             result.idleButtonName.includes('更新索引') &&
-              result.summary.indexed_file_count >= 0 &&
+              result.summary.failed_file_count === 0 &&
               result.summary.needs_index_count + result.summary.failed_file_count > 0 &&
               result.summary.failed_file_count < result.summary.file_count,
             {

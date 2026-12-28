@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import type { JsonValue } from '../../../../../src/shared/types'
 import { clickExcelCell } from '../../../../harness/e2e/excel'
 import { loadExcelPreview } from '../../../../../src/shared/excelWorkbook'
 import { isWpsApplication } from '../../../../../src/shared/fileReview'
@@ -25,6 +26,7 @@ import {
 } from '../../../../harness/e2e/workbench'
 import {
   WPS_OFFICE_COVERAGE_TARGETS,
+  coversSelectedHosts,
   countWpsDispatchesForPath,
   isWpsAddonHostEnabled,
   openDocumentInWpsBackground,
@@ -213,11 +215,20 @@ async function navigateReviewRegion(
   return navigationConfirmed
 }
 
+function selectedHosts() {
+  const hosts = (process.env.WPS_E2E_HOSTS || 'wps,et,wpp').split(',')
+  if (hosts.some((host) => !WPS_OFFICE_COVERAGE_TARGETS.some((t) => t.component === host)))
+    throw new Error('WPS_E2E_HOSTS 只能包含 wps,et,wpp')
+  return new Set(hosts)
+}
+
 describe('workbench result e2e', () => {
   it(
     CASE_ID,
-    async () => {
+    async (context) => {
       // 上一轮残留的 WPS 实例会连上本轮回环并冒充本轮客户端，进用例前必须归零。
+      const hosts = selectedHosts()
+      if (!resolveWpsOfficeAppPath()) context.skip('本机未安装 WPS Office')
       await resetWpsEnvironment()
       await runE2ECase({
         acceptance: ['WB-WPS-001-AC1', 'WB-WPS-001-AC2', 'WB-WPS-001-AC3', 'WB-WPS-001-AC4'],
@@ -234,13 +245,6 @@ describe('workbench result e2e', () => {
         windowMode: 'visible',
         runMode: 'single',
         execute: async (runtime) => {
-          if (!resolveWpsOfficeAppPath()) {
-            return {
-              skipped: true as const,
-              reason: '本机未找到 WPS Office',
-              outcomes: [] as TargetOutcome[]
-            }
-          }
           const { page } = runtime
           let targets = WPS_OFFICE_COVERAGE_TARGETS
           const setup = await setupWorkbenchWithTempWorkspace(page, {
@@ -260,21 +264,15 @@ describe('workbench result e2e', () => {
             }
           })
           const sync = await waitForWpsSyncStatus({ timeoutMs: 20_000 })
-          if (sync.port !== WPS_PREFERRED_SYNC_PORT) {
-            return {
-              skipped: true as const,
-              reason: `WPS 窗口刷新需要独占 ${WPS_PREFERRED_SYNC_PORT}，当前回环在 ${sync.port}`,
-              outcomes: [] as TargetOutcome[]
-            }
-          }
+          if (sync.port !== WPS_PREFERRED_SYNC_PORT)
+            throw new Error(
+              `WPS 窗口刷新需要独占 ${WPS_PREFERRED_SYNC_PORT}，当前回环在 ${sync.port}`
+            )
           const outcomes: TargetOutcome[] = []
-          const requestedHosts = (process.env.WPS_E2E_HOSTS || 'wps,et,wpp').split(',')
-          if (requestedHosts.some((host) => !['wps', 'et', 'wpp'].includes(host)))
-            throw new Error('WPS_E2E_HOSTS 只能包含 wps,et,wpp')
           // 成功时保留其他组件的真实窗口，下一种格式须向自己的文档客户端投递。
           for (const target of targets) {
             const identity = { kind: target.kind, fileName: target.fileName }
-            if (!requestedHosts.includes(target.component)) {
+            if (!hosts.has(target.component)) {
               outcomes.push({ ...identity, status: 'skipped', reason: '本轮未选择此组件' })
               continue
             }
@@ -372,51 +370,35 @@ describe('workbench result e2e', () => {
               await resetWpsEnvironment()
             }
           }
-          const covered = outcomes.filter(isCovered)
-          if (covered.length === 0 && outcomes.every((item) => item.status === 'skipped')) {
-            return {
-              skipped: true as const,
-              reason: outcomes.map((item) => `${item.kind}:${item.reason}`).join(', '),
-              outcomes
-            }
-          }
-          return { skipped: false as const, reason: '', outcomes }
+          return { outcomes }
         },
         assert: async (result, runtime) => {
-          if (result.skipped) {
-            await runtime.assertThat(true, {
-              name: 'workbench-wps-reload-environment-skip',
-              message: `本机 WPS 加载项未连接，跳过窗口刷新断言：${result.reason}`,
-              data: { reason: result.reason }
-            })
-            return
-          }
-          const authorized = result.outcomes.filter((item) => item.status !== 'skipped')
           await runtime.assertThat(
-            authorized.length > 0 &&
-              authorized.every((item) => isCovered(item) && markerRoundTripped(item.file)),
+            coversSelectedHosts(hosts, result.outcomes) &&
+              result.outcomes.filter(isCovered).every((item) => markerRoundTripped(item.file)),
             {
               name: 'workbench-wps-reload-on-write-and-revert',
               message:
-                '真实 WPS 打开本轮选择且已授权的 Office 文件后，写回应让对应窗口正文出现标记，回退后窗口正文恢复原文，对齐 WB-WPS-001-AC2、WB-WPS-001-AC3。',
+                '真实 WPS 打开本轮选择的 Office 文件后，写回应让对应窗口正文出现标记，回退后窗口正文恢复原文，对齐 WB-WPS-001-AC2、WB-WPS-001-AC3。',
               data: {
-                outcomes: result.outcomes.map((item) =>
-                  isCovered(item)
-                    ? {
-                        kind: item.kind,
-                        fileName: item.fileName,
-                        status: item.status,
-                        markerApplied: item.file.afterApplyText.includes(item.file.marker),
-                        reverted: item.file.afterRevertText === item.file.beforeText,
-                        applyExcerptHasMarker: item.file.applyExcerpt.includes(item.file.marker),
-                        revertExcerptHasMarker: item.file.revertExcerpt.includes(item.file.marker)
-                      }
-                    : {
-                        kind: item.kind,
-                        fileName: item.fileName,
-                        status: item.status,
-                        reason: item.reason
-                      }
+                outcomes: result.outcomes.map(
+                  (item): JsonValue =>
+                    isCovered(item)
+                      ? {
+                          kind: item.kind,
+                          fileName: item.fileName,
+                          status: item.status,
+                          markerApplied: item.file.afterApplyText.includes(item.file.marker),
+                          reverted: item.file.afterRevertText === item.file.beforeText,
+                          applyExcerptHasMarker: item.file.applyExcerpt.includes(item.file.marker),
+                          revertExcerptHasMarker: item.file.revertExcerpt.includes(item.file.marker)
+                        }
+                      : {
+                          kind: item.kind,
+                          fileName: item.fileName,
+                          status: item.status,
+                          reason: item.reason
+                        }
                 )
               }
             }
@@ -432,7 +414,9 @@ describe('workbench result e2e', () => {
 describe('WPS audit navigation e2e', () => {
   it(
     'wps-office-review-navigation',
-    async () => {
+    async (context) => {
+      const hosts = selectedHosts()
+      if (!resolveWpsOfficeAppPath()) context.skip('本机未安装 WPS Office')
       await resetWpsEnvironment()
       await runE2ECase({
         acceptance: ['WB-WPS-001-AC6', 'WB-WPS-001-AC7'],
@@ -454,8 +438,6 @@ describe('WPS audit navigation e2e', () => {
             status: 'covered' | 'failed' | 'skipped'
             reason?: string
           }> = []
-          if (!resolveWpsOfficeAppPath())
-            return { outcomes: [{ kind: 'all', status: 'skipped' as const, reason: '未安装 WPS' }] }
           let targets = WPS_OFFICE_COVERAGE_TARGETS
           const setup = await setupWorkbenchWithTempWorkspace(page, {
             caseId: 'wps-office-review-navigation',
@@ -473,6 +455,10 @@ describe('WPS audit navigation e2e', () => {
             }
           })
           for (const target of targets) {
+            if (!hosts.has(target.component)) {
+              outcomes.push({ kind: target.kind, status: 'skipped', reason: '本轮未选择此组件' })
+              continue
+            }
             if (!isWpsAddonHostEnabled(target.component)) {
               outcomes.push({ kind: target.kind, status: 'skipped', reason: '组件未授权' })
               continue
@@ -520,14 +506,11 @@ describe('WPS audit navigation e2e', () => {
           return { outcomes }
         },
         assert: async (result, runtime) => {
-          await runtime.assertThat(
-            result.outcomes.every((item) => item.status !== 'failed'),
-            {
-              name: 'office-review-real-navigation',
-              message: '已授权组件必须通过冷启动及已打开定位，并保留源文件；未授权明确跳过。',
-              data: result
-            }
-          )
+          await runtime.assertThat(coversSelectedHosts(hosts, result.outcomes), {
+            name: 'office-review-real-navigation',
+            message: '所选组件须通过冷启动及已打开定位并保留源文件，未授权不计通过。',
+            data: result
+          })
           await assertNoWorkbenchFakeSignals(runtime)
         }
       })

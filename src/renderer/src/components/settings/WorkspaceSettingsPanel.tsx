@@ -490,13 +490,13 @@ const WorkspaceSettingsPanel: React.FC = () => {
     parentPath: string,
     depth: number
   ): React.ReactNode => {
-    const entries = workspaceDirectories[workspaceId]?.[parentPath] || []
+    const entries = workspaceDirectories[workspaceId]?.[parentPath]
     const expanded = new Set(workspaceExpandedKeys[workspaceId] || [])
     const loading = workspaceDirectoryLoading[workspaceId]?.[parentPath] === true
     const error = workspaceDirectoryErrors[workspaceId]?.[parentPath]
     return (
       <div>
-        {entries.map((entry) => {
+        {entries?.map((entry) => {
           const isDirectory = entry.kind === 'directory'
           const isExpanded = expanded.has(entry.relative_path)
           const entryStatus = getTreeEntryStatusMeta(entry)
@@ -542,7 +542,12 @@ const WorkspaceSettingsPanel: React.FC = () => {
             </React.Fragment>
           )
         })}
-        {loading && entries.length === 0 ? (
+        {!loading && !error && entries?.length === 0 ? (
+          <div className="px-3 py-2 text-[12px] text-[var(--notion-text-faint)]">
+            {t(($) => $.workbench.thisDirectoryHasNoFiles)}
+          </div>
+        ) : null}
+        {loading && !entries?.length ? (
           <div className="px-3 py-2 text-[12px] text-[var(--notion-text-faint)]">
             {t(($) => $.settings.loading)}
           </div>

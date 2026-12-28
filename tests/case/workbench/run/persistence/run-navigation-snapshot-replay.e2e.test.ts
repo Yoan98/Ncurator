@@ -3,6 +3,7 @@ import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
   assertNoWorkbenchFakeSignals,
+  createPartnerThroughWorkbenchUi,
   getWorkbenchPrefixLocator,
   navigateToWorkbench,
   recordWorkbenchAiEvidence,
@@ -25,7 +26,11 @@ describe('workbench run persistence e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-COMPOSER-003-AC7'],
+        acceptance: [
+          // 检查切换伙伴后已完成任务的过程与答案。切换伙伴期间的实时尾标另验。
+          'WB-SESSION-002-AC3',
+          'WB-COMPOSER-003-AC7'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',
@@ -75,12 +80,20 @@ describe('workbench run persistence e2e', () => {
           await processItems.first().waitFor({ state: 'visible' })
           const processItemCount = await processItems.count()
           const finalAnswerAfterExpand = await waitForLatestAssistantFinalAnswerText(page)
+          const otherName = await createPartnerThroughWorkbenchUi(page, '回放对照')
+          const partners = getWorkbenchPrefixLocator(page, workbenchSelectors.partnerItemPrefix)
+          await partners.filter({ hasText: otherName }).click()
+          await processToggle.waitFor({ state: 'hidden' })
+          await partners.filter({ hasText: setup.workspaceName }).click()
+          await processToggle.waitFor({ state: 'visible' })
+          const answerAfterSwitch = await waitForLatestAssistantFinalAnswerText(page)
           recordWorkbenchAiEvidence(runtime, evidence, 0.85)
 
           return {
             processTextBeforeNavigation,
             processItemCount,
             restoredProcessCollapsed,
+            answerAfterSwitch,
             finalAnswerAfterExpand,
             finalAnswerText,
             eventTypes: evidence.events.map((event) => event.type)
@@ -92,6 +105,7 @@ describe('workbench run persistence e2e', () => {
               result.restoredProcessCollapsed &&
               result.processItemCount > 0 &&
               result.finalAnswerAfterExpand === result.finalAnswerText &&
+              result.answerAfterSwitch === result.finalAnswerText &&
               result.eventTypes.includes('answer_completed') &&
               result.eventTypes.includes('run_completed') &&
               /Alice|合规负责人/u.test(result.finalAnswerText) &&

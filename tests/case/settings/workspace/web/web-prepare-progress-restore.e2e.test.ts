@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { importSelectors } from '../../../../../src/renderer/src/testing/selectors'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
@@ -6,6 +6,7 @@ import {
   createFixtureWorkspace,
   navigateToSettingsSection,
   seedWebSources,
+  waitForWebIndexJobIdle,
   startLocalSettingsHttpServer
 } from '../../../../harness/e2e/settings'
 
@@ -14,7 +15,13 @@ describe('settings workspace web e2e', () => {
     'web-prepare-progress-restore',
     async () => {
       await runE2ECase({
-        acceptance: ['SET-WEB-003-AC3', 'SET-WEB-004-AC5', 'SET-WEB-004-AC10'],
+        acceptance: [
+          'SET-WEB-003-AC3',
+          'SET-WEB-004-AC5',
+          'SET-WEB-004-AC10',
+          // 成功时对话框自动收起，已失效的停止操作不能回退已完成的网页。
+          'SET-WEB-004-AC14'
+        ],
         caseId: 'web-prepare-progress-restore',
         domain: 'settings',
         suite: 'workspace',
@@ -72,7 +79,7 @@ describe('settings workspace web e2e', () => {
                 .getByTestId(importSelectors.webSourceIndexJobProgress)
                 .isVisible()
               restoredScanButtonsDisabled =
-                (await page.getByRole('button', { name: '检查更新', exact: true }).isDisabled()) &&
+                (await page.getByRole('button', { name: '检查更新', exact: true }).isDisabled()) ||
                 (await page.getByRole('button', { name: '更新索引', exact: true }).isDisabled())
               await page.getByTestId(importSelectors.webSourceIndexJobProgress).waitFor({
                 state: 'hidden',
@@ -112,7 +119,7 @@ describe('settings workspace web e2e', () => {
                 .getByTestId(importSelectors.webSourceIndexJobProgress)
                 .isVisible()
               restoredButtonsDisabled =
-                (await page.getByRole('button', { name: '检查更新', exact: true }).isDisabled()) &&
+                (await page.getByRole('button', { name: '检查更新', exact: true }).isDisabled()) ||
                 (await page.getByRole('button', { name: '取消', exact: true }).isDisabled())
               restoredPrepareButtonName =
                 (await page.getByRole('button', { name: '取消', exact: true }).innerText()) || ''
@@ -121,10 +128,20 @@ describe('settings workspace web e2e', () => {
             }
           })
 
-          await page.waitForFunction(async () => {
-            const response = await window.api.webSourceList({})
-            return response.items.every((item) => item.index_status === 'indexed')
-          })
+          await page.getByRole('button', { name: '取消', exact: true }).click()
+          const stop = page.getByTestId(importSelectors.webSourceIndexCancelConfirmButton)
+          await stop.waitFor()
+          const running = await page.evaluate(
+            async () =>
+              (await window.api.workspaceIndexJobGet({ workspaceId: '', sourceKind: 'web' })).job
+          )
+          expect(running).toMatchObject({ status: 'running', action: 'prepare' })
+          await waitForWebIndexJobIdle(page, '')
+          await stop.waitFor({ state: 'hidden' })
+          await page.getByRole('button', { name: '更新索引', exact: true }).waitFor()
+          const sources = await page.evaluate(() => window.api.webSourceList({}))
+          expect(sources.items.map((item) => item.index_status)).toEqual(['indexed'])
+          expect(sources.summary.failed_count).toBe(0)
 
           return {
             restoredProgressVisible,

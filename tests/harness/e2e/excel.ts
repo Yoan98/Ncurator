@@ -17,7 +17,7 @@ export const getExcelGridCanvas = (page: Page) =>
 export const clickExcelCell = async (
   page: Page,
   address: string,
-  layout?: Pick<IWorksheetData, 'columnData' | 'rowData'>
+  layout?: Partial<Pick<IWorksheetData, 'columnData' | 'rowData'>>
 ): Promise<void> => {
   const match = address.match(/^([A-Z]+)(\d+)$/)
   if (!match) throw new Error(`Invalid Excel address: ${address}`)

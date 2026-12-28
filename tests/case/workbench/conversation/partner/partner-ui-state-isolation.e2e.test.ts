@@ -23,6 +23,8 @@ describe('workbench conversation e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 检查无伙伴空态及选中伙伴后不可发送的具体提示。
+          'WB-COMPOSER-001-AC3',
           'WB-SESSION-008-AC1',
           'WB-SESSION-008-AC2',
           'WB-COMPOSER-007-AC9',
@@ -57,6 +59,8 @@ describe('workbench conversation e2e', () => {
             await runtime.captureArtifact({ kind: 'screenshot', relativePath, message: selection })
           }
           await navigateToWorkbench(page, { waitForSessionListText: false })
+          const send = page.getByTestId(workbenchSelectors.sendButton)
+          expect(await send.count()).toBe(0)
           await createPartnerThroughWorkbenchUi(page, '状态伙伴 A')
           await createPartnerThroughWorkbenchUi(page, '状态伙伴 B')
           const partners = await page.evaluate(() => window.api.partnerList())
@@ -69,6 +73,12 @@ describe('workbench conversation e2e', () => {
           ).click()
           await page.getByText('找俺干啥？', { exact: true }).waitFor({ state: 'visible' })
           await setWorkbenchInput(page, 'A 独立草稿')
+          await expect.poll(() => send.isDisabled()).toBe(true)
+          await send.locator('..').hover()
+          await page
+            .getByRole('tooltip')
+            .filter({ hasText: /请先选择主模型|请先登录馆长/ })
+            .waitFor({ timeout: 5000 })
           await selectWorkbenchAiPreference(page, '宽松')
           await captureComposer('relaxed', '本地资料 · 宽松')
           await selectWorkbenchAiPreference(page, '严谨')

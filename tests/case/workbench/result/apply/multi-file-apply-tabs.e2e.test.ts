@@ -94,6 +94,8 @@ describe('workbench result e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 同一轮在不同文件间往返后仍能从原入口打开，未逐一执行回退。
+          'WB-APPLY-005-AC3',
           'WB-PANEL-001-AC1',
           'WB-APPLY-005-AC5',
           // 两份文件来回切换，核对当前记录和标签隔离，不覆盖跨轮历史。

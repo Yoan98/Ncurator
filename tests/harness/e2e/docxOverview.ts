@@ -1,4 +1,5 @@
-import type { Page } from 'playwright'
+import { getWorkbenchLocator, waitForWorkbenchApplyRecordStatus } from './workbench'
+import type { Locator, Page } from 'playwright'
 import type { E2ETestRuntime } from './run-e2e-case'
 import { workbenchSelectors } from '../../../src/renderer/src/testing/selectors'
 
@@ -52,7 +53,7 @@ export async function assertDocxReferenceOverview(runtime: E2ETestRuntime): Prom
   const { page } = runtime
   const marker = page.getByTestId(workbenchSelectors.docxOverviewMarker).first()
   await marker.waitFor({ state: 'visible' })
-  const evidence = []
+  const evidence: string[][] = []
   for (const input of ['click', 'Enter', 'Space']) {
     if (input === 'click') await marker.click()
     else await marker.press(input)
@@ -91,7 +92,13 @@ export async function assertDocxReferenceOverview(runtime: E2ETestRuntime): Prom
 export async function assertDocxReviewOverview(runtime: E2ETestRuntime): Promise<void> {
   const { page } = runtime
   const kinds = ['deleted', 'inserted', 'formatted']
-  const evidence = []
+  const evidence: {
+    kind: string
+    matches: string[]
+    color: string
+    left: number
+    visible: boolean
+  }[] = []
   for (const kind of kinds) {
     const marker = page
       .getByTestId(workbenchSelectors.docxOverviewMarker)
@@ -281,4 +288,137 @@ export async function assertDocxSharedScrollTrack(runtime: E2ETestRuntime): Prom
     name: 'docx-shared-scroll-track',
     message: 'DOCX 标记与滑块同轨叠层'
   })
+}
+
+export async function inspectAndRevertDocx(page: Page) {
+  const openSystemButtonVisible = await getWorkbenchLocator(
+    page,
+    workbenchSelectors.applyOpenSystemButton
+  )
+    .isVisible()
+    .catch(() => false)
+  const documentToolbar = getWorkbenchLocator(page, workbenchSelectors.documentToolbar)
+  const standaloneRevealButtonCount = await documentToolbar
+    .getByRole('button', { name: '定位文件' })
+    .count()
+  await getWorkbenchLocator(page, workbenchSelectors.openWithMenu)
+    .getByRole('button', { name: '选择打开应用' })
+    .click()
+  const revealMenuItemVisible = await page
+    .getByRole('menuitem', { name: '打开所在文件夹' })
+    .last()
+    .waitFor({ state: 'visible', timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false)
+  await page.keyboard.press('Escape')
+  const revertButtonVisible = await getWorkbenchLocator(page, workbenchSelectors.applyRevertButton)
+    .isVisible()
+    .catch(() => false)
+  const documentViewVisible = await getWorkbenchLocator(page, workbenchSelectors.documentView)
+    .evaluate(
+      (element) =>
+        element instanceof HTMLElement &&
+        element.offsetWidth > 0 &&
+        element.offsetHeight > 0 &&
+        element.getClientRects().length > 0
+    )
+    .catch(() => false)
+  const documentViewNoHorizontalOverflow = await getWorkbenchLocator(
+    page,
+    workbenchSelectors.documentView
+  )
+    .evaluate((element) => {
+      if (!(element instanceof HTMLElement)) return false
+      return element.scrollWidth <= element.clientWidth + 1
+    })
+    .catch(() => false)
+  await getWorkbenchLocator(page, workbenchSelectors.applyRevertButton).click()
+  await page.getByText('回退这次修改？').waitFor({ state: 'visible' })
+  await getWorkbenchLocator(page, workbenchSelectors.applyRevertConfirmButton).click()
+  await waitForWorkbenchApplyRecordStatus(page, 'reverted')
+  return {
+    openSystemButtonVisible,
+    standaloneRevealButtonCount,
+    revealMenuItemVisible,
+    revertButtonVisible,
+    documentViewVisible,
+    documentViewNoHorizontalOverflow
+  }
+}
+
+export async function openDocxReview(page: Page, applyEntry: Locator) {
+  const applyEntryText = ((await applyEntry.textContent()) || '').trim()
+  const modificationCountsVisibleBeforeClick = /[+-][1-9]\d*/u.test(applyEntryText)
+  const applyEntryLines = await applyEntry.evaluate((element) =>
+    element instanceof HTMLElement
+      ? element.innerText
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+      : []
+  )
+  const artifactChipCount = await getWorkbenchLocator(page, workbenchSelectors.page)
+    .locator(`[data-testid^="${workbenchSelectors.assistantTurnArtifactPrefix}-"]`)
+    .count()
+  await applyEntry.click()
+  await getWorkbenchLocator(page, workbenchSelectors.applyPanel).waitFor({
+    state: 'visible'
+  })
+  await getWorkbenchLocator(page, workbenchSelectors.docxViewer).waitFor({
+    state: 'visible',
+    timeout: 30_000
+  })
+  return {
+    correctEntry: applyEntryText.includes('sample-edit.docx') && !applyEntryText.includes('已修改'),
+    oneEntry: applyEntryLines.filter((line) => line.includes('sample-edit.docx')).length === 1,
+    modificationCountsVisibleBeforeClick,
+    noArtifactChip: artifactChipCount === 0
+  }
+}
+
+export function docxReviewChecks(
+  result: {
+    controls: Awaited<ReturnType<typeof inspectAndRevertDocx>>
+    applyPanelText: string
+    externalApplicationHintVisible: boolean
+    initialToggleLabel: string | null
+    fileModeToggleLabel: string | null
+    restoredToggleLabel: string | null
+    initialModeTag: string | null
+    previewModeTag: string | null
+    previewToolbarText: string | null
+    previewRevertButtonCount: number
+    restoredModeTag: string | null
+    revertedModeTag: string | null
+    revertedToggleLabel: string | null
+    revertedRevertButtonCount: number
+    revertedPanelText: string
+  },
+  marker: string
+) {
+  const { controls } = result
+  return {
+    initialReview:
+      result.initialModeTag === '审核' && result.initialToggleLabel === '切换到预览模式',
+    preview: result.previewModeTag === '预览' && result.fileModeToggleLabel === '切换到审核模式',
+    cleanPreview:
+      !['+', '已回退', '已删除'].some((label) => result.previewToolbarText?.includes(label)) &&
+      result.previewRevertButtonCount === 0,
+    reviewRestored:
+      result.restoredModeTag === '审核' && result.restoredToggleLabel === '切换到预览模式',
+    revertedPreview:
+      result.revertedModeTag === '预览' &&
+      result.revertedToggleLabel === '切换到审核模式' &&
+      result.revertedRevertButtonCount === 0,
+    cleanReview: !['已修改', '其他应用', '处修改', '最新改动', '修改前', '修改后'].some((label) =>
+      result.applyPanelText.includes(label)
+    ),
+    cleanRevert: !['已回退', '已删除'].some((label) => result.revertedPanelText.includes(label)),
+    markerInReview: result.applyPanelText.includes(marker),
+    externalApplicationHintVisible: result.externalApplicationHintVisible,
+    systemOpen: controls.openSystemButtonVisible,
+    revealInMenu: controls.standaloneRevealButtonCount === 0 && controls.revealMenuItemVisible,
+    revertButton: controls.revertButtonVisible,
+    viewVisible: controls.documentViewVisible && controls.documentViewNoHorizontalOverflow
+  }
 }

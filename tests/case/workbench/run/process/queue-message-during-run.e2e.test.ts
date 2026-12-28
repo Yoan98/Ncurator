@@ -1,6 +1,6 @@
 ﻿import fs from 'node:fs/promises'
 import path from 'node:path'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { AiRunEvent } from '../../../../../src/shared/types'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
@@ -34,6 +34,10 @@ describe('workbench run e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 检查交接前后的消息状态、用时、折叠内容及重载顺序。校验并发及失败另验。
+          'WB-COMPOSER-016-AC3',
+          'WB-COMPOSER-017-AC3',
+          'WB-COMPOSER-017-AC7',
           'WB-COMPOSER-006-AC1',
           'WB-COMPOSER-007-AC19',
           'WB-COMPOSER-017-AC8',
@@ -124,7 +128,8 @@ describe('workbench run e2e', () => {
               workbenchSelectors.assistantRunDurationPrefix,
               { timeout: 10_000 }
             )
-            .then(async (handle) => await handle.jsonValue<string>())
+            .then((handle) => handle.jsonValue())
+          if (!firstRunDurationTestId) throw new Error('首轮用时标记不存在')
 
           await setWorkbenchInput(runtime.page, FIRST_QUEUED_INPUT)
           await waitForPrimary('发送')
@@ -285,6 +290,17 @@ describe('workbench run e2e', () => {
           const reloadedMessages = runtime.page.locator('[data-message-id][data-testid^="' + workbenchSelectors.userMessagePrefix + '-"]')
           await reloadedMessages.filter({ hasText: SECOND_QUEUED_INPUT }).waitFor({ timeout: 15_000 })
           const reloadedOrder = await reloadedMessages.allTextContents()
+          await expect
+            .poll(async () =>
+              (await runtime.page.getByTestId(firstRunDurationTestId).innerText()).trim()
+            )
+            .toBe(firstRunDurationText.trim())
+          for (const input of [FIRST_QUEUED_INPUT, SECOND_QUEUED_INPUT]) {
+            const bubble = reloadedMessages.filter({ hasText: input })
+            expect(await bubble.count()).toBe(1)
+            expect(await bubble.getAttribute('data-message-pending')).not.toBe('true')
+            expect(await bubble.getAttribute('class')).not.toContain('opacity-60')
+          }
           await processToggles.first().waitFor({ state: 'visible' })
           const reloadedFoldCount = await processToggles.count()
           const reloadedText = await context.allTextContents()
@@ -405,7 +421,7 @@ describe('workbench run e2e', () => {
             secondQueuedInput: SECOND_QUEUED_INPUT,
             toolResults: toolResults.map((event) => ({
               toolName: event.toolName,
-              ok: event.result?.ok
+              ok: event.result?.ok ?? null
             })),
             finalAnswerText
           }

@@ -12,6 +12,13 @@ import type {
   ScheduledTask
 } from '../../../src/shared/types'
 
+// The scheduler is advanced by the case, never by a wall-clock callback.
+const idleTimer = () => {
+  const handle = setTimeout(() => {}, 0)
+  clearTimeout(handle)
+  return handle
+}
+
 const NOW = new Date(2026, 0, 1, 8, 0).getTime()
 const partner: Partner = {
   id: 'partner-1',
@@ -93,7 +100,7 @@ const createService = () => {
   const hasActivePartnerRun = vi.fn(() => false)
   const emitSessionListRefresh = vi.fn()
   const now = vi.fn(() => NOW)
-  const setTimer = vi.fn(() => 1)
+  const setTimer = vi.fn(idleTimer)
   const service = new ScheduledTaskService({
     taskStore,
     partnerStore,
@@ -249,8 +256,8 @@ describe('ScheduledTaskService', () => {
     ).toBe(false)
   })
 
-  it('updates enabled explicitly and preserves it on later edits', async () => {
-    const { service } = createService()
+  it('keeps a disabled task inactive after editing and crossing its scheduled time', async () => {
+    const { service, submitTask, now } = createService()
     const created = await service.save({
       name: '每日晨报',
       description: '总结',
@@ -283,12 +290,27 @@ describe('ScheduledTaskService', () => {
     })
     expect(edited.task?.enabled).toBe(false)
     expect(edited.task?.nextRunAt).toBeNull()
+    await service.start()
+    try {
+      for (const hour of [9, 10, 11]) {
+        now.mockReturnValue(new Date(2026, 0, 1, hour, 0).getTime())
+        await service.runDue()
+        expect(submitTask).not.toHaveBeenCalled()
+      }
+    } finally {
+      service.stop()
+    }
   })
 
   it('reads the latest partner composer settings when running', async () => {
     const { service, taskStore, submitTask, getPartnerUiState } = createService()
     const reference: SelectedReference = {
       kind: 'file',
+      workspaceId: 'workspace',
+      nodeId: 'brief',
+      relativePath: 'brief.docx',
+      kbDocumentIds: [],
+      kbAvailability: 'not_indexed',
       name: 'brief.docx',
       absolutePath: '/tmp/brief.docx'
     }
@@ -329,7 +351,7 @@ describe('ScheduledTaskService', () => {
       submitTask,
       emitSessionListRefresh: vi.fn(),
       now: () => NOW,
-      setTimer: vi.fn(() => 1),
+      setTimer: vi.fn(idleTimer),
       clearTimer: vi.fn()
     })
     await serviceWithoutModel.runDue()
@@ -347,7 +369,7 @@ describe('ScheduledTaskService', () => {
       submitTask: vi.fn(async () => ({ success: true })),
       emitSessionListRefresh: vi.fn(),
       now: () => NOW,
-      setTimer: vi.fn(() => 1),
+      setTimer: vi.fn(idleTimer),
       clearTimer: vi.fn()
     })
     await missingPartnerService.runDue()

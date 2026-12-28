@@ -141,6 +141,7 @@ describe('workbench conversation e2e', () => {
           'WB-SESSION-013-AC3',
           'WB-SESSION-013-AC4',
           // 验证运行中隐藏编辑和确认撤回，不覆盖取消、旧消息及全部草稿字段。
+          'WB-SESSION-006-AC1',
           'WB-SESSION-006-AC2',
           'WB-SESSION-006-AC3'
         ],
@@ -158,28 +159,25 @@ describe('workbench conversation e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          let setup: Awaited<ReturnType<typeof setupWorkbenchWithTempWorkspace>> | null = null
           const attachments = await createUserMessageAttachmentFixtures()
           runtime.registerResource({
             name: `user-message-attachments:${attachments.rootPath}`,
             phase: 'after-app-close',
             dispose: attachments.cleanup
           })
-          await runtime.step({
+          const setup = await runtime.step({
             name: 'prepare-live-model-and-workspace-through-ui',
             message: '通过 Settings UI 配置 live 模型，并创建真实工作区。',
-            run: async () => {
-              setup = await setupWorkbenchWithTempWorkspace(page, {
+            run: () =>
+              setupWorkbenchWithTempWorkspace(page, {
                 caseId: CASE_ID,
                 workspaceName: 'Workbench User Message Actions Workspace'
               })
-            }
           })
           await runtime.step({
             name: 'prepare-composer',
             message: '打开 Workbench、选择工作区并粘贴消息附件',
             run: async () => {
-              if (!setup) throw new Error('workspace setup missing')
               await navigateToWorkbench(page)
               await getWorkbenchLocator(page, workbenchSelectors.input).click()
               await setWorkbenchInput(page, RUNNING_MESSAGE)
@@ -362,6 +360,14 @@ describe('workbench conversation e2e', () => {
           const timeLabelText = ((await timeLabel.textContent().catch(() => '')) || '').trim()
           await copyButton.click()
           await waitForAntMessageText(page, '已复制')
+          // 只返回匹配结果，不将系统剪贴板内容写进失败日志。
+          expect(
+            await runtime.electronApp.evaluate(
+              async ({ clipboard }, text) =>
+                (await clipboard.readText()).replace(/\r\n/g, '\n').includes(text),
+              RUNNING_MESSAGE
+            )
+          ).toBe(true)
 
           const composer = getWorkbenchLocator(page, workbenchSelectors.input)
           const otherDraft = '保留当前草稿'
@@ -428,7 +434,6 @@ describe('workbench conversation e2e', () => {
             name: 'edited_message_fresh_run_started',
             matches: (event) => event.type === 'run_started' && event.input === EDITED_MESSAGE
           })
-          if (!setup) throw new Error('workspace setup missing before edited run completion')
           await waitForWorkbenchAiRunCompletion(
             runtime,
             editedRunStartedAt,

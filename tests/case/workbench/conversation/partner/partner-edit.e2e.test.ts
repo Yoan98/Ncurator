@@ -1,4 +1,4 @@
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { partnerMemorySelectors as memorySelectors } from '../../../../../src/renderer/src/testing/selectors'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
@@ -28,6 +28,11 @@ describe('workbench conversation e2e', () => {
           'WB-MEMORY-002-AC1',
           // 核对名称、形象、伙伴身份及记忆隔离，未覆盖已有消息、历史同名数据及删除后的记忆。
           'WB-SESSION-001-AC6',
+          'WB-SESSION-001-AC7',
+          'WB-SCOPE-001-AC1',
+          // 只核对无伙伴时不展示附件入口和发送按钮。
+          'WB-COMPOSER-010-AC1',
+          'WB-COMPOSER-001-AC2',
           'WB-SESSION-012-AC1',
           'WB-SESSION-012-AC2',
           'WB-SESSION-012-AC3',
@@ -45,7 +50,30 @@ describe('workbench conversation e2e', () => {
         execute: async (runtime) => {
           const { page } = runtime
           await navigateToWorkbench(page, { waitForSessionListText: false })
+          const empty = page.getByTestId(workbenchSelectors.emptyState)
+          await empty.waitFor()
+          const centered = await empty.locator('p').evaluate((hint) => {
+            const box = hint.parentElement!.getBoundingClientRect()
+            const text = hint.getBoundingClientRect()
+            return (
+              Math.abs(text.left + text.width / 2 - box.left - box.width / 2) <= 1 &&
+              Math.abs(text.top + text.height / 2 - box.top - box.height / 2) <= 1 &&
+              text.width <= 760 &&
+              text.height > 0
+            )
+          })
+          expect(centered).toBe(true)
+          for (const control of [
+            workbenchSelectors.composerShell,
+            workbenchSelectors.workspaceSelect,
+            workbenchSelectors.attachmentAddButton,
+            workbenchSelectors.sendButton
+          ]) {
+            expect(await page.getByTestId(control).isVisible()).toBe(false)
+          }
           await createPartnerThroughWorkbenchUi(page, ORIGINAL_NAME)
+          await empty.waitFor({ state: 'hidden' })
+          await page.getByTestId(workbenchSelectors.composerShell).waitFor()
           const created = (await page.evaluate(() => window.api.partnerList())).find(
             (item) => item.name === ORIGINAL_NAME
           )
@@ -292,17 +320,15 @@ describe('workbench conversation e2e', () => {
             (id) => window.api.partnerMemoryGet(id),
             created.id
           )
-          const bottomLine = await partnerPane
-            .locator('.nc-memory-input')
-            .evaluate((element) => {
-              const style = getComputedStyle(element)
-              return {
-                bottom: parseFloat(style.borderBottomWidth),
-                left: parseFloat(style.borderLeftWidth),
-                style: style.borderBottomStyle,
-                dpr: window.devicePixelRatio
-              }
-            })
+          const bottomLine = await partnerPane.locator('.nc-memory-input').evaluate((element) => {
+            const style = getComputedStyle(element)
+            return {
+              bottom: parseFloat(style.borderBottomWidth),
+              left: parseFloat(style.borderLeftWidth),
+              style: style.borderBottomStyle,
+              dpr: window.devicePixelRatio
+            }
+          })
           await runtime.captureScreenshot({
             name: 'partner-memory-editing',
             message: '记忆气泡、两个 tab 与底边线输入。'
@@ -360,9 +386,13 @@ describe('workbench conversation e2e', () => {
             globalPlaceholder,
             memoryDefault,
             memoryConfigLayout,
-            memoryDisabledSnapshot,
+            memoryDisabledSnapshot: { enabled: memoryDisabledSnapshot.enabled },
             memoryReopened,
-            memorySnapshot,
+            memorySnapshot: {
+              enabled: memorySnapshot.enabled,
+              partner: { confirmed: memorySnapshot.partner.confirmed },
+              global: { confirmed: memorySnapshot.global.confirmed }
+            },
             reopenedText,
             bottomLine,
             modalTitle,
@@ -419,8 +449,8 @@ describe('workbench conversation e2e', () => {
               result.modalTitle === '编辑伙伴' &&
               result.prefilledName === ORIGINAL_NAME &&
               result.nameLabelVisible &&
-              result.placeholderBeforeRename?.includes(ORIGINAL_NAME) &&
-              result.placeholderAfterRename?.includes(UPDATED_NAME) &&
+              result.placeholderBeforeRename?.includes(ORIGINAL_NAME) === true &&
+              result.placeholderAfterRename?.includes(UPDATED_NAME) === true &&
               result.updated.count === 1 &&
               result.updated.partner?.name === UPDATED_NAME &&
               result.updated.partner.avatar_shape === 'pill' &&

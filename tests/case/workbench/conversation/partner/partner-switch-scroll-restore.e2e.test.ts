@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import path from 'node:path'
 import type { Page } from 'playwright'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_E2E_TIMEOUT_MS,
@@ -273,10 +273,7 @@ const scrollByWheel = async (
   }
 }
 
-const waitUntil = async (
-  check: () => Promise<boolean>,
-  timeoutMs: number
-): Promise<boolean> => {
+const waitUntil = async (check: () => Promise<boolean>, timeoutMs: number): Promise<boolean> => {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     if (await check()) return true
@@ -313,6 +310,9 @@ describe('workbench conversation e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 沿用此例已有的历史快照，核对悬停长度、恢复、当前条目与鼠标穿透。键盘聚焦和各长度档另验。
+          'WB-SESSION-016-AC2',
+          'WB-SESSION-016-AC4',
           'WB-SESSION-002-AC6',
           'WB-SESSION-002-AC7',
           'WB-COMPOSER-016-AC2',
@@ -340,10 +340,13 @@ describe('workbench conversation e2e', () => {
             .click({ timeout: 3_000 })
             .catch(() => undefined)
 
-          const partnerIds = await page.evaluate(async (names) => {
-            const partners = await window.api.partnerList()
-            return names.map((name) => partners.find((item) => item.name === name)?.id || '')
-          }, [LONG_PARTNER_NAME, SHORT_PARTNER_NAME])
+          const partnerIds = await page.evaluate(
+            async (names) => {
+              const partners = await window.api.partnerList()
+              return names.map((name) => partners.find((item) => item.name === name)?.id || '')
+            },
+            [LONG_PARTNER_NAME, SHORT_PARTNER_NAME]
+          )
           const [longPartnerId, shortPartnerId] = partnerIds
           if (!longPartnerId || !shortPartnerId) throw new Error('seeded partners missing')
 
@@ -371,7 +374,9 @@ describe('workbench conversation e2e', () => {
           await settleFrames(page)
           const afterShrink = await readScrollProbe(page)
           await restoreFirstWindow()
-          await page.waitForFunction(() => window.innerHeight >= 760, undefined, { timeout: 10_000 })
+          await page.waitForFunction(() => window.innerHeight >= 760, undefined, {
+            timeout: 10_000
+          })
           await settleFrames(page)
           const afterRestoreSize = await readScrollProbe(page)
 
@@ -431,7 +436,9 @@ describe('workbench conversation e2e', () => {
           await settleFrames(page)
           const followAfterShrink = await readScrollProbe(page)
           await restoreGrowWindow()
-          await page.waitForFunction(() => window.innerHeight >= 760, undefined, { timeout: 10_000 })
+          await page.waitForFunction(() => window.innerHeight >= 760, undefined, {
+            timeout: 10_000
+          })
           await settleFrames(page)
           const followAfterRestore = await readScrollProbe(page)
 
@@ -464,7 +471,9 @@ describe('workbench conversation e2e', () => {
               )
               .run(longPartnerId, deleteAnchor.messageId, deleteAnchor.messageId)
             if (Number(result.changes) !== 1) {
-              throw new Error(`expected to delete one seeded run, deleted ${String(result.changes)}`)
+              throw new Error(
+                `expected to delete one seeded run, deleted ${String(result.changes)}`
+              )
             }
           } finally {
             db.close()
@@ -502,6 +511,27 @@ describe('workbench conversation e2e', () => {
           await waitForPartnerContent(pageAfterRestart, LONG_LAST_TEXT)
           await settleFrames(pageAfterRestart, 400)
           const afterRestartProbe = await readScrollProbe(pageAfterRestart)
+          const outline = pageAfterRestart.getByTestId(workbenchSelectors.conversationOutline)
+          await outline.waitFor({ timeout: 5000 })
+          expect(await outline.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+          const tick = '.nc-conversation-outline-tick'
+          const current = outline.locator('[aria-current="true"] ' + tick)
+          const other = outline.locator('button:not([aria-current])').first()
+          await other.waitFor({ timeout: 5000 })
+          const width = () => other.locator(tick).evaluate((el) => el.getBoundingClientRect().width)
+          const idle = await width()
+          expect([8, 15, 22]).toContain(idle)
+          await other.hover()
+          await expect.poll(width).toBeGreaterThan(idle)
+          await pageAfterRestart.mouse.move(0, 0)
+          await expect.poll(width).toBe(idle)
+          await other.click()
+          await pageAfterRestart.mouse.move(0, 0)
+          await expect
+            .poll(() =>
+              current.evaluateAll((items) => items[0]?.getBoundingClientRect().width ?? 0)
+            )
+            .toBeGreaterThan(idle)
 
           return {
             openedRunSummary,
@@ -534,8 +564,8 @@ describe('workbench conversation e2e', () => {
             afterClickLatestDistance: afterClickLatest.distanceToBottom,
             beforeRestartDistance: beforeRestart.distanceToBottom,
             afterRestartDistance: afterRestartProbe.distanceToBottom,
-            afterRestartHasLongMessages: afterRestartProbe.messages.some((item) =>
-              item.includesLong
+            afterRestartHasLongMessages: afterRestartProbe.messages.some(
+              (item) => item.includesLong
             )
           }
         },

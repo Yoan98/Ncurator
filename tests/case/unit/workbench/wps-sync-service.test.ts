@@ -1,3 +1,4 @@
+import { coversSelectedHosts } from '../../../harness/e2e/wpsSync'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -473,7 +474,9 @@ describe('office file write notify', () => {
   it('notifies resolved office paths and ignores other files', () => {
     const received: string[] = []
     setOfficeFileWriteListener({
-      notifyWritten: (filePath) => received.push(filePath)
+      notifyWritten: (filePath) => {
+        received.push(filePath)
+      }
     })
     notifyOfficeFileWritten('/tmp/notes.md')
     notifyOfficeFileWritten('/tmp/report.DOCX')
@@ -887,7 +890,7 @@ describe('WpsSyncService', () => {
     openPath.mockRestore()
   })
 
-  it('reopens through the system when the closed document was the last of its component', async () => {
+  async function closeSheet(close: { remaining: number; placeholder?: boolean }) {
     const addonDir = await createTempDir('ncurator-wps-addon-dir-')
     const openPath = vi.spyOn(shell, 'openPath').mockResolvedValue('')
     const service = createSyncService({
@@ -900,25 +903,33 @@ describe('WpsSyncService', () => {
       }
     })
     await service.start()
-    const port = service.getPort()
+    const port = service.getPort() as number
     expect(port).toBeTruthy()
 
-    const stream = readSseEvents(port as number, 'et')
+    const stream = readSseEvents(port, 'et')
     await waitFor(() => stream.events.some((event) => event.type === 'ping'))
-    await reportOpenItems(port as number, {
+    await reportOpenItems(port, {
       component: 'et',
       clientId: stream.clientId,
       fullNames: ['/tmp/sheet.xlsx']
     })
     const closing = service.prepareClose('/tmp/sheet.xlsx')
     await waitFor(() => stream.events.some((event) => event.type === 'close'))
-    await postReport(port as number, {
+    await postReport(port, {
       kind: 'close-result',
       component: 'et',
       clientId: stream.clientId,
-      data: { ok: true, fullName: '/tmp/sheet.xlsx', remaining: 0, placeholder: false }
+      data: { ok: true, fullName: '/tmp/sheet.xlsx', ...close }
     })
     expect(await closing).toBe(true)
+    return { service, stream, openPath, port }
+  }
+
+  it('reopens through the system when the closed document was the last of its component', async () => {
+    const { service, stream, openPath, port } = await closeSheet({
+      remaining: 0,
+      placeholder: false
+    })
 
     // SSE 仍连着，但加载项自报已无文档且没能建占位，必须走系统打开而不是发 open。
     service.notifyWritten('/tmp/sheet.xlsx')
@@ -927,7 +938,7 @@ describe('WpsSyncService', () => {
     expect(vi.mocked(spawn).mock.calls.length + openPath.mock.calls.length).toBe(1)
 
     await waitFor(() => stream.events.some((event) => event.type === 'list'), 3_000)
-    await reportOpenItems(port as number, {
+    await reportOpenItems(port, {
       component: 'et',
       clientId: stream.clientId,
       fullNames: ['/tmp/sheet.xlsx']
@@ -943,36 +954,7 @@ describe('WpsSyncService', () => {
   })
 
   it('keeps using the add-in when a placeholder document held the component alive', async () => {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
-    const openPath = vi.spyOn(shell, 'openPath').mockResolvedValue('')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort() as number
-
-    const stream = readSseEvents(port, 'et')
-    await waitFor(() => stream.events.some((event) => event.type === 'ping'))
-    await reportOpenItems(port, {
-      component: 'et',
-      clientId: stream.clientId,
-      fullNames: ['/tmp/sheet.xlsx']
-    })
-    const closing = service.prepareClose('/tmp/sheet.xlsx')
-    await waitFor(() => stream.events.some((event) => event.type === 'close'))
-    await postReport(port, {
-      kind: 'close-result',
-      component: 'et',
-      clientId: stream.clientId,
-      data: { ok: true, fullName: '/tmp/sheet.xlsx', remaining: 0, placeholder: true }
-    })
-    expect(await closing).toBe(true)
+    const { service, stream, openPath } = await closeSheet({ remaining: 0, placeholder: true })
 
     // 占位文档撑住了进程，加载项还能执行 Open，不该退化成系统重开。
     service.notifyWritten('/tmp/sheet.xlsx')
@@ -988,37 +970,7 @@ describe('WpsSyncService', () => {
   })
 
   it('falls back to the system open when the add-in reports the open failed', async () => {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
-    const openPath = vi.spyOn(shell, 'openPath').mockResolvedValue('')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort()
-    expect(port).toBeTruthy()
-
-    const stream = readSseEvents(port as number, 'et')
-    await waitFor(() => stream.events.some((event) => event.type === 'ping'))
-    await reportOpenItems(port as number, {
-      component: 'et',
-      clientId: stream.clientId,
-      fullNames: ['/tmp/sheet.xlsx']
-    })
-    const closing = service.prepareClose('/tmp/sheet.xlsx')
-    await waitFor(() => stream.events.some((event) => event.type === 'close'))
-    await postReport(port as number, {
-      kind: 'close-result',
-      component: 'et',
-      clientId: stream.clientId,
-      data: { ok: true, fullName: '/tmp/sheet.xlsx', remaining: 2 }
-    })
-    expect(await closing).toBe(true)
+    const { service, stream, openPath, port } = await closeSheet({ remaining: 2 })
 
     service.notifyWritten('/tmp/sheet.xlsx')
     await waitFor(() =>
@@ -1029,7 +981,7 @@ describe('WpsSyncService', () => {
     expect(vi.mocked(spawn)).not.toHaveBeenCalled()
     expect(openPath).not.toHaveBeenCalled()
 
-    await postReport(port as number, {
+    await postReport(port, {
       kind: 'reload-result',
       component: 'et',
       clientId: stream.clientId,
@@ -2244,5 +2196,21 @@ describe('WPS review cold open', () => {
     })
     expect(await second).toEqual({ status: 'container', reason: 'paragraph' })
     owner.close()
+  })
+})
+
+describe('WPS component coverage', () => {
+  const word = { kind: 'docx', status: 'covered' } as const
+  const excel = { kind: 'xlsx', status: 'covered' } as const
+  const hosts = new Set(['wps', 'et'])
+  it('requires actual evidence for every selected host', () => {
+    expect(coversSelectedHosts(hosts, [])).toBe(false)
+    expect(coversSelectedHosts(hosts, [{ ...word, status: 'skipped' }])).toBe(false)
+    expect(coversSelectedHosts(hosts, [word, { ...excel, status: 'skipped' }])).toBe(false)
+    expect(coversSelectedHosts(hosts, [word, { ...excel, status: 'failed' }])).toBe(false)
+    expect(coversSelectedHosts(hosts, [word, excel])).toBe(true)
+    expect(coversSelectedHosts(new Set(['wps']), [word, { ...excel, status: 'skipped' }])).toBe(
+      true
+    )
   })
 })

@@ -6,7 +6,7 @@ import {
   type WorkbenchAiCompletionEvidence,
   assertNoWorkbenchFakeSignals,
   collectWorkbenchAiRunEvents,
-  decideWorkbenchApprovalBatch,
+  waitForLatestAssistantFinalAnswerText,
   getWorkbenchLocator,
   getWorkbenchPrefixLocator,
   recordWorkbenchAiEvidence,
@@ -114,38 +114,25 @@ const isBrowserUseDataContract = (data: JsonValue | undefined): boolean => {
   )
 }
 
-const isApprovalBatchRequiredEvent = (
-  event: AiRunEvent
-): event is Extract<AiRunEvent, { type: 'approval_batch_required' }> =>
-  event.type === 'approval_batch_required'
+async function browserTaskEvents(runtime: Parameters<typeof collectWorkbenchAiRunEvents>[0]) {
+  const events = await collectWorkbenchAiRunEvents(runtime)
+  if (events.some((event) => event.type === 'approval_batch_required')) {
+    throw new Error('浏览器任务不应请求执行审批')
+  }
+  return events
+}
 
-const waitForBrowserPanelOpenedWithApproval = async (
+const waitForBrowserPanelOpened = async (
   runtime: Parameters<typeof collectWorkbenchAiRunEvents>[0]
 ): Promise<void> => {
-  const handledBatchIds = new Set<string>()
   const deadline = Date.now() + BROWSER_PANEL_WAIT_TIMEOUT_MS
   for (;;) {
-    const events = await collectWorkbenchAiRunEvents(runtime)
+    const events = await browserTaskEvents(runtime)
     const failed = events.find((event) => event.type === 'run_failed')
     if (failed?.type === 'run_failed') {
       throw new Error(`AI run failed while waiting for browser panel: ${failed.message}`)
     }
     if (events.some((event) => event.type === 'browser_panel_opened')) return
-
-    const approvalRequired = events
-      .filter(
-        (event): event is Extract<AiRunEvent, { type: 'approval_batch_required' }> =>
-          isApprovalBatchRequiredEvent(event) && !handledBatchIds.has(event.batchId)
-      )
-      .at(-1)
-    if (approvalRequired) {
-      handledBatchIds.add(approvalRequired.batchId)
-      await decideWorkbenchApprovalBatch(runtime, runtime.page, {
-        event: approvalRequired,
-        action: 'approve'
-      })
-      continue
-    }
 
     if (Date.now() >= deadline) {
       throw new Error('browser panel did not open before timeout')
@@ -162,7 +149,7 @@ const waitForBrowserTaskCompletion = async (
 ): Promise<WorkbenchAiCompletionEvidence> => {
   const deadline = Date.now() + BROWSER_TASK_COMPLETION_TIMEOUT_MS
   for (;;) {
-    const events = await collectWorkbenchAiRunEvents(runtime)
+    const events = await browserTaskEvents(runtime)
     const failed = events.find((event) => event.type === 'run_failed')
     if (failed?.type === 'run_failed') {
       throw new Error(`AI run failed while waiting for browser task: ${failed.message}`)
@@ -205,28 +192,13 @@ const waitForBrowserTaskCompletion = async (
       pageStatus.includes(LOGOUT_TOKEN) &&
       pageStatus.includes(INPUT_NOTE_TOKEN)
 
-    // Page tokens prove the browser task landed; run_completed may lag on slow models.
-    if (pageDone) {
-      const finalAnswerText =
-        events
-          .filter(
-            (event): event is Extract<AiRunEvent, { type: 'answer_completed' }> =>
-              event.type === 'answer_completed'
-          )
-          .map((event) => event.text)
-          .at(-1) ||
-        pageStatus ||
-        ''
-      return {
-        modelName,
-        durationMs: Date.now() - startedAtMs,
-        events,
-        finalAnswerText
-      }
-    }
-
-    if (runCompleted && !pageDone) {
-      // Run finished without page tokens — keep waiting until deadline for late page updates.
+    // Page state, completion and the visible answer are independent observations.
+    if (pageDone && runCompleted) {
+      const finalAnswerText = await waitForLatestAssistantFinalAnswerText(
+        runtime.page,
+        Math.max(1, deadline - Date.now())
+      )
+      return { modelName, durationMs: Date.now() - startedAtMs, events, finalAnswerText }
     }
 
     if (Date.now() >= deadline) {
@@ -239,7 +211,7 @@ const waitForBrowserTaskCompletion = async (
       throw new Error(
         `browser task did not complete before timeout: runCompleted=${runCompleted} pageStatus=${JSON.stringify(
           pageStatus
-        )} lastBrowserAction=${JSON.stringify(lastBrowser?.result?.data?.action || null)}`
+        )} lastBrowserAction=${JSON.stringify(isObjectRecord(lastBrowser?.result?.data) ? lastBrowser.result.data.action : null)}`
       )
     }
     await runtime.page.waitForTimeout(500)
@@ -251,7 +223,7 @@ const waitForBrowserTaskPause = async (
 ): Promise<void> => {
   const deadline = Date.now() + BROWSER_PANEL_WAIT_TIMEOUT_MS
   for (;;) {
-    const events = await collectWorkbenchAiRunEvents(runtime)
+    const events = await browserTaskEvents(runtime)
     const failed = events.find((event) => event.type === 'run_failed')
     if (failed?.type === 'run_failed') {
       throw new Error(`AI run failed while waiting for browser task pause: ${failed.message}`)
@@ -275,7 +247,16 @@ describe('workbench run e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-PANEL-004-AC10', 'WB-PANEL-004-AC13', 'WB-PANEL-004-AC18'],
+        acceptance: [
+          'WB-CORE-005-AC1',
+          'WB-BLOCKER-001-AC8',
+          'WB-PANEL-004-AC1',
+          'WB-PANEL-004-AC2',
+          'WB-PANEL-004-AC4',
+          'WB-PANEL-004-AC10',
+          'WB-PANEL-004-AC13',
+          'WB-PANEL-004-AC18'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',
@@ -389,7 +370,7 @@ describe('workbench run e2e', () => {
             `请在右侧内置浏览器中打开 ${server.url}，先调用 ask_user_question 发起一个不带 options 的纯输入协作请求，让我亲自点击网页顶部“用户确认”按钮，等待我的回复；你不要代点。收到回复后，必须使用 browser_inspect 的 extract 读取正文“协作确认结果”的当前文本（#user-status），原样保留该结果，再继续。页面内容较长，需要滚动到底部，在“操作备注”输入框中输入“${INPUT_NOTE_TOKEN}”，随后悬停“消息图标”后在弹出的菜单中点击“退出登录”，最后把“协作确认结果”与 #status 的最终状态文本分别告诉我。`
           )
 
-          await waitForBrowserPanelOpenedWithApproval(runtime)
+          await waitForBrowserPanelOpened(runtime)
           await getWorkbenchLocator(page, workbenchSelectors.browserPanel).waitFor({
             state: 'visible'
           })
@@ -398,7 +379,7 @@ describe('workbench run e2e', () => {
           })
           const resourceTabs = getWorkbenchPrefixLocator(page, workbenchSelectors.resourceTabPrefix)
           const initialResourceTabCount = await resourceTabs.count()
-          const openedEvent = (await collectWorkbenchAiRunEvents(runtime))
+          const openedEvent = (await browserTaskEvents(runtime))
             .filter(
               (event): event is Extract<AiRunEvent, { type: 'browser_panel_opened' }> =>
                 event.type === 'browser_panel_opened'
@@ -433,7 +414,7 @@ describe('workbench run e2e', () => {
           }
           const questionCard = getWorkbenchLocator(page, workbenchSelectors.humanQuestionCard)
           await questionCard.waitFor({ state: 'visible', timeout: 180_000 })
-          const questionEvent = (await collectWorkbenchAiRunEvents(runtime))
+          const questionEvent = (await browserTaskEvents(runtime))
             .filter((event) => event.type === 'human_interaction_required')
             .at(-1)
           if (
@@ -696,7 +677,7 @@ describe('workbench run e2e', () => {
             actOmitsInstruction: browserStarts.every((event) => {
               if (event.toolName !== 'browser_act') return true
               const input = event.input
-              return !(isObjectRecord(input) && 'instruction' in input)
+              return !('instruction' in input)
             }),
             followUpCallsUseTabId: (() => {
               const navigateResult = browserData.find(
@@ -731,21 +712,23 @@ describe('workbench run e2e', () => {
           }
         },
         assert: async (result, runtime) => {
-          const pageTokensPresent =
-            (typeof result.finalAnswerText === 'string' &&
-              result.finalAnswerText.includes(LOGOUT_TOKEN) &&
-              result.finalAnswerText.includes(INPUT_NOTE_TOKEN)) ||
-            (result.browserRuntimeAfterBackgroundRun.resultText?.includes(LOGOUT_TOKEN) === true &&
-              result.browserRuntimeAfterBackgroundRun.resultText?.includes(INPUT_NOTE_TOKEN) ===
-                true)
+          // AC1、AC2 核对网页打开、提取和操作，不推断截图或窗口动画已验证。
+          const answerUsesResults = [COLLABORATION_TOKEN, LOGOUT_TOKEN, INPUT_NOTE_TOKEN].every(
+            (token) => result.finalAnswerText.includes(token)
+          )
           await runtime.assertThat(
-            pageTokensPresent &&
+            answerUsesResults &&
+              result.browserActions.includes('extract') &&
+              result.browserActions.includes('browser_act') &&
+              result.backgroundBrowserStayedAlive &&
               result.backgroundBrowserFinishedTask &&
               result.restoredLatestBrowserState,
             {
               name: 'workbench-browser-use-panel-real',
-              message: '内置浏览器 任务完成后，页面 #status 必须包含退出与备注终态。',
+              message: '内置浏览器完成操作，最终回答须包含用户确认和网页上的退出、备注结果。',
               data: {
+                browserActions: result.browserActions,
+                answerUsesResults,
                 runCompleted: result.eventTypes.includes('run_completed'),
                 pageStatus: result.browserRuntimeAfterBackgroundRun.resultText,
                 finalAnswerText: result.finalAnswerText,

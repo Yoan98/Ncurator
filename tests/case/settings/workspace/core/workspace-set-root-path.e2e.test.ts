@@ -24,10 +24,11 @@ describe('settings workspace e2e', () => {
       await runE2ECase({
         acceptance: [
           'SET-WORKSPACE-007-AC1',
+          'SET-WORKSPACE-007-AC2',
           'SET-WORKSPACE-006-AC1',
           'SET-WORKSPACE-008-AC1',
           'SET-WORKSPACE-006-AC5',
-          'SET-WORKSPACE-006-AC4',
+          'SET-WORKSPACE-006-AC4'
         ],
         caseId: 'workspace-set-root-path',
         domain: 'settings',
@@ -95,6 +96,13 @@ describe('settings workspace e2e', () => {
                 nestedUnderGrand
               )
               await waitForFileIndexJobIdle(page, nestedId)
+              const card = getSettingsLocator(
+                page,
+                `${importSelectors.workspaceCardPrefix}-${nestedId}`
+              )
+              const button = card.locator('button[aria-expanded]').first()
+              if ((await button.getAttribute('aria-expanded')) === 'false') await button.click()
+              await card.getByText('目录中暂无文件', { exact: true }).waitFor({ timeout: 8_000 })
               const workspaceId = await addWorkspaceDirectoryThroughNativeDialog(page, grandParent)
               await waitForFileIndexJobIdle(page, workspaceId)
               const list = await page.evaluate(async () => await window.api.workspaceList())

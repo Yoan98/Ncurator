@@ -34,6 +34,10 @@ describe('workbench result e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 文件搜索命中、外部删除后的标签保留与磁盘状态。附件失效和比较超时另验。
+          'WB-SESSION-008-AC6',
+          'WB-PANEL-001-AC4',
+          'WB-EDIT-001-AC17',
           'WB-PANEL-001-AC3',
           'WB-EDIT-001-AC3',
           'WB-EDIT-001-AC4',
@@ -164,6 +168,16 @@ describe('workbench result e2e', () => {
           await tabBar.getByText('config.json', { exact: true }).waitFor({ state: 'detached' })
           expect(await active.innerText()).toBe('notes-crlf.txt')
           expect(await fs.readFile(jsonPath, 'utf8')).toContain('saved on close')
+
+          // 在自动保存前模拟外部删除，保留原标签且不得用草稿重建文件。
+          await textEditor.fill('尚未保存的变更')
+          await fs.unlink(crlfPath)
+          await page
+            .getByText(/文件已删除|当前文件已不存在，未重新创建文件/)
+            .first()
+            .waitFor({ timeout: 10000 })
+          expect(await active.innerText()).toBe('notes-crlf.txt')
+          await expect(fs.access(crlfPath)).rejects.toMatchObject({ code: 'ENOENT' })
 
           const signals = await runtime.collectSignals()
           return {

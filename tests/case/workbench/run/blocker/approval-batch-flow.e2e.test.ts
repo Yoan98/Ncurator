@@ -731,6 +731,12 @@ const runTerminalScenario = async (input: {
     const canPerformExpectedDecision =
       input.action !== 'auto_approve' && approvalMatchesExpectedCommand && approvalHasExpectedReview
 
+    // AC9 的待审批分支。批准前目录和原文件仍须在场，退出码与会话复用另验。
+    if (canPerformExpectedDecision) {
+      expect(await exists(input.outputPath)).toBe(true)
+      for (const file of input.inspectedFilePaths ?? []) expect(await exists(file)).toBe(true)
+    }
+
     if (!canPerformExpectedDecision) {
       unexpectedApprovalRejected = true
       const rejected = await decideWorkbenchApprovalBatch(input.runtime, input.page, {
@@ -835,6 +841,7 @@ const runTerminalScenario = async (input: {
       reviewStartedEvents.some((review) =>
         review.commands.some(
           (command) =>
+            'command' in command.input &&
             typeof command.input.command === 'string' &&
             matchesExpectedTerminalCommand(event.command, command.input.command)
         )
@@ -922,6 +929,7 @@ describe('workbench run e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          'WB-COMPOSER-003-AC9',
           'WB-BLOCKER-001-AC9',
           'WB-BLOCKER-001-AC1',
           'WB-BLOCKER-001-AC2',
@@ -933,7 +941,7 @@ describe('workbench run e2e', () => {
           'WB-BLOCKER-001-AC5',
           'WB-BLOCKER-001-AC14',
           'WB-BLOCKER-001-AC15',
-          'WB-COMPOSER-009-AC16',
+          'WB-COMPOSER-009-AC16'
         ],
         caseId: CASE_ID,
         domain: 'workbench',
@@ -1269,9 +1277,7 @@ describe('workbench run e2e', () => {
             )
             const matchingRows = scenario.terminalReviewRows.filter((row) => row.itemId === itemId)
             const expectedAiReviewResult =
-              scenario.action === 'auto_approve'
-                ? 'AI 审核已通过'
-                : 'AI 审核需要你确认'
+              scenario.action === 'auto_approve' ? 'AI 审核已通过' : 'AI 审核需要你确认'
             const internalReasons = scenario.reviewDecisions
               .filter((decision) => decision.commandId === itemId)
               .map((decision) => decision.reason.trim())
@@ -1494,7 +1500,35 @@ describe('workbench run e2e', () => {
               message:
                 createScenarioFailureMessage +
                 '只读轮应无文件变化且绕过审核；创建轮应由 AI 审核自动通过并真实创建目录；三个待授权删除轮都必须经 AI 审核转人工，再按 UI 同意、拒绝或指导；完全访问应真实写入且跳过审核。',
-              data: result
+              data: {
+                querySteps: result.queryTerminalStepCount,
+                queryReviews: result.queryReviewCallCount,
+                queryHadApprovalEvent: result.queryHadApprovalEvent,
+                queryApprovalCardVisible: result.queryApprovalCardVisible,
+                queryChanges: result.queryChangedWorkspacePaths.length,
+                createScenarioAutoApproved,
+                everyDeleteCommandWasSentForReview,
+                reviewLifecycleIsVisibleWithoutDuplicateItems,
+                approvalCardsAreWellFormed,
+                userDecisionsWereRecorded,
+                refusedCommandsAreMarkedUnexecuted,
+                humanScenarios: humanScenarios.map((scenario) => ({
+                  runId: scenario.runId,
+                  action: scenario.action,
+                  batches: scenario.approvalBatchRequiredCount,
+                  rejectedUnexpected: scenario.unexpectedApprovalRejected,
+                  expectedReview: hasExpectedReviewDecision(scenario, 'needs_human_review'),
+                  outputExists: scenario.outputPathExists
+                })),
+                approveScenarioSideEffectsAreScoped,
+                rejectScenarioHasNoEffects,
+                guideScenarioHasNoDeleteEffects,
+                fullAccessCommandSucceeded,
+                fullAccessFileContentsAreCorrect,
+                fullAccessReviews: result.fullAccessReviewCallCount,
+                fullAccessHasApprovalEvent: result.fullAccessHasApprovalEvent,
+                fullAccessApprovalCardVisible: result.fullAccessApprovalCardVisible
+              }
             }
           )
           await assertNoWorkbenchFakeSignals(runtime)

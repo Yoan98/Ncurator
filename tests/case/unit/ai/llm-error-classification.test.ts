@@ -77,55 +77,17 @@ describe('ai unit llm error classification', () => {
     expect(Object.keys(classifyLlmRetry(transport)).sort()).toEqual(['message', 'retryable'])
   })
 
-  it('classifies insufficient balance errors as fatal', () => {
+  it.each([
+    [402, 'insufficient_balance', 'Insufficient Balance', 'fatal'],
+    [401, 'invalid_api_key', 'Incorrect API key provided', 'fatal'],
+    [429, 'rate_limit_exceeded', 'Rate limit exceeded', 'retryable']
+  ] as const)('classifies HTTP %i %s', (status, code, message, expected) => {
     expect(
       classifyLlmErrorKind({
-        status: 402,
-        response: {
-          status: 402,
-          data: {
-            error: {
-              code: 'insufficient_balance',
-              message: 'Insufficient Balance'
-            }
-          }
-        }
+        status,
+        response: { status, data: { error: { code, message } } }
       })
-    ).toBe('fatal')
-  })
-
-  it('classifies invalid api key errors as fatal', () => {
-    expect(
-      classifyLlmErrorKind({
-        status: 401,
-        response: {
-          status: 401,
-          data: {
-            error: {
-              code: 'invalid_api_key',
-              message: 'Incorrect API key provided'
-            }
-          }
-        }
-      })
-    ).toBe('fatal')
-  })
-
-  it('classifies rate limit errors as retryable', () => {
-    expect(
-      classifyLlmErrorKind({
-        status: 429,
-        response: {
-          status: 429,
-          data: {
-            error: {
-              code: 'rate_limit_exceeded',
-              message: 'Rate limit exceeded'
-            }
-          }
-        }
-      })
-    ).toBe('retryable')
+    ).toBe(expected)
   })
 
   it('classifies 502 as retryable regardless of body text', () => {

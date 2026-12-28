@@ -35,66 +35,36 @@ const CASE_ID = 'ppt-update-diff-interactions'
 const FILE_NAME = 'existing-quarterly-review.pptx'
 const EXTERNAL_APPLICATION_NOTICE = '如果外部应用仍显示旧内容，请关闭该文档后重新打开。'
 
-const slideSpec = (title: string, body: string, accent: string) => ({
-  type: 'insert_slide' as const,
-  background: '#F7F8FA',
-  elements: [
-    {
-      type: 'shape' as const,
-      shape: 'rect' as const,
-      bounds: { x: 72, y: 64, width: 20, height: 120 },
-      style: { fill: accent }
-    },
-    {
-      type: 'text' as const,
-      text: title,
-      bounds: { x: 112, y: 72, width: 760, height: 72 },
-      style: { color: '#17324D', fontFamily: 'Microsoft YaHei', fontSize: 36, bold: true }
-    },
-    {
-      type: 'text' as const,
-      text: body,
-      bounds: { x: 112, y: 180, width: 760, height: 120 },
-      style: { color: '#334155', fontFamily: 'Microsoft YaHei', fontSize: 18 }
-    },
-    {
-      type: 'line' as const,
-      from: { x: 112, y: 468 },
-      to: { x: 872, y: 468 },
-      color: accent,
-      width: 2
-    }
-  ]
-})
-
 const createBaselineDeck = async (workspaceRootPath: string) => {
   const presentation = createPresentation()
   const size = getSlideSize(presentation)
+  if (!size) throw new Error('未取得演示文稿页面尺寸')
   const sourcePath = path.join(workspaceRootPath, FILE_NAME)
-  for (const spec of [
-    slideSpec('市场信号', '核心客户需求持续增加，市场窗口已经明确。', '#2563EB'),
-    slideSpec('产品进展', '关键能力已经进入稳定交付阶段。', '#7C3AED'),
-    slideSpec('交付质量', '本季度交付准时率保持在目标区间。', '#16A34A'),
-    slideSpec('附录数据', '本页必须保持完全不变，用于验证未修改页面。', '#64748B')
+  for (const [title, body] of [
+    ['市场信号', '核心客户需求持续增加，市场窗口已经明确。'],
+    ['产品进展', '关键能力已经进入稳定交付阶段。'],
+    ['交付质量', '本季度交付准时率保持在目标区间。'],
+    ['附录数据', '本页必须保持完全不变，用于验证未修改页面。']
   ]) {
     const slide = addBlankSlide(presentation)
-    setSlideBackground(slide, 'F7F8FA')
-    for (const element of spec.elements) {
-      if (element.type !== 'text') continue
-      const bounds = element.bounds
+    setSlideBackground(slide, '#F7F8FA')
+    for (const line of [
+      { text: title, top: 72, height: 72, color: '#17324D', size: 36, bold: true },
+      { text: body, top: 180, height: 120, color: '#334155', size: 18, bold: false }
+    ] as const) {
       const shape = addSlideTextBox(slide, {
-        x: emu(Math.round((bounds.x * size.width) / 960)),
-        y: emu(Math.round((bounds.y * size.height) / 540)),
-        w: emu(Math.round((bounds.width * size.width) / 960)),
-        h: emu(Math.round((bounds.height * size.height) / 540)),
-        text: element.text
+        x: emu(Math.round((112 * size.width) / 960)),
+        y: emu(Math.round((line.top * size.height) / 540)),
+        w: emu(Math.round((760 * size.width) / 960)),
+        h: emu(Math.round((line.height * size.height) / 540)),
+        text: line.text
       })
       setShapeTextFormat(shape, {
         font: 'Microsoft YaHei',
         fontEastAsian: 'Microsoft YaHei',
-        size: element.style.fontSize,
-        color: element.style.color?.replace('#', ''),
-        bold: 'bold' in element.style && element.style.bold
+        size: line.size,
+        color: line.color,
+        bold: line.bold
       })
     }
   }
@@ -107,6 +77,11 @@ describe('workbench result e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 核对单一审核产物、整轮修改及回退字节、增删移动计数与未变页。元素级多编辑与层级变化另验。
+          'WB-APPLY-002-AC5',
+          'WB-PPT-001-AC10',
+          'WB-PPT-002-AC7',
+          'WB-PPT-002-AC8',
           'WB-PANEL-003-AC19',
           // 核对现有样例的双栏、过滤、标记、计数、同步变换、外部改动隔离与回退，未遍历所有编辑和手势。
           'WB-PPT-001-AC4',

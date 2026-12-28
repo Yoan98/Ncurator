@@ -79,6 +79,9 @@ describe('workbench result e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 用独立解析器重读正式 PPTX，检查文字与真实表格结构。其他元素及返回瞬间另验。
+          'WB-PPT-001-AC3',
+          'WB-PPT-001-AC10',
           'WB-APPLY-005-AC1',
           // 核对新建两页、表格、仅右侧可见与回退删除，未测试删除页。
           'WB-PPT-001-AC1',

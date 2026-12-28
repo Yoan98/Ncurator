@@ -71,6 +71,8 @@ describe('workbench result e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
+          // 检查正式工作簿没有审核边框，未指定位置的样式保留。完整审核边框与缓存另验。
+          'WB-EXCEL-002-AC2',
           'WB-PANEL-003-AC19',
           'WB-EXCEL-001-AC5',
           'WB-EXCEL-002-AC1',
@@ -384,7 +386,13 @@ describe('workbench result e2e', () => {
               name: 'workbench-excel-update-diff-and-revert-real',
               message:
                 'Excel 修改应在 Univer 中切换正式工作簿与 Diff 工作簿，实际文件无标记，并能恢复原文件。',
-              data: result
+              data: {
+                actualRowCount: result.actualRowCount,
+                changedSheets: result.diffChangedSheets,
+                actualHasDiffBorder: result.actualHasDiffBorder,
+                reviewedFiles: result.reviewedFiles,
+                revertedToBaseline: result.revertedToBaseline
+              }
             }
           )
           await runtime.assertThat(

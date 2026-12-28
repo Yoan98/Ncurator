@@ -324,13 +324,13 @@ const verifyInteractivePreviews = async (
   const { page } = runtime
   await fs.writeFile(
     path.join(rootPath, 'interactive-report.html'),
-    '<!doctype html><html><head><link rel="stylesheet" href="report.css"></head><body><button id="load">读取报表数据</button><form id="report-form"><button id="submit" type="submit">提交筛选</button></form><p id="result">等待操作</p><p id="storage">存储未使用</p><script src="report.js"></script></body></html>'
+    '<!doctype html><html><head><link rel="stylesheet" href="report.css"></head><body><button id="load" disabled>读取报表数据</button><form id="report-form"><button id="submit" type="submit">提交筛选</button></form><p id="result">等待操作</p><p id="storage">存储未使用</p><script src="report.js"></script></body></html>'
   )
   await fs.writeFile(path.join(rootPath, 'report.css'), '#result { color: rgb(11, 107, 203); }')
   await fs.writeFile(path.join(rootPath, 'report.json'), JSON.stringify({ value: 42 }))
   await fs.writeFile(
     path.join(rootPath, 'report.js'),
-    'document.querySelector("#load").addEventListener("click", async () => { const result = await (await fetch("report.json")).json(); document.querySelector("#result").textContent = "报表值 " + result.value; }); document.querySelector("#report-form").addEventListener("submit", (event) => { event.preventDefault(); let stored = "已写入"; try { localStorage.setItem("report-filter", "42"); } catch { stored = "不可用"; } document.querySelector("#storage").textContent = stored; document.querySelector("#result").textContent = "表单提交 42"; });'
+    'document.querySelector("#load").addEventListener("click", async () => { const result = await (await fetch("report.json")).json(); document.querySelector("#result").textContent = "报表值 " + result.value; }); document.querySelector("#load").disabled = false; document.querySelector("#report-form").addEventListener("submit", (event) => { event.preventDefault(); let stored = "已写入"; try { localStorage.setItem("report-filter", "42"); } catch { stored = "不可用"; } document.querySelector("#storage").textContent = stored; document.querySelector("#result").textContent = "表单提交 42"; });'
   )
   if (!ffmpeg) throw new Error('FFmpeg is unavailable')
   const execute = promisify(execFile)
@@ -372,16 +372,20 @@ const verifyInteractivePreviews = async (
   }
   await open('interactive-report.html')
   const report = page.frameLocator('[data-testid="workbench-html-preview"]')
+  // The initial about:blank iframe can be complete before report.js binds its handlers.
+  await page.bringToFront()
+  await expect
+    .poll(() => report.locator('#load:enabled').count(), { timeout: 10000 })
+    .toBe(1)
   await expect
     .poll(() => report.locator('body').evaluate(() => document.readyState))
     .toBe('complete')
-  await page.bringToFront()
   await report.getByRole('button', { name: '读取报表数据' }).click()
   await report.getByText('报表值 42', { exact: true }).waitFor()
   await report.getByRole('button', { name: '提交筛选' }).click()
   await report.getByText('表单提交 42', { exact: true }).waitFor()
   const formAndStorage = await report.locator('body').evaluate(() => ({
-    storageText: document.querySelector('#storage')?.textContent,
+    storageText: document.querySelector('#storage')?.textContent ?? null,
     stored: (() => {
       try {
         return localStorage.getItem('report-filter')
@@ -390,11 +394,14 @@ const verifyInteractivePreviews = async (
       }
     })()
   }))
-  await runtime.assertThat(formAndStorage.storageText === '已写入' && formAndStorage.stored === '42', {
-    name: 'interactive-html-preview-form-storage',
-    message: '页内表单提交由页面脚本接管，页面自有源的本地存储可读写。',
-    data: formAndStorage
-  })
+  await runtime.assertThat(
+    formAndStorage.storageText === '已写入' && formAndStorage.stored === '42',
+    {
+      name: 'interactive-html-preview-form-storage',
+      message: '页内表单提交由页面脚本接管，页面自有源的本地存储可读写。',
+      data: formAndStorage
+    }
+  )
   const isolation = await report.locator('body').evaluate(() => {
     let parentAccessible = false
     try {
@@ -418,8 +425,17 @@ const verifyInteractivePreviews = async (
       data: isolation
     }
   )
+  // AC3 核对外部写回刷新、标签切换释放。文件损坏分支另验。
+  const reportPath = path.join(rootPath, 'interactive-report.html')
+  await fs.appendFile(reportPath, '<p id="updated">已更新的报表</p>')
+  await report.locator('#updated').waitFor({ timeout: 15_000 })
+  const oldReport = await page.getByTestId('workbench-html-preview').elementHandle()
+  if (!oldReport) throw new Error('报表容器不可见')
+  const oldFrame = await oldReport.contentFrame()
+  if (!oldFrame) throw new Error('更新后没有报表框架')
   for (const name of ['native-video.mp4', 'hevc-video.mkv']) {
     await open(name)
+    await expect.poll(() => oldFrame.isDetached()).toBe(true)
     const preview = page.getByTestId('workbench-video-preview')
     await preview.locator('[data-video-state="ready"]').waitFor({ timeout: 90000 })
     await preview.getByRole('button', { name: '播放', exact: true }).last().click()
@@ -503,18 +519,51 @@ const verifyInteractivePreviews = async (
       }
     }
   }
+  // AC7 核对切换时旧元素停止播放。进程退出与转码资源由运行时检查补验。
   await open('native-video.mp4')
+  const player = page.getByTestId('workbench-video-preview')
+  await player.locator('[data-video-state="ready"]').waitFor()
+  const video = player.locator('video')
+  await player.hover({ position: { x: 40, y: 40 } })
+  const muted = () => video.evaluate((el: HTMLVideoElement) => el.muted)
+  const wasMuted = await muted()
+  const mute = player.getByRole('button', { name: /^(静音|取消静音)$/ })
+  await mute.click({ timeout: 5000 })
+  await expect.poll(muted).toBe(!wasMuted)
+  await mute.click({ timeout: 5000 })
+  await expect.poll(muted).toBe(wasMuted)
+  const previous = await player.locator('video').elementHandle()
+  if (!previous) throw new Error('原视频未挂载')
+  await player.getByRole('button', { name: '播放', exact: true }).last().click()
+  await expect.poll(() => previous.evaluate((el: HTMLVideoElement) => el.paused)).toBe(false)
   await open('hevc-video.mkv')
+  await expect
+    .poll(() => previous.evaluate((el: HTMLVideoElement) => !el.isConnected && el.paused))
+    .toBe(true)
   await page
     .getByTestId('workbench-video-preview')
     .locator('[data-video-state="ready"]')
     .waitFor({ timeout: 15000 })
   const tabs = getWorkbenchPrefixLocator(page, workbenchSelectors.resourceTabPrefix)
-  while (await tabs.count())
+  const total = await tabs.count()
+  expect(total).toBeGreaterThan(1)
+  for (let remaining = total; remaining > 0; remaining--) {
+    if (remaining === 2) {
+      await getWorkbenchLocator(page, workbenchSelectors.docxViewer).waitFor({
+        state: 'visible',
+        timeout: 30_000
+      })
+    }
+    if (remaining === 1) {
+      await tabs.first().getByRole('button', { name: '关闭 深度学习.pdf' }).waitFor()
+      expect(await waitForPdfPreviewPage(page)).toBe(true)
+    }
     await tabs
       .last()
       .getByRole('button', { name: /^关闭 / })
       .click()
+    await expect.poll(() => tabs.count()).toBe(remaining - 1)
+  }
   await getWorkbenchLocator(page, workbenchSelectors.contentPanelShell).waitFor({
     state: 'detached'
   })
@@ -532,8 +581,11 @@ describe('workbench result e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        // 声音、倍速、全屏、低性能回退、HTTPS 直链、网络失败与退出中断依赖平台补验。
+        // 倍速、全屏、低性能回退、HTTPS 直链、网络失败与退出中断依赖平台补验。
         acceptance: [
+          // 核对所在文件夹菜单、静音和恢复。长视频按需读取与全屏另验。
+          'WB-PANEL-003-AC1',
+          'WB-PANEL-006-AC5',
           'WB-EXCEL-002-AC1',
           'WB-PANEL-003-AC22',
           'WB-PANEL-001-AC1',
@@ -544,20 +596,22 @@ describe('workbench result e2e', () => {
           'WB-PANEL-003-AC16',
           'WB-PANEL-005-AC1',
           'WB-PANEL-005-AC2',
+          'WB-PANEL-005-AC3',
           'WB-PANEL-005-AC4',
           'WB-PANEL-006-AC1',
           'WB-PANEL-006-AC3',
           'WB-PANEL-006-AC4',
+          'WB-PANEL-006-AC7',
           'WB-PANEL-006-AC8',
           'WB-PANEL-006-AC9',
-          'WB-PANEL-001-AC3',
+          'WB-PANEL-001-AC3'
         ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',
         groups: ['preview'],
         description:
-          '从工作区文件列表打开 pdf/docx/md/txt，验证右侧预览、定位文件、系统打开和 PDF 命中页预览。',
+          '从工作区文件列表打开 pdf/docx/md/txt，验证右侧预览、定位文件、系统打开菜单、播放控制和关闭暂停。',
         fixtures: [
           'tests/fixtures/workspace/human-input.txt',
           'tests/fixtures/workspace/workbench-preview.md',
@@ -670,7 +724,10 @@ describe('workbench result e2e', () => {
               )
               if (!row) return false
               const rect = row.getBoundingClientRect()
-              const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+              const hit = document.elementFromPoint(
+                rect.x + rect.width / 2,
+                rect.y + rect.height / 2
+              )
               return (
                 rect.top >= Math.max(0, bounds.top) &&
                 rect.bottom <= Math.min(window.innerHeight, bounds.bottom) &&
@@ -701,7 +758,7 @@ describe('workbench result e2e', () => {
           const preferredAfterSelection = await page.evaluate(
             async (filePath) => {
               const result = await window.api.listOpenWithApplications({ filePath })
-              return result.success ? result.preferredApplicationId : undefined
+              return result.success ? (result.preferredApplicationId ?? null) : null
             },
             path.join(workspace.rootPath, textFileName)
           )

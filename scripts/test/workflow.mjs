@@ -355,6 +355,11 @@ export const findTestFiles = async (input) => {
       return input.caseIds.includes(id)
     })
     .filter((filePath) => {
+      if (toCaseId(filePath) === 'remote-pairing')
+        return (
+          input.caseIds.includes('remote-pairing') ||
+          (input.target === 'source' && Boolean(process.env.NCURATOR_ACCOUNT_E2E_FIXTURE))
+        )
       if (!filePath.startsWith(path.join(TEST_CASES_ROOT, 'account') + path.sep)) return true
       if (toCaseId(filePath) === 'account-change-during-runs') {
         return input.caseIds.includes('account-change-during-runs')

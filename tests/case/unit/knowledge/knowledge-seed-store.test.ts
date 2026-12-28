@@ -105,7 +105,7 @@ describe('isolated fixture knowledge seeds', () => {
     const directory = await fixture(checkout)
     await symlink(
       directory,
-      path.join(checkout, 'tests/fixtures/alias'),
+      path.join(path.dirname(directory), 'alias'),
       process.platform === 'win32' ? 'junction' : 'dir'
     )
     await expect(snapshotFixtureInputs(['tests/fixtures/alias'], checkout)).rejects.toThrow(

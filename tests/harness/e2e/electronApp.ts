@@ -654,7 +654,7 @@ export const launchElectronApp = async (input: {
       .slice(-20)
       .map((entry) => entry.text)
       .join('\n')
-    const startupLog = await readFile(path.join(userDataDir, 'logs', 'app.log'), 'utf8').catch(
+    const startupLog = await readFile(path.join(userDataDir, 'logs', 'startup.log'), 'utf8').catch(
       () => ''
     )
     if (desktopLaunch) await desktopLaunch.dispose()

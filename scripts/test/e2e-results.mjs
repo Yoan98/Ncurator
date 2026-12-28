@@ -12,8 +12,7 @@ export const SERIAL_PACKAGE_ACCOUNT_CASES = [
   'account-change-pending-child',
   'managed-model-catalog',
   'managed-request-admission-and-recovery',
-  'managed-image-conversation',
-  'managed-image-generation'
+  'managed-image-conversation'
 ]
 
 export const readE2ECaseResults = async ({ root, testFile, startedAt, caseIds }) => {

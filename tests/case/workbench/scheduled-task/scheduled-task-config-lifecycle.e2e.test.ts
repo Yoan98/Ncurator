@@ -54,10 +54,11 @@ describe('workbench scheduled-task e2e', () => {
           'ST-DELETE-001-AC1',
           'ST-DELETE-001-AC2',
           'ST-LIST-001-AC2',
+          'ST-LIST-001-AC3',
           'ST-LIST-001-AC4',
           'ST-ENTRY-001-AC3',
           'ST-VIEW-001-AC4',
-          'ST-RUN-004-AC1',
+          'ST-RUN-004-AC1'
         ],
         caseId: CASE_ID,
         domain: 'workbench',
@@ -90,6 +91,9 @@ describe('workbench scheduled-task e2e', () => {
           )
 
           await openScheduledTasksView(page)
+          await page.getByText(/还没有定时任务.*手动创建.*AI 创建/).waitFor()
+          await getWorkbenchLocator(page, scheduledTaskSelectors.aiAddButton).waitFor()
+          await getWorkbenchLocator(page, scheduledTaskSelectors.addButton).waitFor()
 
           await getWorkbenchLocator(page, scheduledTaskSelectors.addButton).click()
           const saveButton = getWorkbenchLocator(page, scheduledTaskSelectors.formSave)

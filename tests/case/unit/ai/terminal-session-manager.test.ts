@@ -248,43 +248,58 @@ describe('terminal transports', () => {
     20000
   )
 
-  it('terminates a running pipe and its child on user stop', async () => {
-    const manager = createManager(undefined, 50)
-    const root = await createRoot()
-    const command =
-      platform === 'windows'
-        ? "$child = Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 30' -PassThru -NoNewWindow; [IO.File]::WriteAllText((Join-Path $pwd 'pid'), [string]$child.Id); $child.WaitForExit()"
-        : 'sleep 30 & echo $! > pid; wait'
-    const statuses: string[] = []
-    const result = await manager.run({
-      ...scope,
-      workspaceRootPath: root,
-      command,
-      observe: () => ({ append: () => {}, finish: (status) => statuses.push(status) })
-    })
-    expect(result.returnReason).toBe('command_still_running')
-    const pid = await vi.waitFor(
-      async () => {
-        const value = Number(await fs.readFile(path.join(root, 'pid'), 'utf8'))
-        expect(value).toBeGreaterThan(0)
-        process.kill(value, 0)
-        return value
-      },
-      { timeout: 8000 }
-    )
-    const stopped = await manager.read({
-      ...scope,
-      terminalId: result.terminalId,
-      action: 'close'
-    })
-    expect(stopped).toMatchObject({
-      returnReason: 'command_stopped',
-      terminalStatus: 'exited',
-      exitCode: 130
-    })
-    expect(statuses).toEqual(['cancelled'])
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 4000 })
-  }, 20000)
+  it.each(['user stop', 'run cancellation', 'partner removal', 'shutdown'])(
+    'terminates a running pipe and its child on %s',
+    async (reason) => {
+      const manager = createManager(undefined, 50)
+      const root = await createRoot()
+      const command =
+        platform === 'windows'
+          ? "$child = Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile -NonInteractive -Command Start-Sleep -Seconds 30' -PassThru -NoNewWindow; [IO.File]::WriteAllText((Join-Path $pwd 'pid'), [string]$child.Id); $child.WaitForExit()"
+          : 'sleep 30 & echo $! > pid; wait'
+      const statuses: string[] = []
+      const result = await manager.run({
+        ...scope,
+        ownerPartnerId: 'parent',
+        workspaceRootPath: root,
+        command,
+        observe: () => ({ append: () => {}, finish: (status) => statuses.push(status) })
+      })
+      expect(result.returnReason).toBe('command_still_running')
+      const pid = await vi.waitFor(
+        async () => {
+          const value = Number(await fs.readFile(path.join(root, 'pid'), 'utf8'))
+          expect(value).toBeGreaterThan(0)
+          process.kill(value, 0)
+          return value
+        },
+        { timeout: 8000 }
+      )
+      if (reason === 'run cancellation') await manager.stopByRun(scope.runId)
+      else if (reason === 'partner removal') await manager.closeByChatSession('parent')
+      else if (reason === 'shutdown') await manager.dispose()
+      else {
+        const stopped = await manager.read({
+          ...scope,
+          terminalId: result.terminalId,
+          action: 'close'
+        })
+        expect(stopped).toMatchObject({
+          returnReason: 'command_stopped',
+          terminalStatus: 'exited',
+          exitCode: 130
+        })
+      }
+      expect(manager.list(scope)).toHaveLength(0)
+      expect(statuses).toEqual(['cancelled'])
+      await vi.waitFor(
+        () =>
+          expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' })),
+        { timeout: 4000 }
+      )
+    },
+    20000
+  )
 })
 
 describe.skipIf(process.platform === 'win32')('terminal session manager', () => {

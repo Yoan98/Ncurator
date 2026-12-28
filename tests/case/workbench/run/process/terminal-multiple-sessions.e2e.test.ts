@@ -19,7 +19,14 @@ describe('workbench live terminal interactions', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        acceptance: ['WB-TERMINAL-001-AC4', 'WB-BACKGROUND-001-AC2', 'WB-BACKGROUND-001-AC3'],
+        acceptance: [
+          // 检查跨轮复用运行中的终端并从实算结果回答，不覆盖总量回收或自动选用工具。
+          'WB-TERMINAL-001-AC7',
+          'WB-TERMINAL-001-AC11',
+          'WB-TERMINAL-001-AC4',
+          'WB-BACKGROUND-001-AC2',
+          'WB-BACKGROUND-001-AC3'
+        ],
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',
