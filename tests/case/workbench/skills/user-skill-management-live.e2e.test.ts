@@ -256,25 +256,34 @@ describe('skill management UI live', () => {
               }
             }
           )
+          const historyMatches = JSON.stringify(result.activities) === JSON.stringify(result.restored)
           await runtime.assertThat(
             result.loadingMerged &&
               result.categoryIconsCorrect &&
               result.expanded &&
               Boolean(result.closedArrow) &&
               result.closedArrow !== result.expandedArrow &&
-              JSON.stringify(result.activities) === JSON.stringify(result.restored) &&
+              historyMatches &&
               result.activities.some((activity) =>
                 activity.items.some((item) => item.text.includes('更新 skill 配置'))
               ) &&
               result.activities.some((activity) =>
-                activity.items.some((item) => item.text.includes('加载 workbench-note'))
+                activity.items.some(
+                  (item) => item.text.includes('执行命令') && /SKILL\.md/i.test(item.text)
+                )
               ) &&
               result.activities.some((activity) =>
                 activity.items.some((item) => item.text.includes('加载 skill 管理'))
               ),
             {
               name: 'activity-boundaries-arrows-and-restore',
-              message: '两类加载按真实文本边界合并，类别图标和箭头正确，历史恢复一致。'
+              message: '工具包加载和读取技能文件的终端命令按类别分组，图标和箭头正确，历史恢复一致。',
+              data: {
+                loadingMerged: result.loadingMerged,
+                categoryIconsCorrect: result.categoryIconsCorrect,
+                expanded: result.expanded,
+                historyMatches
+              }
             }
           )
         }
