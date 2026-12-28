@@ -1700,20 +1700,20 @@ it('scopes remote uploads to a device and partner, and reads only files issued i
     const reads = await files.processFiles('blue', 'run', 'reply', [
       { ...base, id: 'a', seq: 1, entry: { kind: 'assistant', content: '', toolCalls: [
         { id: 'pic', name: 'read_image', args: { paths: [image] } },
-        { id: 'text', name: 'file_read', args: { sourcePath: attachment.path } },
-        { id: 'fail', name: 'file_read', args: { sourcePath: attachment.path } },
-        { id: 'pending', name: 'file_read', args: { sourcePath: attachment.path } }
+        { id: 'text', name: 'terminal_run', args: { command: 'cat '+attachment.path } },
+        { id: 'fail', name: 'terminal_run', args: { command: 'cat '+attachment.path } },
+        { id: 'pending', name: 'terminal_run', args: { command: 'cat '+attachment.path } }
       ] } },
       { ...base, id: 'b', seq: 2, entry: { kind: 'tool', toolCallId: 'pic', toolName: 'read_image', ok: true, content: '',
         images: [{ path: 'cached.webp', sizeBytes: 10, width: 1, height: 1, mimeType: 'image/webp' }] } },
-      { ...base, id: 'c', seq: 3, entry: { kind: 'tool', toolCallId: 'text', toolName: 'file_read', ok: true, content: '' } },
-      { ...base, id: 'd', seq: 4, entry: { kind: 'tool', toolCallId: 'fail', toolName: 'file_read', ok: false, content: '' } },
-      { ...base, partnerId: 'other', id: 'e', seq: 5, entry: { kind: 'tool', toolCallId: 'pending', toolName: 'file_read', ok: true, content: '' } }
+      { ...base, id: 'c', seq: 3, entry: { kind: 'tool', toolCallId: 'text', toolName: 'terminal_run', ok: true, content: '' } },
+      { ...base, id: 'd', seq: 4, entry: { kind: 'tool', toolCallId: 'fail', toolName: 'terminal_run', ok: false, content: '' } },
+      { ...base, partnerId: 'other', id: 'e', seq: 5, entry: { kind: 'tool', toolCallId: 'pending', toolName: 'terminal_run', ok: true, content: '' } }
     ])
-    expect([...reads.keys()]).toEqual(['pic', 'text'])
+    expect([...reads.keys()]).toEqual(['pic'])
     expect(reads.get('pic')?.[0]).toMatchObject({ name: '封面.png', mime: 'image/png' })
     expect(JSON.stringify([...reads])).not.toContain(dir)
-    await expect(files.read({ ...read, resource: reads.get('text')?.[0].id }, allowed)).resolves.toEqual({ bytes: Buffer.from('bcd') })
+    expect(reads.has('text')).toBe(false)
     writeFileSync(image, 'changed')
     await expect(files.read({ ...read, resource: reads.get('pic')?.[0].id }, allowed)).rejects.toThrow()
     prepared.release(true)

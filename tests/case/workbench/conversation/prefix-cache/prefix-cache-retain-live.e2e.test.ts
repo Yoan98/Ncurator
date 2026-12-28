@@ -39,7 +39,7 @@ const runUsedTextReadTool = (events: readonly AiRunEvent[]): boolean =>
   events.some(
     (event) =>
       ['tool_call_started', 'tool_call_result'].includes(event.type) &&
-      event.toolName === 'file_read'
+      event.toolName === 'terminal_run'
   )
 
 const toolsHashStable = (reuse: ContinuationPrefixCacheReuse): boolean => {

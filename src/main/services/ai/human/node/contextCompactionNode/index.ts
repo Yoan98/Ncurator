@@ -1,4 +1,6 @@
+import { estimateToolTokens } from '../../toolBudget'
 import { currentAiLog } from '../../../../logging/AiPerformanceLog'
+import { getToolsetAccess } from '../../toolsets'
 import { randomUUID } from 'node:crypto'
 import { SystemMessage } from '@langchain/core/messages'
 import type {
@@ -177,7 +179,36 @@ export const createContextCompactionNode = (input: {
         summary: compactBlock.summary
       }
     }
-    await input.ctx.appendMessageLog([checkpointEntry])
+    const { isLoadable, budget } = getToolsetAccess(input.ctx)
+    const requested = new Set<string>()
+    const used = new Set<string>()
+    for (const { entry } of split.tail) {
+      if (entry.kind !== 'tool') continue
+      used.add(entry.toolName)
+      const loaded = entry.displayInput?.loadingSuccessfulNames
+      if (entry.toolName === 'load_toolset' && entry.ok && Array.isArray(loaded)) {
+        for (const id of loaded) if (typeof id === 'string') requested.add(id)
+      }
+    }
+    const previous = state.toolsets.loadedToolsetIds
+    const loadedToolsetIds = previous.filter(
+      (id) =>
+        isLoadable(id) &&
+        (requested.has(id) || budget.getToolNames(id).some((name) => used.has(name)))
+    )
+    const updates: ChatMessageLogEntry[] = [checkpointEntry]
+    if (loadedToolsetIds.length !== previous.length) {
+      updates.push({
+        kind: 'annotation',
+        eventType: 'toolset_state_updated',
+        payload: { loadedToolsetIds }
+      })
+    }
+    await input.ctx.appendMessageLog(updates)
+    for (const id of previous)
+      if (!loadedToolsetIds.includes(id)) delete input.cache.toolsetTools[id]
+    state = { ...state, toolsets: { ...state.toolsets, loadedToolsetIds } }
+    input.cache.currentState = state
 
     input.cache.lastBrainInputTokens = undefined
     input.cache.lastBrainMessageTokenEstimate = undefined
@@ -212,7 +243,9 @@ export const createContextCompactionNode = (input: {
     // The checkpoint is already persisted. Make its new budget visible before the
     // completion event, even when the next budget evaluation is interrupted.
     const previousBudget = state.execution.contextBudget
-    const budgetAfter = estimateMessagesForContext(input.cache.messages)
+    const budgetAfter =
+      estimateMessagesForContext(input.cache.messages) +
+      estimateToolTokens(input.ctx, loadedToolsetIds)
     currentAiLog()?.compaction(budgetTokensBefore, budgetAfter, Date.now() - startedAt)
     if (input.ctx.recordContextBudget && previousBudget) {
       input.ctx.recordContextBudget({

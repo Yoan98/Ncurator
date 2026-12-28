@@ -15,13 +15,13 @@ const tempRoots: string[] = []
 const createManager = (
   environment?: Record<string, string>,
   yieldMs = 120,
-  readMaxChars?: number
+  readMaxTokens?: number
 ) => {
   const manager = new TerminalSessionManager({
     yieldMs,
     stopGraceMs: 1000,
     environment,
-    readMaxChars
+    readMaxTokens
   })
   managers.push(manager)
   return manager
@@ -85,12 +85,12 @@ describe('terminal transports', () => {
   } as const
 
   it('commits successive implicit pages only with their tool receipts, including the last page', async () => {
-    const manager = createManager(undefined, 10000, 3)
+    const manager = createManager(undefined, 10000, 1)
     const workspaceRootPath = await createRoot()
     const command =
       platform === 'windows'
-        ? "[Console]::Write('abcdefghijkl'); exit 3"
-        : 'printf abcdefghijkl; exit 3'
+        ? "[Console]::Write('abcdefghijklmnop'); exit 3"
+        : 'printf abcdefghijklmnop; exit 3'
     const deferred = { deferDelivery: true }
     const first = await manager.withInteractions(
       [],
@@ -101,7 +101,7 @@ describe('terminal transports', () => {
           workspaceRootPath,
           command
         })
-        expect(page).toMatchObject({ output: 'abc', exitCode: 3, hasMoreOutput: true })
+        expect(page).toMatchObject({ output: 'abcd', exitCode: 3, hasMoreOutput: true })
         manager.confirmDelivery(new Set(['start']))
         return page
       },
@@ -113,25 +113,25 @@ describe('terminal transports', () => {
     const batch = (work: () => Promise<void>) =>
       manager.withInteractions([key.terminalId], work, deferred)
     await batch(async () => {
-      expect((await read('a')).output).toBe('def')
-      await expect(read('beyond-end', 13)).rejects.toThrow(
-        'readEndPosition 超出当前输出范围，当前末尾位置为 12。\n省略 readEndPosition 可从上次交付位置 6 继续读取。'
+      expect((await read('a')).output).toBe('efgh')
+      await expect(read('beyond-end', 17)).rejects.toThrow(
+        'readEndPosition 超出当前输出范围，当前末尾位置为 16。\n省略 readEndPosition 可从上次交付位置 8 继续读取。'
       )
-      expect((await read('b')).output).toBe('ghi')
+      expect((await read('b')).output).toBe('ijkl')
       // The second result failed to reach the transcript.
       manager.confirmDelivery(new Set(['a']))
     })
     await expect(
       batch(async () => {
-        expect((await read('c')).output).toBe('ghi')
-        expect((await read('d')).output).toBe('jkl')
+        expect((await read('c')).output).toBe('ijkl')
+        expect((await read('d')).output).toBe('mnop')
         throw Error('log write failed')
       })
     ).rejects.toThrow('log write failed')
     await batch(async () => {
-      expect((await read('back', 0)).output).toBe('abc')
-      expect((await read('e')).output).toBe('ghi')
-      expect(await read('f')).toMatchObject({ output: 'jkl', exitCode: 3, hasMoreOutput: false })
+      expect((await read('back', 0)).output).toBe('abcd')
+      expect((await read('e')).output).toBe('ijkl')
+      expect(await read('f')).toMatchObject({ output: 'mnop', exitCode: 3, hasMoreOutput: false })
       expect(manager.list(scope)).toHaveLength(1)
       manager.confirmDelivery(new Set(['back', 'e', 'f']))
     })
@@ -140,31 +140,36 @@ describe('terminal transports', () => {
   })
 
   it('keeps unread output after an invalid cursor and accepts the exact end', async () => {
-    const manager = createManager(undefined, 10000, 6)
+    const manager = createManager(undefined, 10000, 2)
     const first = await manager.run({
       ...scope,
       workspaceRootPath: await createRoot(),
-      command: platform === 'windows' ? "[Console]::Write('ABCDEFGHIJ'); exit 3" : 'printf ABCDEFGHIJ; exit 3'
+      command:
+        platform === 'windows'
+          ? "[Console]::Write('ABCDEFGHIJ'); exit 3"
+          : 'printf ABCDEFGHIJ; exit 3'
     })
-    expect(first).toMatchObject({ output: 'ABCDEF', hasMoreOutput: true, exitCode: 3 })
+    expect(first).toMatchObject({ output: 'ABCDEFGH', hasMoreOutput: true, exitCode: 3 })
     const key = { ...scope, terminalId: first.terminalId }
     await expect(
       manager.read({ ...key, chatSessionId: 'other', readEndPosition: 11 })
     ).rejects.toThrow('terminal_not_found')
     await expect(manager.read({ ...key, readEndPosition: 9_007_199_254_740 })).rejects.toThrow(
-      'readEndPosition 超出当前输出范围，当前末尾位置为 10。\n省略 readEndPosition 可从上次交付位置 6 继续读取。'
+      'readEndPosition 超出当前输出范围，当前末尾位置为 10。\n省略 readEndPosition 可从上次交付位置 8 继续读取。'
     )
-    expect((await manager.read({ ...key, readEndPosition: 0 })).output).toBe('ABCDEF')
+    expect((await manager.read({ ...key, readEndPosition: 0 })).output).toBe('ABCDEFGH')
     await manager.withInteractions(
       [first.terminalId],
       async () => {
         expect(await manager.read({ ...key, toolCallId: 'tail' })).toMatchObject({
-          output: 'GHIJ',
+          output: 'IJ',
           readEndPosition: 10,
           hasMoreOutput: false,
           exitCode: 3
         })
-        expect(await manager.read({ ...key, toolCallId: 'end', readEndPosition: 10 })).toMatchObject({
+        expect(
+          await manager.read({ ...key, toolCallId: 'end', readEndPosition: 10 })
+        ).toMatchObject({
           output: '',
           readEndPosition: 10,
           hasMoreOutput: false
@@ -500,7 +505,7 @@ describe.skipIf(process.platform === 'win32')('terminal session manager', () => 
   })
 
   it('reports only the gap before the requested cursor after scrollback eviction', async () => {
-    const manager = new TerminalSessionManager({ retainedScrollbackChars: 1024, readMaxChars: 256 })
+    const manager = new TerminalSessionManager({ retainedScrollbackChars: 1024, readMaxTokens: 64 })
     managers.push(manager)
     const scope = { chatSessionId: 'trim', workspaceId: 'tmp' }
     const first = await manager.run({
@@ -889,7 +894,7 @@ describe.skipIf(process.platform !== 'win32')('terminal session manager on Windo
 
   it('releases the host before reading remaining pages and preserves the command exit code', async () => {
     const root = await createRoot()
-    const manager = new TerminalSessionManager({ yieldMs: 50, readMaxChars: 32 })
+    const manager = new TerminalSessionManager({ yieldMs: 50, readMaxTokens: 8 })
     managers.push(manager)
     const log = new TerminalResourceLog(root, '1.2.3')
     manager.resourceLog = log

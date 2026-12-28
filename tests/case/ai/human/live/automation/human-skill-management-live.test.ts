@@ -269,7 +269,10 @@ describe('skill management quality live', () => {
           runtime.assertThat(
             scriptUsed &&
               result.events.some(
-                (event) => event.type === 'tool_call_started' && event.toolName === 'load_skill'
+                (event) =>
+                  event.type === 'tool_call_started' &&
+                  event.toolName === 'terminal_run' &&
+                  JSON.stringify(event.input).includes('SKILL.md')
               ) &&
               result.reports.every((report) => report.length > 100) &&
               result.tables.every(

@@ -62,13 +62,6 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     { path: 'skippedChars?', description: '本次请求因历史淘汰缺失的字符数' },
     { path: 'output', description: '增量输出文本' }
   ],
-  file_read: [
-    { path: 'content', description: '读取文本' },
-    { path: 'startLine / endLine', description: '行范围' },
-    { path: 'totalLines', description: '总行数' },
-    { path: 'nextStartLine?', description: '续读行号' },
-    { path: 'outputLimit?', description: '因字符预算提前分页时的上限' }
-  ],
   file_write: [{ path: 'changeCount', description: '整篇写入计为一次' }],
   file_edit: [{ path: 'changeCount', description: '实际替换数' }],
   kb_search: [
@@ -119,16 +112,6 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
     {
       path: 'loadedToolsetIds / skippedDuplicateToolsetIds / evictedToolsetIds / skippedUnknownToolsetNames',
       description: '新增、已加载、移出与不可用的工具组'
-    }
-  ],
-  load_skill: [
-    {
-      path: 'loadedSkillNames / skippedDuplicateSkillNames',
-      description: '新加载与已加载技能名称'
-    },
-    {
-      path: 'unavailableSkills[]',
-      description: 'name / error：不可用技能及原因；正文不写入历史反馈'
     }
   ],
   update_plan: [{ path: '—', description: '固定文案，不读 data' }],
@@ -185,10 +168,10 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       data: {}
     },
     {
-      label: '预算拒绝，整批不变',
+      label: '配置服务不可用，整批不变',
       ok: false,
       input: { skills: [{ name: 'weekly-report', enabled: true }] },
-      data: { error: '技能说明超过 64 KiB（70000 字节）' }
+      data: { error: '技能配置服务不可用' }
     }
   ],
   terminal_run: [
@@ -424,54 +407,6 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       data: { error: 'terminal_not_found' }
     }
   ],
-  file_read: [
-    {
-      label: '首次读取（字符预算提前分页，正文节选）',
-      input: { sourcePath: '/workspace/docs/architecture.md' },
-      ok: true,
-      data: {
-        content: [
-          '# NCurator Architecture',
-          '',
-          '## AI Runtime',
-          '',
-          'Tools return structured data, then modelResult renders compact text.',
-          '',
-          '## Storage',
-          '',
-          'SQLite stores runs; LanceDB stores embeddings.'
-        ].join('\n'),
-        startLine: 1,
-        endLine: 9,
-        totalLines: 48,
-        outputLimit: 32000,
-        nextStartLine: 10
-      }
-    },
-    {
-      label: '分页续读',
-      input: {
-        sourcePath: '/workspace/docs/architecture.md',
-        startLine: 10,
-        lineCount: 6
-      },
-      ok: true,
-      data: {
-        content: [
-          '## Terminal',
-          '',
-          'Persistent sessions support incremental reads via terminal_write_stdin.',
-          '',
-          'Status uses running | succeeded | failed | cancelled.',
-          ''
-        ].join('\n'),
-        startLine: 10,
-        endLine: 15,
-        totalLines: 48
-      }
-    },
-    { label: '读取失败', ok: false, data: { error: 'ENOENT: no such file or directory' } }
-  ],
   file_write: [
     {
       label: '创建',
@@ -511,8 +446,7 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       label: '编辑失败',
       ok: false,
       data: {
-        error:
-          '在 example 中找不到指定的 oldText。请使用文件原文，不要包含 file_read 仅用于展示的行号。'
+        error: '在 example 中找不到指定的 oldText。请使用文件原文。'
       }
     }
   ],
@@ -821,18 +755,6 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       }
     }
   ],
-  load_skill: [
-    {
-      label: '说明加载',
-      input: { skillNames: ['weekly-report'] },
-      ok: true,
-      data: {
-        loadedSkillNames: ['weekly-report'],
-        skippedDuplicateSkillNames: [],
-        unavailableSkills: []
-      }
-    }
-  ],
   update_plan: [
     {
       label: '成功',
@@ -959,7 +881,7 @@ const renderSkillPromptExample = (): string => {
     name: parsed.name,
     description: parsed.description
   }
-  const loaded = { skill, body: parsed.body, resourceBase: directory }
+
   const ctx = {
     isSubagent: false,
     partnerId: 'prompt-example',
@@ -976,8 +898,7 @@ const renderSkillPromptExample = (): string => {
     platform: 'macos' as const,
     userSkillService: {
       getRootDirectory: () => path.dirname(directory),
-      listEnabled: () => [skill],
-      loadEnabled: () => loaded
+      listEnabled: () => [skill]
     }
   }
   const user = buildBrainUserMessageForInput({
@@ -988,7 +909,7 @@ const renderSkillPromptExample = (): string => {
     runStartedAt: Date.parse('2026-10-23T01:00:00Z')
   })
   const before = buildBrainSystemPrompt({ ctx })
-  const after = buildBrainSystemPrompt({ ctx, loadedSkills: [loaded] })
+  const after = before
   const messages = [
     { role: 'system', content: after },
     { role: 'user', content: user },
@@ -998,12 +919,20 @@ const renderSkillPromptExample = (): string => {
       toolCalls: [
         {
           id: 'call-skill',
-          name: 'load_skill',
-          arguments: JSON.stringify({ skillNames: [skill.name] })
+          name: 'terminal_run',
+          arguments: JSON.stringify({
+            command: `cat ${JSON.stringify(path.join(directory, 'SKILL.md'))}`
+          })
         }
       ]
     },
-    { role: 'tool', toolCallId: 'call-skill', content: `Loaded: ${skill.name}.` }
+    {
+      role: 'tool',
+      toolCallId: 'call-skill',
+      content:
+        fs.readFileSync(path.join(directory, 'SKILL.md'), 'utf8') +
+        '\n[status: succeeded]\n[exitCode: 0]'
+    }
   ]
   const exampleRoot = path.join(ROOT, '.codex-tmp/skill-prompt-example')
   fs.mkdirSync(exampleRoot, { recursive: true })
@@ -1014,7 +943,7 @@ const renderSkillPromptExample = (): string => {
   fs.writeFileSync(
     path.join(exampleRoot, 'loader-descriptions.json'),
     JSON.stringify(
-      ['load_toolset', 'load_skill'].map((name) => ({
+      ['load_toolset', 'terminal_run'].map((name) => ({
         name,
         description: getToolSpec(name)?.description
       })),
@@ -1039,8 +968,8 @@ const renderSkillPromptExample = (): string => {
     )
   )
   return [
-    '# Skill 加载后的完整提示词示例',
-    '示例通过生产提示词组装函数生成；技能来自周报 fixture。正文只投递在首条 System，历史工具结果仅记录名称和加载状态。',
+    '# 通过终端读取技能说明的完整提示词示例',
+    '示例通过生产提示词组装函数生成；技能来自周报 fixture。System 仅列目录，技能正文通过终端结果进入消息历史。',
     mdCode('text', after),
     '## 消息数组',
     mdCode('json', JSON.stringify(messages, null, 2))

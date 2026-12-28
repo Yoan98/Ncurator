@@ -1,3 +1,4 @@
+import { takeTokenPrefix } from '../../utils/tokenEstimate'
 import type { AiPerformanceLog } from '../../../../logging/AiPerformanceLog'
 import path from 'node:path'
 import os from 'node:os'
@@ -15,7 +16,7 @@ import {
   TERMINAL_DEFAULT_WATCH_SECONDS,
   TERMINAL_MAX_CONCURRENT_SESSIONS,
   TERMINAL_MAX_SESSIONS_PER_CHAT,
-  TERMINAL_READ_MAX_CHARS,
+  TERMINAL_READ_MAX_TOKENS,
   TERMINAL_RETAINED_SCROLLBACK_CHARS
 } from './terminalConstants'
 
@@ -137,7 +138,7 @@ export type TerminalSessionManagerOptions = {
   yieldMs?: number
   stopGraceMs?: number
   retainedScrollbackChars?: number
-  readMaxChars?: number
+  readMaxTokens?: number
   maxConcurrentSessions?: number
   maxSessionsPerChat?: number
   environment?: Record<string, string>
@@ -259,7 +260,7 @@ export class TerminalSessionManager {
   private readonly yieldMs: number
   private readonly stopGraceMs: number
   private readonly retainedScrollbackChars: number
-  private readonly readMaxChars: number
+  private readonly readMaxTokens: number
   private readonly maxConcurrentSessions: number
   private readonly maxSessionsPerChat: number
   private readonly environment?: Record<string, string>
@@ -274,7 +275,10 @@ export class TerminalSessionManager {
       1024,
       Number(options.retainedScrollbackChars || TERMINAL_RETAINED_SCROLLBACK_CHARS)
     )
-    this.readMaxChars = Math.max(1, Number(options.readMaxChars || TERMINAL_READ_MAX_CHARS))
+    this.readMaxTokens = Math.min(
+      TERMINAL_READ_MAX_TOKENS,
+      Math.max(1, Math.floor(options.readMaxTokens || TERMINAL_READ_MAX_TOKENS))
+    )
     this.maxConcurrentSessions = Math.max(
       1,
       Number(options.maxConcurrentSessions || TERMINAL_MAX_CONCURRENT_SESSIONS)
@@ -714,24 +718,26 @@ export class TerminalSessionManager {
     session.output += value
     session.outputCursor += value.length
     if (session.output.length > this.retainedScrollbackChars) {
-      const trimCount = session.output.length - this.retainedScrollbackChars
+      let trimCount = session.output.length - this.retainedScrollbackChars
+      if (session.output.codePointAt(trimCount - 1)! > 0xffff) trimCount++
       session.output = session.output.slice(trimCount)
       session.outputBaseCursor += trimCount
     }
   }
 
-  // 从请求游标读到当前末尾，但单次最多返回 readMaxChars 个字符；
+  // 从请求游标读到当前末尾，但单次最多返回 readMaxTokens 个估算 token；
   // readEndPosition 是本次返回内容之后的下一个位置，模型原样传回即可续读；
   // hasMoreOutput 表示缓冲里是否还有更新的输出未读完。
   private readOutput(session: Session, requestedCursor: number): TerminalOutputPage {
     const watermark = session.outputCursor
     const skippedChars = session.outputBaseCursor - requestedCursor
     const start = Math.max(session.outputBaseCursor, requestedCursor)
-    const end = Math.min(start + this.readMaxChars, watermark)
     const offset = start - session.outputBaseCursor
+    const output = takeTokenPrefix(session.output.slice(offset), this.readMaxTokens)
+    const end = start + output.length
     return {
       ...(skippedChars > 0 ? { skippedChars } : {}),
-      output: session.output.slice(offset, offset + (end - start)),
+      output,
       readEndPosition: end,
       hasMoreOutput: end < watermark
     }

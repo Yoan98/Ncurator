@@ -9,8 +9,7 @@ export type SkillIdentity = {
   baselineSha256?: string
 }
 export type UserSkillOption = UserSkill &
-  SkillIdentity & { bodyBytes: number | null; error?: string }
-export const MAX_USER_SKILL_BODY_BYTES = 64 * 1024
+  SkillIdentity & { error?: string }
 export type UserSkillDraft = { name: string; description: string; body: string }
 export type UserSkillDocument = UserSkill & { body: string; resources: string[] }
 export type UserSkillCreateRequest = UserSkillDraft
@@ -30,7 +29,5 @@ export type UserSkillSource = { name: string } | { token: string }
 export type UserSkillResourcePreview = { text: string } | { image: string } | null
 export type UserSkillSelection = {
   skillNames: string[]
-  bodyBytes: number
-  maxBodyBytes: number
   unavailableSkillNames: string[]
 }

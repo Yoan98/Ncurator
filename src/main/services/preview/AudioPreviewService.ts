@@ -4,7 +4,7 @@ import { mkdir, stat, rename, rm, readdir, utimes } from 'node:fs/promises'
 import path from 'node:path'
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
-import { Readable } from 'node:stream'
+import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import type { AudioPreviewSnapshot } from '../../../shared/preview'
@@ -22,7 +22,12 @@ const probeSchema = z.object({
   format: z.object({ duration: z.string().optional() }).optional()
 })
 type AudioInfo = { codec: string; duration: number }
-type ConversionJob = { status: 'converting' | 'ready' | 'failed'; progress: number; output: string }
+type ConversionJob = {
+  status: 'converting' | 'ready' | 'failed'
+  progress: number
+  output: string
+  controller: AbortController
+}
 type Entry = {
   snapshot: AudioPreviewSnapshot
   source: string
@@ -70,7 +75,6 @@ export class AudioPreviewService {
   private readonly entries = new Map<string, Entry>()
   private readonly jobs = new Map<string, ConversionJob>()
   private readonly children = new Set<ChildProcess>()
-  private readonly downloads = new Set<AbortController>()
   private queue = Promise.resolve()
   private disposed = false
 
@@ -82,19 +86,9 @@ export class AudioPreviewService {
     if (!remote && !path.isAbsolute(source))
       throw new Error('Audio source must be an absolute path or HTTPS URL')
     const id = randomUUID()
-    let identity: string
+    let identity = source
     let info: AudioInfo | undefined
-    if (remote) {
-      const response = await this.fetch(source, {
-        method: 'HEAD',
-        signal: AbortSignal.timeout(15000)
-      }).catch(() => null)
-      const validator =
-        response?.ok && (response.headers.get('etag') || response.headers.get('last-modified'))
-      identity = validator
-        ? `${source}:${validator}:${response.headers.get('content-length')}`
-        : `${source}:${id}`
-    } else {
+    if (!remote) {
       const file = await stat(source)
       if (!file.isFile()) throw new Error('Audio source is unavailable')
       identity = `${source}:${file.size}:${file.mtimeMs}:${file.ctimeMs}`
@@ -122,14 +116,14 @@ export class AudioPreviewService {
       remote
     }
     this.entries.set(id, entry)
+    // A remote URL identifies concurrent requests, never the bytes of a past response.
+    if (remote) return { ...snapshot }
     const output = this.outputPath(entry.identity)
     if (await this.exists(output)) {
       this.useOutput(entry, output)
       return { ...entry.snapshot }
     }
-    // Remote sources are not probed up front: native playback is tried first and the
-    // renderer asks for conversion (or a rebuild) only when playback fails.
-    if (!remote && !(CODECS[extension] || []).includes(info?.codec || '')) this.convert(id)
+    if (!(CODECS[extension] || []).includes(info?.codec || '')) this.convert(id)
     return { ...entry.snapshot }
   }
 
@@ -150,26 +144,32 @@ export class AudioPreviewService {
   convert(id: string, forceTranscode = false): AudioPreviewSnapshot {
     const entry = this.requireEntry(id)
     if (entry.job?.status === 'converting') return this.get(id)
-    const output = this.outputPath(entry.identity)
-    let job = this.jobs.get(output)
-    if (!job || job.status === 'failed') {
-      job = { status: 'converting', progress: 0, output }
-      this.jobs.set(output, job)
-      const currentJob = job
+    const key = entry.identity
+    let job = this.jobs.get(key)
+    if (!job) {
+      const pending: ConversionJob = {
+        status: 'converting',
+        progress: 0,
+        output: this.outputPath(key),
+        controller: new AbortController()
+      }
+      job = pending
+      this.jobs.set(key, pending)
       this.queue = this.queue.then(async () => {
-        if (this.disposed) {
-          currentJob.status = 'failed'
-          return
-        }
         try {
-          await this.convertSource(entry, currentJob, forceTranscode)
-          currentJob.status = 'ready'
-          currentJob.progress = 100
+          pending.controller.signal.throwIfAborted()
+          await this.convertSource(entry, pending, forceTranscode)
+          pending.status = 'ready'
+          pending.progress = 100
         } catch (error) {
-          console.error('[AUDIO-PREVIEW] conversion failed:', error)
-          currentJob.status = 'failed'
+          if (!pending.controller.signal.aborted)
+            console.error(
+              '[AUDIO-PREVIEW] conversion failed',
+              error instanceof Error ? error.name : 'Error'
+            )
+          pending.status = 'failed'
         } finally {
-          this.jobs.delete(output)
+          if (this.jobs.get(key) === pending) this.jobs.delete(key)
         }
       })
     }
@@ -185,13 +185,20 @@ export class AudioPreviewService {
 
   release(id: string): void {
     const entry = this.entries.get(id)
-    entry?.grants.forEach((grant) => this.deps.resources.release(grant))
+    if (!entry) return
+    entry.grants.forEach((grant) => this.deps.resources.release(grant))
     this.entries.delete(id)
+    const job = entry.job
+    if (job?.status !== 'converting') return
+    for (const other of this.entries.values()) {
+      if (other.job === job) return
+    }
+    this.jobs.delete(entry.identity)
+    job.controller.abort()
   }
 
   dispose(): void {
     this.disposed = true
-    this.downloads.forEach((download) => download.abort())
     this.children.forEach((child) => child.kill())
     for (const id of this.entries.keys()) this.release(id)
   }
@@ -204,6 +211,11 @@ export class AudioPreviewService {
         .flatMap((entry) => [entry.output, entry.job?.output])
         .filter((file): file is string => Boolean(file))
     )
+    // Downloads use the source key until the content digest is known.
+    for (const [key, job] of this.jobs) {
+      active.add(`${this.outputPath(key)}.download`)
+      active.add(`${job.output}.partial.m4a`)
+    }
     const files = await Promise.all(
       (await readdir(this.deps.cacheDirectory)).map(async (name) => {
         const file = path.join(this.deps.cacheDirectory, name)
@@ -212,13 +224,7 @@ export class AudioPreviewService {
     )
     let size = files.reduce((sum, item) => sum + item.info.size, 0)
     for (const { file, info } of files.sort((a, b) => a.info.mtimeMs - b.info.mtimeMs)) {
-      if (
-        active.has(file) ||
-        [...this.jobs.values()].some(
-          (job) => job.status === 'converting' && file.startsWith(job.output)
-        )
-      )
-        continue
+      if (active.has(file)) continue
       if (
         size <= 512 * 1024 * 1024 &&
         Date.now() - info.mtimeMs < 30 * 86400000 &&
@@ -269,7 +275,7 @@ export class AudioPreviewService {
     return (this.deps.fetch || globalThis.fetch)(source, init)
   }
 
-  private async probe(file: string): Promise<AudioInfo> {
+  private async probe(file: string, signal?: AbortSignal): Promise<AudioInfo> {
     const task = execFileAsync(
       this.deps.ffprobePath,
       [
@@ -283,7 +289,7 @@ export class AudioPreviewService {
         'json',
         file
       ],
-      { timeout: 30000, maxBuffer: 1024 * 1024, windowsHide: true }
+      { timeout: 30000, maxBuffer: 1024 * 1024, windowsHide: true, signal }
     )
     this.children.add(task.child)
     const { stdout } = await task.finally(() => this.children.delete(task.child))
@@ -302,31 +308,51 @@ export class AudioPreviewService {
     forceRebuild: boolean
   ): Promise<void> {
     await mkdir(this.deps.cacheDirectory, { recursive: true })
-    // Keep the .m4a suffix on the temporary file so FFmpeg can pick its muxer by extension.
-    const temporary = `${job.output}.partial.m4a`
+    const { signal } = job.controller
     const download = `${job.output}.download`
     try {
-      if (!forceRebuild && (await this.exists(job.output))) return
-      let source = entry.source
+      signal.throwIfAborted()
       if (entry.remote) {
-        const controller = new AbortController()
-        this.downloads.add(controller)
-        try {
-          const response = await this.fetch(source, {
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(300000)])
-          })
-          if (!response.ok || !response.body) throw new Error('Audio download failed')
-          await pipeline(
-            Readable.fromWeb(response.body as import('node:stream/web').ReadableStream<Uint8Array>),
-            createWriteStream(download)
-          )
-          source = download
-          entry.info = await this.probe(source)
-        } finally {
-          this.downloads.delete(controller)
+        const response = await this.fetch(entry.source, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(300000)])
+        })
+        if (!response.ok || !response.body) {
+          await response.body?.cancel()
+          throw new Error('Audio download failed')
         }
+        const hash = createHash('sha256')
+        await pipeline(
+          Readable.fromWeb(response.body as import('node:stream/web').ReadableStream<Uint8Array>),
+          new Transform({
+            transform(chunk: Buffer, _encoding, callback) {
+              hash.update(chunk)
+              callback(null, chunk)
+            }
+          }),
+          createWriteStream(download),
+          { signal }
+        )
+        job.output = this.outputPath(`content:${hash.digest('hex')}`)
       }
-      if (this.disposed) throw new Error('Audio preview closed')
+      if (!forceRebuild && (await this.exists(job.output))) return
+      signal.throwIfAborted()
+      const source = entry.remote ? download : entry.source
+      const info = entry.remote ? await this.probe(source, signal) : entry.info
+      signal.throwIfAborted()
+      await this.transcode(source, info?.duration, job)
+    } finally {
+      if (entry.remote) await rm(download, { force: true })
+    }
+  }
+
+  private async transcode(
+    source: string,
+    duration: number | undefined,
+    job: ConversionJob
+  ): Promise<void> {
+    const { signal } = job.controller
+    const temporary = `${job.output}.partial.m4a`
+    try {
       await new Promise<void>((resolve, reject) => {
         const child = spawn(
           this.deps.ffmpegPath,
@@ -353,10 +379,13 @@ export class AudioPreviewService {
             '-nostats',
             temporary
           ],
-          { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
+          { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
         )
         this.children.add(child)
-        let stderr = ''
+        const cancel = (): void => {
+          child.kill()
+        }
+        signal.addEventListener('abort', cancel, { once: true })
         let progress = ''
         child.stdout?.on('data', (data: Buffer) => {
           progress += data.toString()
@@ -364,30 +393,29 @@ export class AudioPreviewService {
           progress = lines.pop() || ''
           for (const line of lines) {
             if (!line.startsWith('out_time_us=')) continue
-            if (!entry.info?.duration) {
+            if (!duration) {
               job.progress = Math.min(99, job.progress + 1)
               continue
             }
             job.progress = Math.min(
               99,
-              Math.max(0, (Number(line.slice(12)) / 1000000 / entry.info.duration) * 100)
+              Math.max(0, (Number(line.slice(12)) / 1000000 / duration) * 100)
             )
           }
         })
-        child.stderr?.on('data', (data: Buffer) => {
-          stderr = (stderr + data.toString()).slice(-4000)
-        })
         child.once('error', reject)
         child.once('close', (code) => {
+          signal.removeEventListener('abort', cancel)
           this.children.delete(child)
           if (code === 0) resolve()
-          else reject(new Error(`FFmpeg exited ${code}: ${stderr}`))
+          else reject(new Error(`FFmpeg exited ${code}`))
         })
       })
+      signal.throwIfAborted()
       if (!(await this.exists(temporary))) throw new Error('Empty audio conversion')
       await rename(temporary, job.output)
     } finally {
-      await Promise.all([rm(temporary, { force: true }), rm(download, { force: true })])
+      await rm(temporary, { force: true })
     }
   }
 }

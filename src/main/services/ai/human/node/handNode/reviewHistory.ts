@@ -1,6 +1,6 @@
 import type { ChatMessageLogRecord } from '../../../../../../shared/types'
 import { orderMessageLogBySeq, resolveHistoryFloor } from '../../memory/transcript'
-import { estimateTextTokens } from '../../utils/tokenEstimate'
+import { estimateTextTokens, takeTokenPrefix } from '../../utils/tokenEstimate'
 
 type RecordKind = 'authorization' | 'message' | 'tool'
 const limits = { message: 6000, tool: 4000, entry: 3000, toolEntry: 500, otherCount: 40 }
@@ -66,7 +66,13 @@ export function buildReviewHistory(
       const cap = Math.min(budget[bucket], kind === 'tool' ? limits.toolEntry : limits.entry)
       let line = text
       if (estimateTextTokens(text + '\n') > cap) {
-        line = text.slice(0, cap * 4 - 12) + '…[已截断]'
+        const marker = '…[已截断]'
+        const available = cap - estimateTextTokens(marker + '\n')
+        if (available <= 0) {
+          omitted++
+          continue
+        }
+        line = takeTokenPrefix(text, available) + marker
         shortened++
       }
       budget[bucket] -= estimateTextTokens(line + '\n')

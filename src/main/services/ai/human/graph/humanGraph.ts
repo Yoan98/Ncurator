@@ -2,12 +2,11 @@ import { SubagentBlockedError } from '../../run/toolPolicy'
 import { END, START, StateGraph } from '@langchain/langgraph'
 import { SystemMessage } from '@langchain/core/messages'
 import type { AiRunContext, HumanRunDispatchOptions } from '../../types'
-import { HUMAN_GRAPH_RECURSION_LIMIT, HUMAN_MAX_ACTIVE_TOOLS } from '../constants'
+import { HUMAN_GRAPH_RECURSION_LIMIT } from '../constants'
 import type { HumanState, HumanTaskInput, HumanTaskOutput } from '../types'
 import { createBrainNode } from '../node/brainNode'
 import { createContextCompactionNode } from '../node/contextCompactionNode'
 import { createContextBudgetNode } from '../node/contextBudgetNode'
-import { createSkillLoadingNode } from '../node/skillLoadingNode'
 import { createToolsetLoadingNode } from '../node/toolsetLoadingNode'
 import { createPlanNode } from '../node/planNode'
 import { createHandNode } from '../node/handNode'
@@ -18,9 +17,7 @@ import { createHumanRunStateSchema, createInitialHumanState } from '../state/sch
 import { buildBrainSystemPrompt } from '../prompts/brain'
 import { projectMessageLogRecords } from '../memory/transcript'
 import { projectBrainMessagesFromLog } from '../memory/brainMessageProjection'
-import { getToolsetAccess } from '../toolsets'
-import { fitToolsetIdsToToolBudget } from '../node/toolsetLoadingNode/toolBudget'
-import { isSkillName } from '../userSkills'
+import { fitActiveToolsets } from '../systemContext'
 import { classifyThrownErrorToAiRunFailure } from '../../utils/runFailure'
 import { applyDeliverySideEffects } from '../node/brainNode/finalizeDelivery'
 
@@ -50,7 +47,6 @@ export const createHumanGraphRunner = (input: { ctx: AiRunContext }) => {
         cache,
         emitAnswerEvents: Boolean(options.emitAnswerEvents)
       })
-      const skillLoadingNode = createSkillLoadingNode({ ctx, cache })
       const toolsetLoadingNode = createToolsetLoadingNode({ ctx, cache })
       const planNode = createPlanNode({ ctx, cache })
       const handNode = createHandNode({ ctx, cache })
@@ -74,9 +70,6 @@ export const createHumanGraphRunner = (input: { ctx: AiRunContext }) => {
           cache.currentState = nextState
           return nextState
         })
-        .addNode('human_skill_loading_node', (state) =>
-          runNode(state as HumanState, skillLoadingNode)
-        )
         .addNode('human_toolset_loading_node', (state) =>
           runNode(state as HumanState, toolsetLoadingNode)
         )
@@ -103,16 +96,12 @@ export const createHumanGraphRunner = (input: { ctx: AiRunContext }) => {
         })
         .addConditionalEdges('human_dispatch_node', (state) => {
           const humanState = state as HumanState
-          if (humanState.execution.stage === 'skill_loading') return 'human_skill_loading_node'
           if (humanState.execution.stage === 'toolset_loading') return 'human_toolset_loading_node'
           if (humanState.execution.stage === 'plan') return 'human_plan_node'
           if (humanState.execution.stage === 'hand') return 'human_hand_node'
           if (humanState.execution.stage === 'interaction') return 'human_interaction_node'
           return 'human_context_budget_node'
         })
-        .addConditionalEdges('human_skill_loading_node', (state) =>
-          routeToolReturn(state as HumanState)
-        )
         .addConditionalEdges('human_toolset_loading_node', (state) =>
           routeToolReturn(state as HumanState)
         )
@@ -127,24 +116,7 @@ export const createHumanGraphRunner = (input: { ctx: AiRunContext }) => {
       cache.currentState = baseInitialState
       const messageLogRecords = await ctx.loadMessageLog()
       const logProjection = projectMessageLogRecords(messageLogRecords)
-      const access = getToolsetAccess(ctx)
-      const fittedToolsets = fitToolsetIdsToToolBudget({
-        existingToolsetIds: logProjection.loadedToolsetIds.filter(access.isLoadable),
-        requestedToolsetIds: [],
-        maxActiveTools: HUMAN_MAX_ACTIVE_TOOLS,
-        ...access.budget
-      })
-      if (!fittedToolsets.ok) throw new Error('Builtin tools exceed the active tool limit.')
-      const loadedToolsetIds = fittedToolsets.loadedToolsetIds
-      if (loadedToolsetIds.length !== logProjection.loadedToolsetIds.length) {
-        await ctx.appendMessageLog([
-          {
-            kind: 'annotation',
-            eventType: 'toolset_state_updated',
-            payload: { loadedToolsetIds }
-          }
-        ])
-      }
+      const loadedToolsetIds = await fitActiveToolsets(ctx, logProjection.loadedToolsetIds)
       const initialState: HumanState = {
         ...baseInitialState,
         task: options.initialState?.task || taskInput,
@@ -152,8 +124,7 @@ export const createHumanGraphRunner = (input: { ctx: AiRunContext }) => {
           plan: logProjection.plan,
           compactions: []
         },
-        toolsets: { loadedToolsetIds },
-        skills: { loadedSkillNames: logProjection.loadedSkillNames.filter(isSkillName) }
+        toolsets: { loadedToolsetIds }
       }
       cache.currentState = initialState
       cache.currentUserLogAppended =

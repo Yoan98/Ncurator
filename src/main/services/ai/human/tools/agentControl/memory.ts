@@ -11,6 +11,7 @@ export function buildMemoryTool({ ctx, runId, taskId }: ToolFamilyBuildInput) {
       if (ctx.isSubagent) throw new Error('只有主 agent 可以修改记忆')
       if (!ctx.partnerMemory) throw new Error('记忆服务不可用')
       const partnerId = ctx.partnerOwnerId ?? ctx.partnerId
+      if (!ctx.partnerMemory.get(partnerId).enabled) throw new Error('长期记忆已关闭')
       if (args.action === 'append' && args.content)
         ctx.partnerMemory.propose(partnerId, { action: 'append', content: args.content })
       else if (args.action === 'edit' && args.edits)

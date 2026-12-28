@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { UserSkillOption } from '../../../../shared/userSkills'
-import { MAX_USER_SKILL_BODY_BYTES } from '../../../../shared/userSkills'
 import { skillError } from './skillErrors'
 
 export function usePartnerSkillDraft(open: boolean, partnerId: string | null) {
@@ -40,7 +39,7 @@ export function usePartnerSkillDraft(open: boolean, partnerId: string | null) {
                   id: `unavailable:${name}`,
                   name,
                   description: '',
-                  bodyBytes: null
+                  error: 'unavailable'
                 }))
             ])
             if (!refresh || !dirtyRef.current) {
@@ -63,9 +62,6 @@ export function usePartnerSkillDraft(open: boolean, partnerId: string | null) {
       unsubscribe()
     }
   }, [open, partnerId])
-  const bytes = options
-    .filter((option) => names.includes(option.name))
-    .reduce((sum, option) => sum + (option.bodyBytes ?? 0), 0)
   return {
     options,
     names,
@@ -73,8 +69,6 @@ export function usePartnerSkillDraft(open: boolean, partnerId: string | null) {
     loading,
     error,
     externalChanged,
-    bytes,
-    dirty,
-    overBudget: bytes > MAX_USER_SKILL_BODY_BYTES
+    dirty
   }
 }

@@ -1,3 +1,4 @@
+import { estimateToolTokens } from '../../../../src/main/services/ai/human/toolBudget'
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -214,7 +215,7 @@ describe('ai unit context budget node', () => {
     expect(nextState.execution.stage).toBe('brain')
     expect(nextState.execution.contextBudget).toMatchObject({
       basis: 'initial',
-      budgetTokens: 0,
+      budgetTokens: estimateToolTokens(ctx, []),
       contextWindowTokens: DEFAULT_EFFECTIVE_CONTEXT_WINDOW_TOKENS,
       hasCompressibleHistory: false,
       usageAvailable: true,
@@ -336,7 +337,7 @@ describe('ai unit context budget node', () => {
       decision: 'continue',
       snapshot: {
         basis: 'usage_unavailable',
-        budgetTokens: 0,
+        budgetTokens: estimateToolTokens(ctx, []),
         usageAvailable: true,
         hasCompressibleHistory: false,
         contextWindowTokens: DEFAULT_EFFECTIVE_CONTEXT_WINDOW_TOKENS
@@ -460,7 +461,7 @@ describe('ai unit context budget node', () => {
       decision: 'continue',
       snapshot: {
         basis: 'post_compaction',
-        budgetTokens: 0,
+        budgetTokens: estimateToolTokens(ctx, []),
         usageAvailable: true,
         contextWindowTokens: DEFAULT_EFFECTIVE_CONTEXT_WINDOW_TOKENS
       }

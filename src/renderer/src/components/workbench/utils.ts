@@ -137,7 +137,7 @@ const getDisplayGroupText = (
     return sentence(text(t(($) => $.workbench.couldNotOrganizeTheContext)))
   }
   if (display.kind === 'tool') {
-    if (display.toolName === 'load_toolset' || display.toolName === 'load_skill')
+    if (display.toolName === 'load_toolset')
       return sentence(
         text(getAssistantToolItemCopy(display.toolName, status, display.input).headerShort)
       )

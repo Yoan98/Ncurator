@@ -5,18 +5,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AiRunContext } from '../../../../src/main/services/ai/types'
 import { buildModelToolResultDelivery } from '../../../../src/main/services/ai/human/shared/modelToolResult'
 import {
-  buildTruncatedToolResultMessage,
-  countUnicodeCharacters,
-  sliceUnicodeCharacters,
-  sliceUnicodeCharactersFromEnd,
-  TOOL_RESULT_HEAD_MAX_CHARS,
-  TOOL_RESULT_SPILL_MAX_CHARS,
-  TOOL_RESULT_TAIL_MAX_CHARS
-} from '../../../../src/main/services/ai/human/shared/toolResultPersistence'
+  estimateTextTokens,
+  truncateMiddle
+} from '../../../../src/main/services/ai/human/utils/tokenEstimate'
 import { stripTerminalControlText } from '../../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
 
 describe('ai unit tool result truncation', () => {
-  it('delivers thousands of short lines and spills only above the Unicode budget', async () => {
+  it('delivers thousands of short lines and spills only above the token budget', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-results-'))
     vi.stubEnv('NCURATOR_USER_DATA_PATH', root)
     const ctx = { platform: 'macos', partnerId: 'test', runId: 'run' } as AiRunContext
@@ -34,83 +29,49 @@ describe('ai unit tool result truncation', () => {
     try {
       const suffix = '[status: succeeded]\n[exitCode: 0]'
       const shortLines = 'x\n'.repeat(3000)
-      const protectedSuffixLength = suffix.length + 1
       expect(await deliver(shortLines)).toEqual({
         ok: true,
-        content: shortLines + suffix,
-        protectedSuffixLength
+        content: shortLines + suffix
       })
-      const rows = '😀'.repeat(999) + '\n'
-      const exact = rows.repeat(31) + '中'.repeat(999 - suffix.length) + '\n'
-      const inline = await deliver(exact)
-      expect(inline).toEqual({ ok: true, content: exact + suffix, protectedSuffixLength })
-      expect(countUnicodeCharacters(inline.content)).toBe(TOOL_RESULT_SPILL_MAX_CHARS)
+
+      const huge = await deliver('a'.repeat(40000))
+      expect(huge.content).toContain(suffix)
+      expect(huge.content).not.toContain('完整结果')
       expect(await fs.readdir(root)).toEqual([])
-
-      const spilled = await deliver('a' + exact)
-      expect(spilled.ok).toBe(true)
-      expect(spilled.protectedSuffixLength).toBe(protectedSuffixLength)
-      expect(spilled.content.slice(-protectedSuffixLength)).toBe('\n' + suffix)
-      const location = spilled.content.match(/^完整结果：(.+)$/mu)?.[1]
-      if (!location) throw new Error('Missing result path')
-      expect(await fs.readFile(location, 'utf8')).toBe('a' + exact + suffix)
-
-      // Point the storage root at a regular file to exercise a real filesystem failure.
-      vi.stubEnv('NCURATOR_USER_DATA_PATH', location)
-      const failure = await deliver('a' + exact)
-      expect(failure.ok).toBe(false)
-      expect(failure.content).toContain('无法保存工具 terminal_run 的结果')
-      expect(failure.content).not.toContain('完整结果：')
+      const list = async (name: string) =>
+        buildModelToolResultDelivery({
+          ctx,
+          toolCallId: 'spill',
+          args: {},
+          result: { toolName: 'skill_list', ok: true, data: [{ name, enabled: true }] }
+        })
+      const overhead = Buffer.byteLength((await list('x')).content) - 1
+      const exact = 'a'.repeat(40000 - overhead)
+      expect(estimateTextTokens((await list(exact)).content)).toBe(10000)
+      expect(await fs.readdir(root)).toEqual([])
+      const long = 'start' + '中😀'.repeat(6000) + 'end'
+      const result = await list(long)
+      const file = result.content.match(/完整结果：(.+)/)?.[1]
+      expect(file).toBeTruthy()
+      expect(await fs.readFile(file!, 'utf8')).toContain(long)
+      expect(result.content).toContain('start')
+      expect(result.content).toContain('end')
+      expect(result.content).toContain('中间内容已省略')
+      expect(result.content).not.toContain('�')
+      expect(estimateTextTokens(result.content)).toBeLessThanOrEqual(10000)
     } finally {
       vi.unstubAllEnvs()
       await fs.rm(root, { recursive: true, force: true })
     }
   })
-
-  it('renders a Chinese head/tail spill message with totals', () => {
-    const fullContent = 'x'.repeat(TOOL_RESULT_SPILL_MAX_CHARS + 100)
-    const message = buildTruncatedToolResultMessage({
-      filePath: '/workspace/.ncurator/runtime/toolresult/run-1/abc.txt',
-      head: fullContent.slice(0, TOOL_RESULT_HEAD_MAX_CHARS),
-      tail: fullContent.slice(-TOOL_RESULT_TAIL_MAX_CHARS),
-      totalChars: fullContent.length,
-      totalBytes: fullContent.length,
-      totalLines: 1
-    })
-    expect(message).toContain('结果过长，无法完整显示。')
-    expect(message).toContain('abc.txt')
-    expect(message).toContain('如需更多内容，请使用 file_read 读取。')
-    expect(message).not.toContain('MUST')
-    expect(message).not.toContain('file_search')
-    expect(message).toContain('开头预览：')
-    expect(message).toContain('结尾预览：')
-    expect(message.indexOf('file_read')).toBeLessThan(message.indexOf('开头预览：'))
-  })
-
-  it('returns multiline text rather than a JSON envelope', () => {
-    const message = buildTruncatedToolResultMessage({
-      filePath: '/workspace/.ncurator/runtime/toolresult/run-1/def.txt',
-      head: 'prefix',
-      tail: 'suffix',
-      totalChars: 200_000,
-      totalBytes: 200_000,
-      totalLines: 20
-    })
-    expect(() => JSON.parse(message)).toThrow()
-    expect(message.split('\n').length).toBeGreaterThanOrEqual(8)
-  })
-
-  it('counts and slices Unicode characters without splitting surrogate pairs', () => {
-    const content = `${'x'.repeat(TOOL_RESULT_HEAD_MAX_CHARS - 1)}😀tail`
-    const head = sliceUnicodeCharacters(content, TOOL_RESULT_HEAD_MAX_CHARS)
-    expect(countUnicodeCharacters(content)).toBe(TOOL_RESULT_HEAD_MAX_CHARS + 4)
-    expect(countUnicodeCharacters(head)).toBe(TOOL_RESULT_HEAD_MAX_CHARS)
-    expect(head.endsWith('😀')).toBe(true)
-    expect(head).not.toContain('�')
-    expect(sliceUnicodeCharactersFromEnd(content, 4)).toBe('tail')
+  it('does not split multibyte characters at either cut', () => {
+    for (let n = 1; n < 100; n++) {
+      const page = truncateMiddle('😀中'.repeat(200), n)
+      expect(page).not.toContain('�')
+      expect(estimateTextTokens(page)).toBeLessThanOrEqual(n)
+    }
   })
 })
-
 describe('ai unit terminal control text', () => {
   it('collapses carriage-return overwritten progress lines', () => {
     const raw = 'downloading 10%\rdownloading 50%\rdownloading 100%\n'

@@ -1,3 +1,5 @@
+import { resolveCompactionTailTokens, resolveEffectiveContextWindowTokens } from '../constants'
+import { estimateTextTokens, truncateMiddle } from '../utils/tokenEstimate'
 import type { BaseMessage } from '@langchain/core/messages'
 import type { ChatMessageLogRecord } from '../../../../../shared/types'
 import type { AiRunContext } from '../../types'
@@ -28,6 +30,43 @@ const buildCurrentUserMessage = (input: { ctx: AiRunContext; state: HumanState }
     ).content
   )
 
+// Keep the current run's original requests independent of repeated summary rewrites.
+function foldedRequests(
+  records: ChatMessageLogRecord[],
+  through: number,
+  ctx: AiRunContext
+): string {
+  let remaining = Math.min(
+    20_000,
+    resolveCompactionTailTokens(
+      resolveEffectiveContextWindowTokens(ctx.humanRuntimeOverrides?.modelContextWindowTokens)
+    )
+  )
+  const requests: string[] = []
+  for (let i = records.length - 1; i >= 0 && remaining > 0; i--) {
+    const { entry, seq, runId } = records[i]
+    if (
+      seq > through ||
+      runId !== ctx.runId ||
+      entry.kind !== 'user' ||
+      entry.context.displayOnly ||
+      (entry.context.source && entry.context.source !== 'question_reply')
+    )
+      continue
+    const text = entry.input?.trim()
+    if (!text) continue
+    requests.push(truncateMiddle(text, remaining))
+    remaining -= estimateTextTokens(text) + 1
+  }
+  return requests.length
+    ? `
+
+<当前任务原始要求>
+${requests.reverse().join('\n')}
+</当前任务原始要求>`
+    : ''
+}
+
 export const projectBrainMessagesFromLog = (input: {
   records: ChatMessageLogRecord[]
   ctx: AiRunContext
@@ -55,7 +94,10 @@ export const projectBrainMessagesFromLog = (input: {
   const checkpointSummary = floor.compactionCheckpoint?.summary.trim()
   if (checkpointSummary) {
     messages.push(
-      createCompactedBrainUserMessage(wrapCompactionCheckpointContent(checkpointSummary))
+      createCompactedBrainUserMessage(
+        wrapCompactionCheckpointContent(checkpointSummary) +
+          foldedRequests(ordered, floor.historyFloorSeq, input.ctx)
+      )
     )
   }
   const currentIndex = appendCurrentUser && currentUser ? projectedRecords.indexOf(currentUser) : -1

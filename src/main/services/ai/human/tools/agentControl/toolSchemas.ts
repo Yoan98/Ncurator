@@ -1,21 +1,10 @@
 import { z } from 'zod/v4'
 import { humanPlanItemSchema } from '../../schema'
 
-const skillNameSchema = z
-  .string()
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-  .max(64)
-
 export const createLoadToolsetSchema = (names: readonly string[]) =>
   z.strictObject({
     toolsetNames: z.array(z.enum(names)).min(1)
   })
-
-export const LOAD_SKILL_SCHEMA = z
-  .object({
-    skillNames: z.array(skillNameSchema).min(1).describe('当前伙伴 skill 目录中的名称')
-  })
-  .strict()
 
 export const UPDATE_PLAN_SCHEMA = z.strictObject({
   plan: z.array(humanPlanItemSchema).min(1).describe('任务计划条目')

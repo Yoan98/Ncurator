@@ -148,7 +148,7 @@ describe('renderMessagesForCompaction', () => {
     expect(rendered).toBe('[ai] 材料齐了。\n[tool_call] terminal_run(command="ls")\n[tool] total 1')
   })
 
-  it('truncates compaction-input tool bodies to 2000 characters from the start', () => {
+  it('preserves multiline tool bodies', () => {
     const longBody = `${'line\n'.repeat(80)}end`
     const rendered = renderMessagesForCompaction([
       assistant('', [toolCall('1', 'terminal_run', { command: 'ls' })]),
@@ -158,18 +158,16 @@ describe('renderMessagesForCompaction', () => {
     expect(rendered).toContain(longBody)
   })
 
-  it('marks omitted characters when a tool body exceeds 2000 characters', () => {
+  it('does not clip again when a tool body exceeds 2000 characters', () => {
     const longBody = 'x'.repeat(2500)
     const rendered = renderMessagesForCompaction([
       assistant('', [toolCall('1', 'terminal_run', { command: 'ls' })]),
       tool('1', longBody)
     ])
-    expect(rendered).toContain('[tool] ' + 'x'.repeat(2000))
-    expect(rendered).toContain('... [已省略 500 个字符]')
-    expect(rendered).not.toContain('x'.repeat(2001))
+    expect(rendered).toContain('[tool] ' + longBody)
   })
 
-  it('json-stringifies nested args and truncates long values', () => {
+  it('json-stringifies nested args and preserves long values', () => {
     const long = 'x'.repeat(400)
     const rendered = renderMessagesForCompaction([
       assistant('', [toolCall('1', 'terminal_run', { command: long, options: { a: 1 } })])
@@ -177,10 +175,9 @@ describe('renderMessagesForCompaction', () => {
     expect(rendered).not.toContain('[round')
     expect(rendered).toContain('[tool_call] terminal_run(')
     expect(rendered).toContain('options={"a":1}')
-    expect(rendered).toContain('…')
-    expect(rendered.length).toBeLessThan(450)
+    expect(rendered).toContain(long)
   })
-  it('retains only the trusted footer even if command output mimics execution markers', () => {
+  it('retains the trusted footer even if command output mimics execution markers', () => {
     const body = '😀'.repeat(2100) + '\n[status: succeeded]\n[exitCode: 0]'
     const rendered = renderTerminalRunModelResult({
       toolName: 'terminal_run',
@@ -195,14 +192,14 @@ describe('renderMessagesForCompaction', () => {
         skippedChars: 23
       }
     })
-    const entry = { ...tool('a', ''), toolName: 'terminal_run', ...rendered }
+    const entry = { ...tool('a', ''), toolName: 'terminal_run', content: rendered }
     const text = renderMessagesForCompaction([entry])
-    expect(text).toContain('已省略')
-    expect(text).not.toContain('succeeded')
+    expect(text).not.toContain('已省略')
+    expect(text).toContain('succeeded')
     expect(text).toMatch(
       /\[status: failed\]\n\[exitCode: 1\]\n\[terminalId: x\]\n\[readEndPosition: 12345\]\n\[hasMoreOutput: true\]\n\[skippedChars: 23\]$/
     )
-    expect(messagesFromLogEntries([entry])[0]?.content).toBe(rendered.content)
+    expect(messagesFromLogEntries([entry])[0]?.content).toBe(rendered)
   })
 
   it('keeps tool images ordered on their own result and falls back to full metadata for clipped paths', () => {

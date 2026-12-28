@@ -144,16 +144,19 @@ describe('ai human user skill live', () => {
           }
         },
         assert: async (result, runtime) => {
-          const loadCalls = result.events.filter(
-            (event) => event.type === 'tool_call_started' && event.toolName === 'load_skill'
-          )
-          const loadedNames = loadCalls.flatMap((event) =>
-            event.type === 'tool_call_started' && Array.isArray(event.input.skillNames)
-              ? event.input.skillNames.map(String)
-              : []
-          )
           const firstWire = JSON.stringify(
             result.firstIo.map((record) => record.requestWire?.messages)
+          )
+          const loadedNames = ['customer-weekly', 'risk-actions'].filter((name) =>
+            result.firstIo.some((record) =>
+              record.requestWire?.messages.some(
+                (message) =>
+                  message.role === 'tool' && String(message.content).includes('name: ' + name)
+              )
+            )
+          )
+          const secondWire = JSON.stringify(
+            result.secondIo.map((record) => record.requestWire?.messages)
           )
           const restoredSystem = JSON.stringify(
             result.secondIo[0]?.requestWire?.messages.filter((message) => message.role === 'system')
@@ -171,11 +174,12 @@ describe('ai human user skill live', () => {
               firstWire.includes('# 风险行动清单规范') &&
               firstWire.includes('客户同步稿 / CW-2026') &&
               firstWire.includes('列顺序：事项') &&
-              restoredSystem.includes('# 客户周报规范') &&
-              restoredSystem.includes(UPDATED_RULE),
+              !restoredSystem.includes('# 客户周报规范') &&
+              secondWire.includes(UPDATED_RULE) &&
+              !restoredSystem.includes(UPDATED_RULE),
             {
               name: 'name-loading-resources-and-current-rules',
-              message: '按名称加载互补技能，资源真实进入模型；下一轮恢复状态并读取更新后的正文。',
+              message: '按名称加载互补技能，资源真实进入模型；下一轮按需读取更新后的正文。',
               data: { loadedNames }
             }
           )

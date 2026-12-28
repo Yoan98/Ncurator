@@ -137,7 +137,7 @@ export class AiPerformanceLog {
   }
 
   controlStarted(id: string, name: string): void {
-    if (['load_skill', 'load_toolset', 'update_plan', 'ask_user_question'].includes(name)) {
+    if (['load_toolset', 'update_plan', 'ask_user_question'].includes(name)) {
       this.controls.set(id, Date.now())
     }
   }

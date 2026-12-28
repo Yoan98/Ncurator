@@ -41,7 +41,7 @@ export const returnToBrainAfterTrace = (input: {
   cache: HumanRuntimeCache
   state: HumanState
   traceItems: HumanTraceItemInput[]
-  stage: 'human_toolset_loading' | 'human_skill_loading' | 'human_hand'
+  stage: 'human_toolset_loading' | 'human_hand'
   overrides?: HumanStateOverrides<'trace'>
 }): HumanState => {
   const nextState = returnToBrainAfterTraceState({

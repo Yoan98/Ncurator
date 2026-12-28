@@ -1,3 +1,4 @@
+import { estimateTextTokens, truncateMiddle } from './utils/tokenEstimate'
 import { isUtf8 } from 'node:buffer'
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
@@ -7,9 +8,8 @@ const AGENTS_FILE_NAME_UPPER = 'AGENTS.MD'
 const SYSTEM_REMINDER_CLOSE = '</system-reminder>'
 const MAX_SOURCE_BYTES = 1024 * 1024
 
-export const WORKSPACE_INSTRUCTION_MAX_FILE_BYTES = 16 * 1024
-const WORKSPACE_INSTRUCTION_HEAD_BYTES = 10 * 1024
-const WORKSPACE_INSTRUCTION_TAIL_BYTES = 6 * 1024
+export const WORKSPACE_INSTRUCTION_FILE_TOKENS = 4096
+const WORKSPACE_INSTRUCTION_TOTAL_TOKENS = 8192
 
 type WorkspaceInstructionFile = {
   absolutePath: string
@@ -39,49 +39,20 @@ const isPathInside = (root: string, target: string): boolean => {
 const escapeInstructionSection = (value: string): string =>
   value.replaceAll(SYSTEM_REMINDER_CLOSE, '<\\/system-reminder>')
 
-const truncateToHead = (buffer: Buffer): string => {
-  if (buffer.length <= WORKSPACE_INSTRUCTION_HEAD_BYTES) return buffer.toString('utf8')
-  return buffer.toString('utf8', 0, WORKSPACE_INSTRUCTION_HEAD_BYTES).replace(/\uFFFD+$/, '')
-}
-
-const truncateToTail = (buffer: Buffer): string => {
-  if (buffer.length <= WORKSPACE_INSTRUCTION_TAIL_BYTES) return buffer.toString('utf8')
-  return buffer
-    .toString('utf8', buffer.length - WORKSPACE_INSTRUCTION_TAIL_BYTES)
-    .replace(/^\uFFFD+/, '')
-}
-
 const buildLoadedFile = (
   absolutePath: string,
   realPath: string,
-  content: string
+  text: string,
+  limit: number
 ): LoadedWorkspaceInstructionFile => {
-  const buffer = Buffer.from(content, 'utf8')
-  if (buffer.length <= WORKSPACE_INSTRUCTION_MAX_FILE_BYTES) {
-    return {
-      absolutePath,
-      realPath,
-      content,
-      originalBytes: buffer.length,
-      includedBytes: buffer.length,
-      truncated: false
-    }
-  }
-
-  const head = truncateToHead(buffer)
-  const tail = truncateToTail(buffer)
-  const headBytes = Buffer.byteLength(head, 'utf8')
-  const tailBytes = Buffer.byteLength(tail, 'utf8')
-  const omittedBytes = Math.max(0, buffer.length - headBytes - tailBytes)
-  const notice = `[... 中间省略 ${omittedBytes} 字节；完整内容见 ${absolutePath} ...]`
-
+  const content = truncateMiddle(text, limit, '\n[... 中间省略，完整内容见上方文件路径 ...]\n')
   return {
     absolutePath,
     realPath,
-    content: `${head}\n\n${notice}\n\n${tail}`,
-    originalBytes: buffer.length,
-    includedBytes: headBytes + tailBytes,
-    truncated: true
+    content,
+    originalBytes: Buffer.byteLength(text),
+    includedBytes: Buffer.byteLength(content),
+    truncated: content !== text
   }
 }
 
@@ -98,6 +69,7 @@ const readUtf8File = async (absolutePath: string): Promise<string | undefined> =
 }
 
 const readWorkspaceAgentsFile = async (
+  limit: number,
   root: string,
   rootReal: string
 ): Promise<LoadedWorkspaceInstructionFile | undefined> => {
@@ -118,7 +90,7 @@ const readWorkspaceAgentsFile = async (
       if (!isPathInside(rootReal, realPath)) continue
       const content = await readUtf8File(absolutePath)
       if (!content) continue
-      return buildLoadedFile(absolutePath, realPath, content)
+      return buildLoadedFile(absolutePath, realPath, content, limit)
     } catch {
       continue
     }
@@ -150,6 +122,7 @@ export const loadWorkspaceInstructions = async (
   const seenFiles = new Set<string>()
   const loaded: LoadedWorkspaceInstructionFile[] = []
 
+  let remaining = WORKSPACE_INSTRUCTION_TOTAL_TOKENS
   for (const workspaceRoot of workspaceRoots) {
     const trimmed = String(workspaceRoot || '').trim()
     if (!trimmed) continue
@@ -160,12 +133,18 @@ export const loadWorkspaceInstructions = async (
 
     try {
       const rootReal = await realpath(root)
-      const file = await readWorkspaceAgentsFile(root, rootReal)
+      if (remaining <= 0) break
+      const file = await readWorkspaceAgentsFile(
+        Math.min(remaining, WORKSPACE_INSTRUCTION_FILE_TOKENS),
+        root,
+        rootReal
+      )
       if (!file) continue
       const fileKey = normalizeForCompare(file.realPath)
       if (seenFiles.has(fileKey)) continue
       seenFiles.add(fileKey)
       loaded.push(file)
+      remaining -= estimateTextTokens(file.content)
     } catch {
       continue
     }

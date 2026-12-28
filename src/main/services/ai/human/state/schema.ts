@@ -3,7 +3,6 @@ import {
   humanExecutionSchema,
   humanMemorySchema,
   humanToolsetsSchema,
-  humanSkillsSchema,
   humanStateContractSchema,
   humanTaskInputSchema,
   humanTraceSchema
@@ -43,13 +42,12 @@ const createDefaultHumanTrace = (): HumanState['trace'] => ({
 
 const createDefaultHumanStateFields = (): Pick<
   HumanState,
-  'task' | 'execution' | 'memory' | 'toolsets' | 'skills' | 'trace'
+  'task' | 'execution' | 'memory' | 'toolsets' | 'trace'
 > => ({
   task: createEmptyHumanTaskInput(),
   execution: createDefaultHumanExecution(),
   memory: createDefaultHumanMemory(),
   toolsets: createDefaultHumanToolsets(),
-  skills: { loadedSkillNames: [] },
   trace: createDefaultHumanTrace()
 })
 
@@ -64,7 +62,6 @@ export const createHumanRunStateSchema = () => {
     execution: humanExecutionSchema.default(createDefaultHumanExecution),
     memory: humanMemorySchema.default(createDefaultHumanMemory),
     toolsets: humanToolsetsSchema.default(createDefaultHumanToolsets),
-    skills: humanSkillsSchema.default(() => ({ loadedSkillNames: [] })),
     result: humanStateContractSchema.shape.result,
     trace: humanTraceSchema.default(createDefaultHumanTrace)
   })

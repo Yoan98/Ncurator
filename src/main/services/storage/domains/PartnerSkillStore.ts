@@ -80,14 +80,6 @@ export class PartnerSkillStore {
         meta.baselineSha256
       )
   }
-  listBoundPartners(name: string): { id: string; name: string }[] {
-    return this.sqlite
-      .prepare(
-        `SELECT p.id,p.name FROM partner p JOIN partner_user_skill b ON b.partner_id=p.id
-      JOIN skill_identity s ON s.id=b.skill_id WHERE s.name=? ORDER BY p.name,p.id`
-      )
-      .all(name) as { id: string; name: string }[]
-  }
   listEnabled(partnerId: string): string[] {
     return (
       this.sqlite

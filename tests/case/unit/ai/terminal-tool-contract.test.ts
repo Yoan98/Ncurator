@@ -154,7 +154,7 @@ describe('ai unit terminal tool contract', () => {
 
 describe('tool result data fidelity', () => {
   it('reports a changed exit status even with no new output', () => {
-    const { content } = renderTerminalRunModelResult({
+    const content = renderTerminalRunModelResult({
       toolName: 'terminal_write_stdin',
       args: { terminalId: 'done' },
       data: { status: 'failed', exitCode: 3, output: '' }
@@ -163,7 +163,7 @@ describe('tool result data fidelity', () => {
   })
 
   it('preserves terminal_run data', () => {
-    const { content: rendered } = renderTerminalRunModelResult({
+    const rendered = renderTerminalRunModelResult({
       toolName: 'terminal_run',
       args: {},
       data: {
@@ -188,7 +188,7 @@ describe('tool result data fidelity', () => {
   })
 
   it('keeps pagination usable after the process exits', () => {
-    const { content: rendered } = renderTerminalRunModelResult({
+    const rendered = renderTerminalRunModelResult({
       toolName: 'terminal_run',
       args: {},
       data: {
@@ -206,7 +206,7 @@ describe('tool result data fidelity', () => {
   })
 
   it('preserves terminal_write_stdin data', () => {
-    const { content: rendered } = renderTerminalRunModelResult({
+    const rendered = renderTerminalRunModelResult({
       toolName: 'terminal_write_stdin',
       args: { terminalId: 'term-001' },
       data: {
@@ -223,7 +223,7 @@ describe('tool result data fidelity', () => {
 
   it('renders history loss even on the final page', () => {
     for (const toolName of ['terminal_run', 'terminal_write_stdin']) {
-      const { content: rendered } = renderTerminalRunModelResult({
+      const rendered = renderTerminalRunModelResult({
         toolName,
         args: {},
         data: { status: 'succeeded', exitCode: 0, output: 'tail', skippedChars: 300 }

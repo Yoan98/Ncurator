@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  WORKSPACE_INSTRUCTION_MAX_FILE_BYTES,
+  WORKSPACE_INSTRUCTION_FILE_TOKENS,
   loadWorkspaceInstructions
 } from '../../../../src/main/services/ai/human/workspaceInstructions'
 
@@ -99,8 +99,8 @@ describe('ai unit workspace instructions', () => {
     expect(text).toContain('中间省略')
     expect(text).not.toContain(middleMarker)
     expect(file?.truncated).toBe(true)
-    expect(file?.originalBytes).toBeGreaterThan(WORKSPACE_INSTRUCTION_MAX_FILE_BYTES)
-    expect(file?.includedBytes).toBeLessThanOrEqual(WORKSPACE_INSTRUCTION_MAX_FILE_BYTES)
+    expect(file?.originalBytes).toBeGreaterThan(WORKSPACE_INSTRUCTION_FILE_TOKENS * 4)
+    expect(file?.includedBytes).toBeLessThanOrEqual(WORKSPACE_INSTRUCTION_FILE_TOKENS * 4)
     expect(text).not.toContain('\uFFFD')
   })
 

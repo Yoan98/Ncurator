@@ -1,3 +1,4 @@
+import { textReadCommand } from '../../../../harness/backend/aiToolHarness'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it } from 'vitest'
@@ -56,12 +57,8 @@ describe('ai human mock-llm text-file search', () => {
                   thought: { next: '按命中行号精确读取。' },
                   toolCalls: [
                     {
-                      name: 'file_read',
-                      args: {
-                        sourcePath,
-                        startLine: line + 1,
-                        lineCount: 1
-                      }
+                      name: 'terminal_run',
+                      args: { command: textReadCommand(sourcePath, line + 1) }
                     }
                   ]
                 }
@@ -94,7 +91,7 @@ describe('ai human mock-llm text-file search', () => {
             result.modelReadLocatedSegment,
           {
             name: 'human-text-file-search-locate-read-chain',
-            message: '应通过终端定位行号，再用 startLine 精确读取下一行。',
+            message: '应通过终端定位行号，再按行号 精确读取下一行。',
             data: {
               modelSearchedLog: result.modelSearchedLog,
               modelReadLocatedSegment: result.modelReadLocatedSegment

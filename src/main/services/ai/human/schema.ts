@@ -60,13 +60,6 @@ export const toolCallResultSchema = z.discriminatedUnion('ok', [
 
 const handCallsSchema = z.array(toolCallParamSchema)
 
-const humanSkillLoadingOutcomeSchema = z.object({
-  requestedSkillNames: z.array(z.string().min(1)),
-  loadedSkillNames: z.array(z.string().min(1)),
-  skippedDuplicateSkillNames: z.array(z.string().min(1)),
-  unavailableSkills: z.array(z.object({ name: z.string(), error: z.string() }))
-})
-
 export const humanToolsetLoadingOutcomeSchema = z.object({
   requestedToolsetNames: z.array(z.string().min(1)),
   loadedToolsetIds: z.array(runtimeToolsetIdSchema),
@@ -104,11 +97,6 @@ export const humanNextActionSchema = z.discriminatedUnion('action', [
     toolCallId: z.string().min(1),
     toolName: z.literal('ask_user_question'),
     args: jsonObjectSchema
-  }),
-  z.object({
-    action: z.literal('skill_loading'),
-    wantLoadSkillNames: z.array(z.string().min(1)).min(1),
-    toolCallId: z.string().min(1)
   }),
   z.object({
     action: z.literal('toolset_loading'),
@@ -165,7 +153,7 @@ export const humanDispatchItemSchema = z.object({
   toolCallId: z.string().min(1),
   toolName: z.string().min(1),
   args: jsonObjectSchema,
-  target: z.enum(['skill_loading', 'toolset_loading', 'plan', 'hand', 'interaction'])
+  target: z.enum(['toolset_loading', 'plan', 'hand', 'interaction'])
 })
 
 export const humanExecutionSchema = z.object({
@@ -181,7 +169,6 @@ export const humanExecutionSchema = z.object({
   deliveryGuidanceItems: z.array(deliveryGuidanceItemSchema).optional(),
   lastToolResults: z.array(toolCallResultSchema).optional(),
   lastToolsetLoadingOutcome: humanToolsetLoadingOutcomeSchema.optional(),
-  lastSkillLoadingOutcome: humanSkillLoadingOutcomeSchema.optional(),
   artifacts: z.array(aiArtifactRefSchema),
   fileChanges: fileChangesSummarySchema.optional(),
   evidenceReferences: z.array(humanReferenceSchema).optional(),
@@ -212,15 +199,6 @@ const humanCompactionBlockSchema = z.object({
 export const humanMemorySchema = z.object({
   plan: z.array(humanPlanItemSchema),
   compactions: z.array(humanCompactionBlockSchema)
-})
-
-export const humanSkillsSchema = z.object({
-  loadedSkillNames: z.array(
-    z
-      .string()
-      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-      .max(64)
-  )
 })
 
 export const humanToolsetsSchema = z.object({
@@ -259,7 +237,6 @@ export const humanStateContractSchema = z.object({
   execution: humanExecutionSchema,
   memory: humanMemorySchema,
   toolsets: humanToolsetsSchema,
-  skills: humanSkillsSchema,
   result: humanResultSchema.optional(),
   trace: humanTraceSchema
 })

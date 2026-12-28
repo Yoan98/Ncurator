@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { mediaFontAssets } from '../../../scripts/build/runtime/media-assets.mjs'
 import { documentApiAssets, documentInputs } from '../../../scripts/build/runtime/document-api.mjs'
-import { openDocumentCommands } from '../../../src/main/services/documentEngines/runtime/host'
+import { openDocumentCommands } from '../../../src/main/services/ai/human/tools/terminal/commandRuntime'
 import type { AiRunContext } from '../../../src/main/services/ai/types'
 
 // Use production entry points in Node-backed graph tests. Resolve dependencies

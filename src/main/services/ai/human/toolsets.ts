@@ -1,6 +1,6 @@
 import { HUMAN_MAX_ACTIVE_TOOLS } from './constants'
-import { isToolAllowed } from '../run/toolPolicy'
-import type { AiRunContext } from '../types'
+import { isToolAllowed, type AgentToolContext } from '../run/toolPolicy'
+
 import {
   RUNTIME_TOOL_CATALOG,
   RUNTIME_TOOL_NAMES,
@@ -25,7 +25,8 @@ export const RUNTIME_TOOLSET_CATALOG = {
   'agent-control': { source: 'builtin' },
   'kb-retrieval': {
     source: 'external',
-    description: '检索知识库中已索引的大量 Word、Excel、PPT、PDF 等办公文档，定位原文并跨文档汇总，避免逐个读取文件。'
+    description:
+      '检索知识库中已索引的大量 Word、Excel、PPT、PDF 等办公文档，定位原文并跨文档汇总，避免逐个读取文件。'
   },
   'computer-use': {
     source: 'external',
@@ -33,7 +34,8 @@ export const RUNTIME_TOOLSET_CATALOG = {
   },
   subagent: {
     source: 'external',
-    description: '当任务可拆分为多个能独立推进的部分，且并行处理能明显提高效率时，主动委托子 Agent 分工协作。支持查询和续接已有子 Agent。'
+    description:
+      '当任务可拆分为多个能独立推进的部分，且并行处理能明显提高效率时，主动委托子 Agent 分工协作。支持查询和续接已有子 Agent。'
   },
   browser: {
     source: 'external',
@@ -50,10 +52,9 @@ export const RUNTIME_TOOLSET_CATALOG = {
   'chat-history': { source: 'external', description: '回查当前伙伴以往的对话原文。' }
 } as const satisfies Partial<Record<RuntimeToolsetId, ToolsetEntry>>
 
-const registeredToolsetIds = (
-  Object.keys(RUNTIME_TOOLSET_CATALOG) as RuntimeToolsetId[]
-).filter((toolsetId): toolsetId is keyof typeof RUNTIME_TOOLSET_CATALOG =>
-  Object.hasOwn(RUNTIME_TOOLSET_CATALOG, toolsetId)
+const registeredToolsetIds = (Object.keys(RUNTIME_TOOLSET_CATALOG) as RuntimeToolsetId[]).filter(
+  (toolsetId): toolsetId is keyof typeof RUNTIME_TOOLSET_CATALOG =>
+    Object.hasOwn(RUNTIME_TOOLSET_CATALOG, toolsetId)
 )
 
 export const BUILTIN_RUNTIME_TOOLSET_IDS = registeredToolsetIds.filter(
@@ -114,7 +115,7 @@ export const listBuiltinToolsetDefinitions = (): ToolsetDefinition[] =>
 export const listExternalToolsetDefinitions = (): ToolsetDefinition[] =>
   EXTERNAL_RUNTIME_TOOLSET_IDS.map((toolsetId) => getToolsetDefinition(toolsetId))
 
-export const getToolsetAccess = (ctx: Pick<AiRunContext, 'isSubagent' | 'sideChat'>) => {
+export const getToolsetAccess = (ctx: AgentToolContext) => {
   const getToolNames = (id: RuntimeToolsetId) =>
     getToolsetDefinition(id).toolNames.filter((name) => isToolAllowed(ctx, name))
   const isAvailable = (id: string): id is RuntimeToolsetId =>
@@ -151,12 +152,10 @@ export const findEffectiveToolsetIdByToolName = (input: {
   )
 }
 
-export const loadableToolsets = (ctx: Pick<AiRunContext, 'isSubagent' | 'sideChat'>) =>
+export const loadableToolsets = (ctx: AgentToolContext) =>
   EXTERNAL_RUNTIME_TOOLSET_IDS.filter(getToolsetAccess(ctx).isLoadable)
 
-export const renderToolsetCatalog = (
-  ctx: Pick<AiRunContext, 'isSubagent' | 'sideChat'>
-): string => {
+export const renderToolsetCatalog = (ctx: AgentToolContext): string => {
   const { budget } = getToolsetAccess(ctx)
   const render = (id: RuntimeToolsetId) => {
     const count = budget.getToolNames(id).length

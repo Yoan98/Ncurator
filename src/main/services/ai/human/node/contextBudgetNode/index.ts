@@ -1,3 +1,4 @@
+import { estimateToolTokens } from '../../toolBudget'
 import { appendTerminalSessions } from '../../memory/terminalSessions'
 import { refreshSystemContext } from '../../systemContext'
 import { ensureWorkspaceInstructionsMessage } from '../../workspaceInstructionContext'
@@ -117,7 +118,9 @@ export const createContextBudgetNode = (input: { ctx: AiRunContext; cache: Human
     }
 
     await appendTerminalSessions(input.ctx, input.cache)
-    const currentMessageTokenEstimate = estimateMessagesForContext(messages)
+    const currentMessageTokenEstimate =
+      estimateMessagesForContext(messages) +
+      estimateToolTokens(input.ctx, state.toolsets.loadedToolsetIds)
     const records = await input.ctx.loadMessageLog('budget')
     const hasCompressibleHistory = hasCompressibleCompactionHistory(records, retainTokens)
     const contextBudgetSnapshot = buildBudgetSnapshot({

@@ -1,3 +1,4 @@
+import { textReadCommand } from '../../../../harness/backend/aiToolHarness'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { ToolMessage } from '@langchain/core/messages'
@@ -26,7 +27,7 @@ describe('ai tool hand backend', () => {
         const sourcePath = path.join(runtime.workspaceRoot, 'note.txt')
         await fs.writeFile(sourcePath, '原文')
         const calls = [
-          { toolName: 'file_read', args: { sourcePath } },
+          { toolName: 'terminal_run', args: { command: textReadCommand(sourcePath) } },
           ...['approved', 'blocked', 'pending'].map((dir) => ({
             toolName: 'terminal_run',
             args: { command: 'mkdir ' + dir, workdir: runtime.workspaceRoot }

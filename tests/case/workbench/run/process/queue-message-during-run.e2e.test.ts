@@ -20,7 +20,7 @@ import {
 
 const CASE_ID = 'queue-message-during-run'
 const FIRST_INPUT =
-  '请用 file_read 阅读 handoff-a.txt、handoff-b.txt 和 handoff-c.txt，比较三个项目的负责人及各自下一步，并给我一个简短汇总。读取前先用一句话告诉我你会看哪些资料。'
+  '请用 terminal_run 阅读 handoff-a.txt、handoff-b.txt 和 handoff-c.txt，比较三个项目的负责人及各自下一步，并给我一个简短汇总。读取前先用一句话告诉我你会看哪些资料。'
 const FIRST_QUEUED_INPUT = '补充：把需要其他团队配合的事项单独列出来。'
 const SECOND_QUEUED_INPUT = '再补充：按项目分别写出负责人和下一步。核对资料前请先用一句话告诉我你打算怎么核对。'
 
@@ -113,7 +113,7 @@ describe('workbench run e2e', () => {
             name: 'initial-run-file-read-started',
             matches: (event) =>
               event.runId === firstRunStarted.runId &&
-              ((event.type === 'tool_call_started' && event.toolName === 'file_read') ||
+              ((event.type === 'tool_call_started' && event.toolName === 'terminal_run') ||
                 isTerminalForRun(event, firstRunStarted.runId))
           })
           if (readStarted.type !== 'tool_call_started') {
@@ -428,7 +428,7 @@ describe('workbench run e2e', () => {
         },
         assert: async (result, runtime) => {
           await runtime.assertThat(
-            result.readToolName === 'file_read' &&
+            result.readToolName === 'terminal_run' &&
               result.pendingCount === 2 &&
               result.pendingTexts[0]?.includes(FIRST_QUEUED_INPUT) &&
               result.pendingTexts[1]?.includes(SECOND_QUEUED_INPUT) &&
@@ -451,7 +451,7 @@ describe('workbench run e2e', () => {
                 result.reloadedOrder.findIndex(text => text.includes(SECOND_QUEUED_INPUT)) &&
               result.preserved.some(text => text.includes(FIRST_QUEUED_INPUT)) &&
               result.preserved.some(text => text.includes(SECOND_QUEUED_INPUT)) &&
-              result.toolResults.some((event) => event.toolName === 'file_read' && event.ok),
+              result.toolResults.some((event) => event.toolName === 'terminal_run' && event.ok),
             {
               name: 'workbench-queues-messages-during-ai-run',
               message:

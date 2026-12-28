@@ -21,7 +21,6 @@ describe('hand tool scheduling', () => {
         .filter((name) => getToolSpec(name)?.supportsParallel)
         .sort()
     ).toEqual([
-      'file_read',
       'kb_list_documents',
       'kb_search',
       'read_image',
@@ -29,7 +28,7 @@ describe('hand tool scheduling', () => {
       'terminal_write_stdin'
     ])
     const names = [
-      'file_read',
+      'kb_list_documents',
       'terminal_run',
       'file_edit',
       'file_edit',
@@ -66,11 +65,11 @@ describe('hand tool scheduling', () => {
     ])
     const mixedLaunches = Array.from({ length: 6 }, () => [
       call('terminal_run'),
-      call('file_read')
+      call('kb_list_documents')
     ]).flat()
     expect([...handBatches(mixedLaunches)].map((group) => group.length)).toEqual([10, 2])
     const mixed = [
-      ...Array.from({ length: 12 }, () => call('file_read')),
+      ...Array.from({ length: 12 }, () => call('kb_list_documents')),
       call('file_edit'),
       ...Array.from({ length: 3 }, () => call('kb_search'))
     ]
@@ -84,18 +83,18 @@ describe('hand tool scheduling', () => {
       release = resolve
     })
     const pending = runHandBatches(
-      ['file_read', 'kb_search', 'file_edit', 'terminal_run'].map((name) => call(name)),
+      ['kb_list_documents', 'kb_search', 'file_edit', 'terminal_run'].map((name) => call(name)),
       async ({ toolName }) => {
         trace.push(toolName)
-        if (toolName === 'file_read') await gate
+        if (toolName === 'kb_list_documents') await gate
         return { toolName, ok: toolName !== 'kb_search' }
       },
       () => {}
     )
-    expect(trace).toEqual(['file_read', 'kb_search'])
+    expect(trace).toEqual(['kb_list_documents', 'kb_search'])
     release()
     const results = await pending
-    expect(trace).toEqual(['file_read', 'kb_search', 'file_edit', 'terminal_run'])
+    expect(trace).toEqual(['kb_list_documents', 'kb_search', 'file_edit', 'terminal_run'])
     expect(results.map((x) => x.toolName)).toEqual(trace)
     expect(results.map((x) => x.ok)).toEqual([true, false, true, true])
   })
@@ -109,7 +108,7 @@ describe('hand tool scheduling', () => {
     })
     const started: string[] = []
     const calls = Array.from({ length: 15 }, (_, index) => ({
-      toolName: 'file_read',
+      toolName: 'kb_list_documents',
       toolCallId: `read-${String(index).padStart(2, '0')}`,
       args: { sourcePath: `/tmp/${index}.txt` }
     }))
@@ -145,9 +144,9 @@ describe('hand tool scheduling', () => {
     let cancelled = false
     await expect(
       runHandBatches(
-        [call('file_read'), call('kb_search'), call('file_edit')],
+        [call('kb_list_documents'), call('kb_search'), call('file_edit')],
         async ({ toolName }) => {
-          if (toolName === 'file_read') {
+          if (toolName === 'kb_list_documents') {
             cancelled = true
             throw new Error('aborted')
           }

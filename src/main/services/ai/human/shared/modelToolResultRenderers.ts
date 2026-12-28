@@ -1,11 +1,7 @@
 import type { JsonObject, JsonValue } from '../../../../../shared/types'
 import type { ModelResultRenderer, ModelResultRendererInput, ModelResultSpec } from '../tools/types'
 import { resolveToolErrorMessage } from './toolError'
-import {
-  formatReadRangeFooter,
-  renderFileEnvelope,
-  renderNumberedFileLines
-} from './renderFamilies/envelope'
+import { renderFileEnvelope } from './renderFamilies/envelope'
 import { joinGroupedSections, renderGroupedHeader } from './renderFamilies/grouped'
 import { renderUntrustedWebContent } from './renderFamilies/markdownWeb'
 import {
@@ -141,28 +137,6 @@ export const renderTerminalRunModelError: ModelResultRenderer = ({ toolName, dat
     '请确认哪些终端已不再需要，使用 terminal_write_stdin（action="close"）关闭后重试。避免关闭仍在使用的终端。'
   ]
   return lines.join('\n')
-}
-
-export const renderTextFileReadModelResult: ModelResultRenderer = ({ args, data }) => {
-  const obj = isObject(data) ? data : {}
-  const path = readString(args.sourcePath) || ''
-  const content = readString(obj.content) || ''
-  const startLine = readNumber(obj.startLine) ?? 1
-  const endLine = readNumber(obj.endLine) ?? startLine
-  const totalLines = readNumber(obj.totalLines) ?? endLine
-  const nextStartLine = readNumber(obj.nextStartLine)
-  return renderFileEnvelope({
-    path,
-    type: 'text',
-    bodyLines: renderNumberedFileLines({ content, startLine }),
-    footer: formatReadRangeFooter({
-      startLine,
-      endLine,
-      totalLines,
-      nextStartLine,
-      outputLimit: readNumber(obj.outputLimit)
-    })
-  })
 }
 
 export const renderTextFileEditModelResult: ModelResultRenderer = ({ args, data, toolName }) => {
@@ -504,26 +478,6 @@ export const renderReadImageModelResult: ModelResultRenderer = ({ data }) => {
   ])
 }
 
-export const renderLoadSkillModelResult: ModelResultRenderer = ({ data }) => {
-  const outcome = isObject(data) ? data : {}
-  const names = (key: string): string[] =>
-    Array.isArray(outcome[key])
-      ? outcome[key].filter((value): value is string => typeof value === 'string')
-      : []
-  const loaded = names('loadedSkillNames')
-  const duplicates = names('skippedDuplicateSkillNames')
-  const unavailable = Array.isArray(outcome.unavailableSkills)
-    ? outcome.unavailableSkills.filter(isObject)
-    : []
-  return [
-    loaded.length ? `已加载：${loaded.join(', ')}。` : '',
-    duplicates.length ? `已加载，跳过重复项：${duplicates.join(', ')}。` : '',
-    ...unavailable.map((item) => `${readString(item.name)} 不可用：${readString(item.error)}`)
-  ]
-    .filter(Boolean)
-    .join(' ')
-}
-
 export const renderLoadToolsetModelResult: ModelResultRenderer = ({ data }) => {
   if (!isObject(data)) return '未获得工具组加载结果。'
   const names = (items: JsonValue | undefined) => (Array.isArray(items) ? items.join('、') : '')
@@ -544,5 +498,5 @@ export const renderModelResultWith = (
   input: ModelResultRendererInput
 ) => {
   const result = (renderer || renderGenericModelResult)(input)
-  return typeof result === 'string' ? { content: result } : result
+  return { content: result }
 }

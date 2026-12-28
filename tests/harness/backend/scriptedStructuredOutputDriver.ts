@@ -51,19 +51,6 @@ const resolveDecisionToToolCalls = (output: JsonObject, callIndex: number): Scri
       }
     ]
   }
-  if (action === 'skill_loading') {
-    const skillNames = Array.isArray(nextAction.wantLoadSkillNames)
-      ? nextAction.wantLoadSkillNames.filter((item): item is string => typeof item === 'string')
-      : []
-    return [
-      {
-        id: `mock-${callIndex}-skill`,
-        name: 'load_skill',
-        args: { skillNames },
-        type: 'tool_call'
-      }
-    ]
-  }
   if (action === 'hand' || action === 'plan') {
     const calls = Array.isArray(nextAction.calls) ? nextAction.calls : []
     return calls.map((call, index) => {

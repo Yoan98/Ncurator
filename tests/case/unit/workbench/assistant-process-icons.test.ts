@@ -39,27 +39,25 @@ describe('assistant process icons and latest action', () => {
     )
   })
 
-  it('separates loading categories and preserves names, partial failures and resolved management names', () => {
+  it('preserves names, partial failures and resolved management names', () => {
     const skill = getToolDisplayInput(
-      'load_skill',
+      'load_toolset',
       {},
       {
-        requestedSkillNames: ['weekly-report', 'missing'],
-        loadedSkillNames: ['weekly-report'],
-        skippedDuplicateSkillNames: [],
-        unavailableSkills: [{ name: 'missing', error: 'Unavailable' }]
+        toolsetNames: ['weekly-report', 'missing'],
+        loadingSuccessfulNames: ['weekly-report'],
+        loadingFailures: [{ name: 'missing', error: 'Unavailable' }]
       }
     )
     expect(getToolDisplayStatus(skill, 'completed')).toBe('partial_failed')
-    expect(getAssistantToolItemCopy('load_skill', 'partial_failed', skill).headerShort).toBe(
+    expect(getAssistantToolItemCopy('load_toolset', 'partial_failed', skill).headerShort).toBe(
       '加载 weekly-report、missing'
     )
     expect(
-      getAssistantToolItemCopy('load_skill', 'partial_failed', skill)
+      getAssistantToolItemCopy('load_toolset', 'partial_failed', skill)
         .detail.map((item) => item.text)
         .join('')
     ).toContain('missing：Unavailable')
-    expect(resolveItemIconKind({ toolName: 'load_skill' })).toBe('skill_loading')
     expect(
       getAssistantToolItemCopy('load_toolset', 'completed', { toolsetNames: ['scheduled-tasks'] })
         .headerShort
@@ -80,7 +78,6 @@ describe('assistant process icons and latest action', () => {
   })
   it('uses semantic icons for single-tool activities', () => {
     expect(resolveItemIconKind({ toolName: 'terminal_run' })).toBe('terminal')
-    expect(resolveItemIconKind({ toolName: 'file_read' })).toBe('document')
     expect(resolveItemIconKind({ toolName: 'file_edit' })).toBe('edit')
     expect(resolveItemIconKind({ toolName: 'load_toolset' })).toBe('toolset_loading')
     expect(resolveItemIconKind({ toolName: 'ask_user_question' })).toBe('question')

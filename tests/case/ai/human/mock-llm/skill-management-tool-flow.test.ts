@@ -1,3 +1,4 @@
+import { textReadCommand } from '../../../../harness/backend/aiToolHarness'
 import path from 'node:path'
 import type { JsonObject } from '../../../../../src/shared/types'
 import { describe, it } from 'vitest'
@@ -75,7 +76,7 @@ describe('Skill file discovery production flow', () => {
                   })
                 },
                 { output: decision('skill_list', {}) },
-                { output: decision('load_skill', { skillNames: ['report'] }) },
+                { output: decision('terminal_run', { command: textReadCommand(filename) }) },
                 {
                   output: decision('file_write', {
                     mode: 'rewrite',
@@ -120,13 +121,21 @@ describe('Skill file discovery production flow', () => {
             status: output.status,
             childError,
             root: service.getRootDirectory(),
-            systems: runner.io.map(
-              (item) =>
-                item.requestWire?.messages
-                  .filter((message) => message.role === 'system')
-                  .map((message) => message.content)
-                  .join('\n') || ''
+            readEvidence: runner.events.some(
+              (e) =>
+                e.type === 'tool_call_result' &&
+                e.toolName === 'terminal_run' &&
+                JSON.stringify(e.result?.data).includes('RULE-ORIGINAL')
             ),
+            systems: runner.io
+              .filter((item) => item.caller === 'human.brain')
+              .map(
+                (item) =>
+                  item.requestWire?.messages
+                    .filter((message) => message.role === 'system')
+                    .map((message) => message.content)
+                    .join('\n') || ''
+              ),
             initialTools: JSON.stringify(runner.io[0].requestWire?.tools),
             loadedTools: JSON.stringify(runner.io[1].requestWire?.tools),
             skills: service.list(),
@@ -150,7 +159,10 @@ describe('Skill file discovery production flow', () => {
               result.systems[0].includes('<本机信息与文件约定>') &&
               !result.systems[0].includes('runtime_paths.') &&
               !result.systems[0].includes('共享 Skill 目录') &&
-              !result.systems[5]?.includes('\nRULE-ORIGINAL') &&
+              result.readEvidence &&
+              result.systems.every(
+                (s) => !s.includes('\nRULE-ORIGINAL') && !s.includes('\nRULE-UPDATED')
+              ) &&
               result.systems[6]?.includes('RULE-ORIGINAL') === true &&
               result.systems[7]?.includes('RULE-UPDATED') === true &&
               !result.systems.at(-1)?.includes('RULE-UPDATED'),

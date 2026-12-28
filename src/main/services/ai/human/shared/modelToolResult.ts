@@ -3,23 +3,12 @@ import type { AiRunContext } from '../../types'
 import type { ToolCallResult } from '../types'
 import { getToolSpec } from '../tools/registry'
 import { renderGenericModelError, renderModelResultWith } from './modelToolResultRenderers'
-import {
-  buildTruncatedToolResultMessage,
-  countPhysicalLines,
-  countUnicodeCharacters,
-  countUtf8Bytes,
-  persistToolResult,
-  sliceUnicodeCharacters,
-  sliceUnicodeCharactersFromEnd,
-  TOOL_RESULT_HEAD_MAX_CHARS,
-  TOOL_RESULT_SPILL_MAX_CHARS,
-  TOOL_RESULT_TAIL_MAX_CHARS
-} from './toolResultPersistence'
+import { buildTruncatedToolResultMessage, persistToolResult } from './toolResultPersistence'
+import { estimateTextTokens, TOOL_RESULT_MAX_TOKENS, truncateMiddle } from '../utils/tokenEstimate'
 
 export type ModelToolResultDelivery = {
   content: string
   ok: boolean
-  protectedSuffixLength?: number
 }
 
 export const buildModelToolResultDelivery = async (input: {
@@ -42,9 +31,12 @@ export const buildModelToolResultDelivery = async (input: {
   )
 
   const { content } = rendered
-  if (!input.result.ok) return { content, ok: false }
-  const totalChars = countUnicodeCharacters(content)
-  if (totalChars <= TOOL_RESULT_SPILL_MAX_CHARS) return { ...rendered, ok: true }
+  if (!input.result.ok)
+    return { content: truncateMiddle(content, TOOL_RESULT_MAX_TOKENS), ok: false }
+  // Terminal pagination owns the cursor. Never turn a page (including its status) into a new file.
+  if (input.result.toolName === 'terminal_run' || input.result.toolName === 'terminal_write_stdin')
+    return { ...rendered, ok: true }
+  if (estimateTextTokens(content) <= TOOL_RESULT_MAX_TOKENS) return { ...rendered, ok: true }
 
   let filePath: string
   try {
@@ -59,13 +51,6 @@ export const buildModelToolResultDelivery = async (input: {
   return {
     ...rendered,
     ok: true,
-    content: buildTruncatedToolResultMessage({
-      filePath,
-      head: sliceUnicodeCharacters(content, TOOL_RESULT_HEAD_MAX_CHARS),
-      tail: sliceUnicodeCharactersFromEnd(content, TOOL_RESULT_TAIL_MAX_CHARS),
-      totalChars,
-      totalBytes: countUtf8Bytes(content),
-      totalLines: countPhysicalLines(content)
-    })
+    content: buildTruncatedToolResultMessage(content, filePath)
   }
 }

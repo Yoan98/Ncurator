@@ -15,7 +15,7 @@ import { createAiServiceTestRunner } from './aiServiceHarness'
 import { EventCollector } from '../core/eventCollector'
 import { buildBrainSystemPrompt } from '../../../src/main/services/ai/human/prompts/brain'
 import { terminalSessionManager } from '../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
-import { openMediaCommands } from '../../../src/main/services/media/terminal'
+import { openMediaCommands } from '../../../src/main/services/ai/human/tools/terminal/commandRuntime'
 import type { AiRunEvent, VideoFeedbackNode } from '../../../src/shared/types'
 import { UserSkillService } from '../../../src/main/services/skills/UserSkillService'
 import { verifyDocuments } from './documentEngineContract'
@@ -464,7 +464,6 @@ const main = async (): Promise<void> => {
       const tools = events.filter((e) => e.type === 'tool_call_started')
       checks.noSkill =
         skills.list().length === 0 &&
-        !tools.some((e) => e.toolName === 'load_skill') &&
         io.every((c) => !/<skill\s+name=/u.test(c.system))
       checks.noDrawingTask = !tools.some((e) => e.toolName === 'drawing')
       const commands = tools

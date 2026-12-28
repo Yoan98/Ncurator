@@ -8,7 +8,6 @@ import { refreshSystemContext } from '../../../../src/main/services/ai/human/sys
 import { executeToolCall } from '../../../../src/main/services/ai/human/node/handNode/toolExecutor'
 import { buildAvailableTools } from '../../../../src/main/services/ai/human/node/toolsetLoadingNode/toolsetLoader'
 import { createHumanRuntimeCache } from '../../../../src/main/services/ai/human/node/utils/runtimeCache'
-import { buildModelToolResultDelivery } from '../../../../src/main/services/ai/human/shared/modelToolResult'
 import { describe, expect, it } from 'vitest'
 import {
   buildBrainSystemPrompt,
@@ -57,7 +56,7 @@ describe('ai unit brain prompt formatting', () => {
     expect(prompt).toContain('确认用户诉求已满足后，停止调用工具')
   })
 
-  it('places the tagged toolset catalog below memory and the loaded skills below the catalog', () => {
+  it('places the tagged toolset catalog below memory and the skill directory below the catalog', () => {
     const ctx = createFakeCtx()
     const loaded = {
       skill: { name: 'weekly-report', description: '整理周报时使用。' },
@@ -66,8 +65,7 @@ describe('ai unit brain prompt formatting', () => {
     }
     ctx.userSkillService = {
       getRootDirectory: () => '/skills',
-      listEnabled: () => [loaded.skill],
-      loadEnabled: () => loaded
+      listEnabled: () => [loaded.skill]
     }
     ctx.partnerMemory = {
       get: (partnerId) => ({
@@ -78,20 +76,18 @@ describe('ai unit brain prompt formatting', () => {
       }),
       propose: () => undefined
     }
-    const system = buildBrainSystemPrompt({ ctx, loadedSkills: [loaded] })
+    const system = buildBrainSystemPrompt({ ctx })
     const catalogStart = system.indexOf('<工具组目录>')
     const catalogEnd = system.indexOf('</工具组目录>')
     expect(catalogStart).toBeGreaterThan(system.indexOf('</长期记忆>'))
     expect(catalogEnd).toBeGreaterThan(catalogStart)
-    expect(system.indexOf('可用 skill：')).toBeGreaterThan(catalogEnd)
-    expect(system.indexOf('<skill\n')).toBeGreaterThan(catalogEnd)
     expect(system.slice(catalogStart, catalogEnd)).not.toContain('agent-control')
     expect(system.slice(catalogStart, catalogEnd)).toContain('browser')
-    expect(system.slice(catalogStart, catalogEnd)).not.toContain(loaded.body)
+    expect(system).not.toContain(loaded.body)
+    expect(system).toContain('weekly-report：整理周报时使用。')
     expect(system.endsWith('</skill目录>')).toBe(true)
     expect(system.match(/<工具组目录>/g)).toHaveLength(1)
     expect(system).not.toContain('工具组目录：')
-    expect(system).not.toContain('技能')
     expect(system.indexOf('<skill目录>')).toBeGreaterThan(catalogEnd)
     expect(system.match(/<skill目录>/g)).toHaveLength(1)
   })
@@ -186,7 +182,7 @@ describe('ai unit brain prompt formatting', () => {
       expect(String(cache.messages[0].content)).not.toContain('<关于用户>')
       expect(String(cache.messages[0].content)).not.toContain('正在开发桌面应用')
       expect(String(cache.messages[0].content)).not.toContain('<长期记忆>')
-      expect(toolNames()).toEqual(enabledNames)
+      expect(toolNames()).toEqual(enabledNames.filter((n) => n !== 'memory'))
       const snapshot = memory.get(ctx.partnerId)
       const call = {
         ...tools,
@@ -194,11 +190,7 @@ describe('ai unit brain prompt formatting', () => {
         toolCallId: 'disabled-memory',
         args: { action: 'append', content: '不应保存' }
       }
-      const result = await executeToolCall(call)
-      expect(await buildModelToolResultDelivery({ ...call, result })).toEqual({
-        ok: false,
-        content: '用户未开启当前伙伴的长期记忆。'
-      })
+      await expect(executeToolCall(call)).rejects.toThrow('memory')
       expect(memory.get(ctx.partnerId)).toEqual(snapshot)
       expect(
         buildAvailableTools({

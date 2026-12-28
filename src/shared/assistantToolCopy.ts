@@ -71,7 +71,6 @@ const displayKeys = new Set([
   'url',
   'instruction',
   'range',
-  'skillNames',
   'toolsetNames',
   'loadingFailures',
   'loadingSuccessfulNames'
@@ -147,16 +146,6 @@ export const getToolDisplayInput = (
         instruction: action.description
       }
   }
-  if (toolName === 'load_skill' && Array.isArray(data.requestedSkillNames))
-    return {
-      ...args,
-      skillNames: data.requestedSkillNames,
-      loadingFailures: data.unavailableSkills || [],
-      loadingSuccessfulNames: [
-        ...(Array.isArray(data.loadedSkillNames) ? data.loadedSkillNames : []),
-        ...(Array.isArray(data.skippedDuplicateSkillNames) ? data.skippedDuplicateSkillNames : [])
-      ]
-    }
   if (toolName === 'load_toolset' && Array.isArray(data.toolsetNames))
     return {
       ...args,
@@ -211,8 +200,6 @@ const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
             : '读取终端输出'
     return toolCopy(label, sentence(text(label)))
   },
-  file_read: (input) =>
-    toolCopy('读取文件', sentence(text('读取文件 '), param(readToolFileLabel(input)))),
   file_write: (input) =>
     toolCopy('编辑文件', sentence(text('编辑文件 '), param(readToolFileLabel(input)))),
   file_edit: (input) =>
@@ -245,13 +232,6 @@ const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
   ask_user_question: () => toolCopy('询问用户', sentence(text('等待用户确认关键信息'))),
   generate_image: (input) =>
     toolCopy('生成图片', sentence(text('生成图片 '), param(readToolFileLabel(input)))),
-  load_skill: (input) => {
-    const names = input && 'skillNames' in input ? input.skillNames : undefined
-    const label = Array.isArray(names)
-      ? names.filter((name): name is string => typeof name === 'string').join('、')
-      : ''
-    return loadingCopy(label || 'skill', input)
-  },
   load_toolset: (input) => loadingCopy(readLoadToolsetNames(input), input),
   memory: () => toolCopy('更新长期记忆', sentence(text('更新长期记忆'))),
   read_chat_history: () => toolCopy('查看会话历史', sentence(text('查看会话历史'))),

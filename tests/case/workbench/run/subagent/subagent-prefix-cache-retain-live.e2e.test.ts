@@ -387,7 +387,7 @@ describe('workbench subagent prefix cache e2e', () => {
             const reads = updates.filter(
               (item) =>
                 item.update.agentId === event.update.agentId &&
-                item.update.action?.toolName === 'file_read' &&
+                item.update.action?.toolName === 'terminal_run' &&
                 item.update.action.status === 'completed'
             )
             expect(reads.length).toBeGreaterThanOrEqual(2)

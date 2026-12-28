@@ -16,15 +16,14 @@ const ensureFamilyTools = (input: {
   const cached = input.cache.familyToolsets[input.familyId]
   if (cached) return cached
 
-  const built = TOOL_FAMILY_DEFINITIONS[input.familyId]
-    .buildTools({
-      ctx: input.ctx,
-      cache: input.cache,
-      runId: input.runId,
-      partnerId: input.ctx.partnerId,
-      taskId: input.taskId
-    })
-    .filter((tool) => isToolAllowed(input.ctx, tool.name))
+  const built = TOOL_FAMILY_DEFINITIONS[input.familyId].buildTools({
+    ctx: input.ctx,
+    cache: input.cache,
+    runId: input.runId,
+    partnerId: input.ctx.partnerId,
+    taskId: input.taskId
+  })
+
   input.cache.familyToolsets[input.familyId] = built
   return built
 }
@@ -71,7 +70,7 @@ export const buildAvailableTools = (input: {
       toolsetId
     })) {
       const name = String(tool.name || '').trim()
-      if (!name || seenNames.has(name)) continue
+      if (!name || seenNames.has(name) || !isToolAllowed(input.ctx, name)) continue
       seenNames.add(name)
       tools.push(tool)
     }

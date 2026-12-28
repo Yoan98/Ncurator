@@ -1,3 +1,4 @@
+import { textReadCommand } from '../../../../harness/backend/aiToolHarness'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
@@ -45,8 +46,8 @@ describe('AI runs independent of knowledge configuration', () => {
               if (childCalls > 1) childReadConfirmed = call.user.includes('LOCAL_READ_EVIDENCE')
               return childCalls === 1
                 ? buildToolDecision({
-                    toolName: 'file_read',
-                    args: { sourcePath },
+                    toolName: 'terminal_run',
+                    args: { command: textReadCommand(sourcePath) },
                     summary: '读取明确指定的文件'
                   })
                 : buildCompleteTaskDecision({ summary: '子任务已读到真实文件' })
@@ -160,8 +161,8 @@ describe('AI runs independent of knowledge configuration', () => {
                   expect(call.user).toContain(EMBEDDING_MODEL_NOT_INSTALLED_ERROR)
                   expect(call.user).toContain('请勿再次调用知识库工具')
                   return buildToolDecision({
-                    toolName: 'file_read',
-                    args: { sourcePath },
+                    toolName: 'terminal_run',
+                    args: { command: textReadCommand(sourcePath) },
                     summary: '读取明确指定的文件'
                   })
                 },
@@ -179,8 +180,10 @@ describe('AI runs independent of knowledge configuration', () => {
             )
           ).toBe(true)
           expect(
-            readLatestToolResultDataFromEvents<{ content: string }>(runner.events, 'file_read')
-              .content
+            readLatestToolResultDataFromEvents<{ output: string }>(
+              runner.events,
+              'terminal_run'
+            ).output.trim()
           ).toContain('KB_FAILURE_CONTINUED')
           expect(runner.events.some((e) => e.type === 'run_failed')).toBe(false)
           expect(runtime.embeddingService.getStatus()).toBe('uninitialized')

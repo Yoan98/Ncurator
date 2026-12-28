@@ -4,7 +4,6 @@ export const HUMAN_STAGES = [
   'brain',
   'dispatch',
   'toolset_loading',
-  'skill_loading',
   'plan',
   'hand',
   'interaction',
@@ -16,14 +15,13 @@ export const HUMAN_STATUSES = ['running', 'completed', 'yielded'] as const
 export const HUMAN_STEP_ACTIONS = [
   'brain_decision',
   'load_toolset',
-  'load_skill',
   'call_tool',
   'deliver_result'
 ] as const
 
 export const HUMAN_STEP_RESULT_STATUSES = ['ok', 'error'] as const
 
-export const HUMAN_MAX_ACTIVE_TOOLS = 26
+export const HUMAN_MAX_ACTIVE_TOOLS = 25
 // 单个 Agent 每批可并行执行的工具调用上限，与终端会话容量无关。
 export const HUMAN_MAX_PARALLEL_TOOL_CALLS = 10
 export const HUMAN_GRAPH_RECURSION_LIMIT = 3000

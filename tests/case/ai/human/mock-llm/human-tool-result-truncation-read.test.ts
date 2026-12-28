@@ -1,14 +1,10 @@
+import { textReadCommand } from '../../../../harness/backend/aiToolHarness'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import { buildCompleteTaskDecision, buildLoadToolsetsDecision } from '../testUtils'
-
-const readNextStartLine = (user: string): number | undefined => {
-  const value = user.match(/使用 startLine=(\d+) 继续读取/u)?.[1]
-  return value ? Number(value) : undefined
-}
 
 describe('ai human mock-llm bounded text file reading', () => {
   it('human-tool-result-truncation-read', async () => {
@@ -19,7 +15,7 @@ describe('ai human mock-llm bounded text file reading', () => {
       suite: 'human',
       groups: ['mock-llm'],
       description:
-        '验证大文本读取返回中文行窗口和续读位置，同轮的小结果保持完整，不产生 toolresult 二次落盘。',
+        '验证大文本读取返回中文分页和续读位置，同轮的小结果保持完整，不产生 toolresult 二次落盘。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
@@ -27,12 +23,12 @@ describe('ai human mock-llm bounded text file reading', () => {
         const smallSourcePath = path.join(runtime.workspaceRoot, 'small.txt')
         const lines = Array.from(
           { length: 8_000 },
-          (_, index) => `第 ${index + 1} 行内容用于验证按行窗口。${'补充'.repeat(10)}`
+          (_, index) => `第 ${index + 1} 行内容用于验证按分页。${'补充'.repeat(10)}`
         )
         await fs.writeFile(sourcePath, lines.join('\n'), 'utf8')
         await fs.writeFile(smallSourcePath, 'SMALL_RESULT_REMAINS_COMPLETE', 'utf8')
         let modelReceivedBothResults = false
-        let modelContinuedByLine = false
+        let modelContinuedByCursor = false
 
         const runner = createHumanTestRunner(runtime, {
           structuredOutputScript: {
@@ -47,34 +43,33 @@ describe('ai human mock-llm bounded text file reading', () => {
                 output: {
                   thought: { next: '同轮读取大小两个文件。' },
                   toolCalls: [
-                    { name: 'file_read', args: { sourcePath } },
-                    { name: 'file_read', args: { sourcePath: smallSourcePath } }
+                    { name: 'terminal_run', args: { command: textReadCommand(sourcePath) } },
+                    { name: 'terminal_run', args: { command: textReadCommand(smallSourcePath) } }
                   ]
                 }
               },
               ({ user }) => {
-                const nextStartLine = readNextStartLine(user)
+                const terminalId = user.match(/\[terminalId: ([^\]]+)\]/)?.[1]
                 modelReceivedBothResults =
-                  Boolean(nextStartLine) &&
+                  !!terminalId &&
                   user.includes('SMALL_RESULT_REMAINS_COMPLETE') &&
-                  user.includes('共 8000 行') &&
-                  user.includes('输出上限为 32000 个字符。')
-                if (!nextStartLine) throw new Error('missing next startLine')
+                  user.includes('[hasMoreOutput: true]')
+                if (!terminalId) throw Error('missing terminalId')
                 return {
-                  thought: { next: '从返回的下一行继续读取。' },
+                  thought: { next: '从返回的游标继续读取。' },
                   toolCalls: [
                     {
-                      name: 'file_read',
-                      args: { sourcePath, startLine: nextStartLine }
+                      name: 'terminal_write_stdin',
+                      args: { terminalId }
                     }
                   ]
                 }
               },
               ({ user }) => {
-                modelContinuedByLine = user.includes('<type>text</type>') && user.includes('第 ')
+                modelContinuedByCursor = user.includes('第 500 行') && user.includes('第 ')
                 return buildCompleteTaskDecision({
                   summary: '已继续读取大文件。',
-                  deliveryMarkdown: '大文件已按行窗口继续读取。'
+                  deliveryMarkdown: '大文件已按分页继续读取。'
                 })
               }
             ]
@@ -93,14 +88,14 @@ describe('ai human mock-llm bounded text file reading', () => {
         const toolResultEntries = await fs
           .readdir(toolResultRoot, { recursive: true })
           .catch(() => [])
-        return { output, modelReceivedBothResults, modelContinuedByLine, toolResultEntries }
+        return { output, modelReceivedBothResults, modelContinuedByCursor, toolResultEntries }
       },
       assert: async (result, runtime) => {
         runtime.assertThat(
           result.output.status === 'completed' &&
-            result.output.deliveryMarkdown.includes('按行窗口继续读取') &&
+            result.output.deliveryMarkdown.includes('按分页继续读取') &&
             result.modelReceivedBothResults &&
-            result.modelContinuedByLine &&
+            result.modelContinuedByCursor &&
             result.toolResultEntries.length === 0,
           {
             name: 'human-bounded-text-file-continuation',

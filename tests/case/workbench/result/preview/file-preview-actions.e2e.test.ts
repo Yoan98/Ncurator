@@ -557,6 +557,20 @@ const verifyInteractivePreviews = async (
     if (remaining === 1) {
       await tabs.first().getByRole('button', { name: '关闭 深度学习.pdf' }).waitFor()
       expect(await waitForPdfPreviewPage(page)).toBe(true)
+      // Reopening after spreadsheets must retain selectable text across the full document.
+      const pages = page.locator('[data-pdf-page]')
+      expect(await pages.count()).toBe(11)
+      const last = pages
+        .last()
+        .locator('.textLayer span[role="presentation"]')
+        .filter({ hasText: /\S{2}/ })
+        .first()
+      await last.scrollIntoViewIfNeeded()
+      await last.dblclick()
+      await expect
+        .poll(() => page.evaluate(() => window.getSelection()?.toString().trim().length ?? 0))
+        .toBeGreaterThan(0)
+      await page.getByTestId('pdf-selection-ai-reference').waitFor({ state: 'visible', timeout: 5000 })
     }
     await tabs
       .last()

@@ -64,7 +64,6 @@ describe('latest activity', () => {
     ['memory', { action: 'edit' }, '正在更新记忆'],
     ['terminal_write_stdin', { terminalId: 'term_8d31b' }, '正在读取终端输出'],
     ['terminal_write_stdin', { action: 'close', terminalId: 'term_8d31b' }, '正在关闭终端'],
-    ['file_read', { path: '/tmp/report.txt' }, '正在读取 report.txt'],
     [
       'file_write',
       { mode: 'rewrite', sourcePath: 'C:\\docs\\plan.txt', content: 'private body' },
@@ -79,7 +78,6 @@ describe('latest activity', () => {
       '正在执行 ncurator-word inspect 方案.docx'
     ],
     ['load_toolset', { toolsetNames: ['browser'] }, '正在加载 内置浏览器'],
-    ['load_skill', { skillNames: ['demo'] }, '正在加载 demo'],
     ['update_plan', {}, '正在更新任务计划']
   ] as const)(
     'retains the %s title until the next visible event (row %$)',
@@ -118,7 +116,7 @@ describe('latest activity', () => {
         ...ids,
         type: 'assistant_process_item_started',
         createdAt: i + 1,
-        display: { kind: 'tool', toolName: i === 3 ? 'file_edit' : 'file_read', input: { path } }
+        display: { kind: 'tool', toolName: i === 3 ? 'file_edit' : 'file_write', input: { path } }
       })
       groups = reduceAssistantProcessGroups(
         groups,
@@ -136,7 +134,7 @@ describe('latest activity', () => {
       if (entry.kind !== 'activity') throw Error('expected activity')
       return activityHeader(entry, undefined, [], false).text
     }
-    expect(summarize(0)).toBe('已读取 1 个文件')
+    expect(summarize(0)).toBe('已编辑 1 个文件')
     expect(summarize(2)).toBe('已尝试处理文件')
   })
 
@@ -162,15 +160,13 @@ describe('latest activity', () => {
       return activityHeader(entry, undefined, [], active)
     }
 
-    for (const [index, [toolName, input]] of (
-      [
-        ['file_read', { path: 'a.txt' }],
-        ['file_edit', { path: 'a.txt' }]
-      ] as const
-    ).entries()) {
+    for (const [toolName, input] of [
+      ['file_write', { path: 'a.txt' }],
+      ['file_edit', { path: 'a.txt' }]
+    ] as const) {
       started(toolName, input, 'file')
       expect(headerOf(true, 'file')).toMatchObject({ animate: true, shimmer: true })
-      expect(headerOf(true, 'file').glyph).toBe(['file', 'pen'][index])
+      expect(headerOf(true, 'file').glyph).toBe('pen')
     }
     expect(headerOf(false, 'file')).toMatchObject({ glyph: 'file', animate: false, shimmer: false })
 
@@ -208,7 +204,7 @@ describe('latest activity', () => {
       expect(headerOf(false, name)).toMatchObject({ glyph: 'terminal', animate: false })
     }
 
-    groups = started('file_read', { path: 'a.txt' }, 'review')
+    groups = started('file_write', { path: 'a.txt' }, 'review')
     const entry = () => {
       const [found] = buildAssistantTimeline({
         groups: groups.slice(-1),
@@ -222,7 +218,7 @@ describe('latest activity', () => {
     waiting.waitingApproval = true
     expect(activityHeader(waiting, undefined, [], true).glyph).toBe('approval')
     waiting.waitingApproval = false
-    expect(activityHeader(waiting, undefined, [], true).glyph).toBe('file')
+    expect(activityHeader(waiting, undefined, [], true).glyph).toBe('pen')
     const reviewing = entry()
     if (!('item' in reviewing.rows[0])) throw new Error('expected terminal activity')
     reviewing.rows[0].item.terminalReviewState = 'reviewing'
@@ -319,7 +315,7 @@ describe('latest activity', () => {
       'web_search',
       'browser_act',
       'web_search',
-      'file_read',
+      'file_write',
       'file_edit'
     ].entries()) {
       groups = reduceAssistantProcessGroups(groups, {
@@ -538,7 +534,7 @@ describe('isBrainThinkingOpenInLog', () => {
 })
 
 describe('activity grouping after toolset naming', () => {
-  it.each(['load_skill', 'load_toolset', 'file_read'])(
+  it.each(['load_toolset', 'file_write'])(
     'groups production %s events into Activity',
     (toolName) => {
       const groups = reduceAssistantProcessGroups([], {

@@ -9,8 +9,7 @@ import type {
 } from '../../../../../shared/types'
 import { messagesFromLogEntries } from './conversationLogMessages'
 
-const INTERRUPTED_TOOL_CONTENT =
-  '错误：本次运行已中断，该工具调用尚未执行。'
+const INTERRUPTED_TOOL_CONTENT = '错误：本次运行已中断，该工具调用尚未执行。'
 
 const formatElapsed = (elapsedMs?: number): string | undefined => {
   if (elapsedMs === undefined || !Number.isFinite(elapsedMs) || elapsedMs < 0) return undefined
@@ -132,7 +131,6 @@ export type MessageLogProjection = {
   messages: BaseMessage[]
   plan: ChatMessageLogPlanItem[]
   loadedToolsetIds: string[]
-  loadedSkillNames: string[]
   compactionCheckpoint?: {
     compactBlockId: string
     throughSeq: number
@@ -213,7 +211,6 @@ export const projectMessageLogRecords = (
   })
   let plan: ChatMessageLogPlanItem[] = []
   let loadedToolsetIds: string[] = []
-  let loadedSkillNames: string[] = []
   for (const record of ordered) {
     const entry = record.entry
     if (entry.kind === 'annotation' && entry.eventType === 'plan_updated') {
@@ -226,12 +223,6 @@ export const projectMessageLogRecords = (
           (id): id is string => typeof id === 'string'
         )
       }
-    } else if (entry.kind === 'annotation' && entry.eventType === 'skill_state_updated') {
-      if (Array.isArray(entry.payload?.loadedSkillNames)) {
-        loadedSkillNames = entry.payload.loadedSkillNames.filter(
-          (id): id is string => typeof id === 'string'
-        )
-      }
     }
   }
 
@@ -239,7 +230,6 @@ export const projectMessageLogRecords = (
     messages: repairInterruptedToolCalls(messages, ordered),
     plan,
     loadedToolsetIds,
-    loadedSkillNames,
     compactionCheckpoint: floor.compactionCheckpoint,
     historyFloorSeq: floor.historyFloorSeq
   }

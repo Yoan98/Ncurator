@@ -63,7 +63,13 @@ describe('ai human live text-file backend', () => {
           )
           runtime.assertThat(
             result.output.status === 'completed' &&
-              toolNames.includes('file_read') &&
+              result.events.some(
+                (e) =>
+                  e.type === 'tool_call_result' &&
+                  e.toolName === 'terminal_run' &&
+                  e.result?.ok &&
+                  JSON.stringify(e.result.data).includes('checkout-prod')
+              ) &&
               !toolNames.includes('file_edit') &&
               !toolNames.includes('file_write') &&
               result.beforeHash === result.afterHash,
@@ -111,7 +117,7 @@ describe('ai human live text-file backend', () => {
           )
           runtime.assertThat(
             result.output.status === 'completed' &&
-              toolNames.includes('file_read') &&
+              toolNames.includes('terminal_run') &&
               toolNames.includes('file_edit') &&
               !result.finalContent.includes('OLD_API_URL') &&
               result.finalContent.includes("primaryEndpoint = 'API_BASE_URL'") &&

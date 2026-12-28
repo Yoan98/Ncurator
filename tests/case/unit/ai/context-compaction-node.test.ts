@@ -1,3 +1,4 @@
+import { estimateToolTokens } from '../../../../src/main/services/ai/human/toolBudget'
 import { describe, expect, it } from 'vitest'
 import { createContextCompactionNode } from '../../../../src/main/services/ai/human/node/contextCompactionNode'
 import {
@@ -198,7 +199,9 @@ describe('ai human context compaction node', () => {
       evaluationId: 'before',
       basis: 'usage_plus_delta',
       budgetTokens: 24_000,
-      contextWindowTokens: resolveEffectiveContextWindowTokens(ctx.humanRuntimeOverrides?.modelContextWindowTokens),
+      contextWindowTokens: resolveEffectiveContextWindowTokens(
+        ctx.humanRuntimeOverrides?.modelContextWindowTokens
+      ),
       hasCompressibleHistory: true,
       usageAvailable: true
     }
@@ -224,13 +227,18 @@ describe('ai human context compaction node', () => {
       'tool'
     ])
     expect(isCompactedBrainUserMessage(cache.messages![1]!)).toBe(true)
-    expect(String(cache.messages![1]?.content)).toBe(wrapCompactionCheckpointContent('## 目标\n继续交付'))
+    expect(String(cache.messages![1]?.content)).toBe(
+      wrapCompactionCheckpointContent('## 目标\n继续交付') +
+        '\n\n<当前任务原始要求>\nold task\n</当前任务原始要求>'
+    )
     expect(String(cache.messages![2]?.content)).toBe('continue the task')
     expect(isCurrentBrainUserMessage(cache.messages![2]!)).toBe(false)
     expect(cache.messages?.filter(isCurrentBrainUserMessage)).toHaveLength(0)
     expect(next.execution.stage).toBe('context_budget')
     expect(next.execution.contextBudget).toEqual(initial.execution.contextBudget)
-    expect(displaySample?.budgetTokens).toBe(estimateMessagesForContext(cache.messages!))
+    expect(displaySample?.budgetTokens).toBe(
+      estimateMessagesForContext(cache.messages!) + estimateToolTokens(ctx, [])
+    )
     const { started, completed } = compactionEvents(events)
     expect(started).toHaveLength(1)
     expect(completed).toHaveLength(1)
@@ -251,6 +259,82 @@ describe('ai human context compaction node', () => {
       foldedCount: 3,
       tailCount: 3
     })
+  })
+
+  it('commits tail toolset selection with the checkpoint and keeps only current original requests across repeated compactions', async () => {
+    const ctx = createContext()
+    const cache = createHumanRuntimeCache()
+    const records = [
+      logRecord(1, userEntry('previous input'), 'earlier-run'),
+      logRecord(2, userEntry('current request')),
+      logRecord(3, {
+        kind: 'user',
+        input: 'generated',
+        content: 'generated',
+        context: { source: 'subagent', selectedReferences: [], attachments: [] }
+      }),
+      logRecord(4, assistantEntry('old', 'browser_open is only text here')),
+      logRecord(5, toolEntry('old', 'x'.repeat(3000))),
+      logRecord(6, {
+        kind: 'assistant',
+        content: '',
+        toolCalls: [
+          {
+            id: 'load',
+            name: 'load_toolset',
+            args: { toolsetNames: ['skill-management', 'browser'] }
+          },
+          { id: 'kb', name: 'kb_search', args: {} }
+        ]
+      }),
+      logRecord(7, {
+        kind: 'tool',
+        toolName: 'load_toolset',
+        toolCallId: 'load',
+        ok: true,
+        content: 'ok',
+        displayInput: { loadingSuccessfulNames: ['skill-management'] }
+      }),
+      logRecord(8, {
+        kind: 'tool',
+        toolName: 'kb_search',
+        toolCallId: 'kb',
+        ok: false,
+        content: 'error'
+      })
+    ]
+    const batches: ChatMessageLogEntry[][] = []
+    ctx.humanRuntimeOverrides = { modelContextWindowTokens: 2000 }
+    ctx.checkCancelled = () => {}
+    ctx.sendEvent = () => {}
+    ctx.chatText = async () => 'summary'
+    ctx.loadMessageLog = async () => [...records]
+    ctx.appendMessageLog = async (entries) => {
+      batches.push([...entries])
+      for (const entry of entries) records.push(logRecord(records.length + 1, entry))
+    }
+    const node = createContextCompactionNode({ ctx, cache })
+    const initial = createInitialHumanState({ taskId: 'active', userInput: 'current request' })
+    initial.toolsets.loadedToolsetIds = ['browser', 'kb-retrieval', 'skill-management']
+    cache.toolsetTools.browser = []
+    const next = await node(initial)
+    expect(next.toolsets.loadedToolsetIds).toEqual(['kb-retrieval', 'skill-management'])
+    expect(cache.toolsetTools.browser).toBeUndefined()
+    expect(batches[0]).toMatchObject([
+      { eventType: 'compaction_checkpoint' },
+      { eventType: 'toolset_state_updated', payload: next.toolsets }
+    ])
+    expect(String(cache.messages![1].content)).toContain('current request')
+    expect(String(cache.messages![1].content)).not.toMatch(/previous input|generated/)
+    records.push(
+      logRecord(11, userEntry('correction')),
+      logRecord(12, assistantEntry('new', 'work')),
+      logRecord(13, toolEntry('new', 'x'.repeat(2000)))
+    )
+    const final = await node(next)
+    expect(final.toolsets.loadedToolsetIds).toEqual([])
+    expect(String(cache.messages![1].content)).toContain('current request\ncorrection')
+    expect(String(cache.messages![1].content).match(/current request/g)).toHaveLength(1)
   })
 
   it('returns to budget when the log has nothing compressible', async () => {
@@ -324,7 +408,7 @@ describe('ai human context compaction node', () => {
       humanRuntimeOverrides: {
         modelContextWindowTokens: contextWindowForTail(costOf(lastPair))
       },
-      loadMessageLog: async () => withHistory ? records : records.slice(4),
+      loadMessageLog: async () => (withHistory ? records : records.slice(4)),
       appendMessageLog: async (entries) => {
         appended.push(...entries)
       },
@@ -372,9 +456,16 @@ describe('ai human context compaction node', () => {
       eventType: 'compaction_checkpoint',
       payload: { summary: joinSplitCompactionSummary('历史摘要', '前半轮摘要'), throughSeq: 7 }
     })
-    expect(cache.messages?.map((message) => message.getType())).toEqual(['system', 'human', 'ai', 'tool'])
+    expect(cache.messages?.map((message) => message.getType())).toEqual([
+      'system',
+      'human',
+      'ai',
+      'tool'
+    ])
     expect(isCompactedBrainUserMessage(cache.messages![1]!)).toBe(true)
-    expect(cache.messages?.some((message) => String(message.content) === 'u'.repeat(80))).toBe(false)
+    expect(cache.messages?.some((message) => String(message.content) === 'u'.repeat(80))).toBe(
+      false
+    )
     expect(cache.messages?.filter(isCurrentBrainUserMessage)).toHaveLength(0)
     expect(compactionEvents(events).started).toHaveLength(1)
     expect(compactionEvents(events).completed).toHaveLength(1)
@@ -399,25 +490,30 @@ describe('ai human context compaction node', () => {
     ])
   })
 
-  it.each(['history', 'prefix'])('cancels and drains the other request on %s failure', async (branch) => {
-    const failure = new Error(branch)
-    let settled = false
-    const { run, prompts, appended, cache, events } = splitTurn(async ({ user, signal }) => {
-      if ((user.includes('## 原始请求') ? 'prefix' : 'history') === branch) throw failure
-      await new Promise<void>((resolve) => signal!.addEventListener('abort', () => resolve(), { once: true }))
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      settled = true
-      throw new Error('cancelled sibling')
-    })
-    cache.lastBrainInputTokens = 42
-    await expect(run()).rejects.toBe(failure)
-    expect(prompts).toHaveLength(2)
-    expect(settled).toBe(true)
-    expect(appended).toHaveLength(0)
-    expect(cache.messages).toBeUndefined()
-    expect(cache.lastBrainInputTokens).toBe(42)
-    expect(compactionEvents(events).completed).toHaveLength(0)
-  })
+  it.each(['history', 'prefix'])(
+    'cancels and drains the other request on %s failure',
+    async (branch) => {
+      const failure = new Error(branch)
+      let settled = false
+      const { run, prompts, appended, cache, events } = splitTurn(async ({ user, signal }) => {
+        if ((user.includes('## 原始请求') ? 'prefix' : 'history') === branch) throw failure
+        await new Promise<void>((resolve) =>
+          signal!.addEventListener('abort', () => resolve(), { once: true })
+        )
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        settled = true
+        throw new Error('cancelled sibling')
+      })
+      cache.lastBrainInputTokens = 42
+      await expect(run()).rejects.toBe(failure)
+      expect(prompts).toHaveLength(2)
+      expect(settled).toBe(true)
+      expect(appended).toHaveLength(0)
+      expect(cache.messages).toBeUndefined()
+      expect(cache.lastBrainInputTokens).toBe(42)
+      expect(compactionEvents(events).completed).toHaveLength(0)
+    }
+  )
 
   it('does not fold away the original messages on a blank summary', async () => {
     const { run, appended } = splitTurn(async ({ user }) =>

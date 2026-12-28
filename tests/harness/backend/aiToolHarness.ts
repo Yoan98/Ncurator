@@ -41,7 +41,7 @@ type CapturedToolActivity = {
 type TerminalToolHarnessOptions = {
   yieldMs?: number
   retainedScrollbackChars?: number
-  readMaxChars?: number
+  readMaxTokens?: number
   maxConcurrentSessions?: number
   maxSessionsPerChat?: number
 }
@@ -81,7 +81,7 @@ export const createTerminalToolHarness = (
   const sessionManager = new TerminalSessionManager({
     yieldMs: Math.max(50, Number(options.yieldMs || 3000)),
     retainedScrollbackChars: Math.max(1024, Number(options.retainedScrollbackChars || 120_000)),
-    readMaxChars: options.readMaxChars,
+    readMaxTokens: options.readMaxTokens,
     maxConcurrentSessions: options.maxConcurrentSessions,
     maxSessionsPerChat: options.maxSessionsPerChat
   })
@@ -395,4 +395,15 @@ export const writeTestDocxFile = async (
     relativePath,
     blocks.map((block) => toRichBlock(block))
   )
+}
+
+export function textReadCommand(file: string, first?: number, last = first): string {
+  const quoted = "'" + file.replaceAll("'", process.platform === 'win32' ? "''" : "'\\''") + "'"
+  if (process.platform === 'win32')
+    return (
+      'Get-Content -Encoding UTF8 -LiteralPath ' +
+      quoted +
+      (first ? ` | Select-Object -Skip ${first - 1} -First ${last! - first + 1}` : ' -Raw')
+    )
+  return first ? `sed -n '${first},${last}p' ${quoted}` : `cat ${quoted}`
 }

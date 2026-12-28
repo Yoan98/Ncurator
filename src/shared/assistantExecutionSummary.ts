@@ -14,7 +14,6 @@ export type AssistantExecutionIconKind =
   | 'edit'
   | 'retry'
   | 'toolset_loading'
-  | 'skill_loading'
   | 'compaction'
   | 'eye'
   | 'camera'
@@ -34,7 +33,6 @@ export type AssistantExecutionIconKind =
   | 'default'
 
 export type AssistantExecutionToolsetKey =
-  | 'file-read'
   | 'file-edit'
   | 'kb'
   | 'terminal'
@@ -42,7 +40,6 @@ export type AssistantExecutionToolsetKey =
   | 'browser'
   | 'image-read'
   | 'toolset_loading'
-  | 'skill_loading'
   | 'generic'
 
 export type AssistantExecutionTextSegment = {
@@ -60,7 +57,6 @@ const sentence = (...segments: AssistantExecutionTextSegment[]): AssistantExecut
 const TOOL_UI_KINDS = {
   terminal_run: 'terminal',
   terminal_write_stdin: 'terminal',
-  file_read: 'file-read',
   file_edit: 'file-edit',
   file_write: 'file-edit',
   kb_search: 'kb',
@@ -79,7 +75,6 @@ const TOOL_UI_KINDS = {
   generate_image: 'generic',
 
   load_toolset: 'toolset_loading',
-  load_skill: 'skill_loading',
   memory: 'generic',
   read_chat_history: 'generic',
   skill_list: 'generic',
@@ -104,13 +99,11 @@ export const getAssistantToolIconKind = (
   toolsetKey: AssistantExecutionToolsetKey
 ): AssistantExecutionIconKind => {
   if (toolsetKey === 'file-edit') return 'edit'
-  if (toolsetKey === 'file-read') return 'document'
   if (toolsetKey === 'web-search') return 'search'
   if (toolsetKey === 'kb') return 'knowledge'
   if (toolsetKey === 'browser') return 'browser'
   if (toolsetKey === 'image-read') return 'image'
   if (toolsetKey === 'toolset_loading') return 'toolset_loading'
-  if (toolsetKey === 'skill_loading') return 'skill_loading'
   if (toolsetKey === 'terminal') return 'terminal'
   return 'default'
 }
@@ -143,14 +136,6 @@ export const getAssistantToolSummaryText = (
   count = 1
 ): AssistantExecutionTextSegment[] => {
   const normalizedCount = String(Math.max(1, count))
-  if (toolsetKey === 'file-read') {
-    return statusText(status, {
-      running: `正在读取 ${normalizedCount} 个文件`,
-      completed: `已读取 ${normalizedCount} 个文件`,
-      partial_failed: `部分读取 ${normalizedCount} 个文件失败`,
-      failed: `读取 ${normalizedCount} 个文件失败`
-    })
-  }
   if (toolsetKey === 'file-edit') {
     return statusText(status, {
       running: `正在编辑 ${normalizedCount} 个文件`,
@@ -197,14 +182,6 @@ export const getAssistantToolSummaryText = (
       completed: '加载工具包',
       partial_failed: '部分工具包加载失败',
       failed: '工具包加载失败'
-    })
-  }
-  if (toolsetKey === 'skill_loading') {
-    return statusText(status, {
-      running: '加载 skill',
-      completed: '加载 skill',
-      partial_failed: '部分 skill 加载失败',
-      failed: 'skill 加载失败'
     })
   }
   return statusText(status, {

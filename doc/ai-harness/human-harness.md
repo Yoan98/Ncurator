@@ -24,8 +24,6 @@ flowchart TD
   BR -->|无 tool_calls| FD[finalizeDelivery → END]
   BR -->|有 tool_calls| DP[dispatch]
   DP -->|load_toolset| LN[toolset_loading]
-  DP -->|load_skill| SL[skill_loading]
-  SL --> DP
   DP -->|update_plan| PN[plan]
   DP -->|ask_user_question| HI[human_interaction]
   DP -->|其余工具| HN[hand]
@@ -38,7 +36,7 @@ flowchart TD
 
 graph 从 `context_budget` 进入；当前 `user` 的写入分工见第 2.2 节。
 
-**循环主干**：`context_budget → brain → dispatch → (human_interaction | toolset_loading | skill_loading | plan | hand) → dispatch →（队列空）context_budget`。
+**循环主干**：`context_budget → brain → dispatch → (human_interaction | toolset_loading | plan | hand) → dispatch →（队列空）context_budget`。
 
 ### 1.2 节点职责
 
@@ -49,7 +47,6 @@ graph 从 `context_budget` 进入；当前 `user` 的写入分工见第 2.2 节�
 | `brain`                     | 主模型   | 产生过程决策或交付，不刷新已发送 build user |
 | `dispatch`                  | 否       | 按顺序消费 tool_calls 并路由                |
 | `toolset_loading`           | 否       | 加载工具包并更新可绑定集合                  |
-| `skill_loading`             | 否       | 校验伙伴启用的说明文件，记录已加载的技能名称     |
 | `plan`                      | 否       | 更新计划状态                                |
 | `hand`／`human_interaction` | 否       | 执行工具或用户交互，追加结果及多模态投影    |
 
@@ -62,13 +59,12 @@ graph 从 `context_budget` 进入；当前 `user` 的写入分工见第 2.2 节�
 | `toolName`          | 目标节点            | 批处理                                 |
 | ------------------- | ------------------- | -------------------------------------- |
 | `load_toolset`      | `toolset_loading`   | 单次仅处理队首一条                     |
-| `load_skill`        | `skill_loading`     | 单次仅处理队首一条                     |
 | `ask_user_question` | `human_interaction` | 单次仅处理队首一条，回答后继续消费队列 |
 | `update_plan`       | `plan`              | 连续同类 call 合并一批                 |
 | 其余                | `hand`              | 连续同类 call 合并一批                 |
 
-`toolset_loading` / `skill_loading` / `human_interaction` / `plan` / `hand` 执行完后先回 `dispatch` 继续消费队列；**队列空**才 `stage → context_budget`（不是直接回 brain）。同一 assistant 消息可包含多个提问或混合其他工具，dispatch 不合并提问、不重排调用；每个 `tool_call_id` 都获得结果后才进入下一轮 brain。
-`brain` 先核对此次模型请求实际绑定的工具名，再按该角色的 schema 校验原始参数。同条回复中的加载请求只会改变后续请求的工具集合。执行前重新检查当前权限和加载状态。先校验原始值，保留文件正文中的 JSON 文本。`load_toolset` 和 `load_skill` 分别严格校验，`update_plan` 由计划节点校验。原始校验失败或节点自行校验时，`normalizeToolCallArgs` 最多展开三层字符串化的对象和数组，保留标量、路径与不完整片段。若校验器明确要求布尔值，只尝试一次将忽略首尾空格和大小写的 true 或 false 字符串转成布尔值并复验。失败时保留字段路径和诊断，见[工具错误反馈原则](#工具错误反馈原则)。
+`toolset_loading` / `human_interaction` / `plan` / `hand` 执行完后先回 `dispatch` 继续消费队列；**队列空**才 `stage → context_budget`（不是直接回 brain）。同一 assistant 消息可包含多个提问或混合其他工具，dispatch 不合并提问、不重排调用；每个 `tool_call_id` 都获得结果后才进入下一轮 brain。
+`brain` 先核对此次模型请求实际绑定的工具名，再按该角色的 schema 校验原始参数。同条回复中的加载请求只会改变后续请求的工具集合。执行前重新检查当前权限和加载状态。先校验原始值，保留文件正文中的 JSON 文本。`load_toolset` 严格校验，`update_plan` 由计划节点校验。原始校验失败或节点自行校验时，`normalizeToolCallArgs` 最多展开三层字符串化的对象和数组，保留标量、路径与不完整片段。若校验器明确要求布尔值，只尝试一次将忽略首尾空格和大小写的 true 或 false 字符串转成布尔值并复验。失败时保留字段路径和诊断，见[工具错误反馈原则](#工具错误反馈原则)。
 
 ### 1.4 启动与 cache 初始化
 
@@ -271,10 +267,10 @@ UI **不读** `ai_run.partial_answer` 作历史；对话与过程均从 log 投�
 | `compaction_checkpoint` | compaction 组（单独成行） |
 | `terminal_review_started` / `terminal_review_resolved` | 在审核结果出现前建立或更新同一 `terminal_run` 或 `terminal_write_stdin` Activity 项；以 `toolCallId` 与 assistant toolCalls、后续工具结果关联。AI 审核结果显示在该项下的内嵌区域；未结束的审核状态和结论刷新后仍可投影；reason 不投影到 UI |
 | `approval_batch_resolved` | 按 `toolCallId` 将人工同意、拒绝或指导结果投影到同一工具项下的内嵌审核结果区域；不新增过程项 |
-| `tool`（含 `update_plan` / `load_toolset` / `load_skill`） | tool 组；展示 toolName + 入参 snapshot；两次 Thought 之间在 UI 合并为 Activity 面板 |
+| `tool`（含 `update_plan` / `load_toolset`） | tool 组；展示 toolName + 入参 snapshot；两次 Thought 之间在 UI 合并为 Activity 面板 |
 | `plan_updated` | 计划条（非过程组；run snapshot 扫描 annotation） |
 | `finalizing_started` | 清空计划条（不渲染过程层） |
-| `toolset_loading_started/completed` / `skill_loading_started/completed` | 仅 harness / 状态注解；**不**投影为独立加载过程组 |
+| `toolset_loading_started/completed` | 仅 harness / 状态注解；**不**投影为独立加载过程组 |
 
 计划更新工具与其他调用一样进入 Activity，计划条由独立的计划事件驱动。自动任务回传按到达位置参与分组，用户补发和问答回复保留用户消息边界。
 
@@ -292,7 +288,7 @@ UI **不读** `ai_run.partial_answer` 作历史；对话与过程均从 log 投�
 #### 写入（hand / read_image / cua_run_code）
 
 1. 工具执行成功 → `buildModelToolResultDelivery` 得文本 → 写 log `tool`（`content` + 可选 `images[]`）。
-2. runtime cache：log `tool` 可跨 hand、toolset_loading、skill_loading、plan 等节点分段 append；按同一 assistant 的全部 tool call ID 等待结果齐全，再按读图顺序追加一条多模态 HumanMessage。运行中、历史重建与压缩尾部共用投影。中断重建保留已返回图片，并先补齐缺失的工具结果。
+2. runtime cache：log `tool` 可跨 hand、toolset_loading、plan 等节点分段 append；按同一 assistant 的全部 tool call ID 等待结果齐全，再按读图顺序追加一条多模态 HumanMessage。运行中、历史重建与压缩尾部共用投影。中断重建保留已返回图片，并先补齐缺失的工具结果。
 3. read_image 缓存本地源图。cua_run_code 保留原始截图尺寸和坐标，两者的 log 都只存图片引用。
 
 #### 读路径（发给主模型）
@@ -322,7 +318,7 @@ log 投影 tail 时：`tool.images[]` 在对应 ToolMessage **之后** flush 为
 - **发现**：只读每个工作地址根目录的 `AGENTS.md`，不向上找 `.git`、不向下递归，不读 `CLAUDE.md` 或 `.local.md`。没有文件的工作区跳过；多个工作区按工作地址顺序各渲染一段，段头写来源绝对路径。
 - **单次加载**：每个 run 第一次 `context_budget` 扫描一次并缓存渲染好的消息对象；后续 `context_budget` 只检查消息数组里是否已有该消息，有就直接返回，不 stat、不比较、不替换。数组因 compaction 重建后，用缓存对象重新插回 System 之后，不再读盘；新 run 使用新 cache 重新扫描。
 - **内容**：`<system-reminder>` 包裹，声明工作区级规则、不得覆盖系统/开发者/用户当前指令；规则要求先读文档时，执行相关修改前必须读取。文件内容里的 `</system-reminder>` 会转义。
-- **预算**：单文件 16 KiB；超过时保留前 10 KiB + 后 6 KiB，中间插入省略标记和完整路径；超过 1 MiB 或非 UTF-8/二进制的源文件跳过。总量不设上限。
+- **预算**按 UTF-8 字节数除以 4 向上取整。每份工作区指令最多 4,096 tokens，按工作区顺序合计最多 8,192 tokens。超限保留首尾并标记省略。跳过超过 1 MiB 的源文件、非 UTF-8 文件及二进制文件。
 - **边界**：消息只进 runtime cache，不写 `chat_session_message_log`，不投影到 UI；不进 System，避免工作区文件获得系统权限并保护 System 前缀缓存。符号链接 `realpath` 后必须仍在该工作区内。
 - **不更新**：同一 run 内文件变化不刷新，模型本轮修改 `AGENTS.md` 时以自身修改为准；下一 run 重新读取。
 
@@ -343,7 +339,7 @@ human harness 通过 **过程只 append、resume 只 append 新 User（历史 Us
 [System] + [Workspace Instructions]? + [User built₁] + … + tail 已发送段（止于 resume 新增的 User built₂ 之前）
 ```
 
-- System 在本机信息与文件约定 / 工具包目录、当前伙伴 Skill 绑定及已加载文件内容不变时保持稳定；**不含**时区与本地时间。Skill 内容刷新规则见第 7.2 节。
+- System 包含本机约定、内置引擎、已确认记忆和可用目录。目录只列技能名称和描述。技能正文通过终端读取，结果追加到历史。
 - Workspace Instructions 在 System 之后；同一 run 内不变，compaction 重建后由 `context_budget` 从缓存重插；文件变化只在新 run 生效。
 - tail 只许 **末尾 append** assistant/tool（过程 `toolCalls.args` 见第 2.2 节）。
 - 同 run 内：**不改** 当前 build user；「当前时间」取本 run `runStartedAt`。
@@ -355,14 +351,13 @@ human harness 通过 **过程只 append、resume 只 append 新 User（历史 Us
 | ------------------------------ | ------------------------------------------------------------------ |
 | brain → hand → 再 brain        | 已发送段不变；tail 末尾 append；当前 build user 不变               |
 | `update_plan` / `load_toolset` | 只改 state + tool 结果 + bindTools；**不改** build user            |
-| `load_skill`                   | 不改 build user，但会更新首条 System 中的当前说明正文              |
 | **resume**                     | 历史段 **不变**（log content）；末尾 **append** 新 User（第 6 节） |
 
 ### 4.3 打破前缀缓存的操作
 
-Compaction 会重建消息前缀；Skill 首次加载、绑定或正文变化会改写 System；工具包装载或淘汰会改变 bindTools schema。它们都可能使对应变化点之后的缓存无法复用，具体分块和命中取决于供应商。消息形态遵循第 3.3 节。
+Compaction 会重建消息前缀；技能目录变化会改写 System；工具包装载或淘汰会改变 bindTools schema。它们都可能使对应变化点之后的缓存无法复用，具体分块和命中取决于供应商。消息形态遵循第 3.3 节。
 
-**resume / update_plan 不改写既有 User 段**：resume 只在末尾追加；计划更新不改写 user。load_toolset 不改写 user，但可能改变工具定义；load_skill 则会更新当前 System 说明区。
+**resume / update_plan 不改写既有 User 段**：resume 只在末尾追加；计划更新不改写 user。load_toolset 不改写 user，但可能改变工具定义。
 设计约束：除 compaction 外，不得 rewrite 已发送的 User 与过程。Workspace Instructions 是 runtime 合成消息，不属于已发送历史 User，新 run 可按当前文件重建。
 
 ---
@@ -390,7 +385,7 @@ modelContext = 馆长/免费/推荐目录 contextWindowTokens | 缺失/自定义
 effectiveWindow = min(256_000, floor(modelContext × 0.8))
 ```
 
-- 预算 > **effectiveWindow** 才压。没到线不压。历史消息估算同时计入正文、结构化工具调用（含参数）和图片。有真实 brain usage 时用 `usage + delta`；compaction 后需等下一轮真实 usage（`post_compaction`）。
+- 预算 > **effectiveWindow** 才压。没到线不压。文本统一按 UTF-8 字节数除以 4 向上取整。预算包括消息、调用参数、绑定工具定义及图片。有真实 brain usage 时用 `usage + delta`；compaction 后需等下一轮真实 usage（`post_compaction`）。
 - 去掉从末尾留下的 tail 之后，还剩更早的原文可折。folded 里若只有 Compact User、没有别的原文，视为不可折，避免空转。
 - 仅当前 build user 自身超 **effectiveWindow** → `input_too_long`，不 compaction、不调 brain；日志边界见第 6.5 节。
 - 无 LLM usage 时 brain 发 `run_warning`（`code: llm_usage_unavailable`），预算改用消息 token estimate；estimate 超 effectiveWindow 且有可折历史时仍可 compaction。
@@ -405,7 +400,7 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 - 切断必须落在完整组上，禁止拆开一对 tool_call / result。单轮自己大于 keep 时允许切在轮中间（split）。
 - 刀落在 `user`：只做历史压缩（该 user 起为 tail）。刀落在 `assistant|tool`：往前最近 `user` 到刀 = 当前轮压缩；再往前 = 历史压缩。
 - 切点之前的日志按消息顺序拼成纯文本，只在下一轮 `[user]` 前空一行。完整保留用户原文及视频意见截图引用。已有摘要从最近一次 checkpoint 读出，作为历史压缩 `<conversation>` 中的一条 `[user]`。
-- 压缩输入只取工具正文开头 2,000 个字符。终端渲染器生成的执行状态、退出码和分页信息按记录中的末尾边界完整保留，不从命令输出猜测。主模型保留区的工具结果不受此裁剪影响。
+- 摘要请求沿用已投递的工具结果和完整调用参数，保留终端状态和分页位置，不再单独截断。压缩后从原始日志取本次 run 已折叠的用户要求与问题回复，按时间顺序附在 Compact User 摘要之后。按新到旧分配最多 20,000 tokens 且不超过有效窗口的 10%，边界文本保留首尾。排除仅展示的输入和后台通知，尾部原文不重复放入，跨 run 不续带。
 - 工具图片归入对应的工具结果，按原顺序保留路径、尺寸、类型和字节数。完整读图结果已经列出前三项时只补字节数。主模型传图使用的附加消息不进入摘要，不改变主模型的图片预算或投递。
 - 切点落在一轮中间时，从同一份日志快照并行生成两份摘要。一份概括该轮 User 之前的历史，另一份概括该轮被切掉的前半（含 User）。旧摘要作为一条 `[user]` 进入历史部分。没有更早历史和旧摘要时，只请求本轮前半的摘要。
 
@@ -438,7 +433,7 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 ### 6.4 构建步骤
 
 1. 读取绑定会话日志，按第 3.3 节恢复消息；重渲染内容稳定的 System。
-2. 恢复最新 plan／toolset／skill annotation，构建可用工具。
+2. 恢复最近的计划和工具组快照，按权限与预算过滤。
 3. 进入 context_budget，补写尚未保存的内部运行输入，再判断 brain 或 compaction。
 
 ### 6.5 边界
@@ -462,11 +457,11 @@ effectiveWindow = min(256_000, floor(modelContext × 0.8))
 | 概念              | 含义                                                                           |
 | ----------------- | ------------------------------------------------------------------------------ |
 | **Toolset**       | 能力包；`builtin` 常驻，每轮都进入 bindTools；`external` 需 `load_toolset` 后才进入 bindTools |
-| **Skill**         | 用户说明文件资产；按伙伴启用并经 `load_skill` 加载，不注册工具                 |
+| **Skill** | 用户说明文件，按伙伴启用，通过终端读取，不注册工具 |
 | **Tool**          | 具体执行入口，所属工具包和子伙伴权限从公共能力目录读取                                           |
 | **执行族（family）** | 工具实现分组，`cache.familyToolsets[familyId]` 保存已构建工具；每个工具包只属于一个族，一个族可服务多个工具包 |
 
-工具包按工程类别划分，与执行族不必同名。主伙伴有 4 个常驻工具包（`terminal`、`text-file`、`web`、`agent-control`，共 13 个工具），另可按需加载 6 个（`kb-retrieval`、`computer-use`、`subagent`、`browser`、`scheduled-tasks`、`skill-management`）。子任务同样有 4 个常驻工具包，共 11 个工具（`agent-control` 中只保留 `load_toolset`、`load_skill`、`update_plan`、`read_image`），可按需加载 `kb-retrieval`、`computer-use`、`browser`，不能加载 `subagent`、`scheduled-tasks`、`skill-management`。
+主伙伴有 4 个常驻工具组（`terminal`、`text-file`、`web`、`agent-control`），长期记忆开启时共 11 个工具，关闭或无服务时共 10 个。子任务常驻 9 个工具。按需组包括知识库、电脑操作、子任务、浏览器、定时任务、技能管理和聊天历史，按角色过滤。运行时同时检查权限和绑定，关闭记忆后不再绑定 `memory`。
 
 工具与工具包的说明遵循[工具设计规范](tool-design.md#工具边界)。
 
@@ -484,7 +479,7 @@ brain 返回 load_toolset
                               （bindTools 用最新 loadedToolsetIds；不改 build user）
 ```
 
-主伙伴和子任务各自最多同时使用 26 个工具（`HUMAN_MAX_ACTIVE_TOOLS`），主伙伴总可用 32 个、子任务总可用 22 个。常驻工具包计入预算，但永远不会被淘汰；按需加载的工具与常驻工具按当前角色可调用的名称去重计数。用户 Skill 说明不占名额。加载、恢复和步骤记录遵守同一权限规则，整个工具包都不可用时跳过该包。超限时按 FIFO 整包淘汰最早加载且本次未请求的外部工具包，保留本次请求的工具包；单个工具包不拆分。若本次请求本身已超限，整次拒绝并保留原集合。恢复时按快照恢复后再按同一上限过滤，仅在过滤或淘汰改变了工具包列表时写入新快照；快照中记录的知识库、电脑操作、子 Agent 等按需组需模型重新 `load_toolset` 才生效。
+主伙伴和子任务各自同时最多 25 个工具。按可调用名称去重，常驻组计入预算并始终保留。超限时整组淘汰最早加载且本次未请求的按需组。单次请求本身已超限时整次拒绝，保留原集合。恢复及运行中权限发生变化时，按同一规则重新计算。
 
 淘汰时只移除该工具包的绑定与 `cache.toolsetTools[toolsetId]`，不按族删除 `cache.familyToolsets[familyId]`；执行族缓存保留供仍使用它的工具包或重新加载复用，重新加载只重建该工具包的工具列表。
 
@@ -496,15 +491,11 @@ brain 返回 load_toolset
 
 #### 用户共享说明技能
 
-`load_toolset({ toolsetNames: string[] })` 只加载预注册工具包；`load_skill({ skillNames: string[] })` 只加载当前伙伴启用的用户说明。用户 Skill 不进入 `RuntimeToolsetId`、tool registry 或工具预算，两类加载请求不能互换参数。模型按名称选择用户说明，目录是唯一内容来源，配置、加载及恢复均按名称。技能目录只列当前伙伴启用项，按名称排序，仅含名称与适用场景。
+`load_toolset({ toolsetNames: string[] })` 仅加载预注册工具组。压缩时只在当前已加载集合中保留尾部实际调用或由 `load_toolset` 成功加载、重复确认的组，保持原顺序。按结构化回执判断，排除文本提及和加载失败的组。集合变化时将新快照与 checkpoint 同批写入，释放失效绑定。后台会话独立存续。
 
-- `load_skill` 经 `skill_loading` 节点调用 `UserSkillService.loadEnabled`，校验当前伙伴绑定与文件安全，读取正文及 `resourceBase`；运行态单独保存 `skills.loadedSkillNames`。正文 UTF-8 合计上限为 64 KiB，在伙伴配置和共享资产修改时预检；运行时超限明确报错，不进行遗忘或静默舍弃。
-- `load_skill` 的持久化 tool 反馈只保存技能名称、加载结果及失败原因，不保存正文或内部 ID。正文和资源基址由下一次 budget / brain 前重建的唯一当前 System 说明区提供；这不是历史 ToolMessage 正文返回。内容仅是用户任务指导，不改变系统规则、审批或资源权限，不自动执行脚本、安装依赖或注册工具。
-- `toolset_state_updated.payload.loadedToolsetIds` 与 `skill_state_updated.payload.loadedSkillNames` 分别保存工具包 ID 与 Skill 名称的完整快照；恢复时各自投影；不支持的旧格式或 malformed 快照跳过，不清空后续有效快照，也不妨碍读取会话历史；旧工具包选择需要按需重新加载。每次 budget / brain 前重新读取当前启用绑定和文件，覆盖而非追加说明区；编辑即时更新；停用或删除时从运行态剔除，并写入新的 Skill 名称快照；文件丢失、不安全或正文超限时明确报错。
-- 正文不进入 transcript，因此 compaction 不会复制旧说明。显式开启的 `NCURATOR_E2E_OBSERVER` / 测试 `recordLlmIo` 仍可捕获实际模型请求（包括当前说明正文）；该调试记录不是会话恢复数据源。重复加载、compaction 和 resume 都只重建一份当前有效正文；被剔除的名称即使随后重新启用，也要再次加载。当前启用关系才是授权依据，历史反馈不能恢复已失效权限。
-- 取舍：首次加载新正文、启用目录变化或已加载文件变化会修改第一条 SystemMessage；变化点之后的会话前缀不能保证复用，不等同于在消息数组尾部追加。绑定、文件和加载顺序不变时投影保持稳定。确定性测试不证明真实供应商缓存命中率。下游文件与终端操作仍执行原有权限检查，资源基址不扩展工作区。
+System 按名称列出当前伙伴启用且有效的技能。通过终端读取对应的 `<名称>/SKILL.md` 和引用资源。配置决定目录展示，不改变文件权限和审批。正文作为普通工具结果参与历史与压缩，按需重读。不保存已加载技能快照。编辑、停用或删除会更新后续目录，已投递的历史文本仍保留。
 
-主伙伴通过 `skill_list` 查询、`skill_update` 批量修改本伙伴的启用状态。清单包含已配置但文件缺失的名称。批量修改按最终选择校验并在同一事务提交，启用时校验目录与正文总量，只停用时允许释放失效配置。查询配置或读取文件不会激活说明。见[技能文件与伙伴配置](../storage/design.md#用户-skill-文件与伙伴配置)。
+主伙伴通过 `skill_list` 查询、`skill_update` 批量修改本伙伴的启用状态。清单包含已配置但文件缺失的名称。批量修改按最终选择校验并在同一事务提交，启用时校验目录与文件格式，只停用时允许释放失效配置。查询配置不会读取正文给模型。见[技能文件与伙伴配置](../storage/design.md#用户-skill-文件与伙伴配置)。
 
 ### 7.3 update_plan 流程
 
@@ -529,17 +520,17 @@ brain 返回 update_plan
 
 ### 7.5 工具结果投递
 
-`hand` 把结构化结果交给工具的成功或错误渲染器。失败文本直接投递。成功文本的预算按渲染后的 Unicode 字符数计算，包含标记和换行。
+`hand` 按渲染后的文本估算 token，包含标记和换行。
 
-- 最多 32,000 个字符直接返回。超出时完整文本写入伙伴的 `runtime/toolresult/<runId>/`，返回路径、规模、开头 6,000 和末尾 2,000 个字符。行数和 UTF-8 字节数仅描述规模。保存失败时明确报告写入错误。
-- `file_read` 每页最多 2,000 行。单行只保留前 2,000 个字符并标注裁剪。按渲染预算在完整行处提前分页，提供下一行位置，避免读取长结果时再次落盘。
-- 工具组、技能与计划节点直接写入各自的工具消息。图片引用随日志保存，按[多模态投影](#35-多模态投影)追加。提问与子任务的后续结果按[追加消息交接](#16-运行中追加消息的安全交接)投递。
+- 普通成功结果在 10,000 tokens 内完整返回。超限时将完整文本写入伙伴的 `runtime/toolresult/<runId>/`，在同一预算内返回路径、规模和等额分配的首尾预览。保存失败明确报错。超长错误仅保留首尾。
+- 终端独立分页，正文最多 9,872 tokens，另留 128 tokens 给状态、换行和续读位置。终端读取落盘文件时沿用同一游标，不再生成结果文件。
+- 工具组与计划节点直接写入各自的工具消息。图片引用随日志保存，按[多模态投影](#35-多模态投影)追加。提问与子任务的后续结果按[追加消息交接](#16-运行中追加消息的安全交接)投递。
 
 ### 7.6 审批与并行调度
 
 `hand` 先筛查命令及非空终端输入，按审批决定执行。子任务沿用同一机制，执行前复核角色权限，人工决定返回原执行位置。审批等待期间不执行待审操作。
 
-- 在 hand 内仅 `terminal_run`、不同会话的 `terminal_write_stdin`、`file_read`、`kb_list_documents`、`kb_search`、`read_image` 声明并行能力。单个 Agent 每批最多 10 项（`HUMAN_MAX_PARALLEL_TOOL_CALLS`），模型一次发出更多并行调用时其余等待，不丢弃；每批最多启动 5 个新终端；终端每个 run 仍最多 5 个活动会话（含启动中），已有会话占满时拒绝新启动。同一终端的重复操作另起一批。会话内读取与输入从预检到发送按顺序执行，中断与关闭可以打断等待。未声明的工具独占执行，前后两批不能跨越它。
+- 在 hand 内仅 `terminal_run`、不同会话的 `terminal_write_stdin`、`kb_list_documents`、`kb_search`、`read_image` 声明并行能力。单个 Agent 每批最多 10 项（`HUMAN_MAX_PARALLEL_TOOL_CALLS`），模型一次发出更多并行调用时其余等待，不丢弃；每批最多启动 5 个新终端；终端每个 run 仍最多 5 个活动会话（含启动中），已有会话占满时拒绝新启动。同一终端的重复操作另起一批。会话内读取与输入从预检到发送按顺序执行，中断与关闭可以打断等待。未声明的工具独占执行，前后两批不能跨越它。
 - 命令审核与调度分开，终端不按命令是否只读区分并行能力。每条命令使用独立 Shell，工作目录与磁盘资源可能共享。模型应将有依赖或冲突的操作分开，后台命令让出控制权不代表执行结束。先预占容量再并发创建终端，输出取完即可返回，资源异步回收，退出应用时等待回收完成。
 - 普通工具失败保留同批其他结果。取消或执行器异常时，等待已发起的同批操作结束，不启动后续批次。过程事件按实际发生时间发送，工具结果、附件和后续模型上下文按调用顺序组装。
 
@@ -565,7 +556,7 @@ brain 返回 update_plan
 
 仅 PTY 接受非空输入，不裁剪或追加回车。macOS 原样发送，Windows 在审批前将换行规范化为 CR、退格转为 DEL。跨两次输入的 CRLF 只发送一次回车。仅成功写入更新末尾 CR 状态，中断重置，轮询和拒绝不影响状态。
 
-进程退出与输出读完彼此独立。启动与后续读取共用会话的输出游标。省略 `readEndPosition` 时从已交付位置续读，显式传入位置可回读，传 0 从会话起点读取。每次最多读取 16,000 个 UTF-16 游标单位，历史保留 100 万个单位。起点早于可读范围时报告缺失量。没有新增输出也返回最新执行状态。
+进程退出与输出读完彼此独立。启动与后续读取共用会话的输出游标。省略 `readEndPosition` 时从已交付位置续读，显式传入位置可回读，传 0 从会话起点读取。按第 7.5 节分页，游标使用 UTF-16 单位，滚动历史保留 100 万个单位。每个 shell 共用一个本地引擎入口，收到真实命令请求时才初始化对应处理器，已接收的请求沿用原执行权限。起点早于可读范围时报告缺失量。没有新增输出也返回最新执行状态。
 
 读取位置可以等于当前输出末尾。超过末尾时，在确认会话归属后拒绝本次调用，返回当前末尾和默认续读位置。越界请求不进入输入审核，不发送输入、等待、中断或关闭进程，也不推进游标或回收会话。
 

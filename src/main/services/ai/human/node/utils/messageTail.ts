@@ -8,7 +8,6 @@ import { wrapCompactionCheckpointContent } from '../../prompts/compaction'
 const CURRENT_USER_MARKER = 'ncurator_current_user'
 const COMPACTION_USER_MARKER = 'ncurator_compaction_user'
 const WORKSPACE_INSTRUCTIONS_MARKER = 'ncurator_workspace_instructions'
-const COMPACTION_TOOL_RESULT_MAX_CHARS = 2000
 
 export const createCurrentBrainUserMessage = (content: HumanMessage['content']): HumanMessage =>
   new HumanMessage({
@@ -40,38 +39,16 @@ export const isWorkspaceInstructionsMessage = (message: BaseMessage): boolean =>
   message.getType() === 'human' &&
   message.additional_kwargs?.[WORKSPACE_INSTRUCTIONS_MARKER] === true
 
-const MAX_TOOL_CALL_ARG_LENGTH = 300
-
-const formatToolCallArgValue = (value: unknown): string => {
-  const rendered =
-    typeof value === 'string' || (typeof value === 'object' && value !== null)
-      ? JSON.stringify(value)
-      : String(value)
-  return rendered.length > MAX_TOOL_CALL_ARG_LENGTH
-    ? `${rendered.slice(0, MAX_TOOL_CALL_ARG_LENGTH)}…`
-    : rendered
-}
-
 const formatToolCallArgs = (args: object): string =>
   Object.entries(args)
-    .map(([key, value]) => `${key}=${formatToolCallArgValue(value)}`)
+    .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
     .join(', ')
-
-const truncateCompactionToolBody = (content: string): string => {
-  const characters = Array.from(content)
-  if (characters.length <= COMPACTION_TOOL_RESULT_MAX_CHARS) return content
-  const omitted = characters.length - COMPACTION_TOOL_RESULT_MAX_CHARS
-  return `${characters.slice(0, COMPACTION_TOOL_RESULT_MAX_CHARS).join('')}\n\n... [已省略 ${omitted} 个字符]`
-}
 
 type ToolEntry = Extract<ChatMessageLogEntry, { kind: 'tool' }>
 
 const renderToolMessageLine = (entry: ToolEntry): string => {
-  // Only the renderer knows the boundary. Command output may contain marker-like text.
-  const suffixLength = entry.protectedSuffixLength ?? 0
-  const body = suffixLength ? entry.content.slice(0, -suffixLength) : entry.content
-  const suffix = suffixLength ? entry.content.slice(-suffixLength) : ''
-  const text = truncateCompactionToolBody(body.trim()) + suffix
+  // The transcript already holds exactly the page or preview delivered to the model.
+  const text = entry.content.trim()
   const { images } = entry
   if (!images?.length) return `[tool] ${text}`
 

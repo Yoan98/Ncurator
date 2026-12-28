@@ -21,7 +21,6 @@ const groupIcons = {
   delegate_to_subagent: 'people',
   list_agent: 'progress',
   load_toolset: 'box',
-  load_skill: 'puzzle',
   update_plan: 'list',
   memory: 'brain',
   ask_user_question: 'question',

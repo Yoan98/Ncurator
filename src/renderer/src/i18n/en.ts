@@ -143,13 +143,6 @@ export const en = {
     importConfirm: 'Import',
     selectionSummary: '{{count}} selected',
     selectionHelp: 'Configure the skills available to this partner.',
-    totalPercent: 'Selected content uses {{percent}}% of the total allowance',
-    itemPercent: '{{percent}}% of the partner’s total allowance',
-    budgetTitle: 'Partner skill instruction capacity',
-    budgetHelp: 'Used {{used}} KB / Maximum 64 KB',
-    nearBudget: 'You have selected a lot of content. Keep only the skills this partner needs.',
-    incompleteUsage:
-      'Some selected files are unavailable, so usage is incomplete. Deselect them before saving.',
     search: 'Search skills',
     noOptions: 'No skills yet. Create or import a skill to select it here.',
     noSearchResults: 'No matching skills.',
@@ -160,9 +153,6 @@ export const en = {
       'Use 1–64 lowercase letters, digits or single hyphens, excluding reserved filenames.',
     invalidDescription: 'When to use is required and must be at most 1024 characters.',
     emptyBody: 'Instructions cannot be empty.',
-    overBudget: 'Selected skill content is too long. Deselect some skills before saving.',
-    affectedPartners:
-      'Saving would exceed the skill allowance for: {{names}}. Select fewer skills for these partners first.',
     importExpired: 'This import is no longer valid. Select the folder again.',
     title: 'skill',
     create: 'Create skill',
@@ -682,12 +672,6 @@ export const en = {
       done_one: 'Stopped {{count}} terminal command',
       error: 'Could not stop command'
     },
-    file_read: {
-      running: 'Reading',
-      done: 'Read {{count}} files',
-      done_one: 'Read {{count}} file',
-      error: 'Could not read file'
-    },
     file_edit: {
       running: 'Editing',
       done: 'Edited {{count}} files',
@@ -769,12 +753,6 @@ export const en = {
       done: 'Loaded {{count}} toolsets',
       done_one: 'Loaded {{count}} toolset',
       error: 'Could not load tools'
-    },
-    load_skill: {
-      running: 'Loading',
-      done: 'Loaded {{count}} skills',
-      done_one: 'Loaded {{count}} skill',
-      error: 'Could not load skill'
     },
     update_plan: {
       running: 'Updating the plan',
@@ -1902,12 +1880,6 @@ export const en = {
     updateSkillStatus: 'Update skill configuration',
     loadName: 'Load {{value1}}',
     skillManagement: 'Skill management',
-    loadingSkill: 'Loading skill',
-    loadedSkill: 'Loaded skill',
-    failedToLoadSkill: 'Skill loading failed',
-    loadingNamedSkill: 'Loading skill {{value1}}',
-    loadedNamedSkill: 'Loaded skill {{value1}}',
-    failedToLoadNamedSkill: 'Failed to load skill {{value1}}',
     onlyHttpUrls: 'Only HTTP and HTTPS URLs are supported.',
     confirmWindowMissing: 'The confirmation window is unavailable.',
     scheduleUnavailable: 'The scheduled task service could not start.',
@@ -1988,8 +1960,6 @@ export const en = {
     readTerminal: 'Read terminal',
     readTerminal2: 'Read terminal ',
     executionResult: 'Execution result',
-    readFile: 'Read file',
-    readFile2: 'Read file ',
     searchFiles: 'Search files',
     searchFiles2: 'Search files ',
     editFile: 'Edit file',
@@ -2066,10 +2036,6 @@ export const en = {
     waitingForYourInput: 'Waiting for your input',
     generateImage: 'Generate image',
     generateImage2: 'Generate image ',
-    loadingUserSkill: 'Loading user skill instructions',
-    loadedUserSkill: 'Loaded user skill instructions',
-    userSkillLoadFailed: 'User skill instructions could not be loaded',
-    userSkillInstructions: 'User skill instructions',
     loadingToolset: 'Loading toolset {{value1}}',
     loadingToolset2: 'Loading toolset ',
     loadedToolset: 'Loaded toolset {{value1}}',
@@ -2094,10 +2060,6 @@ export const en = {
     editedWordDocuments: 'Edited {{value1}} Word documents',
     someOfWordDocumentsCouldNotBeEdited: 'Some of {{value1}} Word documents could not be edited',
     couldNotEditWordDocuments: 'Could not edit {{value1}} Word documents',
-    readingFiles: 'Reading {{value1}} files',
-    readFiles: 'Read {{value1}} files',
-    someOfFilesCouldNotBeRead: 'Some of {{value1}} files could not be read',
-    couldNotReadFiles: 'Could not read {{value1}} files',
     editingFiles: 'Editing {{value1}} files',
     editedFiles: 'Edited {{value1}} files',
     someOfFilesCouldNotBeEdited: 'Some of {{value1}} files could not be edited',

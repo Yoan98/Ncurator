@@ -196,11 +196,12 @@ export async function runWechatDelivery(runtime: BackendTestRuntime) {
     const otherReads = runner.events.some((event) => {
       if (event.type !== 'tool_call_started') return false
       // Large accessibility trees are returned as text in this run's tool result directory.
-      if (event.toolName === 'file_read') {
-        const source = 'sourcePath' in event.input ? event.input.sourcePath : undefined
+      if (event.toolName === 'terminal_run') {
+        const command = 'command' in event.input ? String(event.input.command) : ''
         return (
-          typeof source !== 'string' ||
-          !path.normalize(source).includes(path.join('runtime', 'toolresult') + path.sep)
+          !/^(?:cat|Get-Content|head|tail|sed)\s/i.test(command) ||
+          !command.includes(path.join('runtime', 'toolresult') + path.sep) ||
+          /[;&|`$<>\r\n]/.test(command)
         )
       }
       return /^(file_write|file_edit|terminal_|kb_|browser_)/.test(event.toolName)

@@ -23,8 +23,7 @@ export function* sideChatContext(records: ChatMessageLogRecord[], inherited: Set
     if (!inherited.has(runId) || entry.kind === 'terminal_sessions') continue
     if (
       entry.kind === 'annotation' &&
-      entry.eventType !== 'compaction_checkpoint' &&
-      entry.eventType !== 'skill_state_updated'
+      entry.eventType !== 'compaction_checkpoint'
     )
       continue
     if (

@@ -190,10 +190,10 @@ describe('skill management UI live', () => {
             expectedGroups.set(key, groups)
           }
           const loadingIds = [...tools]
-            .filter(([, name]) => ['load_toolset', 'load_skill'].includes(name))
+            .filter(([, name]) => name==='load_toolset')
             .map(([id]) => id)
           const loadingMerged =
-            loadingIds.length >= 2 &&
+            loadingIds.length >= 1 &&
             loadingIds.every((id) => groupByItem.has(id)) &&
             [...expectedGroups.values()].every((groups) => groups.size === 1)
           const categoryIconsCorrect = activities.every((activity) => {
@@ -202,8 +202,6 @@ describe('skill management UI live', () => {
               const name = tools.get(item.id)
               if (name === 'load_toolset')
                 return activity.kind === 'box' && item.kind === 'box' && item.color === activity.color
-              if (name === 'load_skill')
-                return activity.kind === 'puzzle' && item.kind === 'puzzle' && item.color === activity.color
               return Boolean(item.kind)
             })
           })

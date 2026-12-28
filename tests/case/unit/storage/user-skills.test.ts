@@ -120,16 +120,14 @@ describe('shared user Skill files and partner bindings', () => {
     expect(changed).toHaveBeenCalled()
   })
 
-  it('checks complete configuration budgets and preserves direct edits on rejection', () => {
+  it('retains long instructions across direct edits', () => {
     write('target', 'x'.repeat(40 * 1024))
     service.configureForPartner('alice', [{ name: 'target', enabled: true }])
     service.create({ name: 'other', description: 'Other', body: 'x'.repeat(20 * 1024) })
     service.setEnabled('alice', ['target', 'other'])
     service.setEnabled('bob', ['target', 'other'])
     write('target', 'x'.repeat(50 * 1024), 'Changed')
-    expect(() => service.configureForPartner('alice', [{ name: 'target', enabled: true }])).toThrow(
-      /64 KiB/
-    )
+    service.configureForPartner('alice', [{ name: 'target', enabled: true }])
     expect(service.getDocument('target').body.length).toBeGreaterThan(50 * 1024)
     service.configureForPartner('alice', [{ name: 'target', enabled: false }])
     expect(store.listEnabled('alice')).toEqual(['other'])
@@ -175,7 +173,7 @@ describe('shared user Skill files and partner bindings', () => {
     ).toThrow(/name/)
   })
 
-  it('applies a batch against the final budget and preserves unspecified choices and partners', () => {
+  it('applies an atomic batch and preserves unspecified choices and partners', () => {
     write('old', 'x'.repeat(40 * 1024))
     write('new', 'x'.repeat(60 * 1024))
     write('keep', 'Keep')
@@ -195,10 +193,8 @@ describe('shared user Skill files and partner bindings', () => {
       ])
     ).toThrow()
     expect(store.listEnabled('alice')).toEqual(['keep', 'new'])
-    expect(() => service.configureForPartner('alice', [{ name: 'old', enabled: true }])).toThrow(
-      /64 KiB/
-    )
-    expect(store.listEnabled('alice')).toEqual(['keep', 'new'])
+    service.configureForPartner('alice', [{ name: 'old', enabled: true }])
+    expect(store.listEnabled('alice')).toEqual(['keep', 'new', 'old'])
   })
 
   it('rejects empty and duplicate changes and releases broken assets in a disable-only batch', () => {
@@ -313,16 +309,15 @@ describe('shared user Skill files and partner bindings', () => {
     const skill = service.create(parseSkillMarkdown(markdown()))
     expect(skill.name).toBe('example')
     expect(service.listEnabled('alice')).toEqual([])
-    expect(() => service.loadEnabled('alice', skill.name)).toThrow('技能未启用')
     service.setEnabled('alice', [skill.name, skill.name])
     expect(service.listEnabled('alice')).toEqual([skill])
     expect(service.listEnabled('bob')).toEqual([])
-    expect(() => service.loadEnabled('bob', skill.name)).toThrow('技能未启用')
-    const loaded = service.loadEnabled('alice', skill.name)
+    const loaded = service.getDocument(skill.name)
     expect(loaded.body).toContain('references/guide.md')
-    expect(loaded.resourceBase).toBe(path.join(root, 'skills', 'example'))
     expect(
-      parseSkillMarkdown(fs.readFileSync(path.join(loaded.resourceBase, 'SKILL.md'), 'utf8'))
+      parseSkillMarkdown(
+        fs.readFileSync(path.join(path.join(root, 'skills', skill.name), 'SKILL.md'), 'utf8')
+      )
     ).toMatchObject({ name: 'example', description: 'A reusable workflow' })
     const columns = db.prepare('PRAGMA table_info(partner_user_skill)').all() as { name: string }[]
     expect(columns.map((column) => column.name)).toEqual(['partner_id', 'skill_id'])
@@ -342,7 +337,7 @@ describe('shared user Skill files and partner bindings', () => {
     const skill = importSkill(source)
     fs.rmSync(source, { recursive: true })
     service.setEnabled('alice', [skill.name])
-    const { resourceBase } = service.loadEnabled('alice', skill.name)
+    const resourceBase = path.join(root, 'skills', skill.name)
     expect(fs.readFileSync(path.join(resourceBase, 'SKILL.md'), 'utf8')).toBe(markdown())
     expect(fs.readFileSync(path.join(resourceBase, 'assets', 'sample.bin'))).toEqual(binary)
     expect(fs.readFileSync(path.join(resourceBase, 'custom-resource.data'), 'utf8')).toBe('custom')
@@ -360,10 +355,10 @@ describe('shared user Skill files and partner bindings', () => {
     db.initialize()
     store = new PartnerSkillStore(db)
     service = new UserSkillService(store, path.join(root, 'skills'))
-    expect(service.loadEnabled('alice', skill.name).skill.name).toBe(skill.name)
+    expect(service.getDocument(skill.name).name).toBe(skill.name)
     service.setEnabled('alice', [])
-    expect(() => service.loadEnabled('alice', skill.name)).toThrow('技能未启用')
-    expect(service.loadEnabled('bob', skill.name).skill.name).toBe(skill.name)
+    expect(service.listEnabled('alice')).toEqual([])
+    expect(service.getDocument(skill.name).name).toBe(skill.name)
     expect(() => service.setEnabled('bob', ['missing'])).toThrow(/not found/)
     expect(service.listEnabled('bob')).toEqual([skill])
   })
@@ -386,7 +381,7 @@ describe('shared user Skill files and partner bindings', () => {
     expect(() => service.create(parseSkillMarkdown(markdown('example', 'Replacement')))).toThrow(
       /already exists/
     )
-    expect(service.loadEnabled('alice', original.name).body).not.toContain('Replacement')
+    expect(service.getDocument(original.name).body).not.toContain('Replacement')
     expect(fs.readdirSync(path.join(root, 'skills'))).toEqual(['example'])
   })
 
@@ -396,7 +391,7 @@ describe('shared user Skill files and partner bindings', () => {
     service.setEnabled('bob', [skill.name])
     db.prepare('DELETE FROM partner WHERE id = ?').run('alice')
     expect(service.listEnabled('alice')).toEqual([])
-    expect(service.loadEnabled('bob', skill.name).body).toContain('guide')
+    expect(service.getDocument(skill.name).body).toContain('guide')
     service.delete(skill.name)
     expect(service.listEnabled('bob')).toEqual([])
     expect(service.list()).toEqual([])
@@ -454,7 +449,7 @@ describe('shared user Skill files and partner bindings', () => {
     const external = path.join(root, 'external.md')
     fs.writeFileSync(external, markdown('example', 'PRIVATE'))
     createFileSymlink(external, skillFile, context)
-    expect(() => service.loadEnabled('alice', skill.name)).toThrow(/symbolic links/)
+    expect(() => service.getDocument(skill.name)).toThrow(/symbolic links/)
     expect(fs.readFileSync(external, 'utf8')).toContain('PRIVATE')
   })
 
@@ -462,8 +457,7 @@ describe('shared user Skill files and partner bindings', () => {
     const skill = service.create(parseSkillMarkdown(markdown()))
     service.setEnabled('alice', [skill.name])
     fs.writeFileSync(path.join(root, 'skills', 'example', 'SKILL.md'), markdown('renamed'))
-    expect(() => service.loadEnabled('alice', skill.name)).toThrow(/must match/)
-    expect(() => service.loadEnabled('alice', '../outside')).toThrow('技能未启用')
+    expect(() => service.getDocument(skill.name)).toThrow(/must match/)
   })
 
   it('removes broken metadata entries even when their asset directory was deleted externally', () => {
@@ -499,7 +493,7 @@ describe('shared user Skill files and partner bindings', () => {
     ).toThrow(/Invalid/)
   })
 
-  it('creates and updates long instructions while enforcing only the aggregate partner allowance', () => {
+  it('creates and updates long instructions without a partner body budget', () => {
     const long = service.create({
       name: 'long',
       description: 'Long instructions',
@@ -512,34 +506,29 @@ describe('shared user Skill files and partner bindings', () => {
     })
     expect(service.getDocument(long.name).body.length).toBe(40 * 1024)
     service.setEnabled('alice', [long.name, extra.name])
-    expect(service.loadEnabled('alice', long.name).body.length).toBe(40 * 1024)
-    expect(service.getSelection('alice').bodyBytes).toBe(64 * 1024)
-    expect(() =>
-      service.update({
-        ...service.getDocument(long.name),
-        originalName: long.name,
-        body: 'z'.repeat(41 * 1024)
-      })
-    ).toThrow(/alice/)
-    expect(service.getDocument(long.name).body).toBe('x'.repeat(40 * 1024))
+    service.update({
+      ...service.getDocument(long.name),
+      originalName: long.name,
+      body: 'z'.repeat(41 * 1024)
+    })
     service.setEnabled('alice', [long.name])
     service.update({
       ...service.getDocument(long.name),
       originalName: long.name,
       body: 'z'.repeat(60 * 1024)
     })
-    expect(service.loadEnabled('alice', long.name).body.length).toBe(60 * 1024)
+    expect(service.getDocument(long.name).body.length).toBe(60 * 1024)
     const unbound = service.create({
       name: 'unbound',
       description: 'Stored only',
       body: 'w'.repeat(80 * 1024)
     })
     expect(service.getDocument(unbound.name).body.length).toBe(80 * 1024)
-    expect(() => service.setEnabled('bob', [unbound.name])).toThrow(/64 KiB/)
-    expect(service.getSelection('bob').skillNames).toEqual([])
+    service.setEnabled('bob', [unbound.name])
+    expect(service.getSelection('bob').skillNames).toEqual([unbound.name])
   })
 
-  it('imports and replaces long instructions and rolls back when bound partners exceed their allowance', () => {
+  it('imports and replaces long instructions for all bound partners', () => {
     const source = path.join(root, 'long-source')
     fs.mkdirSync(source)
     fs.writeFileSync(path.join(source, 'SKILL.md'), markdown('long-import', 'a'.repeat(40 * 1024)))
@@ -549,14 +538,13 @@ describe('shared user Skill files and partner bindings', () => {
     fs.writeFileSync(path.join(source, 'SKILL.md'), markdown('long-import', 'b'.repeat(60 * 1024)))
     const accepted = service.prepareImport(source)
     expect(service.commitImport({ ...accepted, replaceName: saved.name }).name).toBe(saved.name)
-    expect(service.loadEnabled('bob', saved.name).body).toContain('b'.repeat(60 * 1024))
+    expect(service.getDocument(saved.name).body).toContain('b'.repeat(60 * 1024))
     fs.writeFileSync(path.join(source, 'SKILL.md'), markdown('long-import', 'c'.repeat(65 * 1024)))
-    const rejected = service.prepareImport(source)
-    expect(() => service.commitImport({ ...rejected, replaceName: saved.name })).toThrow(
-      /alice、bob/
-    )
-    expect(service.loadEnabled('alice', saved.name).body).toContain('b'.repeat(60 * 1024))
-    service.cancelImport(rejected.token)
+    const replacement = service.prepareImport(source)
+    service.commitImport({ ...replacement, replaceName: saved.name })
+    expect(service.getDocument(saved.name).body).toContain('c'.repeat(65 * 1024))
+    for (const partner of ['alice', 'bob'])
+      expect(service.listEnabled(partner)[0]?.name).toBe(saved.name)
     expect(fs.readdirSync(path.join(root, 'skills'))).toEqual(['long-import'])
   })
 
@@ -601,13 +589,13 @@ describe('shared user Skill files and partner bindings', () => {
     )
     service.cancelImport(cancelled.token, 8)
     service.cancelImport(cancelled.token, 7)
-    expect(service.loadEnabled('alice', original.name).body).not.toContain('Replacement')
+    expect(service.getDocument(original.name).body).not.toContain('Replacement')
     const next = service.prepareImport(source, 7)
     expect(() => service.commitImport({ ...next, replaceName: null }, 7)).toThrow(/already exists/)
     expect(service.commitImport({ ...next, replaceName: original.name }, 7).name).toBe(
       original.name
     )
-    expect(service.loadEnabled('alice', original.name).body).toContain('Replacement body')
+    expect(service.getDocument(original.name).body).toContain('Replacement body')
     expect(fs.readdirSync(path.join(root, 'skills'))).toEqual(['example'])
   })
 
@@ -625,7 +613,7 @@ describe('shared user Skill files and partner bindings', () => {
         body: 'New body'
       })
     ).toThrow(/forced update failure/)
-    expect(service.loadEnabled('alice', original.name).body).toContain('guide')
+    expect(service.getDocument(original.name).body).toContain('guide')
     expect(service.getDocument(original.name).name).toBe('example')
     expect(fs.readdirSync(path.join(root, 'skills'))).toEqual(['example'])
     const source = path.join(root, 'replacement')
@@ -635,59 +623,25 @@ describe('shared user Skill files and partner bindings', () => {
     expect(() =>
       service.commitImport({ ...pending, name: 'renamed', replaceName: original.name })
     ).toThrow(/forced update failure/)
-    expect(service.loadEnabled('alice', original.name).body).toContain('guide')
+    expect(service.getDocument(original.name).body).toContain('guide')
     expect(service.getDocument(original.name).name).toBe(original.name)
     service.cancelImport(pending.token)
     expect(fs.readdirSync(path.join(root, 'skills'))).toEqual(['example'])
   })
 
-  it('checks exact aggregate budgets and every bound partner before edits and replacements', () => {
-    const create = (name: string, bytes: number) =>
-      service.create({ name, description: 'Budget', body: 'x'.repeat(bytes) })
-    const a = create('alpha', 28 * 1024),
-      b = create('beta', 28 * 1024),
-      c = create('small', 8 * 1024),
-      extra = create('extra', 1)
-    service.setEnabled('alice', [a.name, b.name, c.name])
-    service.setEnabled('bob', [a.name, b.name, c.name])
-    expect(service.getSelection('alice').bodyBytes).toBe(64 * 1024)
-    expect(() => service.setEnabled('alice', [a.name, b.name, c.name, extra.name])).toThrow(
-      /64 KiB/
-    )
-    expect(service.getSelection('alice').skillNames).not.toContain(extra.name)
-    expect(() => service.setEnabled('alice', [a.name, b.name, c.name])).not.toThrow()
-    expect(() =>
-      service.update({
-        ...service.getDocument(a.name),
-        originalName: a.name,
-        body: 'y'.repeat(29 * 1024)
-      })
-    ).toThrow(/alice、bob/)
-    const source = path.join(root, 'budget-replacement')
-    fs.mkdirSync(source)
-    fs.writeFileSync(path.join(source, 'SKILL.md'), markdown('alpha', 'z'.repeat(29 * 1024)))
-    const pending = service.prepareImport(source)
-    expect(() => service.commitImport({ ...pending, replaceName: a.name })).toThrow(/alice、bob/)
-    service.cancelImport(pending.token)
-    expect(service.getDocument(a.name).body).toBe('x'.repeat(28 * 1024))
-    service.setEnabled('alice', [a.name])
-    expect(service.getSelection('alice').bodyBytes).toBe(28 * 1024)
-  })
-
-  it('counts UTF-8 bytes and revalidates unchanged selections after external edits', () => {
+  it('accepts large UTF-8 bodies and revalidates unchanged selections after external edits', () => {
     const make = (name: string) =>
       service.create({ name, description: 'Budget', body: '规'.repeat(9000) })
     const a = make('alpha'),
       b = make('beta'),
       c = service.create({ name: 'small', description: 'Budget', body: 'x'.repeat(8 * 1024) })
     service.setEnabled('alice', [a.name, b.name, c.name])
-    expect(service.getSelection('alice').bodyBytes).toBe(54_000 + 8 * 1024)
     for (const skill of [a, b])
       fs.writeFileSync(
         path.join(root, 'skills', skill.name, 'SKILL.md'),
         `---\nname: ${skill.name}\ndescription: Budget\n---\n${'规'.repeat(10000)}`
       )
-    expect(() => service.setEnabled('alice', [a.name, b.name, c.name])).toThrow(/64 KiB/)
+    expect(() => service.setEnabled('alice', [a.name, b.name, c.name])).not.toThrow()
     // A strict removal can release configuration even when a retained asset is unreadable.
     fs.unlinkSync(path.join(root, 'skills', a.name, 'SKILL.md'))
     expect(() => service.setEnabled('alice', [a.name, b.name])).not.toThrow()
@@ -729,7 +683,7 @@ describe('shared user Skill files and partner bindings', () => {
       expect(fs.readFileSync(marker, 'utf8')).toBe('ok')
     }
   )
-  it('atomically saves partner properties and bindings and rolls them back on budget failure', async () => {
+  it('atomically saves partner properties and bindings and rolls them back on missing asset failure', async () => {
     const partners = new PartnerStore(db)
     const old = (await partners.getPartner('alice'))!
     const skills = ['one', 'two', 'three'].map((name) =>
@@ -743,37 +697,30 @@ describe('shared user Skill files and partner bindings', () => {
     expect(() =>
       db.transaction(() => {
         partners.savePartner({ ...old, name: 'must-rollback' })
-        service.setEnabled(
-          old.id,
-          skills.map((skill) => skill.name)
-        )
+        service.setEnabled(old.id, [...skills.map((skill) => skill.name), 'missing'])
       })
-    ).toThrow(/64 KiB/)
+    ).toThrow()
     expect((await partners.getPartner(old.id))?.name).toBe('configured')
     expect(service.getSelection(old.id).skillNames).toEqual([skills[0].name])
     expect(() =>
       db.transaction(() => {
         partners.savePartner({ ...old, id: 'new-partner', name: 'new' })
-        service.setEnabled(
-          'new-partner',
-          skills.map((skill) => skill.name)
-        )
+        service.setEnabled('new-partner', [...skills.map((skill) => skill.name), 'missing'])
       })
-    ).toThrow(/64 KiB/)
+    ).toThrow()
     expect(await partners.getPartner('new-partner')).toBeNull()
   })
 
-  it('reports current UTF-8 sizes and unavailable files without losing metadata', () => {
+  it('reports unavailable files without losing metadata', () => {
     const a = service.create({ name: 'valid', description: 'Size', body: '规范' })
     const b = service.create({ name: 'broken', description: 'Unavailable', body: 'Body' })
     fs.unlinkSync(path.join(root, 'skills', b.name, 'SKILL.md'))
     expect(service.listOptions()).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ ...a, bodyBytes: 6 }),
+        expect.objectContaining({ ...a }),
         expect.objectContaining({
-          name: b.name,
           description: '',
-          bodyBytes: null,
+          name: b.name,
           error: expect.any(String)
         })
       ])

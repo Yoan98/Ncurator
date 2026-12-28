@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it } from 'vitest'
-import { workbenchSelectors } from '../../../../src/renderer/src/testing/selectors'
 import { runE2ECase } from '../../../harness/e2e/run-e2e-case'
 import {
   selectors,
@@ -12,8 +11,7 @@ import {
   enableSkill,
   fillSkill,
   copySkillFixture,
-  importSkillFolder,
-  discardSkill
+  importSkillFolder
 } from '../../../harness/e2e/userSkills'
 
 const CASE_ID = 'user-skill-partner-budget'
@@ -27,7 +25,7 @@ describe('workbench skills', () => {
         domain: 'workbench',
         suite: 'skills',
         groups: [],
-        description: '伙伴隔离，启用、编辑和替换超限拒绝且保留原资产。',
+        description: '伙伴隔离，允许启用、编辑和替换多个长正文。',
         fixtures: ['tests/fixtures/skills/weekly-report'],
         serviceMode: 'real',
         execution: 'exclusive',
@@ -63,36 +61,10 @@ describe('workbench skills', () => {
               .count()) === 1
           await search.clear()
           for (const skill of [main, second, small]) await enableSkill(page, skill.name, a)
-          await choosePartner(page, '技能伙伴 A')
-          const ring = page.getByTestId(selectors.budgetRing)
-          const usageShown =
-            (await ring.getAttribute('aria-label'))?.includes('96.9%') &&
-            (await ring.innerText()) === '' &&
-            (await ring.locator('svg circle').count()) === 2
           const longContentStored =
             (await page.evaluate((id) => window.api.userSkillsGet(id), main.name)).body.length >
             32 * 1024
-          const itemShareShown =
-            (await page.getByTestId(`${selectors.percentPrefix}-${main.name}`).innerText()) ===
-            '62.5%'
-          await ring.hover()
-          const tooltip = page.getByRole('tooltip')
-          await tooltip.waitFor({ state: 'visible' })
-          const budgetHelp = await tooltip.innerText()
-          const budgetHelpShown =
-            budgetHelp.includes('伙伴 skill 正文容量') &&
-            budgetHelp.includes('已用 62.0 KB / 最大 64 KB') &&
-            !budgetHelp.includes('32 KB')
-          await page
-            .getByTestId(`${selectors.togglePrefix}-${excess.name}`)
-            .getByRole('checkbox')
-            .check()
-          await page.getByTestId(workbenchSelectors.createPartnerNameInput).fill('超限修改不应保存')
-          await page
-            .getByTestId(workbenchSelectors.createPartnerModal)
-            .locator('.nc-config-footer .ant-btn-primary')
-            .click()
-          await page.locator('.ant-message-notice').filter({ hasText: '请取消部分选择' }).waitFor()
+          await enableSkill(page, excess.name, a)
           const selected = await page.evaluate((id) => window.api.userSkillsGetEnabled(id), a)
           const oldNamePreserved = await page.evaluate(
             async (id) =>
@@ -115,19 +87,10 @@ describe('workbench skills', () => {
             .getByTestId(selectors.editor)
             .locator('.nc-config-footer .ant-btn-primary')
             .click()
-          await page.locator('.ant-message-notice').filter({ hasText: '技能伙伴 A' }).waitFor()
-          const affectedNotice = await page
-            .locator('.ant-message-notice')
-            .filter({ hasText: '技能伙伴 A' })
-            .last()
-            .innerText()
-          const allPartnersReported = affectedNotice.includes('技能伙伴 B')
-          const editKept = (
-            await page.evaluate((id) => window.api.userSkillsGet(id), main.name)
-          ).body.startsWith('x'.repeat(40 * 1024))
-          await page.keyboard.press('Escape')
-          await page.getByRole('button', { name: '放弃修改', exact: true }).click()
           await page.getByTestId(selectors.editor).waitFor({ state: 'hidden' })
+          const edited = (
+            await page.evaluate((id) => window.api.userSkillsGet(id), main.name)
+          ).body.startsWith('y'.repeat(43 * 1024))
           const source = await copySkillFixture(runtime)
           await fs.writeFile(
             path.join(source, 'SKILL.md'),
@@ -138,39 +101,26 @@ describe('workbench skills', () => {
             .getByTestId(selectors.replace)
             .getByRole('button', { name: /替\s*换/ })
             .click()
-          await page
-            .locator('.ant-message-notice')
-            .filter({ hasText: '技能伙伴 A' })
-            .last()
-            .waitFor()
-          const replaceKept = (
+          await page.getByTestId(selectors.replace).waitFor({ state: 'hidden' })
+          const replaced = (
             await page.evaluate((id) => window.api.userSkillsGet(id), main.name)
-          ).body.startsWith('x'.repeat(40 * 1024))
-          await page
-            .getByTestId(selectors.replace)
-            .getByRole('button', { name: /取\s*消/ })
-            .click()
-          await discardSkill(page)
+          ).body.startsWith('z'.repeat(43 * 1024))
           await choosePartner(page, '技能伙伴 A')
           await enableSkill(page, second.name, a, false)
           return {
             searchWorks,
             isolated,
             oldNamePreserved,
-            allPartnersReported,
-            usageShown,
+            edited,
+            replaced,
             longContentStored,
-            itemShareShown,
-            budgetHelpShown,
-            editKept,
-            replaceKept,
-            excessRejected: !selected.skillNames.includes(excess.name)
+            allEnabled: selected.skillNames.includes(excess.name)
           }
         },
         assert: async (result, runtime) => {
           await runtime.assertThat(Object.values(result).every(Boolean), {
             name: 'skill-partner-budget',
-            message: '伙伴配置独立，所有超限操作保留原状态并能停用释放额度。',
+            message: '伙伴配置独立，长正文可同时启用、编辑、替换及停用。',
             data: result
           })
         }

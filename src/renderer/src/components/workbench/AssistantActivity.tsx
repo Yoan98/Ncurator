@@ -270,7 +270,7 @@ function ToolLine({
   const text = failed
     ? [
         t(($) => $.activity[action].error),
-        target || (item.toolName === 'load_skill' || item.toolName === 'load_toolset' ? normal : '')
+        target || (item.toolName === 'load_toolset' ? normal : '')
       ]
         .filter(Boolean)
         .join(' ')

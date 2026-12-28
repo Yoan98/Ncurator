@@ -67,24 +67,22 @@ export class RemoteFiles {
   ) {
     type FileInfo = Awaited<ReturnType<RemoteFiles['describe']>>[number]
     const reads = new Map<string, (FileInfo & { web?: string })[]>()
-    const inputs = new Map<string, { name: string; paths: string[] }>()
+    const inputs = new Map<string,string[]>()
     for (const { entry, partnerId, runId, createdAt } of records) {
       if (partnerId !== partner || runId !== run) continue
       if (entry.kind === 'assistant') {
         for (const { id, name, args } of entry.toolCalls) {
-          if (name === 'read_image') inputs.set(id, { name, paths: readImagePathsFromInput(args) })
-          if (name === 'file_read' && 'sourcePath' in args && typeof args.sourcePath === 'string')
-            inputs.set(id, { name, paths: [args.sourcePath] })
+          if (name === 'read_image') inputs.set(id, readImagePathsFromInput(args))
         }
       }
       if (entry.kind !== 'tool') continue
-      const call = inputs.get(entry.toolCallId)
+      const paths = inputs.get(entry.toolCallId)
       inputs.delete(entry.toolCallId)
-      if (!entry.ok || !call || entry.toolName !== call.name) continue
+      if (!entry.ok || !paths || entry.toolName !== 'read_image') continue
       const files: (FileInfo & { web?: string })[] = []
-      for (const [index, path] of call.paths.entries()) {
+      for (const [index, path] of paths.entries()) {
         const image = entry.images?.[index]
-        if (call.name === 'read_image') {
+
           if (!image || !image.mimeType.startsWith('image/')) continue
           if (/^https?:\/\//i.test(path)) {
             if (image.path === path)
@@ -97,7 +95,6 @@ export class RemoteFiles {
               })
             continue
           }
-        }
         const file = await this.issue(partner, run, message, path, createdAt)
         if (file) files.push(file)
       }

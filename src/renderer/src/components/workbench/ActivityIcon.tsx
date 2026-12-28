@@ -111,7 +111,6 @@ const aliases = {
   eye: 'look',
   window: 'tabs',
   toolset_loading: 'box',
-  skill_loading: 'puzzle',
   agent: 'people',
   memory: 'brain',
   plan: 'list',

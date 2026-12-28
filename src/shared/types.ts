@@ -1170,7 +1170,6 @@ type AiRunWarningCode =
 export type RuntimeToolsetId = RegisteredRuntimeToolsetId
 export type AiRunEventStage =
   | 'human_brain'
-  | 'human_skill_loading'
   | 'human_toolset_loading'
   | 'human_plan'
   | 'human_hand'
@@ -1296,7 +1295,6 @@ export type AiLlmIoRecord = {
 type HumanStepAction =
   | 'brain_decision'
   | 'load_toolset'
-  | 'load_skill'
   | 'call_tool'
   | 'deliver_result'
 type HumanStepResultStatus = 'ok' | 'error'
@@ -2285,16 +2283,6 @@ export type ChatMessageLogAnnotationEntry =
     }
   | {
       kind: 'annotation'
-      eventType: 'skill_loading_started' | 'skill_loading_completed'
-      payload: { skillName: string }
-    }
-  | {
-      kind: 'annotation'
-      eventType: 'skill_state_updated'
-      payload: { loadedSkillNames: string[] }
-    }
-  | {
-      kind: 'annotation'
       eventType: 'toolset_state_updated'
       payload: { loadedToolsetIds: string[] }
     }
@@ -2382,8 +2370,6 @@ export type ChatMessageLogEntry =
       toolName: string
       ok: boolean
       content: string
-      /** UTF-16 length of the renderer's footer, including its separating newline. */
-      protectedSuffixLength?: number
       /** UI projection only, excluded from model arguments and transcript content. */
       displayInput?: JsonObject
       error?: string

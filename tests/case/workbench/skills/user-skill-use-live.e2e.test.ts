@@ -128,19 +128,19 @@ describe('workbench skills live', () => {
               firstContent ===
               (await fs.readFile(path.join(setup.workspace.rootPath, 'report-one.json'), 'utf8')),
             loaded: first.events.some(
-              (event) => event.type === 'tool_call_started' && event.toolName === 'load_skill'
+              (event) => event.type === 'tool_call_started' && event.toolName === 'terminal_run' && JSON.stringify(event.input).includes('SKILL.md')
             ),
             originalPrompt: io.some((record) =>
               record.requestWire?.messages.some(
                 (message) =>
-                  message.role === 'system' &&
+                  message.role === 'tool' &&
                   String(message.content).includes('NC-SKILL-REPORT-314')
               )
             ),
             updatedPrompt: io.some((record) =>
               record.requestWire?.messages.some(
                 (message) =>
-                  message.role === 'system' &&
+                  message.role === 'tool' &&
                   String(message.content).includes('NC-SKILL-REPORT-EDITED') &&
                   !String(message.content).includes('NC-SKILL-REPORT-314')
               )

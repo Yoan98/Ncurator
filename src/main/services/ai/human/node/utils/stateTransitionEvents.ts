@@ -2,11 +2,7 @@ import type { AiRunContext } from '../../../types'
 import type { HumanRuntimeCache, HumanState, HumanTraceStep, RuntimeToolsetId } from '../../types'
 import { getEffectiveLoadedToolsetIds, getToolsetAccess } from '../../toolsets'
 
-export type HumanEventStage =
-  | 'human_brain'
-  | 'human_toolset_loading'
-  | 'human_skill_loading'
-  | 'human_hand'
+export type HumanEventStage = 'human_brain' | 'human_toolset_loading' | 'human_hand'
 
 const emitHumanStep = (input: {
   ctx: AiRunContext

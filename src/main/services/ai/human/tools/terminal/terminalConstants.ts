@@ -1,15 +1,10 @@
-import { TOOL_RESULT_SPILL_MAX_CHARS } from '../../shared/toolResultPersistence'
+import { TOOL_RESULT_MAX_TOKENS } from '../../utils/tokenEstimate'
 
 // 终端保留的滚动历史字符数（缓冲上限），只影响会话内能回读的最远内容，不直接进入模型上下文。
 export const TERMINAL_RETAINED_SCROLLBACK_CHARS = 1_000_000
 
-// 单次 terminal_run / terminal_write_stdin 返回的字符上限：占工具结果字符上限的比例。
-const TERMINAL_READ_MAX_RATIO = 1 / 2
-
-export const TERMINAL_READ_MAX_CHARS = Math.max(
-  1,
-  Math.floor(TOOL_RESULT_SPILL_MAX_CHARS * TERMINAL_READ_MAX_RATIO)
-)
+// Reserve space for UUID, cursor, exit code, status markers and line wrapping.
+export const TERMINAL_READ_MAX_TOKENS = TOOL_RESULT_MAX_TOKENS - 128
 
 // 每个 run 最多同时运行的终端会话数，避免单轮长命令无限制堆积。
 export const TERMINAL_MAX_CONCURRENT_SESSIONS = 5

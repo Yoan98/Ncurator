@@ -54,9 +54,9 @@ describe('ai unit human tool executor error', () => {
       cache: createRuntimeCache(),
       taskId: 'busy-document',
       loadedToolsetIds: [],
-      toolName: 'file_read',
+      toolName: 'file_write',
       toolCallId: 'parent-read',
-      args: { sourcePath }
+      args: { sourcePath, mode: 'create', content: 'sample' }
     }
     acquireRunFile('doc-owner', sourcePath)
     try {

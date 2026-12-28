@@ -24,7 +24,6 @@ type RuntimeToolCatalogEntry = {
 export const RUNTIME_TOOL_CATALOG = {
   terminal_run: { familyId: 'terminal', toolsetId: 'terminal', subagent: true },
   terminal_write_stdin: { familyId: 'terminal', toolsetId: 'terminal', subagent: true },
-  file_read: { familyId: 'text-file', toolsetId: 'text-file', subagent: true },
   file_write: { familyId: 'text-file', toolsetId: 'text-file', subagent: true },
   file_edit: { familyId: 'text-file', toolsetId: 'text-file', subagent: true },
   kb_search: { familyId: 'kb', toolsetId: 'kb-retrieval', subagent: true },
@@ -43,7 +42,6 @@ export const RUNTIME_TOOL_CATALOG = {
   generate_image: { familyId: 'image-generation', toolsetId: 'image-generation', subagent: false },
 
   load_toolset: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
-  load_skill: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
   update_plan: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
   read_image: { familyId: 'agent-control', toolsetId: 'agent-control', subagent: true },
   list_agent: { familyId: 'subagent', toolsetId: 'subagent', subagent: false },

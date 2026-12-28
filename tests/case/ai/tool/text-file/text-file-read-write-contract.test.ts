@@ -1,7 +1,11 @@
+import { textReadCommand } from '../../../../harness/backend/aiToolHarness'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
-import { createTextFileToolHarness } from '../../../../harness/backend/aiToolHarness'
+import {
+  createTerminalToolHarness,
+  createTextFileToolHarness
+} from '../../../../harness/backend/aiToolHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 
 describe('ai tool text-file backend', () => {
@@ -53,16 +57,12 @@ describe('ai tool text-file backend', () => {
           mode: 'create',
           content: 'generated\n'
         })
-        const readResult = await harness.invoke<{
-          content: string
-          startLine: number
-          endLine: number
-          totalLines: number
-        }>('file_read', {
-          sourcePath,
-          startLine: 2,
-          lineCount: 2
-        })
+        const terminal = createTerminalToolHarness(runtime)
+        const readResult = await terminal
+          .invoke<{
+            output: string
+          }>('terminal_run', { command: textReadCommand(sourcePath, 2, 3) })
+          .finally(() => terminal.release())
         const editResult = await harness.invoke<{ changeCount: number }>('file_edit', {
           sourcePath,
 
@@ -111,10 +111,7 @@ describe('ai tool text-file backend', () => {
       assert: async (result, runtime) => {
         runtime.assertThat(
           result.createResult.changeCount === 1 &&
-            result.readResult.content === 'const timeout = 1000\nconst filler0 = 0' &&
-            result.readResult.startLine === 2 &&
-            result.readResult.endLine === 3 &&
-            result.readResult.totalLines === 12 &&
+            result.readResult.output.trim() === 'const timeout = 1000\nconst filler0 = 0' &&
             result.editResult.changeCount === 2 &&
             result.replaceAllResult.changeCount === 2 &&
             result.finalContent.includes('const API_BASE_URL') &&
@@ -227,7 +224,7 @@ describe('ai tool text-file backend', () => {
             result.hasBom &&
             result.preservedCrlf &&
             result.noMatchError.includes('找不到指定的 oldText') &&
-            result.noMatchError.includes('file_read') &&
+            result.noMatchError.includes('文件原文') &&
             result.unchangedAfterNoMatch &&
             result.rewriteResult.changeCount === 1 &&
             result.rewritePreservedFormat,

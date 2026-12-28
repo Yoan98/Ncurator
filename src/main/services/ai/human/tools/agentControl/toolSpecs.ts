@@ -3,14 +3,12 @@ import { loadableToolsets } from '../../toolsets'
 import {
   renderAskUserQuestionModelResult,
   renderLoadToolsetModelResult,
-  renderLoadSkillModelResult,
   renderPlanUpdateModelResult,
   renderReadImageModelResult
 } from '../../shared/modelToolResultRenderers'
 import {
   MEMORY_SCHEMA,
   createLoadToolsetSchema,
-  LOAD_SKILL_SCHEMA,
   READ_IMAGE_SCHEMA,
   UPDATE_PLAN_SCHEMA,
   ASK_USER_QUESTION_SCHEMA
@@ -26,13 +24,6 @@ export const agentControlToolSpecs = {
     description: '加载按需工具组，下一轮可用。',
     inputSchema: (ctx) => createLoadToolsetSchema(loadableToolsets(ctx)),
     modelResult: { renderSuccess: renderLoadToolsetModelResult }
-  },
-  load_skill: {
-    description: '加载技能说明和资源目录。',
-    inputSchema: LOAD_SKILL_SCHEMA,
-    modelResult: {
-      renderSuccess: renderLoadSkillModelResult
-    }
   },
   update_plan: {
     description: '更新当前任务的执行计划。',

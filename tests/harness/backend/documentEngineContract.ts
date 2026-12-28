@@ -3,7 +3,7 @@ import path from 'node:path'
 import JSZip from 'jszip'
 import type { AiRunContext } from '../../../src/main/services/ai/types'
 import { terminalSessionManager } from '../../../src/main/services/ai/human/tools/terminal/TerminalSessionManager'
-import { openDocumentCommands } from '../../../src/main/services/documentEngines/runtime/host'
+import { openDocumentCommands } from '../../../src/main/services/ai/human/tools/terminal/commandRuntime'
 import type { BackendTestRuntime } from './test-types'
 
 const presentation = 'Q2经营复盘.pptx'

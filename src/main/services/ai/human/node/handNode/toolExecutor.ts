@@ -164,7 +164,7 @@ export const executeToolCall = async (input: {
     })
   }
 
-  if (['file_read', 'file_write', 'file_edit'].includes(input.toolName)) {
+  if (['file_write', 'file_edit'].includes(input.toolName)) {
     try {
       for (const key of ['sourcePath', 'outputPath']) {
         const sourcePath = input.args[key]

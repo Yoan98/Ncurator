@@ -1,0 +1,28 @@
+diff --git a/dist/Page/TextLayer.js b/dist/Page/TextLayer.js
+--- a/dist/Page/TextLayer.js
++++ b/dist/Page/TextLayer.js
+@@ -121,8 +121,12 @@
+         }
+         layer.innerHTML = '';
+         const textContentSource = page.streamTextContent({ includeMarkedContent: true });
++        // Each canvas measurement can flush styles for all previously inserted spans.
++        // Keep the live layer (including its selection handlers), but batch DOM insertion.
++        pdfjs.setLayerDimensions(layer, viewport);
++        const staged = document.createElement('div');
+         const parameters = {
+-            container: layer,
++            container: staged,
+             textContentSource,
+             viewport,
+         };
+@@ -133,7 +137,9 @@
+             .then(() => {
+             const end = document.createElement('div');
+             end.className = 'endOfContent';
+-            layer.append(end);
++            const range = document.createRange();
++            range.selectNodeContents(staged);
++            layer.replaceChildren(range.extractContents(), end);
+             const layerChildren = layer.querySelectorAll('[role="presentation"]');
+             if (customTextRenderer) {
+                 let index = 0;

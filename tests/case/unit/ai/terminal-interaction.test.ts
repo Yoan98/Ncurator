@@ -101,9 +101,13 @@ describe.runIf(win || process.platform === 'darwin')('real terminal interactions
     const { terminalId } = await manager.run(start)
     const key = { ...scope, terminalId }
     const invalid = { ...key, readEndPosition: Number.MAX_SAFE_INTEGER }
-    await expect(manager.read({ ...invalid, maxWaitSeconds: 60 })).rejects.toThrow('readEndPosition')
+    await expect(manager.read({ ...invalid, maxWaitSeconds: 60 })).rejects.toThrow(
+      'readEndPosition'
+    )
     await expect(manager.read({ ...invalid, chars: 'exit 9\r' })).rejects.toThrow('readEndPosition')
-    await expect(manager.read({ ...invalid, action: 'interrupt' })).rejects.toThrow('readEndPosition')
+    await expect(manager.read({ ...invalid, action: 'interrupt' })).rejects.toThrow(
+      'readEndPosition'
+    )
     await expect(manager.read({ ...invalid, action: 'close' })).rejects.toThrow('readEndPosition')
     expect(manager.list(scope)).toMatchObject([{ terminalId, status: 'running' }])
     const result = await manager.read({ ...key, chars: 'exit 0\r', maxWaitSeconds: 6 })
@@ -165,7 +169,7 @@ describe.runIf(win || process.platform === 'darwin')('real terminal interactions
       await send(
         win
           ? "$n++; if($saved.Path -eq $PWD.Path){ $env:NC_SAMPLE+'-'+$n+'!' }\r"
-          : "((++n)); [[ $saved == $PWD ]] && printf '%s-%s!\\n' \"$NC_SAMPLE\" \"$n\"\r",
+          : '((++n)); [[ $saved == $PWD ]] && printf \'%s-%s!\\n\' "$NC_SAMPLE" "$n"\r',
         '中文-' + n + '!'
       )
     }
@@ -242,7 +246,7 @@ describe.runIf(win || process.platform === 'darwin')('real terminal interactions
   }, 8000)
 
   it('expires retained results but never expires a running process', async () => {
-    const manager = create({ readMaxChars: 2, resultTtlMs: 100 })
+    const manager = create({ readMaxTokens: 1, resultTtlMs: 100 })
     const first = await manager.run({
       ...start,
       command: win ? "'abcdef'" : 'echo abcdef',

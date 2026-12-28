@@ -17,7 +17,6 @@ export const agentControlToolFamily: ToolFamilyDefinition = {
       ...(loadableToolsets(ctx).length
         ? [bindTool('load_toolset', { ctx, execute: nodeOnly })]
         : []),
-      bindTool('load_skill', { execute: nodeOnly }),
       bindTool('update_plan', { execute: nodeOnly }),
       bindTool('read_image', {
         execute: async (args) => {

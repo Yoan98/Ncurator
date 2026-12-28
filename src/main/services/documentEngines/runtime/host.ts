@@ -1,18 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import fs from 'node:fs/promises'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import os from 'node:os'
+import { type IncomingMessage, type ServerResponse } from 'node:http'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Unzip } from 'fflate'
 import { z } from 'zod'
 import { ensurePartnerAssetBucket } from '../../assets/WorkspaceAssetService'
 import { FilePublicationError } from '../../ai/fileChanges/FileChangeSession'
-import { writeLauncher } from '../../ai/human/tools/terminal/launcher'
 import { acquireRunFile, releaseRunFiles } from '../../ai/run/fileLease'
 import type { AiRunContext } from '../../ai/types'
-import { documentEngines } from '../commands'
 import { axisEdit } from '../excel/axes'
 
 const formats = {
@@ -206,16 +203,11 @@ function reject(res: ServerResponse, error: Error, cwd?: string) {
 // The held /run response is a lease for one script, not for the whole shell.
 // Both a normal exit and a killed process close it. An accepted publication
 // must settle before the last owner is allowed to generate a file review.
-export async function openDocumentCommands(initial: AiRunContext, cwd: string, cli: string) {
-  let current = initial
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-documents-'))
-  const bin = path.join(root, 'bin')
-  const route = '/' + randomUUID()
+export function createDocumentHandler(cwd: string, root: string, route: string) {
   const writers = new Map<string, Writer>()
   const shutdown = new AbortController()
   const active = new Set<Promise<void>>()
-  const server = createServer((req, res) => {
-    const ctx = current
+  const handle = (ctx: AiRunContext, req: IncomingMessage, res: ServerResponse) => {
     if (req.method !== 'POST' || req.headers.origin || shutdown.signal.aborted)
       return void res.writeHead(404).end()
     if (req.url === route + '/preview') {
@@ -298,35 +290,12 @@ export async function openDocumentCommands(initial: AiRunContext, cwd: string, c
       })
     writer.pending.add(work)
     active.add(work)
-  })
-  const close = () => {
-    if (shutdown.signal.aborted) return
-    shutdown.abort()
-    server.close()
-    server.closeAllConnections()
-    void Promise.allSettled(active)
-      .then(() => fs.rm(root, { recursive: true, force: true }))
-      .catch(console.error)
   }
-  try {
-    await fs.mkdir(bin)
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(0, '127.0.0.1', resolve)
-    })
-    const address = server.address()
-    if (!address || typeof address === 'string') throw Error('ENDPOINT_UNAVAILABLE')
-    const url = 'http://127.0.0.1:' + address.port + route
-    for (const engine of documentEngines) await writeLauncher(bin, engine, cli, url)
-    return {
-      bin,
-      bind(ctx: AiRunContext) {
-        current = ctx
-      },
-      close
+  return {
+    handle,
+    async close() {
+      shutdown.abort()
+      await Promise.allSettled(active)
     }
-  } catch (error) {
-    close()
-    throw error
   }
 }

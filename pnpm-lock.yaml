@@ -17,6 +17,9 @@ patchedDependencies:
   monaco-editor@0.57.0:
     hash: picefr2elbd4zt7g46w7bc7rrq
     path: patches/monaco-editor@0.57.0.patch
+  react-pdf@10.3.0:
+    hash: kxbqgit2xgpae6j5rxo343tqnq
+    path: patches/react-pdf@10.3.0.patch
 
 importers:
 
@@ -215,8 +218,8 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0(@types/react@19.2.7)(react@19.2.3)
       react-pdf:
-        specifier: ^10.3.0
-        version: 10.3.0(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+        specifier: 10.3.0
+        version: 10.3.0(patch_hash=kxbqgit2xgpae6j5rxo343tqnq)(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
       react-router-dom:
         specifier: ^7.12.0
         version: 7.12.0(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
@@ -16624,7 +16627,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  react-pdf@10.3.0(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3):
+  react-pdf@10.3.0(patch_hash=kxbqgit2xgpae6j5rxo343tqnq)(@types/react@19.2.7)(react-dom@19.2.3(react@19.2.3))(react@19.2.3):
     dependencies:
       clsx: 2.1.1
       dequal: 2.0.3

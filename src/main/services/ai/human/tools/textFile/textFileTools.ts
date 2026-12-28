@@ -1,30 +1,11 @@
-import type { TextFileReadOutput } from './outputTypes'
 import { bindTool } from '../utils/bindTool'
 import { applyUniqueTextEdits } from '../../../../../utils/textEdits'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { StructuredToolInterface } from '@langchain/core/tools'
-import type { AiToolCallResult, JsonObject } from '../../../../../../shared/types'
 import type { WorkspaceCapabilityBuildInput } from '../types'
-import {
-  countUnicodeCharacters,
-  TOOL_RESULT_SPILL_MAX_CHARS
-} from '../../shared/toolResultPersistence'
-import {
-  numberFileLine,
-  renderFileEnvelope,
-  formatReadRangeFooter
-} from '../../shared/renderFamilies/envelope'
-import { wrapModelTextLines } from '../../shared/renderFamilies/shared'
-import { withToolLifecycle } from '../utils/lifecycle'
 import { createToolEventEmitter } from '../utils/toolEvents'
-import {
-  TEXT_FILE_READ_MAX_LINE_CHARS,
-  TEXT_FILE_READ_MAX_LINES,
-  type FileWriteInput,
-  type FileEditInput,
-  type FileReadInput
-} from './toolSchemas'
+import { type FileWriteInput, type FileEditInput } from './toolSchemas'
 import {
   calculateBufferChecksum,
   decodeTextFile,
@@ -34,26 +15,12 @@ import {
   withTextFileMutationQueue
 } from './textFileUtils'
 
-type TextFileToolFailure = Error & {
-  resultData?: JsonObject
-}
-
 type MatchedReplacement = {
   start: number
   end: number
   newText: string
   editIndex?: number
 }
-
-const toToolResult = (input: {
-  toolName: string
-  ok: boolean
-  data: AiToolCallResult['data']
-}): AiToolCallResult => ({
-  toolName: input.toolName,
-  ok: input.ok,
-  data: input.data
-})
 
 const safeEmitActivity = (
   input: WorkspaceCapabilityBuildInput,
@@ -105,9 +72,7 @@ const applyReplaceAll = (input: {
   if (oldText === newText) throw new Error(`未对 ${input.sourcePath} 作出任何更改。`)
   const matches = findAllOccurrences(input.content, oldText)
   if (matches.length === 0) {
-    throw new Error(
-      `在 ${input.sourcePath} 中找不到指定的 oldText。请使用文件原文，不要包含 file_read 仅用于展示的行号。`
-    )
+    throw new Error(`在 ${input.sourcePath} 中找不到指定的 oldText。请核对文件原文、空格和换行。`)
   }
   const replacements = matches.map((start) => ({
     start,
@@ -209,61 +174,6 @@ const editTextFile = async (
   })
 }
 
-const truncateTextFileLine = (value: string): string => {
-  const characters = Array.from(value.slice(0, 2 * TEXT_FILE_READ_MAX_LINE_CHARS + 1))
-  if (characters.length <= TEXT_FILE_READ_MAX_LINE_CHARS) return value
-  return `${characters.slice(0, TEXT_FILE_READ_MAX_LINE_CHARS).join('')}...（本行已截断至 ${TEXT_FILE_READ_MAX_LINE_CHARS} 个字符）`
-}
-
-const readTextFile = async (args: FileReadInput): Promise<TextFileReadOutput> => {
-  const sourcePath = await resolveSafeTextFilePath({
-    sourcePath: args.sourcePath,
-    allowMissing: false
-  })
-  const decoded = decodeTextFile(await fs.readFile(sourcePath), args.sourcePath)
-
-  const lines = decoded.normalizedContent.split('\n')
-  const totalLines = lines.length
-  const startLine = args.startLine || 1
-  if (startLine > totalLines) {
-    throw new Error(`startLine ${startLine} 超出 ${args.sourcePath} 的范围（共 ${totalLines} 行）`)
-  }
-  const requestedEndLine = Math.min(
-    totalLines,
-    startLine + (args.lineCount || TEXT_FILE_READ_MAX_LINES) - 1
-  )
-  // 按渲染后的路径、行号和长行换行计算字符数。页尾取决于实际结束行，最后再为它腾出空间。
-  const envelope = renderFileEnvelope({ path: args.sourcePath, type: 'text', bodyLines: [] })
-  let remaining = TOOL_RESULT_SPILL_MAX_CHARS - countUnicodeCharacters(envelope)
-  const selected: string[] = []
-  const lineSizes: number[] = []
-  for (let n = startLine; n <= requestedEndLine; n++) {
-    const line = truncateTextFileLine(lines[n - 1])
-    const size = countUnicodeCharacters(wrapModelTextLines(numberFileLine(line, n))) + 1
-    if (size > remaining) break
-    selected.push(line)
-    lineSizes.push(size)
-    remaining -= size
-  }
-
-  while (selected.length) {
-    const endLine = startLine + selected.length - 1
-    const range = {
-      startLine,
-      endLine,
-      totalLines,
-      ...(endLine < totalLines ? { nextStartLine: endLine + 1 } : {}),
-      ...(endLine < requestedEndLine ? { outputLimit: TOOL_RESULT_SPILL_MAX_CHARS } : {})
-    }
-    if (countUnicodeCharacters(formatReadRangeFooter(range)) + 1 <= remaining) {
-      return { ...range, content: selected.join('\n') }
-    }
-    selected.pop()
-    remaining += lineSizes[selected.length]
-  }
-  throw new Error('文件路径和首行内容超出输出上限。')
-}
-
 export const buildTextFileCapabilityTools = (
   buildInput: WorkspaceCapabilityBuildInput
 ): { tools: StructuredToolInterface[] } => {
@@ -271,48 +181,6 @@ export const buildTextFileCapabilityTools = (
     ctx: buildInput.ctx,
     runId: buildInput.runId,
     taskId: buildInput.taskId
-  })
-
-  // Activity 的 actionType 是内部稳定键，保留 text_file_*；模型可见工具名已改为 file_*。
-  const fileRead = bindTool('file_read', {
-    execute: async (args, toolName) => {
-      safeEmitActivity(buildInput, {
-        actionType: 'text_file_read',
-        status: 'started',
-        summary: args.sourcePath
-      })
-      return await withToolLifecycle({
-        emitter: toolEvents,
-        toolName,
-        args,
-        execute: async (session) => {
-          const payload = await readTextFile(args)
-          session.succeed(toToolResult({ toolName, ok: true, data: payload }))
-          safeEmitActivity(buildInput, {
-            actionType: 'text_file_read',
-            status: 'completed',
-            summary: args.sourcePath
-          })
-          return payload
-        },
-        onError: (error, session) => {
-          const failure = error as TextFileToolFailure
-          session.fail(
-            error.message,
-            toToolResult({
-              toolName,
-              ok: false,
-              data: failure.resultData || { error: error.message }
-            })
-          )
-          safeEmitActivity(buildInput, {
-            actionType: 'text_file_read',
-            status: 'failed',
-            summary: error.message
-          })
-        }
-      })
-    }
   })
 
   const mutate = async (args: FileEditInput | FileWriteInput) => {
@@ -335,7 +203,6 @@ export const buildTextFileCapabilityTools = (
 
   return {
     tools: [
-      fileRead,
       bindTool('file_write', {
         emitter: toolEvents,
         execute: mutate

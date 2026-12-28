@@ -29,7 +29,7 @@ export const emitToolCallStarted = (input: {
   toolName: string
   args: IpcJsonObject
   displayInput?: IpcJsonObject
-  stage?: 'human_hand' | 'human_toolset_loading' | 'human_skill_loading' | 'human_plan'
+  stage?: 'human_hand' | 'human_toolset_loading' | 'human_plan'
   toolCallId?: string
 }): string => {
   const toolCallId = input.toolCallId || randomUUID()
@@ -61,7 +61,7 @@ export const emitToolCallResult = (input: {
   toolName: string
   result?: AiToolCallResult
   error?: string
-  stage?: 'human_hand' | 'human_toolset_loading' | 'human_skill_loading' | 'human_plan'
+  stage?: 'human_hand' | 'human_toolset_loading' | 'human_plan'
 }): void => {
   emitToolProcessCompleted({
     sendEvent: input.ctx.sendEvent,
@@ -101,7 +101,7 @@ export const createToolEventEmitter = (input: {
   runId: string
   taskId?: string
   toolCallId?: string
-  stage?: 'human_hand' | 'human_toolset_loading' | 'human_skill_loading' | 'human_plan'
+  stage?: 'human_hand' | 'human_toolset_loading' | 'human_plan'
 }) => ({
   emitStarted: (toolName: string, args: IpcJsonObject, displayInput?: IpcJsonObject): string =>
     emitToolCallStarted({

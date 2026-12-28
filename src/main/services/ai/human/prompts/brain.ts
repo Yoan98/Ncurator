@@ -4,7 +4,7 @@ import { manualCatalogUrl } from '../../../../../shared/appPreferences'
 import { getAppRuntime } from '../../../app/AppRuntime'
 import { renderPartnerMemory } from '../partnerMemoryContext'
 import type { AiRunContext } from '../../types'
-import { renderUserSkills, type LoadedUserSkill } from '../userSkills'
+import { renderUserSkills } from '../userSkills'
 import { getSkillRootDirectory } from '../../../skills/UserSkillService'
 import { PRODUCT_NAME_ZH } from '../../../../../shared/constants'
 import {
@@ -79,7 +79,6 @@ export const buildBrainSystemPrompt = (input: {
     | 'isSubagent'
     | 'sideChat'
   >
-  loadedSkills?: readonly LoadedUserSkill[]
 }): string => {
   const partnerName = input.ctx.partnerName.trim() || PRODUCT_NAME_ZH
   return `身份：
@@ -128,7 +127,7 @@ ${renderPartnerMemory(input.ctx)}
 
 ${renderToolsetCatalog(input.ctx)}
 
-${renderUserSkills(input.ctx, input.loadedSkills)}
+${renderUserSkills(input.ctx)}
 `.trim()
 }
 

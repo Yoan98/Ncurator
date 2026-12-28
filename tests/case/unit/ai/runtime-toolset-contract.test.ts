@@ -66,7 +66,7 @@ describe('ai unit runtime toolset contract', () => {
       isSubagent: false,
       checkCancelled: vi.fn(),
       sendEvent: vi.fn(),
-      partnerMemory: { propose }
+      partnerMemory: { propose, get: () => ({ enabled: true }) }
     } as Partial<AiRunContext> as AiRunContext
     const tools = getToolFamilyDefinition('agent-control').buildTools({
       ctx,
@@ -132,8 +132,8 @@ describe('ai unit runtime toolset contract', () => {
     expect(isToolAllowed({ isSubagent: false }, 'skill_update')).toBe(true)
   })
 
-  it('delivers the affected Chinese partner names and validation reason to the model', async () => {
-    const error = 'Skill instructions exceed 64 KiB for: 周报伙伴、复核伙伴'
+  it('delivers the affected Chinese skill name and validation reason to the model', async () => {
+    const error = '技能不可用：周报规范'
     const delivered = await buildModelToolResultDelivery({
       ctx: { platform: 'macos' } as AiRunContext,
       toolCallId: 'sync-budget-error',
@@ -179,7 +179,6 @@ describe('ai unit runtime toolset contract', () => {
     })
     const calls = {
       load_toolset: { toolsetNames: ['browser'] },
-      load_skill: { skillNames: ['weekly-report'] },
       update_plan: { plan: [{ title: '核对输入', status: 'todo' }] },
       ask_user_question: { questions: [{ question: '需要哪种格式？' }] }
     }

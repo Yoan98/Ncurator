@@ -78,40 +78,4 @@ describe('human dispatch queue', () => {
     })
     expect(second.execution.pendingDispatch).toBeUndefined()
   })
-
-  it('routes instruction and registered-tool loaders independently and in request order', () => {
-    const initial = createInitialHumanState({
-      taskId: 'split-loaders',
-      userInput: 'Load both kinds'
-    })
-    const queue = buildDispatchQueue([
-      { id: 'skill-1', name: 'load_skill', args: { skillNames: ['a'] } },
-      { id: 'toolset-1', name: 'load_toolset', args: { toolsetNames: ['scheduled-tasks'] } },
-      { id: 'skill-2', name: 'load_skill', args: { skillNames: ['b'] } }
-    ])
-    let state = advanceDispatchState({
-      ...initial,
-      execution: { ...initial.execution, stage: 'dispatch', pendingDispatch: queue }
-    })
-    expect(state.execution.stage).toBe('skill_loading')
-    expect(state.execution.pendingRound?.nextAction).toEqual({
-      action: 'skill_loading',
-      wantLoadSkillNames: ['a'],
-      toolCallId: 'skill-1'
-    })
-    state = advanceDispatchState(returnToDispatch(state))
-    expect(state.execution.stage).toBe('toolset_loading')
-    expect(state.execution.pendingRound?.nextAction).toEqual({
-      action: 'toolset_loading',
-      wantLoadToolsetNames: ['scheduled-tasks'],
-      toolCallId: 'toolset-1'
-    })
-    state = advanceDispatchState(returnToDispatch(state))
-    expect(state.execution.pendingRound?.nextAction).toEqual({
-      action: 'skill_loading',
-      wantLoadSkillNames: ['b'],
-      toolCallId: 'skill-2'
-    })
-    expect(state.execution.pendingDispatch).toBeUndefined()
-  })
 })

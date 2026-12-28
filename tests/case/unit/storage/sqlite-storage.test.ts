@@ -410,7 +410,6 @@ describe('sqlite storage core and stores', () => {
     expect(() => projectMessageLogRecords(historicalRecords)).not.toThrow()
     expect(projectMessageLogRecords(historicalRecords)).toMatchObject({
       loadedToolsetIds: [],
-      loadedSkillNames: []
     })
 
     await logs.appendBatch({
@@ -422,11 +421,6 @@ describe('sqlite storage core and stores', () => {
           eventType: 'toolset_state_updated',
           payload: { loadedToolsetIds: ['scheduled-tasks'] }
         },
-        {
-          kind: 'annotation',
-          eventType: 'skill_state_updated',
-          payload: { loadedSkillNames: ['user:current'] }
-        }
       ]
     })
     // Old/invalid records after valid snapshots cannot erase or cross-populate their state.
@@ -450,12 +444,11 @@ describe('sqlite storage core and stores', () => {
     sqlite.close()
     sqlite.initialize()
     const restoredRecords = await new ChatMessageLogStore(sqlite).list('partner-1')
-    expect(restoredRecords.map(({ seq }) => seq)).toEqual([1, 2, 3, 4, 5, 6])
-    expect(restoredRecords[3].entry).toEqual(JSON.parse(legacyEntry))
+    expect(restoredRecords.map(({ seq }) => seq)).toEqual([1, 2, 4, 5, 6])
+    expect(restoredRecords[2].entry).toEqual(JSON.parse(legacyEntry))
     expect(() => projectMessageLogRecords(restoredRecords)).not.toThrow()
     expect(projectMessageLogRecords(restoredRecords)).toMatchObject({
       loadedToolsetIds: ['scheduled-tasks'],
-      loadedSkillNames: ['user:current']
     })
   })
 

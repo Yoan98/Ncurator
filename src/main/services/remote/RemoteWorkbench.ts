@@ -73,8 +73,6 @@ function steps(records: ChatMessageLogRecord[]) {
       if (item) Object.assign(item, display)
       else result.push({ id, ...display })
     } else if (entry.kind === 'annotation') {
-      if (entry.eventType === 'skill_loading_completed')
-        result.push({ id, title: entry.payload.skillName, state: 'done' })
       if (entry.eventType === 'plan_updated') {
         for (let i = result.length - 1; i >= 0; i--)
           if (result[i].id.startsWith('plan:')) result.splice(i, 1)

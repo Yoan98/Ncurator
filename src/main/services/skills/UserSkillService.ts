@@ -3,7 +3,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseDocument, isMap } from 'yaml'
 import {
-  MAX_USER_SKILL_BODY_BYTES,
   type UserSkill,
   type UserSkillOption,
   type UserSkillDraft,
@@ -121,6 +120,7 @@ export const getSkillRootDirectory = (): string => path.join(getUserDataPath(), 
 export class UserSkillService {
   private readonly root: string
   private readonly imports = new Map<string, PendingImport>()
+  private readonly descriptions = new Map<string, { stamp: string; description: string }>()
   private stopWatching?: () => void
   private notificationPending = false
 
@@ -256,15 +256,13 @@ export class UserSkillService {
           return {
             ...this.store.ensureIdentity(document.name),
             name: document.name,
-            description: document.description,
-            bodyBytes: Buffer.byteLength(document.body, 'utf8')
+            description: document.description
           }
         } catch (error) {
           return {
             ...this.store.ensureIdentity(entry.name),
             name: entry.name,
             description: '',
-            bodyBytes: null,
             error: error instanceof Error ? error.message : String(error)
           }
         }
@@ -274,15 +272,28 @@ export class UserSkillService {
 
   public list(): UserSkill[] {
     return this.listOptions()
-      .filter((item) => item.bodyBytes !== null)
+      .filter((item) => !item.error)
       .map(({ name, description }) => ({ name, description }))
   }
 
   public listEnabled(partnerId: string): UserSkill[] {
-    const options = new Map(this.list().map((skill) => [skill.name, skill]))
-    return this.store
-      .listEnabled(partnerId)
-      .map((name) => options.get(name) ?? { name, description: '' })
+    return this.store.listEnabled(partnerId).map((name) => {
+      try {
+        const directory = this.directory(name)
+        const stat = fs.lstatSync(path.join(directory, 'SKILL.md'))
+        if (!stat.isFile()) throw new Error('Skill instructions must be a regular file')
+        const stamp = [stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':')
+        const cached = this.descriptions.get(name)
+        if (cached?.stamp === stamp) return { name, description: cached.description }
+        const skill = this.inspectDirectory(directory)
+        if (skill.name !== name) throw new Error('Skill directory name mismatch')
+        this.descriptions.set(name, { stamp, description: skill.description })
+        return { name, description: skill.description }
+      } catch {
+        this.descriptions.delete(name)
+        return { name, description: '' }
+      }
+    })
   }
 
   public getDocument(name: string): UserSkillDocument {
@@ -293,6 +304,7 @@ export class UserSkillService {
   }
 
   private changed(): void {
+    this.descriptions.clear()
     if (this.notificationPending) return
     this.notificationPending = true
     queueMicrotask(() => {
@@ -334,9 +346,8 @@ export class UserSkillService {
         }
       }
       const selection = [...names]
-      if (selection.length > 1000) throw new Error('最多选择 1000 个技能')
       // Validate the final selection once; disabling broken assets must remain possible.
-      if (skills.some((skill) => skill.enabled)) this.validateSelectionBudget(selection)
+      if (skills.some((skill) => skill.enabled)) selection.forEach((name) => this.getDocument(name))
       this.store.setEnabled(partnerId, selection)
     })
     this.changed()
@@ -447,76 +458,30 @@ export class UserSkillService {
     }
   }
 
-  public loadEnabled(
-    partnerId: string,
-    name: string
-  ): { skill: UserSkill; body: string; resourceBase: string } {
-    if (!this.store.listEnabled(partnerId).includes(name)) throw new Error('技能未启用')
-    const document = this.getDocument(name)
-    return {
-      skill: { name, description: document.description },
-      body: document.body,
-      resourceBase: this.directory(name)
-    }
-  }
-
   public getSelection(partnerId: string): UserSkillSelection {
     const skillNames = this.store.listEnabled(partnerId)
-    let bodyBytes = 0
     const unavailableSkillNames: string[] = []
     for (const name of skillNames) {
       try {
-        bodyBytes += Buffer.byteLength(this.getDocument(name).body, 'utf8')
+        this.getDocument(name)
       } catch {
         unavailableSkillNames.push(name)
       }
     }
-    return { skillNames, bodyBytes, maxBodyBytes: MAX_USER_SKILL_BODY_BYTES, unavailableSkillNames }
+    return { skillNames, unavailableSkillNames }
   }
 
   public setEnabled(partnerId: string, skillNames: string[]): void {
-    if (!Array.isArray(skillNames) || skillNames.length > 1000)
-      throw new Error('Invalid partner skill selection')
+    if (!Array.isArray(skillNames)) throw new Error('Invalid partner skill selection')
     const names = [...new Set(skillNames)]
     names.forEach((name) => this.assertName(name))
     this.store.partnerName(partnerId)
     const previous = new Set(this.store.listEnabled(partnerId))
     // Removing broken choices must not depend on any retained files being readable.
     const removesOnly = names.length < previous.size && names.every((name) => previous.has(name))
-    if (!removesOnly) this.validateSelectionBudget(names)
+    if (!removesOnly) names.forEach((name) => this.getDocument(name))
     this.store.setEnabled(partnerId, names)
     this.changed()
-  }
-
-  private validateSelectionBudget(names: string[]): void {
-    const bytes = names.reduce(
-      (sum, name) => sum + Buffer.byteLength(this.getDocument(name).body, 'utf8'),
-      0
-    )
-    if (bytes > MAX_USER_SKILL_BODY_BYTES)
-      throw new Error(`技能说明超过 64 KiB（${bytes} 字节）`)
-  }
-
-  private checkBoundBudgets(name: string, body: string, finalName = name): void {
-    const affected: string[] = []
-    const partners = new Map(
-      [...this.store.listBoundPartners(name), ...this.store.listBoundPartners(finalName)].map(
-        (partner) => [partner.id, partner]
-      )
-    )
-    for (const partner of partners.values()) {
-      const names = new Set(
-        this.store.listEnabled(partner.id).map((item) => (item === name ? finalName : item))
-      )
-      const bytes = [...names].reduce(
-        (sum, item) =>
-          sum + Buffer.byteLength(item === finalName ? body : this.getDocument(item).body, 'utf8'),
-        0
-      )
-      if (bytes > MAX_USER_SKILL_BODY_BYTES) affected.push(partner.name)
-    }
-    if (affected.length)
-      throw new Error(`Skill instructions exceed 64 KiB for: ${affected.join('、')}`)
   }
 
   private assertNameAvailable(name: string, existingName?: string): void {
@@ -537,11 +502,6 @@ export class UserSkillService {
   ): UserSkill {
     const parsed = this.inspectDirectory(stage)
     this.assertNameAvailable(parsed.name, existingName)
-    this.checkBoundBudgets(
-      (official ? this.store.officialIdentity(official.id)?.name : existingName) ?? parsed.name,
-      parsed.body,
-      parsed.name
-    )
     const destination = path.join(this.root, parsed.name)
     const oldDirectory = existingName ? this.directory(existingName) : undefined
     const backup = existingName ? fs.mkdtempSync(path.join(this.root, '.replace-')) : undefined
@@ -591,7 +551,6 @@ export class UserSkillService {
     const content = buildMarkdown(request, this.content(name))
     const parsed = parseSkillMarkdown(content)
     this.assertNameAvailable(parsed.name, name)
-    this.checkBoundBudgets(name, parsed.body, parsed.name)
     const stage = this.copyFolder(this.directory(name), false)
     try {
       const filename = path.join(stage, 'SKILL.md')
@@ -695,7 +654,6 @@ export class UserSkillService {
     const content = buildMarkdown(request, readRegularFile(filename).toString('utf8'))
     const parsed = parseSkillMarkdown(content)
     this.assertNameAvailable(parsed.name, existing)
-    if (existing) this.checkBoundBudgets(existing, parsed.body, parsed.name)
     const mode = fs.statSync(filename).mode & 0o777
     fs.unlinkSync(filename)
     fs.writeFileSync(filename, content, { flag: 'wx', mode })

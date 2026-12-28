@@ -15,7 +15,7 @@ const directories: string[] = []
 const services: AudioPreviewService[] = []
 
 /** Generates real audio with the bundled ffmpeg so probing and conversion are exercised. */
-const createAudio = async (name: string, encoder: string): Promise<string> => {
+const createAudio = async (name: string, encoder: string, seconds = 2): Promise<string> => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-audio-preview-'))
   directories.push(directory)
   const output = path.join(directory, name)
@@ -27,7 +27,7 @@ const createAudio = async (name: string, encoder: string): Promise<string> => {
     '-f',
     'lavfi',
     '-i',
-    'sine=frequency=440:duration=2',
+    `sine=frequency=440:duration=${seconds}`,
     '-c:a',
     encoder,
     output
@@ -35,7 +35,9 @@ const createAudio = async (name: string, encoder: string): Promise<string> => {
   return output
 }
 
-const createService = (overrides: Partial<ConstructorParameters<typeof AudioPreviewService>[0]> = {}) => {
+const createService = (
+  overrides: Partial<ConstructorParameters<typeof AudioPreviewService>[0]> = {}
+) => {
   const cacheDirectory = path.join(
     os.tmpdir(),
     `ncurator-audio-cache-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -154,13 +156,11 @@ describe('AudioPreviewService', () => {
 
   it('returns the HTTPS URL directly and downloads the media body only for conversion', async () => {
     const bytes = await fs.readFile(await createAudio('remote.wav', 'pcm_s16le'))
-    // Count body downloads separately from metadata requests. This does not verify absence of HEAD.
-    let downloads = 0
+    const methods: string[] = []
     const { service } = createService({
       fetch: async (_url, init) => {
-        if (init?.method === 'HEAD') return new Response(null, { status: 200 })
-        downloads++
-        return new Response(new Uint8Array(bytes), { status: 200 })
+        methods.push(init?.method ?? 'GET')
+        return new Response(new Uint8Array(bytes), { status: 200, headers: { etag: 'unchanged' } })
       }
     })
 
@@ -172,14 +172,98 @@ describe('AudioPreviewService', () => {
       converted: false
     })
     expect(opened.duration).toBeUndefined()
-    expect(downloads).toBe(0)
+    expect(methods).toEqual([])
 
     const converting = service.convert(opened.id)
     expect(converting.status).toBe('converting')
     const ready = await waitForReady(service, opened.id)
     expect(ready).toMatchObject({ status: 'ready', converted: true, codec: 'aac' })
-    expect(downloads).toBe(1)
+    expect(methods).toEqual(['GET'])
     expect(ready.url).toMatch(/^ncurator-preview:\/\//u)
+  })
+
+  it('reuses converted content and invalidates it even when the URL and metadata stay the same', async () => {
+    const bytes = await fs.readFile(await createAudio('remote.wav', 'pcm_s16le'))
+    const { service, cacheDirectory } = createService({
+      fetch: async () => new Response(new Uint8Array(bytes), { headers: { etag: 'unchanged' } })
+    })
+    const convert = async () => {
+      const opened = await service.open('https://media.example.com/file.wav')
+      expect(opened.converted).toBe(false)
+      service.convert(opened.id)
+      const ready = await waitForReady(service, opened.id)
+      expect(ready.converted).toBe(true)
+      service.release(opened.id)
+      return new URL(ready.url).pathname
+    }
+    const first = await convert()
+    const [file] = await fs.readdir(cacheDirectory)
+    const original = await fs.stat(path.join(cacheDirectory, file))
+    expect(await convert()).toBe(first)
+    expect((await fs.stat(path.join(cacheDirectory, file))).ino).toBe(original.ino)
+    bytes[bytes.length - 1] ^= 1
+    expect(await convert()).not.toBe(first)
+    expect(await fs.readdir(cacheDirectory)).toHaveLength(2)
+  })
+
+  it('cancels only after the last consumer leaves and allows an immediate fresh conversion', async () => {
+    const bytes = await fs.readFile(await createAudio('remote.wav', 'pcm_s16le'))
+    const requests: string[] = []
+    const signals: AbortSignal[] = []
+    const { service, cacheDirectory } = createService({
+      fetch: async (url, init) => {
+        requests.push(url)
+        if (requests.length > 1) return new Response(new Uint8Array(bytes))
+        signals.push(init!.signal!)
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new Uint8Array([1, 2, 3]))
+            }
+          })
+        )
+      }
+    })
+    const source = 'https://media.example.com/shared.wav'
+    const first = await service.open(source)
+    const second = await service.open(source)
+    service.convert(first.id)
+    service.convert(second.id)
+    await expect.poll(async () => (await fs.readdir(cacheDirectory).catch(() => [])).length).toBe(1)
+    await service.pruneCache()
+    expect(await fs.readdir(cacheDirectory)).toEqual([expect.stringMatching(/\.download$/)])
+    service.release(first.id)
+    expect(signals[0].aborted).toBe(false)
+    const queued = await service.open('https://media.example.com/unused.wav')
+    service.convert(queued.id)
+    service.release(queued.id)
+    service.release(second.id)
+    expect(signals[0].aborted).toBe(true)
+
+    const next = await service.open(source)
+    service.convert(next.id)
+    expect((await waitForReady(service, next.id)).converted).toBe(true)
+    expect(requests).toEqual([source, source])
+    expect(await fs.readdir(cacheDirectory)).toEqual([expect.stringMatching(/^[a-f0-9]+\.m4a$/)])
+  })
+
+  it('stops active FFmpeg work and removes its partial file when a preview closes', async () => {
+    // Give the encoder enough work to observe the partial file before it can finish.
+    const source = await createAudio('long.wav', 'adpcm_ms', 180)
+    const { service, cacheDirectory } = createService()
+    const preview = await service.open(source)
+    expect(preview.status).toBe('converting')
+    await expect
+      .poll(
+        async () =>
+          (await fs.readdir(cacheDirectory).catch(() => [])).some((name) =>
+            name.endsWith('.partial.m4a')
+          ),
+        { interval: 10, timeout: 5000 }
+      )
+      .toBe(true)
+    service.release(preview.id)
+    await expect.poll(() => fs.readdir(cacheDirectory), { timeout: 5000 }).toEqual([])
   })
 
   it('reports conversion failure instead of hanging', async () => {

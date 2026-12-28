@@ -104,7 +104,7 @@ function currentAction(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) 
   }
   // Use display parameters only. Never put edit bodies, scripts or raw tool input in a title.
   function target() {
-    if (action === 'load_toolset' || action === 'load_skill') {
+    if (action === 'load_toolset') {
       return loadNames(item)
         .map((name) => {
           const toolset = action === 'load_toolset' && getRuntimeToolsetDisplayName(name)
@@ -192,7 +192,6 @@ function summary(
     }
     case 'read_image':
       return done('read_image', imageCount || n)
-    case 'load_skill':
     case 'load_toolset': {
       const count = new Set(items.flatMap((item) => loadNames(item, true))).size
       if (!count && items.every((i) => i.status === 'failed'))

@@ -1,3 +1,4 @@
+import { estimateToolTokens } from '../../toolBudget'
 import { refreshSystemContext } from '../../systemContext'
 import { randomUUID } from 'node:crypto'
 import { AIMessage, SystemMessage } from '@langchain/core/messages'
@@ -127,6 +128,8 @@ export const createBrainNode = (input: {
 
       const { messages: projectedMessages, tokenEstimate: requestMessageTokenEstimate } =
         await projectMainModelRequest(messages)
+      const requestTokenEstimate =
+        requestMessageTokenEstimate + estimateToolTokens(input.ctx, state.toolsets.loadedToolsetIds)
       const roundId = randomUUID()
       let streamClassifiedAsThought = false
       input.ctx.sendEvent({
@@ -185,7 +188,7 @@ export const createBrainNode = (input: {
       const inputTokens = result.usage?.inputTokens
       if (inputTokens !== undefined) {
         input.cache.lastBrainInputTokens = inputTokens
-        input.cache.lastBrainMessageTokenEstimate = requestMessageTokenEstimate
+        input.cache.lastBrainMessageTokenEstimate = requestTokenEstimate
         input.cache.postCompactionNeedsFreshBrainUsage = false
         input.cache.lastBrainUsageUnavailable = false
       } else {

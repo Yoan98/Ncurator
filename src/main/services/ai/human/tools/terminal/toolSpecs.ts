@@ -7,7 +7,8 @@ import { getTerminalRunSchema, TERMINAL_WRITE_STDIN_SCHEMA } from './toolSchemas
 
 export const terminalToolSpecs = {
   terminal_run: {
-    description: '在本机启动命令。需要复用 Shell 时可启动交互式 Shell。',
+    description:
+      '在本机执行命令、读取和搜索文本文件。输出过长时用 terminal_write_stdin 续读。需要复用 Shell 时可启动交互式 Shell。',
     inputSchema: ({ platform }) => getTerminalRunSchema(platform),
     supportsParallel: true,
     modelResult: {

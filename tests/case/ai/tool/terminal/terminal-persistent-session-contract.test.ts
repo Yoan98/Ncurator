@@ -116,8 +116,8 @@ describe('ai tool terminal backend', () => {
             : read
         const paged = await harness.invoke<TerminalRunResult>('terminal_run', {
           command: isWindows
-            ? "[Console]::Write('x' * 18129); exit 23"
-            : "printf '%018129d' 0; exit 23",
+            ? "[Console]::Write('x' * 41617); exit 23"
+            : "printf '%041617d' 0; exit 23",
           maxWaitSeconds: 10
         })
         const outOfRange = await harness.invoke<{ error: string }>('terminal_write_stdin', {
@@ -189,9 +189,9 @@ describe('ai tool terminal backend', () => {
       assert: async (result, runtime) => {
         runtime.assertThat(
           result.outOfRange.error ===
-            'readEndPosition 超出当前输出范围，当前末尾位置为 18129。\n省略 readEndPosition 可从上次交付位置 16000 继续读取。' &&
+            'readEndPosition 超出当前输出范围，当前末尾位置为 41617。\n省略 readEndPosition 可从上次交付位置 39488 继续读取。' &&
             result.tail.output.length === 2129 &&
-            result.tail.readEndPosition === 18129 &&
+            result.tail.readEndPosition === 41617 &&
             !result.tail.hasMoreOutput &&
             result.tail.exitCode === 23,
           {

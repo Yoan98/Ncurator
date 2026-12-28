@@ -1,13 +1,13 @@
+import { textReadCommand } from '../../../../harness/backend/aiToolHarness'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import { buildModelToolResultDelivery } from '../../../../../src/main/services/ai/human/shared/modelToolResult'
-import type { TextFileReadOutput } from '../../../../../src/main/services/ai/human/tools/textFile/outputTypes'
 import { UserSkillService } from '../../../../../src/main/services/skills/UserSkillService'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import {
   createSkillConfigToolHarness,
-  createTextFileToolHarness
+  createTerminalToolHarness
 } from '../../../../harness/backend/aiToolHarness'
 
 describe('Skill configuration real tools', () => {
@@ -44,7 +44,7 @@ describe('Skill configuration real tools', () => {
             partnerId: 'a',
             userSkillService: service
           })
-          const reader = createTextFileToolHarness(runtime, { partnerId: 'a' })
+          const reader = createTerminalToolHarness(runtime, { partnerId: 'a' })
           const empty = await tools.invoke('skill_list', {})
           const directory = path.join(service.getRootDirectory(), 'report')
           await fs.mkdir(path.join(directory, 'scripts'), { recursive: true })
@@ -64,8 +64,8 @@ describe('Skill configuration real tools', () => {
           service.setEnabled('a', ['other', 'report'])
           service.setEnabled('b', ['report'])
           await fs.writeFile(filename, markdown('Updated'))
-          const detail = await reader.invoke('file_read', { sourcePath: filename })
-          const body = service.loadEnabled('a', 'report').body
+          const detail = await reader.invoke('terminal_run', { command: textReadCommand(filename) })
+          const body = service.getDocument('report').body
           await fs.writeFile(filename, 'invalid')
           const error = await tools
             .invoke('skill_update', {
@@ -90,10 +90,8 @@ describe('Skill configuration real tools', () => {
                 '\nTAIL-MARKER'
             )
           )
-          const tail = await reader.invoke('file_read', {
-            sourcePath: filename,
-            startLine: 990,
-            lineCount: 20
+          const tail = await reader.invoke('terminal_run', {
+            command: textReadCommand(filename, 990, 1010)
           })
           service.create({ name: 'old', description: 'Old', body: 'x'.repeat(40 * 1024) })
           service.create({ name: 'new', description: 'New', body: 'y'.repeat(60 * 1024) })
@@ -143,24 +141,34 @@ describe('Skill configuration real tools', () => {
           const sourcePath = delivery.content.match(/^完整结果：(.+)$/mu)?.[1]
           if (!sourcePath || !delivery.ok) throw new Error(delivery.content.slice(0, 300))
           const pages: string[] = []
-          let startLine = 1
+          let cursor = 0
+          let terminalId = ''
           for (;;) {
-            const args = { sourcePath, startLine }
-            const page = await reader.invoke<TextFileReadOutput>('file_read', args)
-            const delivered = await buildModelToolResultDelivery({
+            const toolName = cursor ? 'terminal_write_stdin' : 'terminal_run'
+            const args = cursor
+              ? { terminalId, readEndPosition: cursor }
+              : { command: textReadCommand(sourcePath) }
+            const page = await reader.invoke<{
+              terminalId: string
+              output: string
+              hasMoreOutput: boolean
+              readEndPosition: number
+            }>(toolName, args)
+            const result = await buildModelToolResultDelivery({
               ctx: reader.ctx,
-              toolCallId: `page-${startLine}`,
+              toolCallId: 'page-' + cursor,
               args,
-              result: { toolName: 'file_read', ok: true, data: page }
+              result: { toolName, ok: true, data: page }
             })
-            if (!delivered.ok || !delivered.content.startsWith('<file '))
-              throw new Error('Unexpected page delivery')
-            pages.push(page.content)
-            if (!page.nextStartLine) break
-            if (page.nextStartLine <= startLine) throw new Error('Cursor did not advance')
-            startLine = page.nextStartLine
+            if (!result.ok || result.content.includes('完整结果：')) throw Error('recursive spill')
+            pages.push(page.output)
+            if (!page.hasMoreOutput) break
+            if (page.readEndPosition <= cursor) throw Error('Cursor did not advance')
+            terminalId = page.terminalId
+            cursor = page.readEndPosition
           }
-          const listed = pages.join('\n')
+          await reader.release()
+          const listed = pages.join('').trimEnd()
           const complete = pages.length > 1 && listed === (await fs.readFile(sourcePath, 'utf8'))
           const storedFiles = await fs.readdir(path.dirname(sourcePath))
           return {
@@ -214,12 +222,12 @@ describe('Skill configuration real tools', () => {
             JSON.stringify(result.swapped) === '{}' &&
               result.finalSelection.join() === 'new,other' &&
               result.rejected &&
-              result.overflow &&
+              !result.overflow &&
               result.afterRejected.join() === result.finalSelection.join() &&
-              result.afterOverflow.join() === result.finalSelection.join(),
+              result.afterOverflow.join() === 'new,old,other',
             {
               name: 'atomic-final-selection',
-              message: '按最终选择校验预算，非法项或超限整批回滚，其他选择保留。'
+              message: '非法项整批回滚，允许同时启用多个长正文。'
             }
           )
           runtime.assertThat(

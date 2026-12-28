@@ -1,3 +1,4 @@
+import {textReadCommand} from '../../../../harness/backend/aiToolHarness'
 import { readReviewPart, storyText } from '../../../../harness/backend/docxReviewAssertions'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -784,8 +785,8 @@ describe('temporary subagents through production AiRunService', () => {
               return count % 3 === 0
                 ? complete(`PUBLIC_RESULT_${task}`)
                 : buildToolDecision({
-                    toolName: 'file_read',
-                    args: { sourcePath: files[task.endsWith('A') ? 0 : 1] },
+                    toolName: 'terminal_run',
+                    args: { command: textReadCommand(files[task.endsWith('A') ? 0 : 1]) },
                     summary: `PUBLIC_ACTION_${task}`
                   })
             })
@@ -807,7 +808,7 @@ describe('temporary subagents through production AiRunService', () => {
               agentId = event.update.agentId
               if (
                 event.update.action?.toolName === 'terminal_run' &&
-                event.update.action.status === 'running' &&
+                event.update.action.status === 'running' && childRound===2 &&
                 !stop
               )
                 stop = continued.service.terminateBackgroundTask({
@@ -822,8 +823,8 @@ describe('temporary subagents through production AiRunService', () => {
                 childRound += 1
                 if (childRound === 1)
                   return buildToolDecision({
-                    toolName: 'file_read',
-                    args: { sourcePath: files[0] },
+                    toolName: 'terminal_run',
+                    args: { command: textReadCommand(files[0]) },
                     summary: '读取资料'
                   })
                 if (childRound === 2)
@@ -1002,8 +1003,8 @@ describe('temporary subagents through production AiRunService', () => {
                 if (parentStep === 3) return word('ncurator-word inspect sample-edit.docx')
                 if (parentStep === 4)
                   return buildToolDecision({
-                    toolName: 'file_read',
-                    args: { sourcePath: file },
+                    toolName: 'terminal_run',
+                    args: { command: textReadCommand(file) },
                     summary: '主伙伴先读文本'
                   })
                 const phase = parentStep - 4

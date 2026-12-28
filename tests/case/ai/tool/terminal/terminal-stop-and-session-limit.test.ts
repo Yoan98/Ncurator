@@ -47,7 +47,7 @@ describe('ai tool terminal backend', () => {
 
         // Leave a completed command with a second page. It cannot occupy a running slot.
         const pendingOutput = await harness.invoke<TerminalRunToolResult>('terminal_run', {
-          command: isWindows ? "Write-Output ('x' * 17000)" : "printf '%017000d' 1",
+          command: isWindows ? "Write-Output ('x' * 41000)" : "printf '%041000d' 1",
           maxWaitSeconds: 15
         })
         const running = await harness.invoke<TerminalRunToolResult>('terminal_run', {

@@ -5,7 +5,6 @@ type HumanDispatchTarget = HumanDispatchItem['target']
 
 const classifyToolCallTarget = (toolName: string): HumanDispatchTarget => {
   const normalized = String(toolName || '').trim()
-  if (normalized === 'load_skill') return 'skill_loading'
   if (normalized === 'load_toolset') return 'toolset_loading'
   if (normalized === 'update_plan') return 'plan'
   if (normalized === 'ask_user_question') return 'interaction'
@@ -39,16 +38,6 @@ const dispatchGroupToNextAction = (group: HumanDispatchItem[]): HumanNextAction 
         toolName: 'ask_user_question',
         args: first.args
       }
-    case 'skill_loading': {
-      const skillNames = Array.isArray(first.args.skillNames)
-        ? first.args.skillNames.filter((item): item is string => typeof item === 'string')
-        : []
-      return {
-        action: 'skill_loading',
-        wantLoadSkillNames: skillNames,
-        toolCallId: first.toolCallId
-      }
-    }
     case 'toolset_loading': {
       const toolsetNames = Array.isArray(first.args.toolsetNames)
         ? first.args.toolsetNames.filter((item): item is string => typeof item === 'string')
@@ -96,7 +85,6 @@ export const peekDispatchGroup = (queue: HumanDispatchItem[]): DispatchPeek => {
   let splitIndex = 1
   while (
     target !== 'toolset_loading' &&
-    target !== 'skill_loading' &&
     target !== 'interaction' &&
     splitIndex < queue.length &&
     queue[splitIndex]!.target === target

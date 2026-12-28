@@ -1,3 +1,4 @@
+import { textReadCommand } from '../../../../harness/backend/aiToolHarness'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it } from 'vitest'
@@ -40,8 +41,8 @@ describe('ai human mock-llm text backend', () => {
               },
               {
                 output: buildToolDecision({
-                  toolName: 'file_read',
-                  args: { sourcePath },
+                  toolName: 'terminal_run',
+                  args: { command: textReadCommand(sourcePath) },
                   summary: '读取原文'
                 })
               },
@@ -58,8 +59,8 @@ describe('ai human mock-llm text backend', () => {
               },
               {
                 output: buildToolDecision({
-                  toolName: 'file_read',
-                  args: { sourcePath },
+                  toolName: 'terminal_run',
+                  args: { command: textReadCommand(sourcePath) },
                   summary: '复读确认'
                 })
               },
@@ -92,7 +93,7 @@ describe('ai human mock-llm text backend', () => {
         const fileArtifacts = filterAiRunEventsByType(result.events, 'file_artifact')
         runtime.assertThat(
           result.output.status === 'completed' &&
-            starts.filter((event) => event.toolName === 'file_read').length === 2 &&
+            starts.filter((event) => event.toolName === 'terminal_run').length === 2 &&
             starts.some((event) => event.toolName === 'file_edit') &&
             result.preservedJson &&
             result.content.includes('Owner: Alice') &&

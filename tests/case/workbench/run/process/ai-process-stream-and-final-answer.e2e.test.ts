@@ -315,7 +315,7 @@ describe('workbench run e2e', () => {
           const missingReadPath = path.join(setup.workspace.rootPath, 'activity-header-missing.txt')
           await sendWorkbenchMessage(
             page,
-            `${PROMPT}\n请先用 file_read 读取实际存在的文本文件：${existingReadPath}，再读取这个工作区内不存在的文本文件：${missingReadPath}。这两次读取不要用知识库搜索或终端存在性检查替代；收到缺失文件的读取失败后继续总结已有资料。`
+            `${PROMPT}\n请分两次用 terminal_run 读取实际存在的文本文件：${existingReadPath}，再读取这个工作区内不存在的文本文件：${missingReadPath}。这两次读取不要用知识库搜索或终端存在性检查替代；收到缺失文件的读取失败后继续总结已有资料。`
           )
           const processLocator = await waitForLatestAssistantProcess(page)
           const durationLocator = getWorkbenchPrefixLocator(
@@ -418,18 +418,14 @@ describe('workbench run e2e', () => {
             .last()
             .isVisible()
           const visibleToolNames = listVisibleToolNames(evidence.events)
-          const failedTextReads = evidence.events.filter(
-            (event) =>
-              event.type === 'tool_call_result' &&
-              event.toolName === 'file_read' &&
-              event.result?.ok === false
-          )
-          const successfulReads = evidence.events.filter(
-            (event) =>
-              event.type === 'tool_call_result' &&
-              event.toolName === 'file_read' &&
-              event.result?.ok === true
-          )
+          const readStatus = (event: AiRunEvent) => {
+            if (event.type !== 'tool_call_result' || event.toolName !== 'terminal_run') return
+            const data = event.result?.data
+            if (!event.result?.ok) return 'failed'
+            if (data && typeof data === 'object' && !Array.isArray(data)) return data.status
+          }
+          const failedTextReads = evidence.events.filter((event) => readStatus(event) === 'failed')
+          const successfulReads = evidence.events.filter((event) => readStatus(event) === 'succeeded')
           return {
             durationDuringRun,
             durationAdvanced,
