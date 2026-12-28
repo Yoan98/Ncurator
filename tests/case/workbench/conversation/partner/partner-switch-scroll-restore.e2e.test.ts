@@ -520,7 +520,8 @@ describe('workbench conversation e2e', () => {
           await other.waitFor({ timeout: 5000 })
           const width = () => other.locator(tick).evaluate((el) => el.getBoundingClientRect().width)
           const idle = await width()
-          expect([8, 15, 22]).toContain(idle)
+          // Fractional display scaling can make an 8px tick measure just under 8 CSS pixels.
+          expect([8, 15, 22]).toContain(Math.round(idle))
           await other.hover()
           await expect.poll(width).toBeGreaterThan(idle)
           await pageAfterRestart.mouse.move(0, 0)
