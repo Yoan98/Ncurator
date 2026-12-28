@@ -67,4 +67,58 @@ describe('ai human live backend', () => {
       })
     })
   })
+
+  it('human-web-link-preview-live', async () => {
+    await runWithStructuredOutputRetry(async () => {
+      await runBackendCase({
+        caseId: 'human-web-link-preview-live',
+        harnessMode: 'live',
+        domain: 'ai',
+        suite: 'human',
+        groups: ['live', 'research'],
+        description: '两个链接文字相同，验证模型能否从通知找到办理指南，读取正文后列出材料。',
+        fixtures: [],
+        runMode: 'single',
+        runtimeModelName: loadLiveLlmConfigFromEnv().model_name,
+        execute: async (runtime) => {
+          const site = await createMultiHopCrossDomainWebCrawlSite()
+          const webCrawlerService = await createWebCrawlerService()
+          try {
+            const output = await createHumanTestRunner(runtime, { webCrawlerService }).run({
+              taskId: runtime.taskId,
+              userInput: `我想申请这份通知里的补贴，帮我查清楚需要准备哪些材料，附上材料清单的来源链接。\n${site.noticeUrl}`
+            })
+            return { output, site, events: runtime.eventCollector.snapshot() }
+          } finally {
+            await webCrawlerService.close()
+            await site.close()
+          }
+        },
+        assert: async (result, runtime) => {
+          const urls = filterAiRunEventsByType(result.events, 'tool_call_result')
+            .filter((event) => event.toolName === 'web_fetch' && event.result?.ok)
+            .map((event) => {
+              const data = event.result?.data
+              return data && typeof data === 'object' && !Array.isArray(data)
+                ? data.finalUrl
+                : undefined
+            })
+          const answer = result.output.deliveryMarkdown
+          runtime.assertThat(
+            result.output.status === 'completed' &&
+              urls[0] === result.site.noticeUrl &&
+              urls[1] === result.site.guideUrl &&
+              ['身份证', '社保缴费证明', '申请表', result.site.guideUrl].every((item) =>
+                answer.includes(item)
+              ),
+            {
+              name: 'human-live-web-selects-guide-and-verifies-materials',
+              message: '首个后续页面应为办理指南，答案须包含正文中的三项材料和来源链接。',
+              data: { urls, answer }
+            }
+          )
+        }
+      })
+    })
+  })
 })

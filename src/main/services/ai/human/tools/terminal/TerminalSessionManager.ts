@@ -483,7 +483,7 @@ export class TerminalSessionManager {
           throw Error('终端输入或输出已变化，本次未发送。请重新读取并审核。')
         lock?.writes.delete(input.toolCallId!)
       }
-      if (input.context) s.runtime?.bind?.(input.context)
+      if (input.context) s.runtime?.bind?.(input.context, input.toolCallId)
       if (data) s.process!.write!(data)
       if (s.previousWasCr !== undefined) s.previousWasCr = chars.endsWith('\r')
       s.version++

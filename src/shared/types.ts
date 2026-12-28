@@ -1911,6 +1911,15 @@ type AiRunEventPayload =
       error?: string
     }
   | {
+      type: 'browser_command_result'
+      runId: string
+      childRunId?: string
+      toolCallId: string
+      startedAt: number
+      completedAt: number
+      data: JsonObject
+    }
+  | {
       type: 'browser_panel_opened'
       background?: boolean
       runId: string

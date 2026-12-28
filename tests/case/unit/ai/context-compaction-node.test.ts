@@ -15,6 +15,7 @@ import type {
   ChatMessageLogRecord
 } from '../../../../src/shared/types'
 import {
+  createWorkspaceInstructionsMessage,
   isCompactedBrainUserMessage,
   isCurrentBrainUserMessage
 } from '../../../../src/main/services/ai/human/node/utils/messageTail'
@@ -126,13 +127,13 @@ const userEntry = (content: string): ChatMessageLogEntry => ({
 const assistantEntry = (id: string, content: string): ChatMessageLogEntry => ({
   kind: 'assistant',
   content,
-  toolCalls: [{ id, name: 'file_read', args: {} }]
+  toolCalls: [{ id, name: 'terminal_run', args: { command: 'cat report.txt' } }]
 })
 
 const toolEntry = (id: string, content: string): ChatMessageLogEntry => ({
   kind: 'tool',
   toolCallId: id,
-  toolName: 'file_read',
+  toolName: 'terminal_run',
   ok: true,
   content
 })
@@ -189,6 +190,10 @@ describe('ai human context compaction node', () => {
       }
     } as AiRunContext
     const cache = createHumanRuntimeCache()
+    cache.workspaceInstructions = {
+      checked: true,
+      message: createWorkspaceInstructionsMessage('same rules')
+    }
     cache.currentUserLogAppended = true
     const node = createContextCompactionNode({ ctx, cache })
     const initial = createInitialHumanState({
@@ -219,20 +224,23 @@ describe('ai human context compaction node', () => {
       expect(appended[0].payload.summary).toContain('## 目标')
       expect(appended[0].payload.throughSeq).toBe(3)
     }
-    expect(cache.messages?.map((message) => message.getType())).toEqual([
+    expect(cache.messages?.map((m) => m.getType())).toEqual([
       'system',
+      'human',
       'human',
       'human',
       'ai',
       'tool'
     ])
-    expect(isCompactedBrainUserMessage(cache.messages![1]!)).toBe(true)
-    expect(String(cache.messages![1]?.content)).toBe(
+    expect(cache.messages?.filter((m) => m.content === 'same rules')).toHaveLength(1)
+    expect(cache.messages?.[1]?.content).toBe('same rules')
+    expect(isCompactedBrainUserMessage(cache.messages![2])).toBe(true)
+    expect(String(cache.messages![2].content)).toBe(
       wrapCompactionCheckpointContent('## 目标\n继续交付') +
         '\n\n<当前任务原始要求>\nold task\n</当前任务原始要求>'
     )
-    expect(String(cache.messages![2]?.content)).toBe('continue the task')
-    expect(isCurrentBrainUserMessage(cache.messages![2]!)).toBe(false)
+    expect(String(cache.messages![3].content)).toBe('continue the task')
+    expect(isCurrentBrainUserMessage(cache.messages![3])).toBe(false)
     expect(cache.messages?.filter(isCurrentBrainUserMessage)).toHaveLength(0)
     expect(next.execution.stage).toBe('context_budget')
     expect(next.execution.contextBudget).toEqual(initial.execution.contextBudget)
@@ -273,7 +281,7 @@ describe('ai human context compaction node', () => {
         content: 'generated',
         context: { source: 'subagent', selectedReferences: [], attachments: [] }
       }),
-      logRecord(4, assistantEntry('old', 'browser_open is only text here')),
+      logRecord(4, assistantEntry('old', 'scheduled_task_list is only text here')),
       logRecord(5, toolEntry('old', 'x'.repeat(3000))),
       logRecord(6, {
         kind: 'assistant',
@@ -282,7 +290,7 @@ describe('ai human context compaction node', () => {
           {
             id: 'load',
             name: 'load_toolset',
-            args: { toolsetNames: ['skill-management', 'browser'] }
+            args: { toolsetNames: ['skill-management', 'scheduled-tasks'] }
           },
           { id: 'kb', name: 'kb_search', args: {} }
         ]
@@ -315,11 +323,11 @@ describe('ai human context compaction node', () => {
     }
     const node = createContextCompactionNode({ ctx, cache })
     const initial = createInitialHumanState({ taskId: 'active', userInput: 'current request' })
-    initial.toolsets.loadedToolsetIds = ['browser', 'kb-retrieval', 'skill-management']
-    cache.toolsetTools.browser = []
+    initial.toolsets.loadedToolsetIds = ['scheduled-tasks', 'kb-retrieval', 'skill-management']
+    cache.toolsetTools['scheduled-tasks'] = []
     const next = await node(initial)
     expect(next.toolsets.loadedToolsetIds).toEqual(['kb-retrieval', 'skill-management'])
-    expect(cache.toolsetTools.browser).toBeUndefined()
+    expect(cache.toolsetTools['scheduled-tasks']).toBeUndefined()
     expect(batches[0]).toMatchObject([
       { eventType: 'compaction_checkpoint' },
       { eventType: 'toolset_state_updated', payload: next.toolsets }

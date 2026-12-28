@@ -6,6 +6,7 @@ import {
   buildBrainSystemPrompt,
   buildBrainUserMessageForInput
 } from '../../src/main/services/ai/human/prompts/brain'
+import { browserHelp } from '../../src/main/services/browser/engine/command'
 import { parseSkillMarkdown } from '../../src/main/services/skills/UserSkillService'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -84,8 +85,12 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
   ],
   web_fetch: [
     {
-      path: 'requestedUrl / finalUrl / title? / markdown / links / publishedAt?',
+      path: 'requestedUrl / finalUrl / title? / markdown / links[] / publishedAt?',
       description: 'fetch 单页正文'
+    },
+    {
+      path: 'links[].href / title? / description?',
+      description: '本页链接，标题和简介来自预览，缺少标题时用链接文字'
     },
     { path: 'error?', description: '失败文案' }
   ],
@@ -93,13 +98,6 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
   cua_run_code: [
     { path: 'text / images[]? / error?', description: '程序结果、窗口图片引用或错误正文' }
   ],
-  browser_open: [{ path: 'tabId / page', description: '标签页与最终地址' }],
-  browser_inspect: [{ path: 'content / actions[]', description: '正文或候选动作' }],
-  browser_list_tabs: [{ path: 'tabs[]', description: '标签页信息' }],
-  browser_act: [{ path: 'executed / message', description: '动作与结果' }],
-  browser_act_instruction: [{ path: 'message', description: '执行结果' }],
-  browser_scroll: [{ path: 'message', description: '滚动结果' }],
-  browser_screenshot: [{ path: 'path', description: '截图路径' }],
   scheduled_task_list: [{ path: 'tasks[]', description: '当前伙伴的任务' }],
   scheduled_task_create: [{ path: 'id', description: '新任务 ID' }],
   scheduled_task_update: [{ path: 'id', description: '更新的任务 ID' }],
@@ -123,16 +121,6 @@ const OUTPUT_FIELDS: Record<string, OutField[]> = {
   ]
 }
 
-const tabId = 'tab_1'
-const page = { title: '文档', url: 'https://example.com/docs' }
-const tab = { tabId, page }
-const candidate = {
-  actionId: 'obs_1',
-  description: '提交',
-  method: 'click',
-  arguments: [],
-  selector: '#submit'
-}
 const OUTPUT_CASES: Record<string, OutputCase[]> = {
   read_chat_history: [
     {
@@ -175,6 +163,18 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
     }
   ],
   terminal_run: [
+    {
+      label: '查看内置浏览器命令',
+      input: { command: 'ncurator-browser --help', description: '查看浏览器操作用法' },
+      ok: true,
+      data: {
+        status: 'succeeded',
+        exitCode: 0,
+        output: browserHelp + '\n',
+        readEndPosition: browserHelp.length + 1,
+        hasMoreOutput: false
+      }
+    },
     {
       label: '显式启动交互 Shell',
       input: { command: 'powershell -NoProfile', tty: true, maxWaitSeconds: 1 },
@@ -564,7 +564,14 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
           '',
           'DeepSeek 完成首轮外部融资 510 亿元，资金将用于算力与研发扩张。'
         ].join('\n'),
-        links: { internal: [], external: [] },
+        links: [
+          {
+            href: 'https://example.com/deepseek-details',
+            title: '融资详情',
+            description: '各轮融资金额和资金用途。'
+          },
+          { href: 'https://example.com/announcements', title: '查看公告' }
+        ],
         publishedAt: '2026-03-01'
       }
     },
@@ -593,80 +600,6 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
       input: { code: 'inspect(42)', description: '检查执行结果' },
       ok: false,
       data: { error: '用户已在设置中关闭了「允许 AI 操作电脑」。' }
-    }
-  ],
-  browser_open: [
-    { label: '打开页面', input: { url: page.url }, ok: true, data: { action: 'navigate', ...tab } }
-  ],
-  browser_list_tabs: [
-    {
-      label: '列出标签页',
-      input: {},
-      ok: true,
-      data: { action: 'list_tabs', tabs: [{ tabId, ...page, active: true }] }
-    }
-  ],
-  browser_inspect: [
-    {
-      label: '读取',
-      input: { tabId, mode: 'extract', instruction: '提取正文' },
-      ok: true,
-      data: { action: 'extract', ...tab, content: '安装说明' }
-    },
-    {
-      label: '观察',
-      input: { tabId, mode: 'observe', instruction: '查找提交按钮' },
-      ok: true,
-      data: { action: 'observe', ...tab, actions: [candidate] }
-    }
-  ],
-  browser_act: [
-    {
-      label: '点击',
-      input: { actionId: candidate.actionId },
-      ok: true,
-      data: {
-        action: 'act',
-        ...tab,
-        message: '已点击',
-        actionDescription: candidate.description,
-        executed: candidate
-      }
-    },
-    {
-      label: '引用失效',
-      input: { actionId: 'obs_old' },
-      ok: false,
-      data: { error: '该 actionId 已过期或不存在，本次未执行。请在目标页重新观察。' }
-    }
-  ],
-  browser_act_instruction: [
-    {
-      label: '按说明操作',
-      input: { tabId, instruction: '展开菜单' },
-      ok: true,
-      data: {
-        action: 'act_instruction',
-        ...tab,
-        message: '菜单已展开',
-        actionDescription: '展开菜单'
-      }
-    }
-  ],
-  browser_scroll: [
-    {
-      label: '滚动',
-      input: { tabId },
-      ok: true,
-      data: { action: 'scroll', ...tab, message: '已向下滚动' }
-    }
-  ],
-  browser_screenshot: [
-    {
-      label: '截图',
-      input: { tabId },
-      ok: true,
-      data: { action: 'screenshot', ...tab, path: '/workspace/page.png' }
     }
   ],
   scheduled_task_list: [
@@ -745,10 +678,10 @@ const OUTPUT_CASES: Record<string, OutputCase[]> = {
   load_toolset: [
     {
       label: '成功',
-      input: { toolsetNames: ['browser'] },
+      input: { toolsetNames: ['kb-retrieval'] },
       ok: true,
       data: {
-        loadedToolsetIds: ['browser'],
+        loadedToolsetIds: ['kb-retrieval'],
         skippedDuplicateToolsetIds: [],
         evictedToolsetIds: ['skill-management'],
         skippedUnknownToolsetNames: []

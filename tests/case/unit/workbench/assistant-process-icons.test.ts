@@ -4,32 +4,45 @@ import {
   getToolDisplayInput,
   getToolDisplayStatus
 } from '../../../../src/shared/assistantToolCopy'
-import { resolveItemIconKind } from '../../../../src/shared/assistantExecutionSummary'
+import {
+  browserTerminalAction,
+  resolveItemIconKind
+} from '../../../../src/shared/assistantExecutionSummary'
 
 type ToolName = NonNullable<Parameters<typeof resolveItemIconKind>[0]['toolName']>
 describe('assistant process icons and latest action', () => {
+  it('shows only standalone browser commands as browser actions', () => {
+    expect(
+      browserTerminalAction({ command: 'ncurator-browser open "https://example.org/?q=1&lang=zh"' })
+    ).toBe('navigate')
+    for (const extra of [
+      ' > output.txt',
+      '; echo done',
+      ' && echo done',
+      ' | cat',
+      ' &',
+      ' $(pwd)'
+    ]) {
+      expect(browserTerminalAction({ command: 'ncurator-browser tabs' + extra })).toBeUndefined()
+    }
+  })
   it('uses readable action descriptions without leaking browser or terminal identifiers', () => {
     const detail = (tool: ToolName, input: object) =>
       getAssistantToolItemCopy(tool, 'completed', input)
         .detail.map((part) => part.text)
         .join('')
-    const args = { actionId: 'click-13', text: 'private input' }
-    const projection = getToolDisplayInput('browser_act', args, {
-      action: 'act',
-      executed: {
-        method: 'click',
-        description: '打开产品说明',
-        selector: '#details',
-        arguments: ['private input']
-      }
-    })
-    expect(projection).toEqual({ action: 'act', method: 'click', instruction: '打开产品说明' })
-    expect(detail('browser_act', projection!)).toBe('打开产品说明')
-    expect(detail('browser_act', args)).toBe('操作页面')
-    expect(detail('browser_inspect', { mode: 'observe', instruction: '查看导航菜单' })).toBe(
-      '查看导航菜单'
+    const args = { command: 'ncurator-browser act --action-id click-13 --text "private input"' }
+    expect(detail('terminal_run', { ...args, description: '打开产品说明' })).toBe('打开产品说明')
+    expect(detail('terminal_run', args)).toBe('操作页面')
+    expect(
+      detail('terminal_run', {
+        command: 'ncurator-browser observe t "导航菜单"',
+        description: '查看导航菜单'
+      })
+    ).toBe('查看导航菜单')
+    expect(detail('terminal_run', { command: 'ncurator-browser screenshot tab_03' })).toBe(
+      '截取页面'
     )
-    expect(detail('browser_screenshot', { tabId: 'tab_03' })).toBe('截取页面')
     expect(detail('terminal_write_stdin', { terminalId: 'term_8d31b' })).toBe('读取终端输出')
     expect(detail('terminal_write_stdin', { action: 'close', terminalId: 'term_8d31b' })).toBe(
       '关闭终端'
@@ -120,23 +133,21 @@ describe('assistant process icons and latest action', () => {
   })
 
   it('preserves the individual icon for each action, including actions from the same tool', () => {
-    const actions: ToolName[] = [
-      'browser_open',
-      'browser_inspect',
-      'browser_act',
-      'browser_inspect',
-      'browser_screenshot',
-      'browser_scroll',
-      'browser_list_tabs'
-    ]
+    const verbs = ['open', 'observe', 'act', 'extract', 'screenshot', 'scroll', 'tabs']
     expect(
-      actions.map((toolName, index) =>
-        resolveItemIconKind({ toolName, input: { mode: index === 1 ? 'observe' : 'extract' } })
+      verbs.map((verb) =>
+        resolveItemIconKind({
+          toolName: 'terminal_run',
+          input: { command: 'ncurator-browser ' + verb }
+        })
       )
     ).toEqual(['web', 'eye', 'browser', 'extract', 'camera', 'scroll', 'window'])
-    expect(resolveItemIconKind({ toolName: 'browser_open', headerShortText: '打开网页' })).toBe(
-      'web'
-    )
+    expect(
+      resolveItemIconKind({
+        toolName: 'terminal_run',
+        input: { command: 'ncurator-browser tabs && echo ok' }
+      })
+    ).toBe('terminal')
     expect(resolveItemIconKind({ toolName: 'web_search' })).toBe('search')
     expect(resolveItemIconKind({ toolName: 'web_fetch' })).toBe('fetch')
     expect(resolveItemIconKind({ toolName: 'read_image' })).toBe('image')

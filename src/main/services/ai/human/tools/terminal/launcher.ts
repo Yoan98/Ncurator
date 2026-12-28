@@ -6,7 +6,7 @@ import type { DocumentEngine } from '../../../../documentEngines/commands'
 // passes the corresponding request variable to the CLI, never to arbitrary child programs.
 export const writeLauncher = async (
   bin: string,
-  kind: 'drawing' | 'video' | DocumentEngine,
+  kind: 'browser' | 'drawing' | 'video' | DocumentEngine,
   cli: string,
   url: string
 ) => {

@@ -301,6 +301,26 @@ describe('ai unit terminal dangerous-command policy', () => {
     expect(isPathInsideRoot('c:\\users\\foo\\other\\a.docx', root)).toBe(false)
   })
 
+  it.each(['macos', 'windows'] as const)(
+    'checks complete browser commands under the %s terminal policy',
+    (platform) => {
+      for (const args of [
+        '--help',
+        'tabs',
+        'open "https://example.org/?a=1&lang=zh"',
+        'open "https://example.org" --tab tab1',
+        'extract tab1 "读取标题"',
+        'observe tab1 "查找按钮"',
+        'act --action-id obs_abc --text "A B"',
+        'act --tab tab1 --instruction "展开菜单"',
+        'scroll tab1 --direction up --percentage 80',
+        'screenshot tab1'
+      ])
+        allow('ncurator-browser ' + args, platform)
+      approve('ncurator-browser tabs > tabs.txt', platform)
+    }
+  )
+
   it('applies script approval to document runs without restricting Excel file paths', () => {
     for (const name of ['word', 'excel', 'ppt', 'pdf']) {
       const cli = 'ncurator-' + name

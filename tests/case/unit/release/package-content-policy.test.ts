@@ -209,6 +209,7 @@ describe('package content policy paths', () => {
       'document-ppt': 'mbec1fde6_',
       'document-pdf': 'm6f478e60_',
       drawingCli: 'm804b9b8c_',
+      browserCli: 'mb4502bd1_',
       videoCli: 'mc57cc421_'
     }
     for (const [name, prefix] of Object.entries(entries)) {
@@ -238,7 +239,10 @@ describe('package content policy paths', () => {
       await readFile(path.join(temporaryDirectory, 'package', 'package-audit.json'), 'utf8')
     )
     expect(report.applications).toEqual([
-      expect.objectContaining({ root: 'win-unpacked', archiveFileCount: 8 })
+      expect.objectContaining({
+        root: 'win-unpacked',
+        archiveFileCount: Object.keys(entries).length + 1
+      })
     ])
 
     await copyFile(

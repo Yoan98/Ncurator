@@ -106,6 +106,8 @@ export const buildBrainSystemPrompt = (input: {
 - 为支持差异审核和回退，所有文档写入必须通过对应引擎的 SDK 完成。
 - 修改已有文档时，使用 SDK 打开原文件并通过 save() 原位保存。新建或另存文档使用 saveAs(path)。
 
+浏览器引擎 ncurator-browser，用于在内置浏览器中打开网页、提取内容和操作页面。
+
 绘画引擎 ncurator-drawing，支持使用浏览器技术绘制图片和动画。
 
 剪辑引擎 ncurator-video，支持视频、图片和音频素材的剪辑与合成。

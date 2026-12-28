@@ -34,6 +34,8 @@ describe('ai unit tool result truncation', () => {
         content: shortLines + suffix
       })
 
+      const longLine = 'x'.repeat(1595) + 'NC-1234567890'
+      expect((await deliver(longLine)).content).toBe(longLine + '\n' + suffix)
       const huge = await deliver('a'.repeat(40000))
       expect(huge.content).toContain(suffix)
       expect(huge.content).not.toContain('完整结果')
@@ -54,6 +56,12 @@ describe('ai unit tool result truncation', () => {
       const file = result.content.match(/完整结果：(.+)/)?.[1]
       expect(file).toBeTruthy()
       expect(await fs.readFile(file!, 'utf8')).toContain(long)
+      const [next, other] = await Promise.all([list(long + '-B'), list(long + '-C')])
+      const files = [result, next, other].map((item) => item.content.match(/完整结果：(.+)/)?.[1])
+      expect(new Set(files).size).toBe(3)
+      expect(await fs.readFile(files[0]!, 'utf8')).not.toContain(long + '-B')
+      expect(await fs.readFile(files[1]!, 'utf8')).toContain(long + '-B')
+      expect(await fs.readFile(files[2]!, 'utf8')).toContain(long + '-C')
       expect(result.content).toContain('start')
       expect(result.content).toContain('end')
       expect(result.content).toContain('中间内容已省略')

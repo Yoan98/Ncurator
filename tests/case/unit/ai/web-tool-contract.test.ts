@@ -6,7 +6,17 @@ import { it } from 'vitest'
 import type { AiRunContext, BrowserUseRunRequest } from '../../../../src/main/services/ai/types'
 import type { JsonObject } from '../../../../src/shared/types'
 import { createHumanRuntimeCache } from '../../../../src/main/services/ai/human/node/utils/runtimeCache'
-import { browserToolFamily } from '../../../../src/main/services/ai/human/tools/browser'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import {
+  executeBrowserCommand,
+  handleBrowserCommand
+} from '../../../../src/main/services/browser/engine/host'
+import { releaseBrowserScope } from '../../../../src/main/services/browser/engine/scope'
+import {
+  parseBrowserCommand,
+  browserHelp
+} from '../../../../src/main/services/browser/engine/command'
 import { webToolFamily } from '../../../../src/main/services/ai/human/tools/web'
 
 const createUnitWebTools = (
@@ -30,16 +40,17 @@ const createUnitWebTools = (
       api_key: 'test-key'
     })
   }
-  const tools = [webToolFamily, browserToolFamily].flatMap((family) =>
-    family.buildTools({
-      ctx: ctx as AiRunContext,
-      runId: 'unit-run',
-      partnerId: 'unit-partner',
-      taskId: 'unit-task',
-      cache: createHumanRuntimeCache()
-    })
-  )
+  const tools = webToolFamily.buildTools({
+    ctx: ctx as AiRunContext,
+    runId: 'unit-run',
+    partnerId: 'unit-partner',
+    taskId: 'unit-task',
+    cache: createHumanRuntimeCache()
+  })
   return {
+    ctx: ctx as AiRunContext,
+    browser: async <T = JsonObject>(...argv: string[]) =>
+      (await executeBrowserCommand(ctx as AiRunContext, argv)) as T,
     invoke: async <T>(name: string, input: JsonObject): Promise<T> => {
       const tool = tools.find((item) => item.name === name)
       if (!tool) throw new Error('tool missing: ' + name)
@@ -201,18 +212,16 @@ describe('web tool adapter contracts', () => {
           }
         }
       })
-      const first = await harness.invoke<{
+      const first = await harness.browser<{
         action: string
         tabId: string
         page: { url: string }
-      }>('browser_open', {
-        url: 'https://example.com/task'
-      })
-      const second = await harness.invoke<{
+      }>('open', 'https://example.com/task')
+      const second = await harness.browser<{
         action: string
         tabId: string
         content: string
-      }>('browser_inspect', { mode: 'extract', tabId: first.tabId, instruction: '读取结果' })
+      }>('extract', first.tabId, '读取结果')
       return { first, second, createTabCount, runTabIds }
     })()
 
@@ -300,68 +309,107 @@ describe('web tool adapter contracts', () => {
                 }
               }
             }
+            if (input.action === 'scroll')
+              return {
+                action: 'scroll',
+                tabId: input.tabId,
+                page: { url: 'https://example.com/form' },
+                result: { message: '已滚动', scrolledPixels: 100 }
+              }
+            if (input.action === 'navigate')
+              return {
+                action: 'navigate',
+                tabId: input.tabId || 'new',
+                page: { url: input.url },
+                result: null
+              }
             throw new Error(`Unhandled action: ${input.action}`)
           }
         }
       })
 
       // 1. observe 得到 actionId
-      const observeResult = await harness.invoke<{
+      const observeResult = await harness.browser<{
         action: string
         tabId: string
         actions: Array<{ actionId: string; method: string; description: string }>
-      }>('browser_inspect', { mode: 'observe', tabId: 'tab-act', instruction: '寻找表单' })
+      }>('observe', 'tab-act', '寻找表单')
       const fillCandidate = observeResult.actions.find((item) => item.method === 'fill')
       const clickCandidate = observeResult.actions.find((item) => item.method === 'click')
       if (!fillCandidate || !clickCandidate) {
         throw new Error('observe candidates not found')
       }
 
-      const other = await harness.invoke<typeof observeResult>('browser_inspect', {
-        mode: 'observe',
-        tabId: 'tab-other',
-        instruction: '寻找表单'
-      })
+      const other = await harness.browser<typeof observeResult>('observe', 'tab-other', '寻找表单')
       await expect(
-        harness.invoke('browser_act', { tabId: 'tab-other', actionId: clickCandidate.actionId })
+        harness.browser('act', '--tab', 'tab-other', '--action-id', clickCandidate.actionId)
       ).rejects.toThrow()
-      const invalid = await harness.invoke<{ error: string }>('browser_act', {
-        actionId: clickCandidate.actionId,
-        text: '非法输入'
-      })
+      expect(
+        (
+          await executeBrowserCommand({ ...harness.ctx, runId: 'other' }, [
+            'act',
+            '--action-id',
+            clickCandidate.actionId
+          ])
+        ).error
+      ).toContain('过期')
+      const invalid = await harness.browser<{ error: string }>(
+        'act',
+        '--action-id',
+        clickCandidate.actionId,
+        '--text',
+        '非法输入'
+      )
       expect(invalid.error).toContain('本次未执行')
-      const fillActResult = await harness.invoke<{ executed: { arguments: string[] } }>(
-        'browser_act',
-        { actionId: fillCandidate.actionId, text: '我的长篇输入内容' }
+      const fillActResult = await harness.browser<{ executed: { arguments: string[] } }>(
+        'act',
+        '--action-id',
+        fillCandidate.actionId,
+        '--text',
+        '我的长篇输入内容'
       )
       expect(capturedRuns.filter((call) => call.action === 'act')).toHaveLength(1)
-      const click = await harness.invoke<{ action: string }>('browser_act', {
-        actionId: clickCandidate.actionId
-      })
+      const click = await harness.browser<{ action: string }>(
+        'act',
+        '--action-id',
+        clickCandidate.actionId
+      )
       expect(click.action).toBe('act')
-      await harness.invoke('browser_inspect', {
-        mode: 'observe',
-        tabId: 'tab-other',
-        instruction: '刷新目标'
-      })
-      const expired = await harness.invoke<{ error: string }>('browser_act', {
-        actionId: other.actions[0].actionId
-      })
+      await harness.browser('observe', 'tab-other', '刷新目标')
+      const expired = await harness.browser<{ error: string }>(
+        'act',
+        '--action-id',
+        other.actions[0].actionId
+      )
       expect(expired.error).toContain('过期')
-      const stale = await harness.invoke<{ error: string }>('browser_act', {
-        actionId: clickCandidate.actionId
-      })
+      const stale = await harness.browser<{ error: string }>(
+        'act',
+        '--action-id',
+        clickCandidate.actionId
+      )
       expect(stale.error).toContain('过期')
 
-      const instructionResult = await harness.invoke<{
+      const instructionResult = await harness.browser<{
         action: string
         message: string
         actionDescription: string
-      }>('browser_act_instruction', {
-        tabId: 'tab-act',
-        instruction: '点击左上角主页'
-      })
+      }>('act', '--tab', 'tab-act', '--instruction', '点击左上角主页')
 
+      const observe = () => harness.browser<typeof observeResult>('observe', 'tab-act', '控件')
+      const [earlier, latest] = await Promise.all([observe(), observe()])
+      const expectExpired = async (id: string) => {
+        const result = await harness.browser('act', '--action-id', id)
+        expect(result.error).toContain('过期')
+      }
+      await expectExpired(earlier.actions[0].actionId)
+      await harness.browser('scroll', 'tab-act')
+      await expectExpired(latest.actions[0].actionId)
+      const beforeNavigation = await observe()
+      await harness.browser('open', 'https://example.com/next', '--tab', 'tab-act')
+      await expectExpired(beforeNavigation.actions[0].actionId)
+      expect(capturedRuns.filter((call) => call.action === 'act')).toHaveLength(2)
+      releaseBrowserScope(harness.ctx)
+      await expect(harness.browser('tabs')).rejects.toThrow()
       return {
         observeResult,
         fillActResult,
@@ -429,17 +477,52 @@ describe('tool result data fidelity', () => {
         finalUrl: 'https://example.com/news',
         title: 'Funding news',
         markdown: '# Funding\n\nRaised 510 billion yuan.',
-        links: { internal: [], external: [] }
+        links: []
       }
     })
 
     expect(rendered).toContain('# Funding')
     expect(rendered).toContain('510 billion yuan')
+    expect(rendered).not.toContain('链接预览')
+  })
+
+  it('keeps link titles, descriptions and bare URLs under the untrusted web notice', () => {
+    const rendered = renderWebSearchModelResult({
+      toolName: 'web_fetch',
+      args: { url: 'https://example.com' },
+      data: {
+        title: '通知',
+        finalUrl: 'https://example.com/',
+        markdown: '申报须知',
+        links: [
+          {
+            href: 'https://example.com/guide',
+            title: '办理指南',
+            description: '材料清单\n和流程'
+          },
+          { href: 'https://example.com/faq(2)', title: '答疑[新版]' },
+          { href: 'https://other.test/contact' }
+        ]
+      }
+    })
+
+    expect(rendered).toContain('不可信数据')
+    expect(rendered).toContain(
+      [
+        '申报须知',
+        '',
+        '链接预览',
+        '- [办理指南](https://example.com/guide)',
+        '  材料清单 和流程',
+        '- [答疑\\[新版\\]](<https://example.com/faq(2)>)',
+        '- <https://other.test/contact>'
+      ].join('\n')
+    )
   })
 
   it('preserves browser act success data', () => {
     const rendered = renderBrowserUseModelResult({
-      toolName: 'browser_act',
+      toolName: 'ncurator-browser',
       args: { actionId: 'obs_1' },
       data: {
         action: 'act',
@@ -467,7 +550,7 @@ describe('tool result data fidelity', () => {
 
   it('preserves browser act failure with page context data', () => {
     const rendered = renderBrowserUseModelError({
-      toolName: 'browser_act',
+      toolName: 'ncurator-browser',
       args: { actionId: 'obs_2' },
       data: {
         action: 'act',
@@ -494,7 +577,7 @@ describe('tool result data fidelity', () => {
 
   it('preserves browser observe actions data', () => {
     const rendered = renderBrowserUseModelResult({
-      toolName: 'browser_inspect',
+      toolName: 'ncurator-browser',
       args: { mode: 'observe', tabId: 'tab_a1', instruction: 'find logout' },
       data: {
         action: 'observe',
@@ -520,7 +603,7 @@ describe('tool result data fidelity', () => {
 
   it('preserves browser scroll completed data', () => {
     const rendered = renderBrowserUseModelResult({
-      toolName: 'browser_scroll',
+      toolName: 'ncurator-browser',
       args: { tabId: 'tab_a1', direction: 'down' },
       data: {
         action: 'scroll',
@@ -538,7 +621,7 @@ describe('tool result data fidelity', () => {
 
   it('preserves browser navigate success data', () => {
     const rendered = renderBrowserUseModelResult({
-      toolName: 'browser_open',
+      toolName: 'ncurator-browser',
       args: { url: 'https://epub.cnipa.gov.cn/' },
       data: {
         action: 'navigate',
@@ -554,7 +637,7 @@ describe('tool result data fidelity', () => {
 
   it('preserves browser navigate failure with error and tab id data', () => {
     const rendered = renderBrowserUseModelError({
-      toolName: 'browser_open',
+      toolName: 'ncurator-browser',
       args: { url: 'epub.cnipa.gov.cn' },
       data: {
         action: 'navigate',
@@ -566,5 +649,119 @@ describe('tool result data fidelity', () => {
 
     expect(rendered).toContain('无法访问此站点（ERR_CONNECTION_CLOSED）')
     expect(rendered).toContain('tab_nav')
+  })
+})
+
+describe('browser command grammar', () => {
+  it('keeps real page text intact, scopes panel opening and records the invoking shell call', async () => {
+    const events: Parameters<AiRunContext['sendEvent']>[0][] = []
+    const pageText = 'Stagehand 网页内容 "示例"\n第二段'
+    const { ctx } = createUnitWebTools({
+      browserUseService: {
+        createTab: async () => ({ id: 't' }),
+        ensureAutomationTab: async () => ({ id: 't' }),
+        listTabs: () => [],
+        getActiveTabId: () => null,
+        navigate: async () => {},
+        run: async (input) => {
+          if (input.action !== 'extract' || input.tabId !== 'own')
+            throw Error('Stagehand: 标签页不在本次执行范围内')
+          expect(input.instruction).toBe('说明 "特殊字符"\n第二行')
+          return {
+            action: 'extract',
+            tabId: 'own',
+            page: { url: 'https://example.com/' },
+            result: { extracted: pageText }
+          }
+        }
+      }
+    })
+    ctx.sendEvent = (e) => {
+      events.push(e)
+    }
+    const server = createServer((req, res) => void handleBrowserCommand(ctx, 'call-1', req, res))
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') throw Error('No endpoint')
+    const send = (argv: string[]) =>
+      fetch('http://127.0.0.1:' + address.port, { method: 'POST', body: JSON.stringify(argv) })
+    try {
+      const bad = await send(['act', '--action-id', 'stale'])
+      expect(bad.status).toBe(400)
+      const stale = await bad.text()
+      expect(stale).toContain('未执行')
+      expect(stale).not.toContain('已执行')
+      const denied = await send(['extract', 'foreign', '读取'])
+      expect(denied.ok).toBe(false)
+      expect(await denied.text()).not.toMatch(/stagehand/i)
+      expect(events.some((e) => e.type === 'browser_panel_opened')).toBe(false)
+      const good = await send(['extract', 'own', '说明 "特殊字符"\n第二行'])
+      expect(good.ok).toBe(true)
+      expect(await good.text()).toContain(pageText)
+      expect(events.filter((e) => e.type === 'browser_panel_opened')).toEqual([
+        expect.objectContaining({ browserTabId: 'own' })
+      ])
+      expect(events.at(-1)).toMatchObject({
+        type: 'browser_command_result',
+        runId: ctx.runId,
+        toolCallId: 'call-1',
+        data: { action: 'extract', content: pageText }
+      })
+      const service = ctx.browserUseService!
+      const controller = new AbortController()
+      let cancellations = 0
+      service.run = async ({ abortSignal }) => {
+        controller.abort()
+        if (abortSignal?.aborted) cancellations++
+        return { action: 'list_tabs', tabs: [], result: null }
+      }
+      await expect(executeBrowserCommand(ctx, ['tabs'], controller.signal)).rejects.toThrow()
+      expect(cancellations).toBe(1)
+      releaseBrowserScope(ctx)
+      const after = await send(['extract', 'own', '读取'])
+      expect(after.status).toBe(400)
+      expect(await after.text()).toContain('停止')
+    } finally {
+      server.close()
+      server.closeAllConnections()
+    }
+  })
+  it('separates tab navigation, inspection and single actions', () => {
+    expect(parseBrowserCommand(['tabs'])).toEqual({ action: 'list_tabs' })
+    expect(parseBrowserCommand(['open', 'https://a.test/?a=1&b=2', '--tab', 't'])).toEqual({
+      action: 'navigate',
+      url: 'https://a.test/?a=1&b=2',
+      tabId: 't'
+    })
+    expect(parseBrowserCommand(['scroll', 't'])).toEqual({
+      action: 'scroll',
+      tabId: 't',
+      direction: 'down',
+      percentage: 80
+    })
+    expect(
+      parseBrowserCommand(['scroll', 't', '--percentage', '200', '--direction', 'up'])
+    ).toMatchObject({ direction: 'up', percentage: 200 })
+    expect(parseBrowserCommand(['screenshot', 't'])).toEqual({ action: 'screenshot', tabId: 't' })
+    for (const verb of ['tabs', 'open', 'extract', 'observe', 'act', 'scroll', 'screenshot'])
+      expect(browserHelp).toContain(verb)
+    expect(browserHelp.toLowerCase()).not.toContain('stagehand')
+  })
+  it('rejects invalid requests before invoking the browser', () => {
+    for (const args of [
+      ['tabs', 't'],
+      ['open', ''],
+      ['open', 'x', '--tab', 'a', '--tab', 'b'],
+      ['observe', 't'],
+      ['extract', 't', ' '],
+      ['act', '--action-id', 'a', '--instruction', 'x'],
+      ['act', '--tab', 't'],
+      ['screenshot', 't', '--text', 'abc'],
+      ['scroll', 't', '--percentage', '0'],
+      ['scroll', 't', '--percentage', '201'],
+      ['scroll', 't', '--direction', 'left']
+    ])
+      expect(() => parseBrowserCommand(args)).toThrow()
   })
 })

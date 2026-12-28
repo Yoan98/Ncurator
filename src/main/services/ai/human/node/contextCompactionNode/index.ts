@@ -1,3 +1,4 @@
+import { ensureWorkspaceInstructionsMessage } from '../../workspaceInstructionContext'
 import { estimateToolTokens } from '../../toolBudget'
 import { currentAiLog } from '../../../../logging/AiPerformanceLog'
 import { getToolsetAccess } from '../../toolsets'
@@ -242,6 +243,7 @@ export const createContextCompactionNode = (input: {
 
     // The checkpoint is already persisted. Make its new budget visible before the
     // completion event, even when the next budget evaluation is interrupted.
+    await ensureWorkspaceInstructionsMessage(input)
     const previousBudget = state.execution.contextBudget
     const budgetAfter =
       estimateMessagesForContext(input.cache.messages) +

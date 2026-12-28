@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type { AiRunContext } from '../../types'
@@ -24,7 +25,7 @@ export function buildTruncatedToolResultMessage(content: string, filePath: strin
 }
 
 const getResultRef = (toolCallId: string): string =>
-  path.basename(String(toolCallId || '').trim()).replace(/\.(?:json|log)$/i, '')
+  toolCallId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64)
 
 const resolvePersistedDir = (ctx: AiRunContext): string =>
   path.join(getPartnerToolResultDir(ctx.partnerId), ctx.runId)
@@ -36,8 +37,8 @@ export const persistToolResult = async (input: {
 }): Promise<string> => {
   const directoryPath = resolvePersistedDir(input.ctx)
   const resultRef = getResultRef(input.toolCallId)
-  const filePath = path.join(directoryPath, `${resultRef}.txt`)
+  const filePath = path.join(directoryPath, `${resultRef}-${randomUUID()}.txt`)
   await fs.mkdir(directoryPath, { recursive: true })
-  await fs.writeFile(filePath, input.content, 'utf8')
+  await fs.writeFile(filePath, input.content, { encoding: 'utf8', flag: 'wx' })
   return filePath
 }

@@ -38,8 +38,13 @@ describe('ai human mock-llm web backend', () => {
               title: '补贴通知',
               markdown: '申报截止时间为 2026-09-30。',
               publishedAt: '2026-06-10',
-              links: { internal: [], external: [] },
-              raw: {}
+              links: [
+                {
+                  href: 'https://example.test/guide',
+                  title: '补贴办理指南',
+                  description: '列出办理材料。'
+                }
+              ]
             }
           },
           async close() {}

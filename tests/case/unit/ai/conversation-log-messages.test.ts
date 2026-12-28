@@ -314,7 +314,7 @@ describe('ai unit tool feedback text', () => {
   it('preserves browser error and context even when a separate message is present', () => {
     const diagnostic = 'Error: 原始失败\r\n' + 'x'.repeat(1700)
     const rendered = renderBrowserUseModelError({
-      toolName: 'browser_act',
+      toolName: 'ncurator-browser',
       args: {},
       data: { action: 'act', error: diagnostic, message: 'Action failed', tabId: 'tab-1' }
     })

@@ -2,20 +2,8 @@ import type { JsonObject, JsonValue } from '../../../shared/types'
 
 export type WebCrawlerLink = {
   href: string
-  text?: string
   title?: string
-  baseDomain?: string
-  headData?: JsonObject
-  headExtractionStatus?: string
-  headExtractionError?: string
-  intrinsicScore?: number
-  contextualScore?: number
-  totalScore?: number
-}
-
-export type WebCrawlerLinks = {
-  internal: WebCrawlerLink[]
-  external: WebCrawlerLink[]
+  description?: string
 }
 
 export type WebCrawlerResult = {
@@ -23,9 +11,8 @@ export type WebCrawlerResult = {
   finalUrl: string
   title?: string
   markdown: string
-  links: WebCrawlerLinks
+  links: WebCrawlerLink[]
   publishedAt?: string
-  raw: JsonObject
 }
 
 export type WebSearchResultItem = {
@@ -42,11 +29,7 @@ export type WebSearchResult = {
 }
 
 export type WebCrawlerService = {
-  crawl: (input: {
-    url: string
-    topic: string
-    abortSignal?: AbortSignal
-  }) => Promise<WebCrawlerResult>
+  crawl: (input: { url: string; abortSignal?: AbortSignal }) => Promise<WebCrawlerResult>
   search: (input: { query: string; abortSignal?: AbortSignal }) => Promise<WebSearchResult>
   close: () => Promise<void>
 }
@@ -57,7 +40,6 @@ export type WebCrawlerSidecarRequest =
       action: 'crawl'
       input: {
         url: string
-        topic: string
       }
     }
   | {

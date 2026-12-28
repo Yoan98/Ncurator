@@ -735,11 +735,17 @@ describe('sqlite storage core and stores', () => {
       createRun({ status: 'completed', createdAt: 10, updatedAt: 20, finishedAt: 20 })
     )
 
-    expect(await partnerStore.listUnreadCompletedPartnerIds()).toEqual(['partner-1'])
+    expect(await partnerStore.latestUnreadRuns()).toEqual(new Map([['partner-1', 'run-1']]))
+    await aiRunStore.saveRun(
+      createRun({ id: 'run-2', status: 'completed', createdAt: 22, updatedAt: 30, finishedAt: 30 })
+    )
+    expect((await partnerStore.latestUnreadRuns()).get('partner-1')).toBe('run-2')
 
     await partnerStore.markPartnerViewed('partner-1', 21)
 
-    expect(await partnerStore.listUnreadCompletedPartnerIds()).toEqual([])
+    expect((await partnerStore.latestUnreadRuns()).get('partner-1')).toBe('run-2')
+    await partnerStore.markPartnerViewed('partner-1', 30)
+    expect(await partnerStore.latestUnreadRuns()).toEqual(new Map())
   })
 
   it('pins partners to the front of the list and restores them on unpin', async () => {

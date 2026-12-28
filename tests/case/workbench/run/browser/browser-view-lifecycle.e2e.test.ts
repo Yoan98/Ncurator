@@ -538,13 +538,14 @@ describe('workbench browser lifecycle e2e', () => {
 
           // With a native browser view active the partner form lives in a child window.
           const createPartnerOverBrowser = async () => {
-            const name = `伙伴 ${Date.now()}`
+            const name = `伙伴 ${Date.now().toString(36)}`
             const opening = runtime.electronApp.waitForEvent('window')
             await getWorkbenchLocator(page, workbenchSelectors.newPartnerButton).click()
             const overlay = await opening
             const form = getWorkbenchLocator(overlay, workbenchSelectors.createPartnerModal)
             const input = form.getByTestId(workbenchSelectors.createPartnerNameInput)
             await input.fill(name)
+            await expect.poll(() => input.inputValue()).toBe(name)
             await expect
               .poll(() => form.locator('.nc-config-footer .ant-btn-primary').isEnabled())
               .toBe(true)

@@ -1,9 +1,3 @@
-export type WebSearchLinkItem = {
-  href: string
-  text?: string
-  title?: string
-}
-
 type WebSearchResultItem = {
   rank: number
   title: string
@@ -14,18 +8,6 @@ type WebSearchResultItem = {
 export type WebSearchSearchOutput = {
   query: string
   results: WebSearchResultItem[]
-}
-
-export type WebSearchFetchOutput = {
-  requestedUrl: string
-  finalUrl: string
-  title?: string
-  markdown: string
-  links: {
-    internal: WebSearchLinkItem[]
-    external: WebSearchLinkItem[]
-  }
-  publishedAt?: string
 }
 
 export type WebSearchFetchFailureOutput = {

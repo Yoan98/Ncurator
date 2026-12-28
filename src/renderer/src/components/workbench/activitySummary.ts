@@ -77,23 +77,9 @@ function currentAction(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) 
   const label = t(($) => $.activity[action].running)
   const input = item.input
   if (action === 'act' || action === 'observe' || action === 'extract') {
-    const instruction = input && 'instruction' in input ? input.instruction : undefined
+    const instruction = input && 'description' in input ? input.description : undefined
     if (typeof instruction !== 'string' || !instruction.trim()) return label
-    // Observed controls may be named by a noun phrase instead of an action.
     const description = instruction.trim().replace(/^正在/u, '').replace(/。$/u, '')
-    const method = action === 'act' && input && 'method' in input ? input.method : undefined
-    // A control's description can mention another action, e.g. a button revealed by hovering.
-    if (method === 'click' || method === 'hover' || method === 'fill') {
-      const verbs = {
-        click: /^(?:点击|单击|打开|关闭|展开|切换|选择)/u,
-        hover: /^悬停/u,
-        fill: /^(?:填写|输入(?!框))/u
-      }
-      const target = description.split('，')[0]
-      if (!verbs[method].test(target))
-        return [t(($) => $.activity.browserMethods[method]), target].join(' ')
-      return t(($) => $.activity.browserInstruction, { instruction: target })
-    }
     if (
       /^(?:打开|查看|读取|提取|点击|悬停|填写|输入|搜索|选择|切换|查找|展开|关闭|滚动|获取|检查)/u.test(
         description
@@ -115,12 +101,7 @@ function currentAction(item: Item, tasks?: ReadonlyMap<string, BackgroundTask>) 
     if (item.toolName?.startsWith('scheduled_task_') && input && 'name' in input)
       return typeof input.name === 'string' ? input.name : ''
     if (item.toolName === 'terminal_write_stdin') return terminalCommand(item, tasks)
-    if (
-      (action === 'navigate' || action === 'fetch') &&
-      input &&
-      'url' in input &&
-      typeof input.url === 'string'
-    )
+    if (action === 'fetch' && input && 'url' in input && typeof input.url === 'string')
       return input.url
     const param = item.runningText.find((part) => part.param)?.text
     if (param && param === item.targetLabel) return param.split(/[\\/]/u).at(-1)

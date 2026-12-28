@@ -15,14 +15,19 @@ describe('latest activity', () => {
   it.each([
     ['web_search', {}, 'web', 'web'],
     ['web_fetch', {}, 'web', 'fetch'],
-    ['browser_open', {}, 'browser', 'navigate'],
-    ['browser_list_tabs', {}, 'browser', 'tabs'],
-    ['browser_inspect', { mode: 'observe' }, 'browser', 'look'],
-    ['browser_inspect', { mode: 'extract' }, 'browser', 'extract'],
-    ['browser_act', {}, 'browser', 'click'],
-    ['browser_act_instruction', {}, 'browser', 'click'],
-    ['browser_scroll', {}, 'browser', 'scroll'],
-    ['browser_screenshot', {}, 'browser', 'camera']
+    ['terminal_run', { command: 'ncurator-browser open t' }, 'browser', 'navigate'],
+    ['terminal_run', { command: 'ncurator-browser tabs' }, 'browser', 'tabs'],
+    ['terminal_run', { command: 'ncurator-browser observe t 菜单' }, 'browser', 'look'],
+    ['terminal_run', { command: 'ncurator-browser extract t 文本' }, 'browser', 'extract'],
+    ['terminal_run', { command: 'ncurator-browser act --action-id click-1' }, 'browser', 'click'],
+    [
+      'terminal_run',
+      { command: 'ncurator-browser act --tab t --instruction 打开菜单' },
+      'browser',
+      'click'
+    ],
+    ['terminal_run', { command: 'ncurator-browser scroll t' }, 'browser', 'scroll'],
+    ['terminal_run', { command: 'ncurator-browser screenshot t' }, 'browser', 'camera']
   ] as const)(
     'groups %s and renders its current action icon (row %$)',
     (toolName, input, category, glyph) => {
@@ -43,24 +48,24 @@ describe('latest activity', () => {
 
   it.each([
     [
-      'browser_act',
-      { method: 'click', instruction: '悬停后出现的退出登录按钮' },
-      '正在点击 悬停后出现的退出登录按钮'
+      'terminal_run',
+      { command: 'ncurator-browser act --action-id click-13', description: '打开产品说明' },
+      '正在打开产品说明'
     ],
-    ['browser_act', { method: 'click', instruction: '打开产品说明' }, '正在打开产品说明'],
-    ['browser_act', { instruction: '打开产品说明' }, '正在打开产品说明'],
     [
-      'browser_act',
-      { method: 'hover', instruction: '消息图标，悬停可查看详情。' },
-      '正在悬停 消息图标'
+      'terminal_run',
+      {
+        command: 'ncurator-browser act --tab t --instruction "填写备注"',
+        description: '正在填写操作备注。'
+      },
+      '正在填写操作备注'
     ],
-    ['browser_act', { method: 'fill', instruction: '操作备注输入框' }, '正在填写 操作备注输入框'],
-    ['browser_act', { method: 'click', instruction: '退出登录按钮' }, '正在点击 退出登录按钮'],
-    ['browser_inspect', { mode: 'observe', instruction: '导航菜单' }, '正在查看网页 · 导航菜单'],
-    ['browser_act', { actionId: 'click-13' }, '正在操作网页'],
-    ['browser_inspect', { mode: 'observe', instruction: '查看导航菜单' }, '正在查看导航菜单'],
-    ['browser_screenshot', { tabId: 'tab_03' }, '正在截取网页'],
-    ['browser_scroll', { tabId: 'tab_03' }, '正在滚动网页'],
+    [
+      'terminal_run',
+      { command: 'ncurator-browser observe t "导航菜单"', description: '导航菜单' },
+      '正在查看网页 · 导航菜单'
+    ],
+    ['terminal_run', { command: 'ncurator-browser act --action-id click-13' }, '正在操作网页'],
     ['memory', { action: 'edit' }, '正在更新记忆'],
     ['terminal_write_stdin', { terminalId: 'term_8d31b' }, '正在读取终端输出'],
     ['terminal_write_stdin', { action: 'close', terminalId: 'term_8d31b' }, '正在关闭终端'],
@@ -71,13 +76,20 @@ describe('latest activity', () => {
     ],
     ['web_search', { query: 'Electron IPC' }, '正在搜索 Electron IPC'],
     ['web_fetch', { url: 'https://example.com/' }, '正在抓取 https://example.com/'],
-    ['browser_open', { url: 'https://example.com/' }, '正在打开 https://example.com/'],
+    [
+      'terminal_run',
+      {
+        command: 'ncurator-browser open https://example.com/',
+        description: 'https://example.com/'
+      },
+      '正在打开 https://example.com/'
+    ],
     [
       'terminal_run',
       { command: 'ncurator-word inspect 方案.docx' },
       '正在执行 ncurator-word inspect 方案.docx'
     ],
-    ['load_toolset', { toolsetNames: ['browser'] }, '正在加载 内置浏览器'],
+    ['load_toolset', { toolsetNames: ['kb-retrieval'] }, '正在加载 资料查阅器'],
     ['update_plan', {}, '正在更新任务计划']
   ] as const)(
     'retains the %s title until the next visible event (row %$)',
@@ -172,9 +184,15 @@ describe('latest activity', () => {
 
     for (const [index, [toolName, input]] of (
       [
-        ['browser_open', { url: 'https://example.com/' }],
-        ['browser_act', { actionId: 'click-1' }],
-        ['browser_screenshot', { tabId: 'tab' }]
+        [
+          'terminal_run',
+          {
+            command: 'ncurator-browser open https://example.com/',
+            description: 'https://example.com/'
+          }
+        ],
+        ['terminal_run', { command: 'ncurator-browser act --action-id click-1' }],
+        ['terminal_run', { command: 'ncurator-browser screenshot t' }]
       ] as const
     ).entries()) {
       started(toolName, input, 'browser')
@@ -313,7 +331,7 @@ describe('latest activity', () => {
       'terminal_run',
       'update_plan',
       'web_search',
-      'browser_act',
+      'terminal_run',
       'web_search',
       'file_write',
       'file_edit'
@@ -322,7 +340,11 @@ describe('latest activity', () => {
         type: 'assistant_process_item_started',
         runId: 'run',
         groupId: 'group-' + index,
-        display: { kind: 'tool', toolName, input: {} },
+        display: {
+          kind: 'tool',
+          toolName,
+          input: index === 7 ? { command: 'ncurator-browser act --action-id click-1' } : {}
+        },
         itemId: 'item-' + index,
         createdAt: 1
       })

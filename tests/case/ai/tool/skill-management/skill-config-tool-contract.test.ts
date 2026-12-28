@@ -171,6 +171,8 @@ describe('Skill configuration real tools', () => {
           const listed = pages.join('').trimEnd()
           const complete = pages.length > 1 && listed === (await fs.readFile(sourcePath, 'utf8'))
           const storedFiles = await fs.readdir(path.dirname(sourcePath))
+          const singleResult =
+            storedFiles.length === 1 && storedFiles[0] === path.basename(sourcePath)
           return {
             empty,
             discovered,
@@ -191,7 +193,7 @@ describe('Skill configuration real tools', () => {
             afterOverflow,
             listed,
             complete,
-            storedFiles,
+            singleResult,
             events: runtime.eventCollector.snapshot()
           }
         },
@@ -234,7 +236,7 @@ describe('Skill configuration real tools', () => {
             JSON.stringify(result.tail).includes('TAIL-MARKER') &&
               result.listed.includes('catalog-0799') &&
               result.complete &&
-              result.storedFiles.join() === 'catalog.txt' &&
+              result.singleResult &&
               result.events.some(
                 (event) => event.type === 'tool_call_result' && event.result?.ok === false
               ),

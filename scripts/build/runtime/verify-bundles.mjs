@@ -33,6 +33,9 @@ assertNoImports('Attachment cover', readBundleGraph(path.join(mainOutDir, 'cover
   '@huggingface/transformers',
   'onnxruntime-node'
 ])
+assertNoImports('Browser CLI', readBundleGraph(path.join(mainOutDir, 'browserCli.js')), [
+  'electron'
+])
 assertNoImports('Video CLI', readBundleGraph(path.join(mainOutDir, 'videoCli.js')), ['electron'])
 assertNoImports('Windows PTY host', readBundleGraph(path.join(mainOutDir, 'windowsPtyHost.js')), ['electron'])
 for (const engine of ['word', 'excel', 'ppt', 'pdf']) {

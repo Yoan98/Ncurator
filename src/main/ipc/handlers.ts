@@ -577,11 +577,11 @@ export function registerHandlers(services: {
   let unreadRevision = 0
   async function unread() {
     const revision = ++unreadRevision
-    const main = new Set(await partnerStore.listUnreadCompletedPartnerIds())
+    const main = new Set((await partnerStore.latestUnreadRuns()).keys())
     const ids = new Set(main)
     const side = new Set<string>()
     if (!sideChats.entries().next().done)
-      for (const id of await sideChats.partners.listUnreadCompletedPartnerIds()) {
+      for (const id of (await sideChats.partners.latestUnreadRuns()).keys()) {
         const owner = sideChats.owner(id)
         if (owner) {
           ids.add(owner)
@@ -3019,6 +3019,7 @@ export function registerHandlers(services: {
   ipcMain.handle('chat-session-mark-viewed', async (_event, id: string) => {
     try {
       await (sideChats.owner(id) ? sideChats.partners : partnerStore).markPartnerViewed(id)
+      notifyRemote()
       await refreshBadge()
       return { success: true }
     } catch (e: unknown) {
@@ -3501,7 +3502,11 @@ export function registerHandlers(services: {
           })
           port1.start()
           win.webContents.postMessage(REMOTE_PROCESS, snapshot, [port2])
-        })
+        }),
+      () => {
+        emitSessionListRefreshToAll()
+        void refreshBadge()
+      }
     ),
     () => services.currentWindow()?.flashFrame(true)
   )

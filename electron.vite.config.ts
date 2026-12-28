@@ -43,6 +43,7 @@ export default defineConfig(async (): Promise<UserConfig> => {
             index: resolve('src/main/index.ts'),
             windowsPtyHost: resolve('src/main/services/ai/human/tools/terminal/platform/windowsPtyHost.ts'),
             ...documentInputs,
+            browserCli: resolve('src/main/services/browser/engine/cli.ts'),
             drawingCli: resolve('src/main/services/media/engine/cli.ts'),
             videoCli: resolve('src/main/services/media/video/cli.ts'),
             workspacePrepareWorker: resolve(

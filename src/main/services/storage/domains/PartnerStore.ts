@@ -140,20 +140,21 @@ export class PartnerStore {
       .run(viewedAt, partnerId)
   }
 
-  public async listUnreadCompletedPartnerIds(): Promise<string[]> {
+  public async latestUnreadRuns(): Promise<Map<string, string>> {
     const rows = this.sqlite
       .prepare(
         `
-        SELECT DISTINCT partner.id
+        SELECT partner.id, run.id AS run_id, MAX(run.finished_at)
         FROM partner
         INNER JOIN ai_run AS run ON run.partner_id = partner.id
         WHERE run.status = 'completed'
-          AND run.finished_at IS NOT NULL
           AND run.finished_at > partner.last_viewed_at
+        GROUP BY partner.id
       `
       )
-      .all() as Array<{ id?: unknown }>
-    return rows.map((row) => toRequiredString(row.id)).filter(Boolean)
+      .all() as Array<{ id: string; run_id: string }>
+    // SQLite takes run_id from the row with the maximum finish time.
+    return new Map(rows.map((row) => [row.id, row.run_id]))
   }
 
   public async getPartner(id: string): Promise<Partner | null> {

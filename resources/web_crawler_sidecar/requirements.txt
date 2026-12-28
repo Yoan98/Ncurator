@@ -1,4 +1,4 @@
-crawl4ai==0.8.9
+crawl4ai==0.9.7
 nltk==3.10.1
 pyinstaller==6.20.0
 ddgs==9.9.1

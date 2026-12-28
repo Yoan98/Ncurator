@@ -5,10 +5,6 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AiLlmIoRecord, AiRunEvent } from '../../../../../src/shared/types'
 import {
-  RUNTIME_TOOL_CATALOG,
-  RUNTIME_TOOL_NAMES
-} from '../../../../../src/shared/runtimeCapabilities'
-import {
   collectBrainPrefixCacheReuse,
   continuationPrefixCacheAssertionData
 } from '../../../../harness/core/continuation-prefix-cache'
@@ -155,7 +151,8 @@ describe('workbench subagent prefix cache e2e', () => {
                 (event) =>
                   event.createdAt >= startedAt &&
                   event.update.status === 'running' &&
-                  event.update.action?.toolName === 'browser_open' &&
+                  event.update.task.includes(url) &&
+                  event.update.action?.toolName === 'terminal_run' &&
                   event.update.action.status === 'running'
               )
               .at(-1)
@@ -270,7 +267,7 @@ describe('workbench subagent prefix cache e2e', () => {
               data: {
                 agentId: interrupted.agentId,
                 firstCallId: first.callId,
-                firstInputTokens: first.usage?.inputTokens,
+                firstInputTokens: first.usage?.inputTokens ?? 0,
                 ...continuationPrefixCacheAssertionData(resumeCache)
               }
             }
@@ -289,9 +286,6 @@ describe('workbench subagent prefix cache e2e', () => {
         assert: async (result, runtime) => {
           expect(result.unchanged).toEqual(result.taskFiles.flat().map(() => true))
           const updates = childUpdates(result.events)
-          const browserTools = RUNTIME_TOOL_NAMES.filter(
-            (name) => RUNTIME_TOOL_CATALOG[name].toolsetId === 'browser'
-          )
           const assertCache = async (calls: AiLlmIoRecord[]): Promise<void> => {
             const pairs = calls.slice(1).map((next, index) =>
               collectBrainPrefixCacheReuse({
@@ -308,44 +302,11 @@ describe('workbench subagent prefix cache e2e', () => {
               const appendedTools =
                 previousWire && nextWire ? nextWire.tools.slice(previousWire.tools.length) : []
               const evidence = continuationPrefixCacheAssertionData(reuse)
-              let browserLoadPreservedPrefix = false
-              // Browser loading changes tool definitions before the next request.
-              // Correlate the load with its receipt and verify the exact addition.
-              if (previous.agentId && previousWire && nextWire && appendedTools.length) {
-                const addedMessages = nextWire.messages.slice(previousWire.messages.length)
-                const load = addedMessages
-                  .flatMap((message) => message.toolCalls || [])
-                  .find(
-                    (call) =>
-                      call.name === 'load_toolset' &&
-                      addedMessages.some((message) => message.toolCallId === call.id) &&
-                      updates.some(
-                        ({ update }) =>
-                          update.agentId === previous.agentId &&
-                          update.childRunId === previous.runId &&
-                          update.action?.id === call.id &&
-                          update.action.toolName === 'load_toolset' &&
-                          update.action.status === 'completed'
-                      )
-                  )
-                browserLoadPreservedPrefix =
-                  Boolean(load) &&
-                  JSON.stringify(appendedTools.map((tool) => tool.name)) ===
-                    JSON.stringify(browserTools) &&
-                  !previousWire.tools.some((tool) =>
-                    browserTools.some((name) => name === tool.name)
-                  ) &&
-                  JSON.stringify(previousWire.tools) ===
-                    JSON.stringify(nextWire.tools.slice(0, previousWire.tools.length)) &&
-                  JSON.stringify(previousWire.messages) ===
-                    JSON.stringify(nextWire.messages.slice(0, previousWire.messages.length))
-              }
-              await runtime.assertThat(reuse.prefixPreserved || browserLoadPreservedPrefix, {
+              await runtime.assertThat(reuse.prefixPreserved, {
                 name: `request-prefix-${calls[0].runId}-${index + 1}`,
                 message: '同一执行者的连续请求保留已有消息及工具前缀',
                 data: {
                   ...evidence,
-                  browserLoadPreservedPrefix,
                   appendedTools: appendedTools.map((tool) => tool.name)
                 }
               })
@@ -391,13 +352,17 @@ describe('workbench subagent prefix cache e2e', () => {
                 item.update.action.status === 'completed'
             )
             expect(reads.length).toBeGreaterThanOrEqual(2)
-            const toolMessages = calls
-              .flatMap(
-                (call) =>
-                  call.requestWire?.messages.filter((message) => message.role === 'tool') || []
-              )
-              .map((message) => message.content)
-              .join('\n')
+            // cat prints the file contents. Match the source in the command with
+            // the actual result the child received for that call.
+            const messages = calls.flatMap((call) => call.requestWire?.messages ?? [])
+            const commands = new Map<string, string>()
+            for (const call of messages.flatMap((message) => message.toolCalls ?? [])) {
+              if (call.name !== 'terminal_run') continue
+              const args: { command: string; workdir?: string } = JSON.parse(call.arguments)
+              commands.set(call.id, [args.workdir, args.command].join('\n').replaceAll('\\', '/'))
+            }
+            const replies = messages.filter((message) => message.role === 'tool')
+            const toolMessages = replies.map((message) => message.content).join('\n')
             // Identify the assigned task by its name, not a path that may appear in a directory listing.
             const taskIndex = TASKS.findIndex((task) => task.directory === event.update.name)
             expect(taskIndex).toBeGreaterThanOrEqual(0)
@@ -405,14 +370,22 @@ describe('workbench subagent prefix cache e2e', () => {
             expect(files).toHaveLength(TASKS[taskIndex].files.length)
             for (const file of files) {
               const relativePath = `${path.basename(path.dirname(file))}/${path.basename(file)}`
-              expect(toolMessages.includes(file) || toolMessages.includes(relativePath)).toBe(true)
               const original = await fs.readFile(
                 path.resolve('tests/fixtures/workspace/工作', path.basename(file)),
                 'utf8'
               )
-              for (const line of original.split(/\r?\n/u).filter(Boolean).slice(0, 2)) {
-                expect(toolMessages).toContain(line)
-              }
+              const lines = original.split(/\r?\n/u).filter(Boolean).slice(0, 2)
+              expect(
+                replies.some((message) => {
+                  const command = commands.get(message.toolCallId ?? '')
+                  return (
+                    command?.includes(TASKS[taskIndex].directory) &&
+                    command.includes(path.basename(file)) &&
+                    lines.every((line) => message.content.includes(line))
+                  )
+                }),
+                relativePath
+              ).toBe(true)
               expect(
                 event.update.result?.includes(file) || event.update.result?.includes(relativePath)
               ).toBe(true)

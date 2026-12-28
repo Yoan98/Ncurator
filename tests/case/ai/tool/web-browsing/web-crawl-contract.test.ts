@@ -1,3 +1,4 @@
+import { executeBrowserCommand } from '../../../../../src/main/services/browser/engine/host'
 import http from 'node:http'
 import { describe, it } from 'vitest'
 import { createWebToolHarness } from '../../../../harness/backend/aiToolHarness'
@@ -10,18 +11,7 @@ type WebSearchFetchPayload = {
   title?: string
   markdown?: string
   publishedAt?: string
-  links?: {
-    internal?: Array<{
-      href?: string
-      text?: string
-      title?: string
-    }>
-    external?: Array<{
-      href?: string
-      text?: string
-      title?: string
-    }>
-  }
+  links?: Array<{ href: string; title?: string; description?: string }>
   error?: string
   statusCode?: number
 }
@@ -33,6 +23,11 @@ const createLocalServer = async (): Promise<{
   const server = http.createServer((request, response) => {
     response.setHeader('Content-Type', 'text/html; charset=utf-8')
     const currentPath = request.url || '/'
+    if (currentPath === '/redirect') {
+      response.writeHead(302, { Location: '/missing' })
+      response.end()
+      return
+    }
     if (currentPath === '/missing') {
       response.statusCode = 404
       response.end('<html><title>missing</title><body>not found</body></html>')
@@ -43,6 +38,7 @@ const createLocalServer = async (): Promise<{
       response.end(`
         <html>
           <head>
+            <meta charset="utf-8" />
             <title>灵活就业补贴申报通知</title>
             <meta property="article:published_time" content="2026-06-10" />
           </head>
@@ -60,7 +56,10 @@ const createLocalServer = async (): Promise<{
       response.statusCode = 200
       response.end(`
         <html>
-          <head><title>灵活就业补贴办理指南</title></head>
+          <head>
+            <title>灵活就业补贴办理指南</title>
+            <meta name="description" content="办理所需材料及提交流程。" />
+          </head>
           <body>
             <main>
               办理材料包括身份证、社保缴费证明和申请表。可在线提交申请。
@@ -71,13 +70,23 @@ const createLocalServer = async (): Promise<{
       `)
       return
     }
+    if (currentPath === '/directory') {
+      response.end(`
+        <html>
+          <head><title>服务目录</title></head>
+          <body><nav><p>服务时间为早上八点至晚上九点，每周六晚上系统例行维护。请提前办理业务，维护完成后将另行发布恢复服务的通知。</p></nav></body>
+        </html>
+      `)
+      return
+    }
     if (currentPath === '/large') {
       response.statusCode = 200
       response.end(`
         <html>
           <head><title>超长通知页</title></head>
           <body>
-            <main>${'补贴说明内容。'.repeat(1_200)}</main>
+            <article>${'补贴说明内容。'.repeat(1_200)}<p id="details"></p></article>
+            <script>document.getElementById("details").textContent = "线上申报入口已开放"</script>
             <a href="/policy">返回通知</a>
           </body>
         </html>
@@ -92,6 +101,7 @@ const createLocalServer = async (): Promise<{
           <main>这里汇总了通知公告和办事指南。</main>
           <a href="/policy">灵活就业补贴申报通知</a>
           <a href="/guide">灵活就业补贴办理指南</a>
+          <a href="/missing">旧版入口</a>
         </body>
       </html>
     `)
@@ -151,12 +161,17 @@ describe('ai tool web backend', () => {
             result.title === '灵活就业补贴申报通知' &&
             result.publishedAt === '2026-06-10' &&
             Boolean(result.markdown?.includes('申报截止时间为 2026-09-30')) &&
-            Array.isArray(result.links?.internal) &&
-            result.links?.internal?.some((link) => link.href?.endsWith('/guide')),
+            !result.markdown?.includes('社保缴费证明') &&
+            result.links?.some(
+              (link) =>
+                link.href.endsWith('/guide') &&
+                link.title === '灵活就业补贴办理指南' &&
+                link.description === '办理所需材料及提交流程。'
+            ) === true,
           {
             name: 'web-search-fetch-returns-stable-page-fields',
             message:
-              'web_fetch 应返回 requestedUrl/finalUrl、标题、发布时间、markdown 和分组 links。',
+              'web_fetch 应返回单页正文、时间和下一页的标题与简介，预览不应混入目标页正文。',
             data: result
           }
         )
@@ -171,7 +186,7 @@ describe('ai tool web backend', () => {
       domain: 'ai',
       suite: 'tool',
       groups: ['web-browsing'],
-      description: '验证 web_fetch 只读取该网页并保留页面链接。',
+      description: '验证 web_fetch 区分当前页正文与其他页面的链接预览。',
       fixtures: [],
       runMode: 'single',
       execute: async (runtime) => {
@@ -194,11 +209,12 @@ describe('ai tool web backend', () => {
           result.requestedUrl?.endsWith('/') === true &&
             result.title === '就业服务首页' &&
             Boolean(result.markdown?.includes('这里汇总了通知公告和办事指南')) &&
-            Array.isArray(result.links?.internal) &&
-            result.links?.internal?.some((link) => link.href?.endsWith('/policy')),
+            !result.markdown?.includes('2026-09-30') &&
+            result.links?.some((link) => link.href.endsWith('/policy')) === true &&
+            result.links.some((link) => link.href.endsWith('/missing') && link.title === '旧版入口'),
           {
             name: 'web-search-fetch-reads-entry-page-without-auto-follow',
-            message: 'web_fetch 应读取该网页并返回页面链接，不自动跟进其他链接。',
+            message: 'web_fetch 应保留页面链接，正文只包含入口页内容。',
             data: result
           }
         )
@@ -227,7 +243,10 @@ describe('ai tool web backend', () => {
           const guide = await harness.invoke<WebSearchFetchPayload>('web_fetch', {
             url: `${server.baseUrl}/guide`
           })
-          return { policy, guide }
+          const directory = await harness.invoke<WebSearchFetchPayload>('web_fetch', {
+            url: `${server.baseUrl}/directory`
+          })
+          return { policy, guide, directory }
         } finally {
           await webCrawlerService.close()
           await server.close()
@@ -240,10 +259,11 @@ describe('ai tool web backend', () => {
             result.policy.finalUrl?.endsWith('/policy') === true &&
             result.guide.finalUrl?.endsWith('/guide') === true &&
             result.policy.markdown?.includes('申报截止时间为 2026-09-30') === true &&
-            result.guide.markdown?.includes('办理材料包括身份证') === true,
+            result.guide.markdown?.includes('办理材料包括身份证') === true &&
+            result.directory.markdown?.includes('每周六晚上系统例行维护') === true,
           {
             name: 'web-search-fetch-reuses-sidecar-without-serialization-failure',
-            message: '连续抓取应复用同一个 sidecar，并且两个页面都返回可用正文。',
+            message: '连续抓取应复用同一个 sidecar，过滤后正文为空的目录页也可读取原始 Markdown。',
             data: result
           }
         )
@@ -269,7 +289,7 @@ describe('ai tool web backend', () => {
             webCrawlerService
           })
           return await harness.invoke<WebSearchFetchPayload>('web_fetch', {
-            url: `${server.baseUrl}/missing`
+            url: `${server.baseUrl}/redirect`
           })
         } finally {
           await webCrawlerService.close()
@@ -280,7 +300,7 @@ describe('ai tool web backend', () => {
         runtime.assertThat(
           result.error === '网页请求失败：HTTP 404' &&
             result.statusCode === 404 &&
-            result.requestedUrl?.endsWith('/missing') === true &&
+            result.requestedUrl?.endsWith('/redirect') === true &&
             result.finalUrl?.endsWith('/missing') === true,
           {
             name: 'web-search-fetch-preserves-http-failure-fields',
@@ -323,7 +343,10 @@ describe('ai tool web backend', () => {
           result.requestedUrl?.endsWith('/large') === true &&
             result.finalUrl?.endsWith('/large') === true &&
             typeof result.markdown === 'string' &&
-            result.markdown.length > 0 &&
+            result.markdown.includes('补贴说明内容。'.repeat(1_200)) &&
+            result.markdown.includes('线上申报入口已开放') &&
+            !result.markdown.includes('getElementById') &&
+            result.links?.some((link) => link.href.endsWith('/policy')) === true &&
             !result.error,
           {
             name: 'web-search-fetch-returns-full-content',
@@ -347,11 +370,11 @@ describe('ai tool web backend', () => {
       runMode: 'single',
       execute: async (runtime) => {
         const harness = createWebToolHarness(runtime)
-        return await harness.invoke<{ error?: string }>('browser_inspect', {
-          mode: 'extract',
-          tabId: 'missing-tab',
-          instruction: '读取当前网页正文'
-        })
+        return await executeBrowserCommand(harness.ctx, [
+          'extract',
+          'missing-tab',
+          '读取当前网页正文'
+        ])
       },
       assert: async (result, runtime) => {
         runtime.assertThat(result.error === '内置浏览器服务不可用', {

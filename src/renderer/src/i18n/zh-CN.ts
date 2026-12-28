@@ -617,7 +617,6 @@ export const zh = {
   },
   activity: {
     attemptedFiles: '已尝试处理文件',
-    browserMethods: { click: '正在点击', hover: '正在悬停', fill: '正在填写' },
     browserInstruction: '正在{{instruction}}',
     terminal_run: {
       running: '正在执行',

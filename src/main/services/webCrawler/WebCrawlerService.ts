@@ -8,7 +8,6 @@ import readline from 'node:readline'
 import type { JsonObject, JsonValue } from '../../../shared/types'
 import type {
   WebCrawlerLink,
-  WebCrawlerLinks,
   WebCrawlerResult,
   WebCrawlerService as WebCrawlerServiceContract,
   WebCrawlerSidecarRequest,
@@ -100,22 +99,6 @@ const readNumber = (value: JsonValue | undefined): number | undefined => {
 const readObjectNumber = (obj: JsonObject | undefined, key: string): number | undefined =>
   obj ? readNumber(obj[key]) : undefined
 
-const readMarkdownText = (value: JsonValue | undefined): string | undefined => {
-  if (typeof value === 'string' && value.trim()) {
-    return value.trim()
-  }
-  if (!isObjectRecord(value)) return undefined
-
-  return (
-    readObjectString(value, 'fit_markdown') ||
-    readObjectString(value, 'fitMarkdown') ||
-    readObjectString(value, 'raw_markdown') ||
-    readObjectString(value, 'rawMarkdown') ||
-    readObjectString(value, 'markdown') ||
-    readObjectString(value, 'content')
-  )
-}
-
 const readPublishedAtFromMetadata = (value: JsonValue | undefined): string | undefined => {
   if (!isObjectRecord(value)) return undefined
   return (
@@ -130,176 +113,66 @@ const readPublishedAtFromMetadata = (value: JsonValue | undefined): string | und
   )
 }
 
-const readPublishedAt = (obj: JsonObject): string | undefined => {
-  const metadata = isObjectRecord(obj.metadata) ? obj.metadata : undefined
-  const rawJsonLd = obj.json_ld
-  const jsonLdItems = Array.isArray(rawJsonLd)
-    ? rawJsonLd.filter(isObjectRecord)
-    : isObjectRecord(rawJsonLd)
-      ? [rawJsonLd]
-      : []
-
-  return (
-    readObjectString(obj, 'published_at') ||
-    readObjectString(obj, 'publishedAt') ||
-    readPublishedAtFromMetadata(metadata) ||
-    jsonLdItems.map(readPublishedAtFromMetadata).find(Boolean)
-  )
-}
-
-const readStatusCode = (obj: JsonObject | undefined): number | undefined =>
-  readObjectNumber(obj, 'status_code') ||
-  readObjectNumber(obj, 'statusCode') ||
-  readObjectNumber(obj, 'http_status') ||
-  readObjectNumber(obj, 'httpStatus') ||
-  readObjectNumber(obj, 'status')
-
-const readErrorMessage = (obj: JsonObject | undefined): string | undefined =>
-  readObjectString(obj, 'error') ||
-  readObjectString(obj, 'error_message') ||
-  readObjectString(obj, 'errorMessage') ||
-  readObjectString(obj, 'message')
-
 class WebCrawlerSidecarError extends Error {
   public readonly requestedUrl?: string
   public readonly finalUrl?: string
   public readonly statusCode?: number
-  public readonly raw?: JsonValue
 
   public constructor(input: {
     message: string
     requestedUrl?: string
     finalUrl?: string
     statusCode?: number
-    raw?: JsonValue
   }) {
     super(input.message)
     this.name = 'WebCrawlerSidecarError'
     this.requestedUrl = input.requestedUrl
     this.finalUrl = input.finalUrl
     this.statusCode = input.statusCode
-    this.raw = input.raw
   }
 }
 
-const readFinalUrl = (obj: JsonObject | undefined): string | undefined =>
-  readObjectString(obj, 'final_url') ||
-  readObjectString(obj, 'finalUrl') ||
-  readObjectString(obj, 'redirected_url') ||
-  readObjectString(obj, 'redirectedUrl') ||
-  readObjectString(obj, 'url')
-
-const readRequestedUrl = (obj: JsonObject | undefined): string | undefined =>
-  readObjectString(obj, 'requested_url') ||
-  readObjectString(obj, 'requestedUrl') ||
-  readObjectString(obj, 'url')
-
-const normalizeLinkItem = (value: JsonValue | undefined): WebCrawlerLink | undefined => {
-  if (!isObjectRecord(value)) return undefined
-  const href = readObjectString(value, 'href')
-  if (!href) return undefined
-  const text = readObjectString(value, 'text')
-  const title = readObjectString(value, 'title')
-
-  const baseDomain = readObjectString(value, 'base_domain') || readObjectString(value, 'baseDomain')
-  const headData =
-    (isObjectRecord(value.head_data) && value.head_data) ||
-    (isObjectRecord(value.headData) && value.headData) ||
-    undefined
-  const headExtractionStatus =
-    readObjectString(value, 'head_extraction_status') ||
-    readObjectString(value, 'headExtractionStatus')
-  const headExtractionError =
-    readObjectString(value, 'head_extraction_error') ||
-    readObjectString(value, 'headExtractionError')
-  const intrinsicScore =
-    readObjectNumber(value, 'intrinsic_score') ?? readObjectNumber(value, 'intrinsicScore')
-  const contextualScore =
-    readObjectNumber(value, 'contextual_score') ?? readObjectNumber(value, 'contextualScore')
-  const totalScore = readObjectNumber(value, 'total_score') ?? readObjectNumber(value, 'totalScore')
-  const normalizedIntrinsicScore = intrinsicScore ?? 0
-  const normalizedContextualScore = contextualScore ?? 0
-  const normalizedTotalScore = totalScore ?? normalizedIntrinsicScore + normalizedContextualScore
-
-  return {
-    href,
-    ...(text ? { text } : {}),
-    ...(title ? { title } : {}),
-    ...(baseDomain ? { baseDomain } : {}),
-    ...(headData ? { headData } : {}),
-    ...(headExtractionStatus ? { headExtractionStatus } : {}),
-    ...(headExtractionError ? { headExtractionError } : {}),
-    intrinsicScore: normalizedIntrinsicScore,
-    contextualScore: normalizedContextualScore,
-    totalScore: normalizedTotalScore
+const normalizeLinks = (value: JsonValue | undefined): WebCrawlerLink[] => {
+  if (!Array.isArray(value)) return []
+  const links: WebCrawlerLink[] = []
+  for (const item of value) {
+    if (!isObjectRecord(item)) continue
+    const href = readString(item.href)
+    if (!href) continue
+    const title = readString(item.title)
+    const description = readString(item.description)
+    links.push({
+      href,
+      ...(title ? { title } : {}),
+      ...(description ? { description } : {})
+    })
   }
-}
-
-const normalizeLinkList = (value: JsonValue | undefined): WebCrawlerLink[] =>
-  Array.isArray(value)
-    ? value
-        .map((item) => normalizeLinkItem(item))
-        .filter((item): item is WebCrawlerLink => Boolean(item))
-    : []
-
-const normalizeLinks = (value: JsonValue | undefined): WebCrawlerLinks => {
-  if (!isObjectRecord(value)) {
-    return {
-      internal: [],
-      external: []
-    }
-  }
-  return {
-    internal: normalizeLinkList(value.internal),
-    external: normalizeLinkList(value.external)
-  }
+  return links
 }
 
 const normalizeResult = (payload: JsonObject): WebCrawlerResult => {
-  const requestedUrl = readRequestedUrl(payload)
-  if (!requestedUrl) {
-    throw new Error('web crawler sidecar result missing requested url')
-  }
-  const finalUrl = readFinalUrl(payload)
-  if (!finalUrl) {
-    throw new Error('web crawler sidecar result missing final url')
-  }
-
-  const raw = isObjectRecord(payload.raw) ? payload.raw : payload
-  const title =
-    readObjectString(payload, 'title') ||
-    readObjectString(isObjectRecord(raw.metadata) ? raw.metadata : undefined, 'title')
-  const markdown =
-    readObjectString(payload, 'markdown') ||
-    readMarkdownText(payload.markdown) ||
-    readMarkdownText(raw.markdown) ||
-    readObjectString(raw, 'fit_markdown') ||
-    readObjectString(raw, 'fitMarkdown')
-  const publishedAt =
-    readObjectString(payload, 'published_at') ||
-    readObjectString(payload, 'publishedAt') ||
-    readPublishedAt(raw)
-  if (!markdown) {
+  const requestedUrl = readString(payload.requested_url)
+  const finalUrl = readString(payload.final_url)
+  const markdown = readString(payload.markdown)
+  if (!requestedUrl || !finalUrl || !markdown) {
     throw new WebCrawlerSidecarError({
-      message:
-        readErrorMessage(raw) ||
-        readErrorMessage(payload) ||
-        'web crawler sidecar result missing markdown',
+      message: 'web crawler sidecar returned incomplete page data',
       requestedUrl,
       finalUrl,
-      statusCode: readStatusCode(raw) || readStatusCode(payload),
-      raw: payload
+      statusCode: readNumber(payload.status_code)
     })
   }
 
+  const metadata = isObjectRecord(payload.metadata) ? payload.metadata : undefined
+  const title = readObjectString(metadata, 'title')
+  const publishedAt = readPublishedAtFromMetadata(metadata)
   return {
     requestedUrl,
     finalUrl,
     ...(title ? { title } : {}),
     markdown,
     links: normalizeLinks(payload.links),
-    ...(publishedAt ? { publishedAt } : {}),
-    raw
+    ...(publishedAt ? { publishedAt } : {})
   }
 }
 
@@ -433,10 +306,9 @@ const buildSidecarError = (response: WebCrawlerSidecarResponse): Error => {
   const data = isObjectRecord(response.data) ? response.data : undefined
   return new WebCrawlerSidecarError({
     message: String(response.error || 'web crawler sidecar failed'),
-    requestedUrl: readRequestedUrl(data),
-    finalUrl: readFinalUrl(data),
-    statusCode: readStatusCode(data),
-    raw: response.data
+    requestedUrl: readObjectString(data, 'requested_url'),
+    finalUrl: readObjectString(data, 'final_url'),
+    statusCode: readObjectNumber(data, 'status_code')
   })
 }
 
@@ -471,19 +343,12 @@ export class ManagedWebCrawlerService implements WebCrawlerServiceContract {
     )
   }
 
-  public async crawl(input: {
-    url: string
-    topic: string
-    abortSignal?: AbortSignal
-  }): Promise<WebCrawlerResult> {
+  public async crawl(input: { url: string; abortSignal?: AbortSignal }): Promise<WebCrawlerResult> {
     const payload = await this.sendRequest(
       {
         id: randomUUID(),
         action: 'crawl',
-        input: {
-          url: input.url,
-          topic: input.topic
-        }
+        input: { url: input.url }
       },
       input.abortSignal
     )

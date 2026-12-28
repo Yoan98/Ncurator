@@ -99,7 +99,7 @@ describe('workbench skills live', () => {
           const secondAt = Date.now()
           await sendWorkbenchMessage(
             page,
-            `继续按周报归档规范另存 ${path.join(setup.workspace.rootPath, 'report-two.json')}，保留 report-one.json 原文件内容不变。事实：完成方案初稿；外部联调仍在等待；下周确认排期。`
+            `周报归档规范我刚改了一下，接着帮我做下一份，另存 ${path.join(setup.workspace.rootPath, 'report-two.json')}，保留 report-one.json 原文件内容不变。事实：完成方案初稿；外部联调仍在等待；下周确认排期。`
           )
           const second = await waitForWorkbenchAiRunCompletion(
             runtime,

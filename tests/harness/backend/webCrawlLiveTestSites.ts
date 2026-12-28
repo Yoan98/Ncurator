@@ -44,7 +44,7 @@ const createServer = async (
   }
 }
 
-export const createMultiHopCrossDomainWebCrawlSite = async (): Promise<MultiHopCrossDomainWebCrawlSite> => {
+export async function createMultiHopCrossDomainWebCrawlSite(): Promise<MultiHopCrossDomainWebCrawlSite> {
   let policyBaseUrl = ''
   const policyServer = await createServer((request, response) => {
     const currentPath = request.url || '/'
@@ -60,25 +60,29 @@ export const createMultiHopCrossDomainWebCrawlSite = async (): Promise<MultiHopC
             <main>
               申请对象为杭州市灵活就业人员。谁可以申请：杭州市灵活就业人员。申报截止时间为 2026-09-30。办理材料和线上申报方式请继续查看办理指南。
             </main>
-            <a href="/guide/flexible-employment">查看办理指南</a>
-            <a href="/faq/flexible-employment">查看常见问题</a>
+            <a href="/documents/157">查看详情</a>
+            <a href="/documents/163">查看详情</a>
           </body>
         </html>
       `)
       return
     }
-    if (currentPath === '/guide/flexible-employment') {
+    if (currentPath === '/documents/163') {
       response.statusCode = 200
       response.end(`
         <html>
-          <head><title>灵活就业补贴办理指南</title></head>
+          <head>
+            <meta charset="utf-8" />
+            <title>灵活就业补贴办理指南</title>
+            <meta name="description" content="申报材料清单及办理途径。" />
+          </head>
           <body>
             <main>
               办理材料包括身份证、社保缴费证明和申请表。线上办理方式说明不在本页，请进入灵活就业补贴申报入口查看在线提交步骤。
             </main>
             <a href="/platform/flexible-employment/apply">进入灵活就业补贴申报入口</a>
             <a href="/offline/service-window">查看线下窗口</a>
-            <a href="/faq/flexible-employment">查看常见问题</a>
+            <a href="/documents/157">查看常见问题</a>
           </body>
         </html>
       `)
@@ -93,7 +97,7 @@ export const createMultiHopCrossDomainWebCrawlSite = async (): Promise<MultiHopC
             <main>
               线上办理方式为：登录就业服务平台后，选择“灵活就业补贴申报”在线提交申请。申请表可下载后上传，提交时需一并上传身份证和社保缴费证明。
             </main>
-            <a href="/guide/flexible-employment">返回办理指南</a>
+            <a href="/documents/163">返回办理指南</a>
           </body>
         </html>
       `)
@@ -108,7 +112,7 @@ export const createMultiHopCrossDomainWebCrawlSite = async (): Promise<MultiHopC
             <main>
               本页仅提供线下窗口列表，不包含灵活就业补贴的线上申报流程。
             </main>
-            <a href="/guide/flexible-employment">返回办理指南</a>
+            <a href="/documents/163">返回办理指南</a>
           </body>
         </html>
       `)
@@ -117,12 +121,16 @@ export const createMultiHopCrossDomainWebCrawlSite = async (): Promise<MultiHopC
     response.statusCode = 200
     response.end(`
       <html>
-        <head><title>灵活就业补贴常见问题</title></head>
+        <head>
+          <meta charset="utf-8" />
+          <title>灵活就业补贴常见问题</title>
+          <meta name="description" content="申请对象与补贴资格答疑。" />
+        </head>
         <body>
           <main>
             谁可以申请？杭州市灵活就业人员。常见问题页不重复完整材料和线上办理方式，如需材料请返回办理指南，如需线上办理步骤请进入申报入口页面。
           </main>
-          <a href="/guide/flexible-employment">返回办理指南</a>
+          <a href="/documents/163">返回办理指南</a>
           <a href="/notice/2026-flexible-employment">返回申报通知</a>
         </body>
       </html>
@@ -200,7 +208,7 @@ export const createMultiHopCrossDomainWebCrawlSite = async (): Promise<MultiHopC
     entryUrl: `${entryBaseUrl}/`,
     employmentHubUrl: `${entryBaseUrl}/employment`,
     noticeUrl: `${policyBaseUrl}/notice/2026-flexible-employment`,
-    guideUrl: `${policyBaseUrl}/guide/flexible-employment`,
+    guideUrl: `${policyBaseUrl}/documents/163`,
     applyUrl: `${policyBaseUrl}/platform/flexible-employment/apply`,
     close: async () => {
       await policyServer.close()

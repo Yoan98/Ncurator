@@ -642,7 +642,6 @@ export const en = {
   },
   activity: {
     attemptedFiles: 'Attempted file operations',
-    browserMethods: { click: 'Clicking', hover: 'Hovering over', fill: 'Filling in' },
     browserInstruction: 'In progress · {{instruction}}',
     terminal_run: {
       running: 'Running',

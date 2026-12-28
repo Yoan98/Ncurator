@@ -62,7 +62,7 @@ describe('subagent policy and file leases', () => {
       expect(() => assertToolAllowed({ isSubagent: true }, tool)).toThrow('交回主伙伴')
       expect(isToolAllowed({ isSubagent: false }, tool)).toBe(true)
     }
-    expect(isToolAllowed({ isSubagent: true }, 'browser_open')).toBe(true)
+    expect(isToolAllowed({ isSubagent: true }, 'browser_open')).toBe(false)
     expect(isToolAllowed({ isSubagent: true }, 'terminal_run')).toBe(true)
   })
   it('accepts large batches and guards short names', () => {

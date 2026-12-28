@@ -1,3 +1,4 @@
+import { browserTerminalAction } from './assistantExecutionSummary'
 import type { IpcJsonObject, IpcJsonValue, RuntimeToolsetId, JsonValue, JsonObject } from './types'
 import { getRuntimeToolsetDisplayName, type RuntimeToolName } from './runtimeCapabilities'
 import type {
@@ -66,6 +67,7 @@ const displayKeys = new Set([
   'terminalId',
   'hasInput',
   'command',
+  'description',
   'mode',
   'action',
   'url',
@@ -131,21 +133,6 @@ export const getToolDisplayInput = (
   data?: JsonValue
 ): JsonObject | undefined => {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined
-  if (toolName === 'browser_act' && data.action === 'act') {
-    const action = data.executed
-    if (
-      action &&
-      typeof action === 'object' &&
-      !Array.isArray(action) &&
-      typeof action.description === 'string' &&
-      action.description.trim()
-    )
-      return {
-        action: 'act',
-        ...(typeof action.method === 'string' ? { method: action.method } : {}),
-        instruction: action.description
-      }
-  }
   if (toolName === 'load_toolset' && Array.isArray(data.toolsetNames))
     return {
       ...args,
@@ -181,14 +168,26 @@ const loadingCopy = (name: string, input?: IpcJsonObject): ToolItemCopy => {
   return toolCopy(`加载 ${name}`, detail)
 }
 
-const browserCopy = (input: IpcJsonObject | undefined, label: string) => {
-  const instruction = input && readStringValue(input, 'instruction')
-  return toolCopy(label, sentence(instruction ? param(instruction) : text(label)))
+const browserLabels = {
+  navigate: '打开网页',
+  list_tabs: '列出标签',
+  observe: '查看页面',
+  extract: '提取内容',
+  act: '操作页面',
+  scroll: '滚动页面',
+  screenshot: '截取页面'
 }
 
 const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
-  terminal_run: (input) =>
-    toolCopy('执行命令', sentence(text('执行命令 '), param(readCommandLabel(input)))),
+  terminal_run: (input) => {
+    const action = browserTerminalAction(input)
+    if (action) {
+      const label = browserLabels[action]
+      const description = input && readStringValue(input, 'description')
+      return toolCopy(label, sentence(description ? param(description) : text(label)))
+    }
+    return toolCopy('执行命令', sentence(text('执行命令 '), param(readCommandLabel(input))))
+  },
   terminal_write_stdin: (input) => {
     const label =
       input?.['action'] === 'close'
@@ -216,18 +215,6 @@ const TOOL_ITEM_RENDERERS: Record<RuntimeToolName, ToolItemRenderer> = {
     const description = input && readStringValue(input, 'description')
     return toolCopy('电脑操作', sentence(description ? param(description) : text('操作电脑')))
   },
-  browser_open: (input) =>
-    toolCopy('打开网页', sentence(text('打开网页 '), param(readWebUrlLabel(input)))),
-  browser_list_tabs: () => toolCopy('列出标签', sentence(text('列出浏览器标签'))),
-  browser_scroll: () => toolCopy('滚动页面', sentence(text('滚动页面'))),
-  browser_screenshot: () => toolCopy('截取页面', sentence(text('截取页面'))),
-  browser_inspect: (input) =>
-    browserCopy(
-      input,
-      readStringValue(input || {}, 'mode') === 'observe' ? '查看页面' : '提取内容'
-    ),
-  browser_act: (input) => browserCopy(input, '操作页面'),
-  browser_act_instruction: (input) => browserCopy(input, '操作页面'),
   read_image: () => toolCopy('读取图片', sentence(text('读取图片'))),
   ask_user_question: () => toolCopy('询问用户', sentence(text('等待用户确认关键信息'))),
   generate_image: (input) =>

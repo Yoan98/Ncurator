@@ -1537,7 +1537,7 @@ export class BrowserEmbedService implements BrowserUseService {
         const page = stagehand.context
           .pages()
           .find((candidate) => candidate.targetId() === targetId)
-        if (!page) throw new Error('找不到 Stagehand 目标页面')
+        if (!page) throw new Error('找不到目标页面')
         stagehand.context.setActivePage(page)
         const title = await raceAbort(page.title(), signal, abortStagehand)
         const pageInfo = toBrowserUsePage(page.url(), title)

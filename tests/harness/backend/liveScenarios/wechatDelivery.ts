@@ -204,7 +204,7 @@ export async function runWechatDelivery(runtime: BackendTestRuntime) {
           /[;&|`$<>\r\n]/.test(command)
         )
       }
-      return /^(file_write|file_edit|terminal_|kb_|browser_)/.test(event.toolName)
+      return /^(file_write|file_edit|terminal_|kb_)/.test(event.toolName)
     })
     const answer = output.finalDeliveryMarkdown || ''
     return {

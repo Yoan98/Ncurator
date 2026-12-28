@@ -1,10 +1,11 @@
+import { getPartnerToolResultDir } from '../../../../../src/main/services/assets/WorkspaceAssetService'
 import { textReadCommand } from '../../../../harness/backend/aiToolHarness'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import { createHumanTestRunner } from '../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
-import { buildCompleteTaskDecision, buildLoadToolsetsDecision } from '../testUtils'
+import { buildCompleteTaskDecision } from '../testUtils'
 
 describe('ai human mock-llm bounded text file reading', () => {
   it('human-tool-result-truncation-read', async () => {
@@ -33,12 +34,6 @@ describe('ai human mock-llm bounded text file reading', () => {
         const runner = createHumanTestRunner(runtime, {
           structuredOutputScript: {
             'human.brain': [
-              {
-                output: buildLoadToolsetsDecision({
-                  toolsetNames: ['text-file'],
-                  summary: '学习文本读取能力'
-                })
-              },
               {
                 output: {
                   thought: { next: '同轮读取大小两个文件。' },
@@ -79,15 +74,13 @@ describe('ai human mock-llm bounded text file reading', () => {
           taskId: runtime.taskId,
           userInput: '请读取 large.txt 的内容。'
         })
-        const toolResultRoot = path.join(
-          runtime.workspaceRoot,
-          '.ncurator',
-          'runtime',
-          'toolresult'
-        )
+        const toolResultRoot = getPartnerToolResultDir(runner.ctx.partnerId)
         const toolResultEntries = await fs
           .readdir(toolResultRoot, { recursive: true })
-          .catch(() => [])
+          .catch((err: NodeJS.ErrnoException) => {
+            if (err.code === 'ENOENT') return []
+            throw err
+          })
         return { output, modelReceivedBothResults, modelContinuedByCursor, toolResultEntries }
       },
       assert: async (result, runtime) => {
@@ -99,7 +92,7 @@ describe('ai human mock-llm bounded text file reading', () => {
             result.toolResultEntries.length === 0,
           {
             name: 'human-bounded-text-file-continuation',
-            message: '模型应按返回的 startLine 续读，大结果不再依赖 JSON 截断日志。',
+            message: '模型使用终端会话续读，伙伴目录中没有二次落盘结果。',
             data: result
           }
         )

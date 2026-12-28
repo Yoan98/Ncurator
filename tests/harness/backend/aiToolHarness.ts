@@ -19,7 +19,6 @@ import { buildTextFileCapabilityTools } from '../../../src/main/services/ai/huma
 import { agentControlToolFamily } from '../../../src/main/services/ai/human/tools/agentControl'
 import { scheduledTasksToolFamily } from '../../../src/main/services/ai/human/tools/scheduledTasks'
 import { skillManagementToolFamily } from '../../../src/main/services/ai/human/tools/skillManagement'
-import { browserToolFamily } from '../../../src/main/services/ai/human/tools/browser'
 import { webToolFamily } from '../../../src/main/services/ai/human/tools/web'
 import { createHumanRuntimeCache } from '../../../src/main/services/ai/human/node/utils/runtimeCache'
 import type { JsonObject, JsonValue } from '../../../src/shared/types'
@@ -164,15 +163,13 @@ export const createWebToolHarness = (
 
   return {
     ...createToolInvoker(
-      [webToolFamily, browserToolFamily].flatMap((f) =>
-        f.buildTools({
-          ctx,
-          cache,
-          runId: runtime.runId,
-          partnerId: contextInput.partnerId || contextInput.sessionId || 'test-partner',
-          taskId: runtime.taskId
-        })
-      ) as readonly ToolLike[]
+      webToolFamily.buildTools({
+        ctx,
+        cache,
+        runId: runtime.runId,
+        partnerId: contextInput.partnerId || contextInput.sessionId || 'test-partner',
+        taskId: runtime.taskId
+      }) as readonly ToolLike[]
     ),
     ctx
   }

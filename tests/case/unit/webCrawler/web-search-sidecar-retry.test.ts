@@ -23,9 +23,9 @@ const resolveSidecarPython = (): string => {
   return candidates.find((candidate) => !path.isAbsolute(candidate) || fs.existsSync(candidate))!
 }
 
-describe('web crawler sidecar search retry', () => {
-  it('connects Crawl4AI to Electron CDP with an isolated browser context', async () => {
-    const script = String.raw`
+describe('web crawler sidecar', () => {
+  const sidecarSetup = String.raw`
+import asyncio
 import importlib.util
 import json
 import os
@@ -34,15 +34,12 @@ import types
 from pathlib import Path
 
 class DependencyStub:
-    pass
-
-class BrowserConfigStub:
     def __init__(self, **kwargs):
         self.kwargs = kwargs
 
 crawl4ai = types.ModuleType("crawl4ai")
 crawl4ai.AsyncWebCrawler = DependencyStub
-crawl4ai.BrowserConfig = BrowserConfigStub
+crawl4ai.BrowserConfig = DependencyStub
 crawl4ai.CrawlerRunConfig = DependencyStub
 crawl4ai.LinkPreviewConfig = DependencyStub
 content_filter_strategy = types.ModuleType("crawl4ai.content_filter_strategy")
@@ -69,8 +66,10 @@ sidecar_path = Path("resources/web_crawler_sidecar/web_crawler_sidecar.py").reso
 spec = importlib.util.spec_from_file_location("web_crawler_sidecar_cdp_test", sidecar_path)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-print(json.dumps(module.build_browser_config().kwargs))
 `
+
+  it('connects Crawl4AI to Electron CDP with an isolated browser context', async () => {
+    const script = sidecarSetup + 'print(json.dumps(module.build_browser_config().kwargs))'
     const { stdout } = await execFileAsync(resolveSidecarPython(), ['-c', script], {
       cwd: process.cwd(),
       timeout: 30_000
@@ -88,43 +87,43 @@ print(json.dumps(module.build_browser_config().kwargs))
     })
   })
 
-  const searchSetup = String.raw`
-import asyncio
-import importlib.util
-import json
-import sys
-import types
-from pathlib import Path
+  it('keeps URL-only previews and merges both link groups by intrinsic score', async () => {
+    const script =
+      sidecarSetup +
+      String.raw`
+config = module.build_crawler_run_config().kwargs
+preview = config["link_preview_config"].kwargs
+assert config["score_links"]
+assert preview["include_external"] and preview["include_internal"]
+assert preview["max_links"] == 120 and not preview.get("query")
+links = {
+    "internal": [
+        {"href": "https://site.test/policy", "text": "更多", "intrinsic_score": 2,
+         "head_data": {"title": "申报通知", "meta": {"description": "日期及申请条件"}}},
+        {"href": "https://site.test/guide", "text": "指南", "intrinsic_score": 6},
+        {"href": "https://site.test/policy", "text": "重复", "intrinsic_score": 1},
+        {"href": "javascript:;", "text": "展开"},
+    ],
+    "external": [
+        {"href": "https://gov.test/apply", "intrinsic_score": 9,
+         "head_data": {"meta": {"og:title": "申报入口", "og:description": "在线提交"}}},
+        {"href": "https://gov.test/contact"},
+    ],
+}
+print(json.dumps(module.link_previews(links)))
+`
+    const { stdout } = await execFileAsync(resolveSidecarPython(), ['-c', script])
+    expect(JSON.parse(stdout)).toEqual([
+      { href: 'https://gov.test/apply', title: '申报入口', description: '在线提交' },
+      { href: 'https://site.test/guide', title: '指南' },
+      { href: 'https://site.test/policy', title: '申报通知', description: '日期及申请条件' },
+      { href: 'https://gov.test/contact' }
+    ])
+  })
 
-class DependencyStub:
-    pass
-
-crawl4ai = types.ModuleType("crawl4ai")
-crawl4ai.AsyncWebCrawler = DependencyStub
-crawl4ai.BrowserConfig = DependencyStub
-crawl4ai.CrawlerRunConfig = DependencyStub
-crawl4ai.LinkPreviewConfig = DependencyStub
-content_filter_strategy = types.ModuleType("crawl4ai.content_filter_strategy")
-content_filter_strategy.PruningContentFilter = DependencyStub
-markdown_generation_strategy = types.ModuleType("crawl4ai.markdown_generation_strategy")
-markdown_generation_strategy.DefaultMarkdownGenerator = DependencyStub
-async_crawler_strategy = types.ModuleType("crawl4ai.async_crawler_strategy")
-async_crawler_strategy.AsyncPlaywrightCrawlerStrategy = DependencyStub
-browser_manager = types.ModuleType("crawl4ai.browser_manager")
-browser_manager.BrowserManager = DependencyStub
-ddgs = types.ModuleType("ddgs")
-ddgs.DDGS = DependencyStub
-sys.modules["crawl4ai"] = crawl4ai
-sys.modules["crawl4ai.content_filter_strategy"] = content_filter_strategy
-sys.modules["crawl4ai.markdown_generation_strategy"] = markdown_generation_strategy
-sys.modules["crawl4ai.async_crawler_strategy"] = async_crawler_strategy
-sys.modules["crawl4ai.browser_manager"] = browser_manager
-sys.modules["ddgs"] = ddgs
-
-sidecar_path = Path("resources/web_crawler_sidecar/web_crawler_sidecar.py").resolve()
-spec = importlib.util.spec_from_file_location("web_crawler_sidecar_under_test", sidecar_path)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
+  const searchSetup =
+    sidecarSetup +
+    String.raw`
 module.resolve_search_retry_delay = lambda attempt: 0
 
 class FakeDDGS:

@@ -2,7 +2,6 @@ import { terminalToolSpecs } from './terminal/toolSpecs'
 import { textFileToolSpecs } from './textFile/toolSpecs'
 import { kbToolSpecs } from './kb/toolSpecs'
 import { webToolSpecs } from './web/toolSpecs'
-import { browserToolSpecs } from './browser/toolSpecs'
 import { computerUseToolSpecs } from './computerUse/toolSpecs'
 import { imageGenerationToolSpecs } from './imageGeneration/toolSpecs'
 import { agentControlToolSpecs } from './agentControl/toolSpecs'
@@ -23,7 +22,6 @@ export const TOOL_SPECS = {
   ...textFileToolSpecs,
   ...kbToolSpecs,
   ...webToolSpecs,
-  ...browserToolSpecs,
   ...computerUseToolSpecs,
   ...imageGenerationToolSpecs,
   ...subagentToolSpecs,

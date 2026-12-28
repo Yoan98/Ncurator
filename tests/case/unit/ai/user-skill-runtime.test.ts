@@ -194,18 +194,18 @@ describe('user instruction skill runtime', () => {
   it('binds loaded tools only on the next request and keeps them across runs', async () => {
     const { calls, records, run } = graphFixture([
       [
-        { name: 'load_toolset', args: { toolsetNames: ['browser'] } },
-        { name: 'browser_list_tabs', args: {} }
+        { name: 'load_toolset', args: { toolsetNames: ['scheduled-tasks'] } },
+        { name: 'scheduled_task_list', args: {} }
       ]
     ])
     expect((await run(1)).status).toBe('completed')
-    expect(calls[0].tools).not.toContain('browser_list_tabs')
-    expect(calls[1].tools).toContain('browser_list_tabs')
+    expect(calls[0].tools).not.toContain('scheduled_task_list')
+    expect(calls[1].tools).toContain('scheduled_task_list')
     expect(
       records.some(
         ({ entry }) =>
           entry.kind === 'tool' &&
-          entry.toolName === 'browser_list_tabs' &&
+          entry.toolName === 'scheduled_task_list' &&
           !entry.ok &&
           entry.error?.includes('未加载')
       )
@@ -214,34 +214,17 @@ describe('user instruction skill runtime', () => {
     expect(calls[2].tools).toEqual(calls[1].tools)
   })
 
-  it('evicts a whole toolset without discarding a shared family cache', async () => {
+  it('does not rebuild a shared tool family when a group is reloaded', async () => {
     const f = fixture()
-    let state = await f.loadToolsets(['browser', 'scheduled-tasks', 'kb-retrieval'])
-    const original = f.cache.familyToolsets.browser
-    expect(original).toHaveLength(7)
-    state = await f.loadToolsets(['browser'], state)
-    expect(f.cache.familyToolsets.browser).toBe(original)
-    state = await f.loadToolsets([...EXTERNAL_RUNTIME_TOOLSET_IDS], state)
-    expect(state.toolsets.loadedToolsetIds).toEqual(['browser', 'scheduled-tasks', 'kb-retrieval'])
-    expect(f.cache.familyToolsets.browser).toBe(original)
-    state = await f.loadToolsets(['skill-management'], state)
-    expect(state.toolsets.loadedToolsetIds).toEqual([
-      'scheduled-tasks',
-      'kb-retrieval',
-      'skill-management'
-    ])
-    expect(state.execution.lastToolsetLoadingOutcome).toMatchObject({
-      activeToolCount: 19,
-      evictedToolsetIds: ['browser']
-    })
-    expect(f.cache.toolsetTools.browser).toBeUndefined()
-    // 淘汰只移除该工具包的绑定；执行族缓存保留，重新加载复用同一批工具实例。
-    expect(f.cache.familyToolsets.browser).toBe(original)
-    expect(f.cache.toolsetTools['scheduled-tasks']).toBeDefined()
-    expect(f.cache.toolsetTools['kb-retrieval']).toBeDefined()
-    await f.loadToolsets(['browser'], state)
-    expect(f.cache.familyToolsets.browser).toBe(original)
-    expect(f.cache.toolsetTools.browser).toHaveLength(7)
+    const state = await f.loadToolsets(['scheduled-tasks', 'kb-retrieval'])
+    const original = f.cache.familyToolsets.kb
+    expect(original).toBeDefined()
+    delete f.cache.toolsetTools['kb-retrieval']
+    state.toolsets.loadedToolsetIds = ['scheduled-tasks']
+    const next = await f.loadToolsets(['kb-retrieval'], state)
+    expect(f.cache.familyToolsets.kb).toBe(original)
+    expect(f.cache.toolsetTools['kb-retrieval']).toHaveLength(2)
+    expect(next.toolsets.loadedToolsetIds).toEqual(['scheduled-tasks', 'kb-retrieval'])
   })
 
   it('excludes parent-only toolsets and emits no successful load event for children', async () => {
@@ -274,8 +257,8 @@ describe('user instruction skill runtime', () => {
       }
     ])
     expect((await run(1)).status).toBe('completed')
-    expect(calls[0].tools).toHaveLength(20)
-    expect(calls[0].tools).toContain('browser_open')
+    expect(calls[0].tools).toHaveLength(13)
+    expect(calls[0].tools).not.toContain('browser_open')
     expect(calls[0].tools).toEqual(expect.arrayContaining(['terminal_run', 'terminal_write_stdin']))
     expect(calls[0].tools).not.toContain('skill_list')
     expect(calls[0].tools).not.toContain('scheduled_task_list')
@@ -308,26 +291,25 @@ describe('user instruction skill runtime', () => {
       {
         kind: 'annotation',
         eventType: 'toolset_state_updated',
-        payload: { loadedToolsetIds: ordered }
+        payload: { loadedToolsetIds: ['browser', ...ordered] }
       }
     ])
     expect((await run(1)).status).toBe('completed')
     const projection = projectMessageLogRecords(records)
     expect(calls[0].tools.length).toBeLessThanOrEqual(HUMAN_MAX_ACTIVE_TOOLS)
-    expect(projection.loadedToolsetIds).toEqual([
-      'subagent',
-      'browser',
-      'scheduled-tasks',
-      'chat-history'
-    ])
-    expect(calls[0].tools).toHaveLength(25)
-    expect(projection.loadedToolsetIds.length).toBeLessThanOrEqual(ordered.length)
-    expect(calls[0].tools).not.toContain('skill_list')
-    expect(calls[0].tools).not.toContain('kb_search')
-    expect(calls[0].tools).not.toContain('cua_run_code')
-    expect(calls[0].tools).toContain('delegate_to_subagent')
-    expect(calls[0].tools).toContain('read_chat_history')
-    expect(calls[0].tools).toContain('scheduled_task_list')
+    expect(projection.loadedToolsetIds).toEqual(ordered)
+    expect(calls[0].tools).toHaveLength(24)
+    expect(calls[0].tools).toEqual(
+      expect.arrayContaining([
+        'skill_list',
+        'kb_search',
+        'cua_run_code',
+        'delegate_to_subagent',
+        'read_chat_history',
+        'scheduled_task_list'
+      ])
+    )
+    expect(calls[0].tools.some((name) => name.startsWith('browser_'))).toBe(false)
     expect(calls[0].system).not.toContain('BODY_A')
     const snapshotCount = () =>
       records.filter(
@@ -349,31 +331,37 @@ describe('user instruction skill runtime', () => {
     expect(calls[2].system).not.toContain('BODY_A')
   })
 
-  it('reconciles a full active set when memory becomes available mid-run', async () => {
-    const f = fixture()
-    const memory = f.ctx.partnerMemory
-    f.ctx.partnerMemory = undefined
-    f.state.toolsets.loadedToolsetIds = [
-      'kb-retrieval',
-      'browser',
-      'scheduled-tasks',
-      'skill-management'
-    ]
-    const initial = await refreshSystemContext(f)
-    expect(initial.toolsets.loadedToolsetIds).toHaveLength(4)
-    f.cache.toolsetTools['kb-retrieval'] = []
-    f.ctx.partnerMemory = memory
-    const next = await refreshSystemContext(f)
-    expect(next.toolsets.loadedToolsetIds).toEqual([
-      'browser',
-      'scheduled-tasks',
-      'skill-management'
-    ])
-    expect(f.cache.toolsetTools['kb-retrieval']).toBeUndefined()
-    expect(f.log).toEqual([
-      { kind: 'annotation', eventType: 'toolset_state_updated', payload: next.toolsets }
-    ])
-  })
+  it.each([true, false])(
+    'uses the current memory toggle for each load (initially %s)',
+    async (enabled) => {
+      const f = fixture()
+      const memory = f.ctx.partnerMemory
+      if (!enabled) f.ctx.partnerMemory = undefined
+      const load = createToolsetLoadingNode(f)
+      f.ctx.partnerMemory = enabled ? undefined : memory
+      const state = await load({
+        ...f.state,
+        execution: {
+          ...f.state.execution,
+          pendingRound: {
+            thought: { text: 'load' },
+            nextAction: {
+              action: 'toolset_loading',
+              wantLoadToolsetNames: [...EXTERNAL_RUNTIME_TOOLSET_IDS],
+              toolCallId: 'toggle'
+            }
+          }
+        }
+      })
+      expect(state.execution.lastToolsetLoadingOutcome?.activeToolCount).toBe(enabled ? 23 : 24)
+      expect(state.toolsets.loadedToolsetIds).toEqual(EXTERNAL_RUNTIME_TOOLSET_IDS)
+      expect((await refreshSystemContext({ ...f, state })).toolsets).toEqual(state.toolsets)
+      expect(f.log.find((e) => e.kind === 'tool')).toMatchObject({
+        ok: true,
+        displayInput: { loadingSuccessfulNames: EXTERNAL_RUNTIME_TOOLSET_IDS }
+      })
+    }
+  )
 
   it('refreshes enabled names without injecting skill bodies', async () => {
     const f = fixture()

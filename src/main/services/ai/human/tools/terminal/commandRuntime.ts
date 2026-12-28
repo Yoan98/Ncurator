@@ -18,9 +18,11 @@ async function openCommands(
   initial: AiRunContext,
   cwd: string,
   documentCli?: string,
-  appPath?: string
+  appPath?: string,
+  toolCallId?: string
 ) {
   let current = initial
+  const browser = '/' + randomUUID()
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-commands-'))
   const bin = path.join(root, 'bin')
   const docs = '/' + randomUUID()
@@ -32,8 +34,14 @@ async function openCommands(
   const server = createServer(async (req, res) => {
     // Capture authority before any await. A later bind only affects new work.
     const ctx = current
+    const origin = toolCallId
     if (closed || req.method !== 'POST' || req.headers.origin) return void res.writeHead(404).end()
     try {
+      if (appPath && req.url === browser && origin) {
+        const { handleBrowserCommand } = await import('../../../../browser/engine/host')
+        if (!closed && !res.destroyed) await handleBrowserCommand(ctx, origin, req, res)
+        return
+      }
       if (documentCli && req.url?.startsWith(docs + '/')) {
         if (!documents) {
           const { createDocumentHandler } = await import('../../../../documentEngines/runtime/host')
@@ -80,6 +88,13 @@ async function openCommands(
         await writeLauncher(bin, engine, documentCli, base + docs)
     }
     if (appPath) {
+      if (toolCallId)
+        await writeLauncher(
+          bin,
+          'browser',
+          path.join(appPath, 'out/main/browserCli.js'),
+          base + browser
+        )
       await writeLauncher(bin, 'drawing', drawingCli, base + media)
       await writeLauncher(bin, 'video', videoCli, videoEndpoint)
       // Failure to locate optional media binaries must not disable document commands.
@@ -96,7 +111,8 @@ async function openCommands(
       environment: { PATH: paths.filter(Boolean).join(path.delimiter) },
       videoCli,
       videoEndpoint,
-      bind(ctx: AiRunContext) {
+      bind(ctx: AiRunContext, id?: string) {
+        toolCallId = id
         current = ctx
       },
       close
@@ -107,7 +123,7 @@ async function openCommands(
   }
 }
 
-export async function openCommandRuntime(ctx: AiRunContext, cwd: string) {
+export async function openCommandRuntime(ctx: AiRunContext, cwd: string, toolCallId: string) {
   if (!process.versions.electron && !ctx.resolveDocumentCli) return
   const appPath = process.versions.electron
     ? (await import('electron')).app.getAppPath()
@@ -119,7 +135,7 @@ export async function openCommandRuntime(ctx: AiRunContext, cwd: string) {
       })
     : appPath && path.join(appPath, 'out/main/documentCli.js')
   if (!cli && !appPath) return
-  return openCommands(ctx, cwd, cli, appPath).catch((error) => {
+  return openCommands(ctx, cwd, cli, appPath, toolCallId).catch((error) => {
     console.error('[TERMINAL] Engine integration unavailable', error)
     return undefined
   })

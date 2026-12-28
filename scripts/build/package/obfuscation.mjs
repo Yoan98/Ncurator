@@ -36,6 +36,7 @@ const entryPrefixes = new Map([
   ['out/main/document-ppt.js', 'mbec1fde6_'],
   ['out/main/document-pdf.js', 'm6f478e60_'],
   ['out/main/drawingCli.js', 'm804b9b8c_'],
+  ['out/main/browserCli.js', 'mb4502bd1_'],
   ['out/main/videoCli.js', 'mc57cc421_']
 ])
 

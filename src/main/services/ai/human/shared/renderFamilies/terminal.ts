@@ -1,9 +1,7 @@
-import { wrapModelTextLines } from './shared'
-
 export const renderTerminalStream = (input: { output: string; markers: string[] }) => {
   const body = input.output.replace(/\r\n?/gu, '\n').replace(/\n$/u, '')
   const suffix = '\n' + input.markers.map((marker) => `[${marker}]`).join('\n')
-  return wrapModelTextLines(body) + suffix
+  return body + suffix
 }
 
 export const formatTerminalMarker = (key: string, value: string | number | boolean): string =>

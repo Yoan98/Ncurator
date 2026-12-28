@@ -113,6 +113,19 @@ const verifyScreenshotDelivery = (() => {
       ![child.childRunId, child.agentId, child.toolCallId].every((v) => typeof v === 'string' && v)
     )
       reject()
+    const screenshots = events.filter(
+      (event) =>
+        event.type === 'browser_command_result' &&
+        event.runId === run.runId &&
+        event.childRunId === child.childRunId &&
+        event.startedAt >= run.createdAt &&
+        event.data.action === 'screenshot' &&
+        !event.data.error &&
+        typeof event.data.path === 'string' &&
+        event.data.path &&
+        typeof event.data.tabId === 'string' &&
+        event.data.tabId
+    )
     const receipts = new Map()
     for (const row of records) {
       if (
@@ -127,31 +140,28 @@ const verifyScreenshotDelivery = (() => {
         continue
       const messages = row.requestWire?.messages
       if (!Array.isArray(messages)) continue
-      for (let i = 0; i < messages.length; i++) {
-        const reply = messages[i]
-        if (reply.role !== 'tool' || typeof reply.content !== 'string') continue
-        const match =
-          /^浏览器截图完成。\n标签页：([^\r\n]+)\n页面：[^\r\n]+\n路径：([^\r\n]+)$/.exec(
-            reply.content
-          )
-        if (!match) continue
-        const calls = messages
-          .slice(0, i)
+      const calls = new Set(
+        messages
           .filter((m) => m.role === 'ai')
           .flatMap((m) => m.toolCalls || [])
-          .filter((c) => c.id === reply.toolCallId)
-        if (calls.length !== 1 || calls[0].name !== 'browser_screenshot') continue
-        let args
-        try {
-          args = JSON.parse(calls[0].arguments)
-        } catch {
+          .filter((c) => ['terminal_run', 'terminal_write_stdin'].includes(c.name))
+          .map((c) => c.id)
+      )
+      for (const { toolCallId, data } of screenshots) {
+        if (!calls.has(toolCallId)) continue
+        // A long-running command can deliver the path in a later terminal page.
+        if (
+          !messages.some(
+            (m) =>
+              m.role === 'tool' &&
+              calls.has(m.toolCallId) &&
+              typeof m.content === 'string' &&
+              m.content.includes(data.path) &&
+              m.content.includes(data.tabId)
+          )
+        )
           continue
-        }
-        if (args.tabId !== match[1]) continue
-        const receipt = { source: match[2], toolCallId: reply.toolCallId, tabId: match[1] }
-        const old = receipts.get(receipt.toolCallId)
-        if (old && JSON.stringify(old) !== JSON.stringify(receipt)) reject()
-        receipts.set(receipt.toolCallId, receipt)
+        receipts.set(data.path, { source: data.path, toolCallId, tabId: data.tabId })
       }
     }
     if (!receipts.size) reject()
@@ -338,7 +348,7 @@ describe('subagent browser and sidecar real UI', () => {
           'WB-SUBAGENT-001-AC4',
           'WB-SUBAGENT-001-AC5',
           'WB-SUBAGENT-001-AC6',
-          'WB-SUBAGENT-001-AC7',
+          'WB-SUBAGENT-001-AC7'
         ],
         caseId: CASE_ID,
         domain: 'workbench',
@@ -401,15 +411,25 @@ describe('subagent browser and sidecar real UI', () => {
           await running.nth(2).waitFor({ state: 'attached', timeout: 120_000 })
           await revealActivityRow(running.nth(2))
           const delegatedChildRunIds = new Set(
-            await running.evaluateAll(rows => rows.map(row => row.getAttribute('data-child-run-id')!))
+            await running.evaluateAll((rows) =>
+              rows.map((row) => row.getAttribute('data-child-run-id')!)
+            )
           )
           expect(delegatedChildRunIds.size).toBeGreaterThanOrEqual(3)
           const tooltip = runtime.page.locator(TASK_TOOLTIP)
           expect(await tooltip.count()).toBe(0)
-          expect(await running.locator('.nc-partner-avatar-stage').evaluateAll((avatars) =>
-            avatars.length >= 3 && avatars.every(avatar => avatar.clientWidth === 16 &&
-              getComputedStyle(avatar).filter === 'none')
-          )).toBe(true)
+          expect(
+            await running
+              .locator('.nc-partner-avatar-stage')
+              .evaluateAll(
+                (avatars) =>
+                  avatars.length >= 3 &&
+                  avatars.every(
+                    (avatar) =>
+                      avatar.clientWidth === 16 && getComputedStyle(avatar).filter === 'none'
+                  )
+              )
+          ).toBe(true)
           let previewChildRunId = ''
           await waitUntil(async () => {
             const action = (await updates(runtime, started)).find((event) =>
@@ -424,7 +444,9 @@ describe('subagent browser and sidecar real UI', () => {
           expect(await childRow.locator('.nc-partner-avatar-animated').count()).toBe(1)
           expect(await childRow.textContent()).not.toMatch(/干活中|已干完/)
           await revealActivityRow(childRow)
-          expect(await childRow.evaluate(el => Boolean(el.closest('.nc-activity-rows')))).toBe(true)
+          expect(await childRow.evaluate((el) => Boolean(el.closest('.nc-activity-rows')))).toBe(
+            true
+          )
           await runtime.page.mouse.move(0, 0)
           await expect.poll(() => tooltip.count()).toBe(0)
           await expect

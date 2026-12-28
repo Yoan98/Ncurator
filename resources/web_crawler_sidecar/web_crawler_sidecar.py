@@ -81,124 +81,11 @@ class ElectronCdpCrawlerStrategy(AsyncPlaywrightCrawlerStrategy):
         )
 
 
-def to_jsonable(value: Any) -> Any:
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    if isinstance(value, dict):
-        return {str(key): to_jsonable(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple, set)):
-        return [to_jsonable(item) for item in value]
-    if hasattr(value, "model_dump"):
-        # Crawl4AI can retain Python descriptors in reused result models. JSON
-        # mode rejects those descriptors before our recursive fallback can run.
-        return to_jsonable(value.model_dump(mode="python"))
-    if hasattr(value, "dict"):
-        return to_jsonable(value.dict())
-    if hasattr(value, "__dict__"):
-        return to_jsonable(vars(value))
-    return str(value)
-
-
 def read_string(value: Any) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def read_nested_string(obj: dict[str, Any] | None, key: str) -> str | None:
-    if not isinstance(obj, dict):
-        return None
-    return read_string(obj.get(key))
-
-
-def read_nested_int(obj: dict[str, Any] | None, key: str) -> int | None:
-    if not isinstance(obj, dict):
-        return None
-    value = obj.get(key)
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    if isinstance(value, str):
-        try:
-            return int(value)
-        except ValueError:
-            return None
-    return None
-
-
-def extract_markdown(raw: dict[str, Any]) -> str:
-    candidates = [raw.get("fit_markdown"), raw.get("fitMarkdown"), raw.get("markdown")]
-    for candidate in candidates:
-        if isinstance(candidate, str) and candidate.strip():
-            return candidate.strip()
-        if isinstance(candidate, dict):
-            for nested_key in (
-                "fit_markdown",
-                "fitMarkdown",
-                "raw_markdown",
-                "rawMarkdown",
-                "markdown",
-                "content",
-            ):
-                nested_value = candidate.get(nested_key)
-                if isinstance(nested_value, str) and nested_value.strip():
-                    return nested_value.strip()
-    return ""
-
-
-def extract_raw_links(raw: dict[str, Any]) -> dict[str, Any]:
-    links = raw.get("links")
-    return links if isinstance(links, dict) else {"internal": [], "external": []}
-
-
-def resolve_result_url(raw: dict[str, Any], fallback_url: str | None = None) -> str | None:
-    return (
-        read_nested_string(raw, "final_url")
-        or read_nested_string(raw, "finalUrl")
-        or read_nested_string(raw, "redirected_url")
-        or read_nested_string(raw, "redirectedUrl")
-        or read_nested_string(raw, "url")
-        or fallback_url
-    )
-
-
-def resolve_status_code(raw: dict[str, Any]) -> int | None:
-    return (
-        read_nested_int(raw, "status_code")
-        or read_nested_int(raw, "statusCode")
-        or read_nested_int(raw, "http_status")
-        or read_nested_int(raw, "httpStatus")
-        or read_nested_int(raw, "status")
-    )
-
-
-def resolve_error_message(raw: dict[str, Any]) -> str | None:
-    return (
-        read_nested_string(raw, "error")
-        or read_nested_string(raw, "error_message")
-        or read_nested_string(raw, "errorMessage")
-        or read_nested_string(raw, "message")
-    )
-
-
-def build_failure_data(
-    raw: dict[str, Any], requested_url: str, message: str
-) -> dict[str, Any]:
-    final_url = resolve_result_url(raw, requested_url)
-    status_code = resolve_status_code(raw)
-    data: dict[str, Any] = {
-        "raw": raw,
-        "requested_url": requested_url,
-    }
-    if final_url:
-        data["final_url"] = final_url
-    if status_code is not None:
-        data["status_code"] = status_code
-    if message:
-        data["message"] = message
-    return data
-
-
-def build_crawler_run_config(topic: str) -> CrawlerRunConfig:
+def build_crawler_run_config() -> CrawlerRunConfig:
     return CrawlerRunConfig(
         # Electron's CDP context does not support creating a fresh target for
         # every crawl. The sidecar processes requests serially, so one stable
@@ -206,100 +93,92 @@ def build_crawler_run_config(topic: str) -> CrawlerRunConfig:
         session_id=CRAWLER_SESSION_ID,
         markdown_generator=DefaultMarkdownGenerator(
             content_filter=PruningContentFilter(
-                user_query="",
                 threshold=FIT_MARKDOWN_THRESHOLD,
+                preserve_tags=["table", "pre", "code"],
             )
         ),
         score_links=True,
         link_preview_config=LinkPreviewConfig(
             include_internal=True,
             include_external=True,
-            query=topic,
+            include_patterns=["http://*", "https://*"],
             max_links=LINK_PREVIEW_MAX_LINKS,
             timeout=LINK_PREVIEW_TIMEOUT_SECONDS,
         ),
     )
 
 
-def normalize_crawl_success(raw: dict[str, Any], requested_url: str) -> dict[str, Any]:
-    final_url = resolve_result_url(raw, requested_url)
-    if not final_url:
-        raise CrawlFailure(
-            "crawl4ai returned no final url",
-            build_failure_data(raw, requested_url, "crawl4ai returned no final url"),
-        )
+def preview_text(value: str | None) -> str | None:
+    # Crawl4AI 0.9.7 feeds UTF-8 bytes back to lxml. Without an HTML charset
+    # declaration, lxml can interpret them as Latin-1, leaving C1 controls.
+    if value and any("\x80" <= char <= "\x9f" for char in value):
+        try:
+            return value.encode("latin-1").decode("utf-8")
+        except UnicodeError:
+            pass
+    return value
 
-    result: dict[str, Any] = {
-        "requested_url": requested_url,
-        "final_url": final_url,
-        "markdown": extract_markdown(raw),
-        "links": extract_raw_links(raw),
-        "raw": raw,
+
+def link_previews(links: dict[str, list[dict]]) -> list[dict[str, str]]:
+    # max_links limits head requests. Links without a preview still have a
+    # useful anchor and an intrinsic score from the current page.
+    candidates = [*links.get("internal", []), *links.get("external", [])]
+    candidates.sort(key=lambda link: link.get("intrinsic_score") or 0, reverse=True)
+    previews: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for link in candidates:
+        href = read_string(link.get("href"))
+        if not href or not href.startswith(("http://", "https://")) or href in seen:
+            continue
+        seen.add(href)
+        head = link.get("head_data") or {}
+        meta = head.get("meta") or {}
+        title = preview_text(
+            read_string(head.get("title"))
+            or read_string(meta.get("og:title"))
+            or read_string(meta.get("twitter:title"))
+        ) or read_string(link.get("text")) or read_string(link.get("title"))
+        description = preview_text(
+            read_string(meta.get("description"))
+            or read_string(meta.get("og:description"))
+            or read_string(meta.get("twitter:description"))
+        )
+        preview = {"href": href}
+        if title:
+            preview["title"] = title
+        if description and description != title:
+            preview["description"] = description
+        previews.append(preview)
+    return previews
+
+
+async def handle_crawl(crawler: AsyncWebCrawler, url: str) -> dict[str, Any]:
+    result = await crawler.arun(url=url, config=build_crawler_run_config())
+    # On redirects status_code describes the first response in the chain.
+    status = result.redirected_status_code or result.status_code
+    page = {
+        "requested_url": url,
+        "final_url": result.redirected_url or result.url or url,
+        "status_code": status,
     }
-    title = read_nested_string(raw, "title") or read_nested_string(
-        raw.get("metadata") if isinstance(raw.get("metadata"), dict) else None,
-        "title",
-    )
-    published_at = (
-        read_nested_string(raw, "published_at")
-        or read_nested_string(raw, "publishedAt")
-        or read_nested_string(
-            raw.get("metadata") if isinstance(raw.get("metadata"), dict) else None,
-            "article:published_time",
-        )
-        or read_nested_string(
-            raw.get("metadata") if isinstance(raw.get("metadata"), dict) else None,
-            "published_time",
-        )
-    )
-    if title:
-        result["title"] = title
-    if published_at:
-        result["published_at"] = published_at
-    return result
+    if status is not None and status >= 400:
+        raise CrawlFailure(f"网页请求失败：HTTP {status}", page)
+    if not result.success:
+        raise CrawlFailure(result.error_message or "网页抓取失败", page)
 
+    markdown = result.markdown
+    body = None
+    if markdown is not None:
+        body = read_string(markdown.fit_markdown) or read_string(markdown.raw_markdown)
+    if not body:
+        raise CrawlFailure("网页正文为空", page)
 
-async def crawl_once(crawler: AsyncWebCrawler, url: str, topic: str) -> dict[str, Any]:
-    result = await crawler.arun(url=url, config=build_crawler_run_config(topic))
-    raw_result = to_jsonable(result)
-    if not isinstance(raw_result, dict):
-        raise CrawlFailure(
-            "crawl4ai returned a non-object result",
-            {"raw": raw_result, "url": url},
-        )
-
-    if "url" not in raw_result:
-        raw_result["url"] = url
-    if "final_url" not in raw_result and resolve_result_url(raw_result, None):
-        raw_result["final_url"] = resolve_result_url(raw_result, url)
-
-    markdown = extract_markdown(raw_result)
-    success_value = raw_result.get("success")
-    success = True if not isinstance(success_value, bool) else success_value
-    status_code = resolve_status_code(raw_result)
-    if status_code is not None and status_code >= 400:
-        message = f"网页请求失败：{status_code}"
-        raise CrawlFailure(message, build_failure_data(raw_result, url, message))
-    error_message = resolve_error_message(raw_result)
-    if not success:
-        raise CrawlFailure(
-            error_message or f"web crawl failed for {url}",
-            build_failure_data(raw_result, url, error_message or ""),
-        )
-
-    normalized = normalize_crawl_success(raw_result, url)
-    markdown = read_string(normalized.get("markdown"))
-    if not markdown:
-        raise CrawlFailure(
-            "web crawl result missing fit_markdown",
-            build_failure_data(raw_result, url, "web crawl result missing fit_markdown"),
-        )
-
-    return normalized
-
-
-async def handle_crawl(crawler: AsyncWebCrawler, url: str, topic: str) -> dict[str, Any]:
-    return await crawl_once(crawler, url, topic)
+    return {
+        **page,
+        "metadata": result.metadata,
+        "markdown": body,
+        "links": link_previews(result.links),
+    }
 
 
 def normalize_search_result(item: dict[str, Any], rank: int) -> dict[str, Any] | None:
@@ -424,11 +303,8 @@ async def process_requests() -> None:
                     raise ValueError("invalid input payload")
                 if action == "crawl":
                     url = read_string(input_payload.get("url"))
-                    topic = read_string(input_payload.get("topic"))
                     if not url:
                         raise ValueError("missing crawl url")
-                    if not topic:
-                        raise ValueError("missing crawl topic")
                     if crawler is None:
                         crawler = AsyncWebCrawler(
                             crawler_strategy=ElectronCdpCrawlerStrategy(
@@ -441,7 +317,7 @@ async def process_requests() -> None:
                             crawler.start(), timeout=SIDECAR_REQUEST_TIMEOUT_SECONDS
                         )
                     data = await asyncio.wait_for(
-                        handle_crawl(crawler, url, topic),
+                        handle_crawl(crawler, url),
                         timeout=SIDECAR_REQUEST_TIMEOUT_SECONDS,
                     )
                 else:

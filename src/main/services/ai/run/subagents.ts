@@ -341,6 +341,8 @@ export const createSubagentDispatcher = (
                       messageId: actions.get(event.toolCallId)?.messageId,
                       action
                     })
+                  } else if (event.type === 'browser_command_result') {
+                    deps.sendEvent({ ...event, runId: payload.runId, childRunId })
                   } else if (event.type === 'browser_panel_opened') {
                     deps.sendEvent({ ...event, runId: payload.runId, background: true })
                   } else if (event.type === 'file_artifact') {

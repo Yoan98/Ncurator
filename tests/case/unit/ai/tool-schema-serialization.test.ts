@@ -21,11 +21,11 @@ describe('runtime tool contracts on the model request', () => {
   const scenarios: [boolean, RuntimeToolsetId[], number][] = [
     [false, [], 11],
     [true, [], 9],
-    [true, ['browser'], 16],
+    [true, ['kb-retrieval'], 11],
     [true, ['kb-retrieval', 'computer-use'], 13],
-    [false, ['browser', 'scheduled-tasks'], 22],
+    [false, ['kb-retrieval', 'scheduled-tasks'], 17],
     [false, ['skill-management', 'scheduled-tasks'], 17],
-    [false, ['browser', 'skill-management'], 20],
+    [false, ['skill-management'], 13],
     [false, ['kb-retrieval', 'computer-use', 'subagent'], 17]
   ]
   it.each(scenarios)(
@@ -78,7 +78,7 @@ describe('runtime tool contracts on the model request', () => {
       expect(definitions).toHaveLength(count)
       const names = definitions.map((d) => d.function.name)
       expect(new Set(names).size).toBe(count)
-      expect(names.includes('browser_act')).toBe(loadedToolsetIds.includes('browser'))
+      expect(names.some((name) => name.startsWith('browser_'))).toBe(false)
       expect(names).toEqual(
         expect.arrayContaining(['web_fetch', 'web_search', 'file_write', 'file_edit'])
       )
@@ -94,12 +94,12 @@ describe('runtime tool contracts on the model request', () => {
             'cua_get_api_reference',
             'list_agent',
             'skill_list',
-            'scheduled_task_list',
-            'browser_list_tabs'
+            'scheduled_task_list'
           ]).toContain(name)
       }
       const fields = (name: string) =>
         definitions.find((d) => d.function.name === name)?.function.parameters.properties
+      expect(Object.keys(fields('web_fetch') ?? {})).toEqual(['url'])
       expect(fields('read_image')?.paths).toMatchObject({ minItems: 1, maxItems: 10 })
       expect(fields('terminal_run')?.workdir).toMatchObject({
         description: expect.stringContaining('用户主目录')
@@ -125,19 +125,11 @@ describe('runtime tool contracts on the model request', () => {
       )
       expect(names.includes('kb_search')).toBe(loadedToolsetIds.includes('kb-retrieval'))
       expect(names.includes('cua_run_code')).toBe(loadedToolsetIds.includes('computer-use'))
-      if (loadedToolsetIds.includes('browser')) {
-        expect(fields('browser_scroll')?.direction).toMatchObject({
-          description: expect.stringContaining('默认向下')
-        })
-        expect(fields('browser_scroll')?.percentage).toMatchObject({
-          minimum: 1,
-          maximum: 200,
-          description: expect.stringContaining('默认 80')
-        })
-        expect(fields('browser_inspect')?.mode).toMatchObject({
-          description: expect.stringContaining('actionId')
-        })
-      }
+      expect(JSON.stringify(definitions)).not.toContain('browser_')
+      expect(
+        resolveToolSchema(TOOL_SPECS.load_toolset, ctx).safeParse({ toolsetNames: ['browser'] })
+          .success
+      ).toBe(false)
       expect(renderToolsetCatalog(ctx)).not.toMatch(
         /(?:agent-control|text-file|terminal)\b|(?:^|\n)- web\b/
       )
@@ -147,7 +139,7 @@ describe('runtime tool contracts on the model request', () => {
         expect(JSON.stringify(load?.function.parameters).includes(group)).toBe(!isSubagent)
         expect(renderToolsetCatalog(ctx).includes(group)).toBe(!isSubagent)
       }
-      for (const group of ['kb-retrieval', 'computer-use', 'browser']) {
+      for (const group of ['kb-retrieval', 'computer-use']) {
         expect(JSON.stringify(load?.function.parameters).includes(group)).toBe(true)
         expect(renderToolsetCatalog(ctx).includes(group)).toBe(true)
       }
@@ -172,44 +164,45 @@ describe('runtime tool contracts on the model request', () => {
     }
   })
 
-  it('rejects four requested groups atomically and evicts only unrequested groups', () => {
+  it('retains the production cap and rejects or evicts atomically at a tighter budget', () => {
+    const access = getToolsetAccess({
+      isSubagent: false,
+      partnerId: 'p',
+      partnerMemory: { get: () => ({ enabled: true }) }
+    } as AiRunContext)
     const fit = (existingToolsetIds: RuntimeToolsetId[], requestedToolsetIds: RuntimeToolsetId[]) =>
       fitToolsetIdsToToolBudget({
         existingToolsetIds,
         requestedToolsetIds,
-        maxActiveTools: HUMAN_MAX_ACTIVE_TOOLS,
-        ...getToolsetAccess({
-          isSubagent: false,
-          partnerId: 'p',
-          partnerMemory: { get: () => ({ enabled: true }) }
-        } as AiRunContext).budget
+        maxActiveTools: 17,
+        ...access.budget
       })
     expect(HUMAN_MAX_ACTIVE_TOOLS).toBe(25)
-    expect(fit([], ['browser', 'scheduled-tasks', 'skill-management', 'subagent'])).toMatchObject({
+    expect(fit([], ['kb-retrieval', 'computer-use', 'scheduled-tasks'])).toMatchObject({
       ok: false,
-      activeToolCount: 26,
-      requestedToolsetIds: ['browser', 'scheduled-tasks', 'skill-management', 'subagent']
+      activeToolCount: 19,
+      requestedToolsetIds: ['kb-retrieval', 'computer-use', 'scheduled-tasks']
     })
-    expect(fit([], ['browser', 'scheduled-tasks', 'skill-management'])).toMatchObject({
+    expect(fit([], ['scheduled-tasks', 'skill-management'])).toMatchObject({
       ok: true,
-      evictedToolsetIds: [],
-      activeToolCount: 24
+      activeToolCount: 17,
+      evictedToolsetIds: []
     })
     expect(
-      fit(['kb-retrieval', 'computer-use'], ['browser', 'scheduled-tasks', 'skill-management'])
+      fit(['kb-retrieval', 'computer-use'], ['scheduled-tasks', 'skill-management'])
     ).toMatchObject({
       ok: true,
       evictedToolsetIds: ['kb-retrieval', 'computer-use'],
-      loadedToolsetIds: ['browser', 'scheduled-tasks', 'skill-management'],
-      activeToolCount: 24
+      loadedToolsetIds: ['scheduled-tasks', 'skill-management'],
+      activeToolCount: 17
     })
     expect(
-      fit(['kb-retrieval', 'computer-use', 'subagent'], ['browser', 'scheduled-tasks'])
+      fit(['kb-retrieval', 'computer-use', 'subagent'], ['kb-retrieval', 'scheduled-tasks'])
     ).toMatchObject({
       ok: true,
-      evictedToolsetIds: ['kb-retrieval', 'computer-use'],
-      loadedToolsetIds: ['subagent', 'browser', 'scheduled-tasks'],
-      activeToolCount: 24
+      evictedToolsetIds: ['computer-use', 'subagent'],
+      loadedToolsetIds: ['kb-retrieval', 'scheduled-tasks'],
+      activeToolCount: 17
     })
   })
 })

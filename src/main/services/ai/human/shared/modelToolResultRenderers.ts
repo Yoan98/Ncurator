@@ -3,7 +3,7 @@ import type { ModelResultRenderer, ModelResultRendererInput, ModelResultSpec } f
 import { resolveToolErrorMessage } from './toolError'
 import { renderFileEnvelope } from './renderFamilies/envelope'
 import { joinGroupedSections, renderGroupedHeader } from './renderFamilies/grouped'
-import { renderUntrustedWebContent } from './renderFamilies/markdownWeb'
+import { renderLinkPreviews, renderUntrustedWebContent } from './renderFamilies/markdownWeb'
 import {
   renderFileMutationProse,
   renderPlainConfirmation,
@@ -250,7 +250,8 @@ export const renderWebSearchModelResult: ModelResultRenderer = ({ args, data, to
     return renderUntrustedWebContent([
       '网页抓取完成。',
       pageLabel ? `页面：${pageLabel}` : '',
-      markdown || '（空）'
+      markdown || '（空）',
+      renderLinkPreviews(obj.links)
     ])
   }
 
@@ -412,7 +413,7 @@ export const renderBrowserUseModelError: ModelResultRenderer = (input) => {
   const tabId = readString(obj.tabId) || ''
   const page = isObject(obj.page) ? obj.page : {}
   const pageLabel = [readString(page.title), readString(page.url)].filter(Boolean).join(' — ')
-  if (action === 'act') {
+  if (action === 'act' || action === 'act_instruction') {
     const executed = isObject(obj.executed) ? obj.executed : {}
     const executedArgs = Array.isArray(executed.arguments)
       ? executed.arguments.map((value) => String(value))
@@ -432,13 +433,15 @@ export const renderBrowserUseModelError: ModelResultRenderer = (input) => {
         ? `消息：${readString(obj.message)}`
         : '',
       readString(obj.actionDescription) ? `操作：${readString(obj.actionDescription)}` : '',
-      executedLine ? `已执行：${executedLine}` : '',
+      isObject(obj.executed) ? `已执行：${executedLine}` : '',
       readString(executed.selector) ? `selector: ${readString(executed.selector)}` : ''
     ]
       .filter(Boolean)
       .join('\n')
   }
-  return tabId ? `${error}\n标签页：${tabId}` : error
+  return [error, tabId ? `标签页：${tabId}` : '', pageLabel ? `页面：${pageLabel}` : '']
+    .filter(Boolean)
+    .join('\n')
 }
 
 export const renderPlanUpdateModelResult: ModelResultRenderer = () =>

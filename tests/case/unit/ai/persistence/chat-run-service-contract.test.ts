@@ -834,7 +834,8 @@ describe('unit ai persistence backend', () => {
     const partner = await seedPartner(storage)
     const changed = vi.fn()
     const create = vi.fn().mockResolvedValue({ success: true, partner: { id: 'new' } })
-    const remote = new RemoteWorkbench(storage, service, new RemoteFiles(new AttachmentService()), changed, create, async () => null)
+    const viewed = vi.fn()
+    const remote = new RemoteWorkbench(storage, service, new RemoteFiles(new AttachmentService()), changed, create, async () => null, viewed)
     const call = (op: string, input = {}) => remote.handle(account, 'phone', { op, partner: partner.id, ...input }, () => true)
     const fresh = {name: ' 新伙伴 ', shape: 'hexagon', color: 'blue', memoryEnabled:false, skillNames:['private']}
     expect(await call('createPartner', {...fresh, shape:'invalid'})).toHaveProperty('error')
@@ -862,6 +863,24 @@ describe('unit ai persistence backend', () => {
     expect(await call('snapshot', { revision: snapshot.revision })).toMatchObject({ unchanged: true })
     await call('snapshot', { before: Date.now() })
     expect(previews).toHaveBeenCalledTimes(1)
+    if (!('active' in snapshot) || !snapshot.active) throw new Error('missing remote task')
+    const run = snapshot.active[0].id
+    expect(await call('viewed', { run })).toHaveProperty('error')
+    await service['queueRunEvent'](run, { type: 'answer_completed', runId: run, text: '整理好了' })
+    await service['queueRunEvent'](run, { type: 'run_completed', runId: run })
+    const finished = await call('snapshot')
+    expect(finished).toMatchObject({
+      partners: [expect.objectContaining({ unreadRun: run, running: false })],
+      messages: expect.arrayContaining([expect.objectContaining({ run, role: 'assistant' })])
+    })
+    await seedPartner(storage, 'other')
+    expect(await call('viewed', { run, partner: 'other' })).toHaveProperty('error')
+    await expect(remote.handle(account, 'phone', { op: 'viewed', partner: partner.id, run }, () => false))
+      .rejects.toThrow('unpaired')
+    expect(viewed).not.toHaveBeenCalled()
+    expect(await call('viewed', { run })).toEqual({ ok: true })
+    expect(viewed).toHaveBeenCalledOnce()
+    expect((await storage.partner.latestUnreadRuns()).has(partner.id)).toBe(false)
   })
 
   it('restricts remote submissions and run controls to the signed-in managed session', async () => {

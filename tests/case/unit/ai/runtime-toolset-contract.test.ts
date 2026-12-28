@@ -178,7 +178,7 @@ describe('ai unit runtime toolset contract', () => {
       taskId: 't'
     })
     const calls = {
-      load_toolset: { toolsetNames: ['browser'] },
+      load_toolset: { toolsetNames: ['kb-retrieval'] },
       update_plan: { plan: [{ title: '核对输入', status: 'todo' }] },
       ask_user_question: { questions: [{ question: '需要哪种格式？' }] }
     }
@@ -214,18 +214,17 @@ describe('ai unit runtime toolset contract', () => {
       'kb-retrieval',
       'computer-use',
       'subagent',
-      'browser',
       'scheduled-tasks',
       'skill-management',
       'chat-history'
     ])
   })
 
-  it('does not restore removed toolsets or register terminal engines as tools', () => {
+  it('keeps terminal engines out of the registered tools', () => {
     const tools = [...listBuiltinToolsetDefinitions(), ...listExternalToolsetDefinitions()].flatMap(
       (group) => group.toolNames
     )
-    expect(tools.filter((name) => /^(?:docx_|ppt_|excel_|pdf_|ncurator-)/.test(name))).toEqual([])
+    expect(tools.filter((name) => /^(?:docx_|ppt_|excel_|pdf_|browser_|ncurator-)/.test(name))).toEqual([])
   })
 
   it('separates scheduled task operations and rejects ambiguous inputs', () => {

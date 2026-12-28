@@ -207,8 +207,9 @@ describe('workbench run e2e', () => {
               event.type === 'tool_call_started'
           )
           const crawlStarts = toolStarts.filter((event) => event.toolName === 'web_fetch')
-          const browserUseStarts = toolStarts.filter((event) =>
-            event.toolName.startsWith('browser_')
+          const browserUseStarts = evidence.events.filter(
+            (event) =>
+              event.type === 'browser_command_result' || event.type === 'browser_panel_opened'
           )
           const crawlResults = evidence.events.filter(
             (event): event is Extract<AiRunEvent, { type: 'tool_call_result' }> =>

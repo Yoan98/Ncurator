@@ -162,7 +162,6 @@ export const createToolsetLoadingNode = (input: {
   ctx: AiRunContext
   cache: HumanRuntimeCache
 }) => {
-  const access = getToolsetAccess(input.ctx)
   return async (state: HumanState): Promise<HumanState> => {
     input.ctx.checkCancelled()
     assertExternalLoadedToolsetIds(state.toolsets.loadedToolsetIds)
@@ -173,6 +172,7 @@ export const createToolsetLoadingNode = (input: {
       return returnToDispatch(state)
     }
 
+    const access = getToolsetAccess(input.ctx)
     const rawRequestedToolsetNames = pendingRound.nextAction.wantLoadToolsetNames
     const loadToolCallId = pendingRound.nextAction.toolCallId
     const requestedToolsetNames = dedupeInOrder(

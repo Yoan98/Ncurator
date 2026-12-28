@@ -11,7 +11,7 @@ export const webToolSpecs = {
     modelResult
   },
   web_fetch: {
-    description: '读取单个公开 URL 的正文和最终地址。依赖标签页状态或交互时用 browser 组。',
+    description: '读取单个公开 URL，返回正文、最终地址及页面链接预览。',
     inputSchema: WEB_FETCH_SCHEMA,
     modelResult
   }

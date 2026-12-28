@@ -199,7 +199,7 @@ export type BrowserUseResult =
       tabId: string
       page: BrowserUsePage
       result: {
-        /** 尚未分配 actionId 的 Stagehand 候选，由工具层补齐 */
+        /** 浏览器引擎在当前运行内为候选分配 actionId */
         actions: BrowserStagehandAction[]
         pageVersion: string
       }
@@ -462,7 +462,7 @@ export type AiEventDispatchContext = Pick<
 
 export type TerminalRuntime = {
   environment: Record<string, string>
-  bind?: (ctx: AiRunContext) => void
+  bind?: (ctx: AiRunContext, toolCallId?: string) => void
   close: () => void
 }
 
@@ -473,10 +473,8 @@ export type TerminalToolContext = Pick<
   hasPendingUserMessages?: () => boolean
   ownerPartnerId?: string
   runContext?: AiRunContext
-  openCommandRuntime?: (cwd: string) => Promise<TerminalRuntime | undefined>
-  observeTerminal?: (
-    toolCallId: string
-  ) => TerminalCommandObserver
+  openCommandRuntime?: (cwd: string, toolCallId: string) => Promise<TerminalRuntime | undefined>
+  observeTerminal?: (toolCallId: string) => TerminalCommandObserver
 }
 
 export type KnowledgeRetrievalContext = Pick<

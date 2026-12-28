@@ -178,7 +178,7 @@ export const buildTerminalCapabilityTools = (input: TerminalCapabilityToolsInput
           let runtime
           try {
             const timing = currentAiLog()?.terminal(session.toolCallId, tty ? 'pty' : 'pipe')
-            runtime = await ctx.openCommandRuntime?.(cwd)
+            runtime = await ctx.openCommandRuntime?.(cwd, session.toolCallId)
             timing?.prepared()
             const result = await sessionManager.run({
               ...scope,

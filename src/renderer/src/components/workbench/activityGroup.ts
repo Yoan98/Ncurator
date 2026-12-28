@@ -1,3 +1,4 @@
+import { browserTerminalAction } from '../../../../shared/assistantExecutionSummary'
 import { RUNTIME_TOOL_CATALOG } from '../../../../shared/runtimeCapabilities'
 import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
 import type { ActivityGlyph } from './ActivityIcon'
@@ -47,6 +48,7 @@ export function activityGroup(
   }
   const name = row.item.toolName
   if (!name || name === 'unnamed') return 'unnamed'
+  if (name === 'terminal_run' && browserTerminalAction(row.item.input)) return 'browser'
   if (name in groupIcons) return name as ActivityGroup
   const key = RUNTIME_TOOL_CATALOG[name].toolsetId
   return key === 'agent-control' ? 'unnamed' : key
@@ -66,19 +68,8 @@ export function toolAction(item: AssistantProcessGroupItem) {
       return 'file_edit'
     case 'web_fetch':
       return 'fetch'
-    case 'browser_open':
-      return 'navigate'
-    case 'browser_list_tabs':
-      return 'list_tabs'
-    case 'browser_inspect':
-      return input?.mode === 'observe' ? 'observe' : 'extract'
-    case 'browser_act':
-    case 'browser_act_instruction':
-      return 'act'
-    case 'browser_screenshot':
-      return 'screenshot'
-    case 'browser_scroll':
-      return 'scroll'
+    case 'terminal_run':
+      return browserTerminalAction(item.input) ?? name
     case 'memory':
       return action === 'edit' ? 'memory_edit' : name
     case 'skill_update':

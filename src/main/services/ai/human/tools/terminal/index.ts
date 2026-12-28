@@ -11,7 +11,7 @@ export const terminalToolFamily = createWorkspaceBoundToolFamily({
         runId: ctx.runId,
         runContext: ctx,
         ownerPartnerId: partnerId,
-        openCommandRuntime: (cwd) => openCommandRuntime(ctx, cwd),
+        openCommandRuntime: (cwd, toolCallId) => openCommandRuntime(ctx, cwd, toolCallId),
         observeTerminal:
           (toolCallId) =>
           ({ terminalId, command, startedAt, terminate, tty, description, interrupt }) => {

@@ -65,13 +65,6 @@ const TOOL_UI_KINDS = {
   web_fetch: 'web-search',
   cua_get_api_reference: 'generic',
   cua_run_code: 'generic',
-  browser_open: 'browser',
-  browser_list_tabs: 'browser',
-  browser_inspect: 'browser',
-  browser_act: 'browser',
-  browser_act_instruction: 'browser',
-  browser_scroll: 'browser',
-  browser_screenshot: 'browser',
   generate_image: 'generic',
 
   load_toolset: 'toolset_loading',
@@ -194,10 +187,6 @@ export const getAssistantToolSummaryText = (
 
 const toolIcons: Partial<Record<RuntimeToolName, AssistantExecutionIconKind>> = {
   web_fetch: 'fetch',
-  browser_open: 'web',
-  browser_list_tabs: 'window',
-  browser_screenshot: 'camera',
-  browser_scroll: 'scroll',
   ask_user_question: 'question',
   cua_run_code: 'computer',
   cua_get_api_reference: 'computer',
@@ -215,6 +204,28 @@ const toolIcons: Partial<Record<RuntimeToolName, AssistantExecutionIconKind>> = 
   skill_update: 'config'
 }
 
+const browserCommands = {
+  open: 'navigate',
+  tabs: 'list_tabs',
+  observe: 'observe',
+  extract: 'extract',
+  act: 'act',
+  scroll: 'scroll',
+  screenshot: 'screenshot'
+} as const
+
+// Display only. Shell execution and approval never use this classification.
+export function browserTerminalAction(input?: IpcJsonObject) {
+  const command = input && 'command' in input ? input.command : undefined
+  if (typeof command !== 'string' || /[\r\n\x60]|\$\(/.test(command)) return
+  const unquoted = command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '')
+  if (/[|;&<>]/.test(unquoted)) return
+  const verb = /^\s*ncurator-browser\s+(\w+)(?:\s|$)/.exec(command)?.[1]
+  return verb && Object.hasOwn(browserCommands, verb)
+    ? browserCommands[verb as keyof typeof browserCommands]
+    : undefined
+}
+
 export const resolveItemIconKind = (
   item: {
     toolName?: RuntimeToolName | 'unnamed'
@@ -223,8 +234,21 @@ export const resolveItemIconKind = (
   },
   fallbackToolsetKey?: AssistantExecutionToolsetKey
 ): AssistantExecutionIconKind => {
-  if (item.toolName === 'browser_inspect')
-    return item.input && 'mode' in item.input && item.input.mode === 'observe' ? 'eye' : 'extract'
+  if (item.toolName === 'terminal_run') {
+    const action = browserTerminalAction(item.input)
+    if (action)
+      return (
+        {
+          navigate: 'web',
+          list_tabs: 'window',
+          observe: 'eye',
+          extract: 'extract',
+          act: 'browser',
+          scroll: 'scroll',
+          screenshot: 'camera'
+        } as const
+      )[action]
+  }
   if (item.toolName && item.toolName !== 'unnamed') {
     return (
       toolIcons[item.toolName] ?? getAssistantToolIconKind(getAssistantToolUiKind(item.toolName))

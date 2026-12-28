@@ -128,7 +128,8 @@ export class RemoteWorkbench {
     readonly files: RemoteFiles,
     private changed: (selection: RemoteSelection) => void,
     private createPartner: (payload: PartnerCreateRequest) => Promise<PartnerCreateResponse>,
-    private project: (snapshot: ProcessSnapshot) => Promise<RemoteStep[] | null>
+    private project: (snapshot: ProcessSnapshot) => Promise<RemoteStep[] | null>,
+    private onViewed: () => void
   ) {}
 
   private async process(partner: string, { run, messageLogRecords = [] }: ProcessSnapshot) {
@@ -157,13 +158,15 @@ export class RemoteWorkbench {
       ])
     )
     const help = new Set(this.runs.listPartnersNeedingHelp())
+    const unread = await store.partner.latestUnreadRuns()
     const list = partners.map((p) => ({
       id: p.id,
       name: p.name,
       shape: p.avatar_shape,
       color: p.avatar_color,
       running: busy.has(p.id),
-      waiting: help.has(p.id)
+      waiting: help.has(p.id),
+      unreadRun: unread.get(p.id)
     }))
     const id = partners.find((p) => p.id === input.partner)?.id ?? partners[0]?.id
     if (!id)
@@ -281,7 +284,9 @@ export class RemoteWorkbench {
       !input.revision && before === undefined ? await store.aiRun.listLatestUserInputs() : undefined
     const recent =
       latest &&
-      Object.fromEntries(list.filter((p) => latest.has(p.id)).map((p) => [p.id, latest.get(p.id)]))
+      Object.fromEntries(
+        partners.map((p) => [p.id, latest.get(p.id) ?? { preview: null, createdAt: p.created_at }])
+      )
     return { ...out, revision, recent, ...(history !== input.history && { messages }) }
   }
 
@@ -318,6 +323,21 @@ export class RemoteWorkbench {
       )
     if (typeof partner !== 'string' || !(await this.storage.partner.getPartner(partner)))
       return { error: '伙伴不存在' }
+    if (op === 'viewed') {
+      const result = typeof run === 'string' && (await this.storage.aiRun.getRun(run))
+      if (
+        !result ||
+        result.partnerId !== partner ||
+        result.status !== 'completed' ||
+        !result.finishedAt
+      )
+        return { error: '任务结果不存在' }
+      if (!valid()) throw new Error('unpaired')
+      // A delayed acknowledgement must not clear a newer completion.
+      await this.storage.partner.markPartnerViewed(partner, result.finishedAt)
+      this.onViewed()
+      return { ok: true }
+    }
     if (op === 'models' || op === 'configure' || op === 'send') {
       const catalog = await readManagedModels(account, op === 'models')
       if (catalog.status !== 'ready') return { error: '无法获取馆长模型' }

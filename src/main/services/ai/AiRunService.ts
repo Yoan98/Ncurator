@@ -2,6 +2,7 @@ import { AiPerformanceLog } from '../logging/AiPerformanceLog'
 import { appendFileChangeArtifactsAndEmitEvents } from './utils/artifacts'
 import { SubagentBlockedError } from './run/toolPolicy'
 import { createSubagentDispatcher } from './run/subagents'
+import { releaseBrowserScope } from '../browser/engine/scope'
 import { releaseRunFiles } from './run/fileLease'
 import { terminalSessionManager } from './human/tools/terminal/TerminalSessionManager'
 import { createHumanGraphRunner } from './human/graph/humanGraph'
@@ -181,6 +182,7 @@ export class AiRunService {
         failureCode: failure.failureCode
       })
     } finally {
+      if (activeContext) releaseBrowserScope(activeContext)
       activeContext?.documentScope.seal()
       await Promise.allSettled([
         deps.releaseRun
