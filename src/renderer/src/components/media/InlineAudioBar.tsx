@@ -16,7 +16,7 @@ import {
   audioSourceKey,
   formatAudioClock,
   useAudioPlayback,
-  useRightAudioSource
+  useRightAudioSourceKey
 } from './audioPlayback'
 import { useAudioPanelActions } from './audioPanelContext'
 import './audio-preview.css'
@@ -38,7 +38,7 @@ const clamp = (value: number, min: number, max: number): number =>
 export default function InlineAudioBar({ source, name }: Props) {
   const { open: onOpenInPanel, takeBack: onTakeBack } = useAudioPanelActions()
   const { session, state } = useAudioPlayback(source)
-  const handed = useRightAudioSource() === audioSourceKey(source)
+  const handed = useRightAudioSourceKey() === audioSourceKey(source)
   const [menuOpen, setMenuOpen] = useState(false)
   const [volOpen, setVolOpen] = useState(false)
   const [dragging, setDragging] = useState(false)

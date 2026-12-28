@@ -450,13 +450,13 @@ export const useAudioPlayback = (
 }
 
 /** The source currently shown as a card in the right panel, if any. */
-let rightOwner: { source: string; token: object } | null = null
+let rightOwner: { key: string } | null = null
 const rightListeners = new Set<() => void>()
 
 const emitRight = (): void => {
   rightListeners.forEach((listener) => listener())
 }
-const getRightSource = (): string | null => rightOwner?.source ?? null
+const getRightSourceKey = (): string | null => rightOwner?.key ?? null
 const subscribeRight = (listener: () => void): (() => void) => {
   rightListeners.add(listener)
   return () => {
@@ -465,15 +465,15 @@ const subscribeRight = (listener: () => void): (() => void) => {
 }
 
 export const publishRightAudioSource = (source: string): (() => void) => {
-  const token = {}
-  rightOwner = { source, token }
+  const owner = { key: audioSourceKey(source) }
+  rightOwner = owner
   emitRight()
   return () => {
-    if (rightOwner?.token !== token) return
+    if (rightOwner !== owner) return
     rightOwner = null
     emitRight()
   }
 }
 
-export const useRightAudioSource = (): string | null =>
-  useSyncExternalStore(subscribeRight, getRightSource, getRightSource)
+export const useRightAudioSourceKey = (): string | null =>
+  useSyncExternalStore(subscribeRight, getRightSourceKey, getRightSourceKey)
