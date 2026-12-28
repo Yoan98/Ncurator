@@ -299,7 +299,7 @@ describe('workbench run e2e', () => {
             const bubble = reloadedMessages.filter({ hasText: input })
             expect(await bubble.count()).toBe(1)
             expect(await bubble.getAttribute('data-message-pending')).not.toBe('true')
-            expect(await bubble.getAttribute('class')).not.toContain('opacity-60')
+            expect(await bubble.evaluate((node) => getComputedStyle(node).opacity)).toBe('1')
           }
           await processToggles.first().waitFor({ state: 'visible' })
           const reloadedFoldCount = await processToggles.count()

@@ -228,6 +228,16 @@ describe('workbench terminal e2e', () => {
           )
           return {
             eventTypes: events.map((event) => event.type),
+            openedServicePage: events.some((event) => {
+              if (event.type !== 'browser_command_result' || event.data.error) return false
+              const { page } = event.data
+              return (
+                !!page &&
+                typeof page === 'object' &&
+                !Array.isArray(page) &&
+                page.url === `http://127.0.0.1:${port}/terminal-service.html`
+              )
+            }),
             toolNames: events
               .filter(
                 (event): event is Extract<AiRunEvent, { type: 'tool_call_started' }> =>
@@ -241,7 +251,7 @@ describe('workbench terminal e2e', () => {
           await runtime.assertThat(
             result.eventTypes.includes('terminal_command_yielded') &&
               result.toolNames.includes('terminal_run') &&
-              result.toolNames.some((name) => name.startsWith('browser_')) &&
+              result.openedServicePage &&
               result.finalAnswerText.includes(PAGE_MARKER),
             {
               name: 'workbench-real-persistent-terminal-service-flow',
