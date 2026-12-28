@@ -26,7 +26,7 @@ const ledger = '交付复核.xlsx'
 const report = '管理层报告.md'
 const deck = '管理层汇报.pptx'
 // Keep the production 80% calculation. Only this scenario overrides the window.
-const modelContextWindowTokens = 48_000
+const modelContextWindowTokens = 80_000
 const threshold = resolveEffectiveContextWindowTokens(modelContextWindowTokens)
 const lastRound = requests.length
 
@@ -100,12 +100,30 @@ async function checkLedger(file: string, round: number) {
     if (found.size !== sites.length) errors.push('索赔站点不齐')
   }
   if (round >= 9) {
+    // Source IDs in helper columns and notes are not members of the follow-up list.
     const actual = new Set<string>()
-    book.getWorksheet('跟进清单')?.eachRow((row) =>
-      row.eachCell((c) => {
-        for (const id of c.text.match(/\b[A-H]0[1-8]\b/g) ?? []) actual.add(id)
+    const sheet = book.getWorksheet('跟进清单')
+    let idColumn: number | undefined
+    let finished = false
+    sheet?.eachRow((row) => {
+      if (finished) return
+      let header: number | undefined
+      row.eachCell((cell, col) => {
+        if (!header && /^(?:站点|站|项目)?(?:编号|编码|代码|ID)$/i.test(cell.text.trim()))
+          header = col
       })
-    )
+      if (header) {
+        // A separate table below the list can give details for all stations.
+        if (idColumn) finished = true
+        else idColumn = header
+        return
+      }
+      if (!idColumn) return
+      const id = row.getCell(idColumn).text.trim()
+      if (!/^[A-Z][0-9]{2}$/.test(id)) return
+      if (actual.has(id)) errors.push('跟进清单重复站点 ' + id)
+      actual.add(id)
+    })
     if ([...follow].some((id) => !actual.has(id)) || actual.size !== follow.size)
       errors.push('跟进清单站点 ' + [...actual].join(','))
   }
@@ -186,7 +204,7 @@ it(
         const { workspaceRoot, outputsDir } = runtime
         const originals = new Map<string, string>()
         const checks: string[][] = []
-        const cutRounds: number[] = []
+        const cutsById = new Map<string, number>()
         const frozen = new Map<string, string>()
         try {
           for (const [i, request] of requests.entries()) {
@@ -254,17 +272,13 @@ it(
               }
             }
             checks.push(errors)
-            const events = runner.events.slice(eventStart)
-            const budgets = events.flatMap((e) =>
-              e.type === 'context_budget_evaluated' && e.runId === submitted.runId
-                ? [e.snapshot.budgetTokens]
-                : []
-            )
-            const cuts = events.filter(
-              (e) => e.type === 'context_compaction_completed' && e.runId === submitted.runId
-            )
-            cutRounds.push(...cuts.map(() => round))
+            // Background receipts can resume the main conversation with a new run ID.
             const mainCalls = runner.io.slice(ioStart).filter((x) => !x.agentId)
+            const mainIds = new Set(mainCalls.map((x) => x.runId))
+            const events = runner.events.slice(eventStart).filter((e) => mainIds.has(e.runId))
+            const budgets = events.filter((e) => e.type === 'context_budget_evaluated')
+            const cuts = events.filter((e) => e.type === 'context_compaction_completed')
+            for (const cut of cuts) cutsById.set(cut.compactBlockId, round)
             const first = mainCalls.find((x) => x.caller === 'human.brain')
             const previous = runner.io
               .slice(0, ioStart)
@@ -278,7 +292,7 @@ it(
               runId: submitted.runId,
               modelContextWindowTokens,
               threshold,
-              peak: Math.max(0, ...budgets),
+              peak: Math.max(0, ...budgets.map((e) => e.snapshot.budgetTokens)),
               cuts: cuts.length,
               continuation: previous && first ? { prefixPreserved, reuseRatio } : null,
               errors
@@ -292,21 +306,23 @@ it(
               ? [entry.payload]
               : []
           )
-          return { checks, cutRounds, checkpoints }
+          return { checks, cutsById, checkpoints }
         } finally {
           runner.service.beginShutdown()
           await runner.service.flushInterruptedRuns()
           await runner.service.disposeBackgroundTasks()
         }
       },
-      assert: async ({ checks, cutRounds, checkpoints }, runtime) => {
+      assert: async ({ checks, cutsById, checkpoints }, runtime) => {
         const errors = checks.flatMap((list, i) =>
           list.map((issue) => '第 ' + (i + 1) + ' 轮 ' + issue)
         )
         if (checks.length !== lastRound) errors.push('未完成全部轮次')
         const budget = resolveRetainedUserTokens(threshold)
         const coverage: string[] = []
-        if (cutRounds.length !== checkpoints.length) coverage.push('主会话压缩事件与检查点不一致')
+        const cutRounds = checkpoints.map(({ compactBlockId }) => cutsById.get(compactBlockId) ?? 0)
+        if (cutsById.size !== checkpoints.length || cutRounds.includes(0))
+          coverage.push('主会话压缩事件与检查点不一致')
         if (cutRounds.length < 2 || cutRounds[1] >= checks.length)
           coverage.push('至少两次主会话压缩且第二次之后需有新任务')
         const retained = checkpoints.map(({ retainedUserMessages: messages, throughSeq }, i) => {
