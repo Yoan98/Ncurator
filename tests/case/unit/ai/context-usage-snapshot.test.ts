@@ -12,7 +12,7 @@ import {
 } from '../../../../src/main/services/ai/contextUsage'
 import { projectMessageLogRecords } from '../../../../src/main/services/ai/human/memory/transcript'
 import { createSqliteTranscript } from '../../../../src/main/services/ai/human/memory/sqliteTranscript'
-import { splitLogForCompactionTail } from '../../../../src/main/services/ai/human/memory/compactionSplit'
+import { planCompaction } from '../../../../src/main/services/ai/human/memory/compaction'
 import { estimateMessagesForContext } from '../../../../src/main/services/ai/human/memory/multimodal'
 import { resolveEffectiveContextWindowTokens } from '../../../../src/main/services/ai/human/constants'
 import type {
@@ -76,13 +76,19 @@ describe('ai unit context usage basis', () => {
     const scope = { partnerId: PARTNER_ID }
     const transcript = createSqliteTranscript(logs, scope, 'run-2')
     const original = await transcript.load()
+    const initial = original[0]
+    if (initial.entry.kind !== 'user') throw new Error('missing original user')
     const compare = async () => {
       const active = await transcript.load('budget')
       const full = await logs.listForModel(PARTNER_ID)
+      const messages = (records: ChatMessageLogRecord[]) =>
+        projectMessageLogRecords(records, { includeUserEntries: true }).messages.map((m) => [
+          m.getType(),
+          m.content
+        ])
+      expect(messages(active)).toEqual(messages(full))
       for (const tokens of [1, 64, 25600]) {
-        expect(splitLogForCompactionTail(active, tokens)).toEqual(
-          splitLogForCompactionTail(full, tokens)
-        )
+        expect(planCompaction(active, tokens)).toEqual(planCompaction(full, tokens))
       }
       return active
     }
@@ -90,7 +96,13 @@ describe('ai unit context usage basis', () => {
       {
         kind: 'annotation',
         eventType: 'compaction_checkpoint',
-        payload: { throughSeq: 3, compactBlockId: 'cut', sourceMessageCount: 3, summary: 'summary' }
+        payload: {
+          throughSeq: 3,
+          compactBlockId: 'cut',
+          sourceMessageCount: 3,
+          retainedUserMessages: [{ messageId: initial.id, content: initial.entry.content }],
+          summary: 'summary'
+        }
       }
     ])
     await logs.appendBatch({

@@ -1,4 +1,5 @@
 import { bindPasswordMenu, clearBrowserPasswords } from './BrowserPasswords'
+import { extractionSchema, renderExtraction } from './engine/extraction'
 import { randomUUID } from 'node:crypto'
 import {
   browserMenuCommand,
@@ -403,11 +404,6 @@ const loadNavigatePlan = async (
 const startWebContentsUrl = (contents: WebContents, url: string): void => {
   void contents.loadURL(url).catch(() => undefined)
 }
-
-const stringifyStagehandExtraction = (value: object): string =>
-  'extraction' in value && typeof value.extraction === 'string'
-    ? value.extraction
-    : JSON.stringify(value)
 
 const toBrowserStagehandAction = (action: {
   description: string
@@ -1544,7 +1540,7 @@ export class BrowserEmbedService implements BrowserUseService {
 
         if (input.action === 'extract') {
           const result = await raceAbort(
-            stagehand.extract(input.instruction, { page }),
+            stagehand.extract(input.instruction, extractionSchema, { page }),
             signal,
             abortStagehand
           )
@@ -1552,7 +1548,7 @@ export class BrowserEmbedService implements BrowserUseService {
             action: 'extract',
             tabId,
             page: pageInfo,
-            result: { extracted: stringifyStagehandExtraction(result) }
+            result: { extracted: renderExtraction(result) }
           }
         }
 

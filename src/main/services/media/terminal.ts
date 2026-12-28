@@ -13,10 +13,12 @@ import { failure } from './video/protocol'
 
 const execute = async (ctx: AiRunContext, cli: string, argv: string[], signal: AbortSignal) => {
   const { operation, out, media, movie } = parseDrawingArgs(argv)
-  const release = await acquireMediaRender(signal)
+  const finish = operation === 'render' ? ctx.engineTask.writes.start() : undefined
+  let release: (() => void) | undefined
   const host = new ElectronDrawingHost()
   const temp = path.join(path.dirname(out), `.${randomUUID()}.part${path.extname(out)}`)
   try {
+    release = await acquireMediaRender(signal)
     signal.throwIfAborted()
     const env = media ? {} : await host.open()
     signal.throwIfAborted()
@@ -33,7 +35,8 @@ const execute = async (ctx: AiRunContext, cli: string, argv: string[], signal: A
     return result
   } finally {
     host.close()
-    release()
+    release?.()
+    finish?.()
     if (operation === 'render') await fs.rm(temp, { force: true })
   }
 }
@@ -57,6 +60,7 @@ export async function handleMediaCommand(
     const signal = ctx.abortSignal
       ? AbortSignal.any([controller.signal, ctx.abortSignal])
       : controller.signal
+    if (ctx.engineTask.closed) throw new Error('RUN_CLOSED')
     if (video) {
       const { argv, cwd } = z
         .strictObject({

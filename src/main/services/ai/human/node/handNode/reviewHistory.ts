@@ -1,3 +1,4 @@
+import { isLogInput } from '../../../../../../shared/workbench/backgroundTasks'
 import type { ChatMessageLogRecord } from '../../../../../../shared/types'
 import { orderMessageLogBySeq, resolveHistoryFloor } from '../../memory/transcript'
 import { estimateTextTokens, takeTokenPrefix } from '../../utils/tokenEstimate'
@@ -22,15 +23,13 @@ export function buildReviewHistory(
   }
   if (compactionCheckpoint) push('message', '压缩摘要，仅作背景', compactionCheckpoint.summary)
   for (const { seq, entry } of ordered) {
+    if (currentUserId && isLogInput(entry) && entry.messageId === currentUserId) {
+      currentSource = entry.context.source
+      continue
+    }
     if (seq <= historyFloorSeq) continue
-    if (entry.kind === 'user') {
-      const source = entry.context.source
-      if (currentUserId && entry.messageId === currentUserId) {
-        currentSource = source
-        continue
-      }
-      if (entry.context.displayOnly || (source && source !== 'question_reply')) continue
-      push('authorization', source ? '问题与用户回复' : '用户', entry.input)
+    if (entry.kind === 'user' && !entry.context.displayOnly) {
+      push('authorization', entry.context.source ? '问题与用户回复' : '用户', entry.input)
     } else if (entry.kind === 'annotation' && entry.eventType === 'approval_batch_resolved') {
       for (const item of entry.payload.items) {
         push(

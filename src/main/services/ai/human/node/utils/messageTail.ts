@@ -1,9 +1,8 @@
 import { HumanMessage, type BaseMessage } from '@langchain/core/messages'
 import { normalizeThoughtText } from '../../../../../../shared/thoughtText'
-import type { ChatMessageLogEntry } from '../../../../../../shared/types'
+import type { ChatMessageLogEntry, CompactionCheckpoint } from '../../../../../../shared/types'
 import { videoFeedbackUserMessage } from '../../memory/videoFeedback'
 import { renderReadImageModelResult } from '../../shared/modelToolResultRenderers'
-import { wrapCompactionCheckpointContent } from '../../prompts/compaction'
 
 const CURRENT_USER_MARKER = 'ncurator_current_user'
 const COMPACTION_USER_MARKER = 'ncurator_compaction_user'
@@ -73,12 +72,14 @@ const renderToolMessageLine = (entry: ToolEntry): string => {
 // is transport-only and must never become a second user request in a summary.
 export const renderMessagesForCompaction = (
   entries: ChatMessageLogEntry[],
-  previousSummary?: string
+  previous?: CompactionCheckpoint
 ): string => {
   const turns: string[] = []
-  let current: string[] = previousSummary?.trim()
-    ? [`[user]\n${wrapCompactionCheckpointContent(previousSummary)}`]
-    : []
+  if (previous) {
+    for (const user of previous.retainedUserMessages) turns.push(`[user]\n${user.content}`)
+    turns.push(`[summary]\n${previous.summary}`)
+  }
+  let current: string[] = []
   const flush = () => {
     if (current.length) turns.push(current.join('\n'))
     current = []
@@ -89,6 +90,8 @@ export const renderMessagesForCompaction = (
       const { content } = videoFeedbackUserMessage(entry.content, entry.context.contentNodes)
       const text = (typeof content === 'string' ? content : JSON.stringify(content)).trim()
       current.push(text ? `[user]\n${text}` : '[user]')
+    } else if (entry.kind === 'task_receipt') {
+      current.push(`[task_receipt] ${entry.content}`)
     } else if (entry.kind === 'assistant') {
       const text = normalizeThoughtText(entry.content)
       if (text) current.push(`[ai] ${text}`)

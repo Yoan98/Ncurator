@@ -28,8 +28,7 @@ const createEmptyHumanTaskInput = (): HumanTaskInput => ({
 const createDefaultHumanPlan = (): HumanState['memory']['plan'] => []
 
 const createDefaultHumanMemory = (): HumanState['memory'] => ({
-  plan: createDefaultHumanPlan(),
-  compactions: []
+  plan: createDefaultHumanPlan()
 })
 
 const createDefaultHumanToolsets = (): HumanState['toolsets'] => ({

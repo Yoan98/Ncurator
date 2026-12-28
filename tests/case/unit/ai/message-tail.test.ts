@@ -91,28 +91,20 @@ describe('renderMessagesForCompaction', () => {
     expect(rendered).not.toContain('[round')
   })
 
-  it('renders a checkpoint as a conversation user instead of a separate tag', () => {
+  it('includes prior snapshots once and distinguishes summaries from user text', () => {
     const rendered = renderMessagesForCompaction(
       [assistant('继续写'), user('改标题'), assistant('好')],
-      '## 目标\n写周报'
+      {
+        compactBlockId: 'c',
+        throughSeq: 2,
+        sourceMessageCount: 2,
+        retainedUserMessages: [{ messageId: '1', content: '写周报' }],
+        summary: '收集完成'
+      }
     )
     expect(rendered).toBe(
-      [
-        '[user]',
-        '此前的对话历史已压缩为以下摘要：',
-        '',
-        '<summary>',
-        '## 目标',
-        '写周报',
-        '</summary>',
-        '[ai] 继续写',
-        '',
-        '[user]',
-        '改标题',
-        '[ai] 好'
-      ].join('\n')
+      '[user]\n写周报\n\n[summary]\n收集完成\n\n[ai] 继续写\n\n[user]\n改标题\n[ai] 好'
     )
-    expect(rendered).not.toContain('<previous-summary>')
   })
 
   it('inserts a blank line only between turns', () => {

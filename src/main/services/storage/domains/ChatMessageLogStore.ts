@@ -1,3 +1,4 @@
+import { isLogInput } from '../../../../shared/workbench/backgroundTasks'
 import { ChatHistoryReader } from './ChatHistoryReader'
 import { v4 as uuidv4 } from 'uuid'
 import type { ChatMessageLogEntry, ChatMessageLogRecord } from '../../../../shared/types'
@@ -40,7 +41,7 @@ const messageLogQuery = ({ partnerId, subagentId }: MessageLogScope) =>
     : { scope: 'partner_id = ? AND subagent_id IS NULL', params: [partnerId] }
 
 export const isModelRecord = (record: ChatMessageLogRecord): boolean =>
-  record.entry.kind !== 'user' || !record.entry.context.displayOnly
+  !isLogInput(record.entry) || !record.entry.context.displayOnly
 
 export class ChatMessageLogStore {
   readonly history: ChatHistoryReader
@@ -168,7 +169,7 @@ export class ChatMessageLogStore {
         `SELECT DISTINCT date(created_at / 1000, 'unixepoch', 'localtime') AS day
          FROM chat_session_message_log
          WHERE partner_id = ? AND subagent_id IS NULL
-           AND json_extract(entry_json, '$.kind') IN ('user', 'assistant')
+           AND json_extract(entry_json, '$.kind') IN ('user', 'task_receipt', 'assistant')
          ORDER BY day ASC`
       )
       .all(partnerId) as { day: string }[]

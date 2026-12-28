@@ -1,4 +1,11 @@
-import type { AiArtifactRef, AiRunEvent, ChatMessage, SubagentTaskStatus } from '../types'
+import type {
+  AiArtifactRef,
+  AiRunEvent,
+  ChatMessage,
+  ChatMessageLogEntry,
+  ChatMessageLogInput,
+  SubagentTaskStatus
+} from '../types'
 
 export type BackgroundTaskKind = 'terminal' | 'subagent'
 export type BackgroundTaskStatus =
@@ -76,6 +83,9 @@ export type RunInputSource = {
   runId: string
   taskId: string
 }
+
+export const isLogInput = (entry: ChatMessageLogEntry): entry is ChatMessageLogInput =>
+  entry.kind === 'user' || entry.kind === 'task_receipt'
 
 export const isTaskReceipt = (message: Pick<ChatMessage, 'inputSource'>): boolean =>
   message.inputSource === 'subagent' || message.inputSource === 'termination'

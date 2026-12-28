@@ -78,9 +78,8 @@ export class BackgroundTasks {
     }
   }
 
-  // A shell can run several scripts or outlive them. Only the interval from the
-  // SDK handshake through the last in-flight write participates in file review.
-  documentScope(partnerId: string, ownerRunId: string) {
+  // Track actual writers, including media exports, independently of shell lifetime.
+  writerScope(partnerId: string, ownerRunId: string) {
     let sealed = false
     return {
       seal: () => { sealed = true },

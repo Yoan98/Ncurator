@@ -210,6 +210,8 @@ export function createDocumentHandler(cwd: string, root: string, route: string) 
   const handle = (ctx: AiRunContext, req: IncomingMessage, res: ServerResponse) => {
     if (req.method !== 'POST' || req.headers.origin || shutdown.signal.aborted)
       return void res.writeHead(404).end()
+    if (ctx.engineTask.closed && !writers.has(req.url ?? ''))
+      return reject(res, new Error('RUN_CLOSED'))
     if (req.url === route + '/preview') {
       void ensurePartnerAssetBucket(ctx.partnerId, 'document-preview-' + randomUUID())
         .then((directory) => res.end(directory))
@@ -249,7 +251,7 @@ export function createDocumentHandler(cwd: string, root: string, route: string) 
     if (req.url === route + '/run') {
       try {
         ctx.checkCancelled()
-        const finish = ctx.documentScope.start()
+        const finish = ctx.engineTask.writes.start()
         const id = randomUUID()
         const key = route + '/' + id
         const controller = new AbortController()

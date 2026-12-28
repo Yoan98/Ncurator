@@ -1215,12 +1215,10 @@ type ContextCompactionHistoryFloorKind = 'compaction' | 'none'
 
 export type ContextCompactionCut = {
   throughSeq: number
-  firstKeptSeq?: number
   historyFloorSeq: number
   historyFloorKind: ContextCompactionHistoryFloorKind
-  isSplitTurn: boolean
-  foldedCount: number
-  tailCount: number
+  retainedUserCount: number
+  pendingInputCount: number
 }
 export type AiLlmRequestWireToolCall = {
   id: string
@@ -2242,8 +2240,27 @@ type ChatMessageLogUserContext = {
   attachments: ChatAttachment[]
   contentNodes?: ChatMessageContentNode[]
   displayOnly?: true
-  source?: RunInputSource['kind']
   sourceTaskId?: string
+}
+
+export type ChatMessageLogInput = {
+  messageId?: string
+  content: string
+  input: string
+} & (
+  | { kind: 'user'; context: ChatMessageLogUserContext & { source?: 'question_reply' } }
+  | {
+      kind: 'task_receipt'
+      context: ChatMessageLogUserContext & { source: 'subagent' | 'termination'; sourceTaskId: string }
+    }
+)
+
+export type CompactionCheckpoint = {
+  compactBlockId: string
+  throughSeq: number
+  sourceMessageCount: number
+  retainedUserMessages: Array<{ messageId: string; content: string }>
+  summary: string
 }
 
 export const CHAT_PLAN_STATUSES = ['todo', 'doing', 'done'] as const
@@ -2303,12 +2320,7 @@ export type ChatMessageLogAnnotationEntry =
   | {
       kind: 'annotation'
       eventType: 'compaction_checkpoint'
-      payload: {
-        compactBlockId: string
-        throughSeq: number
-        sourceMessageCount: number
-        summary: string
-      }
+      payload: CompactionCheckpoint
     }
   | {
       kind: 'annotation'
@@ -2359,13 +2371,7 @@ export type ChatMessageLogAnnotationEntry =
 
 export type ChatMessageLogEntry =
   | { kind: 'terminal_sessions'; content: string }
-  | {
-      kind: 'user'
-      messageId?: string
-      content: string
-      input: string
-      context: ChatMessageLogUserContext
-    }
+  | ChatMessageLogInput
   | {
       kind: 'assistant'
       content: string

@@ -1,14 +1,16 @@
+import { isLogInput } from '../../../../../shared/workbench/backgroundTasks'
 import type { BaseMessage } from '@langchain/core/messages'
 import type { ChatMessageLogRecord } from '../../../../../shared/types'
 import type { AiRunContext } from '../../types'
 import type { HumanState } from '../types'
 import { buildBrainUserMessage } from '../prompts/brain'
-import { wrapCompactionCheckpointContent } from '../prompts/compaction'
+import { createCurrentBrainUserMessage } from '../node/utils/messageTail'
 import {
-  createCompactedBrainUserMessage,
-  createCurrentBrainUserMessage
-} from '../node/utils/messageTail'
-import { orderMessageLogBySeq, repairInterruptedToolCalls, resolveHistoryFloor } from './transcript'
+  checkpointMessages,
+  orderMessageLogBySeq,
+  repairInterruptedToolCalls,
+  resolveHistoryFloor
+} from './transcript'
 import { messagesFromLogEntries } from './conversationLogMessages'
 import { videoFeedbackUserMessage } from './videoFeedback'
 
@@ -36,35 +38,28 @@ export const projectBrainMessagesFromLog = (input: {
 }): BrainMessagesProjection => {
   const ordered = orderMessageLogBySeq(input.records)
   const appendCurrentUser = input.appendCurrentUser !== false
-  const messages: BaseMessage[] = []
   const floor = resolveHistoryFloor(ordered)
+  const messages = checkpointMessages(floor.compactionCheckpoint)
   const currentUser = input.ctx.userMessageId
     ? ordered.find(
-        (record) =>
-          record.entry.kind === 'user' && record.entry.messageId === input.ctx.userMessageId
+        (record) => isLogInput(record.entry) && record.entry.messageId === input.ctx.userMessageId
       )
     : undefined
   const projectedRecords = ordered.filter((record) => record.seq > floor.historyFloorSeq)
 
   for (const record of projectedRecords) {
-    if (record.entry.kind === 'user' && !record.entry.content.trim()) {
+    if (isLogInput(record.entry) && !record.entry.content.trim()) {
       throw new Error(`log user（seq=${record.seq}）的 content 不能为空。`)
     }
   }
 
-  const checkpointSummary = floor.compactionCheckpoint?.summary.trim()
-  if (checkpointSummary) {
-    messages.push(
-      createCompactedBrainUserMessage(wrapCompactionCheckpointContent(checkpointSummary))
-    )
-  }
   const currentIndex = appendCurrentUser && currentUser ? projectedRecords.indexOf(currentUser) : -1
   const before = currentIndex < 0 ? projectedRecords : projectedRecords.slice(0, currentIndex)
   messages.push(...messagesFromLogEntries(before.map((record) => record.entry)))
   let user: BaseMessage | undefined
   if (appendCurrentUser && (!currentUser || currentIndex >= 0)) {
     user =
-      currentUser?.entry.kind === 'user'
+      currentUser && isLogInput(currentUser.entry)
         ? createCurrentBrainUserMessage(
             videoFeedbackUserMessage(
               currentUser.entry.content,

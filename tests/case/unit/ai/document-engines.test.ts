@@ -34,8 +34,8 @@ describe('document engines', () => {
     const tasks = new BackgroundTasks(undefined, undefined, (owner) =>
       finished.push(owner.ownerRunId)
     )
-    const a = tasks.documentScope('partner', 'main')
-    const b = tasks.documentScope('partner', 'other')
+    const a = tasks.writerScope('partner', 'main')
+    const b = tasks.writerScope('partner', 'other')
     expect(tasks.hasWork('partner')).toBe(false)
     const first = a.start(),
       second = a.start(),

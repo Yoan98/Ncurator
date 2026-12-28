@@ -1,3 +1,4 @@
+import { isLogInput } from '../../../../../shared/workbench/backgroundTasks'
 import { SubagentBlockedError } from '../../run/toolPolicy'
 import { END, START, StateGraph } from '@langchain/langgraph'
 import { SystemMessage } from '@langchain/core/messages'
@@ -121,8 +122,7 @@ export const createHumanGraphRunner = (input: { ctx: AiRunContext }) => {
         ...baseInitialState,
         task: options.initialState?.task || taskInput,
         memory: {
-          plan: logProjection.plan,
-          compactions: []
+          plan: logProjection.plan
         },
         toolsets: { loadedToolsetIds }
       }
@@ -130,7 +130,7 @@ export const createHumanGraphRunner = (input: { ctx: AiRunContext }) => {
       cache.currentUserLogAppended =
         Boolean(ctx.userMessageId) &&
         messageLogRecords.some(
-          (record) => record.entry.kind === 'user' && record.entry.messageId === ctx.userMessageId
+          (record) => isLogInput(record.entry) && record.entry.messageId === ctx.userMessageId
         )
       const brainProjection = projectBrainMessagesFromLog({
         records: messageLogRecords,

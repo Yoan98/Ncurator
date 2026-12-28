@@ -16,7 +16,6 @@ import {
   renderBrowserUseModelError
 } from '../../ai/human/shared/modelToolResultRenderers'
 import { parseBrowserCommand } from './command'
-import { browserScope } from './scope'
 
 // Redact implementation details from diagnostics only. Never rewrite page text.
 const diagnostic = (message: string) => message.replace(/stagehand/gi, '浏览器引擎')
@@ -135,11 +134,19 @@ export async function executeBrowserCommand(
   argv: string[],
   connection?: AbortSignal
 ): Promise<JsonObject> {
+  return ctx.engineTask.run(() => execute(ctx, argv, connection))
+}
+
+async function execute(
+  ctx: AiRunContext,
+  argv: string[],
+  connection?: AbortSignal
+): Promise<JsonObject> {
   const args = parseBrowserCommand(argv)
   const { runId } = ctx
-  const { candidates, controller } = browserScope(ctx)
+  const { candidates, signal } = ctx.engineTask
   const abortSignal = AbortSignal.any([
-    controller.signal,
+    signal,
     ...(ctx.abortSignal ? [ctx.abortSignal] : []),
     ...(connection ? [connection] : [])
   ])
@@ -171,7 +178,7 @@ export async function executeBrowserCommand(
         ...command,
         ownerId,
         sideChatId: ctx.sideChat ? ctx.partnerId : undefined,
-        runId,
+        runId: ctx.engineTask.id,
         abortSignal,
         llmConfig
       })
@@ -279,7 +286,7 @@ export async function handleBrowserCommand(
     data = {
       error:
         isCancelledError(error) ||
-        browserScope(ctx).controller.signal.aborted ||
+        ctx.engineTask.closed ||
         ctx.abortSignal?.aborted
           ? '浏览器命令已停止。'
           : reason + ' 使用 ncurator-browser --help 查看用法。'

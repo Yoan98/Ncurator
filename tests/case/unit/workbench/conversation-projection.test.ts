@@ -258,6 +258,7 @@ describe('conversationProjection', () => {
           kind: 'annotation',
           eventType: 'compaction_checkpoint',
           payload: {
+            retainedUserMessages: [],
             compactBlockId: 'checkpoint-1',
             throughSeq: 1,
             sourceMessageCount: 1,

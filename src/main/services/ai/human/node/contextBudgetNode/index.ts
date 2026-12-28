@@ -5,9 +5,9 @@ import { ensureWorkspaceInstructionsMessage } from '../../workspaceInstructionCo
 import { randomUUID } from 'node:crypto'
 import type { BrainContextBudgetSnapshot } from '../../../../../../shared/types'
 import type { AiRunContext } from '../../../types'
-import { resolveCompactionTailTokens, resolveEffectiveContextWindowTokens } from '../../constants'
+import { resolveEffectiveContextWindowTokens } from '../../constants'
 import type { HumanRuntimeCache, HumanState } from '../../types'
-import { hasCompressibleCompactionHistory } from '../../memory/compactionSplit'
+import { hasCompressibleCompactionHistory } from '../../memory/compaction'
 import { estimateMessagesForContext } from '../../memory/multimodal'
 import { buildBrainUserMessage } from '../../prompts/brain'
 import { isCurrentBrainUserMessage } from '../utils/messageTail'
@@ -72,7 +72,6 @@ export const createContextBudgetNode = (input: { ctx: AiRunContext; cache: Human
       input.ctx.humanRuntimeOverrides?.modelContextWindowTokens
     )
     const messages = input.cache.messages || []
-    const retainTokens = resolveCompactionTailTokens(contextWindowTokens)
     const currentUser = messages.find(isCurrentBrainUserMessage)
     if (currentUser && estimateMessagesForContext([currentUser]) > contextWindowTokens) {
       throw new LlmInputTooLongError()
@@ -122,7 +121,7 @@ export const createContextBudgetNode = (input: { ctx: AiRunContext; cache: Human
       estimateMessagesForContext(messages) +
       estimateToolTokens(input.ctx, state.toolsets.loadedToolsetIds)
     const records = await input.ctx.loadMessageLog('budget')
-    const hasCompressibleHistory = hasCompressibleCompactionHistory(records, retainTokens)
+    const hasCompressibleHistory = hasCompressibleCompactionHistory(records)
     const contextBudgetSnapshot = buildBudgetSnapshot({
       cache: input.cache,
       contextWindowTokens,

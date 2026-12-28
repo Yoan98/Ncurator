@@ -186,19 +186,8 @@ export const humanExecutionSchema = z.object({
     .optional()
 })
 
-const humanCompactionBlockSchema = z.object({
-  id: z.string().min(1),
-  kind: z.literal('compacted_history'),
-  summary: z.string().min(1),
-  createdAt: z.number(),
-  tokenEstimateBefore: z.number().int().min(0).optional(),
-  sourceHistoryTokenEstimate: z.number().int().min(0).optional(),
-  tokenEstimateAfter: z.number().int().min(0).optional()
-})
-
 export const humanMemorySchema = z.object({
-  plan: z.array(humanPlanItemSchema),
-  compactions: z.array(humanCompactionBlockSchema)
+  plan: z.array(humanPlanItemSchema)
 })
 
 export const humanToolsetsSchema = z.object({

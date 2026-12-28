@@ -133,7 +133,7 @@ describe('runtime tool contracts on the model request', () => {
       expect(renderToolsetCatalog(ctx)).not.toMatch(
         /(?:agent-control|text-file|terminal)\b|(?:^|\n)- web\b/
       )
-      expect(renderToolsetCatalog(ctx)).toContain('最多同时使用 25 个工具')
+      expect(renderToolsetCatalog(ctx)).toContain('最多同时使用 18 个工具')
       const load = definitions.find((d) => d.function.name === 'load_toolset')
       for (const group of ['scheduled-tasks', 'skill-management', 'subagent']) {
         expect(JSON.stringify(load?.function.parameters).includes(group)).toBe(!isSubagent)
@@ -177,7 +177,14 @@ describe('runtime tool contracts on the model request', () => {
         maxActiveTools: 17,
         ...access.budget
       })
-    expect(HUMAN_MAX_ACTIVE_TOOLS).toBe(25)
+    expect(HUMAN_MAX_ACTIVE_TOOLS).toBe(18)
+    const full = fitToolsetIdsToToolBudget({
+      existingToolsetIds: [],
+      requestedToolsetIds: ['kb-retrieval', 'computer-use', 'subagent', 'chat-history'],
+      maxActiveTools: HUMAN_MAX_ACTIVE_TOOLS,
+      ...access.budget
+    })
+    expect(full).toMatchObject({ ok: true, activeToolCount: 18 })
     expect(fit([], ['kb-retrieval', 'computer-use', 'scheduled-tasks'])).toMatchObject({
       ok: false,
       activeToolCount: 19,

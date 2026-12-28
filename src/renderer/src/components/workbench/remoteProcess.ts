@@ -1,3 +1,4 @@
+import { isLogInput } from '../../../../shared/workbench/backgroundTasks'
 import type { AssistantTurnViewModel } from './types'
 import { t } from '../../i18n'
 import type { ProcessSnapshot, RemoteStep } from '../../../../shared/remoteControl'
@@ -36,7 +37,7 @@ export function projectRemoteProcess({
     messageId: run.assistantMessageId,
     inserts: messageLogRecords.flatMap(({ entry, partnerId }) => {
       if (
-        entry.kind !== 'user' ||
+        !isLogInput(entry) ||
         !entry.messageId ||
         entry.context.processAnchor?.runId !== run.id
       )
@@ -45,6 +46,7 @@ export function projectRemoteProcess({
         {
           id: entry.messageId,
           role: 'user' as const,
+          inputSource: entry.context.source,
           partner_id: partnerId,
           content: '',
           timestamp: entry.context.processAnchor.at

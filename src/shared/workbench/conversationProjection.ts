@@ -1,3 +1,4 @@
+import { isLogInput } from './backgroundTasks'
 import type {
   AiArtifactRef,
   AiRunRecord,
@@ -34,10 +35,10 @@ export const projectAiConversationMessages = (input: {
   const messages: ChatMessage[] = []
   for (const run of runs) {
     const runRecords = (recordsByRun.get(run.id) || []).sort((left, right) => left.seq - right.seq)
-    const userRecords = runRecords.filter((record) => record.entry.kind === 'user')
+    const userRecords = runRecords.filter((record) => isLogInput(record.entry))
     const loggedMessageIds = new Set<string>()
     for (const record of userRecords) {
-      if (record.entry.kind !== 'user') continue
+      if (!isLogInput(record.entry)) continue
       const messageId = record.entry.messageId || run.userMessageId
       if (loggedMessageIds.has(messageId)) continue
       loggedMessageIds.add(messageId)
@@ -64,7 +65,7 @@ export const projectAiConversationMessages = (input: {
     )
     if (!loggedMessageIds.has(run.userMessageId)) {
       const userRecord = userRecords[0]
-      const userEntry = userRecord?.entry.kind === 'user' ? userRecord.entry : undefined
+      const userEntry = userRecord && isLogInput(userRecord.entry) ? userRecord.entry : undefined
       const userContext = userEntry?.context || {
         selectedReferences: run.selectedReferences || [],
         attachments: run.attachments || []

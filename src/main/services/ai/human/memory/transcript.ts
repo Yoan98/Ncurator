@@ -1,12 +1,14 @@
 import type { SubagentAssignment } from '../../types'
-import { isBackgroundTaskActive } from '../../../../../shared/workbench/backgroundTasks'
-import { AIMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages'
+import { isBackgroundTaskActive, isLogInput } from '../../../../../shared/workbench/backgroundTasks'
+import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages'
 import type {
-  ChatMessageLogEntry,
+  CompactionCheckpoint,
   ChatMessageLogPlanItem,
   ChatMessageLogRecord,
   SubagentUpdate
 } from '../../../../../shared/types'
+import { createCompactedBrainUserMessage } from '../node/utils/messageTail'
+import { wrapCompactionCheckpointContent } from '../prompts/compaction'
 import { messagesFromLogEntries } from './conversationLogMessages'
 
 const INTERRUPTED_TOOL_CONTENT = '错误：本次运行已中断，该工具调用尚未执行。'
@@ -110,42 +112,24 @@ export const repairInterruptedToolCalls = (
   return repaired
 }
 
-export const deriveMessageLogMessages = (input: {
-  entries: ChatMessageLogEntry[]
-  skipLastUserEntry?: boolean
-}): BaseMessage[] => {
-  let lastUserIndex = -1
-  if (input.skipLastUserEntry) {
-    for (let index = 0; index < input.entries.length; index += 1) {
-      if (input.entries[index].kind === 'user') lastUserIndex = index
-    }
-  }
-  const entries =
-    lastUserIndex >= 0
-      ? input.entries.filter((entry, index) => !(entry.kind === 'user' && index === lastUserIndex))
-      : input.entries
-  return messagesFromLogEntries(entries)
-}
-
 export type MessageLogProjection = {
   messages: BaseMessage[]
   plan: ChatMessageLogPlanItem[]
   loadedToolsetIds: string[]
-  compactionCheckpoint?: {
-    compactBlockId: string
-    throughSeq: number
-    sourceMessageCount: number
-    summary: string
-    createdAt: number
-  }
+  compactionCheckpoint?: CompactionCheckpoint & { createdAt: number }
   historyFloorSeq: number
 }
 
 export const orderMessageLogBySeq = (records: ChatMessageLogRecord[]): ChatMessageLogRecord[] =>
   [...records].sort((a, b) => a.seq - b.seq)
 
-export const isConversationLogRecord = (record: ChatMessageLogRecord): boolean =>
-  record.entry.kind === 'user' || record.entry.kind === 'assistant' || record.entry.kind === 'tool'
+export const checkpointMessages = (checkpoint?: CompactionCheckpoint): BaseMessage[] =>
+  checkpoint
+    ? [
+        ...checkpoint.retainedUserMessages.map((user) => new HumanMessage(user.content)),
+        createCompactedBrainUserMessage(wrapCompactionCheckpointContent(checkpoint.summary))
+      ]
+    : []
 
 export type HistoryFloor = {
   historyFloorSeq: number
@@ -153,49 +137,29 @@ export type HistoryFloor = {
 }
 
 export const resolveHistoryFloor = (records: readonly ChatMessageLogRecord[]): HistoryFloor => {
-  let compactionCheckpointRecord: ChatMessageLogRecord | undefined
-  for (const record of records) {
+  let latestSeq = -1
+  let compactionCheckpoint: HistoryFloor['compactionCheckpoint']
+  for (const { entry, seq, createdAt } of records) {
     if (
-      record.entry.kind === 'annotation' &&
-      record.entry.eventType === 'compaction_checkpoint' &&
-      (!compactionCheckpointRecord || record.seq >= compactionCheckpointRecord.seq)
-    ) {
-      compactionCheckpointRecord = record
+      entry.kind !== 'annotation' ||
+      entry.eventType !== 'compaction_checkpoint' ||
+      seq < latestSeq
+    )
+      continue
+    latestSeq = seq
+    compactionCheckpoint = {
+      ...entry.payload,
+      retainedUserMessages: entry.payload.retainedUserMessages ?? [],
+      createdAt
     }
   }
-  const compactionCheckpoint =
-    compactionCheckpointRecord?.entry.kind === 'annotation' &&
-    compactionCheckpointRecord.entry.eventType === 'compaction_checkpoint'
-      ? {
-          ...compactionCheckpointRecord.entry.payload,
-          createdAt: compactionCheckpointRecord.createdAt
-        }
-      : undefined
   return {
     historyFloorSeq: compactionCheckpoint?.throughSeq ?? -1,
     compactionCheckpoint
   }
 }
 
-export const resolveMaxMessageLogSeq = (records: readonly ChatMessageLogRecord[]): number =>
-  records.reduce((maxSeq, record) => Math.max(maxSeq, record.seq), -1)
-
-export const resolveCompactionThroughSeq = (
-  records: ChatMessageLogRecord[],
-  firstKeptSeq?: number
-): number | undefined => {
-  const ordered = orderMessageLogBySeq(records)
-  if (ordered.length === 0) return undefined
-  if (firstKeptSeq === undefined) return ordered.at(-1)?.seq
-  return [...ordered].reverse().find((record) => record.seq < firstKeptSeq)?.seq
-}
-
-/**
- * 把不可变日志投影为下一次模型调用需要的历史。
- * `compaction_checkpoint.throughSeq` 覆盖范围内的对话由 checkpoint 摘要替代，绝不同时发送摘要和完整旧历史。
- * `includeUserEntries` 只给「上下文用量」这类展示口径用：brain 的 user 由
- * `projectBrainMessagesFromLog` 按 content 单独还原，这里默认不投影。
- */
+// The graph reads plan and toolsets separately. Usage estimates also need the exact model inputs.
 export const projectMessageLogRecords = (
   records: ChatMessageLogRecord[],
   options?: { includeUserEntries?: boolean }
@@ -204,11 +168,13 @@ export const projectMessageLogRecords = (
   const floor = resolveHistoryFloor(ordered)
   const projectedRecords = ordered.filter((record) => record.seq > floor.historyFloorSeq)
   const projectedEntries = projectedRecords.map((record) => record.entry)
-  const messages = deriveMessageLogMessages({
-    entries: options?.includeUserEntries
+  const messages = messagesFromLogEntries(
+    options?.includeUserEntries
       ? projectedEntries
-      : projectedEntries.filter((entry) => entry.kind !== 'user')
-  })
+      : projectedEntries.filter((entry) => !isLogInput(entry))
+  )
+  if (options?.includeUserEntries)
+    messages.unshift(...checkpointMessages(floor.compactionCheckpoint))
   let plan: ChatMessageLogPlanItem[] = []
   let loadedToolsetIds: string[] = []
   for (const record of ordered) {

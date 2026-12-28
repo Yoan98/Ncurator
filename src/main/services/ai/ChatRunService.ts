@@ -12,7 +12,7 @@ import { selectContextUsageSample, type ContextUsageSample } from './contextUsag
 import { classifyThrownErrorToAiRunFailure } from './utils/runFailure'
 import { resolveAiRunFailurePresentation } from './runFailureCatalog'
 import { terminalSessionManager } from './human/tools/terminal/TerminalSessionManager'
-import type { AiRunResourceManager } from './run/AiRunResourceManager'
+import { EngineTask, type AiRunResourceManager } from './run/AiRunResourceManager'
 import { backgroundTaskInput, formatBackgroundResult, formatBackgroundTermination } from './run/backgroundTaskMessages'
 import { normalizeSelectedReferences } from './utils/runContext'
 import { validateSelectedReferencesForRun } from '../sourceScope/validation'
@@ -47,6 +47,7 @@ import type {
   ChatMessage,
   ChatMessageContentNode,
   ChatMessageLogRecord,
+  ChatMessageLogInput,
   PartnerClearContextResponse,
   PartnerOpenRequest,
   PartnerOpenResponse,
@@ -68,6 +69,7 @@ import { currentDomesticDesktopAccount } from '../officialApi/desktopAccount'
 import { isManagedModelConfigId, resolveManagedRuntimeConfig } from '../officialApi/managedModel'
 import { BackgroundTasks, type FileChangeOwner } from './run/BackgroundTasks'
 import {
+  isLogInput,
   isTaskReceipt,
   isUserAuthoredMessage,
   type BackgroundOutputRequest,
@@ -75,6 +77,45 @@ import {
   type BackgroundTaskRequest,
   type RunInputSource
 } from '../../../shared/workbench/backgroundTasks'
+
+function queuedInputEntry(message: PendingChatMessage, displayOnly = false): ChatMessageLogInput {
+  const { source } = message
+  const context = {
+    selectedReferences: message.selectedReferences,
+    attachments: message.attachments,
+    quotes: message.quotes,
+    contentNodes: message.contentNodes,
+    processAnchor: message.processAnchor,
+    ...(displayOnly && { displayOnly: true as const })
+  }
+  const input = {
+    messageId: message.id,
+    input: message.displayInput ?? message.input,
+    content: displayOnly ? '' : message.input
+  }
+  if (source && source.kind !== 'question_reply') {
+    return {
+      ...input,
+      kind: 'task_receipt',
+      context: { ...context, source: source.kind, sourceTaskId: source.taskId }
+    }
+  }
+  if (!source && !displayOnly) {
+    input.content = buildBrainUserMessageForInput({
+      userInput: message.input,
+      quotes: message.quotes,
+      preference: message.preference,
+      referenceScope: buildReferenceScope(message),
+      workspaceRoots: message.workspaceRoots,
+      runStartedAt: message.createdAt
+    })
+  }
+  return {
+    ...input,
+    kind: 'user',
+    context: { ...context, source: source ? 'question_reply' : undefined, sourceTaskId: source?.taskId }
+  }
+}
 
 type ManagedRunBinding = {
   session: AbortSignal
@@ -98,6 +139,7 @@ type ActiveQuestion = {
 }
 
 type ActiveRun = {
+  engineTask?: EngineTask
   fileChangeOwnerRunId?: string
   continuationMessages?: ChatMessage[]
   run: AiRunRecord
@@ -727,7 +769,7 @@ export class ChatRunService {
     }
     for (const { partnerId, input } of this.deps.aiRunStore.listBackgroundInputs()) {
       const transcript = await this.deps.chatMessageLogStore.listByRun(`queued-${input.id}`)
-      if (transcript.some(({ entry }) => entry.kind === 'user' && entry.messageId === input.id))
+      if (transcript.some(({ entry }) => isLogInput(entry) && entry.messageId === input.id))
         this.deps.aiRunStore.removeBackgroundInput(input.id)
       else await this.appendContextOnlyMessages([input], partnerId, true)
     }
@@ -1018,6 +1060,7 @@ export class ChatRunService {
     }
     // Only release ownership after pending submissions and continuations have
     // settled. A background task can finish while the handoff is being saved.
+    entry.engineTask?.seal()
     entry.deferredFileReview = this.backgroundTasks.hasWork(
       entry.run.partnerId, entry.fileChangeOwnerRunId || runId, false
     )
@@ -1157,7 +1200,7 @@ export class ChatRunService {
       const existingRecords = await this.deps.chatMessageLogStore.listByRun(run.id)
       if (
         existingRecords.some(
-          (record) => record.entry.kind === 'user' && record.entry.messageId === message.id
+          (record) => isLogInput(record.entry) && record.entry.messageId === message.id
         )
       ) {
         if (message.source) this.deps.aiRunStore.removeBackgroundInput(message.id)
@@ -1167,39 +1210,7 @@ export class ChatRunService {
         partnerId,
         runId: run.id,
         createdAt: message.createdAt,
-        entries: [
-          {
-            kind: 'user',
-            messageId: message.id,
-            content: displayOnly
-              ? ''
-              : message.source
-                ? message.input
-                : buildBrainUserMessageForInput({
-                    userInput: message.input,
-                    quotes: message.quotes,
-                    preference: message.preference,
-                    referenceScope: buildReferenceScope({
-                      contentNodes: message.contentNodes,
-                      selectedReferences: message.selectedReferences,
-                      attachments: message.attachments
-                    }),
-                    workspaceRoots: message.workspaceRoots,
-                    runStartedAt: message.createdAt
-                  }),
-            input: message.displayInput ?? message.input,
-            context: {
-              selectedReferences: message.selectedReferences,
-              attachments: message.attachments,
-              quotes: message.quotes,
-              contentNodes: message.contentNodes,
-              source: message.source?.kind,
-              sourceTaskId: message.source?.taskId,
-              processAnchor: message.processAnchor,
-              ...(displayOnly && { displayOnly: true })
-            }
-          }
-        ]
+        entries: [queuedInputEntry(message, displayOnly)]
       })
       if (message.source) this.deps.aiRunStore.removeBackgroundInput(message.id)
     }
@@ -1292,32 +1303,7 @@ export class ChatRunService {
       partnerId: continuationRun.partnerId,
       runId: continuationRun.id,
       createdAt: latest.createdAt,
-      entries: [
-        {
-          kind: 'user',
-          messageId: latest.id,
-          input: latest.displayInput ?? latest.input,
-          content: latest.source
-            ? latest.input
-            : buildBrainUserMessageForInput({
-                userInput: latest.input,
-                quotes: latest.quotes,
-                preference: latest.preference,
-                referenceScope: buildReferenceScope(latest),
-                workspaceRoots: latest.workspaceRoots,
-                runStartedAt: latest.createdAt
-              }),
-          context: {
-            quotes: latest.quotes,
-            contentNodes: latest.contentNodes,
-            source: latest.source?.kind,
-            sourceTaskId: latest.source?.taskId,
-            processAnchor: latest.processAnchor,
-            selectedReferences: latest.selectedReferences,
-            attachments: latest.attachments
-          }
-        }
-      ]
+      entries: [queuedInputEntry(latest)]
     })
     if (latest.source) this.deps.aiRunStore.removeBackgroundInput(latest.id)
     return child
@@ -1823,7 +1809,35 @@ export class ChatRunService {
   private async startAiRun(runId: string): Promise<void> {
     const entry = this.activeRuns.get(runId)
     if (!entry) return
+    const task = entry.engineTask ??= new EngineTask(runId, this.backgroundTasks, entry.run.partnerId)
+    const cancel = () => task.cancel()
+    const { signal } = entry.abortController
+    if (signal.aborted) cancel()
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      await this.executeRun(entry, task)
+    } catch (error) {
+      task.cancel()
+      throw error
+    } finally {
+      if (entry.engineTask) {
+        await task.close()
+        await this.deps.runResourceManager.releaseRun(task.id)
+      }
+      signal.removeEventListener('abort', cancel)
+      await this.closeApprovalQueue(runId, 'run closed', true)
+      if (this.stopping) await this.flushInterruptedRun(entry)
+      else await this.flushRunEvents(runId)
+      this.clearProjectionFlush(runId)
+      this.activeRuns.delete(runId)
+      this.pruneBackgroundBinding(runId)
+      this.scheduleBackgroundDelivery(entry.run.partnerId)
+    }
+  }
+
+  private async executeRun(entry: ActiveRun, engineTask: EngineTask): Promise<void> {
     const { run } = entry
+    const runId = run.id
     if (entry.managed) this.retainBackgroundBinding(runId, entry.managed)
     const sendEvent = (event: AiRunEvent): void => {
       void this.queueRunEvent(runId, event)
@@ -1880,6 +1894,7 @@ export class ChatRunService {
               )
             },
             releaseRun: (executionRunId) => this.deps.runResourceManager.releaseRun(executionRunId),
+            engineTask,
             backgroundTasks: this.backgroundTasks,
             llmStore: this.deps.llmStore,
             partnerStore: this.deps.partnerStore,
@@ -1991,6 +2006,7 @@ export class ChatRunService {
       await this.flushRunEvents(runId)
       await this.queueRunEvent(runId, { type: 'run_completed', runId })
     } catch (error) {
+      engineTask.cancel()
       if (this.stopping) return
       if (this.activeRuns.get(runId)?.cancelled) {
         await this.queueRunEvent(runId, {
@@ -2018,15 +2034,6 @@ export class ChatRunService {
         providerCode: failure.providerCode,
         code: failure.failureCode
       })
-    } finally {
-      await this.deps.runResourceManager.releaseRun(runId)
-      await this.closeApprovalQueue(runId, 'run closed', true)
-      if (this.stopping) await this.flushInterruptedRun(entry)
-      else await this.flushRunEvents(runId)
-      this.clearProjectionFlush(runId)
-      this.activeRuns.delete(runId)
-      this.pruneBackgroundBinding(runId)
-      this.scheduleBackgroundDelivery(run.partnerId)
     }
   }
 
@@ -2391,7 +2398,11 @@ export class ChatRunService {
       }
     }
     this.broadcastEvent(projectedEvent)
-    if (continuation && this.deps.autoStartRuns !== false) {
+    if (continuation && this.deps.autoStartRuns !== false && !this.stopping) {
+      if (entry) {
+        continuation.engineTask = entry.engineTask
+        entry.engineTask = undefined
+      }
       this.launchRun(continuation.run.id)
     }
   }

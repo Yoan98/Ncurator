@@ -51,6 +51,7 @@ const compaction = (seq: number, throughSeq: number): ChatMessageLogRecord => ({
     kind: 'annotation',
     eventType: 'compaction_checkpoint',
     payload: {
+      retainedUserMessages: [],
       compactBlockId: `block-${seq}`,
       throughSeq,
       sourceMessageCount: throughSeq,

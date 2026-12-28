@@ -203,6 +203,7 @@ export const createSubagentDispatcher = (
               },
               {
                 ...deps,
+                engineTask: undefined,
                 modelConfig,
                 hasPendingUserMessages: undefined,
                 waitForPendingUserMessageSubmissions: undefined,

@@ -161,20 +161,20 @@ export async function executeVideoCommand(
   const q = parseVideoArgs(argv, cwd)
   ctx.abortSignal?.throwIfAborted()
   if (q.command === 'probe') return inspectMedia(q.file, q.audio, ctx.abortSignal)
-  if (q.command === 'apply') return apply(ctx, q)
-  const project = /\.json$/i.test(q.file) ? await loadVideoRecipe(q.file) : undefined
-  if (q.command === 'timeline') return timeline(project!, q)
-  if (q.command === 'frames')
-    return exportProject(
+  if (q.command === 'timeline') return timeline(await loadVideoRecipe(q.file), q)
+  const finish = ctx.engineTask.writes.start()
+  try {
+    if (q.command === 'apply') return await apply(ctx, q)
+    const project = /\.json$/i.test(q.file) ? await loadVideoRecipe(q.file) : undefined
+    return await exportProject(
       ctx,
       project,
-      {
-        kind: 'frames',
-        sourcePath: q.file,
-        outputDir: q.out,
-        times: q.times
-      },
+      q.command === 'frames'
+        ? { kind: 'frames', sourcePath: q.file, outputDir: q.out, times: q.times }
+        : q.output,
       progress
     )
-  return exportProject(ctx, project, q.output, progress)
+  } finally {
+    finish()
+  }
 }

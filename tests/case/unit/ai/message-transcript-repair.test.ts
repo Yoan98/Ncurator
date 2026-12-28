@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages'
-import {
-  deriveMessageLogMessages,
-  repairInterruptedToolCalls
-} from '../../../../src/main/services/ai/human/memory/transcript'
+import { repairInterruptedToolCalls } from '../../../../src/main/services/ai/human/memory/transcript'
+import { messagesFromLogEntries } from '../../../../src/main/services/ai/human/memory/conversationLogMessages'
 import type { ChatMessageLogEntry, ChatMessageLogRecord } from '../../../../src/shared/types'
 
 const userEntry = (content: string): ChatMessageLogEntry => ({
@@ -26,13 +24,15 @@ const toolResult = (id: string): ToolMessage =>
   new ToolMessage({ content: '{"ok":true}', tool_call_id: id })
 
 describe('ai unit message transcript repair', () => {
-  it('skips only the last user entry when skipLastUserEntry is set', () => {
+  it('projects all user inputs and tool results in log order', () => {
     const entries: ChatMessageLogEntry[] = [
       userEntry('第一个诉求'),
       {
         kind: 'assistant',
         content: '先学习技能',
-        toolCalls: [{ id: 'call-1', name: 'load_toolset', args: { toolsetNames: ['scheduled-tasks'] } }]
+        toolCalls: [
+          { id: 'call-1', name: 'load_toolset', args: { toolsetNames: ['scheduled-tasks'] } }
+        ]
       },
       {
         kind: 'tool',
@@ -44,16 +44,10 @@ describe('ai unit message transcript repair', () => {
       userEntry('第二个诉求')
     ]
 
-    const skipped = deriveMessageLogMessages({ entries, skipLastUserEntry: true })
-    expect(skipped.map((message) => message.getType())).toEqual(['human', 'ai', 'tool'])
-    expect(String(skipped[0].content)).toContain('第一个诉求')
-    expect(String(skipped[0].content)).toBe('第一个诉求')
-    expect(String(skipped[0].content)).not.toContain('<historical_user_turn>')
-    expect(String(skipped[0].content)).not.toContain('workspace-1')
-    expect(skipped[2].content).toBe('工具组加载成功：scheduled-tasks。')
-    expect(skipped.some((message) => String(message.content).includes('第二个诉求'))).toBe(false)
-
-    const all = deriveMessageLogMessages({ entries, skipLastUserEntry: false })
+    const all = messagesFromLogEntries(entries)
+    expect(all[0].content).toBe('第一个诉求')
+    expect(all[2].content).toBe('工具组加载成功：scheduled-tasks。')
+    expect(all[3].content).toBe('第二个诉求')
     expect(all.map((message) => message.getType())).toEqual(['human', 'ai', 'tool', 'human'])
   })
 
@@ -64,9 +58,7 @@ describe('ai unit message transcript repair', () => {
     const toolMessages = repaired.filter((message) => message.getType() === 'tool') as ToolMessage[]
     expect(toolMessages.map((message) => message.tool_call_id)).toEqual(['x', 'y'])
     for (const message of toolMessages) {
-      expect(message.content).toBe(
-        '错误：本次运行已中断，该工具调用尚未执行。'
-      )
+      expect(message.content).toBe('错误：本次运行已中断，该工具调用尚未执行。')
     }
   })
 
@@ -140,7 +132,7 @@ describe('ai unit message transcript repair', () => {
       createdAt: index
     }))
 
-    const repaired = repairInterruptedToolCalls(deriveMessageLogMessages({ entries }), records)
+    const repaired = repairInterruptedToolCalls(messagesFromLogEntries(entries), records)
     const toolMessage = repaired.find((message) => message.getType() === 'tool') as ToolMessage
 
     expect(toolMessage.content).toContain('"status":"cancelled"')
@@ -196,7 +188,7 @@ describe('ai unit message transcript repair', () => {
       { kind: 'assistant', content: '完成', toolCalls: [] }
     ]
 
-    const messages = deriveMessageLogMessages({ entries })
+    const messages = messagesFromLogEntries(entries)
     expect(messages.map((message) => message.getType())).toEqual([
       'ai',
       'tool',

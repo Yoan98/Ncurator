@@ -1,4 +1,4 @@
-import type { AiRunEvent, AiLlmIoRecord } from '../../../src/shared/types'
+import type { AiRunEvent, AiLlmIoRecord, ChatMessageContentNode } from '../../../src/shared/types'
 import { ChatRunService } from '../../../src/main/services/ai/ChatRunService'
 import { AiRunResourceManager } from '../../../src/main/services/ai/run/AiRunResourceManager'
 import { AiRunService } from '../../../src/main/services/ai/AiRunService'
@@ -118,11 +118,12 @@ export const createChatServiceTestRunner = async (
       runtime.eventCollector.addLlmIo(record)
     }
   })
-  const submit = async (userInput?: string) => {
+  const submit = async (userInput?: string, selections: ChatMessageContentNode[] = []) => {
     const response = await service.submit({
       partnerId: context.partnerId,
       contentNodes: (!userInput && options.contentNodes) || [
-        { kind: 'text', text: userInput || options.userInput || '完成当前任务' }
+        { kind: 'text', text: userInput || options.userInput || '完成当前任务' },
+        ...selections
       ],
       executionPermission: options.executionPermission || 'review',
       mainModel: { configId: config.id, modelName: config.model_name || '', effort: config.effort }

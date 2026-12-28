@@ -19,6 +19,8 @@ import { TelemetryService } from '../../../../../src/main/services/telemetry/Tel
 import { ChatRunService } from '../../../../../src/main/services/ai/ChatRunService'
 import { resolveHistoryFloor } from '../../../../../src/main/services/ai/human/memory/transcript'
 import { AiRunService } from '../../../../../src/main/services/ai/AiRunService'
+import { createAiRunContext } from '../../../../../src/main/services/ai/runtime'
+import { executeBrowserCommand } from '../../../../../src/main/services/browser/engine/host'
 import { AiRunResourceManager } from '../../../../../src/main/services/ai/run/AiRunResourceManager'
 import { createCompletedAiRunState, createContinuedAiRunState } from '../../../../../src/main/services/ai/run/state'
 import { AiFileChangeService } from '../../../../../src/main/services/ai/fileChanges/AiFileChangeService'
@@ -504,6 +506,87 @@ describe('unit ai persistence backend', () => {
     expect(run.preference).toBe('local_sources_strict')
     expect(run.executionPermission).toBe('review')
     expect(storedRun?.executionPermission).toBe('review')
+  })
+
+  it('transfers open engine resources through an actual queued turn and releases them only once', async () => {
+    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const pageReady = Promise.withResolvers<void>()
+    const actions: string[] = []
+    let calls = 0
+    const setup = await createTestService({
+      autoStartRuns: true,
+      llmDriver: {
+        chatTools: async () => {
+          await gates[calls++]?.promise
+          return { message: new AIMessage('收到'), finishReason: 'stop' }
+        }
+      }
+    })
+    await setup.storage.llm.save({
+      id: 'mock-config', name: 'mock-model', providerKind: 'openai-compatible',
+      base_url: 'https://example.invalid', api_key: 'synthetic'
+    })
+    const runs = vi.spyOn(AiRunService.getInstance(), 'run')
+    const release = vi.spyOn(setup.deps.runResourceManager, 'releaseRun')
+    try {
+      const first = await submitAiRun(setup)
+      await waitForCondition(() => calls === 1)
+      const [payload, deps] = runs.mock.calls[0]
+      const original = createAiRunContext(payload, {
+        ...deps,
+        browserUseService: {
+          createTab: async () => ({ id: 'tab' }),
+          ensureAutomationTab: async () => ({ id: 'tab' }),
+          getActiveTabId: () => 'tab',
+          listTabs: () => [],
+          navigate: async () => {},
+          run: async (input) => {
+            actions.push(input.action)
+            if (input.action === 'extract') {
+              await pageReady.promise
+              input.abortSignal?.throwIfAborted()
+              return {
+                action: 'extract', tabId: input.tabId, page: { url: 'https://example.org/' },
+                result: { extracted: 'page text' }
+              }
+            }
+            return { action: 'list_tabs', tabs: [], result: null }
+          }
+        }
+      })
+      const task = original.engineTask
+      const inFlight = executeBrowserCommand(original, ['extract', 'tab', '正文'])
+      await waitForCondition(() => actions.length === 1)
+      const next = await setup.service.submit({
+        partnerId: first.partnerId,
+        mainModel: first.mainModel,
+        contentNodes: [{ kind: 'text', text: '继续刚才的工作' }]
+      })
+      expect(next.queued).toBe(true)
+      gates[0].resolve()
+      await waitForCondition(() => calls === 2)
+      expect(runs.mock.calls[1][0].runId).not.toBe(first.id)
+      expect(runs.mock.calls[1][1].engineTask).toBe(task)
+      expect(release).not.toHaveBeenCalled()
+      pageReady.resolve()
+      await expect(inFlight).resolves.toMatchObject({ content: 'page text' })
+      // A CLI launched by the first run only reaches the engine after handoff.
+      const finish = task.writes.start()
+      await expect(executeBrowserCommand(original, ['tabs'])).resolves.toMatchObject({ action: 'list_tabs' })
+      expect(actions).toEqual(['extract', 'list_tabs'])
+      finish()
+      gates[1].resolve()
+      await waitForCondition(() => release.mock.calls.length > 0)
+      expect(release.mock.calls).toEqual([[first.id]])
+      expect(() => task.writes.start()).toThrow('RUN_CLOSED')
+      await expect(executeBrowserCommand(original, ['tabs'])).rejects.toThrow('RUN_CLOSED')
+      expect(actions).toEqual(['extract', 'list_tabs'])
+    } finally {
+      pageReady.resolve()
+      for (const gate of gates) gate.resolve()
+      runs.mockRestore()
+      release.mockRestore()
+    }
   })
 
   it('queues-running-messages-and-starts-one-fifo-continuation', async () => {
@@ -1691,7 +1774,7 @@ describe('unit ai persistence backend', () => {
     const runs = await setup.storage.aiRun.listRunsByPartner(run.partnerId)
     expect(runs.filter(candidate => candidate.status === 'running')).toHaveLength(1)
     const transcript = await setup.storage.chatMessageLog.list(run.partnerId)
-    const outputs = transcript.flatMap(({ entry }) => entry.kind === 'user' && entry.context.source
+    const outputs = transcript.flatMap(({ entry }) => entry.kind === 'task_receipt'
       ? [entry.content] : [])
     expect(outputs).toHaveLength(2)
     expect(outputs[0]).toBe('子 agent「查验」已完成，交付如下。\n\n查验完毕')
@@ -1742,7 +1825,7 @@ describe('unit ai persistence backend', () => {
     await service['queueRunEvent'](run.id, { type: 'run_completed', runId: run.id })
     const notice = '用户已终止终端任务（terminalId=close）。'
     const transcript = await setup.storage.chatMessageLog.list(run.partnerId)
-    expect(transcript.find(({ entry }) => entry.kind === 'user' && entry.context.source === 'termination')?.entry)
+    expect(transcript.find(({ entry }) => entry.kind === 'task_receipt' && entry.context.source === 'termination')?.entry)
       .toMatchObject({ input: notice, content: notice })
     const visible = (await service.listPartnerMessages(run.partnerId)).find(message => message.inputTaskId === 'close')
     expect(visible).toMatchObject({ role: 'user', inputSource: 'termination', content: notice })
@@ -2741,6 +2824,7 @@ describe('unit ai persistence backend', () => {
           kind: 'annotation',
           eventType: 'compaction_checkpoint',
           payload: {
+            retainedUserMessages: [],
             compactBlockId: 'kept-compact',
             throughSeq: 2,
             sourceMessageCount: 2,
@@ -2772,6 +2856,7 @@ describe('unit ai persistence backend', () => {
           kind: 'annotation',
           eventType: 'compaction_checkpoint',
           payload: {
+            retainedUserMessages: [],
             compactBlockId: 'retract-compact',
             throughSeq: 5,
             sourceMessageCount: 2,

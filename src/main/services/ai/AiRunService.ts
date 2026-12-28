@@ -2,7 +2,6 @@ import { AiPerformanceLog } from '../logging/AiPerformanceLog'
 import { appendFileChangeArtifactsAndEmitEvents } from './utils/artifacts'
 import { SubagentBlockedError } from './run/toolPolicy'
 import { createSubagentDispatcher } from './run/subagents'
-import { releaseBrowserScope } from '../browser/engine/scope'
 import { releaseRunFiles } from './run/fileLease'
 import { terminalSessionManager } from './human/tools/terminal/TerminalSessionManager'
 import { createHumanGraphRunner } from './human/graph/humanGraph'
@@ -36,7 +35,6 @@ export class AiRunService {
   private async execute(payload: AiRunStartPayload, deps: AiRunDeps): Promise<AiRunState> {
     let activeContext: ReturnType<typeof createAiRunContext> | undefined
     const finalizeFiles = async (allowContinuation = false) => {
-      activeContext?.documentScope.seal()
       if (payload.parentToolCallId) return []
       if (
         allowContinuation &&
@@ -49,6 +47,7 @@ export class AiRunService {
         !(await deps.prepareFileChangeFinalization(allowContinuation))
       )
         return []
+      activeContext?.engineTask.seal()
       try {
         if (!deps.prepareFileChangeFinalization)
           await activeContext?.backgroundTasks.waitForWriters(payload.partnerId, payload.ownerRunId || payload.runId)
@@ -127,6 +126,7 @@ export class AiRunService {
               ]
       })
     } catch (e) {
+      activeContext?.engineTask.cancel()
       await finalizeFiles()
       if (payload.parentToolCallId && e instanceof SubagentBlockedError)
         return {
@@ -182,16 +182,19 @@ export class AiRunService {
         failureCode: failure.failureCode
       })
     } finally {
-      if (activeContext) releaseBrowserScope(activeContext)
-      activeContext?.documentScope.seal()
-      await Promise.allSettled([
-        deps.releaseRun
-          ? deps.releaseRun(payload.runId)
-          : deps.browserUseService?.releaseRun?.(payload.runId),
-        ...(payload.parentToolCallId
-          ? [terminalSessionManager.closeByChatSession(payload.runId)]
-          : [])
-      ])
+      // ChatRunService transfers its task only after a continuation is committed.
+      // Child agents and standalone runs own their resources here.
+      if (!deps.engineTask) {
+        await activeContext?.engineTask.close()
+        await Promise.allSettled([
+          deps.releaseRun
+            ? deps.releaseRun(payload.runId)
+            : deps.browserUseService?.releaseRun?.(payload.runId),
+          ...(payload.parentToolCallId
+            ? [terminalSessionManager.closeByChatSession(payload.runId)]
+            : [])
+        ])
+      }
       releaseRunFiles(payload.runId)
     }
   }

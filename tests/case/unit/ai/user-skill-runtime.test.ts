@@ -297,17 +297,12 @@ describe('user instruction skill runtime', () => {
     expect((await run(1)).status).toBe('completed')
     const projection = projectMessageLogRecords(records)
     expect(calls[0].tools.length).toBeLessThanOrEqual(HUMAN_MAX_ACTIVE_TOOLS)
-    expect(projection.loadedToolsetIds).toEqual(ordered)
-    expect(calls[0].tools).toHaveLength(24)
+    expect(projection.loadedToolsetIds).toEqual(['subagent', 'scheduled-tasks', 'chat-history'])
+    expect(calls[0].tools).toHaveLength(18)
+    for (const evicted of ['skill_list', 'kb_search', 'cua_run_code'])
+      expect(calls[0].tools).not.toContain(evicted)
     expect(calls[0].tools).toEqual(
-      expect.arrayContaining([
-        'skill_list',
-        'kb_search',
-        'cua_run_code',
-        'delegate_to_subagent',
-        'read_chat_history',
-        'scheduled_task_list'
-      ])
+      expect.arrayContaining(['delegate_to_subagent', 'read_chat_history', 'scheduled_task_list'])
     )
     expect(calls[0].tools.some((name) => name.startsWith('browser_'))).toBe(false)
     expect(calls[0].system).not.toContain('BODY_A')
@@ -332,7 +327,7 @@ describe('user instruction skill runtime', () => {
   })
 
   it.each([true, false])(
-    'uses the current memory toggle for each load (initially %s)',
+    'rejects an oversized load atomically using the current memory setting (initially %s)',
     async (enabled) => {
       const f = fixture()
       const memory = f.ctx.partnerMemory
@@ -354,11 +349,11 @@ describe('user instruction skill runtime', () => {
         }
       })
       expect(state.execution.lastToolsetLoadingOutcome?.activeToolCount).toBe(enabled ? 23 : 24)
-      expect(state.toolsets.loadedToolsetIds).toEqual(EXTERNAL_RUNTIME_TOOLSET_IDS)
+      expect(state.toolsets.loadedToolsetIds).toEqual([])
       expect((await refreshSystemContext({ ...f, state })).toolsets).toEqual(state.toolsets)
       expect(f.log.find((e) => e.kind === 'tool')).toMatchObject({
-        ok: true,
-        displayInput: { loadingSuccessfulNames: EXTERNAL_RUNTIME_TOOLSET_IDS }
+        ok: false,
+        displayInput: { loadingSuccessfulNames: [] }
       })
     }
   )

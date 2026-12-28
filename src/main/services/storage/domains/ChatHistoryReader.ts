@@ -67,7 +67,6 @@ export class ChatHistoryReader {
           FROM chat_session_message_log l JOIN ai_run r ON r.id=l.run_id AND r.partner_id=l.partner_id
           WHERE l.partner_id=@partnerId AND l.subagent_id IS NULL AND r.status IN ('completed','continued')
             AND json_extract(l.entry_json,'$.kind')='user'
-            AND COALESCE(json_extract(l.entry_json,'$.context.source'),'') NOT IN ('subagent','termination')
             AND NOT COALESCE(json_extract(l.entry_json,'$.context.displayOnly'),0)
         ), turns AS (
           SELECT r.id, r.created_at AS at, r.rowid AS ordinal,

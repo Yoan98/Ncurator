@@ -3,7 +3,7 @@ import { estimateMessagesForContext } from '../../../../src/main/services/ai/hum
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS,
-  resolveCompactionTailTokens,
+  resolveRetainedUserTokens,
   resolveEffectiveContextWindowTokens,
   resolveModelContextTokens
 } from '../../../../src/main/services/ai/human/constants'
@@ -33,9 +33,9 @@ describe('ai unit context window resolve', () => {
     expect(resolveEffectiveContextWindowTokens(256_000)).toBe(204_800)
   })
 
-  it('keeps tail at 10% of the effective window', () => {
-    expect(resolveCompactionTailTokens(204_800)).toBe(20_480)
-    expect(resolveCompactionTailTokens(25_600)).toBe(2_560)
-    expect(resolveCompactionTailTokens(256_000)).toBe(25_600)
+  it('caps user snapshots at 20K and 10% of the effective window', () => {
+    expect(resolveRetainedUserTokens(204_800)).toBe(20_000)
+    expect(resolveRetainedUserTokens(25_600)).toBe(2_560)
+    expect(resolveRetainedUserTokens(256_000)).toBe(20_000)
   })
 })

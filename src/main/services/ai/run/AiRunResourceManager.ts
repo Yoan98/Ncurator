@@ -1,3 +1,64 @@
+import type { BackgroundTasks } from './BackgroundTasks'
+import type { BrowserStagehandAction } from '../types'
+
+// A task can have several successive model runs and many independent shells.
+// Only the active task owner may admit new work. An old shell keeps the same
+// (eventually sealed) object, never a lookup that can reopen a retired task.
+export class EngineTask {
+  readonly writes: ReturnType<BackgroundTasks['writerScope']>
+  readonly candidates = new Map<string, {
+    tabId: string
+    pageVersion: string
+    action: BrowserStagehandAction
+  }>()
+  private readonly controller = new AbortController()
+  readonly signal = this.controller.signal
+  private readonly pending = new Set<Promise<void>>()
+  private sealed = false
+
+  constructor(
+    readonly id: string,
+    tasks: BackgroundTasks,
+    partnerId: string,
+    ownerRunId: string = id
+  ) {
+    this.writes = tasks.writerScope(partnerId, ownerRunId)
+  }
+
+  get closed() {
+    return this.sealed
+  }
+
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    if (this.sealed) throw new Error('RUN_CLOSED')
+    const { promise, resolve } = Promise.withResolvers<void>()
+    this.pending.add(promise)
+    try {
+      return await work()
+    } finally {
+      this.pending.delete(promise)
+      resolve()
+    }
+  }
+
+  seal() {
+    this.sealed = true
+    this.writes.seal()
+  }
+
+  cancel() {
+    this.seal()
+    this.controller.abort()
+    this.candidates.clear()
+  }
+
+  async close() {
+    this.seal()
+    await Promise.all(this.pending)
+    this.candidates.clear()
+  }
+}
+
 export type AiRunResourceReleaser = {
   id: string
   releaseRun: (runId: string) => Promise<void>

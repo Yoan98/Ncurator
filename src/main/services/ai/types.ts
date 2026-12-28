@@ -306,6 +306,7 @@ export type AiTranscript = {
 export type { SubagentAssignment }
 
 export type AiRunDeps = {
+  engineTask?: import('./run/AiRunResourceManager').EngineTask
   sideOwnerId?: string
   backgroundTasks?: import('./run/BackgroundTasks').BackgroundTasks
   modelConfig?: LlmRuntimeConfig
@@ -370,7 +371,7 @@ export type AiRunContext = {
   readChatHistory?: (args: import('../storage/domains/ChatHistoryReader').HistoryQuery) => string
   resolveDocumentCli?: () => Promise<string>
   renderWordPreview?: typeof import('../documentEngines/word/render').renderWord
-  documentScope: ReturnType<import('./run/BackgroundTasks').BackgroundTasks['documentScope']>
+  engineTask: import('./run/AiRunResourceManager').EngineTask
   backgroundTasks: import('./run/BackgroundTasks').BackgroundTasks
   waitForToolReceipt: (toolCallId: string, signal: AbortSignal) => Promise<void>
   startSubagents: NonNullable<AiRunDeps['startSubagents']>

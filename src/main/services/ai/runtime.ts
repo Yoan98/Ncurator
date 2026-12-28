@@ -12,6 +12,7 @@ import { acquireRunFile } from './run/fileLease'
 import { FreeModelCatalogService } from '../llm/FreeModelCatalogService'
 import { isManagedModelConfigId } from '../officialApi/managedModel'
 import { BackgroundTasks } from './run/BackgroundTasks'
+import { EngineTask } from './run/AiRunResourceManager'
 
 const normalizeAiPreference = (value: unknown): AiPreference =>
   value === 'local_sources_relaxed' || value === 'local_sources_strict' ? value : 'default'
@@ -21,8 +22,15 @@ const normalizeExecutionPermission = (
 ): AiExecutionPermission => (value === 'full_access' ? 'full_access' : 'review')
 
 export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps): AiRunContext => {
+  const ownerRunId = payload.ownerRunId || payload.runId
+  const backgroundTasks = deps.backgroundTasks ?? new BackgroundTasks()
+  const engineTask = deps.engineTask ??
+    new EngineTask(payload.runId, backgroundTasks, payload.partnerId, ownerRunId)
+  const signal = deps.abortSignal
+    ? AbortSignal.any([engineTask.signal, deps.abortSignal])
+    : engineTask.signal
   const checkCancelled = () => {
-    if (deps.abortSignal?.aborted || deps.isCancelled()) {
+    if (signal.aborted || deps.isCancelled()) {
       const e = new Error('已取消') as CancelledError
       e.code = 'CANCELLED'
       throw e
@@ -92,8 +100,6 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
   const resolveChatTools = (): AiRunContext['chatTools'] =>
     deps.chatToolsWrapper ? deps.chatToolsWrapper(llmExecutor.chatTools) : llmExecutor.chatTools
 
-  const ownerRunId = payload.ownerRunId || payload.runId
-  const backgroundTasks = deps.backgroundTasks ?? new BackgroundTasks()
   const touchedPaths = new Set<string>()
   const transcript = createSqliteTranscript(
     deps.chatMessageLogStore,
@@ -116,7 +122,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     backgroundTasks,
     resolveDocumentCli: deps.resolveDocumentCli,
     renderWordPreview: deps.renderWordPreview,
-    documentScope: backgroundTasks.documentScope(payload.partnerId, ownerRunId),
+    engineTask,
     waitForToolReceipt: (toolCallId, signal) => new Promise<void>((resolve) => {
       if (signal.aborted) return resolve()
       const awaiting = receipts.get(toolCallId) ?? new Set<() => void>()
@@ -164,7 +170,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     waitForPendingUserMessageSubmissions: async () => {
       await deps.waitForPendingUserMessageSubmissions?.()
     },
-    abortSignal: deps.abortSignal,
+    abortSignal: signal,
     chatStructured: llmExecutor.chatStructured,
     chatText: llmExecutor.chatText,
     chatMessages: llmExecutor.chatMessages,

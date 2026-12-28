@@ -22,6 +22,7 @@ describe('message log annotation snapshots', () => {
         kind: 'annotation',
         eventType: 'compaction_checkpoint',
         payload: {
+          retainedUserMessages: [],
           compactBlockId: 'c1',
           throughSeq: 1,
           sourceMessageCount: 4,

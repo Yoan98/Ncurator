@@ -26,6 +26,7 @@ const checkpoint = (throughSeq: number, summary = '目标：已写周报'): Chat
   kind: 'annotation',
   eventType: 'compaction_checkpoint',
   payload: {
+    retainedUserMessages: [],
     compactBlockId: 'checkpoint-1',
     throughSeq,
     sourceMessageCount: 2,

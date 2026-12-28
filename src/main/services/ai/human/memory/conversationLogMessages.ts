@@ -1,5 +1,10 @@
+import { isLogInput } from '../../../../../shared/workbench/backgroundTasks'
 import { AIMessage, HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages'
-import type { ChatMessageLogEntry, ChatMessageLogToolCall } from '../../../../../shared/types'
+import type {
+  ChatMessageLogEntry,
+  ChatMessageLogInput,
+  ChatMessageLogToolCall
+} from '../../../../../shared/types'
 import type { HumanRuntimeCache } from '../types'
 import { createImageReferenceMessage } from './multimodal'
 import { videoFeedbackUserMessage } from './videoFeedback'
@@ -18,7 +23,7 @@ const toToolCall = (
   type: 'tool_call'
 })
 
-const createUserMessage = (entry: Extract<ChatMessageLogEntry, { kind: 'user' }>): HumanMessage =>
+const createUserMessage = (entry: ChatMessageLogInput): HumanMessage =>
   videoFeedbackUserMessage(entry.content, entry.context.contentNodes)
 
 const createAssistantMessage = (
@@ -68,7 +73,7 @@ const appendProjectedEntries = (
       )
       continue
     }
-    if (entry.kind === 'user') {
+    if (isLogInput(entry)) {
       flushImages()
       state.pendingToolCallIds.clear()
       messages.push(createUserMessage(entry))

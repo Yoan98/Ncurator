@@ -81,7 +81,7 @@ async function verifyTerminalOwners(runtime: BackendTestRuntime) {
         { timeout: 15000 }
       )
       .toBe(true)
-    first.ctx.documentScope.seal()
+    first.ctx.engineTask.seal()
     const result = (await second.invoke('terminal_write_stdin', {
       terminalId: launch.terminalId,
       chars: 'next\r',
@@ -92,7 +92,7 @@ async function verifyTerminalOwners(runtime: BackendTestRuntime) {
       [first.ctx, 'one'],
       [second.ctx, 'two']
     ] as const) {
-      ctx.documentScope.seal()
+      ctx.engineTask.seal()
       await ctx.backgroundTasks.waitForWriters(ctx.partnerId, ctx.ownerRunId)
       const records = await ctx.finalizeRunFileChanges()
       expect(records.map((record) => record.path)).toEqual([path.join(root, id + '.docx')])

@@ -345,12 +345,12 @@ describe('ai unit context budget node', () => {
     })
   })
 
-  it('does not compact when post-user process fits in the retain window', async () => {
+  it('compacts progress after the user even when the last tool result is short', async () => {
     const events: AiRunEvent[] = []
     const ctx = createBaseContext(events)
     const cache = createHumanRuntimeCache()
     const state = createInitialHumanState({
-      taskId: 'task-retain-only',
+      taskId: 'task-short-result',
       userInput: '请继续当前任务。'
     })
     cache.messages = [
@@ -376,12 +376,12 @@ describe('ai unit context budget node', () => {
           budgetLogRecord(2, {
             kind: 'assistant',
             content: 'short step',
-            toolCalls: []
+            toolCalls: [{ id: 'call-1', name: 'terminal_run', args: {} }]
           }),
           budgetLogRecord(3, {
             kind: 'tool',
             toolCallId: 'call-1',
-            toolName: 'file_read',
+            toolName: 'terminal_run',
             ok: true,
             content: 'ok'
           })
@@ -393,10 +393,10 @@ describe('ai unit context budget node', () => {
 
     const nextState = await node(state)
 
-    expect(nextState.execution.stage).toBe('brain')
+    expect(nextState.execution.stage).toBe('context_compaction')
     expect(events.find((event) => event.type === 'context_budget_evaluated')).toMatchObject({
-      decision: 'continue',
-      snapshot: { hasCompressibleHistory: false }
+      decision: 'compact',
+      snapshot: { hasCompressibleHistory: true }
     })
   })
 

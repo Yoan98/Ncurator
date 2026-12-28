@@ -21,7 +21,7 @@ export const HUMAN_STEP_ACTIONS = [
 
 export const HUMAN_STEP_RESULT_STATUSES = ['ok', 'error'] as const
 
-export const HUMAN_MAX_ACTIVE_TOOLS = 25
+export const HUMAN_MAX_ACTIVE_TOOLS = 18
 // 单个 Agent 每批可并行执行的工具调用上限，与终端会话容量无关。
 export const HUMAN_MAX_PARALLEL_TOOL_CALLS = 10
 export const HUMAN_GRAPH_RECURSION_LIMIT = 3000
@@ -32,7 +32,7 @@ export const HUMAN_GRAPH_RECURSION_LIMIT = 3000
  */
 export const DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS = 256_000
 export const CONTEXT_WINDOW_UTILIZATION_RATIO = 0.8
-export const CONTEXT_COMPACTION_TAIL_RATIO = 0.1
+const MAX_RETAINED_USER_TOKENS = 20_000
 
 export const resolveModelContextTokens = (override?: number): number => {
   if (typeof override === 'number' && Number.isFinite(override) && override > 0) {
@@ -49,5 +49,5 @@ export const resolveEffectiveContextWindowTokens = (modelContextTokens?: number)
   )
 }
 
-export const resolveCompactionTailTokens = (effectiveWindowTokens: number): number =>
-  Math.floor(effectiveWindowTokens * CONTEXT_COMPACTION_TAIL_RATIO)
+export const resolveRetainedUserTokens = (effectiveWindowTokens: number): number =>
+  Math.min(MAX_RETAINED_USER_TOKENS, Math.floor(effectiveWindowTokens * 0.1))

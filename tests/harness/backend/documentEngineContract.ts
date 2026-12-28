@@ -417,7 +417,7 @@ export async function verifyDocuments(
     checks.excel = /<c\b[^>]*r="C8"[^>]*><f[^>]*>[^<]+<\/f><v>823000<\/v>/.test(
       await xml('result.xlsx', 'xl/worksheets/sheet2.xml')
     )
-    ctx.documentScope.seal()
+    ctx.engineTask.seal()
     await ctx.backgroundTasks.waitForWriters(ctx.partnerId, ctx.ownerRunId)
     checks.closed = !ctx.backgroundTasks.fileChangeOwners().has(ctx.ownerRunId)
     const records = await ctx.finalizeRunFileChanges()

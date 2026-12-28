@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type {
-  ChatMessageLogEntry,
-  ChatMessageLogRecord
-} from '../../../../src/shared/types'
-import {
-  projectMessageLogRecords,
-  resolveCompactionThroughSeq
-} from '../../../../src/main/services/ai/human/memory/transcript'
+import type { ChatMessageLogEntry, ChatMessageLogRecord } from '../../../../src/shared/types'
+import { projectMessageLogRecords } from '../../../../src/main/services/ai/human/memory/transcript'
 import { projectBrainMessagesFromLog } from '../../../../src/main/services/ai/human/memory/brainMessageProjection'
 import { wrapCompactionCheckpointContent } from '../../../../src/main/services/ai/human/prompts/compaction'
 import { createInitialHumanState } from '../../../../src/main/services/ai/human/state/schema'
@@ -31,6 +25,7 @@ const checkpoint = (input: {
   kind: 'annotation',
   eventType: 'compaction_checkpoint',
   payload: {
+    retainedUserMessages: [],
     compactBlockId: input.compactBlockId || 'checkpoint-1',
     throughSeq: input.throughSeq,
     sourceMessageCount: input.sourceMessageCount ?? 2,
@@ -116,94 +111,7 @@ describe('ai human message-log recovery', () => {
     expect(projectMessageLogRecords(finalized).plan).toEqual([])
   })
 
-  it('sets throughSeq through the last user when no process follows', () => {
-    const log = records([
-      { runId: 'run-1', entry: user('fill weekly report') },
-      {
-        runId: 'run-1',
-        entry: { kind: 'assistant', content: 'week report written', toolCalls: [] }
-      },
-      { runId: 'run-2', entry: user('change the title') }
-    ])
-    expect(resolveCompactionThroughSeq(log)).toBe(3)
-    expect(resolveCompactionThroughSeq(log, undefined)).toBe(3)
-  })
-
-  it('covers the current user and dropped process while leaving the kept tail', () => {
-    const log = records([
-      { runId: 'run-1', entry: user('fill weekly report') },
-      {
-        runId: 'run-1',
-        entry: { kind: 'assistant', content: 'reading last week', toolCalls: [] }
-      },
-      {
-        runId: 'run-1',
-        entry: {
-          kind: 'tool',
-          toolCallId: '1',
-          toolName: 'file_read',
-          ok: true,
-          content: 'last week'
-        }
-      },
-      {
-        runId: 'run-1',
-        entry: { kind: 'assistant', content: 'writing draft', toolCalls: [] }
-      },
-      {
-        runId: 'run-1',
-        entry: {
-          kind: 'tool',
-          toolCallId: '2',
-          toolName: 'file_edit',
-          ok: true,
-          content: 'draft'
-        }
-      }
-    ])
-    expect(resolveCompactionThroughSeq(log)).toBe(5)
-    expect(resolveCompactionThroughSeq(log, 4)).toBe(3)
-    expect(resolveCompactionThroughSeq(log, 2)).toBe(1)
-    expect(resolveCompactionThroughSeq(log, 1)).toBeUndefined()
-  })
-
-  it('sets throughSeq through the message before a kept user when the tail includes that user', () => {
-    const log = records([
-      { runId: 'run-1', entry: user('fill weekly report') },
-      {
-        runId: 'run-1',
-        entry: { kind: 'assistant', content: 'reading last week', toolCalls: [] }
-      },
-      {
-        runId: 'run-1',
-        entry: {
-          kind: 'tool',
-          toolCallId: '1',
-          toolName: 'file_read',
-          ok: true,
-          content: 'last week'
-        }
-      },
-      { runId: 'run-1', entry: user('change the title') },
-      {
-        runId: 'run-1',
-        entry: { kind: 'assistant', content: 'writing draft', toolCalls: [] }
-      },
-      {
-        runId: 'run-1',
-        entry: {
-          kind: 'tool',
-          toolCallId: '2',
-          toolName: 'file_edit',
-          ok: true,
-          content: 'draft'
-        }
-      }
-    ])
-    expect(resolveCompactionThroughSeq(log, 4)).toBe(3)
-  })
-
-  it('projects retained tail process after the compacted user when throughSeq sits before the tail', () => {
+  it('projects subsequent activity after the saved summary', () => {
     const summary = '目标：\n写周报'
     const compactedUser = wrapCompactionCheckpointContent(summary)
     const log = records([
@@ -258,7 +166,7 @@ describe('ai human message-log recovery', () => {
       referenceScope: { selectedReferences: [], attachments: [] }
     } as AiRunContext
     const state = createInitialHumanState({
-      taskId: 'task-after-compact-retained-tail',
+      taskId: 'task-after-compact',
       userInput: '对照周报改标题'
     })
     const projection = projectBrainMessagesFromLog({

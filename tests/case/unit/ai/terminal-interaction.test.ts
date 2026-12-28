@@ -277,10 +277,10 @@ it('keeps human instructions across dozens of calls without treating receipts or
       content: 'result-' + i + ' ' + '.'.repeat(500)
     })),
     {
-      kind: 'user',
+      kind: 'task_receipt',
       input: 'receipt',
       content: 'receipt',
-      context: { ...context, source: 'termination' }
+      context: { ...context, source: 'termination', sourceTaskId: 'stopped' }
     },
     {
       kind: 'user',
@@ -310,4 +310,48 @@ it('keeps human instructions across dozens of calls without treating receipts or
   expect(stats.omitted).toBeGreaterThan(0)
   expect(stats.toolCount).toBeLessThanOrEqual(40)
   expect(stats.historyTokens).toBeLessThanOrEqual(10000)
+})
+
+it('identifies a pending review as a task receipt even after compaction covers it', () => {
+  const entries: ChatMessageLogEntry[] = [
+    {
+      kind: 'task_receipt',
+      messageId: 'receipt',
+      input: 'background output',
+      content: 'background output',
+      context: {
+        attachments: [],
+        selectedReferences: [],
+        source: 'subagent',
+        sourceTaskId: 'child'
+      }
+    },
+    { kind: 'assistant', content: '', toolCalls: [] },
+    {
+      kind: 'annotation',
+      eventType: 'compaction_checkpoint',
+      payload: {
+        compactBlockId: 'cut',
+        throughSeq: 2,
+        sourceMessageCount: 2,
+        retainedUserMessages: [],
+        summary: 'unfinished work'
+      }
+    }
+  ]
+  const { currentSource, history } = buildReviewHistory(
+    entries.map((entry, i) => ({
+      id: String(i),
+      createdAt: i,
+      seq: i + 1,
+      entry,
+      partnerId: 'p',
+      runId: 'r'
+    })),
+    new Set(),
+    'receipt'
+  )
+  expect(currentSource).toBe('subagent')
+  expect(history).not.toContain('background output')
+  expect(history).toContain('unfinished work')
 })

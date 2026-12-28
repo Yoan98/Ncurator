@@ -12,7 +12,8 @@ import {
   executeBrowserCommand,
   handleBrowserCommand
 } from '../../../../src/main/services/browser/engine/host'
-import { releaseBrowserScope } from '../../../../src/main/services/browser/engine/scope'
+import { EngineTask } from '../../../../src/main/services/ai/run/AiRunResourceManager'
+import { BackgroundTasks } from '../../../../src/main/services/ai/run/BackgroundTasks'
 import {
   parseBrowserCommand,
   browserHelp
@@ -28,6 +29,7 @@ const createUnitWebTools = (
   const ctx: Partial<AiRunContext> = {
     ...input,
     partnerId: input.partnerId || 'unit-partner',
+    engineTask: new EngineTask('unit-run', new BackgroundTasks(), input.partnerId || 'unit-partner'),
     runId: 'unit-run',
     checkCancelled: () => {},
     sendEvent: () => {},
@@ -346,7 +348,11 @@ describe('web tool adapter contracts', () => {
       ).rejects.toThrow()
       expect(
         (
-          await executeBrowserCommand({ ...harness.ctx, runId: 'other' }, [
+          await executeBrowserCommand({
+            ...harness.ctx,
+            runId: 'other',
+            engineTask: new EngineTask('other', new BackgroundTasks(), harness.ctx.partnerId, 'unit-run')
+          }, [
             'act',
             '--action-id',
             clickCandidate.actionId
@@ -361,14 +367,13 @@ describe('web tool adapter contracts', () => {
         '非法输入'
       )
       expect(invalid.error).toContain('本次未执行')
-      const fillActResult = await harness.browser<{ executed: { arguments: string[] } }>(
-        'act',
-        '--action-id',
-        fillCandidate.actionId,
-        '--text',
-        '我的长篇输入内容'
-      )
+      const continuation = { ...harness.ctx, runId: 'continued' }
+      const fillActResult = await executeBrowserCommand(continuation, [
+        'act', '--action-id', fillCandidate.actionId, '--text', '我的长篇输入内容'
+      ])
       expect(capturedRuns.filter((call) => call.action === 'act')).toHaveLength(1)
+      expect(capturedRuns.at(-1)).toMatchObject({ runId: 'unit-run', pageVersion: 'v1' })
+      expect((await harness.browser('act', '--action-id', fillCandidate.actionId)).error).toContain('过期')
       const click = await harness.browser<{ action: string }>(
         'act',
         '--action-id',
@@ -408,7 +413,7 @@ describe('web tool adapter contracts', () => {
       await harness.browser('open', 'https://example.com/next', '--tab', 'tab-act')
       await expectExpired(beforeNavigation.actions[0].actionId)
       expect(capturedRuns.filter((call) => call.action === 'act')).toHaveLength(2)
-      releaseBrowserScope(harness.ctx)
+      await harness.ctx.engineTask.close()
       await expect(harness.browser('tabs')).rejects.toThrow()
       return {
         observeResult,
@@ -440,7 +445,7 @@ describe('web tool adapter contracts', () => {
       stagehandAction: { arguments: [] }
     })
     expect(instructionRun).toMatchObject({ instruction: '点击左上角主页' })
-    expect(result.fillActResult.executed.arguments).toEqual(['我的长篇输入内容'])
+    expect(result.fillActResult).toMatchObject({ executed: { arguments: ['我的长篇输入内容'] } })
     expect(result.instructionResult.action).toBe('act_instruction')
   })
 })
@@ -718,7 +723,7 @@ describe('browser command grammar', () => {
       }
       await expect(executeBrowserCommand(ctx, ['tabs'], controller.signal)).rejects.toThrow()
       expect(cancellations).toBe(1)
-      releaseBrowserScope(ctx)
+      await ctx.engineTask.close()
       const after = await send(['extract', 'own', '读取'])
       expect(after.status).toBe(400)
       expect(await after.text()).toContain('停止')
