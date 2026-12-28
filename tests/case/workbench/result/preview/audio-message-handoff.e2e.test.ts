@@ -78,7 +78,7 @@ it('audio-message-handoff', async () => {
       await bar.getByRole('button', { name: '在右侧打开' }).click()
       const panel = page.getByTestId('workbench-audio-preview')
       await panel.waitFor({ timeout: 7000 })
-      expect(await bar.getAttribute('data-audio-state')).toBe('handed')
+      await expect.poll(() => bar.getAttribute('data-audio-state')).toBe('handed')
       expect(await panel.getByRole('button', { name: '播放速度' }).innerText()).toContain('1.5')
       await expect
         .poll(() => panel.getByRole('slider', { name: '音量' }).getAttribute('aria-valuenow'))
@@ -92,6 +92,7 @@ it('audio-message-handoff', async () => {
         .getByRole('button', { name: '关闭 handoff.wav', exact: true })
         .click({ timeout: 5000 })
       await panel.waitFor({ state: 'detached' })
+      await expect.poll(() => bar.getAttribute('data-audio-state')).toBe('ready')
       await expect.poll(current).toBe(finalPosition)
       return {
         state: await bar.getAttribute('data-audio-state'),
