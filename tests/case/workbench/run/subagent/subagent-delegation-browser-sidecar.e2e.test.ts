@@ -126,7 +126,7 @@ const verifyScreenshotDelivery = (() => {
         typeof event.data.tabId === 'string' &&
         event.data.tabId
     )
-    const receipts = new Map()
+    const receipts = new Map<string, { source: string; toolCallId: string; tabId: string }>()
     for (const row of records) {
       if (
         row.ownerRunId !== run.runId ||
@@ -177,7 +177,7 @@ const verifyScreenshotDelivery = (() => {
   async function verifyScreenshotDelivery(input) {
     const receipts = screenshotReceipt(input)
     const delivered = await ordinaryBytes(input.target)
-    const matching = []
+    const matching: typeof receipts = []
     for (const receipt of receipts) {
       const bucket = path.resolve(
         input.userDataDir,
@@ -405,7 +405,7 @@ describe('subagent browser and sidecar real UI', () => {
           const started = Date.now()
           await sendWorkbenchMessage(
             runtime.page,
-            `${TASK_SCOPE}\n请一次派发三位临时帮手分头处理，每位开始操作前先简短告诉我正在做什么，网页帮手在提交表单后、核验资料数字后分别用一句话报告进展，并由你最后整合：第一位在内置浏览器打开 ${site.url}，填写 ALPHA_731 并提交，提交后用内置浏览器截图，再用现有 terminal_run 将该次截图工具返回的 PNG 资产复制到 ${screenshot}；这次生成的截图资产允许作为复制源，保留原图，不读取或复制其他文件，并保留表单页面，另外用网页资料抓取读取 ${site.url}/facts?marker=31415 并核对该数字，最后用文本编辑工具将 ${config} 中 timeoutMs 改为 3000，其他字段不动；第二位独立在内置浏览器打开同一个 ${site.url}，填写 BETA_892 并提交，提交后保留表单页面，另外用网页资料抓取读取 ${site.url}/facts?marker=27182 核对该数字；第三位搜索 Python 官方 csv reader 说明返回官方来源链接。网页帮手各自使用自己的标签。你用文本编辑工具把两个提交结果、资料数字和官方来源写到 ${report}，检查后交付。`
+            `${TASK_SCOPE}\n请一次派发三位临时帮手分头处理，每位开始操作前先简短告诉我正在做什么，网页帮手在提交表单后、核验资料数字后分别用一句话报告进展，并由你最后整合：第一位在内置浏览器打开 ${site.url}，填写 ALPHA_731 并提交，提交后用内置浏览器截图，再用现有 terminal_run 将该次截图工具返回的 PNG 资产复制到 ${screenshot}；这次生成的截图资产允许作为复制源，保留原图，除后面指定要修改的配置文件外，不读取或复制其他文件，并保留表单页面，另外用网页资料抓取读取 ${site.url}/facts?marker=31415 并核对该数字，最后用文本编辑工具将 ${config} 中 timeoutMs 改为 3000，其他字段不动；第二位独立在内置浏览器打开同一个 ${site.url}，填写 BETA_892 并提交，提交后保留表单页面，另外用网页资料抓取读取 ${site.url}/facts?marker=27182 核对该数字；第三位搜索 Python 官方 csv reader 说明返回官方来源链接。网页帮手各自使用自己的标签。你用文本编辑工具把两个提交结果、资料数字和官方来源写到 ${report}，检查后交付。`
           )
           const running = runtime.page.locator('[data-testid="subagent-task"][data-status="running"]')
           await running.nth(2).waitFor({ state: 'attached', timeout: 120_000 })
@@ -456,7 +456,7 @@ describe('subagent browser and sidecar real UI', () => {
               await childRow.hover({ timeout: 2000 })
               const visible = await tooltip.allTextContents()
               return visible.length === 1 && visible[0].includes(await childRow.innerText())
-            }, { timeout: 10_000, intervals: [250, 500] })
+            }, { timeout: 10_000, interval: 250 })
             .toBe(true)
           await runtime.captureScreenshot({
             name: 'subagent-tooltip-running',
