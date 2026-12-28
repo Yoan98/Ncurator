@@ -61,7 +61,11 @@ it('reference-send-after-delete', async () => {
       expect(bubble).toContain(kept)
       expect(bubble).not.toContain(removed)
       const records = await collectWorkbenchLlmIoRecords(runtime)
-      const input = records.map((r) => r.user).join('\n')
+      // Decode the recorded messages before comparing native Windows paths.
+      const input = records
+        .flatMap((record) => JSON.parse(record.user) as { content: string }[])
+        .map((message) => message.content)
+        .join('\n')
       expect(input).not.toContain(secret)
       expect(input.indexOf(attachments[0])).toBeGreaterThanOrEqual(0)
       expect(input.indexOf(attachments[1])).toBeGreaterThan(input.indexOf(attachments[0]))
