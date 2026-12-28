@@ -165,11 +165,16 @@ const collectProcessRenderSnapshot = async (page: Page): Promise<ProcessRenderSn
         successful.size ? `已读取 ${successful.size} 个文件` : '已尝试处理文件'
       )
     }
-    const failedItemColors = await block
-      .locator('[data-process-item-status="failed"], [data-process-item-status="partial_failed"]')
-      .evaluateAll((els) =>
-        els.map((el) => getComputedStyle(el.querySelector('.nc-activity-label') || el).color)
-      )
+    // A terminal tool can succeed while the command it launched exits with an error.
+    const failedItemColors = await items.evaluateAll((els) =>
+      els
+        .filter(
+          (el) =>
+            el.matches('[data-process-item-status="failed"], [data-process-item-status="partial_failed"]') ||
+            el.querySelector('.nc-activity-label')?.textContent?.startsWith('命令执行失败')
+        )
+        .map((el) => getComputedStyle(el.querySelector('.nc-activity-label') || el).color)
+    )
     activityPanels.push({
       summaryText,
       itemTexts,
@@ -419,7 +424,7 @@ describe('workbench run e2e', () => {
             if (event.type !== 'tool_call_result' || event.toolName !== 'terminal_run') return
             const data = event.result?.data
             if (!event.result?.ok) return 'failed'
-            if (data && typeof data === 'object' && !Array.isArray(data)) return data.status
+            return data && typeof data === 'object' && !Array.isArray(data) ? data.status : undefined
           }
           const failedTextReads = evidence.events.filter((event) => readStatus(event) === 'failed')
           const successfulReads = evidence.events.filter((event) => readStatus(event) === 'succeeded')
@@ -459,6 +464,7 @@ describe('workbench run e2e', () => {
           )
           const failedItemColors = panels.flatMap((panel) => panel.failedItemColors)
           const failedRowsStayNeutral =
+            allItemTexts.some((text) => /命令执行失败.*activity-header-missing\.txt/u.test(text)) &&
             failedItemColors.length > 0 &&
             failedItemColors.every((color) => color !== 'rgb(179, 38, 30)')
           const noFinalizingWait = !/让俺收尾|基本完成了/u.test(
