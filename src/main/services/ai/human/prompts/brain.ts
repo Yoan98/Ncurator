@@ -12,7 +12,8 @@ import {
   renderChatQuotes,
   renderSelectedReferencesText,
   renderUserBlock,
-  renderVideoFeedback
+  renderVideoFeedback,
+  type UserMessageView
 } from './referenceScope'
 import {
   getPartnerAssetsRootDir,
@@ -133,14 +134,19 @@ ${renderUserSkills(input.ctx)}
 `.trim()
 }
 
-export const buildBrainUserMessageForInput = (input: {
+type BrainUserInput = {
   userInput: string
   quotes?: ChatQuote[]
   preference: AiRunContext['preference']
   referenceScope: AiRunContext['referenceScope']
   workspaceRoots: string[]
   runStartedAt: number
-}): string => {
+}
+
+export const buildBrainUserMessageForInput = (
+  input: BrainUserInput,
+  view: UserMessageView = 'full'
+): string => {
   const feedback = renderVideoFeedback(input.referenceScope)
   const body = feedback ? chatBodyText(input.referenceScope.contentNodes || []) : input.userInput
   return [
@@ -148,7 +154,7 @@ export const buildBrainUserMessageForInput = (input: {
     renderChatQuotes(input.quotes),
     renderUserBlock('偏好', renderPreferenceText(input.preference)),
     renderUserBlock('默认用户工作区', renderWorkspaceRootsText(input.workspaceRoots)),
-    renderUserBlock('用户@的资源', renderSelectedReferencesText(input.referenceScope)),
+    renderUserBlock('用户@的资源', renderSelectedReferencesText(input.referenceScope, view)),
     renderUserBlock('用户添加的附件', renderAttachmentsText(input.referenceScope)),
     feedback,
     renderUserBlock('当前时间', renderCurrentTimeText(input.runStartedAt))
@@ -157,11 +163,29 @@ export const buildBrainUserMessageForInput = (input: {
     .join('\n\n')
 }
 
+// Freeze both views at submission so compaction never needs to parse rendered user text.
+export function buildUserLogContent(
+  input: BrainUserInput,
+  content = buildBrainUserMessageForInput(input)
+) {
+  const hasTextSelection = input.referenceScope.contentNodes?.some(
+    (node) => node.kind === 'document_selection' && node.anchor?.kind === 'text'
+  )
+  return hasTextSelection
+    ? { content, retainedContent: buildBrainUserMessageForInput(input, 'checkpoint') }
+    : { content }
+}
+
+export const currentBrainUserInput = (input: {
+  state: HumanState
+  ctx: AiRunContext
+}): BrainUserInput => ({
+  userInput: input.state.task.userInput,
+  preference: input.ctx.preference,
+  referenceScope: input.ctx.referenceScope,
+  workspaceRoots: input.ctx.workspaceRoots,
+  runStartedAt: input.ctx.runStartedAt
+})
+
 export const buildBrainUserMessage = (input: { state: HumanState; ctx: AiRunContext }): string =>
-  buildBrainUserMessageForInput({
-    userInput: input.state.task.userInput,
-    preference: input.ctx.preference,
-    referenceScope: input.ctx.referenceScope,
-    workspaceRoots: input.ctx.workspaceRoots,
-    runStartedAt: input.ctx.runStartedAt
-  })
+  buildBrainUserMessageForInput(currentBrainUserInput(input))

@@ -22,12 +22,7 @@ it(
   'workspace-scan-progress-refresh',
   async () => {
     await runE2ECase({
-      acceptance: [
-        'SET-WORKSPACE-003-AC1',
-        'SET-WORKSPACE-003-AC5',
-        'SET-WORKSPACE-003-AC2',
-        'SET-WORKSPACE-003-AC3',
-      ],
+      acceptance: ['SET-WORKSPACE-003-AC1', 'SET-WORKSPACE-003-AC5', 'SET-WORKSPACE-003-AC2'],
       caseId: 'workspace-scan-progress-refresh',
       domain: 'settings',
       suite: 'workspace',

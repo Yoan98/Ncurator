@@ -28,10 +28,23 @@ describe('ai human mock-llm bounded text file reading', () => {
         )
         await fs.writeFile(sourcePath, lines.join('\n'), 'utf8')
         await fs.writeFile(smallSourcePath, 'SMALL_RESULT_REMAINS_COMPLETE', 'utf8')
+        const terminalLogs = new Set<string>()
         let modelReceivedBothResults = false
         let modelContinuedByCursor = false
 
         const runner = createHumanTestRunner(runtime, {
+          observeEvent: (event) => {
+            if (event.type !== 'tool_call_result' || event.toolName !== 'terminal_run') return
+            const data = event.result?.data
+            if (
+              data &&
+              typeof data === 'object' &&
+              'terminalId' in data &&
+              typeof data.terminalId === 'string'
+            ) {
+              terminalLogs.add(path.join('terminal', `${data.terminalId}.log`))
+            }
+          },
           structuredOutputScript: {
             'human.brain': [
               {
@@ -48,7 +61,8 @@ describe('ai human mock-llm bounded text file reading', () => {
                 modelReceivedBothResults =
                   !!terminalId &&
                   user.includes('SMALL_RESULT_REMAINS_COMPLETE') &&
-                  user.includes('[hasMoreOutput: true]')
+                  user.includes('[hasMoreOutput: true]') &&
+                  !user.includes('第 500 行')
                 if (!terminalId) throw Error('missing terminalId')
                 return {
                   thought: { next: '从返回的游标继续读取。' },
@@ -61,7 +75,7 @@ describe('ai human mock-llm bounded text file reading', () => {
                 }
               },
               ({ user }) => {
-                modelContinuedByCursor = user.includes('第 500 行') && user.includes('第 ')
+                modelContinuedByCursor = user.includes('第 500 行')
                 return buildCompleteTaskDecision({
                   summary: '已继续读取大文件。',
                   deliveryMarkdown: '大文件已按分页继续读取。'
@@ -81,21 +95,36 @@ describe('ai human mock-llm bounded text file reading', () => {
             if (err.code === 'ENOENT') return []
             throw err
           })
-        return { output, modelReceivedBothResults, modelContinuedByCursor, toolResultEntries }
+        // 长命令可留下本次会话的终端面板日志，分页结果本身不应再写入通用结果目录。
+        const hasTerminalLog = toolResultEntries.some((entry) => terminalLogs.has(entry))
+        const unexpectedEntries = toolResultEntries.filter(
+          (entry) => !(entry === 'terminal' && hasTerminalLog) && !terminalLogs.has(entry)
+        )
+        return {
+          output,
+          modelReceivedBothResults,
+          modelContinuedByCursor,
+          toolResultEntries,
+          unexpectedEntries
+        }
       },
       assert: async (result, runtime) => {
         runtime.assertThat(
           result.output.status === 'completed' &&
             result.output.deliveryMarkdown.includes('按分页继续读取') &&
             result.modelReceivedBothResults &&
-            result.modelContinuedByCursor &&
-            result.toolResultEntries.length === 0,
+            result.modelContinuedByCursor,
           {
             name: 'human-bounded-text-file-continuation',
-            message: '模型使用终端会话续读，伙伴目录中没有二次落盘结果。',
+            message: '模型同轮收到完整小结果，并在使用终端会话续读后才看到第 500 行。',
             data: result
           }
         )
+        runtime.assertThat(result.unexpectedEntries.length === 0, {
+          name: 'human-bounded-text-file-no-duplicate-persistence',
+          message: '除本轮终端面板日志外，没有额外落盘的工具结果。',
+          data: result
+        })
       }
     })
   })

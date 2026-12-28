@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { waitForDiskIncludes } from '../../../../harness/e2e/filePreview'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_RESULT_E2E_TIMEOUT_MS,
@@ -14,19 +15,6 @@ import {
 } from '../../../../harness/e2e/workbench'
 
 const CASE_ID = 'plain-text-editor-edit-save'
-
-const waitForDiskIncludes = async (
-  filePath: string,
-  needle: string,
-  timeout = 10_000
-): Promise<boolean> => {
-  const deadline = Date.now() + timeout
-  while (Date.now() < deadline) {
-    if ((await fs.readFile(filePath, 'utf8')).includes(needle)) return true
-    await new Promise((resolve) => setTimeout(resolve, 150))
-  }
-  return false
-}
 
 describe('workbench result e2e', () => {
   it(
@@ -42,7 +30,6 @@ describe('workbench result e2e', () => {
           'WB-EDIT-001-AC3',
           'WB-EDIT-001-AC4',
           'WB-EDIT-001-AC6',
-          'WB-EDIT-001-AC10',
           // 仅核对 TXT 和 JSON 文本编辑路径。
           'WB-PANEL-003-AC4'
         ],
@@ -107,13 +94,23 @@ describe('workbench result e2e', () => {
           const launcher = page.getByTestId('workbench-new-tab')
           const query = launcher.getByRole('combobox')
           await query.waitFor({ state: 'visible' })
-          await runtime.captureScreenshot({ name: 'resource-launcher', message: '新标签页的统一搜索框与浅色图标。' })
+          await runtime.captureScreenshot({
+            name: 'resource-launcher',
+            message: '新标签页的统一搜索框与浅色图标。'
+          })
           await query.fill('config')
-          await launcher.locator('[data-kind="file"]').filter({ hasText: 'config.json' }).first().waitFor()
+          await launcher
+            .locator('[data-kind="file"]')
+            .filter({ hasText: 'config.json' })
+            .first()
+            .waitFor()
           await launcher.locator('[data-kind="search"][aria-selected="true"]').waitFor()
           await query.press('ArrowDown')
           await launcher.locator('[data-kind="file"][aria-selected="true"]').waitFor()
-          await runtime.captureScreenshot({ name: 'file-search-options', message: '同一输入框展示网页搜索与工作区文件。' })
+          await runtime.captureScreenshot({
+            name: 'file-search-options',
+            message: '同一输入框展示网页搜索与工作区文件。'
+          })
           await query.fill('config.json')
           await query.press('Enter')
           await launcher.waitFor({ state: 'hidden' })

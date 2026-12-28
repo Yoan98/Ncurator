@@ -42,7 +42,6 @@ describe('workbench conversation e2e', () => {
     async () => {
       await runE2ECase({
         acceptance: [
-          'WB-SESSION-011-AC8',
           'WB-SESSION-011-AC1',
           'WB-SESSION-011-AC2',
           'WB-SESSION-011-AC3',

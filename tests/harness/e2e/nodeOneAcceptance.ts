@@ -180,7 +180,7 @@ export class NodeOneBudget {
   }
 }
 
-const fail = (code: NodeOneFailure): never => {
+const fail: (code: NodeOneFailure) => never = (code) => {
   throw new Error('node-one:' + code)
 }
 export async function readNodeOneStream(
@@ -330,7 +330,7 @@ export async function startNodeOneProxy(input: {
       const headers =
         family === 'F'
           ? new Headers(
-              Object.entries(request.headers).flatMap(([key, value]) =>
+              Object.entries(request.headers).flatMap<[string, string]>(([key, value]) =>
                 typeof value === 'string' && !['host', 'content-length', 'connection'].includes(key)
                   ? [[key, value]]
                   : []

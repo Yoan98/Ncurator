@@ -56,7 +56,10 @@ export function planCompaction(records: ChatMessageLogRecord[], userBudget: numb
     }
     entries.push(entry)
     if (entry.kind === 'user')
-      users.push({ messageId: entry.messageId ?? id, content: entry.content })
+      users.push({
+        messageId: entry.messageId ?? id,
+        content: entry.retainedContent ?? entry.content
+      })
   }
   return {
     throughSeq: progress.seq,

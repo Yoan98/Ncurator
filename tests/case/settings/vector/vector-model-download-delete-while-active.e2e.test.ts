@@ -24,8 +24,7 @@ describe('settings vector real download e2e', () => {
             // 冷启动真实下载过程中，第二个本地模型禁用，取消完成后恢复。
             'SET-VECTOR-002-AC1',
             'SET-VECTOR-002-AC2',
-            'SET-VECTOR-004-AC5',
-            'SET-VECTOR-004-AC6'
+            'SET-VECTOR-004-AC5'
           ],
           caseId: CASE_ID,
           domain: 'settings',
@@ -153,7 +152,7 @@ describe('settings vector real download e2e', () => {
             })
             await runtime.assertThat(result.errorVisible === false, {
               name: 'real-vector-delete-while-downloading-no-failure',
-              message: '主动删除中断下载不应出现下载失败错误提示，对齐 SET-VECTOR-004-AC6。',
+              message: '主动删除中断下载不应出现下载失败错误提示，对齐 SET-VECTOR-004-AC5。',
               data: result
             })
             await runtime.assertThat(result.downloadCalls === 1 && result.deleteCalls === 1, {

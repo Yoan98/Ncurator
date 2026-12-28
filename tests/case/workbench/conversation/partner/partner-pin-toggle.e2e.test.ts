@@ -21,8 +21,7 @@ describe('workbench conversation e2e', () => {
           'WB-SESSION-009-AC4',
           'WB-COMPOSER-009-AC12',
           'WB-SESSION-009-AC1',
-          'WB-SESSION-009-AC2',
-          'WB-SESSION-009-AC3'
+          'WB-SESSION-009-AC2'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

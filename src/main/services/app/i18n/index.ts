@@ -61,14 +61,10 @@ const zh = {
   runCancelledBody: '点击返回对话',
   runNeedsAnswer: 'AI 需要你的回答',
   runNeedsAnswerBody: '点击查看待回答的问题',
-  partnerRunCompleted: '{{partnerName}}已完成任务',
-  partnerRunCompletedBody: '点击查看结果',
-  partnerRunFailed: '{{partnerName}}任务失败',
-  partnerRunFailedBody: '点击查看失败详情',
-  partnerRunCancelled: '{{partnerName}}已取消任务',
-  partnerRunCancelledBody: '点击返回对话',
-  partnerRunNeedsAnswer: '{{partnerName}}需要你的回答',
-  partnerRunNeedsAnswerBody: '点击查看待回答的问题'
+  partnerRunCompletedBody: '任务已完成',
+  partnerRunFailedBody: '任务失败',
+  partnerRunCancelledBody: '任务已取消',
+  partnerRunNeedsAnswerBody: '需要你的回答'
 } as const
 const en: Record<keyof typeof zh, string> = {
   appAbout: 'About',
@@ -131,14 +127,10 @@ const en: Record<keyof typeof zh, string> = {
   runCancelledBody: 'Click to return to the conversation',
   runNeedsAnswer: 'AI needs your answer',
   runNeedsAnswerBody: 'Click to view the pending question',
-  partnerRunCompleted: '{{partnerName}} completed a task',
-  partnerRunCompletedBody: 'Click to view the results',
-  partnerRunFailed: "{{partnerName}}'s task failed",
-  partnerRunFailedBody: 'Click to view details',
-  partnerRunCancelled: '{{partnerName}} cancelled a task',
-  partnerRunCancelledBody: 'Click to return to the conversation',
-  partnerRunNeedsAnswer: '{{partnerName}} needs your answer',
-  partnerRunNeedsAnswerBody: 'Click to view the pending question'
+  partnerRunCompletedBody: 'Task completed',
+  partnerRunFailedBody: 'Task failed',
+  partnerRunCancelledBody: 'Task cancelled',
+  partnerRunNeedsAnswerBody: 'Your answer is needed'
 }
 const i18n = createInstance()
 void i18n.init({

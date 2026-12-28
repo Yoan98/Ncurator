@@ -48,10 +48,7 @@ describe('workbench conversation e2e', () => {
           'WB-COMPOSER-018-AC4',
           'WB-COMPOSER-018-AC5',
           'WB-COMPOSER-018-AC6',
-          'WB-COMPOSER-018-AC8',
-          'WB-COMPOSER-018-AC7',
-          'WB-COMPOSER-018-AC9',
-          'WB-COMPOSER-018-AC10',
+          'WB-COMPOSER-018-AC10'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

@@ -275,10 +275,7 @@ describe('workbench run e2e', () => {
       await runE2ECase({
         acceptance: [
           'WB-COMPOSER-003-AC1',
-          'WB-COMPOSER-003-AC2',
           'WB-COMPOSER-009-AC1',
-          'WB-COMPOSER-009-AC2',
-          'WB-COMPOSER-009-AC3',
           'WB-COMPOSER-003-AC3',
           'WB-COMPOSER-003-AC5',
           'WB-COMPOSER-009-AC10',
@@ -293,7 +290,7 @@ describe('workbench run e2e', () => {
           'WB-COMPOSER-014-AC1',
           'WB-COMPOSER-014-AC2',
           'WB-COMPOSER-016-AC1',
-          'WB-COMPOSER-016-AC2',
+          'WB-COMPOSER-016-AC2'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

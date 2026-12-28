@@ -2248,7 +2248,12 @@ export type ChatMessageLogInput = {
   content: string
   input: string
 } & (
-  | { kind: 'user'; context: ChatMessageLogUserContext & { source?: 'question_reply' } }
+  | {
+      kind: 'user'
+      /** Present only when the checkpoint view omits a text selection body. */
+      retainedContent?: string
+      context: ChatMessageLogUserContext & { source?: 'question_reply' }
+    }
   | {
       kind: 'task_receipt'
       context: ChatMessageLogUserContext & { source: 'subagent' | 'termination'; sourceTaskId: string }

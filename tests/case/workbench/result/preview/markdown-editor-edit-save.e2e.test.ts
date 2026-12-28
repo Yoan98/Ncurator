@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it } from 'vitest'
+import { waitForDiskIncludes } from '../../../../harness/e2e/filePreview'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_RESULT_E2E_TIMEOUT_MS,
@@ -15,19 +16,6 @@ import {
 
 const CASE_ID = 'markdown-editor-edit-save'
 
-const waitForDiskIncludes = async (
-  filePath: string,
-  needle: string,
-  timeout = 10_000
-): Promise<boolean> => {
-  const deadline = Date.now() + timeout
-  while (Date.now() < deadline) {
-    if ((await fs.readFile(filePath, 'utf8')).includes(needle)) return true
-    await new Promise((resolve) => setTimeout(resolve, 150))
-  }
-  return false
-}
-
 describe('workbench result e2e', () => {
   it(
     CASE_ID,
@@ -39,8 +27,7 @@ describe('workbench result e2e', () => {
           'WB-EDIT-001-AC4',
           'WB-EDIT-001-AC5',
           'WB-EDIT-001-AC7',
-          'WB-EDIT-001-AC8',
-          'WB-EDIT-001-AC9',
+          'WB-EDIT-001-AC8'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SystemNotificationService } from '../../../src/main/services/SystemNotificationService'
 import { initializeAppRuntime } from '../../../src/main/services/app/AppRuntime'
-import type { AiRunRecord, AppSettings } from '../../../src/shared/types'
+import type { AiRunRecord } from '../../../src/shared/types'
 
 const run = (status: AiRunRecord['status'] = 'completed'): AiRunRecord => ({
   id: 'run-1',
@@ -16,12 +16,9 @@ const run = (status: AiRunRecord['status'] = 'completed'): AiRunRecord => ({
   updatedAt: 1
 })
 
-const enabledSettings = {
-  get: vi.fn(async () => ({
-    systemNotificationsEnabled: true,
-    knowledgeIndexSpeed: 'slow'
-  } as AppSettings))
-}
+const settingsStore = (enabled: boolean) => ({
+  get: async () => ({ systemNotificationsEnabled: enabled })
+})
 
 const partnerStore = (name: string | null | Error = '写作助手') => ({
   getPartner: vi.fn(async () => {
@@ -30,93 +27,54 @@ const partnerStore = (name: string | null | Error = '写作助手') => ({
   })
 })
 
-const locale = (value: 'zh-CN' | 'en'): void =>
-  initializeAppRuntime([], { language: value })
+const locale = (value: 'zh-CN' | 'en'): void => initializeAppRuntime([], { language: value })
+
+const captureNotification = (name: string | null | Error) => {
+  const notification = { show: vi.fn(), on: vi.fn() }
+  const createNotification = vi.fn<
+    (options: Electron.NotificationConstructorOptions) => typeof notification
+  >(() => notification)
+  const partners = partnerStore(name)
+  const service = new SystemNotificationService({
+    settingsStore: settingsStore(true),
+    partnerStore: partners,
+    getMainWindow: () => null,
+    isSupported: () => true,
+    createNotification
+  })
+  return { service, partners, createNotification, ...notification }
+}
 
 describe('SystemNotificationService', () => {
   it.each([
-    ['completed', '写作助手已完成任务', '点击查看结果'],
-    ['failed', '写作助手任务失败', '点击查看失败详情'],
-    ['cancelled', '写作助手已取消任务', '点击返回对话']
-  ] as const)('notifies %s terminal runs with the partner name and no custom icon', async (status, title, body) => {
-    locale('zh-CN')
-    const show = vi.fn()
-    const on = vi.fn()
-    const createNotification = vi.fn(() => ({ show, on }))
-    const partners = partnerStore('  写作助手  ')
-    const service = new SystemNotificationService({
-      settingsStore: enabledSettings as never,
-      partnerStore: partners,
-      getMainWindow: () => null,
-      isSupported: () => true,
-      createNotification
-    })
+    ['zh-CN', 'completed', '写作助手', '任务已完成'],
+    ['zh-CN', 'failed', '写作助手', '任务失败'],
+    ['zh-CN', 'cancelled', '写作助手', '任务已取消'],
+    ['zh-CN', 'waiting_human', '写作助手', '需要你的回答'],
+    ['en', 'completed', 'Writing Assistant', 'Task completed'],
+    ['en', 'failed', 'Writing Assistant', 'Task failed'],
+    ['en', 'cancelled', 'Writing Assistant', 'Task cancelled'],
+    ['en', 'waiting_human', 'Writing Assistant', 'Your answer is needed']
+  ] as const)(
+    'uses the partner name as title and only the status in the body (%s, %s)',
+    async (language, status, title, body) => {
+      locale(language)
+      const { service, partners, createNotification, show, on } = captureNotification(
+        `  ${title}  `
+      )
 
-    await service.notifyRunTerminal(run(status), status)
+      if (status === 'waiting_human') await service.notifyRunQuestion(run(status), 'question-1')
+      else await service.notifyRunTerminal(run(status), status)
 
-    expect(partners.getPartner).toHaveBeenCalledWith('partner-1')
-    expect(on).toHaveBeenCalledWith('click', expect.any(Function))
-    expect(show).toHaveBeenCalledOnce()
-    expect(createNotification).toHaveBeenCalledOnce()
-    const options = createNotification.mock.calls[0]?.[0]
-    expect(options).toEqual({ title, body, silent: false })
-    expect(options).not.toHaveProperty('icon')
-  })
-
-  it('titles pending questions with the partner name and passes no logo override', async () => {
-    locale('zh-CN')
-    const createNotification = vi.fn(() => ({ show: vi.fn(), on: vi.fn() }))
-    const service = new SystemNotificationService({
-      settingsStore: enabledSettings as never,
-      partnerStore: partnerStore('写作助手'),
-      getMainWindow: () => null,
-      isSupported: () => true,
-      createNotification
-    })
-
-    await service.notifyRunQuestion(run('waiting_human'), 'question-1')
-
-    expect(createNotification.mock.calls[0]?.[0]).toEqual({
-      title: '写作助手需要你的回答',
-      body: '点击查看待回答的问题',
-      silent: false
-    })
-  })
-
-  it('uses English partner copy in the English interface', async () => {
-    locale('en')
-    const cases = [
-      ['completed', 'Writing Assistant completed a task', 'Click to view the results'],
-      ['failed', "Writing Assistant's task failed", 'Click to view details'],
-      ['cancelled', 'Writing Assistant cancelled a task', 'Click to return to the conversation']
-    ] as const
-    for (const [status, title, body] of cases) {
-      const createNotification = vi.fn(() => ({ show: vi.fn(), on: vi.fn() }))
-      const service = new SystemNotificationService({
-        settingsStore: enabledSettings as never,
-        partnerStore: partnerStore('Writing Assistant'),
-        getMainWindow: () => null,
-        isSupported: () => true,
-        createNotification
-      })
-      await service.notifyRunTerminal(run(status), status)
-      expect(createNotification.mock.calls[0]?.[0]).toEqual({ title, body, silent: false })
+      expect(partners.getPartner).toHaveBeenCalledWith('partner-1')
+      expect(on).toHaveBeenCalledWith('click', expect.any(Function))
+      expect(show).toHaveBeenCalledOnce()
+      expect(createNotification).toHaveBeenCalledOnce()
+      const options = createNotification.mock.calls[0]?.[0]
+      expect(options).toEqual({ title, body, silent: false })
+      expect(options).not.toHaveProperty('icon')
     }
-    const createNotification = vi.fn(() => ({ show: vi.fn(), on: vi.fn() }))
-    const service = new SystemNotificationService({
-      settingsStore: enabledSettings as never,
-      partnerStore: partnerStore('Writing Assistant'),
-      getMainWindow: () => null,
-      isSupported: () => true,
-      createNotification
-    })
-    await service.notifyRunQuestion(run('waiting_human'), 'question-1')
-    expect(createNotification.mock.calls[0]?.[0]).toEqual({
-      title: 'Writing Assistant needs your answer',
-      body: 'Click to view the pending question',
-      silent: false
-    })
-  })
+  )
 
   it.each([
     ['deleted partner', null],
@@ -124,15 +82,7 @@ describe('SystemNotificationService', () => {
     ['failed partner lookup', new Error('partner unavailable')]
   ] as const)('falls back to generic copy for %s', async (_scenario, name) => {
     locale('zh-CN')
-    const createNotification = vi.fn(() => ({ show: vi.fn(), on: vi.fn() }))
-    const service = new SystemNotificationService({
-      settingsStore: enabledSettings as never,
-      partnerStore: partnerStore(name),
-      getMainWindow: () => null,
-      isSupported: () => true,
-      createNotification
-    })
-
+    const { service, createNotification } = captureNotification(name)
     await expect(service.notifyRunTerminal(run(), 'completed')).resolves.toBeUndefined()
     expect(createNotification.mock.calls[0]?.[0]).toEqual({
       title: 'AI 运行已完成',
@@ -143,15 +93,7 @@ describe('SystemNotificationService', () => {
 
   it('uses English generic copy when the partner is unavailable in the English interface', async () => {
     locale('en')
-    const createNotification = vi.fn(() => ({ show: vi.fn(), on: vi.fn() }))
-    const service = new SystemNotificationService({
-      settingsStore: enabledSettings as never,
-      partnerStore: partnerStore(null),
-      getMainWindow: () => null,
-      isSupported: () => true,
-      createNotification
-    })
-
+    const { service, createNotification } = captureNotification(null)
     await service.notifyRunTerminal(run(), 'completed')
     expect(createNotification.mock.calls[0]?.[0]).toEqual({
       title: 'AI task completed',
@@ -162,19 +104,13 @@ describe('SystemNotificationService', () => {
 
   it('never includes AI output or user input in system notifications', async () => {
     locale('zh-CN')
-    const createNotification = vi.fn(() => ({ show: vi.fn(), on: vi.fn() }))
-    const service = new SystemNotificationService({
-      settingsStore: enabledSettings as never,
-      partnerStore: partnerStore('写作助手'),
-      getMainWindow: () => null,
-      isSupported: () => true,
-      createNotification
-    })
+    const { service, createNotification } = captureNotification('写作助手')
     const answer = '仅对话中可见的完整答复'
     await service.notifyRunTerminal(
       { ...run('completed'), partialAnswer: answer, input: '私密输入' },
       'completed'
     )
+    expect(createNotification).toHaveBeenCalledOnce()
     const copy = JSON.stringify(createNotification.mock.calls[0]?.[0])
     expect(copy).not.toContain(answer)
     expect(copy).not.toContain('私密输入')
@@ -193,7 +129,7 @@ describe('SystemNotificationService', () => {
       webContents: { isLoading: () => false, isDestroyed: () => false, send }
     }
     const service = new SystemNotificationService({
-      settingsStore: enabledSettings as never,
+      settingsStore: settingsStore(true),
       partnerStore: partnerStore(),
       getMainWindow: () => window as never,
       isSupported: () => true,
@@ -217,12 +153,7 @@ describe('SystemNotificationService', () => {
     const createNotification = vi.fn()
     const partners = partnerStore()
     const service = new SystemNotificationService({
-      settingsStore: {
-        get: vi.fn(async () => ({
-          systemNotificationsEnabled: false,
-          knowledgeIndexSpeed: 'slow'
-        } as AppSettings))
-      } as never,
+      settingsStore: settingsStore(false),
       partnerStore: partners,
       getMainWindow: () => null,
       isSupported: () => true,
@@ -238,7 +169,7 @@ describe('SystemNotificationService', () => {
     const createNotification = vi.fn()
     const partners = partnerStore()
     const service = new SystemNotificationService({
-      settingsStore: enabledSettings as never,
+      settingsStore: settingsStore(true),
       partnerStore: partners,
       getMainWindow: () => null,
       isSupported: () => false,
@@ -265,7 +196,7 @@ describe('SystemNotificationService', () => {
       }
     }
     const service = new SystemNotificationService({
-      settingsStore: enabledSettings as never,
+      settingsStore: settingsStore(true),
       partnerStore: partnerStore(),
       getMainWindow: () => window as never,
       isSupported: () => true,
@@ -304,7 +235,7 @@ describe('SystemNotificationService', () => {
       }
     }
     const service = new SystemNotificationService({
-      settingsStore: enabledSettings as never,
+      settingsStore: settingsStore(true),
       partnerStore: partnerStore(),
       getMainWindow: () => null,
       createMainWindow: () => window as never,

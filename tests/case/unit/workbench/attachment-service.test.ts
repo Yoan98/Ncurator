@@ -106,20 +106,37 @@ describe('attachment service runtime directories', () => {
     expect(attachment.mimeType).toBe('application/octet-stream')
   })
 
-  it('accepts PDF attachments and assigns application/pdf', async () => {
-    const attachment = await service.saveAttachment({
-      partnerId,
+  for (const { title, assetBucketId, name, content, mimeType } of [
+    {
+      title: 'accepts PDF attachments and assigns application/pdf',
       assetBucketId: 'bucket-pdf',
       name: 'lecture.pdf',
-      bytes: Buffer.from('%PDF-1.7\n')
-    })
+      content: '%PDF-1.7\n',
+      mimeType: 'application/pdf'
+    },
+    {
+      title: 'accepts attachments with unknown extensions without failing',
+      assetBucketId: 'bucket-unknown',
+      name: 'archive.zip',
+      content: 'unknown-extension-bytes',
+      mimeType: 'application/octet-stream'
+    }
+  ]) {
+    it(title, async () => {
+      const attachment = await service.saveAttachment({
+        partnerId,
+        assetBucketId,
+        name,
+        bytes: Buffer.from(content)
+      })
 
-    expect(attachment.kind).toBe('file')
-    expect(attachment.mimeType).toBe('application/pdf')
-    expect(attachment.path).toBe(
-      path.join(getPartnerAssetBucketDir(partnerId, 'bucket-pdf'), 'lecture.pdf')
-    )
-  })
+      expect(attachment.kind).toBe('file')
+      expect(attachment.mimeType).toBe(mimeType)
+      expect(attachment.path).toBe(
+        path.join(getPartnerAssetBucketDir(partnerId, assetBucketId), name)
+      )
+    })
+  }
 
   it.each([
     ['legacy.doc', 'application/msword'],
@@ -170,20 +187,5 @@ describe('attachment service runtime directories', () => {
 
     expect(attachment.kind).toBe('file')
     expect(attachment.mimeType).toBe(mimeType)
-  })
-
-  it('accepts attachments with unknown extensions without failing', async () => {
-    const attachment = await service.saveAttachment({
-      partnerId,
-      assetBucketId: 'bucket-unknown',
-      name: 'archive.zip',
-      bytes: Buffer.from('unknown-extension-bytes')
-    })
-
-    expect(attachment.kind).toBe('file')
-    expect(attachment.mimeType).toBe('application/octet-stream')
-    expect(attachment.path).toBe(
-      path.join(getPartnerAssetBucketDir(partnerId, 'bucket-unknown'), 'archive.zip')
-    )
   })
 })

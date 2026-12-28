@@ -34,7 +34,6 @@ describe('workbench conversation e2e', () => {
           'WB-COMPOSER-010-AC1',
           'WB-COMPOSER-001-AC2',
           'WB-SESSION-012-AC1',
-          'WB-SESSION-012-AC2',
           'WB-SESSION-012-AC3',
           'WB-MEMORY-001-AC2'
         ],

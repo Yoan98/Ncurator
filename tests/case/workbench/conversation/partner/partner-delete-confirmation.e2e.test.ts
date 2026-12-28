@@ -28,7 +28,6 @@ describe('workbench conversation e2e', () => {
       await runE2ECase({
         acceptance: [
           'WB-SESSION-004-AC1',
-          'WB-SESSION-004-AC2',
           'WB-SESSION-004-AC4',
           'WB-SESSION-008-AC5',
           // 核对浏览器视图和弹窗释放，未遍历其他进程资源。

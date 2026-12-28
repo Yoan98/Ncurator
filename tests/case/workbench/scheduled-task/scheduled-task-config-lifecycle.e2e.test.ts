@@ -42,13 +42,11 @@ describe('workbench scheduled-task e2e', () => {
         acceptance: [
           'ST-FORM-001-AC1',
           'ST-FORM-001-AC2',
-          'ST-FORM-001-AC3',
           'ST-FORM-001-AC4',
           'ST-FORM-001-AC10',
           'ST-FORM-001-AC6',
           'ST-FORM-001-AC9',
           'ST-FORM-001-AC8',
-          'ST-FORM-001-AC7',
           'ST-SWITCH-001-AC3',
           'ST-SWITCH-001-AC1',
           'ST-DELETE-001-AC1',

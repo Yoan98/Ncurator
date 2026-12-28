@@ -131,6 +131,7 @@ const createTestService = async (options?: {
   vi.spyOn(telemetry, 'track')
   const deps: TestService['deps'] = {
     telemetryService: telemetry,
+    isImageGenerationEnabled: async () => (await storage.appSettings.get()).imageGenerationEnabled,
     partnerStore: storage.partner,
     partnerCacheService,
     chatMessageLogStore: storage.chatMessageLog,
@@ -1431,7 +1432,7 @@ describe('unit ai persistence backend', () => {
 
     const snapshot = await service.getPartnerSnapshot(run.partnerId)
     expect(snapshot.activeRuns).toEqual([])
-    expect(snapshot.runs[0]).toMatchObject({
+    expect(snapshot.runs?.[0]).toMatchObject({
       run: { status: 'completed' },
       pendingApproval: { batchId: 'background', source: { childRunId: 'child-background' } }
     })
@@ -2231,7 +2232,7 @@ describe('unit ai persistence backend', () => {
     listRunsByMessageIdsSpy.mockRestore()
   })
 
-  it('completed-run-message-log-is-restored-through-session-snapshot', async () => {
+  async function createServiceWithCompletedRun() {
     const setup = await createTestService()
     const run = await submitAiRun(setup)
     const service = setup.service
@@ -2254,8 +2255,12 @@ describe('unit ai persistence backend', () => {
       type: 'run_completed',
       runId: run.id
     })
+    return service
+  }
 
-    const snapshot = await setup.service.getPartnerSnapshot('partner-1')
+  it('completed-run-message-log-is-restored-through-session-snapshot', async () => {
+    const service = await createServiceWithCompletedRun()
+    const snapshot = await service.getPartnerSnapshot('partner-1')
 
     expect(snapshot.activeRuns).toEqual([])
     expect(snapshot.runs).toHaveLength(1)
@@ -2303,30 +2308,8 @@ describe('unit ai persistence backend', () => {
   })
 
   it('completed-run-message-log-is-restored-through-run-summaries', async () => {
-    const setup = await createTestService()
-    const run = await submitAiRun(setup)
-    const service = setup.service
-    await setup.storage.chatMessageLog.appendBatch({
-      partnerId: 'partner-1',
-      runId: run.id,
-      entries: [
-        { kind: 'annotation', eventType: 'thinking_started', payload: {} },
-        { kind: 'assistant', content: '先检索资料', toolCalls: [] },
-        { kind: 'annotation', eventType: 'thinking_completed', payload: {} }
-      ]
-    })
-
-    await service['queueRunEvent'](run.id, {
-      type: 'answer_completed',
-      runId: run.id,
-      text: 'final'
-    })
-    await service['queueRunEvent'](run.id, {
-      type: 'run_completed',
-      runId: run.id
-    })
-
-    const summaries = await setup.service.getPartnerRunSummaries('partner-1')
+    const service = await createServiceWithCompletedRun()
+    const summaries = await service.getPartnerRunSummaries('partner-1')
 
     expect(summaries.runs).toHaveLength(1)
     expect(summaries.runs[0].run.status).toBe('completed')

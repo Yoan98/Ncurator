@@ -31,7 +31,7 @@ export const HUMAN_GRAPH_RECURSION_LIMIT = 3000
  * 未知窗口：当窗口假设，实际预算 = floor(256_000 × 0.8) = 204_800。
  */
 export const DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS = 256_000
-export const CONTEXT_WINDOW_UTILIZATION_RATIO = 0.8
+const CONTEXT_WINDOW_UTILIZATION_RATIO = 0.8
 const MAX_RETAINED_USER_TOKENS = 20_000
 
 export const resolveModelContextTokens = (override?: number): number => {

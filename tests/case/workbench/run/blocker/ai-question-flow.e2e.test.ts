@@ -41,10 +41,9 @@ describe('workbench AI question e2e', () => {
           'WB-SESSION-014-AC2',
           'WB-SESSION-017-AC1',
           'WB-SESSION-017-AC2',
-          'WB-SESSION-017-AC3',
           'WB-SESSION-016-AC1',
           'WB-SESSION-016-AC3',
-          'WB-PANEL-006-AC2',
+          'WB-PANEL-006-AC2'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

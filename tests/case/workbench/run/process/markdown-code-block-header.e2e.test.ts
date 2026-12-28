@@ -348,11 +348,9 @@ describe('workbench run e2e', () => {
         acceptance: [
           'WB-COMPOSER-019-AC1',
           'WB-COMPOSER-019-AC5',
-          'WB-COMPOSER-019-AC2',
           'WB-COMPOSER-019-AC3',
-          'WB-COMPOSER-019-AC4',
           'WB-COMPOSER-003-AC10',
-          'WB-SESSION-017-AC1',
+          'WB-SESSION-017-AC1'
         ],
         caseId: CASE_ID,
         domain: 'workbench',

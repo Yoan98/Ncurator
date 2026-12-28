@@ -42,13 +42,12 @@ describe('settings workspace web e2e', () => {
           'SET-WEB-003-AC1',
           'SET-WEB-003-AC2',
           'SET-WEB-004-AC1',
-          'SET-WEB-004-AC2',
           'SET-WEB-004-AC3',
           'SET-WEB-004-AC4',
           'SET-WEB-004-AC10',
           'SET-WEB-003-AC5',
           // 核对零待索引时清理入口可用，不验证是否再次抓取。
-          'SET-WEB-004-AC9',
+          'SET-WEB-004-AC9'
         ],
         caseId: 'web-prepare-summary',
         domain: 'settings',
@@ -250,7 +249,7 @@ describe('settings workspace web e2e', () => {
             {
               name: 'prepare-updates-successful-web-sources',
               message:
-                '更新索引成功后，已成功处理的网页应转为已索引，并刷新摘要统计，对齐 SET-WEB-004-AC2。',
+                '更新索引成功后，已成功处理的网页应转为已索引，并刷新摘要统计，对齐 SET-WEB-004-AC1。',
               data: result
             }
           )

@@ -34,15 +34,21 @@ export const renderChatQuotes = (quotes: readonly ChatQuote[] = []): string =>
     quotes.map(({ text }, index) => `${index + 1}. ${text}`).join('\n\n')
   )
 
-const renderSelection = (node: DocumentSelectionNode): string => {
+export type UserMessageView = 'full' | 'checkpoint'
+
+const renderSelection = (node: DocumentSelectionNode, view: UserMessageView): string => {
   const anchor = node.anchor
-  const locatorOnly = anchor?.kind === 'ppt' || anchor?.kind === 'excel'
+  const locatorOnly =
+    anchor?.kind === 'ppt' ||
+    anchor?.kind === 'excel' ||
+    (anchor?.kind === 'text' && view === 'checkpoint')
   const positioning = [renderSelectionPosition(node)]
   if (node.engineRef) positioning.push('ref=' + node.engineRef)
-  if (!locatorOnly) {
-    if (anchor?.kind === 'text' && anchor.sourceText !== node.selectedText) {
+  if (anchor?.kind === 'text') {
+    positioning.push(`字符范围（LF、UTF-16）：[${anchor.start},${anchor.end})`)
+    if (!locatorOnly && anchor.sourceText !== node.selectedText)
       positioning.push(renderUserBlock('源文件片段', anchor.sourceText))
-    }
+  } else if (!locatorOnly) {
     positioning.push(
       renderUserBlock('选中内容的前文', node.contextBefore),
       renderUserBlock('选中内容的后文', node.contextAfter)
@@ -89,7 +95,10 @@ export const buildReferenceScope = (input: {
   attachments: input.attachments || []
 })
 
-export const renderSelectedReferencesText = (scope: AiReferenceScope): string => {
+export const renderSelectedReferencesText = (
+  scope: AiReferenceScope,
+  view: UserMessageView = 'full'
+): string => {
   const documents = new Map<string, ReferencedDocument>()
   const addReference = (reference: SelectedReference): void => {
     const address = reference.kind === 'web' ? reference.url : reference.absolutePath
@@ -122,7 +131,7 @@ export const renderSelectedReferencesText = (scope: AiReferenceScope): string =>
   if (!scope.contentNodes) scope.selectedReferences.forEach(addReference)
   return [...documents.values()]
     .map((document, index) => {
-      const excerpts = document.selections.map(renderSelection).join('\n')
+      const excerpts = document.selections.map((node) => renderSelection(node, view)).join('\n')
       const ids = document.kbDocumentIds.join(', ')
       return `${index + 1}. ${document.address}${ids ? `\n知识库文档ID：${ids}` : ''}${excerpts ? `\n${excerpts}` : ''}`
     })

@@ -339,7 +339,7 @@ describe('unit workspace backend', () => {
           {
             name: 'workspace-scan-creates-persistent-job',
             message:
-              '检查目录变化应具备可用于页面恢复的持久化 job 信息，对齐 SET-WORKSPACE-003-AC1、SET-WORKSPACE-003-AC3。',
+              '检查目录变化应具备可用于页面恢复的持久化 job 信息，对齐 SET-WORKSPACE-003-AC1。',
             data: result
           }
         )

@@ -6,7 +6,7 @@ import { getPartnerToolResultDir } from '../../../assets/WorkspaceAssetService'
 
 import { estimateTextTokens, TOOL_RESULT_MAX_TOKENS, truncateMiddle } from '../utils/tokenEstimate'
 
-export const countPhysicalLines = (value: string): number => {
+const countPhysicalLines = (value: string): number => {
   const newline = /\r\n|\r|\n/gu
   let lines = 1
   while (newline.test(value)) lines++

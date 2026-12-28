@@ -1,8 +1,6 @@
 import { mainText } from './app/i18n'
 import { BrowserWindow, Notification } from 'electron'
-import type { AiRunRecord, AiRunStatus } from '../../shared/types'
-import type { AppSettingsStore } from './storage/domains/AppSettingsStore'
-import type { PartnerStore } from './storage/domains/PartnerStore'
+import type { AiRunRecord, AiRunStatus, AppSettings, Partner } from '../../shared/types'
 
 export type RunTerminalStatus = Extract<AiRunStatus, 'completed' | 'failed' | 'cancelled'>
 
@@ -12,8 +10,8 @@ type NotificationLike = {
 }
 
 type SystemNotificationServiceDeps = {
-  settingsStore: AppSettingsStore
-  partnerStore: Pick<PartnerStore, 'getPartner'>
+  settingsStore: { get: () => Promise<Pick<AppSettings, 'systemNotificationsEnabled'>> }
+  partnerStore: { getPartner: (id: string) => Promise<Pick<Partner, 'name'> | null> }
   getMainWindow: () => BrowserWindow | null
   createMainWindow?: () => BrowserWindow
   createNotification?: (options: Electron.NotificationConstructorOptions) => NotificationLike
@@ -21,22 +19,10 @@ type SystemNotificationServiceDeps = {
 }
 
 const STATUS_KEYS = {
-  waiting_human: {
-    partner: ['partnerRunNeedsAnswer', 'partnerRunNeedsAnswerBody'],
-    generic: ['runNeedsAnswer', 'runNeedsAnswerBody']
-  },
-  completed: {
-    partner: ['partnerRunCompleted', 'partnerRunCompletedBody'],
-    generic: ['runCompleted', 'runCompletedBody']
-  },
-  failed: {
-    partner: ['partnerRunFailed', 'partnerRunFailedBody'],
-    generic: ['runFailed', 'runFailedBody']
-  },
-  cancelled: {
-    partner: ['partnerRunCancelled', 'partnerRunCancelledBody'],
-    generic: ['runCancelled', 'runCancelledBody']
-  }
+  waiting_human: ['partnerRunNeedsAnswerBody', 'runNeedsAnswer', 'runNeedsAnswerBody'],
+  completed: ['partnerRunCompletedBody', 'runCompleted', 'runCompletedBody'],
+  failed: ['partnerRunFailedBody', 'runFailed', 'runFailedBody'],
+  cancelled: ['partnerRunCancelledBody', 'runCancelled', 'runCancelledBody']
 } as const
 
 export class SystemNotificationService {
@@ -73,18 +59,18 @@ export class SystemNotificationService {
 
     let partnerName: string | undefined
     try {
-      partnerName = (await this.deps.partnerStore.getPartner(run.partnerId))?.name.trim() || undefined
+      partnerName =
+        (await this.deps.partnerStore.getPartner(run.partnerId))?.name.trim() || undefined
     } catch {
       partnerName = undefined
     }
-    const keys = STATUS_KEYS[status]
-    const [titleKey, bodyKey] = partnerName ? keys.partner : keys.generic
+    const [statusBody, fallbackTitle, fallbackBody] = STATUS_KEYS[status]
     const copy = {
-      title: mainText(titleKey, partnerName ? { partnerName } : undefined),
-      body: mainText(bodyKey)
+      title: partnerName ?? mainText(fallbackTitle),
+      body: mainText(partnerName ? statusBody : fallbackBody)
     }
     const notification = (this.deps.createNotification || ((options) => new Notification(options)))(
-      { title: copy.title, body: copy.body, silent: false }
+      { ...copy, silent: false }
     )
 
     notification.on('click', () => {

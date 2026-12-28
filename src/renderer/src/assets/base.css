@@ -2033,7 +2033,8 @@ html[data-theme='dark'] .nc-account-trigger[data-signed-in='true'][aria-expanded
   width: 22px;
 }
 
-.nc-conversation-outline-item:hover .nc-conversation-outline-tick {
+.nc-conversation-outline-item:hover .nc-conversation-outline-tick,
+.nc-conversation-outline-item:focus-visible .nc-conversation-outline-tick {
   width: 26px;
   background: var(--notion-text-soft);
 }

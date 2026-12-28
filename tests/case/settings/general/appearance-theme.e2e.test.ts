@@ -104,10 +104,9 @@ describe('appearance theme', () => {
       await runE2ECase({
         acceptance: [
           'SET-GENERAL-007-AC1',
-          'SET-GENERAL-007-AC2',
           'SET-GENERAL-007-AC3',
           'SET-GENERAL-007-AC4',
-          'SET-GENERAL-007-AC5',
+          'SET-GENERAL-007-AC5'
         ],
         caseId: CASE_ID,
         domain: 'settings',
@@ -264,7 +263,7 @@ describe('appearance theme', () => {
             }
           )
 
-          // SET-GENERAL-007-AC2：跟随系统时 themeSource 为 system。
+          // SET-GENERAL-007-AC1：跟随系统时 themeSource 为 system。
           await runtime.assertThat(
             result.darkNativeThemeSource === 'dark' &&
               result.lightNativeThemeSource === 'light' &&

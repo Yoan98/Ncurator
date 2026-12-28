@@ -69,7 +69,6 @@ describe('ai unit selected context workspace path', () => {
             },
             {
               kind: 'web',
-              workspaceId: 'workspace-1',
               webSourceId: 'web-1',
               name: '内部规范',
               url: 'https://example.com/policy',
@@ -86,7 +85,6 @@ describe('ai unit selected context workspace path', () => {
           selectedReferences: [
             {
               kind: 'web',
-              workspaceId: 'workspace-1',
               webSourceId: 'web-1',
               name: '内部规范',
               url: 'https://example.com/policy',
@@ -132,6 +130,41 @@ describe('ai unit selected context workspace path', () => {
     expect(text).toContain('1. /tmp/example.docx')
   })
 
+  it.each(['index.ts', 'main.py', 'Dockerfile', 'notes.md'])(
+    'uses the text anchor alone to render %s and retain only its locator',
+    (name) => {
+      const prefix = '🌿\n'
+      const selectedText = '正文</选中内容>'
+      const sourceText = name === 'notes.md' ? '**' + selectedText + '**' : selectedText
+      const start = prefix.length
+      const end = start + sourceText.length
+      const scope = buildReferenceScope({
+        contentNodes: [
+          {
+            kind: 'document_selection',
+            id: 'excerpt',
+            number: 1,
+            filePath: '/tmp/' + name,
+            selectedText,
+            contextBefore: prefix,
+            contextAfter: '下文',
+            children: [],
+            anchor: { kind: 'text', start, end, startLine: 2, endLine: 2, sourceText }
+          }
+        ]
+      })
+      const full = renderSelectedReferencesText(scope)
+      const location = `行号：第 2 行\n字符范围（LF、UTF-16）：[3,${end})`
+      expect(full).toContain(location)
+      expect(full).toContain(selectedText)
+      expect(full).toContain(sourceText)
+      expect(full).not.toMatch(/🌿|下文|选中内容的前文|选中内容的后文/)
+      expect(renderSelectedReferencesText(scope, 'checkpoint')).toBe(
+        `1. /tmp/${name}\n<用户选中片段1>\n<定位信息>\n${location}\n</定位信息>\n</用户选中片段1>`
+      )
+    }
+  )
+
   it('groups text excerpts by document, preserves differing source and omits empty blocks', () => {
     const text = renderSelectedReferencesText(
       buildReferenceScope({
@@ -147,7 +180,7 @@ describe('ai unit selected context workspace path', () => {
           anchor: {
             kind: 'text',
             start: 0,
-            end: selectedText.length,
+            end: index === 0 ? selectedText.length : 'before **bold** after'.length,
             startLine: 1,
             endLine: 1,
             sourceText: index === 0 ? selectedText : 'before **bold** after'
@@ -161,7 +194,7 @@ describe('ai unit selected context workspace path', () => {
     expect(text).toContain('</用户选中片段1>\n<用户选中片段2>')
     expect(text.split('<源文件片段>')).toHaveLength(2)
     expect(text).toContain(
-      '<定位信息>\n行号：第 1 行\n<源文件片段>\nbefore **bold** after\n</源文件片段>\n</定位信息>'
+      '<定位信息>\n行号：第 1 行\n字符范围（LF、UTF-16）：[0,21)\n<源文件片段>\nbefore **bold** after\n</源文件片段>\n</定位信息>'
     )
     expect(text).not.toContain('<选中内容的前文>')
     expect(text).not.toContain('<选中内容的后文>')
@@ -188,7 +221,7 @@ describe('ai unit selected context workspace path', () => {
       anchor: { kind: 'text', start: 0, end: 4, startLine: 3, endLine: 3, sourceText: '选中原文' },
       selectedText: '选中原文',
       location: '位置：第 3 行',
-      position: '行号：第 3 行'
+      position: '行号：第 3 行\n字符范围（LF、UTF-16）：[0,4)'
     },
     {
       name: 'multiple text lines',
@@ -203,7 +236,7 @@ describe('ai unit selected context workspace path', () => {
       },
       selectedText: '第一行\n第二行\n第三行',
       location: '位置：第 3–5 行',
-      position: '行号：第 3–5 行'
+      position: '行号：第 3–5 行\n字符范围（LF、UTF-16）：[0,11)'
     },
     {
       name: 'single PDF page',

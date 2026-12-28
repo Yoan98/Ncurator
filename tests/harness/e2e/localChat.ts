@@ -1,0 +1,196 @@
+import { createServer, type ServerResponse } from 'node:http'
+import type { E2ETestRuntime } from './run-e2e-case'
+import { createModelConfigThroughSettingsUi } from './settings'
+import {
+  createPartnerThroughWorkbenchUi,
+  decideWorkbenchApprovalBatch,
+  sendWorkbenchMessage,
+  waitForWorkbenchAiEvent,
+  navigateToWorkbench,
+  prepareWorkbenchWorkspaceThroughUi,
+  selectWorkbenchModel
+} from './workbench'
+
+// Only the external provider is scripted. Requests still pass through the desktop
+// model configuration, run service, tool execution and event persistence.
+type Reply = string | { error: number } | { tool: string; args: object }
+const model = 'local-e2e'
+const stream = (res: ServerResponse, delta: object) => {
+  const id = crypto.randomUUID()
+  res.writeHead(200, { 'content-type': 'text/event-stream' })
+  const frame = (chunk: object, finish_reason: string | null) => {
+    res.write(
+      'data: ' +
+        JSON.stringify({
+          id,
+          model,
+          object: 'chat.completion.chunk',
+          choices: [{ index: 0, delta: chunk, finish_reason }]
+        }) +
+        '\n\n'
+    )
+  }
+  frame({ role: 'assistant', ...delta }, null)
+  return {
+    append: (content: string) => frame({ content }, null),
+    finish: (finishReason: 'length' | 'stop' | 'tool_calls') => {
+      frame({}, finishReason)
+      res.end('data: [DONE]\n\n')
+    }
+  }
+}
+const complete = (res: ServerResponse, reply: Reply) => {
+  if (typeof reply !== 'string' && 'error' in reply) {
+    res.writeHead(reply.error, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ error: { message: 'local provider unavailable' } }))
+    return
+  }
+  const text = typeof reply === 'string'
+  const delta = text
+    ? { content: reply }
+    : {
+        tool_calls: [
+          {
+            index: 0,
+            id: crypto.randomUUID(),
+            type: 'function',
+            function: { name: reply.tool, arguments: JSON.stringify(reply.args) }
+          }
+        ]
+      }
+  stream(res, delta).finish(text ? 'stop' : 'tool_calls')
+}
+
+export const startLocalChat = async (
+  runtime: E2ETestRuntime,
+  partner: string,
+  rootPath?: string
+) => {
+  const pending: ServerResponse[] = []
+  const steps: Reply[] = []
+  const server = createServer((req, res) => {
+    req.on('error', () => res.destroy())
+    req.resume()
+    if (req.method === 'GET' && req.url?.endsWith('/models')) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(
+        JSON.stringify({
+          object: 'list',
+          data: [{ id: model, object: 'model', owned_by: 'local' }]
+        })
+      )
+      return
+    }
+    if (req.method !== 'POST' || !req.url?.endsWith('/chat/completions')) {
+      res.writeHead(404).end()
+      return
+    }
+    const step = steps.shift()
+    if (step !== undefined) complete(res, step)
+    else {
+      pending.push(res)
+      res.on('close', () => {
+        const i = pending.indexOf(res)
+        if (i !== -1) pending.splice(i, 1)
+      })
+    }
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  runtime.registerResource({
+    name: 'loopback-chat',
+    phase: 'after-app-close',
+    dispose: async () => {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+        server.closeAllConnections()
+      })
+    }
+  })
+  const address = server.address()
+  if (!address || typeof address === 'string') throw Error('missing local chat port')
+  const { page } = runtime
+  await createModelConfigThroughSettingsUi(page, {
+    name: '本机测试模型',
+    baseUrl: 'http://127.0.0.1:' + address.port + '/v1',
+    apiKey: 'local-only'
+  })
+  if (rootPath) await prepareWorkbenchWorkspaceThroughUi(page, { rootPath, prepareFiles: false })
+  await navigateToWorkbench(page, { waitForSessionListText: false })
+  await createPartnerThroughWorkbenchUi(page, partner)
+  await selectWorkbenchModel(page, model, { preferCustom: true })
+  return {
+    waiting: () => pending.length,
+    beginText: (content: string) => {
+      const res = pending.shift()
+      if (!res) throw Error('没有等待中的模型请求')
+      const { finish, append } = stream(res, { content })
+      return { append, disconnect: () => res.destroy(), finish }
+    },
+    reply: (value: Reply) => {
+      const res = pending.shift()
+      if (res) complete(res, value)
+      else steps.push(value)
+    }
+  }
+}
+
+export const disableHostNotifications = async (app: E2ETestRuntime['electronApp']) => {
+  await app.evaluate(({ Notification }) => {
+    Notification.isSupported = () => false
+  })
+}
+
+// One fixed command in a fresh chat. Handle an approval only via the visible card.
+export const runLocalTerminalTask = async (
+  runtime: E2ETestRuntime,
+  rootPath: string,
+  input: { message: string; command: string; maxWaitSeconds: number }
+) => {
+  const { page } = runtime
+  const chat = await startLocalChat(runtime, '终端伙伴', rootPath)
+  chat.reply({
+    tool: 'terminal_run',
+    args: { workdir: rootPath, command: input.command, maxWaitSeconds: input.maxWaitSeconds }
+  })
+  await sendWorkbenchMessage(page, input.message)
+  const timeoutMs = (input.maxWaitSeconds + 10) * 1000
+  let event = await waitForWorkbenchAiEvent(runtime, {
+    name: '终端执行或审批',
+    timeoutMs,
+    matches: (e) =>
+      e.type === 'terminal_review_started' ||
+      e.type === 'approval_batch_required' ||
+      e.type === 'tool_call_result'
+  })
+  if (event.type === 'terminal_review_started') {
+    // The local provider cannot assess a command. Exercise the normal manual review fallback.
+    chat.reply({ error: 401 })
+    event = await waitForWorkbenchAiEvent(runtime, {
+      name: '等待人工审批',
+      timeoutMs: 10000,
+      matches: (e) => e.type === 'approval_batch_required'
+    })
+  }
+  if (event.type === 'approval_batch_required') {
+    const [item] = event.items
+    if (
+      event.items.length !== 1 ||
+      item.toolName !== 'terminal_run' ||
+      item.command !== input.command ||
+      item.workdir !== rootPath
+    )
+      throw Error('审批内容与临时工作区的测试指令不符')
+    await decideWorkbenchApprovalBatch(runtime, page, { event, action: 'approve' })
+    event = await waitForWorkbenchAiEvent(runtime, {
+      name: '终端返回',
+      timeoutMs,
+      matches: (e) => e.type === 'tool_call_result'
+    })
+  }
+  if (event.type !== 'tool_call_result' || event.toolName !== 'terminal_run' || !event.result)
+    throw Error('没有终端结果')
+  return { chat, result: event.result }
+}

@@ -613,7 +613,7 @@ describe('WpsSyncService', () => {
     expect(service.getPort()).toBeUndefined()
   })
 
-  it('closes an open document then opens it after write', async () => {
+  async function startInstalledWpsService() {
     const addonDir = await createTempDir('ncurator-wps-addon-dir-')
     const service = createSyncService({
       readAvailability: async () => 'enabled',
@@ -625,13 +625,18 @@ describe('WpsSyncService', () => {
       }
     })
     await service.start()
-    const port = service.getPort()
+    const port = service.getPort() as number
     expect(port).toBeTruthy()
+    return { service, port }
+  }
 
-    const stream = readSseEvents(port as number)
+  async function beginWpsDocumentClose() {
+    const { service, port } = await startInstalledWpsService()
+
+    const stream = readSseEvents(port)
     await waitFor(() => stream.events.some((event) => event.type === 'ping'))
 
-    await reportOpenItems(port as number, {
+    await reportOpenItems(port, {
       component: 'wps',
       clientId: stream.clientId,
       fullNames: ['/tmp/opened.docx']
@@ -640,7 +645,12 @@ describe('WpsSyncService', () => {
 
     const closing = service.prepareClose('/tmp/opened.docx')
     await waitFor(() => stream.events.some((event) => event.type === 'close'))
-    await postReport(port as number, {
+    return { service, port, stream, closing }
+  }
+
+  it('closes an open document then opens it after write', async () => {
+    const { service, port, stream, closing } = await beginWpsDocumentClose()
+    await postReport(port, {
       kind: 'close-result',
       component: 'wps',
       clientId: stream.clientId,
@@ -668,58 +678,14 @@ describe('WpsSyncService', () => {
   })
 
   it('treats add-in disconnect during close as released', async () => {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort()
-    expect(port).toBeTruthy()
-
-    const stream = readSseEvents(port as number)
-    await waitFor(() => stream.events.some((event) => event.type === 'ping'))
-    await reportOpenItems(port as number, {
-      component: 'wps',
-      clientId: stream.clientId,
-      fullNames: ['/tmp/opened.docx']
-    })
-    const closing = service.prepareClose('/tmp/opened.docx')
-    await waitFor(() => stream.events.some((event) => event.type === 'close'))
+    const { service, stream, closing } = await beginWpsDocumentClose()
     stream.close()
     expect(await closing).toBe(true)
     expect(service.getOpenRegistry().isOpen('/tmp/opened.docx')).toBe(false)
   })
 
   it('refuses to write when the add-in reports the close failed', async () => {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort() as number
-
-    const stream = readSseEvents(port)
-    await waitFor(() => stream.events.some((event) => event.type === 'ping'))
-    await reportOpenItems(port, {
-      component: 'wps',
-      clientId: stream.clientId,
-      fullNames: ['/tmp/opened.docx']
-    })
-
-    const closing = service.prepareClose('/tmp/opened.docx')
-    await waitFor(() => stream.events.some((event) => event.type === 'close'))
+    const { service, port, stream, closing } = await beginWpsDocumentClose()
     await postReport(port, {
       kind: 'close-result',
       component: 'wps',
@@ -738,19 +704,8 @@ describe('WpsSyncService', () => {
   })
 
   it('sends close and open only to the add-in instance holding the document', async () => {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
     const openPath = vi.spyOn(shell, 'openPath').mockResolvedValue('')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort() as number
+    const { service, port } = await startInstalledWpsService()
 
     const stale = readSseEvents(port, 'et', 'stale-et')
     const live = readSseEvents(port, 'et', 'live-et')
@@ -803,18 +758,7 @@ describe('WpsSyncService', () => {
   })
 
   it('drops an instance documents when its stream disconnects', async () => {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort() as number
+    const { service, port } = await startInstalledWpsService()
 
     const stream = readSseEvents(port, 'wpp', 'ghost-wpp')
     await waitFor(() => stream.events.some((event) => event.type === 'ping'))
@@ -831,31 +775,9 @@ describe('WpsSyncService', () => {
   })
 
   it('flushes a pending excerpt when the add-in reconnects after last-document close', async () => {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
     const openPath = vi.spyOn(shell, 'openPath').mockResolvedValue('')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort()
-    expect(port).toBeTruthy()
-
-    const first = readSseEvents(port as number)
-    await waitFor(() => first.events.some((event) => event.type === 'ping'))
-    await reportOpenItems(port as number, {
-      component: 'wps',
-      clientId: first.clientId,
-      fullNames: ['/tmp/opened.docx']
-    })
-    const closing = service.prepareClose('/tmp/opened.docx')
-    await waitFor(() => first.events.some((event) => event.type === 'close'))
-    await postReport(port as number, {
+    const { service, port, stream: first, closing } = await beginWpsDocumentClose()
+    await postReport(port, {
       kind: 'close-result',
       component: 'wps',
       clientId: first.clientId,
@@ -873,10 +795,10 @@ describe('WpsSyncService', () => {
     service.notifyWritten('/tmp/opened.docx')
     await expectShellReopen('/tmp/opened.docx', 'wps')
 
-    const second = readSseEvents(port as number)
+    const second = readSseEvents(port)
     await waitFor(() => second.events.some((event) => event.type === 'ping'))
     expect(second.events.some((event) => event.type === 'open')).toBe(false)
-    await reportOpenItems(port as number, {
+    await reportOpenItems(port, {
       component: 'wps',
       clientId: second.clientId,
       fullNames: ['/tmp/opened.docx']
@@ -891,20 +813,8 @@ describe('WpsSyncService', () => {
   })
 
   async function closeSheet(close: { remaining: number; placeholder?: boolean }) {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
     const openPath = vi.spyOn(shell, 'openPath').mockResolvedValue('')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort() as number
-    expect(port).toBeTruthy()
+    const { service, port } = await startInstalledWpsService()
 
     const stream = readSseEvents(port, 'et')
     await waitFor(() => stream.events.some((event) => event.type === 'ping'))
@@ -994,22 +904,10 @@ describe('WpsSyncService', () => {
   })
 
   it('registers a successful reload-result so the next close can find the document', async () => {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort()
-    expect(port).toBeTruthy()
+    const { service, port } = await startInstalledWpsService()
     expect(service.getOpenRegistry().isOpen('/tmp/opened.docx')).toBe(false)
 
-    await postReport(port as number, {
+    await postReport(port, {
       kind: 'reload-result',
       component: 'wps',
       clientId: 'writer-1',
@@ -1026,25 +924,13 @@ describe('WpsSyncService', () => {
   })
 
   it('sends open only to the matching office component', async () => {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort()
-    expect(port).toBeTruthy()
+    const { service, port } = await startInstalledWpsService()
 
-    const word = readSseEvents(port as number, 'wps')
-    const excel = readSseEvents(port as number, 'et')
+    const word = readSseEvents(port, 'wps')
+    const excel = readSseEvents(port, 'et')
     await waitFor(() => word.events.some((event) => event.type === 'ping'))
     await waitFor(() => excel.events.some((event) => event.type === 'ping'))
-    await reportOpenItems(port as number, {
+    await reportOpenItems(port, {
       component: 'wps',
       clientId: word.clientId,
       fullNames: ['/tmp/opened.docx']
@@ -1100,22 +986,10 @@ describe('WpsSyncService', () => {
   })
 
   it('records dispatches on GET /status even without connected add-ins', async () => {
-    const addonDir = await createTempDir('ncurator-wps-addon-dir-')
-    const service = createSyncService({
-      readAvailability: async () => 'enabled',
-      skipInstall: false,
-      preferredPort: 0,
-      installer: {
-        install: async () => ({ installed: true, addonDir }),
-        writePort: async () => undefined
-      }
-    })
-    await service.start()
-    const port = service.getPort()
-    expect(port).toBeTruthy()
+    const { service, port } = await startInstalledWpsService()
 
     service.notifyWritten('/tmp/opened.docx')
-    await postReport(port as number, {
+    await postReport(port, {
       kind: 'reload-result',
       component: 'wps',
       clientId: 'writer-1',

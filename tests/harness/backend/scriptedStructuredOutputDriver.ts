@@ -201,6 +201,51 @@ export const createScriptedStructuredOutputDriver = (script: LlmScript): AiLlmDr
     }
   }
 
+  type TextInput = Parameters<NonNullable<AiLlmDriver['chatText' | 'chatMessages']>>[0]
+  const runTextStep = async (input: TextInput): Promise<AiLlmTextDriverResult> => {
+    const fromMessages = 'messages' in input
+    const { payload, step } = nextCall({
+      caller: input.caller,
+      schemaName: input.schemaName,
+      system: fromMessages ? '' : input.system,
+      user: fromMessages ? buildUserTextFromMessages(input.messages) : input.user,
+      mode: 'text'
+    })
+
+    if (isErrorStep(step)) throw new Error(step.error)
+    if (isWaitForAbortStep(step)) {
+      return waitForAbort({ signal: input.signal, onAbortError: step.onAbortError })
+    }
+    if (isDelayedErrorStep(step)) {
+      await new Promise((resolve) => setTimeout(resolve, step.waitMs))
+      throw new Error(step.thenError)
+    }
+
+    let output: string
+    let explicitChunks: string[] | undefined
+    if (typeof step === 'function') {
+      const resolved = await step(payload)
+      output = typeof resolved === 'string' ? resolved : resolveTextFromObjectOutput(resolved)
+    } else if (isTextOutputStep(step)) {
+      output = step.text
+      explicitChunks = step.chunks
+    } else if (isObjectOutputStep(step)) {
+      output = resolveTextFromObjectOutput(step.output)
+      explicitChunks = step.chunks
+    } else {
+      const kind = fromMessages ? 'messages' : 'text'
+      throw new Error(
+        `invalid scripted ${kind} step: caller=${payload.caller}; callIndex=${payload.callIndex}`
+      )
+    }
+
+    emitChunks(
+      toChunkList({ rawText: output, explicitChunks, streamingMode: input.streamingMode }),
+      input.observer?.onDelta
+    )
+    return { output, rawText: output, streamed: input.streamingMode === 'force_stream' }
+  }
+
   return {
     chatStructured: async (input): Promise<AiLlmStructuredDriverResult> => {
       const { payload, step } = nextCall({
@@ -302,168 +347,8 @@ export const createScriptedStructuredOutputDriver = (script: LlmScript): AiLlmDr
       )
     },
 
-    chatText: async (input): Promise<AiLlmTextDriverResult> => {
-      const { payload, step } = nextCall({
-        caller: input.caller,
-        schemaName: input.schemaName,
-        system: input.system,
-        user: input.user,
-        mode: 'text'
-      })
-
-      if (typeof step === 'function') {
-        const resolved = await step(payload)
-        const output =
-          typeof resolved === 'string' ? resolved : resolveTextFromObjectOutput(resolved)
-        emitChunks(
-          toChunkList({
-            rawText: output,
-            streamingMode: input.streamingMode
-          }),
-          input.observer?.onDelta
-        )
-        return {
-          output,
-          rawText: output,
-          streamed: input.streamingMode === 'force_stream'
-        }
-      }
-
-      if (isErrorStep(step)) {
-        throw new Error(step.error)
-      }
-
-      if (isWaitForAbortStep(step)) {
-        return await waitForAbort({
-          signal: input.signal,
-          onAbortError: step.onAbortError
-        })
-      }
-
-      if (isDelayedErrorStep(step)) {
-        await new Promise((resolve) => setTimeout(resolve, step.waitMs))
-        throw new Error(step.thenError)
-      }
-
-      if (isTextOutputStep(step)) {
-        emitChunks(
-          toChunkList({
-            rawText: step.text,
-            explicitChunks: step.chunks,
-            streamingMode: input.streamingMode
-          }),
-          input.observer?.onDelta
-        )
-        return {
-          output: step.text,
-          rawText: step.text,
-          streamed: input.streamingMode === 'force_stream'
-        }
-      }
-
-      if (isObjectOutputStep(step)) {
-        const output = resolveTextFromObjectOutput(step.output)
-        emitChunks(
-          toChunkList({
-            rawText: output,
-            explicitChunks: step.chunks,
-            streamingMode: input.streamingMode
-          }),
-          input.observer?.onDelta
-        )
-        return {
-          output,
-          rawText: output,
-          streamed: input.streamingMode === 'force_stream'
-        }
-      }
-
-      throw new Error(
-        `invalid scripted text step: caller=${payload.caller}; callIndex=${payload.callIndex}`
-      )
-    },
-
-    chatMessages: async (input): Promise<AiLlmTextDriverResult> => {
-      const user = buildUserTextFromMessages(input.messages)
-      const { payload, step } = nextCall({
-        caller: input.caller,
-        schemaName: input.schemaName,
-        system: '',
-        user,
-        mode: 'text'
-      })
-
-      if (typeof step === 'function') {
-        const resolved = await step(payload)
-        const output =
-          typeof resolved === 'string' ? resolved : resolveTextFromObjectOutput(resolved)
-        emitChunks(
-          toChunkList({
-            rawText: output,
-            streamingMode: input.streamingMode
-          }),
-          input.observer?.onDelta
-        )
-        return {
-          output,
-          rawText: output,
-          streamed: input.streamingMode === 'force_stream'
-        }
-      }
-
-      if (isErrorStep(step)) {
-        throw new Error(step.error)
-      }
-
-      if (isWaitForAbortStep(step)) {
-        return await waitForAbort({
-          signal: input.signal,
-          onAbortError: step.onAbortError
-        })
-      }
-
-      if (isDelayedErrorStep(step)) {
-        await new Promise((resolve) => setTimeout(resolve, step.waitMs))
-        throw new Error(step.thenError)
-      }
-
-      if (isTextOutputStep(step)) {
-        emitChunks(
-          toChunkList({
-            rawText: step.text,
-            explicitChunks: step.chunks,
-            streamingMode: input.streamingMode
-          }),
-          input.observer?.onDelta
-        )
-        return {
-          output: step.text,
-          rawText: step.text,
-          streamed: input.streamingMode === 'force_stream'
-        }
-      }
-
-      if (isObjectOutputStep(step)) {
-        const output = resolveTextFromObjectOutput(step.output)
-        emitChunks(
-          toChunkList({
-            rawText: output,
-            explicitChunks: step.chunks,
-            streamingMode: input.streamingMode
-          }),
-          input.observer?.onDelta
-        )
-        return {
-          output,
-          rawText: output,
-          streamed: input.streamingMode === 'force_stream'
-        }
-      }
-
-      throw new Error(
-        `invalid scripted messages step: caller=${payload.caller}; callIndex=${payload.callIndex}`
-      )
-    },
+    chatText: runTextStep,
+    chatMessages: runTextStep,
 
     chatTools: async (input): Promise<AiLlmToolCallDriverResult> => {
       const user = buildUserTextFromMessages(input.messages)

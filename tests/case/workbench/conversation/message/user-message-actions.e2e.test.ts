@@ -130,8 +130,6 @@ describe('workbench conversation e2e', () => {
       await runE2ECase({
         acceptance: [
           'WB-SESSION-015-AC1',
-          'WB-SESSION-015-AC2',
-          'WB-SESSION-015-AC3',
           'WB-SESSION-015-AC7',
           'WB-SESSION-015-AC5',
           'WB-COMPOSER-009-AC4',
@@ -356,6 +354,7 @@ describe('workbench conversation e2e', () => {
             page,
             workbenchSelectors.userMessageTimePrefix
           ).first()
+          // WB-SESSION-013-AC2 至 AC4 这里只验证时间条和格式。30 分钟边界与跨日仅有 message-time-label 单测。
           const timeLabelVisible = await timeLabel.isVisible().catch(() => false)
           const timeLabelText = ((await timeLabel.textContent().catch(() => '')) || '').trim()
           await copyButton.click()

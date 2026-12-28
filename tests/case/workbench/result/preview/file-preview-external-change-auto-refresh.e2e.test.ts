@@ -1,9 +1,15 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import ExcelJS from 'exceljs'
-import { addBlankSlide, addSlideTextBox, createPresentation, savePresentation } from '@office-kit/pptx'
+import {
+  addBlankSlide,
+  addSlideTextBox,
+  createPresentation,
+  savePresentation
+} from '@office-kit/pptx'
 import { describe, it } from 'vitest'
 import { writeRichTestDocxFile } from '../../../../harness/backend/aiToolHarness'
+import { observeExternalNotices } from '../../../../harness/e2e/filePreview'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import { copyExcelCell } from '../../../../harness/e2e/excel'
 import {
@@ -17,7 +23,6 @@ import {
 } from '../../../../harness/e2e/workbench'
 
 const CASE_ID = 'file-preview-external-change-auto-refresh'
-const EXTERNAL_CHANGE_NOTICE = '检测到当前文件被外部修改，已自动刷新'
 const EXTERNAL_APPLICATION_NOTICE = '如果外部应用仍显示旧内容，请关闭该文档后重新打开。'
 
 const writePptx = async (filePath: string, marker: string): Promise<void> => {
@@ -95,30 +100,7 @@ describe('workbench result e2e', () => {
               )
             )
           )
-          await page.evaluate((noticeText) => {
-            const target = window as unknown as {
-              __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number
-              __NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__?: MutationObserver
-            }
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ = 0
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__?.disconnect()
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__ = new MutationObserver(
-              (mutations) => {
-                if (
-                  mutations.some((mutation) =>
-                    [...mutation.addedNodes].some((node) => node.textContent?.includes(noticeText))
-                  )
-                ) {
-                  target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ =
-                    (target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0) + 1
-                }
-              }
-            )
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__.observe(document.body, {
-              childList: true,
-              subtree: true
-            })
-          }, EXTERNAL_CHANGE_NOTICE)
+          const notices = await observeExternalNotices(runtime)
 
           await fs.writeFile(markdownPath, '# External Watch\n\nfirst external content')
           await fs.writeFile(markdownPath, '# External Watch\n\nsecond external content')
@@ -127,12 +109,7 @@ describe('workbench result e2e', () => {
             .getByText('final external content', { exact: true })
             .waitFor({ timeout: 30_000 })
           await page.waitForTimeout(500)
-          const markdownExternalNoticeAbsent =
-            (await page.evaluate(
-              () =>
-                (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                  .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0
-            )) === 0
+          const markdownExternalNoticeAbsent = (await notices.count()) === 0
 
           await openWorkbenchWorkspaceFile(runtime, 'external-watch.txt')
           const textEditor = getWorkbenchLocator(page, workbenchSelectors.plainTextEditor)
@@ -150,12 +127,7 @@ describe('workbench result e2e', () => {
           const inactiveFileDidNotRefreshCurrentPreview = await textEditor.evaluate((element) =>
             (element as HTMLTextAreaElement).value.includes('original text content')
           )
-          const inactiveFileNoticeAbsent =
-            (await page.evaluate(
-              () =>
-                (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                  .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0
-            )) === 0
+          const inactiveFileNoticeAbsent = (await notices.count()) === 0
 
           await page.getByRole('button', { name: '选择打开应用' }).last().click()
           await page
@@ -195,17 +167,8 @@ describe('workbench result e2e', () => {
             .waitFor({
               timeout: 30_000
             })
-          await page.waitForFunction(
-            (expectedCount) =>
-              (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ === expectedCount,
-            1
-          )
-          const docxRefreshNoticeCount = await page.evaluate(
-            () =>
-              (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0
-          )
+          await notices.waitForCount(1)
+          const docxRefreshNoticeCount = await notices.count()
 
           await openWorkbenchWorkspaceFile(runtime, 'external-watch.pptx')
           const pptViewer = page.getByTestId('ppt-preview-viewer')
@@ -228,17 +191,8 @@ describe('workbench result e2e', () => {
             )
             .then(() => true)
             .catch(() => false)
-          await page.waitForFunction(
-            (expectedCount) =>
-              (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ === expectedCount,
-            docxRefreshNoticeCount + 1
-          )
-          const pptxRefreshNoticeCount = await page.evaluate(
-            () =>
-              (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0
-          )
+          await notices.waitForCount(docxRefreshNoticeCount + 1)
+          const pptxRefreshNoticeCount = await notices.count()
 
           await openWorkbenchWorkspaceFile(runtime, 'external-watch.xlsx')
           await getWorkbenchLocator(page, workbenchSelectors.workspaceExplorerToggle).click()
@@ -263,52 +217,15 @@ describe('workbench result e2e', () => {
           const xlsxPreviewRefreshed =
             originalExcelCell === 'original xlsx content' &&
             refreshedExcelCell === 'refreshed xlsx content'
-          await page.waitForFunction(
-            (expectedCount) =>
-              (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ === expectedCount,
-            pptxRefreshNoticeCount + 1
-          )
-          const xlsxRefreshNoticeCount = await page.evaluate(
-            () =>
-              (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0
-          )
+          await notices.waitForCount(pptxRefreshNoticeCount + 1)
+          const xlsxRefreshNoticeCount = await notices.count()
 
           await page.waitForTimeout(600)
-          await page.evaluate((noticeText) => {
-            const target = window as unknown as {
-              __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number
-              __NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__?: MutationObserver
-            }
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ = 0
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__?.disconnect()
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__ = new MutationObserver(
-              (mutations) => {
-                if (
-                  mutations.some((mutation) =>
-                    [...mutation.addedNodes].some((node) => node.textContent?.includes(noticeText))
-                  )
-                ) {
-                  target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ =
-                    (target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0) + 1
-                }
-              }
-            )
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__.observe(document.body, {
-              childList: true,
-              subtree: true
-            })
-          }, EXTERNAL_CHANGE_NOTICE)
+          await notices.reset()
           await page.getByRole('button', { name: '关闭 external-watch.xlsx' }).click()
           await writeXlsx(xlsxPath, 'changed after tab close')
           await page.waitForTimeout(1_000)
-          const closedFileNoticeAbsent =
-            (await page.evaluate(
-              () =>
-                (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                  .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0
-            )) === 0
+          const closedFileNoticeAbsent = (await notices.count()) === 0
           const signals = await runtime.collectSignals()
 
           return {

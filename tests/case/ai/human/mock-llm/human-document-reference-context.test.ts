@@ -243,6 +243,7 @@ describe('ai human mock-llm backend', () => {
             ensureEmbeddingReady: runtime.ensureEmbeddingReady,
             aiFileChangeService: runtime.aiFileChangeService,
             runResourceManager: new AiRunResourceManager(),
+            isImageGenerationEnabled: async () => false,
             autoStartRuns: false
           })
         const service = createService()
@@ -338,7 +339,7 @@ describe('ai human mock-llm backend', () => {
         const afterBrain = await storage.chatMessageLog.list(partnerId)
         const queued = await service.submit({
           ...request,
-          contentNodes: [second, formats[2]]
+          contentNodes: [second, formats[2], formats[0]]
         })
         const pending = (await storage.aiRun.getRun(accepted.run.id))?.pendingMessages?.[0]
         await createService().failInterruptedRuns()
@@ -347,7 +348,7 @@ describe('ai human mock-llm backend', () => {
         const restoredUser = restoredRecords.find(
           (record) =>
             record.entry.kind === 'user' &&
-            record.entry.context?.contentNodes?.length === 2 &&
+            record.entry.context?.contentNodes?.length === 3 &&
             record.entry.context.contentNodes[0].kind === 'document_selection' &&
             record.entry.context.contentNodes[0].id === second.id
         )?.entry
@@ -357,8 +358,11 @@ describe('ai human mock-llm backend', () => {
           frozen: brainContent === user.content,
           userCount: afterBrain.filter((record) => record.entry.kind === 'user').length,
           body: user.content,
+          retained: user.retainedContent ?? null,
           literalText,
           excelSnapshot,
+          restoredRetained:
+            restoredUser?.kind === 'user' ? (restoredUser.retainedContent ?? null) : null,
           restoredBody: restoredUser?.kind === 'user' ? restoredUser.content : '',
           originalUnchanged: restoredRecords.some(
             (record) => record.entry.kind === 'user' && record.entry.content === user.content
@@ -371,6 +375,7 @@ describe('ai human mock-llm backend', () => {
         }
       },
       assert: async (result, runtime) => {
+        const selectedBlock = '<选中内容>\n' + result.literalText + '\n</选中内容>\n'
         const selections = result.contentNodes.filter((node) => node.kind === 'document_selection')
         const firstRef = selections.find((n) => n.id === 'selection-1')?.engineRef
         const secondRef = selections.find((n) => n.id === 'selection-2')?.engineRef
@@ -401,7 +406,8 @@ describe('ai human mock-llm backend', () => {
             !/<\/用户选中片段\d+>\n\n<用户选中片段/.test(result.body) &&
             !result.body.includes('知识库文档ID：无') &&
             result.body.includes('<用户选中片段1>\n<选中内容>\nHello\n</选中内容>') &&
-            result.body.includes('<选中内容>\n' + result.literalText + '\n</选中内容>') &&
+            result.body.includes(selectedBlock) &&
+            result.retained === result.body.replace(selectedBlock, '') &&
             result.body.includes(
               '<定位信息>\nref=' +
                 firstRef +
@@ -457,13 +463,23 @@ describe('ai human mock-llm backend', () => {
             ) &&
             result.restoredBody.includes('工作表：Data\n选中单元格范围：B2:C3') &&
             !result.restoredBody.includes(result.excelSnapshot) &&
-            result.pendingNodes.length === 2 &&
+            result.restoredBody.includes(selectedBlock) &&
+            result.restoredRetained === result.restoredBody.replace(selectedBlock, '') &&
+            result.pendingNodes.length === 3 &&
             JSON.stringify(result.restoredNodes) === JSON.stringify(result.pendingNodes),
           {
             name: 'document-reference-snapshot-and-projection',
             message:
               '混合正文应保持顺序，索引信息以接收时为准；brain 复用冻结快照；排队后重启保留选区。',
-            data: result
+            data: {
+              rejected: result.rejected,
+              frozen: result.frozen,
+              count: selections.length,
+              body: result.body,
+              retained: result.retained,
+              restoredBody: result.restoredBody,
+              restoredRetained: result.restoredRetained
+            }
           }
         )
       }

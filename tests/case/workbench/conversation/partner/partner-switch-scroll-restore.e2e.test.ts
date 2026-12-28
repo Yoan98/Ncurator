@@ -525,6 +525,16 @@ describe('workbench conversation e2e', () => {
           await expect.poll(width).toBeGreaterThan(idle)
           await pageAfterRestart.mouse.move(0, 0)
           await expect.poll(width).toBe(idle)
+
+          // 用键盘移回同一刻度，排除鼠标悬停和当前项样式的影响。
+          await other.focus()
+          await pageAfterRestart.keyboard.press('Tab')
+          await pageAfterRestart.keyboard.press('Shift+Tab')
+          expect(await other.evaluate((el) => el.matches(':focus-visible:not(:hover)'))).toBe(true)
+          await expect.poll(width).toBeGreaterThan(idle)
+          await pageAfterRestart.keyboard.press('Tab')
+          await expect.poll(width).toBe(idle)
+
           await other.click()
           await pageAfterRestart.mouse.move(0, 0)
           await expect

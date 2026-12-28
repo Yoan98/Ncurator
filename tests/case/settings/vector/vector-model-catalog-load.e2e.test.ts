@@ -18,14 +18,13 @@ describe('settings vector e2e', () => {
       await runE2ECase({
         acceptance: [
           'SET-VECTOR-001-AC1',
-          'SET-VECTOR-001-AC3',
           'SET-VECTOR-005-AC1',
           'SET-VECTOR-005-AC3',
           'SET-VECTOR-005-AC4',
           'SET-VECTOR-005-AC5',
           'SET-VECTOR-006-AC1',
           'SET-VECTOR-007-AC1',
-          'SET-VECTOR-007-AC4',
+          'SET-VECTOR-007-AC4'
         ],
         caseId: 'vector-model-catalog-load',
         domain: 'settings',
@@ -451,7 +450,7 @@ describe('settings vector e2e', () => {
           await runtime.assertThat(result.remoteConfigurationFlowCompleted, {
             name: 'vector-remote-config-ui-flow',
             message:
-              '本地与远程同页；新增保存不切换、编辑密钥不回显且留空保持已配置状态、显式选择后禁删当前模型，切至另一远程配置后可删除原配置。覆盖 SET-VECTOR-001-AC3、SET-VECTOR-005-AC1/AC3/AC4 与 SET-VECTOR-006-AC1 的配置 UI 部分；未验证真实远程请求。'
+              '本地与远程同页；新增保存不切换、编辑密钥不回显且留空保持已配置状态、显式选择后禁删当前模型，切至另一远程配置后可删除原配置。覆盖 SET-VECTOR-001-AC1、SET-VECTOR-005-AC1/AC3/AC4 与 SET-VECTOR-006-AC1 的配置 UI 部分；未验证真实远程请求。'
           })
         }
       })

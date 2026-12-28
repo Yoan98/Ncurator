@@ -54,6 +54,23 @@ describe('compaction input', () => {
       keep[1]
     ])
   })
+  it('budgets the compact view while summarizing the full selection and leaving new input pending', () => {
+    const first = user('first', '请保留历史时间。')
+    const retainedContent = '复核 [index.ts] 的第 2–500 行。'
+    const selected = {
+      ...user('selected', retainedContent + '长选区'.repeat(2000)),
+      retainedContent
+    }
+    const pending = user('pending', '接下来更新这份文件。')
+    const budget = estimateTextTokens(first.content) + estimateTextTokens(retainedContent)
+    const plan = planCompaction(log(first, answer, selected, answer, pending), budget)!
+    expect(plan.entries).toEqual([first, answer, selected, answer])
+    expect(plan.pendingInputCount).toBe(1)
+    expect(plan.retainedUserMessages).toEqual([
+      { messageId: 'first', content: first.content },
+      { messageId: 'selected', content: retainedContent }
+    ])
+  })
   it('keeps each authored snapshot and question reply, no display-only data, receipt or image body', () => {
     const u = user('feedback', '对应截图：/tmp/selected.png')
     const question = user('answer', '答复')

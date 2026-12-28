@@ -1242,6 +1242,19 @@ describe('workbench conversation e2e', () => {
           }
         },
         assert: async (result, runtime) => {
+          const blocks = result.brain.match(/<用户选中片段\d+>[\s\S]*?<\/用户选中片段\d+>/g) || []
+          const texts = blocks.filter((block) => block.includes('<定位信息>\n行号：'))
+          await runtime.assertThat(
+            texts.length > 0 &&
+              texts.every(
+                (block) =>
+                  block.includes('<选中内容>') &&
+                  /字符范围（LF、UTF-16）：\[\d+,\d+\)/.test(block) &&
+                  !block.includes('<选中内容的前文>') &&
+                  !block.includes('<选中内容的后文>')
+              ),
+            { name: 'text-selection-bounds', message: '文本选区保留正文和字符位置，不附带前后文。' }
+          )
           await runtime.assertThat(
             result.unchanged &&
               result.expectedElementIds.length > 0 &&
@@ -1257,7 +1270,7 @@ describe('workbench conversation e2e', () => {
                 result.groupId,
                 result.blankShapeId
               ].every((id) => result.brain.includes(`选中元素：${id}`)) &&
-              result.brain.match(/<用户选中片段\d+>/g)?.length === 9 &&
+              blocks.length === 9 &&
               result.brain.includes('</用户选中片段1>\n<用户选中片段2>') &&
               !/<\/用户选中片段\d+>\n\n<用户选中片段/.test(result.brain) &&
               !result.brain.includes('知识库文档ID：无') &&
@@ -1276,7 +1289,7 @@ describe('workbench conversation e2e', () => {
               result.expectedExcel.values.every((value) =>
                 result.modelReadContent.includes(value)
               ) &&
-              (result.brain.match(/<用户选中片段\d+>[\s\S]*?<\/用户选中片段\d+>/g) || [])
+              blocks
                 .filter(
                   (block) =>
                     block.includes('选中元素：') ||

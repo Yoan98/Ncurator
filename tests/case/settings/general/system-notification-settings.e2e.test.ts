@@ -19,8 +19,7 @@ describe('settings system notification e2e', () => {
           'SET-GENERAL-010-AC1',
           'SET-GENERAL-011-AC1',
           'SET-GENERAL-009-AC1',
-          'SET-GENERAL-008-AC2',
-          'SET-GENERAL-008-AC3',
+          'SET-GENERAL-008-AC3'
         ],
         caseId: 'system-notification-settings',
         domain: 'settings',
@@ -68,6 +67,7 @@ describe('settings system notification e2e', () => {
                 (await page.evaluate(() => window.api.appSettingsGet())).openOfficeDiffInWps
             )
             .toBe(false)
+          // AC3 只核对关闭状态已保存。系统是否静默还需触发任务并观察通知。
           const initial = await toggle.isChecked()
           await toggle.click()
           await expect.poll(() => page.evaluate(async () =>

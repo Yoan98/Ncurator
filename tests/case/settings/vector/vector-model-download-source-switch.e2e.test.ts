@@ -96,13 +96,7 @@ describe('settings vector download source switch e2e', () => {
 
       try {
         await runE2ECase({
-          acceptance: [
-            'SET-VECTOR-003-AC2',
-            'SET-VECTOR-003-AC3',
-            'SET-VECTOR-003-AC4',
-            'SET-VECTOR-003-AC5',
-            'SET-VECTOR-003-AC6',
-          ],
+          acceptance: ['SET-VECTOR-003-AC2', 'SET-VECTOR-003-AC4', 'SET-VECTOR-003-AC6'],
           caseId: CASE_ID,
           domain: 'settings',
           suite: 'vector',
@@ -213,18 +207,18 @@ describe('settings vector download source switch e2e', () => {
               {
                 name: 'source-switch-cancel-does-not-retry',
                 message:
-                  '取消选源保留失败状态，用户确认前不会自动换源重试，对齐 SET-VECTOR-003-AC5/AC6。',
+                  '取消选源保留失败状态，用户确认前不会自动换源重试，对齐 SET-VECTOR-003-AC4/AC6。',
                 data: result
               }
             )
             await runtime.assertThat(result.errorText.includes('下载失败'), {
               name: 'source-switch-failure-shows-download-failed',
-              message: '默认源失败后应提示“下载失败”，对齐 SET-VECTOR-003-AC2/AC3。',
+              message: '默认源失败后应提示“下载失败”，对齐 SET-VECTOR-003-AC2。',
               data: result
             })
             await runtime.assertThat(result.switchButtonVisible, {
               name: 'source-switch-failure-shows-switch-button',
-              message: '下载失败后应展示“更换源下载”入口，对齐 SET-VECTOR-003-AC3。',
+              message: '下载失败后应展示“更换源下载”入口，对齐 SET-VECTOR-003-AC2。',
               data: result
             })
             await runtime.assertThat(result.failedTagVisible, {

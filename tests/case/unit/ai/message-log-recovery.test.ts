@@ -45,6 +45,22 @@ const records = (entries: Array<{ runId: string; entry: ChatMessageLogEntry }>) 
     })
   )
 
+const projectAfterCompaction = (log: ChatMessageLogRecord[], taskId: string, userInput: string) => {
+  const ctx: Partial<AiRunContext> = {
+    platform: 'macos',
+    runId: 'run-2',
+    partnerId: 'partner-1',
+    partnerName: '测试伙伴',
+    workspaceRoots: ['/tmp/workspace'],
+    runStartedAt: 0,
+    preference: 'default',
+    executionPermission: 'review',
+    referenceScope: { selectedReferences: [], attachments: [] }
+  }
+  const state = createInitialHumanState({ taskId, userInput })
+  return projectBrainMessagesFromLog({ records: log, ctx: ctx as AiRunContext, state })
+}
+
 describe('ai human message-log recovery', () => {
   it('projects only records after the checkpoint covered sequence', () => {
     const projection = projectMessageLogRecords(
@@ -154,26 +170,7 @@ describe('ai human message-log recovery', () => {
         })
       }
     ])
-    const ctx = {
-      platform: 'macos',
-      runId: 'run-2',
-      partnerId: 'partner-1',
-      partnerName: '测试伙伴',
-      workspaceRoots: ['/tmp/workspace'],
-      runStartedAt: 0,
-      preference: 'default',
-      executionPermission: 'review',
-      referenceScope: { selectedReferences: [], attachments: [] }
-    } as AiRunContext
-    const state = createInitialHumanState({
-      taskId: 'task-after-compact',
-      userInput: '对照周报改标题'
-    })
-    const projection = projectBrainMessagesFromLog({
-      records: log,
-      ctx,
-      state
-    })
+    const projection = projectAfterCompaction(log, 'task-after-compact', '对照周报改标题')
     expect(projection.messages.map((message) => message.getType())).toEqual([
       'human',
       'ai',
@@ -205,26 +202,7 @@ describe('ai human message-log recovery', () => {
         })
       }
     ])
-    const ctx = {
-      platform: 'macos',
-      runId: 'run-2',
-      partnerId: 'partner-1',
-      partnerName: '测试伙伴',
-      workspaceRoots: ['/tmp/workspace'],
-      runStartedAt: 0,
-      preference: 'default',
-      executionPermission: 'review',
-      referenceScope: { selectedReferences: [], attachments: [] }
-    } as AiRunContext
-    const state = createInitialHumanState({
-      taskId: 'task-after-compact',
-      userInput: '把标题改为九月第一周'
-    })
-    const projection = projectBrainMessagesFromLog({
-      records: log,
-      ctx,
-      state
-    })
+    const projection = projectAfterCompaction(log, 'task-after-compact', '把标题改为九月第一周')
     const humans = projection.messages.filter((message) => message.getType() === 'human')
     expect(humans).toHaveLength(2)
     expect(projection.messages.some((message) => message.getType() === 'ai')).toBe(false)
@@ -258,26 +236,7 @@ describe('ai human message-log recovery', () => {
         entry: { kind: 'assistant', content: 'week report generated', toolCalls: [] }
       }
     ])
-    const ctx = {
-      platform: 'macos',
-      runId: 'run-2',
-      partnerId: 'partner-1',
-      partnerName: '测试伙伴',
-      workspaceRoots: ['/tmp/workspace'],
-      runStartedAt: 0,
-      preference: 'default',
-      executionPermission: 'review',
-      referenceScope: { selectedReferences: [], attachments: [] }
-    } as AiRunContext
-    const state = createInitialHumanState({
-      taskId: 'task-after-compact-tail',
-      userInput: '对照周报改标题'
-    })
-    const projection = projectBrainMessagesFromLog({
-      records: log,
-      ctx,
-      state
-    })
+    const projection = projectAfterCompaction(log, 'task-after-compact-tail', '对照周报改标题')
     expect(projection.messages.map((message) => message.getType())).toEqual([
       'human',
       'ai',

@@ -24,8 +24,7 @@ describe('settings vector real download e2e', () => {
             'SET-VECTOR-002-AC3',
             'SET-VECTOR-003-AC1',
             'SET-VECTOR-004-AC1',
-            'SET-VECTOR-004-AC3',
-            'SET-VECTOR-004-AC4',
+            'SET-VECTOR-004-AC3'
           ],
           caseId: CASE_ID,
           domain: 'settings',

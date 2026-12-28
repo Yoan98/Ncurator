@@ -20,7 +20,6 @@ describe('settings workspace web e2e', () => {
           'SET-WEB-002-AC1',
           'SET-WEB-002-AC4',
           'SET-WEB-002-AC2',
-          'SET-WEB-002-AC3',
           'SET-WEB-003-AC5',
           // 仅核对空列表的索引入口，清理行为另需已安装的模型。
           'SET-WEB-004-AC9'
@@ -179,7 +178,7 @@ describe('settings workspace web e2e', () => {
             {
               name: 'dialog-closes-and-clears-after-success',
               message:
-                '提交成功后，添加弹窗应关闭，再次打开时输入内容应已清空，且当前工作区网页资料列表已刷新，对齐 SET-WEB-002-AC3。',
+                '提交成功后，添加弹窗应关闭，再次打开时输入内容应已清空，且当前工作区网页资料列表已刷新，对齐 SET-WEB-002-AC2。',
               data: result
             }
           )

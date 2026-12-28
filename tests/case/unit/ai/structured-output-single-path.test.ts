@@ -73,53 +73,47 @@ describe('ai unit structured output single path', () => {
     expect(modelOptions?.temperature).toBe(0.2)
   })
 
-  it('parses JSON wrapped in markdown code fences', async () => {
-    configureCreateChatModel('```json\n{"answer":"from fences"}\n```', [])
+  for (const { title, response, answer } of [
+    {
+      title: 'parses JSON wrapped in markdown code fences',
+      response: '```json\n{"answer":"from fences"}\n```',
+      answer: 'from fences'
+    },
+    {
+      title: 'repairs malformed JSON before schema validation',
+      response: '{"answer":"repaired",}',
+      answer: 'repaired'
+    }
+  ]) {
+    it(title, async () => {
+      configureCreateChatModel(response, [])
 
-    const result = await invokeStructuredChat({
-      ...baseInput,
-      cfg: compatibleCfg
-    })
-
-    expect(result.output).toEqual({ answer: 'from fences' })
-  })
-
-  it('repairs malformed JSON before schema validation', async () => {
-    configureCreateChatModel('{"answer":"repaired",}', [])
-
-    const result = await invokeStructuredChat({
-      ...baseInput,
-      cfg: compatibleCfg
-    })
-
-    expect(result.output).toEqual({ answer: 'repaired' })
-  })
-
-  it('rejects non-JSON output as an output error', async () => {
-    configureCreateChatModel('not json at all', [])
-
-    await expect(
-      invokeStructuredChat({
+      const result = await invokeStructuredChat({
         ...baseInput,
         cfg: compatibleCfg
       })
-    ).rejects.toMatchObject({
-      name: 'LlmOutputError'
+
+      expect(result.output).toEqual({ answer })
     })
-  })
+  }
 
-  it('rejects empty responses as an output error', async () => {
-    configureCreateChatModel('', [])
+  for (const { title, response } of [
+    { title: 'rejects non-JSON output as an output error', response: 'not json at all' },
+    { title: 'rejects empty responses as an output error', response: '' }
+  ]) {
+    it(title, async () => {
+      configureCreateChatModel(response, [])
 
-    await expect(
-      invokeStructuredChat({
-        ...baseInput,
-        cfg: compatibleCfg
+      await expect(
+        invokeStructuredChat({
+          ...baseInput,
+          cfg: compatibleCfg
+        })
+      ).rejects.toMatchObject({
+        name: 'LlmOutputError'
       })
-    ).rejects.toMatchObject({
-      name: 'LlmOutputError'
     })
-  })
+  }
 
   it('rejects valid JSON that violates the schema', async () => {
     configureCreateChatModel(JSON.stringify({ answer: 123 }), [])

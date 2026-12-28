@@ -84,7 +84,7 @@ export const collectStartedToolInputs = (
 
 // Any SDK can be imported by any of the four commands. A single script may
 // read the source, edit multiple files and verify them before exiting.
-export function usedDocumentEngine(
+function usedDocumentEngine(
   events: readonly AiRunEvent[],
   engine: 'ppt' | 'word' | 'excel' | 'pdf'
 ): boolean {
@@ -126,16 +126,6 @@ export const hasKbToolCall = (events: readonly AiRunEvent[]): boolean =>
     event.toolName.startsWith('kb_')
   )
 
-const hasDocxApplyArtifact = (artifacts: readonly AiArtifactRef[] | undefined): boolean =>
-  Array.isArray(artifacts) &&
-  artifacts.some(
-    (artifact) =>
-      artifact.kind === 'file' &&
-      artifact.capability === 'docx' &&
-      typeof artifact.applyId === 'string' &&
-      artifact.applyId.length > 0
-  )
-
 export const countDocxApplyArtifacts = (artifacts: readonly AiArtifactRef[] | undefined): number =>
   Array.isArray(artifacts)
     ? artifacts.filter(
@@ -146,23 +136,6 @@ export const countDocxApplyArtifacts = (artifacts: readonly AiArtifactRef[] | un
           artifact.applyId.length > 0
       ).length
     : 0
-
-const hasDocxFileArtifact = (artifacts: readonly AiArtifactRef[] | undefined): boolean =>
-  Array.isArray(artifacts) &&
-  artifacts.some((artifact) => artifact.kind === 'file' && artifact.capability === 'docx')
-
-const hasDocxApplyArtifactEvent = (events: readonly AiRunEvent[]): boolean =>
-  filterAiRunEventsByType(events, 'file_artifact').some(
-    (event) =>
-      event.capability === 'docx' && typeof event.applyId === 'string' && event.applyId.length > 0
-  )
-
-export const hasDocxDeliveryEvidence = (input: {
-  artifacts?: readonly AiArtifactRef[]
-  events: readonly AiRunEvent[]
-}): boolean =>
-  (hasDocxFileArtifact(input.artifacts) && hasDocxApplyArtifact(input.artifacts)) ||
-  hasDocxApplyArtifactEvent(input.events)
 
 export const countDocxFileArtifacts = (artifacts: readonly AiArtifactRef[] | undefined): number =>
   Array.isArray(artifacts)

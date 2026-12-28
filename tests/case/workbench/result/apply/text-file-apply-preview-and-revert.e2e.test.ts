@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
+import { observeExternalNotices } from '../../../../harness/e2e/filePreview'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
@@ -87,30 +88,7 @@ describe('workbench result e2e', () => {
             page,
             workbenchSelectors.documentView
           ).elementHandle()
-          await page.evaluate((noticeText) => {
-            const target = window as unknown as {
-              __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number
-              __NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__?: MutationObserver
-            }
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ = 0
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__?.disconnect()
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__ = new MutationObserver(
-              (mutations) => {
-                if (
-                  mutations.some((mutation) =>
-                    [...mutation.addedNodes].some((node) => node.textContent?.includes(noticeText))
-                  )
-                ) {
-                  target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ =
-                    (target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0) + 1
-                }
-              }
-            )
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__.observe(document.body, {
-              childList: true,
-              subtree: true
-            })
-          }, '检测到当前文件被外部修改，已自动刷新')
+          const notices = await observeExternalNotices(runtime)
 
           await insertWorkbenchReferenceToken(page, 'workbench-preview.md')
           const startedAtMs = Date.now()
@@ -190,12 +168,7 @@ describe('workbench result e2e', () => {
             }
           }
           const aiWritePreviewRefreshedSilently =
-            previewVisibleBeforeSwitch &&
-            (await page.evaluate(
-              () =>
-                (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                  .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0
-            )) === 0
+            previewVisibleBeforeSwitch && (await notices.count()) === 0
           await openWorkbenchWorkspaceFile(runtime, 'workbench-preview.md')
           const allFilePreviewMode = (
             await getWorkbenchLocator(page, workbenchSelectors.documentModeTag).textContent()

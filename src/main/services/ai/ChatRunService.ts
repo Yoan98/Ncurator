@@ -64,7 +64,7 @@ import type {
   JsonObject
 } from '../../../shared/types'
 import { projectAiConversationMessages } from '../../../shared/workbench/conversationProjection'
-import { buildBrainUserMessageForInput } from './human/prompts/brain'
+import { buildUserLogContent } from './human/prompts/brain'
 import { currentDomesticDesktopAccount } from '../officialApi/desktopAccount'
 import { isManagedModelConfigId, resolveManagedRuntimeConfig } from '../officialApi/managedModel'
 import { BackgroundTasks, type FileChangeOwner } from './run/BackgroundTasks'
@@ -90,28 +90,31 @@ function queuedInputEntry(message: PendingChatMessage, displayOnly = false): Cha
   }
   const input = {
     messageId: message.id,
-    input: message.displayInput ?? message.input,
-    content: displayOnly ? '' : message.input
+    input: message.displayInput ?? message.input
   }
+  const content = displayOnly ? '' : message.input
   if (source && source.kind !== 'question_reply') {
     return {
       ...input,
+      content,
       kind: 'task_receipt',
       context: { ...context, source: source.kind, sourceTaskId: source.taskId }
     }
   }
-  if (!source && !displayOnly) {
-    input.content = buildBrainUserMessageForInput({
-      userInput: message.input,
-      quotes: message.quotes,
-      preference: message.preference,
-      referenceScope: buildReferenceScope(message),
-      workspaceRoots: message.workspaceRoots,
-      runStartedAt: message.createdAt
-    })
-  }
+  const body =
+    source || displayOnly
+      ? { content }
+      : buildUserLogContent({
+          userInput: message.input,
+          quotes: message.quotes,
+          preference: message.preference,
+          referenceScope: buildReferenceScope(message),
+          workspaceRoots: message.workspaceRoots,
+          runStartedAt: message.createdAt
+        })
   return {
     ...input,
+    ...body,
     kind: 'user',
     context: { ...context, source: source ? 'question_reply' : undefined, sourceTaskId: source?.taskId }
   }
@@ -1735,7 +1738,7 @@ export class ChatRunService {
           kind: 'user',
           messageId: userMessage.id,
           input: payload.input,
-          content: buildBrainUserMessageForInput({
+          ...buildUserLogContent({
             userInput: payload.input,
             quotes: payload.quotes,
             preference,

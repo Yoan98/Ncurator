@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, it } from 'vitest'
 import { writeRichTestDocxFile } from '../../../../harness/backend/aiToolHarness'
+import { observeExternalNotices } from '../../../../harness/e2e/filePreview'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
@@ -20,7 +21,6 @@ import {
 } from '../../../../harness/e2e/workbench'
 
 const CASE_ID = 'docx-attachment-apply-status-and-cell-diff'
-const EXTERNAL_CHANGE_NOTICE = '检测到当前文件被外部修改，已自动刷新'
 
 const replaceDocxFromExternalApplication = async (
   targetPath: string,
@@ -45,7 +45,7 @@ describe('workbench result e2e', () => {
           'WB-PANEL-003-AC20',
           'WB-PANEL-003-AC21',
           'WB-APPLY-003-AC9',
-          'WB-COMPOSER-010-AC2',
+          'WB-COMPOSER-010-AC2'
         ],
         caseId: CASE_ID,
         domain: 'workbench',
@@ -130,30 +130,7 @@ describe('workbench result e2e', () => {
           })
           const panelText = ((await panel.textContent()) || '').trim()
           await page.waitForTimeout(1_600)
-          await page.evaluate((noticeText) => {
-            const target = window as unknown as {
-              __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number
-              __NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__?: MutationObserver
-            }
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ = 0
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__?.disconnect()
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__ = new MutationObserver(
-              (mutations) => {
-                if (
-                  mutations.some((mutation) =>
-                    [...mutation.addedNodes].some((node) => node.textContent?.includes(noticeText))
-                  )
-                ) {
-                  target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ =
-                    (target.__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0) + 1
-                }
-              }
-            )
-            target.__NCURATOR_TEST_EXTERNAL_NOTICE_OBSERVER__.observe(document.body, {
-              childList: true,
-              subtree: true
-            })
-          }, EXTERNAL_CHANGE_NOTICE)
+          const notices = await observeExternalNotices(runtime)
           const documentModeToggle = getWorkbenchLocator(
             page,
             workbenchSelectors.documentModeToggle
@@ -184,11 +161,7 @@ describe('workbench result e2e', () => {
             .waitFor({ state: 'visible', timeout: 30_000 })
             .then(() => true)
             .catch(() => false)
-          const externalRefreshNoticeCount = await page.evaluate(
-            () =>
-              (window as unknown as { __NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__?: number })
-                .__NCURATOR_TEST_EXTERNAL_NOTICE_COUNT__ || 0
-          )
+          const externalRefreshNoticeCount = await notices.count()
           await documentModeToggle.click()
           await panel.locator('.superdoc-page').getByText('Alice', { exact: true }).waitFor({
             state: 'visible',

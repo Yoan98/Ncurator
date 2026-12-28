@@ -9,7 +9,7 @@ import { resolveEffectiveContextWindowTokens } from '../../constants'
 import type { HumanRuntimeCache, HumanState } from '../../types'
 import { hasCompressibleCompactionHistory } from '../../memory/compaction'
 import { estimateMessagesForContext } from '../../memory/multimodal'
-import { buildBrainUserMessage } from '../../prompts/brain'
+import { buildUserLogContent, currentBrainUserInput } from '../../prompts/brain'
 import { isCurrentBrainUserMessage } from '../utils/messageTail'
 import { LlmInputTooLongError } from '../../../errors'
 
@@ -78,19 +78,20 @@ export const createContextBudgetNode = (input: { ctx: AiRunContext; cache: Human
     }
 
     if (!input.cache.currentUserLogAppended) {
-      const builtText = (
+      const built = buildUserLogContent(
+        currentBrainUserInput({ state, ctx: input.ctx }),
         typeof currentUser?.content === 'string' && currentUser.content
           ? currentUser.content
-          : buildBrainUserMessage({ state, ctx: input.ctx })
-      ).trim()
-      if (!builtText) {
+          : undefined
+      )
+      if (!built.content.trim()) {
         throw new Error('当前 build user 文本为空，无法写入消息日志。')
       }
       await input.ctx.appendMessageLog([
         {
           kind: 'user',
           messageId: input.ctx.userMessageId,
-          content: builtText,
+          ...built,
           input: state.task.userInput,
           context: {
             selectedReferences: input.ctx.referenceScope.selectedReferences,

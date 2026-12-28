@@ -42,6 +42,7 @@ const require = createRequire(import.meta.url)
 const TESTS_ROOT = path.join(ROOT, 'tests')
 const TEST_CASES_ROOT = path.join(TESTS_ROOT, 'case')
 const OFFICE_LIVE = path.join(TEST_CASES_ROOT, 'ai', 'human', 'live', 'office')
+const WORD_ENGINE = path.join(TEST_CASES_ROOT, 'ai', 'engine', 'word')
 const OFFICE_HOLDOUT = path.join(OFFICE_LIVE, 'holdout')
 const WECHAT_LIVE = 'human-computer-use-wechat-delivery-live'
 const COMPUTER_USE_E2E = path.join(TEST_CASES_ROOT, 'workbench', 'run', 'computer-use')
@@ -1232,7 +1233,10 @@ const runTypeWorkflow = async (input) => {
       )
       // A cold SuperDoc build replaces the shared renderer directory. Complete it
       // once before any office worker starts its timed conversation.
-      if (liveFiles.some((file) => file.startsWith(OFFICE_LIVE + path.sep))) {
+      if (
+        nonLiveFiles.some((file) => file.startsWith(WORD_ENGINE + path.sep)) ||
+        liveFiles.some((file) => file.startsWith(OFFICE_LIVE + path.sep))
+      ) {
         const exitCode = await runSpawnAsync(
           process.execPath,
           ['scripts/build/superdoc-assets.mjs'],
