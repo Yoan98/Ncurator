@@ -20,7 +20,7 @@ describe('R2 update metadata', () => {
     await import('node:fs/promises').then(({ mkdir }) => mkdir(inputDirectory, { recursive: true }))
     await writeFile(
       path.join(inputDirectory, 'latest.yml'),
-      'version: 0.1.1\nfiles:\n  - url: 馆长-0.1.1-Windows-x64.exe\npath: 馆长-0.1.1-Windows-x64.exe\n',
+      'version: 0.1.1\nfiles:\n  - url: 方丸子-0.1.1-Windows-x64.exe\npath: 方丸子-0.1.1-Windows-x64.exe\n',
       'utf8'
     )
     const fragmentPath = path.join(temporaryDirectory, 'windows-x64.json')
@@ -29,7 +29,7 @@ describe('R2 update metadata', () => {
       JSON.stringify({
         files: [
           {
-            name: '馆长-0.1.1-Windows-x64.exe',
+            name: '方丸子-0.1.1-Windows-x64.exe',
             storageName: 'Ncurator-windows-x64.exe'
           }
         ]
@@ -50,7 +50,7 @@ describe('R2 update metadata', () => {
 
     const windowsMetadata = await readFile(path.join(outputDirectory, 'latest.yml'), 'utf8')
     expect(windowsMetadata).toContain(
-      '../../artifacts/windows/windows-v0.1.1/馆长-0.1.1-Windows-x64.exe'
+      '../../artifacts/windows/windows-v0.1.1/方丸子-0.1.1-Windows-x64.exe'
     )
   })
 
@@ -71,7 +71,7 @@ describe('R2 update metadata', () => {
       JSON.stringify({
         files: [
           {
-            name: '馆长-0.1.4-macos-arm64.dmg',
+            name: '方丸子-0.1.4-macos-arm64.dmg',
             storageName: 'Ncurator-mac-arm64.dmg'
           },
           {
@@ -90,7 +90,7 @@ describe('R2 update metadata', () => {
       fragmentPath
     ])
     const macMetadata = await readFile(path.join(outputDirectory, 'latest-mac.yml'), 'utf8')
-    expect(macMetadata).toContain('../../artifacts/macos/mac-v0.1.4/馆长-0.1.4-macos-arm64.dmg')
+    expect(macMetadata).toContain('../../artifacts/macos/mac-v0.1.4/方丸子-0.1.4-macos-arm64.dmg')
     expect(macMetadata).toContain('../../artifacts/macos/mac-v0.1.4/Ncurator-mac-arm64.zip')
   })
 

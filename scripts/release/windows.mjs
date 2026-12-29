@@ -237,7 +237,7 @@ const runCandidateE2E = async ({ candidate, sourceDirectory, environment }) => {
 }
 
 if (mode === 'prepare') {
-  // Do not let an older tagged packager silently produce an international build.
+  // Reject tags that predate distribution-aware packaging.
   const { stdout: taggedPackager } = await execFileAsync(
     'git',
     ['show', `${releaseTag}:scripts/build/package/distributions.mjs`],
@@ -245,7 +245,7 @@ if (mode === 'prepare') {
   )
   if (!taggedPackager.includes('ACTIVE_RELEASE_DISTRIBUTIONS')) {
     throw new Error(
-      'This tag predates domestic-only packaging; reuse its tested domestic candidate'
+      'This tag predates distribution-aware packaging'
     )
   }
   const environment = releaseEnvironment()
@@ -303,41 +303,23 @@ if (mode === 'test') {
   process.exit(0)
 }
 
-const candidates = []
-for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
-  candidates.push(
-    await assertCandidatePublishable({
-      tag: releaseTag,
-      platform: 'windows-x64',
-      distribution,
-      commit: taggedCommit,
-      allowPublished: true
-    })
-  )
-}
-// Validate every channel before any production write.
-const publications = await Promise.all(
-  candidates.map(async (candidate) => ({
-    candidate,
-    channels: await prepareReleaseStoragePublication(candidate.verified.fragment)
-  }))
-)
+const platformRelease = { tag: releaseTag, platform: 'windows-x64' }
 const github = createGitHubReleasePublisher({ root: ROOT })
-const githubRelease = await github.prepare(
-  candidates.find((candidate) => candidate.state.distribution === 'domestic')
-)
-for (const { candidate, channels } of publications) {
-  await publishReleaseStorage(candidate.verified, channels, {
-    root: ROOT,
-    run,
-    awsExecutable: inspection.awsExecutable
+for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
+  const candidate = await assertCandidatePublishable({
+    ...platformRelease, distribution, commit: taggedCommit, allowPublished: true
   })
+  const channels = await prepareReleaseStoragePublication(candidate.verified.fragment)
+  const githubRelease = distribution === 'domestic' ? await github.prepare(candidate) : null
+  await publishReleaseStorage(candidate.verified, channels, {
+    root: ROOT, run, awsExecutable: inspection.awsExecutable
+  })
+  if (githubRelease) await github.publish(githubRelease)
+  await markCandidatePublished({ ...platformRelease, distribution })
+  process.stdout.write(`[release] ${releaseTag} ${distribution} published and verified\n`)
 }
-await github.publish(githubRelease)
-for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS)
-  await markCandidatePublished({ tag: releaseTag, platform: 'windows-x64', distribution })
 await cleanupLocalTestLogsSafely()
 await cleanupLocalCandidates()
 process.stdout.write(
-  `[release] Windows ${releaseTag} published to Tencent COS and GitHub (domestic installer only)\n`
+  `[release] Windows ${releaseTag} published to Tencent COS, GitHub and Cloudflare R2\n`
 )

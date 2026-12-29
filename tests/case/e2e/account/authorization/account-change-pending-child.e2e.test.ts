@@ -36,7 +36,7 @@ it('account-change-pending-child', async () => {
       caseId: 'account-change-pending-child',
       domain: 'account',
       suite: 'authorization',
-      description: '换号停止待人工审批的馆长子任务并清除待审批入口。',
+      description: '换号停止待人工审批的方丸子子任务并清除待审批入口。',
       fixtures: [],
       serviceMode: 'real',
       execution: 'exclusive',

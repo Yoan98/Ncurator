@@ -40,11 +40,11 @@ describe('release fragment', () => {
     await mkdir(input, { recursive: true })
     const installer = Buffer.from('windows-installer')
     const blockmap = Buffer.from('windows-blockmap')
-    await writeFile(path.join(input, '馆长-0.1.3-Windows-x64.exe'), installer)
-    await writeFile(path.join(input, '馆长-0.1.3-Windows-x64.exe.blockmap'), blockmap)
+    await writeFile(path.join(input, '方丸子-0.1.3-Windows-x64.exe'), installer)
+    await writeFile(path.join(input, '方丸子-0.1.3-Windows-x64.exe.blockmap'), blockmap)
     await writeFile(
       path.join(input, 'latest.yml'),
-      'version: 0.1.3\npath: 馆长-0.1.3-Windows-x64.exe\n',
+      'version: 0.1.3\npath: 方丸子-0.1.3-Windows-x64.exe\n',
       'utf8'
     )
     await writeFile(
@@ -97,7 +97,7 @@ describe('release fragment', () => {
     expect(fragment.files).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          name: '馆长-0.1.3-Windows-x64.exe',
+          name: '方丸子-0.1.3-Windows-x64.exe',
           storageName: 'Ncurator-windows-x64.exe',
           role: 'installer',
           size: installer.length,
@@ -133,21 +133,21 @@ describe('release fragment', () => {
       createdAt: '2026-07-15T00:00:00.000Z',
       files: [
         {
-          name: '馆长-0.1.3-Windows-x64.exe',
+          name: '方丸子-0.1.3-Windows-x64.exe',
           storageName: 'Ncurator-windows-x64.exe',
           role: 'installer',
           size: 100,
           sha512: createHash('sha512').update('installer').digest('base64')
         },
         {
-          name: '馆长-0.1.3-Windows-x64.exe.blockmap',
+          name: '方丸子-0.1.3-Windows-x64.exe.blockmap',
           storageName: 'Ncurator-windows-x64.exe.blockmap',
           role: 'update',
           size: 50,
           sha512: createHash('sha512').update('blockmap').digest('base64')
         }
       ],
-      metadata: 'version: 0.1.3\npath: 馆长-0.1.3-Windows-x64.exe\n',
+      metadata: 'version: 0.1.3\npath: 方丸子-0.1.3-Windows-x64.exe\n',
       audit: {
         schemaVersion: 1,
         generatedAt: '2026-07-15T00:00:00.000Z',
@@ -198,7 +198,7 @@ describe('release fragment', () => {
     expect(() =>
       assertReleaseFragment({
         ...validFragment,
-        files: [{ ...validFragment.files[0], storageName: '馆长.exe' }, validFragment.files[1]]
+        files: [{ ...validFragment.files[0], storageName: '方丸子.exe' }, validFragment.files[1]]
       })
     ).toThrow(/storageName must be an ASCII filename/u)
     expect(() =>
@@ -222,7 +222,7 @@ describe('release fragment', () => {
     ).toThrow(/package size budget did not pass/u)
   })
 
-  it('requires macOS installer display name to use 馆长 while storage stays ASCII', () => {
+  it('requires macOS installer display name to use 方丸子 while storage stays ASCII', () => {
     const sha512 = createHash('sha512').update('mac-installer').digest('base64')
     const macFragment = {
       schemaVersion: 3,
@@ -232,7 +232,7 @@ describe('release fragment', () => {
       createdAt: '2026-07-17T00:00:00.000Z',
       files: [
         {
-          name: '馆长-0.1.3-macos-arm64.dmg',
+          name: '方丸子-0.1.3-macos-arm64.dmg',
           storageName: 'Ncurator-mac-arm64.dmg',
           role: 'installer',
           size: 10,

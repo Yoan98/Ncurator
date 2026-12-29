@@ -21,7 +21,7 @@ export const createChatModel = (cfg: LlmRuntimeConfig, opts?: ChatModelFactoryOp
     baseUrl: cfg.base_url
   })
   const managed = isManagedModelConfigId(cfg.id)
-  if (managed && providerKind !== 'openai-compatible') throw new Error('馆长模型配置无效')
+  if (managed && providerKind !== 'openai-compatible') throw new Error('方丸子模型配置无效')
   // 思考强度只能经 modelKwargs 下发：ChatOpenAI 的 reasoningEffort 选项只对 o*/gpt-5*
   // 生效（isReasoningModel），deepseek/glm 型号会被静默丢弃。
   const effortKwargs = cfg.effort ? { modelKwargs: { reasoning_effort: cfg.effort } } : {}

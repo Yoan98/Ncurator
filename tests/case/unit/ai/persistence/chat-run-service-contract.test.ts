@@ -1080,7 +1080,7 @@ describe('unit ai persistence backend', () => {
       await executionStarted.promise
       const queued = await setup.service.submit({
         partnerId: run.partnerId, mainModel: { configId: 'managed:1', modelName: '测试模型' },
-        contentNodes: [{ kind: 'text', text: '不执行这条馆长消息' }]
+        contentNodes: [{ kind: 'text', text: '不执行这条方丸子消息' }]
       })
       expect(queued.queued).toBe(true)
       yielded.resolve()
@@ -1199,7 +1199,7 @@ describe('unit ai persistence backend', () => {
       partialAnswer: '',
       artifacts: [],
       pendingMessages: [queuedMessage, { ...queuedMessage, id: 'queued-managed-message',
-        input: '重启后只显示的馆长消息', createdAt: createdAt + 2,
+        input: '重启后只显示的方丸子消息', createdAt: createdAt + 2,
         mainModel: { configId: 'managed:1', modelName: '测试模型' } }],
       createdAt,
       updatedAt: createdAt
@@ -1216,7 +1216,7 @@ describe('unit ai persistence backend', () => {
     expect(messages.filter((item) => item.role === 'user').map((item) => item.content)).toEqual([
       '原始请求',
       queuedMessage.input,
-      '重启后只显示的馆长消息'
+      '重启后只显示的方丸子消息'
     ])
     const modelHistory = await setup.storage.chatMessageLog.listForModel('partner-1')
     expect(
@@ -1302,7 +1302,7 @@ describe('unit ai persistence backend', () => {
     const run = await submitAiRun(setup, 'full_access')
     const service = setup.service
     for (const computerUse of [
-      { kind: 'permissions', name: '馆长电脑操作', accessibility: false, screenRecording: true },
+      { kind: 'permissions', name: '方丸子电脑操作', accessibility: false, screenRecording: true },
       { kind: 'application', name: 'TextEdit', canRemember: true },
       { kind: 'systemInput' }
     ] as const) {
@@ -2923,7 +2923,7 @@ describe('product telemetry from the real run service', () => {
   it('records the free execution ID from a real run with only an aged numeric catalog on disk', async () => {
     const executionId = '9007199254740993'
     const label = 'GLM-4.7 Flash'
-    const origin = 'https://api.guanzhangai.cn'
+    const origin = 'https://api.cubebun.com'
     const configId = toFreeModelConfigId(executionId)
     const llmModels: string[] = []
     vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'synthetic-chat-run-telemetry-key')
@@ -2946,7 +2946,7 @@ describe('product telemetry from the real run service', () => {
       models: [{
         id: executionId, executionId, modelName: executionId, providerKind: 'openai-compatible',
         label, description: '', capabilities: ['text'],
-        iconUrl: 'https://www.guanzhangai.cn/llm/zhipu.png', baseUrl: origin + '/api/v2/free', apiKey: ''
+        iconUrl: 'https://cubebun.com/llm/zhipu.png', baseUrl: origin + '/api/v2/free', apiKey: ''
       }]
     }))
     const catalog = new FreeModelCatalogService()

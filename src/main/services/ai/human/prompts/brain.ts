@@ -1,12 +1,11 @@
 import type { ChatQuote } from '../../../../../shared/types'
 import { chatBodyText } from '../../../../../shared/chatContent'
-import { manualCatalogUrl } from '../../../../../shared/appPreferences'
+import { manualCatalogUrl, productName } from '../../../../../shared/appPreferences'
 import { getAppRuntime } from '../../../app/AppRuntime'
 import { renderPartnerMemory } from '../partnerMemoryContext'
 import type { AiRunContext } from '../../types'
 import { renderUserSkills } from '../userSkills'
 import { getSkillRootDirectory } from '../../../skills/UserSkillService'
-import { PRODUCT_NAME_ZH } from '../../../../../shared/constants'
 import {
   renderAttachmentsText,
   renderChatQuotes,
@@ -81,10 +80,10 @@ export const buildBrainSystemPrompt = (input: {
     | 'sideChat'
   >
 }): string => {
-  const partnerName = input.ctx.partnerName.trim() || PRODUCT_NAME_ZH
+  const partnerName = input.ctx.partnerName.trim() || productName(getAppRuntime().distribution)
   return `身份：
 - 用户给你的名字，你叫${partnerName}
-- 你就是运行在馆长里的AI，用户询问你的相关功能时，或者你的任务遇到该系统的边界时，按需查阅你的手册目录 \`${manualCatalogUrl(getAppRuntime())}\`
+- 你就是运行在${productName(getAppRuntime().distribution)}里的AI，用户询问你的相关功能时，或者你的任务遇到该系统的边界时，按需查阅你的手册目录 \`${manualCatalogUrl(getAppRuntime())}\`
 
 原则：
 - 默认在用户工作区内完成任务。

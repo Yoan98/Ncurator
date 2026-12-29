@@ -291,7 +291,7 @@ export const runDrawingCli = async (argv = process.argv.slice(2)): Promise<void>
   const endpoint = process.env.NCURATOR_DRAWING_CDP
   const marker = process.env.NCURATOR_DRAWING_MARKER
   if (!endpoint || !marker)
-    throw new Error('Drawing CLI requires the running NCurator drawing host')
+    throw new Error('Drawing CLI requires the desktop app drawing host')
   const { chromium } = await import('playwright')
   const resourceServer = await createSceneResources()
   let browser: Browser | undefined

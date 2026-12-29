@@ -17,7 +17,7 @@ const environment = {
   R2_SECRET_ACCESS_KEY: 'r2-key',
   R2_ACCOUNT_ID: 'account',
   R2_BUCKET_NAME: 'ncurator',
-  R2_PUBLIC_BASE_URL: 'https://download.ncurator.com'
+  R2_PUBLIC_BASE_URL: 'https://download.cubebun.com'
 }
 
 const fragment = {
@@ -64,7 +64,7 @@ describe('release storage config', () => {
     expect(config.bucket).toBe('ncurator-1324873382')
     expect(config.endpoint).toBe('https://cos.ap-guangzhou.myqcloud.com')
     expect(config.addressingStyle).toBe('virtual')
-    expect(config.publicBaseUrl).toBe('https://download.guanzhangai.cn')
+    expect(config.publicBaseUrl).toBe('https://dl.cubebun.com')
   })
 
   it('selects R2 for a single-target recovery', () => {
@@ -74,7 +74,7 @@ describe('release storage config', () => {
       R2_SECRET_ACCESS_KEY: 'test-key',
       R2_ACCOUNT_ID: 'account',
       R2_BUCKET_NAME: 'ncurator',
-      R2_PUBLIC_BASE_URL: 'https://download.ncurator.com'
+      R2_PUBLIC_BASE_URL: 'https://download.cubebun.com'
     })
 
     expect(config.target).toBe('r2')
@@ -90,7 +90,7 @@ describe('release storage config', () => {
       })
       expect(configs.map((config) => config.target)).toEqual(['cos'])
       expect(configs.map((config) => config.publicBaseUrl)).toEqual([
-        'https://download.guanzhangai.cn'
+        'https://dl.cubebun.com'
       ])
       expect(configs[0].credentials.AWS_ACCESS_KEY_ID).toBe('cos-id')
     }
@@ -99,8 +99,8 @@ describe('release storage config', () => {
 
   it('prepares exactly the storage belonging to each distribution', async () => {
     for (const [distribution, target, base] of [
-      ['domestic', 'cos', 'https://download.guanzhangai.cn'],
-      ['international', 'r2', 'https://download.ncurator.com']
+      ['domestic', 'cos', 'https://dl.cubebun.com'],
+      ['international', 'r2', 'https://download.cubebun.com']
     ]) {
       const requests: string[] = []
       const channels = await prepareReleaseStoragePublication(

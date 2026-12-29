@@ -6,8 +6,8 @@ export const createDistributionConfig = (base, { distribution, output, resources
   const name = distributionName(distribution)
   const origin =
     distribution === 'international'
-      ? 'https://download.ncurator.com'
-      : 'https://download.guanzhangai.cn'
+      ? 'https://download.cubebun.com'
+      : 'https://dl.cubebun.com'
   return {
     ...base,
     productName: name,

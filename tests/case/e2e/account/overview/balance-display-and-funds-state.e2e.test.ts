@@ -61,7 +61,7 @@ it('balance-display-and-funds-state', async () => {
         await sendWorkbenchMessage(page, '确认隔离测试调用。')
         await waitForWorkbenchAiRunCompletion(runtime, startedAt, model.label, 20_000)
         const admin = await service.manager()
-        await admin.goto('https://www.guanzhangai.cn/ops/orders?orderNo=' + orderNo)
+        await admin.goto('https://cubebun.com/ops/orders?orderNo=' + orderNo)
         await admin
           .getByRole('region', { name: '充值详情' })
           .getByRole('link', { name: '办理退款', exact: true })
@@ -82,7 +82,7 @@ it('balance-display-and-funds-state', async () => {
         expect(calls).toHaveLength(1)
         expect(calls[0]).toMatchObject({ paidAmount: '5400', feeDecision: 'charge' })
 
-        await web.goto('https://www.guanzhangai.cn/account')
+        await web.goto('https://cubebun.com/account')
         await web.getByRole('heading', { name: '账户', exact: true }).waitFor()
         await web.getByRole('button', { name: '冻结金额 ¥4.99，查看构成', exact: true }).hover()
         const frozenDetails = web.getByRole('tooltip')

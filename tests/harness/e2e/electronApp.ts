@@ -349,7 +349,7 @@ const assertLaunchedWorkbenchApp = (page: Page): void => {
   if (url.includes('default_app.asar')) {
     throw new Error(
       [
-        'Electron e2e launched the default Electron app instead of NCurator.',
+        'Electron e2e launched the default Electron app instead of CubeBun.',
         `pageUrl=${url}`,
         `appRoot=${APP_ROOT}`,
         `mainEntry=${OUT_MAIN_ENTRY}`

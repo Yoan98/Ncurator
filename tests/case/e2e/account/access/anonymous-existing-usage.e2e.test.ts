@@ -117,7 +117,7 @@ async function formalBilling(page: Page) {
   return await page.evaluate(async () => {
     const output: { view: string; status: number; value: string }[] = []
     for (const view of ['usage', 'funds']) {
-      const response = await fetch('https://api.guanzhangai.cn/api/account/billing?view=' + view, {
+      const response = await fetch('https://api.cubebun.com/api/account/billing?view=' + view, {
         credentials: 'include'
       })
       const value = response.ok ? JSON.stringify(await response.json()) : ''
@@ -147,7 +147,7 @@ it('anonymous-existing-usage', async () => {
       try {
         await runE2ECase({
           ...setup,
-          // 第 7、8 阶段确认失效后保留资料及免费、自定义调用，未发起新的馆长请求。
+          // 第 7、8 阶段确认失效后保留资料及免费、自定义调用，未发起新的方丸子请求。
           requirement: 'ACC-ACCESS-001',
           caseId: 'anonymous-existing-usage',
           domain: 'account',
@@ -169,7 +169,7 @@ it('anonymous-existing-usage', async () => {
             let webA = await service.browserPage(),
               webB = await service.browserPage()
             const manager = await acceptance.manager()
-            await manager.goto('https://www.guanzhangai.cn/account')
+            await manager.goto('https://cubebun.com/account')
             await manager.getByRole('heading', { name: '账户', exact: true }).waitFor()
             await createModelConfigThroughSettingsUi(runtime.page, {
               name: '节点一个人连接',
@@ -277,7 +277,7 @@ it('anonymous-existing-usage', async () => {
                   const result: { status: number; value: JsonValue }[] = []
                   for (const view of ['calls', 'summary']) {
                     const response = await fetch(
-                      'https://api.guanzhangai.cn/api/ops/users/' + userNo + '?view=' + view,
+                      'https://api.cubebun.com/api/ops/users/' + userNo + '?view=' + view,
                       { credentials: 'include' }
                     )
                     result.push({
@@ -358,7 +358,7 @@ it('anonymous-existing-usage', async () => {
                 lastBLoginAt = Date.now()
               }
               if (stage === 7) {
-                await webB.goto('https://www.guanzhangai.cn/account')
+                await webB.goto('https://cubebun.com/account')
                 await webB.getByRole('button', { name: '账户菜单', exact: true }).click()
                 await webB.getByRole('menuitem', { name: '退出全部设备', exact: true }).click()
                 await webB.getByRole('button', { name: '确认退出', exact: true }).click()
@@ -367,11 +367,11 @@ it('anonymous-existing-usage', async () => {
                 // Reopening only the web session permits formal billing queries while desktop stays expired.
                 const cooldown = 61_000 - (Date.now() - lastBLoginAt)
                 if (cooldown > 0) await new Promise((done) => setTimeout(done, cooldown))
-                await service.signIn(webB, emailB, 'https://www.guanzhangai.cn/account')
+                await service.signIn(webB, emailB, 'https://cubebun.com/account')
               }
               if (stage === 8) {
                 webB = await login(emailB, webB, true)
-                await manager.goto('https://www.guanzhangai.cn/ops/users')
+                await manager.goto('https://cubebun.com/ops/users')
                 await manager.getByRole('textbox', { name: '搜索用户', exact: true }).fill(emailB)
                 await manager.getByRole('button', { name: /^查\s*询$/u }).click()
                 await manager

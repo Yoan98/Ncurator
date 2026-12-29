@@ -36,7 +36,7 @@ export function forManagedInvocation(config: LlmRuntimeConfig) {
 export function resolveManagedRuntimeConfig(configId: string, name: string,
   scope = currentDomesticDesktopAccount().managedCallScope(), effort?: string): LlmRuntimeConfig {
   const id = managedModelEntryId(configId)
-  if (!id || getAppRuntime().distribution !== 'domestic') throw new Error('馆长模型暂不可用')
+  if (!id || getAppRuntime().distribution !== 'domestic') throw new Error('方丸子模型暂不可用')
   scope.assertCurrent()
   const config: LlmRuntimeConfig = { id: configId, name, providerKind: 'openai-compatible', base_url: serviceApiUrl('domestic', endpoint),
     api_key: 'managed-placeholder', model_name: id, ...(effort && { effort }) }

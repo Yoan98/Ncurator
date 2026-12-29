@@ -1,8 +1,8 @@
 # 桌面端发布流程
 
-Windows x64（`windows-vX.Y.Z`）与 macOS arm64（`mac-vX.Y.Z`）独立递增版本。每个平台用同一 Tag、commit 和依赖锁构建国内候选包。正式包 E2E 通过后，腾讯云 COS 和 GitHub Releases 发布同一份安装包。
+Windows x64（`windows-vX.Y.Z`）与 macOS arm64（`mac-vX.Y.Z`）独立递增版本。每个平台用同一 Tag、commit 和依赖锁构建国内与国际候选包。正式包 E2E 通过后，腾讯云 COS 和 GitHub Releases 发布同一份安装包。
 
-国际包暂停构建、维护与发布。保留 Cloudflare R2 上已有安装包及更新元数据，恢复须由项目负责人明确决定，常规发布选项不能临时开启。
+国际包以相同提交、应用哈希与国内正式包回归为前提，执行独立打包审计与 sidecar 启动验证。R2 失败不回撤已发布的国内包，保留候选并重跑同一平台的发布命令。国内包验证通过并不代表国际包已通过独立安装态回归。
 
 构建约束、存储布局和更新通道见[部署设计](design.md)。
 
@@ -68,7 +68,7 @@ pnpm release:abort --tag windows-vX.Y.Z
 
 ### 2.1 候选包
 
-`--prepare-only` 从平台 Tag 导出干净源码，执行冻结依赖安装、正式构建和审计，固化 bundle 与安装包。构建缓存的边界见[发布设计](design.md#构建与产物边界)。此时不上传制品。旧 Tag 的打包脚本若仍构建国际包，只能沿用已验证的国内候选包。
+`--prepare-only` 从平台 Tag 导出干净源码，执行冻结依赖安装、正式构建和审计，固化 bundle 与安装包。构建缓存的边界见[发布设计](design.md#构建与产物边界)。此时不上传制品。按发行版分目录固化候选包。
 
 国内候选目录为 `~/.ncurator/release-candidates/<tag>/<platform>/domestic/`。构建后状态为 `prepared`，回归通过为 `ready`，失败为 `rejected`。两个渠道验证通过后才标为 `published`。
 
@@ -87,7 +87,7 @@ pnpm release:abort --tag windows-vX.Y.Z
 `--test-only` 复验 bundle、fragment 和文件哈希，安装 EXE 或 DMG 后通过真实入口运行。源码测试、单独 AI 测试、索引[计算缓存](../test.md#调度与缓存)均不能替代安装态通过证据。
 
 - Windows 静默安装到 `%LOCALAPPDATA%\NCurator-E2E`。同一 `appId` 下 NSIS 可能覆盖本机正式包。结束后关闭测试进程，清理指向测试目录的快捷方式、卸载项和安装目录。
-- macOS 使用 `ditto` 复制到 `~/Applications/NCurator-E2E/<platform>/` 并改名为「馆长 E2E.app」。结束后清理测试目录，保留正式的「馆长.app」。
+- macOS 使用 `ditto` 复制到 `~/Applications/NCurator-E2E/<platform>/` 并改名为「方丸子 E2E.app」。结束后清理测试目录，保留正式的「方丸子.app」。
 
 ### 2.3 同一轮发布的复测
 
@@ -104,7 +104,7 @@ pnpm release:abort --tag windows-vX.Y.Z
 
 ## 3. 发布与公开验证
 
-publish 只读取已通过回归的国内候选包，不重新构建。先校验国内产物、COS 配置及公开版本；随后准备国内包 GitHub 草稿，并验证 COS 的实际下载、更新 metadata、manifest、大小、sha512 和 URL，最后公开 GitHub Release 并验证下载字节与同一候选一致。两个渠道均通过才算完成。对象键、CDN Cache-Control 和公开 URL 见 [`design.md`](./design.md)。
+publish 读取同一批已构建候选包，不重新构建。先校验国内产物、COS 配置及公开版本；随后准备国内包 GitHub 草稿，并验证 COS 的实际下载、更新 metadata、manifest、大小、sha512 和 URL，最后公开 GitHub Release 并验证下载字节与同一候选一致。两个渠道均通过后标记国内包已发布，再开始国际发布。对象键、CDN Cache-Control 和公开 URL 见 [`design.md`](./design.md)。
 
 真实发布默认锁定。用户已批准本次上线后，在当前终端设置：
 
@@ -114,7 +114,7 @@ export NCURATOR_ALLOW_LIVE_PUBLISH=publish-to-production
 
 未设置时，`--publish-only`、上传和 finalize 必须在网络写入前失败。普通构建和候选包测试不需要该变量。
 
-正常平台发布只使用 COS 和 GitHub，不读取 R2 凭证，不访问或修改 R2。`RELEASE_STORAGE_TARGET` 仅用于底层上传 / finalize 的定向恢复。COS 配置缺失或其公开渠道已有更高版本时，在写入 GitHub 或 COS 前失败。
+国内包发布成功后再单独验证 R2 配置，发布并校验国际包。`RELEASE_STORAGE_TARGET` 仅用于底层上传 / finalize 的定向恢复。COS 配置缺失或其公开渠道已有更高版本时，在写入 GitHub 或 COS 前失败。
 
 ### 3.1 GitHub Releases 镜像
 
@@ -139,7 +139,7 @@ node --env-file=.env -e "require('node:child_process').execFileSync('gh', ['api'
 `--publish-only` 按以下规则执行：
 
 1. 复验已通过回归的国内候选 bundle，并核对公开仓库的 annotated Tag 指向同一构建 commit。Tag 不存在、源码不一致、登录或权限不足时，在写入 COS 前失败；脚本不会代建或推送 Tag。
-2. 创建 GitHub 草稿，或继续使用同 Tag 的已有草稿。只上传对应平台的 EXE / DMG 和 `SHA256SUMS`；双语版本说明取 Tag 注释，标题含“国内包”，每个语言章节注明只提供国内包，并附下载说明、源码和官网更新日志入口。恢复草稿时同步正文并读取复验，再补附件；公开前后均核对正文未变化。只复用标题、双语说明、附件与校验值符合本流程的公开版本；旧国际包 Release 不由正常流程自动覆盖或删除。GitHub 国内附件用 `NCurator-…-CN.exe` / `NCurator-…-CN.dmg` 的 ASCII 名称（见[品牌命名](../brand.md#下载与缓存命名)），与 COS 发布的对应安装包字节完全一致；不上传更新文件、bundle、日志或签名材料。
+2. 创建 GitHub 草稿，或继续使用同 Tag 的已有草稿。只上传对应平台的 EXE / DMG 和 `SHA256SUMS`；双语版本说明取 Tag 注释，标题含“国内包”，每个语言章节注明只提供国内包，并附下载说明、源码和官网更新日志入口。恢复草稿时同步正文并读取复验，再补附件；公开前后均核对正文未变化。只复用标题、双语说明、附件与校验值符合本流程的公开版本；旧国际包 Release 不由正常流程自动覆盖或删除。GitHub 国内附件用 `CubeBun-…-CN.exe` / `CubeBun-…-CN.dmg` 的 ASCII 名称（见[品牌命名](../brand.md#下载与缓存命名)），与 COS 发布的对应安装包字节完全一致；不上传更新文件、bundle、日志或签名材料。
 3. 校验已有附件的大小和 SHA-256；缺少服务端 digest 的旧附件下载复验。中断后只补齐缺失附件，可清除草稿内上传失败留下的 `starter` 附件；内容不同则失败，不覆盖已有安装包。
 4. 将国内包发布到 COS。COS 已指向同一候选包时只复验；否则继续上传 / finalize。支持对已标记 `published` 的国内候选包补齐缺失渠道，拒绝覆盖内容不同的文件或降级公开通道。
 5. 将草稿公开，再通过匿名下载复验附件大小与 SHA-256；已公开且内容相同的 Release 只验证。两个渠道全部成功后候选包才标记 `published`。
@@ -173,7 +173,7 @@ gh release edit <tag> --repo Yoan98/Ncurator --notes-file <release-body.md>
 ### 开跑与发布前检查
 
 - **Windows 实时模型用例**：先复用固定缓存门槛证据；确需重跑门槛且使用本机自定义代理时，只预检该门槛的配置。两项门槛通过后，再根据未验证的可选用例决定是否检查本机代理；同轮同配置成功只探测一次。校验真实 `POST /chat/completions` 文本返回，20 秒超时；模型清单或 HTTP 200 空结果都不算通过。登录失败先查端口实际监听进程、配置和授权目录，不假定固定安装路径。不要在聊天或日志中贴密钥或原始响应。
-- **Mac WPS 用例**：只有纳入影响范围且缺少有效证据时，先通过两个固定缓存门槛，再以正式候选执行 `--test-only --case wps-sync-dispatch-on-write-and-revert`（自动复用门槛证据），然后跑其余长用例；保留通过证据。终端访问 WPS 文件、能打开 WPS 或查到进程都不能代表候选获准。出现「馆长 E2E 想访问其他 App 的数据」弹窗时停在该步骤，等用户授权或亲点，不扩大系统权限。这是先跑既有真实用例，不是新增或模拟 OS 权限探针。
+- **Mac WPS 用例**：只有纳入影响范围且缺少有效证据时，先通过两个固定缓存门槛，再以正式候选执行 `--test-only --case wps-sync-dispatch-on-write-and-revert`（自动复用门槛证据），然后跑其余长用例；保留通过证据。终端访问 WPS 文件、能打开 WPS 或查到进程都不能代表候选获准。出现「方丸子 E2E 想访问其他 App 的数据」弹窗时停在该步骤，等用户授权或亲点，不扩大系统权限。这是先跑既有真实用例，不是新增或模拟 OS 权限探针。
 - **发布前只读盘点**：`pnpm release:inventory --tag <tag>` 检查本地国内候选与标签、公开 GitHub 标签与权限、COS 当前版本，并输出 COS 按 finalize 同一选择器将被清理的对象。只做读取，不需要打开生产发布锁，不创建草稿、不上传、不删除；盘点不代表候选回归已通过或已经获得发布许可，正式前复核变化。Windows 的旧包清理规则保持不变。
 - `pnpm release:doctor` 在 Windows 检查本地工具链和存储访问。
 

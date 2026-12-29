@@ -3,7 +3,7 @@
           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <id>ncurator-sync</id>
   <version>1.0.0</version>
-  <name>馆长</name>
+  <name>{{productName}}</name>
   <description>本地文件被改写后刷新已打开的 WPS 文档。</description>
   <author>ncurator</author>
   <hosts>

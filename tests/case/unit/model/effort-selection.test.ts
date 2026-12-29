@@ -34,7 +34,7 @@ const catalog: LlmPresetProvider[] = [
       {
         id: 'deepseek-flash',
         label: 'DeepSeek V4.1 Flash',
-        iconUrl: 'https://www.guanzhangai.cn/llm/deepseek.png',
+        iconUrl: 'https://cubebun.com/llm/deepseek.png',
         priceTier: 'low',
         description: '',
         capabilities: ['text'],
@@ -43,7 +43,7 @@ const catalog: LlmPresetProvider[] = [
       {
         id: 'deepseek-plain',
         label: 'DeepSeek Plain',
-        iconUrl: 'https://www.guanzhangai.cn/llm/deepseek.png',
+        iconUrl: 'https://cubebun.com/llm/deepseek.png',
         priceTier: 'low',
         description: '',
         capabilities: ['text']

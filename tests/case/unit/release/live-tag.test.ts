@@ -9,7 +9,7 @@ describe('release live tag detection', () => {
     const calls: string[] = []
     const fetchImpl = async (url: string) => {
       calls.push(url)
-      const live = url.includes('guanzhangai.cn') && url.includes('macos.json')
+      const live = url.includes('dl.cubebun.com') && url.includes('macos.json')
       return {
         ok: true,
         json: async () => (live ? { tag: 'mac-v1.0.0', version: '1.0.0' } : { tag: 'mac-v0.9.0' })
@@ -17,10 +17,10 @@ describe('release live tag detection', () => {
     }
 
     await expect(findLiveChannelsForTag('mac-v1.0.0', fetchImpl)).resolves.toEqual([
-      'https://download.guanzhangai.cn'
+      'https://dl.cubebun.com'
     ])
-    expect(calls.some((url) => url.includes('download.guanzhangai.cn'))).toBe(true)
-    expect(calls.some((url) => url.includes('download.ncurator.com'))).toBe(true)
+    expect(calls.some((url) => url.includes('dl.cubebun.com'))).toBe(true)
+    expect(calls.some((url) => url.includes('download.cubebun.com'))).toBe(true)
   })
 
   it('returns empty when the tag is not live on any channel', async () => {
@@ -34,11 +34,11 @@ describe('release live tag detection', () => {
   it.each(['windows', 'mac'] as const)(
     'verifies the %s manifest and relative update URL against the candidate',
     async (family) => {
-      const base = 'https://download.guanzhangai.cn'
+      const base = 'https://dl.cubebun.com'
       const tag = `${family}-v1.0.0`
       const folder = family === 'windows' ? 'windows' : 'macos'
       const installerName =
-        family === 'windows' ? '馆长-1.0.0-Windows-x64.exe' : '馆长-1.0.0-macos-arm64.dmg'
+        family === 'windows' ? '方丸子-1.0.0-Windows-x64.exe' : '方丸子-1.0.0-macos-arm64.dmg'
       const installer = {
         role: 'installer',
         name: installerName,

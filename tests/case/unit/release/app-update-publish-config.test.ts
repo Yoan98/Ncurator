@@ -38,13 +38,13 @@ describe('app update publish config', () => {
       output: '/international',
       resourcesDirectory: '/resources/international'
     })
-    expect(domestic.productName).toBe('馆长')
-    expect(international.productName).toBe('NCurator')
-    expect(domestic.publish.url).toBe('https://download.guanzhangai.cn/updates/latest')
-    expect(international.publish.url).toBe('https://download.ncurator.com/updates/latest')
-    expect(international.win.executableName).toBe('NCurator')
-    expect(international.nsis.uninstallDisplayName).toBe('NCurator')
-    expect(domestic.protocols).toEqual([{ name: '馆长', schemes: ['ncurator'] }])
+    expect(domestic.productName).toBe('方丸子')
+    expect(international.productName).toBe('CubeBun')
+    expect(domestic.publish.url).toBe('https://dl.cubebun.com/updates/latest')
+    expect(international.publish.url).toBe('https://download.cubebun.com/updates/latest')
+    expect(international.win.executableName).toBe('CubeBun')
+    expect(international.nsis.uninstallDisplayName).toBe('CubeBun')
+    expect(domestic.protocols).toEqual([{ name: '方丸子', schemes: ['ncurator'] }])
     expect(international.protocols).toBeUndefined()
     expect(international.appId).toBe(domestic.appId)
   })
@@ -57,7 +57,7 @@ describe('app update publish config', () => {
 
     expect(config.publish).toEqual({
       provider: 'generic',
-      url: 'https://download.guanzhangai.cn/updates/latest'
+      url: 'https://dl.cubebun.com/updates/latest'
     })
     expect(config.nsis?.include).toBe('build/nsis-updated-silent.nsh')
     expect(config.nsis?.oneClick).toBe(false)
@@ -74,9 +74,9 @@ describe('app update publish config', () => {
   it('uses the product brand for Windows user-visible files and stable macOS artifact names', async () => {
     const config = await readBuilderConfig()
 
-    expect(config.productName).toBe('馆长')
-    expect(config.win?.executableName).toBe('馆长')
-    expect(config.nsis?.artifactName).toBe('馆长-${version}-Windows-${arch}.${ext}')
+    expect(config.productName).toBe('方丸子')
+    expect(config.win?.executableName).toBe('方丸子')
+    expect(config.nsis?.artifactName).toBe('方丸子-${version}-Windows-${arch}.${ext}')
     expect(config.mac?.artifactName).toBe('Ncurator-mac-${arch}.${ext}')
     expect(config.linux).toBeUndefined()
   })
@@ -201,7 +201,7 @@ describe('app update publish config', () => {
     expect(windowsRelease).toContain('assertLivePublishAllowed')
     expect(macRelease).toContain('assertLivePublishAllowed')
     expect(storageConfig).toContain("RELEASE_STORAGE_TARGET || 'cos'")
-    expect(storageConfig).toContain('download.guanzhangai.cn')
+    expect(storageConfig).toContain('dl.cubebun.com')
   })
 
   it('shares computation caches without adding unrelated E2E cases', async () => {

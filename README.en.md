@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="./assets/brand/ncurator-logo.svg" alt="NCurator" width="96" />
+  <img src="./assets/brand/ncurator-logo.svg" alt="CubeBun" width="96" />
 </p>
 
-<h1 align="center">NCurator</h1>
+<h1 align="center">CubeBun</h1>
 
 <p align="center">An AI assistant for 📄 office work, 🎬 video editing, 💻 coding, and 🖱️ everyday computer tasks</p>
 
@@ -17,16 +17,16 @@
 </p>
 
 <p align="center">
-  <a href="https://www.ncurator.com/en">Website & demos</a> ·
-  <a href="https://www.ncurator.com/en/manual">Manual</a> ·
+  <a href="https://global.cubebun.com/en">Website & demos</a> ·
+  <a href="https://global.cubebun.com/en/manual">Manual</a> ·
   <a href="https://github.com/Yoan98/Ncurator/releases">GitHub Releases</a> ·
   <a href="https://x.com/Yoan_Huang">Author on X</a> ·
   <a href="#get-involved">QQ group</a>
 </p>
 
 <p align="center">
-  <a href="https://www.ncurator.com/api/download/windows-x64"><strong>Download for Windows</strong></a> ·
-  <a href="https://www.ncurator.com/api/download/mac-arm64"><strong>Download for macOS (Apple silicon)</strong></a>
+  <a href="https://global.cubebun.com/api/download/windows-x64"><strong>Download for Windows</strong></a> ·
+  <a href="https://global.cubebun.com/api/download/mac-arm64"><strong>Download for macOS (Apple silicon)</strong></a>
 </p>
 
 ## Capabilities
@@ -45,7 +45,7 @@
 - 🗂️ **Long-term memory** — AI automatically updates the long-term memory it needs from your conversations; you can also edit it by hand.
 - 🧩 **Skills** — Works with the standard Skill format used by the community. Freely add the Skills you like, or have AI generate or find the ones you want. Officially maintained Skills are available too.
 
-See the [website](https://www.ncurator.com/en) for demos and real task examples.
+See the [website](https://global.cubebun.com/en) for demos and real task examples.
 
 ## Architecture Design
 
@@ -58,7 +58,7 @@ See the [website](https://www.ncurator.com/en) for demos and real task examples.
 1. Install the app for Windows x64 or macOS on Apple silicon.
 2. Create a partner and select a model, or configure your own endpoint and API key. Enter a task to get started. Adding a folder is optional.
 3. To use the knowledge base, add folders or web sources in Settings. Download a local embedding model or configure a remote one, then update the index.
-4. In the domestic edition, turn on **Settings → Remote control** on your computer. Scan the QR code with your phone, sign in with the same account and approve the first connection on your computer. See the [remote control guide](https://www.guanzhangai.cn/en/manual#remote-control).
+4. In the domestic edition, turn on **Settings → Remote control** on your computer. Scan the QR code with your phone, sign in with the same account and approve the first connection on your computer. See the [remote control guide](https://cubebun.com/en/manual#remote-control).
 
 ## Roadmap
 
@@ -102,10 +102,10 @@ Licensed under [AGPL-3.0-only](./LICENSE). Commercial use is permitted subject t
 
 ### Mac installation issues
 
-If macOS reports that the app is damaged or cannot be opened, see the [Mac installation troubleshooting guide](https://www.ncurator.com/en/manual#mac-download).
+If macOS reports that the app is damaged or cannot be opened, see the [Mac installation troubleshooting guide](https://global.cubebun.com/en/manual#mac-download).
 
 ## Contributors
 
-Thank you to everyone who contributes code, documentation, testing, and feedback to NCurator! The image below shows the repository's code contributors. Click it to see the full list.
+Thank you to everyone who contributes code, documentation, testing, and feedback to CubeBun! The image below shows the repository's code contributors. Click it to see the full list.
 
 [![Contributors](https://contrib.rocks/image?repo=yoan98/ncurator)](https://github.com/Yoan98/Ncurator/graphs/contributors)

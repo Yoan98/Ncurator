@@ -295,7 +295,7 @@ describe('workbench result e2e', () => {
             ?.async('text')
           await runtime.assertThat(Boolean(commentsPart?.includes('保留原生标题批注')), {
             name: 'native-comments-in-review',
-            message: '馆长审核快照保留 Word 原生批注。'
+            message: '方丸子审核快照保留 Word 原生批注。'
           })
           const formalBeforeViewing = await fs.readFile(targetPath)
           const readOnly = page

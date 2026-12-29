@@ -4,7 +4,7 @@ import { getAppRuntime } from './AppRuntime'
 import { mainText } from './i18n'
 
 export const initializeAppMenu = (): void => {
-  const applicationName = desktopAppName(getAppRuntime().locale, !app.isPackaged)
+  const applicationName = desktopAppName(getAppRuntime(), !app.isPackaged)
   if (!app.isPackaged) app.setName(applicationName)
   app.setAboutPanelOptions({
     applicationName,

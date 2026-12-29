@@ -31,7 +31,7 @@ export function buildWindows(work, dest, title, version, variant) {
   // NuGet flagged the upstream 11.0.0 JSON dependency. Keep both restored graphs locked.
   git('-C', upstream, 'apply', path.resolve('scripts/build/computer-use/windows-json.patch'))
   const entry = path.join(upstream, project, 'entry')
-  const name = variant === 'international' ? 'NCurator' : '馆长'
+  const name = variant === 'international' ? 'CubeBun' : '方丸子'
   cpSync('build/icon.ico', path.join(entry, 'app.ico'))
   change(path.join(entry, 'CuaWindows.csproj'), {
     '<AssemblyName>dsh-cua-windows</AssemblyName>': `<AssemblyName>${title}</AssemblyName>

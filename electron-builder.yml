@@ -1,5 +1,5 @@
 appId: com.yoan.ncurator
-productName: 馆长
+productName: 方丸子
 artifactName: Ncurator-${os}-${arch}.${ext}
 afterPack: scripts/build/package/after-pack.mjs
 compression: maximum
@@ -46,13 +46,13 @@ asarUnpack:
   - '**/node_modules/@napi-rs/canvas-*/**/*'
 win:
   icon: build/icon.ico
-  executableName: 馆长
+  executableName: 方丸子
   target:
     - target: nsis
       arch:
         - x64
 nsis:
-  artifactName: 馆长-${version}-Windows-${arch}.${ext}
+  artifactName: 方丸子-${version}-Windows-${arch}.${ext}
   include: build/nsis-updated-silent.nsh
   oneClick: false
   allowToChangeInstallationDirectory: true
@@ -89,4 +89,4 @@ dmg:
 npmRebuild: false
 publish:
   provider: generic
-  url: https://download.guanzhangai.cn/updates/latest
+  url: https://dl.cubebun.com/updates/latest

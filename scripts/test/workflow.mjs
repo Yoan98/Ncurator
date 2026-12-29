@@ -1328,7 +1328,7 @@ const runTypeWorkflow = async (input) => {
   return { exitCode, e2eResults }
 }
 
-const USAGE = `NCurator 测试 runner
+const USAGE = `CubeBun 测试 runner
 
 用法:
   node scripts/test/workflow.mjs [选项]
@@ -1351,7 +1351,7 @@ const USAGE = `NCurator 测试 runner
 
 注意:
   不带任何过滤参数会执行全量测试（含 live 真实模型调用），会消耗真实 API 额度。
-  服务商矩阵按用例运行，国内正式包默认包含馆长模型必验用例。
+  服务商矩阵按用例运行，国内正式包默认包含方丸子模型必验用例。
   请使用 --domain/--suite/--case 缩小范围；未知参数会导致立即报错退出。
 `
 

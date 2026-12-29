@@ -25,8 +25,8 @@ const sampleEntry = (overrides?: Partial<FreeModelCatalogEntry>): FreeModelCatal
   label: 'GLM-4.7 Flash',
   description: '智谱免费主力：更强工具协同与长任务，高峰可能排队。',
   capabilities: ['text'],
-  iconUrl: 'https://www.guanzhangai.cn/llm/zhipu.png',
-  baseUrl: 'https://www.guanzhangai.cn/api/v1/free',
+  iconUrl: 'https://cubebun.com/llm/zhipu.png',
+  baseUrl: 'https://cubebun.com/api/v1/free',
   apiKey: 'zhipu-test',
   ...overrides
 })
@@ -123,10 +123,10 @@ describe('free model catalog helpers', () => {
   })
 
   it('only recognizes the official free API namespace', () => {
-    expect(isFreeModelApiUrl('https://www.guanzhangai.cn/api/v1/free')).toBe(true)
-    expect(isFreeModelApiUrl('https://www.guanzhangai.cn/api/v1/free/chat/completions')).toBe(true)
+    expect(isFreeModelApiUrl('https://cubebun.com/api/v1/free')).toBe(true)
+    expect(isFreeModelApiUrl('https://cubebun.com/api/v1/free/chat/completions')).toBe(true)
     expect(isFreeModelApiUrl('https://example.com/api/v1/free/chat/completions')).toBe(false)
-    expect(isFreeModelApiUrl('https://www.guanzhangai.cn/api/v1/freeload')).toBe(false)
+    expect(isFreeModelApiUrl('https://cubebun.com/api/v1/freeload')).toBe(false)
     expect(isFreeModelApiUrl('invalid-url')).toBe(false)
   })
 })
@@ -167,7 +167,7 @@ describe('catalog refresh failures', () => {
                       {
                         id: 'deepseek-flash',
                         label: 'DeepSeek Flash',
-                        iconUrl: 'https://www.guanzhangai.cn/llm/deepseek.png',
+                        iconUrl: 'https://cubebun.com/llm/deepseek.png',
                         priceTier: 'low',
                         description: '',
                         capabilities: ['text']
@@ -204,7 +204,7 @@ describe('自定义内置型号目录', () => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-custom-catalog-'))
     vi.stubEnv('NCURATOR_USER_DATA_PATH', folder)
     vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-domestic-catalog-app-key')
-    const catalogPath = 'https://api.guanzhangai.cn/api/v1/model-catalog'
+    const catalogPath = 'https://api.cubebun.com/api/v1/model-catalog'
     const row = {
       kind: 'custom',
       id: '9007199254740993',
@@ -215,7 +215,7 @@ describe('自定义内置型号目录', () => {
       description: null,
       contextWindowTokens: 4096,
       capabilities: ['text'],
-      iconUrl: 'https://www.guanzhangai.cn/llm/deepseek.png'
+      iconUrl: 'https://cubebun.com/llm/deepseek.png'
     }
     let models: object[] = [
       row,
@@ -263,7 +263,7 @@ describe('自定义内置型号目录', () => {
     vi.stubEnv('NCURATOR_DISTRIBUTION', 'international')
     vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-overseas-catalog-app-key')
     vi.resetModules()
-    const catalogPath = 'https://www.ncurator.com/api/v1/preset-models'
+    const catalogPath = 'https://global.cubebun.com/api/v1/preset-models'
     const request = vi.fn<typeof fetch>().mockImplementation(async (url) =>
       url === catalogPath
         ? Response.json({
@@ -276,7 +276,7 @@ describe('自定义内置型号目录', () => {
                     label: 'Example',
                     priceTier: 'low',
                     capabilities: ['text'],
-                    iconUrl: 'https://www.ncurator.com/llm/deepseek.png'
+                    iconUrl: 'https://global.cubebun.com/llm/deepseek.png'
                   }
                 ]
               }
@@ -291,7 +291,7 @@ describe('自定义内置型号目录', () => {
       const snapshot = await new OverseasCatalog().refresh()
       expect(snapshot.providers[0].models[0].id).toBe('example-global')
       expect(request.mock.calls[0][0]).toBe(catalogPath)
-      expect(request.mock.calls.every(([url]) => !String(url).includes('guanzhangai.cn'))).toBe(
+      expect(request.mock.calls.every(([url]) => !String(url).includes('api.cubebun.com'))).toBe(
         true
       )
     } finally {
@@ -340,7 +340,7 @@ it('uses numeric domestic model identity and ignores retired alias metadata', as
     const catalogRequest = fetchMock.mock.calls.find(([url]) =>
       String(url).endsWith('/api/v1/model-catalog')
     )
-    expect(catalogRequest?.[0]).toBe('https://api.guanzhangai.cn/api/v1/model-catalog')
+    expect(catalogRequest?.[0]).toBe('https://api.cubebun.com/api/v1/model-catalog')
     expect(new Headers(catalogRequest?.[1]?.headers).get('authorization')).toBeNull()
     expect(snapshot.models).toHaveLength(1)
     expect(snapshot.models[0]).toMatchObject({
@@ -356,8 +356,8 @@ it('uses numeric domestic model identity and ignores retired alias metadata', as
 
     const cacheFile = path.join(folder, 'domestic-zh-CN-free-models-catalog.json')
     const previous = (await fs.readFile(cacheFile, 'utf8')).replace(
-      'https://api.guanzhangai.cn/api/v2/free',
-      'https://www.guanzhangai.cn/api/v2/free'
+      'https://api.cubebun.com/api/v2/free',
+      'https://cubebun.com/api/v2/free'
     )
     await fs.writeFile(cacheFile, previous)
     const reloaded = new DomesticFreeCatalog()
@@ -369,7 +369,7 @@ it('uses numeric domestic model identity and ignores retired alias metadata', as
       await reloaded.resolveRuntimeConfig(toFreeModelConfigId(executionId), executionId)
     ).toMatchObject({
       model_name: executionId,
-      base_url: 'https://api.guanzhangai.cn/api/v2/free',
+      base_url: 'https://api.cubebun.com/api/v2/free',
       api_key: credential
     })
     expect(
@@ -377,7 +377,7 @@ it('uses numeric domestic model identity and ignores retired alias metadata', as
     ).toHaveLength(1)
     expect(
       fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/v1/free/token'))?.[0]
-    ).toBe('https://api.guanzhangai.cn/api/v1/free/token')
+    ).toBe('https://api.cubebun.com/api/v1/free/token')
     const persisted = await fs.readFile(
       path.join(folder, 'domestic-zh-CN-free-models-catalog.json'),
       'utf8'

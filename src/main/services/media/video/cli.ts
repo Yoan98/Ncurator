@@ -14,7 +14,7 @@ async function run(argv: string[]) {
     return
   }
   const endpoint = process.env.NCURATOR_VIDEO_REQUEST
-  if (!endpoint) throw Error('Run ncurator-video from the NCurator terminal')
+  if (!endpoint) throw Error('Run ncurator-video from the desktop app terminal')
   await new Promise<void>((resolve, reject) => {
     const req = request(endpoint, { method: 'POST' }, (res) => {
       // Progress never contaminates stdout, even when the command is piped.

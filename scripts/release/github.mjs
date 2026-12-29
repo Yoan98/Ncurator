@@ -156,10 +156,10 @@ export const createGitHubReleasePublisher = ({
       const { family, version } = parseReleaseTag(bundle.tag)
       const windows = family === 'windows'
       const platform = windows ? 'Windows x64' : 'macOS arm64'
-      const title = `NCurator ${version} · ${platform} · 国内包`
+      const title = `CubeBun ${version} · ${platform} · 国内包`
       const githubInstaller = {
         ...installer,
-        name: `NCurator-${version}-${windows ? 'Windows-x64-CN.exe' : 'macOS-arm64-CN.dmg'}`
+        name: `CubeBun-${version}-${windows ? 'Windows-x64-CN.exe' : 'macOS-arm64-CN.dmg'}`
       }
       const staging = path.join(candidate.directory, 'github')
       await mkdir(staging, { recursive: true })

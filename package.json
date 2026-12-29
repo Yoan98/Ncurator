@@ -3,9 +3,9 @@
   "version": "2.1.17",
   "description": "An AI assistant for office work, video editing, coding, and everyday computer tasks",
   "main": "./out/main/index.js",
-  "author": "NCurator",
+  "author": "CubeBun",
   "license": "AGPL-3.0-only",
-  "homepage": "https://www.guanzhangai.cn",
+  "homepage": "https://cubebun.com",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",

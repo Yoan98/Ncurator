@@ -11,7 +11,7 @@ describe('merge keeps effort', () => {
           {
             id: 'deepseek-flash',
             label: 'DeepSeek V4.1 Flash',
-            iconUrl: 'https://www.guanzhangai.cn/llm/deepseek.png',
+            iconUrl: 'https://cubebun.com/llm/deepseek.png',
             priceTier: 'low',
             description: '',
             capabilities: ['text', 'vision'],
@@ -32,7 +32,7 @@ describe('merge keeps effort', () => {
           {
             id: 'qwen3.8-max',
             label: 'Qwen3.8 Max',
-            iconUrl: 'https://www.guanzhangai.cn/llm/qwen.png',
+            iconUrl: 'https://cubebun.com/llm/qwen.png',
             priceTier: 'high',
             description: '',
             capabilities: ['text', 'vision'],

@@ -52,14 +52,14 @@ const setup = (enabled = true) => {
 
 describe('built-in computer use', () => {
   it('keeps development names and permissions separate from both distributions', () => {
-    expect(desktopAppName('zh-CN', true)).toBe('馆长（开发版）')
-    expect(desktopAppName('en', true)).toBe('NCurator (Development)')
-    expect(desktopAppName('zh-CN', false)).toBe('馆长')
-    expect(desktopAppName('en', false)).toBe('NCurator')
+    expect(desktopAppName({distribution: 'domestic', locale: 'zh-CN', theme: 'light'}, true)).toBe('方丸子（开发版）')
+    expect(desktopAppName({distribution: 'domestic', locale: 'en', theme: 'light'}, true)).toBe('方丸子 (Development)')
+    expect(desktopAppName({distribution: 'domestic', locale: 'en', theme: 'light'}, false)).toBe('方丸子')
+    expect(desktopAppName({distribution: 'international', locale: 'zh-CN', theme: 'light'}, false)).toBe('CubeBun')
     for (const [variant, directory, title] of [
-      ['development', 'computer-use-dev', '馆长电脑操作（开发版）'],
-      ['domestic', 'computer-use', '馆长电脑操作'],
-      ['international', 'computer-use', 'NCurator Computer Use']
+      ['development', 'computer-use-dev', '方丸子电脑操作（开发版）'],
+      ['domestic', 'computer-use', '方丸子电脑操作'],
+      ['international', 'computer-use', 'CubeBun Computer Use']
     ] as const) {
       const dir = path.resolve('resources', directory)
       const resources = path.dirname(dir)
@@ -205,7 +205,7 @@ describe('built-in computer use', () => {
   })
 
   it('requests missing Mac permissions once and rechecks the actual component after each user action', async () => {
-    const application = '/verified/馆长电脑操作.app'
+    const application = '/verified/方丸子电脑操作.app'
     const granted = { application, accessibility: true, screenRecording: true }
     const read = vi
       .fn(async () => granted)
@@ -226,8 +226,8 @@ describe('built-in computer use', () => {
       signal
     )
     expect(requestApproval.mock.calls.map(([req]) => req.items[0].computerUse)).toEqual([
-      { kind: 'permissions', name: '馆长电脑操作', accessibility: true, screenRecording: true },
-      { kind: 'permissions', name: '馆长电脑操作', accessibility: false, screenRecording: true }
+      { kind: 'permissions', name: '方丸子电脑操作', accessibility: true, screenRecording: true },
+      { kind: 'permissions', name: '方丸子电脑操作', accessibility: false, screenRecording: true }
     ])
     expect(target).toHaveBeenLastCalledWith()
     expect(await check('helper', call, signal, target)).toBe(true)
@@ -239,7 +239,7 @@ describe('built-in computer use', () => {
   it('delivers Mac permission guidance once as the original tool result and checks access again on the next call', async () => {
     const { service, create, permissions } = setup()
     const granted = {
-      application: '/verified/馆长电脑操作.app',
+      application: '/verified/方丸子电脑操作.app',
       accessibility: true,
       screenRecording: true
     }
@@ -298,7 +298,7 @@ describe('built-in computer use', () => {
   })
 
   it('only requests missing access and leaves manual permission actions available if launch fails', async () => {
-    const application = '/verified/NCurator Computer Use.app'
+    const application = '/verified/CubeBun Computer Use.app'
     const read = async () => ({ application, accessibility: false, screenRecording: true })
     const request = vi.fn(async () => {
       throw new Error('launch failed')
@@ -314,7 +314,7 @@ describe('built-in computer use', () => {
     expect(request).toHaveBeenCalledExactlyOnceWith(application, ['accessibility'], signal)
     expect(requestApproval.mock.calls[0][0].items[0].computerUse).toEqual({
       kind: 'permissions',
-      name: 'NCurator Computer Use',
+      name: 'CubeBun Computer Use',
       accessibility: true,
       screenRecording: false
     })
@@ -329,9 +329,9 @@ describe('built-in computer use', () => {
     const { service, permissions, open, create } = setup()
     expect(await service.permissionAction('reveal')).toBe(false)
     permissions.mockImplementationOnce(async (_helper, _call, _signal, onTarget) => {
-      onTarget('/test/馆长电脑操作.app')
+      onTarget('/test/方丸子电脑操作.app')
       expect(await service.permissionAction('reveal')).toBe(true)
-      expect(open).toHaveBeenCalledWith('reveal', '/test/馆长电脑操作.app')
+      expect(open).toHaveBeenCalledWith('reveal', '/test/方丸子电脑操作.app')
       onTarget()
       return false
     })

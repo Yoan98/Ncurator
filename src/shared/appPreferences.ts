@@ -1,4 +1,4 @@
-import { PRODUCT_NAME_EN, PRODUCT_NAME_ZH } from './constants'
+import { GLOBAL_PRODUCT_NAME, DOMESTIC_PRODUCT_NAME } from './constants'
 
 export type AppDistribution = 'domestic' | 'international'
 export type AppLocale = 'zh-CN' | 'en'
@@ -47,17 +47,17 @@ export const resolveAppLocale = (
 }
 
 export const OFFICIAL_ORIGINS: Record<AppDistribution, string> = {
-  domestic: 'https://www.guanzhangai.cn',
-  international: 'https://www.ncurator.com'
+  domestic: 'https://cubebun.com',
+  international: 'https://global.cubebun.com'
 }
 export const OFFICIAL_API_ORIGINS: Record<AppDistribution, string> = {
-  domestic: 'https://api.guanzhangai.cn',
+  domestic: 'https://api.cubebun.com',
   international: OFFICIAL_ORIGINS.international
 }
-export const productName = (locale: AppLocale): string =>
-  locale === 'zh-CN' ? PRODUCT_NAME_ZH : PRODUCT_NAME_EN
-export const desktopAppName = (locale: AppLocale, development: boolean): string => {
-  const name = productName(locale)
+export const productName = (distribution: AppDistribution): string =>
+  distribution === 'domestic' ? DOMESTIC_PRODUCT_NAME : GLOBAL_PRODUCT_NAME
+export const desktopAppName = ({ distribution, locale }: AppRuntimeSnapshot, development: boolean): string => {
+  const name = productName(distribution)
   if (!development) return name
   return locale === 'zh-CN' ? `${name}（开发版）` : `${name} (Development)`
 }

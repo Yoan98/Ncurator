@@ -13,7 +13,7 @@ describe('settings model e2e', () => {
     'model-create-edit-segment-flow',
     async () => {
       await runE2ECase({
-        // 验证个人连接列表的名称和标签。与馆长配置的隔离另验。
+        // 验证个人连接列表的名称和标签。与方丸子配置的隔离另验。
         requirement: 'SET-MODEL-002',
         caseId: 'model-create-edit-segment-flow',
         domain: 'settings',

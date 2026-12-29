@@ -1,8 +1,7 @@
 import process from 'node:process'
-import { ACTIVE_RELEASE_DISTRIBUTIONS, distributionStorage } from '../shared/distribution.mjs'
 
-export const DOMESTIC_DOWNLOAD_BASE_URL = 'https://download.guanzhangai.cn'
-export const GLOBAL_DOWNLOAD_BASE_URL = 'https://download.ncurator.com'
+export const DOMESTIC_DOWNLOAD_BASE_URL = 'https://dl.cubebun.com'
+export const GLOBAL_DOWNLOAD_BASE_URL = 'https://download.cubebun.com'
 export const LIVE_PUBLISH_CONFIRMATION = 'publish-to-production'
 
 const required = (environment, name) => {
@@ -72,15 +71,10 @@ export const resolveReleaseStorageConfig = (environment = process.env) => {
   throw new Error('RELEASE_STORAGE_TARGET must be cos or r2')
 }
 
-// Normal platform publication and preflights use the active distribution policy.
-// The low-level upload/finalize commands retain independent channel selection.
+// Domestic preflight must not depend on the availability of the overseas mirror.
+// R2 is validated separately, immediately before international publication.
 export const resolveReleaseStorageConfigs = (environment = process.env) =>
-  ACTIVE_RELEASE_DISTRIBUTIONS.map((distribution) =>
-    resolveReleaseStorageConfig({
-      ...environment,
-      RELEASE_STORAGE_TARGET: distributionStorage(distribution)
-    })
-  )
+  [resolveReleaseStorageConfig({ ...environment, RELEASE_STORAGE_TARGET: 'cos' })]
 
 export const assertLivePublishAllowed = (environment = process.env) => {
   if (String(environment.NCURATOR_ALLOW_LIVE_PUBLISH || '').trim() !== LIVE_PUBLISH_CONFIRMATION) {

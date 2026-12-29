@@ -51,8 +51,8 @@ function fixture() {
     NCURATOR_SERVICE_ENV: 'production',
     NCURATOR_LOCAL_API_ORIGIN: 'http://127.0.0.1:6010',
     NCURATOR_LOCAL_WEB_ORIGIN: 'http://127.0.0.1:5998',
-    NCURATOR_PRODUCTION_API_ORIGIN: 'https://api.guanzhangai.cn',
-    NCURATOR_PRODUCTION_WEB_ORIGIN: 'https://www.guanzhangai.cn',
+    NCURATOR_PRODUCTION_API_ORIGIN: 'https://api.cubebun.com',
+    NCURATOR_PRODUCTION_WEB_ORIGIN: 'https://cubebun.com',
     [productionKeyName]: productionKey,
     [localKeyName]: localKey
   }
@@ -100,10 +100,10 @@ describe('domestic service environment selection', () => {
       expect(process.env[localKeyName]).toBeUndefined()
       expect(getOfficialAppKey()).toBe(environment === 'local' ? localKey : productionKey)
       expect(serviceApiUrl('domestic', '')).toBe(
-        environment === 'local' ? 'http://127.0.0.1:6010' : 'https://api.guanzhangai.cn'
+        environment === 'local' ? 'http://127.0.0.1:6010' : 'https://api.cubebun.com'
       )
       expect(serviceWebUrl('domestic', '')).toBe(
-        environment === 'local' ? 'http://127.0.0.1:5998' : 'https://www.guanzhangai.cn'
+        environment === 'local' ? 'http://127.0.0.1:5998' : 'https://cubebun.com'
       )
     }
   )
@@ -139,8 +139,8 @@ describe('domestic service environment selection', () => {
       expect(line).toBeDefined()
       expect(JSON.parse(line!.slice('ENV_PROBE='.length))).toEqual({
         ...(environment === 'local' && { selector: 'local' }),
-        api: environment === 'local' ? 'http://127.0.0.1:6010' : 'https://api.guanzhangai.cn',
-        web: environment === 'local' ? 'http://127.0.0.1:5998' : 'https://www.guanzhangai.cn',
+        api: environment === 'local' ? 'http://127.0.0.1:6010' : 'https://api.cubebun.com',
+        web: environment === 'local' ? 'http://127.0.0.1:5998' : 'https://cubebun.com',
         inheritedKeyUnchanged: true,
         localKeyNotExported: true
       })
@@ -170,7 +170,7 @@ describe('domestic service environment selection', () => {
       expect(getAppRuntime().accountWebOrigin).toBe(selected.web)
       expect(routeForServiceUrl(selected.api)).toBe('domestic')
       if (environment === 'local')
-        expect(routeForServiceUrl('https://api.guanzhangai.cn')).toBeNull()
+        expect(routeForServiceUrl('https://api.cubebun.com')).toBeNull()
     }
   })
   it('ignores the project selector and allows only the launch profile to choose local', () => {
@@ -201,8 +201,8 @@ describe('domestic service environment selection', () => {
     test.save()
     expect(readDesktopServiceEnvironment(test.root, {})).toEqual({
       environment: 'production',
-      api: 'https://api.guanzhangai.cn',
-      web: 'https://www.guanzhangai.cn',
+      api: 'https://api.cubebun.com',
+      web: 'https://cubebun.com',
       appKey: productionKey
     })
   })
@@ -233,7 +233,7 @@ describe('domestic service environment selection', () => {
     }
   )
   it.each([
-    ['local', 'NCURATOR_LOCAL_API_ORIGIN', 'https://api.guanzhangai.cn'],
+    ['local', 'NCURATOR_LOCAL_API_ORIGIN', 'https://api.cubebun.com'],
     ['local', 'NCURATOR_LOCAL_WEB_ORIGIN', 'http://127.0.0.1'],
     ['local', 'NCURATOR_LOCAL_WEB_ORIGIN', 'http://localhost:5998'],
     ['local', 'NCURATOR_LOCAL_WEB_ORIGIN', 'http://127.0.0.1:5998/'],
@@ -255,8 +255,8 @@ describe('domestic service environment selection', () => {
       })
     ).toEqual({
       environment: 'production',
-      api: 'https://api.guanzhangai.cn',
-      web: 'https://www.guanzhangai.cn',
+      api: 'https://api.cubebun.com',
+      web: 'https://cubebun.com',
       appKey: productionKey
     })
   })
@@ -325,8 +325,8 @@ describe('domestic service environment selection', () => {
       )
     )
     expect(result).toEqual({
-      api: 'https://api.guanzhangai.cn',
-      web: 'https://www.guanzhangai.cn',
+      api: 'https://api.cubebun.com',
+      web: 'https://cubebun.com',
       key: packageKey,
       local: false
     })

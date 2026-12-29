@@ -15,7 +15,7 @@
 发版脚本（密钥写 COS）
         → COS 私有桶 ncurator-1324873382（广州）
         → 腾讯云 CDN（中国境内 / 下载大文件）
-        → https://download.guanzhangai.cn
+        → https://dl.cubebun.com
 ```
 
 | 计费项       | 何时产生                | 是否应用流量包抵扣                    | 定稿态度                     |
@@ -88,8 +88,8 @@ HTTPS：账号每月约 **300 万次**免费，超出约 0.05 元/万次。
 
 | 包                                                 | 约体积              | CDN 下行（0.21 元/GB） | 冷回源一次（0.15 元/GB） |
 | -------------------------------------------------- | ------------------- | ---------------------- | ------------------------ |
-| Windows `馆长-1.0.1-Windows-x64.exe`（1.0.1 实测） | ~0.309 GB（309 MB） | ~0.065 元              | ~0.046 元                |
-| macOS `馆长-1.0.4-macos-arm64.dmg`（1.0.4 实测）   | ~0.274 GB（274 MB） | ~0.058 元              | ~0.041 元                |
+| Windows `方丸子-1.0.1-Windows-x64.exe`（1.0.1 实测） | ~0.309 GB（309 MB） | ~0.065 元              | ~0.046 元                |
+| macOS `方丸子-1.0.4-macos-arm64.dmg`（1.0.4 实测）   | ~0.274 GB（274 MB） | ~0.058 元              | ~0.041 元                |
 
 单人成本怎么读：
 
@@ -115,17 +115,17 @@ HTTPS：账号每月约 **300 万次**免费，超出约 0.05 元/万次。
 **用量稳定后**
 
 - 若月 CDN 下行长期明显高于几百 GB，再对比后付费与流量包（约 0.16 vs 0.21 元/GB）决定是否买境内包。
-- 证书（如 `download.guanzhangai.cn` DV）到期前检查续期即可。
+- 证书（如 `dl.cubebun.com` DV）到期前检查续期即可。
 
 **控制台入口备忘**
 
 - 费用中心 / 充值：https://console.cloud.tencent.com/expense
-- CDN 域名 / 封顶 / HTTPS：域名管理 → `download.guanzhangai.cn`
+- CDN 域名 / 封顶 / HTTPS：域名管理 → `dl.cubebun.com`
 - 资源包：https://console.cloud.tencent.com/cdn/package
 - 流量包购买：https://buy.cloud.tencent.com/cdn
 
 ## 7. 与发版的关系
 
-- 正式包公开地址：`https://download.guanzhangai.cn`（清单 `releases/latest/*.json`，更新 `updates/latest/*`）。
+- 正式包公开地址：`https://dl.cubebun.com`（清单 `releases/latest/*.json`，更新 `updates/latest/*`）。
 - 桌面端每次正式发布将国内候选包发布到 COS，国际候选包发布到 R2 和 GitHub；本节资费与控费策略仅针对国内 COS/CDN 通道。发版流程见 [`release.md`](./release.md)。
 - 子用户密钥只给 COS 对象权限；CDN 刷新权限不混入上传密钥。

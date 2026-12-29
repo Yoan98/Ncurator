@@ -66,19 +66,19 @@ releases/latest/macos.json
 
 CDN 节点缓存遵循源站 `Cache-Control`：安装包为 `public, max-age=31536000, immutable`；`fragment.json`、`updates/latest` 与 `releases/latest` 为 `no-store`。控制台另保留 `/updates/latest`、`/releases/latest` 目录不缓存，作为源站头写错时的保险。`latest.yml` / `latest-mac.yml` 供 electron-updater；`releases/latest/*.json` 供官网 `fetch` 后导航到 artifacts。
 
-公开对象键使用用户可见文件名（如 `馆长-X.Y.Z-macos-arm64.dmg` / `馆长-X.Y.Z-Windows-x64.exe`），官网 `/api/download/*` 仍 307 到该直链；浏览器保存名取自 URL 末段。本地构建产物与 fragment 的 `storageName` 可仍为 ASCII（如 `Ncurator-mac-arm64.dmg`），仅用于解析磁盘文件。
+公开对象键使用用户可见文件名（如 `方丸子-X.Y.Z-macos-arm64.dmg` / `方丸子-X.Y.Z-Windows-x64.exe`），官网 `/api/download/*` 仍 307 到该直链；浏览器保存名取自 URL 末段。本地构建产物与 fragment 的 `storageName` 可仍为 ASCII（如 `Ncurator-mac-arm64.dmg`），仅用于解析磁盘文件。
 
-常规正式发布只构建国内包并写 COS；该安装包同时提供 GitHub 手动下载。国际包的构建、维护和发布暂停，旧 R2 产物和更新指针保留。两套发行能力及对象布局保留，仍各自使用对应域名和产物校验。COS 配置：环境变量 `SecretId` / `SecretKey`（或 `TENCENT_SECRET_ID` / `TENCENT_SECRET_KEY`）。桶与区域默认使用 `ncurator-1324873382` / `ap-guangzhou`，可通过 `COS_BUCKET` / `COS_REGION` 覆盖；公开地址必须为 `https://download.guanzhangai.cn`。使用默认配置时无需将这些值写入 `.env`。CDN、DNS、资费与采购见 [`tencent-cdn-billing.md`](./tencent-cdn-billing.md)。发布子用户权限模板：[`scripts/release/cos/cam-policy.json`](../../scripts/release/cos/cam-policy.json)。
+同一平台构建两包，共用应用代码哈希。国内发布 COS 和 GitHub，国际发布 R2。COS 配置：环境变量 `SecretId` / `SecretKey`（或 `TENCENT_SECRET_ID` / `TENCENT_SECRET_KEY`）。桶与区域默认使用 `ncurator-1324873382` / `ap-guangzhou`，可通过 `COS_BUCKET` / `COS_REGION` 覆盖；公开地址必须为 `https://dl.cubebun.com`。使用默认配置时无需将这些值写入 `.env`。CDN、DNS、资费与采购见 [`tencent-cdn-billing.md`](./tencent-cdn-billing.md)。发布子用户权限模板：[`scripts/release/cos/cam-policy.json`](../../scripts/release/cos/cam-policy.json)。
 
-国内官网／下载为 `https://www.guanzhangai.cn`、`https://download.guanzhangai.cn`，国际官网／下载为 `https://www.ncurator.com`、`https://download.ncurator.com`。国内发行包固定从 COS 自动更新，国际包固定从 R2 更新；官方业务入口按发行包固定，见[整体架构](../architecture.md)。两端分别更新对应发行包、metadata 与 manifest，不跨站镜像。
+国内官网／下载为 `https://cubebun.com`、`https://dl.cubebun.com`，国际官网／下载为 `https://global.cubebun.com`、`https://download.cubebun.com`。国内发行包固定从 COS 自动更新，国际包固定从 R2 更新；官方业务入口按发行包固定，见[整体架构](../architecture.md)。两端分别更新对应发行包、metadata 与 manifest，不跨站镜像。
 
 国内和国际发行包是同一应用的两个发行渠道，沿用同一应用身份、本地工作数据和单实例启动规则。浏览器账号授权的系统协议由国内发行包登记。验收应通过实际安装包验证 macOS 和 Windows 的热启动回跳及冷启动行为。
 
 ### GitHub Releases 手动下载
 
-GitHub Releases 只提供国内安装包，与 COS 上线包字节一致。标题和双语说明均注明国内包，附件使用带 `-CN` 的 [ASCII 文件名](../brand.md#下载与缓存命名)。正常流程暂停国际包，保留 R2 上已有安装包和更新元数据。公开 annotated Tag 指向候选包的完整构建提交，源码须满足公开仓库边界。Windows 和 macOS 各有独立 Tag，README 引用 Releases 列表。认证、附件、公布和恢复见[发布流程](./release.md#31-github-releases-镜像)。
+GitHub Releases 只提供国内安装包，与 COS 上线包字节一致。标题和双语说明均注明国内包，附件使用带 `-CN` 的 [ASCII 文件名](../brand.md#下载与缓存命名)。国际包从国际官网获取。公开 annotated Tag 指向候选包的完整构建提交，源码须满足公开仓库边界。Windows 和 macOS 各有独立 Tag，README 引用 Releases 列表。认证、附件、公布和恢复见[发布流程](./release.md#31-github-releases-镜像)。
 
-常规发布不使用 R2。为保留既有渠道的底层恢复能力，R2 配置为 `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_ACCOUNT_ID`、`R2_BUCKET_NAME`、`R2_PUBLIC_BASE_URL=https://download.ncurator.com`。平台发布入口固定使用 COS；`RELEASE_STORAGE_TARGET=cos|r2` 仅选择底层上传 / finalize 恢复目标，默认 COS。
+国际发布的 R2 配置为 `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_ACCOUNT_ID`、`R2_BUCKET_NAME`、`R2_PUBLIC_BASE_URL=https://download.cubebun.com`。平台发布按包选择目标。`RELEASE_STORAGE_TARGET=cos|r2` 仅选择底层上传 / finalize 恢复目标，默认 COS。
 
 COS 与 GitHub 独立生效，国内候选包在两方验证通过后标记 `published`。中断时复用同一组候选，保留已验证的文件和版本指针。各渠道的发布顺序与中断恢复见[发布手册](release.md#4-中断与恢复)。
 
@@ -90,13 +90,13 @@ COS 与 GitHub 独立生效，国内候选包在两方验证通过后标记 `pub
 
 ## 3. 自动更新通道
 
-每个发行包内置固定更新地址；下列为国内 COS，国际包使用相同路径并将域名换为 `download.ncurator.com`。界面语言不影响更新地址。
+每个发行包内置固定更新地址；下列为国内 COS，国际包使用相同路径并将域名换为 `download.cubebun.com`。界面语言不影响更新地址。
 
 ```text
-Windows 清单：https://download.guanzhangai.cn/releases/latest/windows.json
-macOS 清单：https://download.guanzhangai.cn/releases/latest/macos.json
-Windows 更新：https://download.guanzhangai.cn/updates/latest/latest.yml
-macOS 更新：https://download.guanzhangai.cn/updates/latest/latest-mac.yml
+Windows 清单：https://dl.cubebun.com/releases/latest/windows.json
+macOS 清单：https://dl.cubebun.com/releases/latest/macos.json
+Windows 更新：https://dl.cubebun.com/updates/latest/latest.yml
+macOS 更新：https://dl.cubebun.com/updates/latest/latest-mac.yml
 ```
 
 官网下载页写死上述清单地址，`fetch` 后导航到 artifacts；不要 `fetch` 整包。

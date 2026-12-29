@@ -242,7 +242,7 @@ export class DesktopLifecycle {
     const detail = this.log.failure(stage, error)
     this.errors.write({ module: stage, error, context: { event: 'fatal' } })
     const message = mainText(stage === 'renderer' ? 'rendererFailure' : stage === 'database' ? 'databaseFailure' : 'startupFailure')
-    const title = productName(getAppRuntime().locale)
+    const title = productName(getAppRuntime().distribution)
     if (!app.isReady()) {
       dialog.showErrorBox(title, message + ' ' + detail)
       app.quit()

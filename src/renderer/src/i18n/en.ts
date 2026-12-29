@@ -20,7 +20,7 @@ export const en = {
     unsaved: 'Access is blocked for now. The change could not be saved. Access may return after signing in again or restarting. Retry saving.',
     updateFailed: 'Could not update remote control. Please try again.',
     title: 'Remote control',
-    description: 'Control NCurator on your computer from your phone',
+    description: 'Control {{productName}} on your computer from your phone',
     help: 'How to connect',
     computer: 'This computer',
     off: 'Off',
@@ -34,7 +34,7 @@ export const en = {
     disable: 'Turn off remote control?',
     disableHint: 'All devices will lose access. You will need to pair them again.',
     confirmDisable: 'Turn off',
-    login: 'Sign in to NCurator',
+    login: 'Sign in to {{productName}}',
     failed: 'Could not load the connection status',
     online: 'Online',
     offline: 'Offline',
@@ -420,7 +420,7 @@ export const en = {
     computerUseDescription:
       'Allow AI to view and control desktop apps. Window screenshots may be sent to the current model when needed. A one-time grant covers this task and its subtasks.',
     keepScreenOnDuringTasks: 'Prevent sleep during tasks',
-    keepScreenOnDescription: 'Keep your computer awake while NCurator runs tasks.',
+    keepScreenOnDescription: 'Keep your computer awake while {{productName}} runs tasks.',
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
       'Send system notifications when tasks succeed, fail, are canceled, or need your answer.',
     errorLog: 'Error log',
@@ -1250,7 +1250,7 @@ export const en = {
     limitedDiscount: 'Limited',
     previousDiscount: 'Was',
     modelBillingMethod: 'Billing method',
-    modelBillingBalance: 'NCurator balance',
+    modelBillingBalance: '{{productName}} balance',
     modelBillingCustomApi: 'Custom API',
     thisModelDoesNotExist: 'This model does not exist',
     modelName: 'Model name:',
@@ -1352,17 +1352,17 @@ export const en = {
     h: '{{value1}}h',
     d: '{{value1}}d',
     theNcuratorWpsAddInIsDisabledNavigationIs:
-      'The NCurator WPS add-in is disabled. Navigation is unavailable.',
+      'The {{productName}} WPS add-in is disabled. Navigation is unavailable.',
     theNcuratorWpsAddInIsDisconnectedNavigationIs:
-      'The NCurator WPS add-in is disconnected. Navigation is unavailable.',
+      'The {{productName}} WPS add-in is disconnected. Navigation is unavailable.',
     couldNotConfirmTheNcuratorWpsAddInStatus:
-      'Could not confirm the NCurator WPS add-in status. Navigation is unavailable.',
+      'Could not confirm the {{productName}} WPS add-in status. Navigation is unavailable.',
     theNcuratorAddInForIsDisabledEnableIt:
-      'The NCurator add-in for {{value1}} is disabled. Enable it in WPS add-in management and approve WPS permission requests.',
+      'The {{productName}} add-in for {{value1}} is disabled. Enable it in WPS add-in management and approve WPS permission requests.',
     theNcuratorAddInForIsEnabledButNot:
-      'The NCurator add-in for {{value1}} is enabled but not connected. Check WPS notifications. If you just enabled or updated it, save your documents, quit WPS, and reopen it.',
+      'The {{productName}} add-in for {{value1}} is enabled but not connected. Check WPS notifications. If you just enabled or updated it, save your documents, quit WPS, and reopen it.',
     couldNotConfirmTheAddInStatusForCheck:
-      'Could not confirm the add-in status for {{value1}}. Check that NCurator is enabled in WPS add-in management and respond to WPS notifications.',
+      'Could not confirm the add-in status for {{value1}}. Check that {{productName}} is enabled in WPS add-in management and respond to WPS notifications.',
     wpsIntegrationUnavailable: 'WPS integration unavailable',
     viewUserManual: 'View user manual',
     couldNotOpenTheUserManual: 'Could not open the user manual',

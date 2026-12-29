@@ -87,10 +87,10 @@ function managedDesktopFixture(respond: (requestId: string, attempt: number) => 
     const url = new URL(input)
     const path = url.pathname
     if (direct && url.origin === direct.controlOrigin) return http(input, init)
-    expect(url.origin).toBe('https://api.guanzhangai.cn')
+    expect(url.origin).toBe('https://api.cubebun.com')
     if (path.endsWith('/start')) {
       state = JSON.parse(String(init.body)).state
-      return Response.json({ flowId: '10', expiresIn: 600, authorizationUrl: 'https://www.guanzhangai.cn/desktop/authorize#flow=10&state=' + state })
+      return Response.json({ flowId: '10', expiresIn: 600, authorizationUrl: 'https://cubebun.com/desktop/authorize#flow=10&state=' + state })
     }
     if (path.endsWith('/exchange') || path.endsWith('/refresh')) {
       const credentials = direct && [direct.primary, direct.secondary].find(item => item.userNo === owner)
@@ -140,7 +140,7 @@ it('reads managed pricing with the active account and drops a response delivered
   const response = (discountRate: string, priceTier?: 'low' | null) => Response.json({ protocolVersion: 1, models: [{
     id: '9007199254740995', kind: 'managed', label: 'Fixture DeepSeek', description: 'Public description',
     capabilities: ['text'], contextWindowTokens: discountRate === '0.750000' ? 131_072 : 96_000,
-    iconUrl: 'https://www.guanzhangai.cn/llm/guanzhang.png',
+    iconUrl: 'https://cubebun.com/llm/guanzhang.png',
     priceTier,
     modelName: 'private-fixture-id', providerId: 'private-fixture-provider',
     pricing: { discountRate, referenceSource: 'private-fixture-reference', allDay: {
@@ -150,7 +150,7 @@ it('reads managed pricing with the active account and drops a response delivered
   let requests = 0
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit) => {
     if (new URL(input).pathname !== '/api/v1/managed-models') return http(input, init)
-    expect(input).toBe('https://api.guanzhangai.cn/api/v1/managed-models')
+    expect(input).toBe('https://api.cubebun.com/api/v1/managed-models')
     const headers = new Headers(init.headers)
     expect(headers.get('authorization')).toMatch(/^Bearer access\.part\./)
     expect(headers.get('x-ncurator-signature')).toMatch(/^[0-9a-f]{64}$/)
@@ -196,7 +196,7 @@ it('restores the regular discount in a cached catalog at Beijing midnight', () =
   const rates = { input: '1', cachedInput: null, output: '2' }
   const parse = (badge: object) => parseManagedModels({ protocolVersion: 1, models: [{
     id: '1', kind: 'managed', label: 'Fixture', description: null, capabilities: ['text'],
-    contextWindowTokens: 96_000, iconUrl: 'https://www.guanzhangai.cn/llm/guanzhang.png',
+    contextWindowTokens: 96_000, iconUrl: 'https://cubebun.com/llm/guanzhang.png',
     pricing: { discountRate: '0.6', allDay: { reference: rates, sale: rates }, badge }
   }] })[0].pricing
   const offer = { type: 'limited_discount', regularRate: '0.75', endsOn: '2027-01-31' }
@@ -215,7 +215,7 @@ it('reads weekly pricing with or without legacy calendar fields and keeps only t
   const weekly = { timeZone: 'Asia/Shanghai', peakWeekdays: [1, 5], peakWindows: [{ start: '09:00', end: '12:00' }] }
   const parse = (timeRule: object) => parseManagedModels({ protocolVersion: 1, models: [{
     id: '1', kind: 'managed', label: 'Fixture', description: null, capabilities: ['text'],
-    contextWindowTokens: 96_000, iconUrl: 'https://www.guanzhangai.cn/llm/guanzhang.png',
+    contextWindowTokens: 96_000, iconUrl: 'https://cubebun.com/llm/guanzhang.png',
     pricing: { discountRate: '1', peak: period, offPeak: period, timeRule }
   }] })[0].pricing
   const expected = { discountRate: '1', peak: period, offPeak: period, timeRule: weekly }
@@ -240,7 +240,7 @@ it('reads only current output sale prices with desktop authorization', async () 
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
     vi.stubGlobal('fetch', fetchCatalog)
     expect(await readImagePriceRange(fixture.account)).toEqual({ min: '0.105', max: '12' })
-    expect(fetchCatalog).toHaveBeenCalledWith('https://api.guanzhangai.cn/api/v1/managed-models?modelType=image',
+    expect(fetchCatalog).toHaveBeenCalledWith('https://api.cubebun.com/api/v1/managed-models?modelType=image',
       expect.objectContaining({ headers: expect.objectContaining({
         authorization: expect.stringMatching(/^Bearer /), 'x-ncurator-signature': expect.any(String)
       }) }))
@@ -313,7 +313,7 @@ const withRetryClock = async <T>(run: () => Promise<T>): Promise<T> => {
 }
 
 it.each([
-  { code: 'model_concurrency_limited', status: 429, message: '馆长模型正在处理较多请求，请稍后再试。' },
+  { code: 'model_concurrency_limited', status: 429, message: '方丸子模型正在处理较多请求，请稍后再试。' },
   { code: 'settlement_in_progress', status: 409, message: '上一条请求仍在处理，请稍后再试。' }
 ].flatMap(admission => ['same login', 'different account', 'same account after logging in again'].map(session => ({ ...admission, session }))))(
   'keeps managed $code admission retry with $session in the original session',
@@ -874,7 +874,7 @@ function fixture(listenForCallback?: DesktopCallbackListener) {
     Promise<Record<string, unknown>>>(async (route, input) => {
     if (route === 'start') {
       state = String(input?.state)
-      return { flowId: '23', expiresIn: 600, authorizationUrl: 'https://www.guanzhangai.cn/desktop/authorize#flow=23&state=' + state }
+      return { flowId: '23', expiresIn: 600, authorizationUrl: 'https://cubebun.com/desktop/authorize#flow=23&state=' + state }
     }
     if (route === 'receipt' || route === 'abandon') return { ok: true }
     return value('first')
@@ -940,7 +940,7 @@ it('rejects a main frame that leaves the trusted entry and suppresses its accoun
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     if (url.endsWith('/start')) {
       state = JSON.parse(String(init.body)).state
-      return Response.json({ flowId: '10', expiresIn: 600, authorizationUrl: 'https://www.guanzhangai.cn/desktop/authorize#flow=10&state=' + state })
+      return Response.json({ flowId: '10', expiresIn: 600, authorizationUrl: 'https://cubebun.com/desktop/authorize#flow=10&state=' + state })
     }
     return Response.json(value('local'))
   }))
@@ -1063,7 +1063,7 @@ it('discards a late profile from a previous login and validates its owner', asyn
 it('keeps the verifier in Main and coalesces matching callbacks until secure storage succeeds', async () => {
   const { account, store, post, callback, url } = fixture()
   await account.begin()
-  expect(url()).toMatch(/^https:\/\/www\.guanzhangai\.cn\/desktop\/authorize#flow=23&state=/)
+  expect(url()).toMatch(/^https:\/\/cubebun\.com\/desktop\/authorize#flow=23&state=/)
   const start = post.mock.calls.find(call => call[0] === 'start')?.[1]
   expect(start?.redirectUri).toBe('ncurator://auth/callback')
   expect(start).not.toHaveProperty('codeVerifier')
@@ -1128,7 +1128,7 @@ it('binds development callbacks to the active loopback listener', async () => {
     const start = post.mock.calls[0][1]!
     const target = String(start.redirectUri)
     expect(target).toMatch(/^http:\/\/127\.0\.0\.1:[1-9][0-9]*\/auth\/callback$/)
-    expect(new URL(url()).origin).toBe('https://www.guanzhangai.cn')
+    expect(new URL(url()).origin).toBe('https://cubebun.com')
     const approved = callback()
     expect(await account.acceptCallback(approved)).toBeUndefined()
     const bad = await fetch(target + '?code=' + secret() + '&state=' + secret())
@@ -1276,7 +1276,7 @@ it('restores and revokes a file-backed session and keeps failed saves and logout
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     if (url.endsWith('/start')) {
       state = JSON.parse(String(init.body)).state
-      return Response.json({ flowId: '10', expiresIn: 600, authorizationUrl: 'https://www.guanzhangai.cn/desktop/authorize#flow=10&state=' + state })
+      return Response.json({ flowId: '10', expiresIn: 600, authorizationUrl: 'https://cubebun.com/desktop/authorize#flow=10&state=' + state })
     }
     if (url.endsWith('/receipt')) return Response.json({ ok: true })
     return Response.json(value('stored'))

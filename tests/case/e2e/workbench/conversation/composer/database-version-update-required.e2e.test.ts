@@ -175,7 +175,7 @@ describe('database version update required e2e', () => {
             }
           )
           await runtime.assertThat(
-            result.title.trim() === '需要升级馆长' &&
+            result.title.trim() === '需要升级方丸子' &&
               result.bodyText.includes('本机数据库版本') &&
               result.bodyText.includes('继续使用可能导致您的本地数据丢失'),
             {

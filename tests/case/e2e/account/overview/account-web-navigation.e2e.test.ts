@@ -15,7 +15,7 @@ import {
 } from '../../../../harness/e2e/account'
 import { runE2ECase } from '../../../../harness/e2e/run-e2e-case'
 
-const site = 'https://www.guanzhangai.cn'
+const site = 'https://cubebun.com'
 const overviewUrl = site + '/account'
 const rechargeUrl = site + '/account/recharge'
 const inviteUrl = site + '/account/invite'

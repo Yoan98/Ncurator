@@ -2,11 +2,10 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 
-export const DISTRIBUTIONS = ['domestic', 'international']
-// Normal releases pause international packaging/publication; keep its support intact.
-export const ACTIVE_RELEASE_DISTRIBUTIONS = Object.freeze(['domestic'])
+export const DISTRIBUTIONS = Object.freeze(['domestic', 'international'])
+export const ACTIVE_RELEASE_DISTRIBUTIONS = DISTRIBUTIONS
 export const distributionName = (distribution) =>
-  distribution === 'international' ? 'NCurator' : '馆长'
+  distribution === 'international' ? 'CubeBun' : '方丸子'
 export const distributionStorage = (distribution) =>
   distribution === 'international' ? 'r2' : 'cos'
 export const assertDistribution = (value) => {

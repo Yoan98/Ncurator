@@ -46,7 +46,7 @@ const reportLegacyInstallation = async (userDataPath: string) => {
   await service.flush()
   expect(fetchMock).toHaveBeenCalledTimes(1)
   const [target, request] = fetchMock.mock.calls[0]
-  expect(target).toBe('https://api.guanzhangai.cn/api/telemetry/events')
+  expect(target).toBe('https://api.cubebun.com/api/telemetry/events')
   return JSON.parse(String(request?.body)).installationId
 }
 
@@ -253,7 +253,7 @@ describe('TelemetryService', () => {
       fetchedAt: Date.now() - 7 * 60 * 60_000, updatedAt: null,
       providers: [{ providerId: 'deepseek', models: [{
         id: modelName, label: 'Published Model', priceTier: 'low', description: '',
-        iconUrl: 'https://www.guanzhangai.cn/llm/deepseek.png', capabilities: ['text']
+        iconUrl: 'https://cubebun.com/llm/deepseek.png', capabilities: ['text']
       }] }]
     }))
     const catalog = new PresetModelCatalogService()
@@ -265,7 +265,7 @@ describe('TelemetryService', () => {
       return await readFromDisk(id)
     })
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (url) => {
-      expect(String(url)).toBe('https://api.guanzhangai.cn/api/telemetry/events')
+      expect(String(url)).toBe('https://api.cubebun.com/api/telemetry/events')
       return acceptedResponse()
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -315,7 +315,7 @@ describe('TelemetryService', () => {
       expect(JSON.stringify(posts)).not.toContain('never-verified-synthetic-name')
       expect(read.mock.calls.map(([id]) => id)).toEqual([modelName, 'never-verified-synthetic-name'])
       expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(
-        Array(4).fill('https://api.guanzhangai.cn/api/telemetry/events')
+        Array(4).fill('https://api.cubebun.com/api/telemetry/events')
       )
     } finally {
       allowRead.resolve()
@@ -394,7 +394,7 @@ describe('TelemetryService', () => {
       await service.flush()
       expect(readUserNo).not.toHaveBeenCalled()
       const [url, init] = fetchMock.mock.calls[0]
-      expect(url).toBe('https://www.ncurator.com/api/telemetry/events')
+      expect(url).toBe('https://global.cubebun.com/api/telemetry/events')
       const payload = JSON.parse(String(init?.body))
       expect(payload).toMatchObject({ runId, modelSource: 'free', modelRef: 'public-model' })
       expect(payload).not.toHaveProperty('userId')

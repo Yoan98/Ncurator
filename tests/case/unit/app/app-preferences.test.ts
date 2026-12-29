@@ -104,11 +104,11 @@ describe('application language and service preferences', () => {
       distribution: 'international',
       locale: 'en'
     } as const
-    expect(manualUrl(runtime)).toBe('https://www.ncurator.com/en/manual')
-    expect(manualCatalogUrl(runtime)).toBe('https://www.ncurator.com/manual/en/index.md')
+    expect(manualUrl(runtime)).toBe('https://global.cubebun.com/en/manual')
+    expect(manualCatalogUrl(runtime)).toBe('https://global.cubebun.com/manual/en/index.md')
     expect(manualCatalogUrl({ distribution: 'domestic', locale: 'zh-CN' })).toBe(
-      'https://www.guanzhangai.cn/manual/zh/index.md'
+      'https://cubebun.com/manual/zh/index.md'
     )
-    expect(downloadPageUrl(runtime)).toBe('https://www.ncurator.com/en')
+    expect(downloadPageUrl(runtime)).toBe('https://global.cubebun.com/en')
   })
 })

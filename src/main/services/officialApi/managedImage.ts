@@ -207,7 +207,7 @@ export async function requestManagedImage(
             : '生图服务未接受本次请求。'
         )
       }
-      if (code === 'balance_insufficient') throw new Error('馆长余额不足，请充值后重试。')
+      if (code === 'balance_insufficient') throw new Error('方丸子余额不足，请充值后重试。')
       if (code === 'invalid_size') throw new Error('图片尺寸无效，请用像素宽x高。')
       if (code === 'invalid_reference_image')
         throw new Error('无法读取参考图，请检查图片文件及格式。')

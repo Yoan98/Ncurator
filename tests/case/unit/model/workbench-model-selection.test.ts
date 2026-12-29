@@ -37,7 +37,7 @@ const dashscopeCatalog: LlmPresetProvider[] = [
       {
         id: 'qwen3.8-max',
         label: 'Qwen3.8 Max',
-        iconUrl: 'https://www.guanzhangai.cn/llm/qwen.png',
+        iconUrl: 'https://cubebun.com/llm/qwen.png',
         priceTier: 'high',
         description: '',
         capabilities: ['text', 'vision']
@@ -45,7 +45,7 @@ const dashscopeCatalog: LlmPresetProvider[] = [
       {
         id: 'qwen3.8-flash',
         label: 'Qwen3.8 Flash',
-        iconUrl: 'https://www.guanzhangai.cn/llm/qwen.png',
+        iconUrl: 'https://cubebun.com/llm/qwen.png',
         priceTier: 'low',
         description: '',
         capabilities: ['text', 'vision']
@@ -256,7 +256,7 @@ describe('workbench model selection', () => {
       label: 'GLM-4.7 Flash',
       description: '智谱免费主力：更强工具协同与长任务，高峰可能排队。',
       capabilities: ['text'],
-      iconUrl: 'https://www.guanzhangai.cn/llm/zhipu.png',
+      iconUrl: 'https://cubebun.com/llm/zhipu.png',
       baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
       apiKey: 'zhipu-test'
     }

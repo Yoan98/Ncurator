@@ -2,7 +2,7 @@
 <customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnAddinLoad">
   <ribbon startFromScratch="false">
     <tabs>
-      <tab id="ncuratorSyncTab" label="馆长">
+      <tab id="ncuratorSyncTab" label="{{productName}}">
         <group id="ncuratorSyncGroup" label="文档">
           <button
             id="ncuratorSyncStatus"

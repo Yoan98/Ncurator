@@ -1,4 +1,4 @@
-import { t, getManualUrl, getRendererRuntime } from '../../i18n'
+import { t, getManualUrl, getProductName, getRendererRuntime } from '../../i18n'
 import { createElement, useCallback, useEffect } from 'react'
 import { App } from 'antd'
 
@@ -49,10 +49,10 @@ export function useWpsIntegrationFeedback() {
           : WPS_HOST_LABELS[issue.host]
       const description =
         issue.state === 'not-enabled'
-          ? t(($) => $.workbench.theNcuratorAddInForIsDisabledEnableIt, { value1: label })
+          ? t(($) => $.workbench.theNcuratorAddInForIsDisabledEnableIt, { value1: label, productName: getProductName() })
           : issue.state === 'not-connected'
-            ? t(($) => $.workbench.theNcuratorAddInForIsEnabledButNot, { value1: label })
-            : t(($) => $.workbench.couldNotConfirmTheAddInStatusForCheck, { value1: label })
+            ? t(($) => $.workbench.theNcuratorAddInForIsEnabledButNot, { value1: label, productName: getProductName() })
+            : t(($) => $.workbench.couldNotConfirmTheAddInStatusForCheck, { value1: label, productName: getProductName() })
       if (activeDialog) {
         activeDialog.append(issue, description)
         return

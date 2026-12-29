@@ -11,8 +11,8 @@ import type { E2ETestRuntime } from './run-e2e-case'
 import { startNodeOneProxy } from './nodeOneAcceptance'
 import { resolveLiveLlmTarget } from '../core/liveProviders'
 
-const site = 'https://www.guanzhangai.cn'
-const api = 'https://api.guanzhangai.cn'
+const site = 'https://cubebun.com'
+const api = 'https://api.cubebun.com'
 
 const sourceBootstrap = String.raw`
 const { app, session, shell } = require('electron')
@@ -53,7 +53,7 @@ globalThis.fetch = async (input, init) => {
     return Response.json({error: 'isolated_test'}, {status: 503})
   }
   const lookup = /^\/api\/v2\/managed\/calls\/([a-f0-9-]{36})$/.exec(path)
-  if (url.origin !== 'https://api.guanzhangai.cn' || !(path.startsWith('/api/auth/desktop/') ||
+  if (url.origin !== 'https://api.cubebun.com' || !(path.startsWith('/api/auth/desktop/') ||
     path === '/api/v1/managed-models' || modelPost || imagePost || lookup || (settings.acceptance &&
       ['/api/v1/model-catalog', '/api/v1/free/token', '/api/v2/free/chat/completions'].includes(path)))) {
     return Response.json({ error: 'isolated_test' }, { status: 503 })
@@ -137,7 +137,7 @@ globalThis.fetch = async (input, init) => {
 }
 shell.openExternal = async (target) => {
   const url = new URL(target)
-  if (url.origin !== 'https://www.guanzhangai.cn' ||
+  if (url.origin !== 'https://cubebun.com' ||
       !['/desktop/authorize', '/account', '/account/recharge', '/account/invite', '/account/billing', '/zh/contact', '/en/contact'].includes(url.pathname)) {
     throw new Error('Unexpected external address')
   }
@@ -147,10 +147,10 @@ app.whenReady().then(() => session.defaultSession.webRequest.onBeforeRequest(
   { urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
     const target = new URL(details.url)
     if (settings.liveManaged && details.resourceType === 'image' &&
-      target.href === 'https://www.guanzhangai.cn/llm/deepseek.png') return callback({})
+      target.href === 'https://cubebun.com/llm/deepseek.png') return callback({})
     const icon = /^\/llm\/(zhipu\.png|deepseek\.png|doubao\.png)$/.test(target.pathname)
     if (icon && target.origin === settings.assets) return callback({})
-    if (settings.assets && icon && target.origin === 'https://www.guanzhangai.cn')
+    if (settings.assets && icon && target.origin === 'https://cubebun.com')
       return callback({redirectURL: settings.assets + target.pathname})
     callback({ cancel: true })
   }
@@ -167,7 +167,7 @@ if (!app.isPackaged) {
     const binding = appRequire.cache[appRequire.resolve('ws')]
     binding.exports = class LocalSocket extends ws {
       constructor(url, options) {
-        if (url !== 'wss://api.guanzhangai.cn/api/auth/desktop/remote')
+        if (url !== 'wss://api.cubebun.com/api/auth/desktop/remote')
           throw new Error('Unexpected WebSocket target during pairing')
         super('ws://' + origin.host + new URL(url).pathname, options)
       }

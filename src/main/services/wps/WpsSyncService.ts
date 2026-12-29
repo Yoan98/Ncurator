@@ -1,3 +1,5 @@
+import { productName } from '../../../shared/appPreferences'
+import { getAppRuntime } from '../app/AppRuntime'
 import { randomUUID } from 'node:crypto'
 import type {
   ReviewLocation,
@@ -102,7 +104,7 @@ export class WpsOpenDocumentRegistry {
     })
   }
 
-  // 实例断开后它的文档就不存在了，留着会让馆长把 close / open 投给幽灵客户端。
+  // 实例断开后它的文档就不存在了，留着会让方丸子把 close / open 投给幽灵客户端。
   public dropClient(clientId: string): void {
     this.byClient.delete(clientId)
   }
@@ -685,7 +687,7 @@ export class WpsSyncService {
       }
     }
     for (const pending of this.navigationResults.values())
-      pending.finish({ status: 'failed', reason: '馆长已停止 WPS 通信' })
+      pending.finish({ status: 'failed', reason: `${productName(getAppRuntime().distribution)}已停止 WPS 通信` })
     this.clients.clear()
     this.registry.clear()
     this.lastDispatches.length = 0
@@ -1184,7 +1186,8 @@ export class WpsSyncService {
         'Cache-Control': 'no-cache',
         'Access-Control-Allow-Origin': '*'
       })
-      response.end(body)
+      const template = fileName.endsWith('.xml') || fileName.endsWith('.html')
+      response.end(template ? body.toString('utf8').replaceAll('{{productName}}', productName(getAppRuntime().distribution)) : body)
     } catch {
       sendJson(response, 404, { ok: false })
     }

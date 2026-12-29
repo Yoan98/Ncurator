@@ -156,7 +156,7 @@ export const verifyStagedRuntime = async ({ stageDirectory, reportPath, rootDire
     await loadStageExport(stageRequire, stageNodeModules, specifier, exportName)
   }
   const word = loadStageModule(stageRequire, stageNodeModules, '@office-kit/docx')
-  const docx = word.createDocx({ paragraphs: ['NCurator'] })
+  const docx = word.createDocx({ paragraphs: ['CubeBun'] })
   if (word.validate(word.openDocx(word.toUint8Array(docx))).some((i) => i.level === 'error')) {
     throw new Error('DOCX staged runtime round trip failed')
   }

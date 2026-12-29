@@ -12,7 +12,7 @@
   var reconnectDelayMs = 1000
   var adapter = null
   // 同一组件可能同时活着多个实例（上一轮没退干净、或用户自己开了第二个窗口），
-  // 只有页面级唯一 id 才能让馆长把 close / open 投给真正持有该文档的那个实例。
+  // 只有页面级唯一 id 才能让桌面端把 close / open 投给真正持有该文档的那个实例。
   var clientId = 'c' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)
   // 组件关掉最后一个文档就会退出进程，close 前用它撑住，open 回来后再关掉。
   var placeholderItem = null
@@ -1053,7 +1053,7 @@
         } finally {
           suppressEvents = false
         }
-        // Close 失败在部分组件里是静默的，必须复查，否则馆长会以为锁已释放而照写。
+        // Close 失败在部分组件里是静默的，必须复查，否则桌面端会以为锁已释放而照写。
         if (closed.ok && findItem(payload.path)) {
           closed.ok = false
           closed.reason = 'still open after close'

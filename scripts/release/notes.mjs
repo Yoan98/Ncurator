@@ -63,7 +63,7 @@ export const renderGitHubReleaseNotes = ({ tag, notes, repositoryUrl }) => {
     DOMESTIC_GITHUB_NOTICE_ZH,
     'SHA256SUMS 提供安装包的 SHA-256 校验值。',
     '',
-    `[对应源码](${sourceUrl}) · [官网更新日志](https://www.guanzhangai.cn/zh/changelog)`,
+    `[对应源码](${sourceUrl}) · [官网更新日志](https://cubebun.com/zh/changelog)`,
     '',
     '## English',
     '',
@@ -73,9 +73,10 @@ export const renderGitHubReleaseNotes = ({ tag, notes, repositoryUrl }) => {
     '',
     `Platform: ${platform}. Download the ${extension} installer below.`,
     DOMESTIC_GITHUB_NOTICE_EN,
+    'For the international edition, visit [CubeBun](https://global.cubebun.com/en).',
     'SHA256SUMS contains the SHA-256 checksum of the installer.',
     '',
-    `[Source code](${sourceUrl}) · [Website changelog](https://www.ncurator.com/en/changelog)`,
+    `[Source code](${sourceUrl}) · [Website changelog](https://global.cubebun.com/en/changelog)`,
     ''
   ].join('\n')
 }

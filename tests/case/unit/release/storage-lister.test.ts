@@ -22,7 +22,7 @@ afterEach(() => {
 describe('production release storage capability', () => {
   it('lists without live approval and exposes no generic or mutating operation', async () => {
     vi.stubEnv('NCURATOR_ALLOW_LIVE_PUBLISH', '')
-    vi.stubEnv('R2_PUBLIC_BASE_URL', 'https://download.ncurator.com')
+    vi.stubEnv('R2_PUBLIC_BASE_URL', 'https://download.cubebun.com')
     vi.stubEnv('R2_BUCKET_NAME', 'fixture-bucket')
     vi.stubEnv('R2_ACCOUNT_ID', 'fixture-account')
     vi.stubEnv('R2_ACCESS_KEY_ID', 'fixture-access')

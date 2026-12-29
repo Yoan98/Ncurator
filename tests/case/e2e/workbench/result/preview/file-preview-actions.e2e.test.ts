@@ -738,7 +738,7 @@ describe('workbench result e2e', () => {
           await backToApplications.waitFor({ state: 'visible' })
           const settingsHaveNoScopeCaption = !(
             await page.locator('.open-with-popup').innerText()
-          ).includes('仅在馆长内生效')
+          ).includes('仅在方丸子内生效')
           await runtime.captureScreenshot({
             name: 'open-with-default-settings',
             message: '默认应用选择与打开操作分开，设置页可返回'

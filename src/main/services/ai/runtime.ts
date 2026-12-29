@@ -56,7 +56,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
     if (!configId || !modelName) {
       throw new Error(`请先选择${label}`)
     }
-    if (isManagedModelConfigId(configId)) throw new Error('请重新登录馆长后再发送')
+    if (isManagedModelConfigId(configId)) throw new Error('请重新登录方丸子后再发送')
     if (isFreeModelConfigId(configId)) {
       const freeCfg = await freeCatalog.resolveRuntimeConfig(
         configId, modelName, payload.parentToolCallId ? undefined : deps.onFreeModelResolved

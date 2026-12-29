@@ -17,7 +17,7 @@ let runtime: AppRuntimeSnapshot = {
   theme: 'light'
 }
 export const getRendererRuntime = (): Readonly<AppRuntimeSnapshot> => runtime
-export const getProductName = (): string => productName(runtime.locale)
+export const getProductName = (): string => productName(runtime.distribution)
 export const getManualUrl = (anchor = ''): string => manualUrl(runtime, anchor)
 export const getContactUrl = (): string => contactUrl(runtime)
 void i18n.use(initReactI18next).init({
@@ -32,9 +32,13 @@ void i18n.use(initReactI18next).init({
 })
 export const initializeI18n = async (snapshot: AppRuntimeSnapshot): Promise<void> => {
   runtime = { ...snapshot }
+  i18n.options.interpolation = {
+    ...i18n.options.interpolation,
+    defaultVariables: { productName: getProductName() }
+  }
   await i18n.changeLanguage(snapshot.locale)
   document.documentElement.lang = snapshot.locale
-  document.title = desktopAppName(snapshot.locale, import.meta.env.DEV)
+  document.title = desktopAppName(snapshot, import.meta.env.DEV)
 }
 export const t = i18n.t.bind(i18n)
 

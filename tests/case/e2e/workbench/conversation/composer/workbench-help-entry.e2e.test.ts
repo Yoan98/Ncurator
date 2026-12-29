@@ -28,7 +28,7 @@ describe('workbench conversation e2e', () => {
           const { distribution } = await page.evaluate(() => window.api.appStartupGetStatus())
           const locale = await page.locator('html').getAttribute('lang')
           const origin =
-            distribution === 'domestic' ? 'https://www.guanzhangai.cn' : 'https://www.ncurator.com'
+            distribution === 'domestic' ? 'https://cubebun.com' : 'https://global.cubebun.com'
           const contactUrl = origin + (locale === 'zh-CN' ? '/zh/contact' : '/en/contact')
           await navigateToWorkbench(page, { waitForSessionListText: false })
           if (distribution === 'domestic') await page.getByTestId('desktop-account-menu').click()

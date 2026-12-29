@@ -4,31 +4,29 @@
 
 | 层         | 名称                         | 用途                                             |
 | ---------- | ---------------------------- | ------------------------------------------------ |
-| 中文界面   | 馆长                         | 简体中文界面的产品壳、标题、更新提示和通知文案   |
-| 英文界面   | NCurator                     | 英文界面的产品壳、标题、更新提示和通知文案       |
-| 国内发行包 | 馆长                         | 安装名称、快捷方式、卸载名称及国内下载文件名前缀 |
-| 国际发行包 | NCurator                     | 安装名称、快捷方式、卸载名称及国际下载文件名前缀 |
+| 国内发行包 | 方丸子                         | 安装名称、快捷方式、卸载名称及国内下载文件名前缀 |
+| 国际发行包 | CubeBun                     | 安装名称、快捷方式、卸载名称及国际下载文件名前缀 |
 | 技术标识   | ncurator / com.yoan.ncurator | 数据目录、协议、appId、缓存和发布内部标识        |
 
-同一套代码提供国内和国际发行包，两者都内置简体中文与 English。界面品牌随有效语言显示，安装名称由发行包固定。伙伴名称优先使用用户填写的名称，界面占位的空名称按当前语言使用产品名。AI 提示词及其中的名称兜底遵循原有契约。
+同一套代码提供国内和国际发行包，两者都内置简体中文与 English。安装名称、界面品牌与更新通道由发行包决定，切换语言不改变产品名。伙伴名称优先使用用户填写的名称，界面占位的空名称按发行包使用产品名。AI 提示词及其中的名称兜底遵循原有契约。
 
-英文拼写统一为 `NCurator`，技术标识继续使用小写 `ncurator`。中英文 README 同步说明当前能力及语言支持。
+英文拼写统一为 `CubeBun`，技术标识继续使用小写 `ncurator`。中英文 README 同步说明当前能力及语言支持。
 
-开发窗口标题、应用菜单和关于面板使用「馆长（开发版）」或 `NCurator (Development)`。`dev` 和 `dev:test` 共用「馆长电脑操作（开发版）」，在 macOS 上与正式版分别授权。
+开发窗口标题、应用菜单和关于面板使用「方丸子（开发版）」或 `方丸子 (Development)`。`dev` 和 `dev:test` 共用「方丸子电脑操作（开发版）」，在 macOS 上与正式版分别授权。
 
 ## 下载与缓存命名
 
 | 场景         | 国内发行包                     | 国际发行包                         |
 | ------------ | ------------------------------ | ---------------------------------- |
-| Windows 下载 | 馆长-{version}-Windows-x64.exe | NCurator-{version}-Windows-x64.exe |
-| macOS 下载   | 馆长-{version}-macos-arm64.dmg | NCurator-{version}-macos-arm64.dmg |
-| 安装后       | 馆长.exe / 馆长.app            | NCurator.exe / NCurator.app        |
-| 电脑操作组件 | 馆长电脑操作.app / 馆长电脑操作.exe | NCurator Computer Use.app / NCurator Computer Use.exe |
-| 发布位置     | COS 国内下载站、GitHub Releases | R2 国际下载站（暂停新发布）     |
+| Windows 下载 | 方丸子-{version}-Windows-x64.exe | CubeBun-{version}-Windows-x64.exe |
+| macOS 下载   | 方丸子-{version}-macos-arm64.dmg | CubeBun-{version}-macos-arm64.dmg |
+| 安装后       | 方丸子.exe / 方丸子.app            | CubeBun.exe / CubeBun.app        |
+| 电脑操作组件 | 方丸子电脑操作.app / 方丸子电脑操作.exe | CubeBun Computer Use.app / CubeBun Computer Use.exe |
+| 发布位置     | COS 国内下载站、GitHub Releases | R2 国际下载站     |
 
 公开 URL 末段使用对应用户可见下载名；浏览器保存名与之相同。本地构建和 fragment 的 `storageName` 保持 ASCII，例如 `Ncurator-mac-arm64.dmg`；每个发行包通过独立产物目录隔离，不为展示名改动更新 zip、blockmap 的内部命名。
 
-GitHub Releases 仅提供国内包，附件名为 `NCurator-<版本>-Windows-x64-CN.exe` 或 `NCurator-<版本>-macOS-arm64-CN.dmg`，仅改变附件名称，字节与 COS 安装包一致。
+GitHub Releases 仅提供国内包，附件名为 `CubeBun-<版本>-Windows-x64-CN.exe` 或 `CubeBun-<版本>-macOS-arm64-CN.dmg`，仅改变附件名称，字节与 COS 安装包一致。
 
 ## 技术标识约束
 

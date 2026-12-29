@@ -17,7 +17,7 @@ it(
       execute: async ({ page }) => {
         await navigateToSettingsSection(page, 'general')
         await page.locator('a[href="#/settings/remote"]').click()
-        const login = page.getByRole('button', { name: /^(登录馆长|Sign in to NCurator)$/ })
+        const login = page.getByRole('button', { name: /^(登录方丸子|Sign in to 方丸子)$/ })
         await login.waitFor()
         return {
           login: await login.isVisible(),

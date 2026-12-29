@@ -298,7 +298,7 @@ export class DesktopAccount {
       }
       const response = await this.deps.post('start', {
         state: pending.state, instanceId: this.instanceId, redirectUri: pending.redirectUri,
-        clientLabel: process.platform === 'darwin' ? '馆长桌面端 · macOS' : process.platform === 'win32' ? '馆长桌面端 · Windows' : '馆长桌面端',
+        clientLabel: process.platform === 'darwin' ? '方丸子桌面端 · macOS' : process.platform === 'win32' ? '方丸子桌面端 · Windows' : '方丸子桌面端',
         codeChallenge: createHash('sha256').update(pending.verifier, 'ascii').digest('base64url')
       })
       if (this.pending !== pending) throw new DesktopAccountError('cancelled')

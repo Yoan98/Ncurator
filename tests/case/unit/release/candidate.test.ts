@@ -44,7 +44,7 @@ const createBundle = async ({
   tempRoots.push(root)
   if (!candidateRoot) tempRoots.push(candidates)
   process.env.NCURATOR_RELEASE_CANDIDATE_ROOT = candidates
-  const name = distribution === 'international' ? 'NCurator' : '馆长'
+  const name = distribution === 'international' ? 'CubeBun' : '方丸子'
   const assets = [
     {
       name: `${name}-${version}-Windows-x64.exe`,

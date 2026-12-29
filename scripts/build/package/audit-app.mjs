@@ -165,8 +165,8 @@ for (const archivePath of archives) {
     )
     const origin =
       distribution === 'international'
-        ? 'https://download.ncurator.com'
-        : 'https://download.guanzhangai.cn'
+        ? 'https://download.cubebun.com'
+        : 'https://dl.cubebun.com'
     if (
       marker.distribution !== distribution ||
       update.url !== `${origin}/updates/latest` ||

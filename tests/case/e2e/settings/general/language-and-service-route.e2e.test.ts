@@ -62,6 +62,7 @@ describe('application language and service region', () => {
           await runtime.page.setViewportSize({ width: 1600, height: 1000 })
           await navigateToSettingsSection(runtime.page, 'general')
           await runtime.page.getByRole('heading', { name: '应用偏好', exact: true }).waitFor()
+          const chineseBrand = await runtime.page.title()
           const chineseLayout = await readSettingsLayout(runtime.page)
           await runtime.captureScreenshot({
             name: 'chinese-grouped-settings',
@@ -138,6 +139,7 @@ describe('application language and service region', () => {
             saved,
             language,
             englishVisible,
+            chineseBrand,
             englishBrand,
             routeControlAbsent,
             chineseLayout,
@@ -185,6 +187,7 @@ describe('application language and service region', () => {
               data: result.initial
             }
           )
+          const expectedBrand = result.initial.distribution === 'international' ? 'CubeBun' : '方丸子'
           await runtime.assertThat(
             result.saved.language === 'en' &&
               result.saved.distribution === result.initial.distribution &&
@@ -192,10 +195,11 @@ describe('application language and service region', () => {
               result.language === 'en' &&
               result.englishVisible &&
               result.routeControlAbsent &&
-              result.englishBrand?.includes('NCurator'),
+              result.chineseBrand.includes(expectedBrand) &&
+              result.englishBrand.includes(expectedBrand),
             {
               name: 'independent-persistent-preferences',
-              message: 'Language persists and no setting changes the official service region.',
+              message: 'Changing language preserves the distribution and its brand after restart.',
               data: result
             }
           )
