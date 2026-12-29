@@ -92,7 +92,7 @@ For prerequisites, setup commands, and tests, see [Development and validation](.
 
 ## Browser extension
 
-A separately maintained bookmark viewer and URL copying tool: [Source repository](https://github.com/Yoan98/Ncurator-Extension) · [Chrome](https://chromewebstore.google.com/detail/ncurator-knowledge-base-a/jdlfflbeekclkgcckcfombmfojmcdeio?hl=zh-CN) · [Microsoft Edge](https://microsoftedge.microsoft.com/addons/detail/hkdfdbpkmkpooopbkdghecbaipeoijpj).
+A separately maintained bookmark viewer and URL copying tool: [Source repository](https://github.com/Yoan98/CubeBun-Extension) · [Chrome](https://chromewebstore.google.com/detail/jdlfflbeekclkgcckcfombmfojmcdeio?hl=en) · [Microsoft Edge](https://microsoftedge.microsoft.com/addons/detail/hkdfdbpkmkpooopbkdghecbaipeoijpj).
 
 ## License
 
