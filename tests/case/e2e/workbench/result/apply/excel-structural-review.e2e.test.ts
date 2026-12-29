@@ -3,7 +3,10 @@ import path from 'node:path'
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import { expect, it } from 'vitest'
-import { disableHostNotifications, runLocalTerminalTask } from '../../../../../harness/e2e/localChat'
+import {
+  disableHostNotifications,
+  runLocalTerminalTask
+} from '../../../../../harness/e2e/localChat'
 import { runE2ECase } from '../../../../../harness/e2e/run-e2e-case'
 import {
   collectWorkbenchAiRunEvents,
@@ -54,6 +57,7 @@ const prepareBooks = async (root: string) => {
   archive.getRow(1).height = 28
   archive.getColumn(1).width = 26
   archive.getCell('B2').value = 123
+  ledger.addWorksheet('Summary').getCell('A1').value = 'Keep'
   await ledger.xlsx.writeFile(path.join(root, 'archive.xlsx'))
   return { before, immutable }
 }
@@ -135,7 +139,7 @@ it('excel-structural-review', async () => {
     groups: ['apply'],
     // 保存前校验、连续写入冲突、净零变更。未模拟保存后的磁盘故障。
     // 只读格式核对读值、拒写与原始字节。自然语言拒写原因由真实模型另验。
-    // 末尾删除表的位置和内容。中间删除表的原位置另验。
+    // 删除中间表时保留审核原位及格式，后续未修改的表不应被标记。
     requirement: 'WB-EXCEL-002',
     description: '在同一轮连续保存工作簿，检查只读和冲突保护、审核入口、增删行及工作表的净变化。',
     fixtures: ['tests/fixtures/workspace'],
@@ -244,17 +248,29 @@ it('excel-structural-review', async () => {
       const archive = records.find((r) => r.fileName === 'archive.xlsx')
       if (!archive?.previewPath) throw Error('缺少删除工作表的审核稿')
       const current = await readBook(file('archive.xlsx'))
-      expect(current.worksheets.map((s) => s.name)).toEqual(['Data', 'Notes'])
+      expect(current.worksheets.map((s) => s.name)).toEqual(['Data', 'Notes', 'Summary'])
+      expect(archive.insertCount).toBe(0)
+      expect(archive.changeCount).toBe(archive.deleteCount)
+      expect(archive.deleteCount).toBeGreaterThan(0)
       const historical = await readBook(archive.previewPath)
       expect(historical.worksheets.map((s) => s.name)).toEqual([
         'Data',
         'Notes',
-        'Archive（已删除）'
+        'Archive（已删除）',
+        'Summary'
       ])
+      for (const book of [current, historical]) {
+        const summary = book.getWorksheet('Summary')!
+        expect(summary.getCell('A1').value).toBe('Keep')
+        expect(summary.properties.tabColor).toBeUndefined()
+        checkBorder(summary.getCell('A1'))
+      }
       const removed = historical.worksheets[2]
       expect(removed.properties.tabColor?.argb).toBe(RED)
       expect(removed.getCell('A1').value).toBe('Retired')
       expect(removed.getCell('B2').value).toBe(123)
+      checkBorder(removed.getCell('A1'), RED)
+      checkBorder(removed.getCell('B2'), RED)
       expect(removed.getCell('A1').font).toMatchObject({ bold: true, color: { argb: 'FF336699' } })
       expect(removed.getRow(1).height).toBe(28)
       expect(removed.getColumn(1).width).toBe(26)

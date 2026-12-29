@@ -13,7 +13,7 @@ import { skillManagementToolFamily } from './skillManagement'
 
 const kbToolFamily: ToolFamilyDefinition = {
   familyId: 'kb',
-  buildTools: ({ ctx, runId, taskId }) => buildKbCapabilityTools({ ctx, runId, taskId })
+  buildTools: buildKbCapabilityTools
 }
 
 export const TOOL_FAMILY_DEFINITIONS: Record<AiToolFamilyId, ToolFamilyDefinition> = {

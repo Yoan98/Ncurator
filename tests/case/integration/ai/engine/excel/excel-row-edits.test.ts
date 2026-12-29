@@ -21,7 +21,7 @@ describe('AI Excel SDK', () => {
       harnessMode: 'engine-real',
       fixtures: [],
       runMode: 'single',
-      description: '插删行后重开，验证原生引用、两次脚本的同一份审核和回退。',
+      description: '验证插删行后的引用与净修改、删除中间工作表的审核，以及移动后逐轮回退。',
       execute: async (runtime) => {
         const cwd = runtime.workspaceRoot
         const file = path.join(cwd, '报价.xlsx')
@@ -110,6 +110,83 @@ await book.save()`)
         })
         expect(reverted.success).toBe(true)
         expect(await fs.readFile(file)).toEqual(bytes)
+
+        const tabs = path.join(cwd, 'tabs.xlsx')
+        const source = new ExcelJS.Workbook()
+        for (const name of ['A', 'B', 'C']) source.addWorksheet(name).getCell('A1').value = name
+        await source.xlsx.writeFile(tabs)
+        const baseline = await fs.readFile(tabs)
+        const edit = async (run: string, ...commands: string[]) => {
+          const task = runtime.createAiRunContext({ runId: runtime.runId + '-' + run })
+          for (const command of commands) {
+            await runDocumentScript(
+              task,
+              cwd,
+              `import {Workbook} from '@ncurator/excel'
+const book=await Workbook.open('tabs.xlsx')
+${command}
+await book.save()`
+            )
+          }
+          const changes = await task.finalizeRunFileChanges()
+          expect(changes).toHaveLength(1)
+          return changes[0]
+        }
+        const order = async () => (await read(tabs)).worksheets.map((s) => s.name)
+        const deletion = await edit('delete', "book.sheets.get('B').delete()")
+        const afterDeletion = await fs.readFile(tabs)
+        expect(await order()).toEqual(['A', 'C'])
+        const diff = await read(deletion.previewPath!)
+        expect(diff.worksheets.map((s) => s.name)).toEqual(['A', 'B（已删除）', 'C'])
+        expect(deletion).toMatchObject({ changeCount: 1, insertCount: 0, deleteCount: 1 })
+        const movement = await edit('move', "book.sheets.get('C').moveTo(1)")
+        expect(await order()).toEqual(['C', 'A'])
+        expect(movement).toMatchObject({ changeCount: 1, insertCount: 0, deleteCount: 0 })
+        for (const sheet of (await read(movement.previewPath!)).worksheets) {
+          expect(sheet.properties.tabColor).toBeUndefined()
+          expect(sheet.getCell('A1').border?.top).toBeUndefined()
+        }
+        for (const [change, expected] of [
+          [movement, afterDeletion],
+          [deletion, baseline]
+        ] as const) {
+          const result = await runtime.aiFileChangeService.revertRecord({ changeId: change.id })
+          expect(result.success).toBe(true)
+          expect(await fs.readFile(tabs)).toEqual(expected)
+        }
+
+        // A sheet ID may be recycled before saving or after reopening in the same run.
+        const replacement = await edit(
+          'replace',
+          `const old=book.sheets.get('B')
+old.insertRows(1)
+await book.save()
+old.delete()
+book.sheets.add('D').cell('A1').value='D'
+book.sheets.get('A').delete()`,
+          `const added=book.sheets.add('E')
+added.cell('A1').value='E'
+added.insertRows(1)`
+        )
+        expect(await order()).toEqual(['C', 'D', 'E'])
+        const revised = await read(replacement.previewPath!)
+        expect(revised.worksheets.map((s) => s.name)).toEqual([
+          'A（已删除）',
+          'B（已删除）',
+          'C',
+          'D',
+          'E'
+        ])
+        expect(revised.worksheets.map((s) => s.getCell('A1').value)).toEqual([
+          'A',
+          'B',
+          'C',
+          'D',
+          null
+        ])
+        expect(revised.worksheets[4].getCell('A2').value).toBe('E')
+        expect(revised.worksheets[2].properties.tabColor).toBeUndefined()
+        expect(replacement).toMatchObject({ insertCount: 2, deleteCount: 2 })
       },
       assert: async () => {}
     })

@@ -706,6 +706,7 @@ export type MarkdownLinkResourceType = 'file' | 'web'
 /** Sidecar for assistant delivery links; body markdown is never rewritten. */
 export type MarkdownLinkAccessEntry = {
   href: string
+  pageNumber?: number
   resourceType: MarkdownLinkResourceType
   accessStatus: MarkdownLinkAccessStatus
 }

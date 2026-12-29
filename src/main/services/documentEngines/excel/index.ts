@@ -1386,10 +1386,17 @@ export class Workbook {
     const { edits } = this.#state
     const end = edits.length
     const axes = edits.slice(this.#published)
+    // XLSX can reuse a removed sheet's numeric ID even within the same save.
+    const current = new Set(this.#state.book.sheets.map((entry) => entry.sheet))
+    const deletedSheetIds = this.#original
+      .filter((entry) => entry.kind === 'worksheet' && !current.has(entry.sheet))
+      .map((entry) => entry.sheetId)
     await this.#binding.save(
       () => this.#serialize(),
       file,
-      axes.length ? { kind: 'excel', axes } : undefined
+      axes.length || deletedSheetIds.length
+        ? { kind: 'excel', axes, ...(deletedSheetIds.length && { deletedSheetIds }) }
+        : undefined
     )
     this.#published = end
     this.#original = this.#state.book.sheets.slice()

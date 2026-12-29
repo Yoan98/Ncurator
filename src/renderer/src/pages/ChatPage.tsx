@@ -4042,7 +4042,8 @@ const ChatPage: React.FC = () => {
         path: reference.path,
         fileName:
           reference.path.replace(/\\/g, '/').split('/').filter(Boolean).pop() || reference.label,
-        origin: 'source'
+        origin: 'source',
+        pageNumber: reference.pageNumber
       })
     },
     [openBrowserTab, openFile]

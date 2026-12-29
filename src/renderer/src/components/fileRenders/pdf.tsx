@@ -27,6 +27,7 @@ const CustomPDFRenderer: DocRenderer = ({ mainState }: DocRendererProps) => {
   const [pageNumber, setPageNumber] = useState(1)
   const [selectionContainer, setSelectionContainer] = useState<HTMLDivElement | null>(null)
   const location = currentDocument?.metadata?.pdfLocation
+  const searchPage = currentDocument?.metadata?.pageNumber
   const filePath = currentDocument?.filePath
   const fileData = currentDocument?.fileData
   const documentUri = currentDocument?.uri
@@ -48,9 +49,9 @@ const CustomPDFRenderer: DocRenderer = ({ mainState }: DocRendererProps) => {
 
   useEffect(() => {
     setNumPages(0)
-    setPageNumber(location?.page || currentDocument?.metadata?.pageNumber || 1)
+    setPageNumber(location?.page || searchPage || 1)
     pageRefs.current = {}
-  }, [currentDocument, location])
+  }, [currentDocument, location, searchPage])
 
   useEffect(() => {
     if (numPages <= 0) return
@@ -116,12 +117,16 @@ const CustomPDFRenderer: DocRenderer = ({ mainState }: DocRendererProps) => {
               renderAnnotationLayer={true}
               scale={1.0}
               onRenderSuccess={() => {
-                if (location?.page === page && page === pageNumber) {
+                if (page !== pageNumber) return
+                // Page placeholders have no height until PDF.js loads the page.
+                if (location?.page === page) {
                   const el = pageRefs.current[page]
                   ;(el?.querySelector('[data-pdf-location]') ?? el)?.scrollIntoView({
                     block: 'center',
                     inline: 'center'
                   })
+                } else if (searchPage === page) {
+                  pageRefs.current[page]?.scrollIntoView({ block: 'start', inline: 'nearest' })
                 }
               }}
             />

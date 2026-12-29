@@ -102,7 +102,10 @@ export const finalizeDelivery = async (input: {
     cache: input.cache,
     state: input.state
   })
-  const linkAccess = await resolveDeliveryLinkAccess(input.deliveryMarkdown)
+  const linkAccess = await resolveDeliveryLinkAccess(
+    input.deliveryMarkdown,
+    input.cache.pdfHitPages
+  )
   await input.ctx.appendMessageLog([
     {
       kind: 'assistant',

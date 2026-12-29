@@ -3,7 +3,11 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { resolveReferencePathsAccess } from '../../../../src/main/services/ai/human/shared/evidenceReferenceAccess'
-import { resolveDeliveryLinkAccess } from '../../../../src/main/services/ai/human/shared/referenceAccessMarkdown'
+import { createHumanRuntimeCache } from '../../../../src/main/services/ai/human/node/utils/runtimeCache'
+import {
+  rememberPdfHits,
+  resolveDeliveryLinkAccess
+} from '../../../../src/main/services/ai/human/shared/referenceAccessMarkdown'
 import {
   classifyMarkdownHref,
   extractMarkdownLinkHrefs,
@@ -102,6 +106,41 @@ describe('ai unit markdown link access', () => {
     expect(linkAccess.some((entry) => entry.href.includes('example.com'))).toBe(false)
     expect(findMarkdownLinkAccess(linkAccess, existing)?.accessStatus).toBe('accessible')
     expect(markdownLinkAccessKey(existing)).toContain('file')
+  })
+
+  it('keeps a PDF destination only while hits agree within this run and file', async () => {
+    const cache = createHumanRuntimeCache()
+    const file = path.resolve('tests/fixtures/workspace/合同/星河项目服务合同.pdf')
+    const hit = (page: number) => ({
+      id: String(page),
+      document_name: path.basename(file),
+      file_path: file,
+      text: '合同',
+      metadata: { page }
+    })
+    const href = file.replaceAll('\\', '/')
+    const markdown = '[合同](<' + href + '>)'
+    const resolve = async () =>
+      resolveMarkdownLinkForRender({
+        href: encodeURI(href),
+        label: '合同',
+        linkAccess: await resolveDeliveryLinkAccess(markdown, cache.pdfHitPages)
+      })
+    const ordinary = {
+      mode: 'openable',
+      reference: { resourceType: 'file', label: '合同', path: href }
+    }
+    expect(await resolve()).toEqual(ordinary)
+    rememberPdfHits(cache, [hit(2), hit(2), { ...hit(1), file_path: file + '.other.pdf' }])
+    expect(await resolve()).toMatchObject({ reference: { pageNumber: 2 } })
+    rememberPdfHits(cache, [hit(1)])
+    rememberPdfHits(cache, [hit(2)])
+    expect(await resolve()).toEqual(ordinary)
+    const incomplete = createHumanRuntimeCache()
+    rememberPdfHits(incomplete, [hit(2), hit(0)])
+    expect(
+      (await resolveDeliveryLinkAccess(markdown, incomplete.pdfHitPages))[0]
+    ).not.toHaveProperty('pageNumber')
   })
 
   it('matches percent-encoded render hrefs against unicode sidecar entries', async () => {

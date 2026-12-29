@@ -84,7 +84,11 @@ async function validateOfficePackage(file: string, part: string, signal: AbortSi
   if (missing.size) throw Error('INVALID_DOCUMENT')
 }
 
-const excelChanges = z.strictObject({ kind: z.literal('excel'), axes: z.array(axisEdit) })
+const excelChanges = z.strictObject({
+  kind: z.literal('excel'),
+  axes: z.array(axisEdit),
+  deletedSheetIds: z.array(z.number().int().positive()).optional()
+})
 
 // Carry the ordered edits with the very bytes they describe. They may span
 // multiple chunks and must not depend on the HTTP header size limit.

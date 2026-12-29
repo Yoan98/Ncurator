@@ -13,6 +13,7 @@ import { parseNcuratorRefHref } from './ncuratorRef'
 export type { MarkdownLinkAccessEntry } from './types'
 
 export type OpenableMarkdownReference = {
+  pageNumber?: number
   resourceType: MarkdownLinkResourceType
   label: string
   path: string
@@ -224,8 +225,8 @@ export const resolveMarkdownLinkForRender = (input: {
     }
   }
 
+  const access = findMarkdownLinkAccess(input.linkAccess, href)
   if (input.linkAccess !== undefined) {
-    const access = findMarkdownLinkAccess(input.linkAccess, href)
     if (!access || access.accessStatus === 'unavailable') {
       return { mode: 'unavailable', reason: 'access' }
     }
@@ -236,7 +237,8 @@ export const resolveMarkdownLinkForRender = (input: {
     reference: {
       resourceType: 'file',
       label: input.label,
-      path: classified.path
+      path: classified.path,
+      ...(access?.pageNumber ? { pageNumber: access.pageNumber } : {})
     }
   }
 }

@@ -216,34 +216,45 @@ function comparable(cell: Cell) {
   return cell.value
 }
 
-function sheets(book: Workbook | null) {
-  return (
-    book?.sheets.flatMap((entry, index) =>
-      entry.kind === 'worksheet'
-        ? [{ sheet: entry.sheet, id: entry.sheetId, index, state: entry.state }]
-        : []
-    ) ?? []
+function sheets(book: Workbook | null, deleted?: Set<number>) {
+  const entries = book?.sheets.filter((entry) => entry.kind === 'worksheet') ?? []
+  // A new sheet may reuse an ID vacated earlier in this run.
+  return new Map(
+    entries.map((entry) => [
+      deleted?.has(entry.sheetId) ? `deleted-${entry.sheetId}` : entry.sheetId,
+      entry
+    ])
   )
 }
 async function buildDiffWorkbook(input: {
   before: Workbook | null
   after: Workbook
-  axisEdits?: AxisEdit[]
+  identity?: Extract<FileChangeIdentity, { kind: 'excel' }>
 }) {
   const { before, after } = input
   const review = createWorkbook()
   review.date1904 = after.date1904
   if (after.themeXml) review.themeXml = after.themeXml
   const changes: CellChange[] = []
-  const past = sheets(before),
+  const past = sheets(before, new Set(input.identity?.deletedSheetIds)),
     present = sheets(after)
-  const names = new Set(present.map((s) => s.sheet.title.toLowerCase()))
-  const ids = new Set([...present, ...past].map((s) => s.id))
+  const names = new Set([...present.values()].map((s) => s.sheet.title.toLowerCase()))
+  const original = [...past.keys()]
+  const ids = [...present.keys()]
+  // Only relative order among surviving sheets can indicate a move.
+  const oldOrder = original.filter((id) => present.has(id))
+  const newOrder = ids.filter((id) => past.has(id))
+  // Reordering remains revertible, but it does not change any cell.
+  const reordered = newOrder.some((id, index) => id !== oldOrder[index])
+  // Keep the final sheet order and put deletions back into their original slots.
+  for (const [index, id] of original.entries()) {
+    if (!present.has(id)) ids.splice(index, 0, id)
+  }
   const sameStyles = new Map<string, boolean>()
   const copiedStyles = new Map<string, number>()
   for (const id of ids) {
-    const old = past.find((s) => s.id === id),
-      next = present.find((s) => s.id === id)
+    const old = past.get(id),
+      next = present.get(id)
     const a = old?.sheet,
       b = next?.sheet
     const source = b ?? a!
@@ -253,7 +264,7 @@ async function buildDiffWorkbook(input: {
     view.views = structuredClone(source.views)
     const left = sheetBounds(a),
       right = sheetBounds(b)
-    const edits = input.axisEdits?.filter((edit) => edit.sheet === id) ?? []
+    const edits = a && b ? (input.identity?.axes.filter((edit) => edit.sheet === id) ?? []) : []
     const rows = alignAxis(
       left.height,
       right.height,
@@ -346,15 +357,15 @@ async function buildDiffWorkbook(input: {
       if ((newMerges.has(address) || !b) && keep(address)) mergeCells(view, address)
     }
 
-    // Sheet-level operations can modify no cells, e.g. moving a sheet or
+    // Sheet-level operations can modify no cells, e.g. renaming a sheet or
     // adding a chart. Anchor these changes on the affected sheet.
     if (!a || !b) {
       if (!marks.size) mark(1, 1, b ? 'added' : 'deleted')
     } else if (
-      old!.index !== next!.index ||
-      old!.state !== next!.state ||
+      old.state !== next.state ||
       !isDeepStrictEqual(metadata(a), metadata(b)) ||
-      (next!.index === 0 && !isDeepStrictEqual(before?.definedNames, after.definedNames))
+      (id === after.sheets[0]?.sheetId &&
+        !isDeepStrictEqual(before?.definedNames, after.definedNames))
     )
       mark(1, 1, 'modified')
     if (marks.size) setSheetTabColor(view, b ? GREEN : RED)
@@ -401,7 +412,7 @@ async function buildDiffWorkbook(input: {
       changes.push({ sheetName: view.title, address, kind, target })
     }
   }
-  return { bytes: Buffer.from(await workbookToBytes(review)), changes }
+  return { bytes: Buffer.from(await workbookToBytes(review)), changes, reordered }
 }
 
 export const materializeExcelReview = async (input: {
@@ -415,7 +426,7 @@ export const materializeExcelReview = async (input: {
   const result = await buildDiffWorkbook({
     before,
     after,
-    axisEdits: input.identity?.axes
+    identity: input.identity
   })
   const previewPath = path.join(input.reviewDir, 'review.xlsx')
   await fs.writeFile(previewPath, result.bytes)
@@ -429,10 +440,11 @@ export const materializeExcelReview = async (input: {
       target: c.target
     }))
   )
+  const changeCount = result.changes.length + Number(result.reordered)
   return {
-    changed: result.changes.length > 0,
+    changed: changeCount > 0,
     previewPath,
-    changeCount: result.changes.length,
+    changeCount,
     insertCount: result.changes.filter((change) => change.kind !== 'deleted').length,
     deleteCount: result.changes.filter((change) => change.kind === 'deleted').length
   }

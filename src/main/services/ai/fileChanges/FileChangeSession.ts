@@ -17,11 +17,20 @@ export type FileChangeIdentity =
       movedElements: string[]
       elementLineage: [string, string][]
     }
-  | { kind: 'excel'; axes: AxisEdit[] }
+  | { kind: 'excel'; axes: AxisEdit[]; deletedSheetIds?: number[] }
 
-function accumulatedIdentity(previous?: FileChangeIdentity, next?: FileChangeIdentity): FileChangeIdentity | undefined {
-  if (previous?.kind === 'excel' && next?.kind === 'excel')
-    return { kind: 'excel', axes: previous.axes.concat(next.axes) }
+function accumulatedIdentity(
+  previous?: FileChangeIdentity,
+  next?: FileChangeIdentity
+): FileChangeIdentity | undefined {
+  if (previous?.kind === 'excel' && next?.kind === 'excel') {
+    const deletedSheetIds = new Set([...(previous.deletedSheetIds ?? []), ...(next.deletedSheetIds ?? [])])
+    return {
+      kind: 'excel',
+      axes: previous.axes.concat(next.axes).filter((edit) => !deletedSheetIds.has(edit.sheet)),
+      ...(deletedSheetIds.size && { deletedSheetIds: [...deletedSheetIds] })
+    }
+  }
   return next ?? previous
 }
 

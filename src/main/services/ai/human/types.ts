@@ -43,6 +43,7 @@ export type HumanRuntimeCache = {
   familyToolsets: Partial<Record<AiToolFamilyId, StructuredToolInterface[]>>
   toolsetTools: Partial<Record<RuntimeToolsetId, StructuredToolInterface[]>>
   toolCallCount: number
+  pdfHitPages?: Map<string, number | null>
   messages?: BaseMessage[]
   conversationProjection?: {
     pendingToolCallIds: Set<string>

@@ -1,3 +1,5 @@
+import type { HumanRuntimeCache } from '../../types'
+import { rememberPdfHits } from '../../shared/referenceAccessMarkdown'
 import { bindTool } from '../utils/bindTool'
 import type {
   AiToolCallResult,
@@ -129,6 +131,7 @@ const validateDocumentListSourceLocations = <T extends { items: DocumentRecord[]
 
 export const buildKbCapabilityTools = (input: {
   ctx: KnowledgeRetrievalContext
+  cache?: HumanRuntimeCache
   runId: string
   taskId?: string
 }) => {
@@ -234,6 +237,7 @@ export const buildKbCapabilityTools = (input: {
           if (queryIdentity !== ctx.embeddingService.getIndexIdentity()) {
             throw new Error('向量模型已切换，请重新检索。')
           }
+          if (input.cache) rememberPdfHits(input.cache, enrichedRows)
           const payload = {
             items: normalized,
             total: normalized.length
