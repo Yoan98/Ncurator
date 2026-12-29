@@ -70,7 +70,7 @@ CDN 节点缓存遵循源站 `Cache-Control`：安装包为 `public, max-age=315
 
 同一平台构建两包，共用应用代码哈希。国内发布 COS 和 GitHub，国际发布 R2。COS 配置：环境变量 `SecretId` / `SecretKey`（或 `TENCENT_SECRET_ID` / `TENCENT_SECRET_KEY`）。桶与区域默认使用 `ncurator-1324873382` / `ap-guangzhou`，可通过 `COS_BUCKET` / `COS_REGION` 覆盖；公开地址必须为 `https://dl.cubebun.com`。使用默认配置时无需将这些值写入 `.env`。CDN、DNS、资费与采购见 [`tencent-cdn-billing.md`](./tencent-cdn-billing.md)。发布子用户权限模板：[`scripts/release/cos/cam-policy.json`](../../scripts/release/cos/cam-policy.json)。
 
-国内官网／下载为 `https://cubebun.com`、`https://dl.cubebun.com`，国际官网／下载为 `https://global.cubebun.com`、`https://download.cubebun.com`。国内发行包固定从 COS 自动更新，国际包固定从 R2 更新；官方业务入口按发行包固定，见[整体架构](../architecture.md)。两端分别更新对应发行包、metadata 与 manifest，不跨站镜像。
+国内官网／下载为 `https://cubebun.com`、`https://dl.cubebun.com`，国际官网／下载为 `https://global.cubebun.com`、`https://download.cubebun.com`。国内发行包固定从 COS 自动更新，国际包经固定下载域读取 R2 更新文件，增量更新每次请求一个字节区间；官方业务入口按发行包固定，见[整体架构](../architecture.md)。两端分别更新对应发行包、metadata 与 manifest，不跨站镜像。
 
 国内和国际发行包是同一应用的两个发行渠道，沿用同一应用身份、本地工作数据和单实例启动规则。浏览器账号授权的系统协议由国内发行包登记。验收应通过实际安装包验证 macOS 和 Windows 的热启动回跳及冷启动行为。
 

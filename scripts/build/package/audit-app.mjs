@@ -170,6 +170,7 @@ for (const archivePath of archives) {
     if (
       marker.distribution !== distribution ||
       update.url !== `${origin}/updates/latest` ||
+      (distribution === 'international' && update.useMultipleRangeRequest !== false) ||
       update.updaterCacheDirName !== 'ncurator-updater'
     )
       throw new Error('Packaged distribution or fixed update configuration is incorrect')

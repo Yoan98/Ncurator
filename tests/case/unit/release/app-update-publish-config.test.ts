@@ -42,6 +42,8 @@ describe('app update publish config', () => {
     expect(international.productName).toBe('CubeBun')
     expect(domestic.publish.url).toBe('https://dl.cubebun.com/updates/latest')
     expect(international.publish.url).toBe('https://download.cubebun.com/updates/latest')
+    expect(international.publish.useMultipleRangeRequest).toBe(false)
+    expect(domestic.publish).not.toHaveProperty('useMultipleRangeRequest')
     expect(international.win.executableName).toBe('CubeBun')
     expect(international.nsis.uninstallDisplayName).toBe('CubeBun')
     expect(domestic.protocols).toEqual([{ name: '方丸子', schemes: ['ncurator'] }])

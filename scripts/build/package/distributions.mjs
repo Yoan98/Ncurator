@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { loadEnv } from 'vite'
 import { spawnSync } from 'node:child_process'
-import { parse } from 'yaml'
+import { parse, stringify } from 'yaml'
 import {
   ACTIVE_RELEASE_DISTRIBUTIONS,
   distributionName,
@@ -48,10 +48,6 @@ for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
       dest: path.join(root, 'release-stage/app/resources/computer-use')
     })
   const marker = { distribution, appKey: distributionKeys[distribution] }
-  const origin =
-    distribution === 'international'
-      ? 'https://download.cubebun.com'
-      : 'https://dl.cubebun.com'
   const configurationDirectory = path.join(root, 'release-stage', 'distribution', distribution)
   const output = path.join(root, 'dist', distribution)
   rmSync(output, { recursive: true, force: true })
@@ -59,16 +55,16 @@ for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
   mkdirSync(output, { recursive: true })
   const updateFile = path.join(configurationDirectory, 'app-update.yml')
   const markerFile = path.join(configurationDirectory, 'app-distribution.json')
-  writeFileSync(
-    updateFile,
-    `provider: generic\nurl: ${origin}/updates/latest\nupdaterCacheDirName: ncurator-updater\n`
-  )
-  writeFileSync(markerFile, JSON.stringify(marker) + '\n')
   const config = createDistributionConfig(base, {
     distribution,
     output,
     resourcesDirectory: configurationDirectory
   })
+  writeFileSync(
+    updateFile,
+    stringify({ ...config.publish, updaterCacheDirName: 'ncurator-updater' })
+  )
+  writeFileSync(markerFile, JSON.stringify(marker) + '\n')
   const configFile = path.join(configurationDirectory, 'electron-builder.json')
   writeFileSync(configFile, JSON.stringify(config, null, 2))
   const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'

@@ -27,6 +27,10 @@ export const createDistributionConfig = (base, { distribution, output, resources
       language: distribution === 'international' ? '1033' : '2052',
       installerLanguages: distribution === 'international' ? ['en_US'] : ['zh_CN']
     },
-    publish: { provider: 'generic', url: `${origin}/updates/latest` }
+    publish: {
+      provider: 'generic',
+      url: `${origin}/updates/latest`,
+      ...(distribution === 'international' ? { useMultipleRangeRequest: false } : {})
+    }
   }
 }
