@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { checkUnits } from './check-units.mjs'
 import { readTestCaseIds, resolveString, stringConstants } from './case-ids.mjs'
 import { readFile, readdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -9,76 +9,42 @@ const CASE_ROOT = path.join(ROOT, 'tests', 'case')
 const PLAN_ROOT = path.join(ROOT, 'doc', 'test-plan')
 const PRD_ROOT = path.join(ROOT, 'doc', 'prd')
 const DOMAIN_RULES = {
-  account: { type: 'e2e', prd: 'account.md', acPrefixes: ['ACC'] },
-  ai: { type: 'backend', plan: 'ai-test.md' },
-  knowledge: { type: 'backend', plan: 'knowledge-test.md' },
-  settings: { type: 'e2e', prd: 'settings.md', acPrefixes: ['SET'] },
+  account: { type: 'e2e', prd: 'account.md', prefixes: ['ACC'] },
+  ai: { type: 'integration', plan: 'ai-test.md' },
+  knowledge: { type: 'integration', plan: 'knowledge-test.md' },
+  settings: { type: 'e2e', prd: 'settings.md', prefixes: ['SET'] },
   workbench: {
     type: 'e2e',
     prd: 'workbench.md',
-    acPrefixes: ['WB', 'ST']
+    prefixes: ['WB', 'ST']
   },
-  unit: { type: 'backend' }
+  unit: { type: 'unit' }
 }
 
-// References register acceptance ownership; they do not prove assertion coverage.
-const acceptanceReferences = (source, prefixes) => {
-  const text = source.replaceAll('`', '')
-  const pattern = new RegExp(`\\b((?:${prefixes.join('|')})-[A-Z0-9-]+)-AC(\\d+)\\b`, 'gu')
-  const references = new Set()
-  for (const match of text.matchAll(pattern)) {
-    const requirement = match[1]
-    let last = Number(match[2])
-    references.add(`${requirement}-AC${last}`)
-    let tail = text.slice(match.index + match[0].length)
-    const continuation = new RegExp(`^\\s*(/|、|至|到|–|—)\\s*(?:${requirement}-)?AC(\\d+)\\b`, 'u')
-    for (let next = tail.match(continuation); next; next = tail.match(continuation)) {
-      const end = Number(next[2])
-      if (['至', '到', '–', '—'].includes(next[1])) {
-        if (end < last || end - last > 1000) throw new Error(`无效验收范围：${match[0]}${next[0]}`)
-        for (let number = last; number <= end; number++)
-          references.add(`${requirement}-AC${number}`)
-      } else {
-        references.add(`${requirement}-AC${end}`)
-      }
-      last = end
-      tail = tail.slice(next[0].length)
-    }
-  }
-  return references
-}
-
-const validateAcceptanceDeclarations = (rule, prd, failures) => {
+function productRequirements(rule, markdown, failures) {
   const requirements = new Map()
-  const declarations = new Set()
   let current
-  for (const line of prd.split(/\r?\n/u)) {
+  for (const line of markdown.split(/\r?\n/u)) {
     if (line.startsWith('#')) {
-      current = line.match(/^#{3,4} ([A-Z0-9-]+-\d{3})\s/u)?.[1]
+      current = line.match(/^#{3,4} ([A-Z][A-Z0-9-]+-\d{3})\s+\S/u)?.[1]
       if (!current) continue
-      if (!rule.acPrefixes.includes(current.split('-')[0])) {
-        failures.push(`${rule.prd}: 需求前缀错误 ${current}`)
-      }
-      if (requirements.has(current)) failures.push(`${rule.prd}: 重复需求编号 ${current}`)
-      requirements.set(current, 0)
-      continue
+      if (!rule.prefixes.includes(current.split('-')[0]))
+        failures.push(rule.prd + ' 需求前缀错误 ' + current)
+      if (requirements.has(current)) failures.push(rule.prd + ' 重复需求编号 ' + current)
+      requirements.set(current, false)
+    } else if (line.startsWith('- 验收：')) {
+      if (!current) failures.push(rule.prd + ' 验收缺少所属需求 ' + line)
+      else if (line.slice(5).trim()) requirements.set(current, true)
+    } else if (current && /^ {2}- \S/.test(line) && requirements.get(current) === 'list') {
+      requirements.set(current, true)
     }
-    const match = line.match(/^\s*- `(([A-Z0-9-]+)-AC[1-9]\d*)`\s*\S/u)
-    if (!match) continue
-    const [, id, owner] = match
-    if (current !== owner) failures.push(`${rule.prd}: ${id} 应位于 ${owner} 下`)
-    else requirements.set(owner, requirements.get(owner) + 1)
-    if (declarations.has(id)) failures.push(`${rule.prd}: 重复验收编号 ${id}`)
-    declarations.add(id)
+    if (current && line.trimEnd() === '- 验收：') requirements.set(current, 'list')
+    if (/-AC\d+\b/.test(line)) failures.push(rule.prd + ' 存在旧验收编号')
   }
-  if (!declarations.size) failures.push(`${rule.prd}: 没有验收项`)
-  for (const [id, count] of requirements) {
-    if (!count) failures.push(`${rule.prd}: ${id} 没有验收项`)
-  }
-  for (const id of acceptanceReferences(prd, rule.acPrefixes)) {
-    if (!declarations.has(id)) failures.push(`${rule.prd}: 未定义验收编号 ${id}`)
-  }
-  return declarations
+  if (!requirements.size) failures.push(rule.prd + ' 没有需求')
+  for (const [id, accepted] of requirements)
+    if (accepted !== true) failures.push(id + ' 没有验收要求')
+  return requirements
 }
 
 const walk = async (directory, allowMissing = false) => {
@@ -160,14 +126,15 @@ function checkFixtureWrites(tree, failures) {
 }
 
 // Read the literal metadata on each invocation. Never run the app or count IDs in comments.
-function readAcceptance(tree, constants, failures) {
-  const { fileName: file, text: source } = tree
+function readRequirements(tree, constants, failures) {
+  const { fileName: file } = tree
   const byCase = new Map()
   function visit(node) {
     if (ts.isCallExpression(node)) {
       const call = node.expression.getText()
       if (
-        /^(it|test|describe)\.(skip|todo|only)$/u.test(call) ||
+        /^(it|test|describe)\.(skip|todo|only)\b/u.test(call) ||
+        /^(it|test|describe)\.(skipIf\(true\)|runIf\(false\))/u.test(call) ||
         (['it', 'test', 'describe'].includes(call) &&
           node.arguments.some(
             (arg) =>
@@ -189,20 +156,36 @@ function readAcceptance(tree, constants, failures) {
       const field = (key) =>
         properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText() === key)?.initializer
       const id = resolveString(field('caseId')?.getText() ?? '', constants)
-      const entries = field('acceptance')
+      // Fixture setup can supply defaults only before both ownership fields.
+      const overridden = ['caseId', 'requirement'].some((key) => {
+        const index = properties.findIndex((p) => p.name?.getText() === key)
+        return (
+          index < 0 ||
+          properties
+            .slice(index + 1)
+            .some(
+              (p) =>
+                ts.isSpreadAssignment(p) ||
+                p.name?.getText() === key ||
+                (p.name && ts.isComputedPropertyName(p.name))
+            )
+        )
+      })
+      const entry = field('requirement')
+      const gate = id === 'prefix-cache-retain-live' && entry?.kind === ts.SyntaxKind.NullKeyword
       if (
         !id ||
-        !entries ||
-        !ts.isArrayLiteralExpression(entries) ||
-        !entries.elements.every(ts.isStringLiteral)
+        !entry ||
+        (!gate && !ts.isStringLiteral(entry)) ||
+        field('acceptance') ||
+        overridden
       ) {
-        failures.push(`${file}: runE2ECase 需要明确的 caseId 和字面量 acceptance 数组`)
+        failures.push(file + ' 每个场景必须显式声明唯一的需求编号')
       } else {
-        const refs = entries.elements.map((entry) => entry.text)
-        if (refs.length === 0 && !/\/\/\s*\S/u.test(source.slice(entries.end).split('\n', 1)[0]))
-          failures.push(`${file}: ${id} 空验收数组须同行说明独立工程门槛`)
-        if (new Set(refs).size !== refs.length) failures.push(`${file}: ${id} 重复验收编号`)
-        byCase.set(id, new Set([...(byCase.get(id) ?? []), ...refs]))
+        const owner = gate ? null : entry.text
+        if (byCase.has(id) && byCase.get(id) !== owner)
+          failures.push(file + ' 同一场景不同分支不能归属不同需求 ' + id)
+        byCase.set(id, owner)
       }
     }
     ts.forEachChild(node, visit)
@@ -211,54 +194,28 @@ function readAcceptance(tree, constants, failures) {
   return byCase
 }
 
-// Compare only changed files. The base revision supplies the prior links, not a stored gap list.
-const base = process.argv.find((arg) => arg.startsWith('--base='))?.slice(7)
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 8 * 1024 ** 2 })
-function checkNewGaps(domain, rule, gaps) {
-  if (!base || !gaps.length) return
-  const prd = git('show', `${base}:doc/prd/${rule.prd}`)
-  const original = validateAcceptanceDeclarations(rule, prd, [])
-  const removed = new Set()
-  const changed = git(
-    'diff',
-    '--no-renames',
-    '--name-only',
-    '-z',
-    '--diff-filter=MD',
-    base,
-    '--',
-    `tests/case/${domain}`
-  )
-  for (const file of changed.split('\0').filter((name) => name.endsWith('.e2e.test.ts'))) {
-    const source = git('show', `${base}:${file}`)
-    for (const refs of readAcceptance(
-      ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true),
-      stringConstants(source),
-      []
-    ).values())
-      for (const ref of refs) removed.add(ref)
-  }
-  for (const id of gaps) {
-    if (!original.has(id) || removed.has(id)) failures.push(`${rule.prd}: 新增 E2E 关联缺口 ${id}`)
-  }
-}
-
-const failures = []
+const failures = process.argv.includes('--audit') ? checkUnits() : []
 const summaries = []
 const runnableCases = new Set()
+const productCases = new Set()
+for (const entry of await readdir(CASE_ROOT)) {
+  if (!['e2e', 'unit', 'integration'].includes(entry)) failures.push('非法测试目录 ' + entry)
+}
+for (const type of ['e2e', 'integration']) {
+  for (const name of await readdir(path.join(CASE_ROOT, type))) {
+    if (DOMAIN_RULES[name]?.type !== type) failures.push('未知测试领域 ' + type + '/' + name)
+  }
+}
 const commands = []
 const showGaps = process.argv.includes('--gaps')
 
 for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
-  const domainRoot = path.join(CASE_ROOT, domain)
+  const domainRoot =
+    domain === 'unit' ? path.join(CASE_ROOT, 'unit') : path.join(CASE_ROOT, rule.type, domain)
   const files = await walk(domainRoot, domain === 'account')
   const actualCaseIds = []
   const declared = rule.prd
-    ? validateAcceptanceDeclarations(
-        rule,
-        await readFile(path.join(PRD_ROOT, rule.prd), 'utf8'),
-        failures
-      )
+    ? productRequirements(rule, await readFile(path.join(PRD_ROOT, rule.prd), 'utf8'), failures)
     : null
   const linked = new Set()
 
@@ -279,22 +236,29 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     }
 
     if (rule.type === 'e2e' && !isE2E) failures.push(`${relativePath}: ${domain} 只允许 E2E 测试`)
-    if (rule.type === 'backend' && isE2E)
-      failures.push(`${relativePath}: ${domain} 只允许 backend 测试`)
+    if (rule.type !== 'e2e' && isE2E) failures.push(`${relativePath}: ${domain} 不允许产品 E2E`)
     for (const match of source.matchAll(/\bknowledge\s*:\s*['"]([^'"]+)['"]/gu)) {
       if (!['none', 'cached', 'cold'].includes(match[1]))
         failures.push(`${relativePath}: unsupported knowledge policy ${match[1]}`)
     }
     if (declared && isE2E) {
-      const acceptance = readAcceptance(tree, constants, failures)
+      const owners = readRequirements(tree, constants, failures)
       for (const id of caseIds) {
-        const refs = acceptance.get(id)
-        if (!refs || (!refs.size && domain === 'account'))
-          failures.push(`${relativePath}: ${id} 缺少验收关联`)
-        for (const ref of refs ?? []) {
-          if (!declared.has(ref)) failures.push(`${relativePath}: ${id} 引用了不存在的 ${ref}`)
-          linked.add(ref)
-          if (process.argv.includes('--links')) console.log(`${id} ${ref}`)
+        if (productCases.has(id)) failures.push('跨文件重复场景 ' + id)
+        productCases.add(id)
+        const owner = owners.get(id)
+        if (owner === null) continue
+        if (!declared.has(owner))
+          failures.push(relativePath + ' ' + id + ' 未绑定本域有效需求 ' + owner)
+        else {
+          linked.add(owner)
+          if (process.argv.includes('--links')) {
+            const explicit =
+              /\/(computer-use|provider-matrix)\//u.test(relativePath.replaceAll('\\', '/')) ||
+              id === 'remote-pairing' ||
+              id === 'account-change-during-runs'
+            console.log(id, owner + (explicit ? ' --case' : ''))
+          }
         }
       }
     }
@@ -323,11 +287,12 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
       )
     }
     checkFixtureWrites(tree, failures)
-    const isAiLive = relativePath.split(path.sep).join('/').includes('tests/case/ai/human/live/')
+    const isAiLive = relativePath
+      .split(path.sep)
+      .join('/')
+      .includes('tests/case/integration/ai/human/live/')
     if ((domain === 'ai' || domain === 'knowledge') && /\bvi\.(?:fn|mock|spyOn)\b/u.test(source)) {
-      failures.push(
-        `${relativePath}: 正式 backend 禁止 vi.fn / vi.mock / vi.spyOn，假对象只属于 unit`
-      )
+      failures.push(`${relativePath}: 专项测试 禁止 vi.fn / vi.mock / vi.spyOn，假对象只属于 unit`)
     }
     if (isAiLive) {
       const prohibited = [
@@ -402,10 +367,10 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
 
     if (rule.plan)
       commands.push([rule.plan, await readFile(path.join(PLAN_ROOT, rule.plan), 'utf8')])
-    const gaps = declared ? [...declared].filter((id) => !linked.has(id)) : []
-    if (declared) checkNewGaps(domain, rule, gaps)
+    const gaps = declared ? [...declared.keys()].filter((id) => !linked.has(id)) : []
+    if (gaps.length) failures.push(rule.prd + ' 缺少产品 E2E ' + gaps.join(' '))
     if (showGaps && gaps.length) console.log(`[${domain}] 未关联本域用例：${gaps.join(' ')}`)
-    const summary = declared ? ` / 验收项 ${declared.size}（未关联本域用例 ${gaps.length}）` : ''
+    const summary = declared ? ` / 需求 ${declared.size}（未关联本域用例 ${gaps.length}）` : ''
     summaries.push(`${domain} ${files.length} files / ${actualCaseIds.length} cases${summary}`)
   } else {
     summaries.push(`${domain} ${String(files.length)} files`)

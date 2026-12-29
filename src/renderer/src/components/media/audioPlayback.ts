@@ -110,6 +110,12 @@ export class AudioSession {
     if (this.releaseTimer !== null) {
       window.clearTimeout(this.releaseTimer)
       this.releaseTimer = null
+      if (this.local && this.snapshotId && this.state.status === 'ready') {
+        this.update({ status: 'loading' })
+        void this.open(this.snapshotId)
+      } else if (this.state.status === 'preparing') {
+        this.poll()
+      }
     }
     if (!this.started) {
       this.started = true
@@ -205,20 +211,30 @@ export class AudioSession {
     this.listeners.forEach((listener) => listener())
   }
 
-  private async open(): Promise<void> {
+  private async open(resumeId?: string): Promise<void> {
     if (this.local) {
       const exists = await window.api.fileExists(this.source).catch(() => false)
       if (this.disposed) return
       if (!exists) {
+        this.releaseSnapshot()
         this.fail('missing')
         return
       }
     }
     try {
-      const snapshot = await window.api.previewAudioOpen({ source: this.source })
+      const snapshot = await window.api.previewAudioOpen({ source: this.source, resumeId })
       if (this.disposed) {
         void window.api.previewResourceRelease(snapshot.id).catch(() => {})
         return
+      }
+      if (resumeId === snapshot.id) {
+        this.update({ status: 'ready' })
+        return
+      }
+      if (resumeId) {
+        this.detachAudio()
+        this.releaseSnapshot()
+        this.update({ current: 0, duration: 0, playing: false })
       }
       this.snapshot = snapshot
       this.snapshotId = snapshot.id
@@ -234,6 +250,7 @@ export class AudioSession {
       }
       this.attach(snapshot)
     } catch {
+      this.releaseSnapshot()
       this.fail('failed')
     }
   }

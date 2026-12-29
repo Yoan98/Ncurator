@@ -48,7 +48,8 @@ vi.mock('node:fs', async importOriginal => {
     return real.rmSync(...args)
   } }
 })
-const userNo = randomUUID()
+const userNo: string = randomUUID()
+const lookupSchema = z.object({ name: z.string() })
 const value = (suffix: string) => ({ userNo, accessToken: 'access.part.' + suffix, refreshToken: 'refresh.part.' + suffix, expiresIn: 3600 })
 const secret = () => randomBytes(32).toString('base64url')
 afterEach(() => {
@@ -71,7 +72,7 @@ type ManagedDirectFixture = {
   secondary: { userNo: string; access: string }
 }
 
-function managedDesktopFixture(respond: (requestId: string, attempt: number) => Response, recover = { status: 'settlement_pending' },
+function managedDesktopFixture(respond: (requestId: string, attempt: number) => Response, recover: { status: string; executionStatus?: string; wallet?: typeof sampleWallet } = { status: 'settlement_pending' },
   direct?: ManagedDirectFixture) {
   const dir = mkdtempSync(join(tmpdir(), 'ncurator-managed-call-'))
   vi.stubEnv('NCURATOR_USER_DATA_PATH', dir)
@@ -415,13 +416,13 @@ it.each(['tools', 'stop-with-tools', 'pending', 'incomplete', 'disconnected'] as
       await fixture.login()
       const onTextDelta = vi.fn()
       const executeTool = vi.fn(async () => 'found')
-      const lookup = tool(executeTool, { name: 'lookup', description: 'Lookup a fixture', schema: z.object({ name: z.string() }) })
+      const lookup = tool(executeTool, { name: 'lookup', description: 'Lookup a fixture', schema: lookupSchema })
       const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
         getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {}, checkCancelled: () => {} })
       const result = executor.chatTools({ caller: 'test', messages: [new HumanMessage('查资料')], tools: [lookup],
         streamingMode: 'force_stream', onTextDelta }).then(async output => {
         const [call] = output.message.tool_calls ?? []
-        if (call && scenario !== 'incomplete') await lookup.invoke(call.args)
+        if (call && scenario !== 'incomplete') await lookup.invoke(lookupSchema.parse(call.args))
         return output
       })
       if (scenario === 'tools' || scenario === 'stop-with-tools') {
@@ -449,137 +450,89 @@ it.each(['tools', 'stop-with-tools', 'pending', 'incomplete', 'disconnected'] as
     })}
 )
 
-it('retries an empty managed timeout once with a fresh request id', async () => {
-  return withRetryClock(async () => {
-  const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
-    ? managedSse(requestId, 'timeout-empty') : managedSse(requestId, 'text'))
+// These cases exercise the same text request. Keep the response, retry and billing
+// assertions separate from tool requests and from calls that use a real fixture server.
+const withManagedText = (
+  respond: Parameters<typeof managedDesktopFixture>[0],
+  check: (fixture: ReturnType<typeof managedDesktopFixture>, request: Promise<string>) => Promise<void>
+) => withRetryClock(async () => {
+  const fixture = managedDesktopFixture(respond)
   try {
     await fixture.login()
-    const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
-      getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {},
-      checkCancelled: () => {} })
-    await expect(executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
-      streamingMode: 'force_stream' })).resolves.toBe('测试内容')
-    expect(fixture.submitted).toHaveLength(2)
-    expect(fixture.submitted[1].requestId).not.toBe(fixture.submitted[0].requestId)
-  } finally { fixture.cleanup() }
-  })})
-
-it('uses the unified client attempts for empty timeouts, including charged attempts', async () => {
-  return withRetryClock(async () => {
-  const retrying = managedDesktopFixture((requestId, attempt) => attempt <= 5
-    ? managedSse(requestId, 'timeout-empty') : managedSse(requestId, 'text'))
-  try {
-    await retrying.login()
-    const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
-      getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {},
-      checkCancelled: () => {} })
-    await expect(executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
-      streamingMode: 'force_stream' })).resolves.toBe('测试内容')
-    expect(retrying.submitted).toHaveLength(6)
-    expect(new Set(retrying.submitted.map(entry => entry.requestId)).size).toBe(6)
-    expect(retrying.submitted.map(({ retryOf, retry }) => [retryOf, retry])).toEqual([
-      [undefined, undefined],
-      ...[1, 2, 3, 4, 5].map(attempt => [retrying.submitted[0].requestId, attempt])
-    ])
-  } finally { retrying.cleanup() }
-
-  const charged = managedDesktopFixture((requestId, attempt) => attempt <= 5
-    ? managedSse(requestId, 'charged-timeout') : managedSse(requestId, 'text'))
-  try {
-    await charged.login()
-    const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
-      getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {},
-      checkCancelled: () => {} })
-    await expect(executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
-      streamingMode: 'force_stream' })).resolves.toBe('测试内容')
-    expect(charged.submitted).toHaveLength(6)
-    expect(new Set(charged.submitted.map(entry => entry.requestId)).size).toBe(6)
-  } finally { charged.cleanup() }
-  })})
-
-it('retries a completed but empty charged response through the unified client attempts', async () => {
-  return withRetryClock(async () => {
-  const fixture = managedDesktopFixture((requestId, attempt) => attempt <= 5
-    ? managedSse(requestId, 'empty') : managedSse(requestId, 'text'))
-  try {
-    await fixture.login()
-    const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
-      getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {},
-      checkCancelled: () => {} })
-    await expect(executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
-      streamingMode: 'force_stream' })).resolves.toBe('测试内容')
-    expect(fixture.submitted).toHaveLength(6)
-    expect(new Set(fixture.submitted.map(entry => entry.requestId)).size).toBe(6)
-  } finally { fixture.cleanup() }
-  })})
-
-it('reports an exhausted empty completion as invalid_output with mechanism facts', async () => {
-  return withRetryClock(async () => {
-  const fixture = managedDesktopFixture(requestId => managedSse(requestId, 'empty'))
-  try {
-    await fixture.login()
-    const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
-      getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {},
-      checkCancelled: () => {} })
-    const error = await executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
-      streamingMode: 'force_stream' }).then(() => undefined, value => value)
-    expect(findLlmProviderError(error)).toMatchObject({
-      providerCode: 'invalid_output',
-      billing: 'charged',
-      retryable: true
+    const executor = createAiLlmExecutor({
+      eventCtx: { runId: randomUUID(), sendEvent: () => {} },
+      getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'),
+      saveConfig: async () => {},
+      checkCancelled: () => {}
     })
-    expect(error.message).toContain('模型本次没有返回可用内容')
-    expect(error.message).not.toMatch(/计费|费用/)
-    expect(error.message).toContain('正文：无')
-    expect(fixture.submitted).toHaveLength(6)
-  } finally { fixture.cleanup() }
-  })})
+    await check(fixture, executor.chatText({
+      caller: 'test', schemaName: 'managed', system: '系统', user: '输入', streamingMode: 'force_stream'
+    }))
+  } finally {
+    fixture.cleanup()
+  }
+})
 
-it('rejects tool calls from a text-only request without retrying', async () => {
-  return withRetryClock(async () => {
-  const fixture = managedDesktopFixture(requestId => managedSse(requestId, 'tools'))
-  try {
-    await fixture.login()
-    const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
-      getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {},
-      checkCancelled: () => {} })
-    const error = await executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
-      streamingMode: 'force_stream' }).then(() => undefined, value => value)
-    expect(findLlmProviderError(error)).toMatchObject({
-      providerCode: 'invalid_output',
-      billing: 'charged',
-      retryable: false
-    })
-    expect(error.message).not.toMatch(/计费|费用/)
-    expect(fixture.submitted).toHaveLength(1)
-  } finally { fixture.cleanup() }
-  })})
+it.each([
+  ['timeout-empty', 2],
+  ['timeout-empty', 6],
+  ['charged-timeout', 6],
+  ['empty', 6]
+] as const)('recovers after %s with %i distinct managed request IDs', (scenario, attempts) =>
+  withManagedText(
+    (requestId, attempt) => managedSse(requestId, attempt < attempts ? scenario : 'text'),
+    async ({ submitted }, request) => {
+      await expect(request).resolves.toBe('测试内容')
+      expect(submitted).toHaveLength(attempts)
+      expect(new Set(submitted.map(entry => entry.requestId)).size).toBe(attempts)
+      if (scenario === 'timeout-empty') {
+        expect(submitted.map(({ retryOf, retry }) => [retryOf, retry])).toEqual([
+          [undefined, undefined],
+          ...Array.from({ length: attempts - 1 }, (_, i) => [submitted[0].requestId, i + 1])
+        ])
+      }
+    }
+  )
+)
+
+it.each([['empty', true, 6], ['tools', false, 1]] as const)(
+  'rejects a charged %s response to a text-only request',
+  (scenario, retryable, attempts) => withManagedText(
+    requestId => managedSse(requestId, scenario),
+    async ({ submitted }, request) => {
+      const error = await request.catch((reason: unknown) => reason)
+      if (!(error instanceof Error)) throw new Error('Expected a managed text rejection')
+      expect(findLlmProviderError(error)).toMatchObject({
+        providerCode: 'invalid_output', billing: 'charged', retryable
+      })
+      if (scenario === 'empty') {
+        expect(error.message).toContain('模型本次没有返回可用内容')
+        expect(error.message).toContain('正文：无')
+      }
+      expect(error.message).not.toMatch(/计费|费用/)
+      expect(submitted).toHaveLength(attempts)
+    }
+  )
+)
 
 it.each([['timeout', 'upstream_timeout'], ['interrupted', 'upstream_interrupted']] as const)(
   'maps a managed %s terminal to the unified provider failure',
-  async (scenario, code) => {
-    return withRetryClock(async () => {
-    const fixture = managedDesktopFixture(requestId => managedSse(requestId, scenario))
-    try {
-      await fixture.login()
-      const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
-        getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {},
-        checkCancelled: () => {} })
-      const error = await executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
-        streamingMode: 'force_stream' }).then(() => undefined, value => value)
+  (scenario, code) => withManagedText(
+    requestId => managedSse(requestId, scenario),
+    async ({ submitted, lookedUp }, request) => {
+      const error = await request.catch((reason: unknown) => reason)
       const provider = findLlmProviderError(error)
       expect(provider).toMatchObject({ providerCode: code, billing: 'waived' })
       expect(provider?.message).not.toMatch(/计费|费用/)
-      expect(fixture.submitted).toHaveLength(6)
-      const [first, ...retries] = fixture.submitted
+      expect(submitted).toHaveLength(6)
+      const [first, ...retries] = submitted
       expect(first.retryOf).toBeUndefined()
       expect(retries.map(({ retryOf, retry }) => [retryOf, retry])).toEqual(
         [1, 2, 3, 4, 5].map((n) => [first.requestId, n])
       )
-      expect(fixture.lookedUp).toEqual([])
-    } finally { fixture.cleanup() }
-    })}
+      expect(lookedUp).toEqual([])
+    }
+  )
 )
 
 it('retries a partial timeout and resets the visible attempt before the retry', async () => {
@@ -591,7 +544,7 @@ it('retries a partial timeout and resets the visible attempt before the retry', 
     const onTextDelta = vi.fn()
     const onTextReset = vi.fn()
     const executeTool = vi.fn(async () => 'found')
-    const lookup = tool(executeTool, { name: 'lookup', description: 'Lookup a fixture', schema: z.object({ name: z.string() }) })
+    const lookup = tool(executeTool, { name: 'lookup', description: 'Lookup a fixture', schema: lookupSchema })
     const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
       getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {}, checkCancelled: () => {} })
     const result = await executor.chatTools({ caller: 'test', messages: [new HumanMessage('查资料')], tools: [lookup],
@@ -615,14 +568,14 @@ it.runIf(Boolean(process.env.NCURATOR_TEST_MANAGED_DIRECT))('uses the real API f
     const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
       getConfig: async () => config, saveConfig: async () => {}, checkCancelled: () => {} })
     const invoked = vi.fn(async ({ name }: { name: string }) => 'found ' + name)
-    const lookup = tool(invoked, { name: 'lookup', description: 'Lookup a fixture', schema: z.object({ name: z.string() }) })
+    const lookup = tool(invoked, { name: 'lookup', description: 'Lookup a fixture', schema: lookupSchema })
     const prompt = new HumanMessage('isolated_tool')
     const firstDelta = Promise.withResolvers<void>()
     const first = executor.chatTools({ caller: 'test', messages: [prompt], tools: [lookup], streamingMode: 'force_stream',
       onTextDelta: () => firstDelta.resolve() }).then(async result => {
       const [call] = result.message.tool_calls ?? []
       expect(call?.args).toEqual({ name: 'doc' })
-      const found = await lookup.invoke(call.args)
+      const found = await lookup.invoke(lookupSchema.parse(call.args))
       return executor.chatTools({ caller: 'test', messages: [prompt, result.message,
         new ToolMessage({ content: String(found), tool_call_id: call.id! })], tools: [lookup], streamingMode: 'force_stream' })
     })
@@ -703,59 +656,34 @@ it.each(['expired', 'lookup', 'unknown-429', 'stream-recovered'] as const)('hand
   } finally { fixture.cleanup() }
   })}, 20_000)
 
-it('retries an in-flight 202 lookup with the same request id', async () => {
-  return withRetryClock(async () => {
-  const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
-    ? Response.json({ status: 'lookup', requestId }, { status: 202 })
-    : managedSse(requestId, 'text'))
-  try {
-    await fixture.login()
-    const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
-      getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {},
-      checkCancelled: () => {} })
-    await expect(executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
-      streamingMode: 'force_stream' })).resolves.toBe('测试内容')
-    expect(fixture.submitted).toHaveLength(2)
-    expect(fixture.submitted[1].requestId).toBe(fixture.submitted[0].requestId)
-    expect(fixture.lookedUp).toEqual([fixture.submitted[0].requestId])
-  } finally { fixture.cleanup() }
-  })}, 20_000)
+it.each([202, 503])('retries HTTP %i with the same request id', (status) =>
+  withManagedText(
+    (requestId, attempt) => attempt === 1
+      ? Response.json(status === 202 ? { status: 'lookup', requestId } : { error: 'unavailable' }, { status })
+      : managedSse(requestId, 'text'),
+    async ({ submitted, lookedUp }, request) => {
+      await expect(request).resolves.toBe('测试内容')
+      expect(submitted).toHaveLength(2)
+      expect(submitted[1].requestId).toBe(submitted[0].requestId)
+      expect(lookedUp).toEqual([submitted[0].requestId])
+    }
+  ), 20_000
+)
 
-it('retries a transient 503 with the same request id', async () => {
-  return withRetryClock(async () => {
-  const fixture = managedDesktopFixture((requestId, attempt) => attempt === 1
-    ? Response.json({ error: 'unavailable' }, { status: 503 })
-    : managedSse(requestId, 'text'))
-  try {
-    await fixture.login()
-    const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
-      getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {},
-      checkCancelled: () => {} })
-    await expect(executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
-      streamingMode: 'force_stream' })).resolves.toBe('测试内容')
-    expect(fixture.submitted).toHaveLength(2)
-    expect(fixture.submitted[1].requestId).toBe(fixture.submitted[0].requestId)
-  } finally { fixture.cleanup() }
-  })}, 20_000)
-
-it('retries a transient managed transport failure with the same request id', async () => {
-  return withRetryClock(async () => {
-  const fixture = managedDesktopFixture((requestId, attempt) => {
-    if (attempt <= 2) throw new Error('backend unavailable')
-    return managedSse(requestId, 'text')
-  })
-  try {
-    await fixture.login()
-    const executor = createAiLlmExecutor({ eventCtx: { runId: randomUUID(), sendEvent: () => {} },
-      getConfig: async () => resolveManagedRuntimeConfig('managed:9', '测试模型'), saveConfig: async () => {},
-      checkCancelled: () => {} })
-    await expect(executor.chatText({ caller: 'test', schemaName: 'managed', system: '系统', user: '输入',
-      streamingMode: 'force_stream' })).resolves.toBe('测试内容')
-    expect(fixture.submitted).toHaveLength(3)
-    expect(new Set(fixture.submitted.map(entry => entry.requestId)).size).toBe(1)
-    expect(fixture.lookedUp).toEqual([])
-  } finally { fixture.cleanup() }
-  })}, 30_000)
+it('retries a transient managed transport failure with the same request id', () =>
+  withManagedText(
+    (requestId, attempt) => {
+      if (attempt <= 2) throw new Error('backend unavailable')
+      return managedSse(requestId, 'text')
+    },
+    async ({ submitted, lookedUp }, request) => {
+      await expect(request).resolves.toBe('测试内容')
+      expect(submitted).toHaveLength(3)
+      expect(new Set(submitted.map(entry => entry.requestId)).size).toBe(1)
+      expect(lookedUp).toEqual([])
+    }
+  ), 30_000
+)
 
 it('uses a distinct request ID for consecutive calls and the follow-up after a tool result', async () => {
   return withRetryClock(async () => {
@@ -769,12 +697,12 @@ it('uses a distinct request ID for consecutive calls and the follow-up after a t
     await expect(executor.chatText(plain)).resolves.toBe('测试内容')
     await expect(executor.chatText(plain)).resolves.toBe('测试内容')
     const lookup = tool(async ({ name }) => 'found ' + name, { name: 'lookup', description: 'Lookup a fixture',
-      schema: z.object({ name: z.string() }) })
+      schema: lookupSchema })
     const prompt = new HumanMessage('查资料')
     const first = await executor.chatTools({ caller: 'test', messages: [prompt], tools: [lookup], streamingMode: 'force_stream' })
     const [call] = first.message.tool_calls ?? []
     expect(call?.id).toBe('call_1')
-    const output = await lookup.invoke(call.args)
+    const output = await lookup.invoke(lookupSchema.parse(call.args))
     const next = await executor.chatTools({ caller: 'test', messages: [prompt, first.message,
       new ToolMessage({ content: String(output), tool_call_id: call.id! })], tools: [lookup], streamingMode: 'force_stream' })
     expect(next).toMatchObject({ finishReason: 'stop', message: { content: '测试内容' } })
@@ -855,8 +783,8 @@ it('retries a settled browser Stagehand failure as a new call and keeps later ca
       const call = async () => await client.createChatCompletion<{ choices: Array<{ message: { content: string } }> }>({
         options: { messages: [{ role: 'user', content: '定位页面输入框' }] }, logger: () => undefined
       })
-      expect((await call()).choices[0].message.content).toBe('browser-located')
-      expect((await call()).choices[0].message.content).toBe('browser-follow-up')
+      expect(await call()).toMatchObject({ choices: [{ message: { content: 'browser-located' } }] })
+      expect(await call()).toMatchObject({ choices: [{ message: { content: 'browser-follow-up' } }] })
       expect(fixture.submitted).toHaveLength(3)
       const ids = fixture.submitted.map(entry => entry.requestId)
       expect(new Set(ids).size).toBe(3)
@@ -889,7 +817,7 @@ it('keeps a browser Stagehand admission retry on the same request id with the fi
       await vi.advanceTimersByTimeAsync(1)
       const outcome = await observed
       if ('error' in outcome) throw outcome.error
-      expect(outcome.value.choices[0].message.content).toBe('browser-after-wait')
+      expect(outcome.value).toMatchObject({ choices: [{ message: { content: 'browser-after-wait' } }] })
       expect(fixture.submitted).toHaveLength(2)
       expect(fixture.submitted[1].requestId).toBe(fixture.submitted[0].requestId)
       expect(vi.getTimerCount()).toBe(0)
@@ -1150,25 +1078,42 @@ it('keeps the verifier in Main and coalesces matching callbacks until secure sto
   expect(await account.acceptCallback(approved)).toBeUndefined()
 })
 
-it('keeps simultaneous installed and development authorizations separate (ACC-LOGIN-001-AC5)', async () => {
+it('keeps simultaneous installed and development authorizations separate', async () => {
+  // Two account instances use a real loopback listener. OS protocol dispatch and signed apps remain untested.
   const installed = fixture()
   const development = fixture(accept => listenForDesktopCallback(accept, 'zh-CN', () => {}))
   try {
     await Promise.all([installed.account.begin(), development.account.begin()])
     const target = String(development.post.mock.calls[0][1]?.redirectUri)
+    expect(target).toMatch(/^http:\/\/127\.0\.0\.1:[1-9][0-9]*\/auth\/callback$/)
     const native = installed.callback()
     const loopback = target + new URL(development.callback()).search
     expect((await fetch(target + new URL(native).search)).status).toBe(400)
     expect(await installed.account.acceptCallback(loopback)).toBeUndefined()
     expect(await installed.account.acceptCallback(development.callback())).toBeUndefined()
-    expect(installed.store.save).not.toHaveBeenCalled()
-    expect(development.store.save).not.toHaveBeenCalled()
+    for (const client of [installed, development]) {
+      expect(client.post.mock.calls.map(([route]) => route)).toEqual(['start'])
+      expect(client.store.save).not.toHaveBeenCalled()
+    }
+    const devSession = { ...value('development'), userNo: randomUUID() }
+    development.post.mockResolvedValueOnce(devSession)
     const [result, response] = await Promise.all([installed.account.acceptCallback(native), fetch(loopback)])
     expect(result).toBe(userNo)
     expect(response.status).toBe(200)
-    for (const client of [installed, development]) {
-      expect(client.store.save).toHaveBeenCalledOnce()
-      expect(client.account.getSnapshot()).toEqual({ status: 'signed_in', userNo })
+    for (const [client, callback, session] of [
+      [installed, native, value('first')],
+      [development, loopback, devSession]
+    ] as const) {
+      const exchanges = client.post.mock.calls.filter(([route]) => route === 'exchange')
+      expect(exchanges).toHaveLength(1)
+      const { state, instanceId, redirectUri } = client.post.mock.calls[0][1]!
+      expect(exchanges[0][1]).toMatchObject({
+        state, instanceId, redirectUri, code: new URL(callback).searchParams.get('code')
+      })
+      expect(client.store.save).toHaveBeenCalledExactlyOnceWith({
+        userNo: session.userNo, refreshToken: session.refreshToken
+      })
+      expect(client.account.getSnapshot()).toEqual({ status: 'signed_in', userNo: session.userNo })
     }
   } finally {
     await Promise.all([installed.account.cancel(), development.account.cancel()])
@@ -1537,7 +1482,7 @@ it('blocks restoration after a partial save and retires only the failed session 
   })
   store.clear.mockImplementationOnce(() => { throw new Error('synthetic file deletion failure') })
   const realPost = post.getMockImplementation()!
-  let reportExpired!: () => void
+  let reportExpired: (() => void) | undefined
   post.mockImplementation(async (route, body, token) => {
     if (route === 'receipt' && body?.result === 'storage_unavailable') {
       expect(blocked()).toBe(true)
@@ -1554,6 +1499,7 @@ it('blocks restoration after a partial save and retires only the failed session 
 
   await account.begin()
   await account.acceptCallback(callback())
+  if (!reportExpired) throw Error('receipt expiry callback was not registered')
   reportExpired()
   await vi.waitFor(() => expect(post.mock.calls.filter(call => call[0] === 'logout')).toEqual([
     ['logout', undefined, value('first').refreshToken]

@@ -334,29 +334,36 @@ describe('domestic service environment selection', () => {
 })
 
 describe('local client configuration synchronization', () => {
+  const competingReplacement = (replacement: number, mutate: (destination: string) => void) => {
+    const { root } = fixture()
+    const destination = path.join(root, '.env')
+    const client = path.join(root, 'client.env')
+    writeFileSync(
+      client,
+      `NCURATOR_API_ORIGIN=http://127.0.0.1:6010\nNCURATOR_WEB_ORIGIN=http://127.0.0.1:5998\nNCURATOR_APP_SECRET_DESKTOP=new-synthetic-client-key\n`
+    )
+    let writes = 0
+    filesystem.beforeWrite = (file) => {
+      if (!file.startsWith(destination + '.') || ++writes !== replacement) return
+      filesystem.beforeWrite = undefined
+      mutate(destination)
+    }
+    expect(() => syncLocalServiceEnvironment(client, root)).toThrow(
+      'changed during synchronization'
+    )
+    expect(readdirSync(root).filter((name) => name.startsWith('.env.'))).toEqual([])
+    return { root, destination }
+  }
+
   it.each([1, 2])(
     'preserves unrelated edits made before replacement %i and reports a conflict',
     (replacement) => {
-      const { root } = fixture()
-      const destination = path.join(root, '.env')
-      const client = path.join(root, 'client.env')
-      writeFileSync(
-        client,
-        `NCURATOR_API_ORIGIN=http://127.0.0.1:6010\nNCURATOR_WEB_ORIGIN=http://127.0.0.1:5998\nNCURATOR_APP_SECRET_DESKTOP=new-synthetic-client-key\n`
-      )
-      let writes = 0
       let concurrent = ''
-      filesystem.beforeWrite = (file) => {
-        if (!file.startsWith(destination + '.') || ++writes !== replacement) return
-        filesystem.beforeWrite = undefined
-        concurrent = readFileSync(destination, 'utf8') + '\nUNRELATED_SETTING=concurrent-update\n'
-        writeFileSync(destination, concurrent)
-      }
-      expect(() => syncLocalServiceEnvironment(client, root)).toThrow(
-        'changed during synchronization'
-      )
+      const { root, destination } = competingReplacement(replacement, (file) => {
+        concurrent = readFileSync(file, 'utf8') + '\nUNRELATED_SETTING=concurrent-update\n'
+        writeFileSync(file, concurrent)
+      })
       expect(readFileSync(destination, 'utf8')).toBe(concurrent)
-      expect(readdirSync(root).filter((name) => name.startsWith('.env.'))).toEqual([])
       expect(concurrent).not.toContain('new-synthetic-client-key')
       if (replacement === 2) {
         expect(concurrent).not.toContain(localKey)
@@ -367,48 +374,19 @@ describe('local client configuration synchronization', () => {
     }
   )
   it('does not overwrite another synchronization completed between the two replacements', () => {
-    const { root } = fixture()
-    const destination = path.join(root, '.env')
-    const client = path.join(root, 'client.env')
-    writeFileSync(
-      client,
-      `NCURATOR_API_ORIGIN=http://127.0.0.1:6010\nNCURATOR_WEB_ORIGIN=http://127.0.0.1:5998\nNCURATOR_APP_SECRET_DESKTOP=first-synthetic-client-key\n`
-    )
-    let writes = 0
-    const concurrent =
-      readFileSync(destination, 'utf8') +
-      '\nNCURATOR_LOCAL_API_ORIGIN=http://127.0.0.1:6110\nNCURATOR_LOCAL_WEB_ORIGIN=http://127.0.0.1:6098\n' +
-      `${localKeyName}=concurrent-synthetic-client-key\nUNRELATED_SETTING=new\n`
-    filesystem.beforeWrite = (file) => {
-      if (!file.startsWith(destination + '.') || ++writes !== 2) return
-      filesystem.beforeWrite = undefined
-      writeFileSync(destination, concurrent)
-    }
-    expect(() => syncLocalServiceEnvironment(client, root)).toThrow(
-      'changed during synchronization'
-    )
+    let concurrent = ''
+    const { destination } = competingReplacement(2, (file) => {
+      concurrent =
+        readFileSync(file, 'utf8') +
+        '\nNCURATOR_LOCAL_API_ORIGIN=http://127.0.0.1:6110\nNCURATOR_LOCAL_WEB_ORIGIN=http://127.0.0.1:6098\n' +
+        `${localKeyName}=concurrent-synthetic-client-key\nUNRELATED_SETTING=new\n`
+      writeFileSync(file, concurrent)
+    })
     expect(readFileSync(destination, 'utf8')).toBe(concurrent)
-    expect(readdirSync(root).filter((name) => name.startsWith('.env.'))).toEqual([])
   })
   it('does not recreate a configuration deleted concurrently after invalidation', () => {
-    const { root } = fixture()
-    const destination = path.join(root, '.env')
-    const client = path.join(root, 'client.env')
-    writeFileSync(
-      client,
-      `NCURATOR_API_ORIGIN=http://127.0.0.1:6010\nNCURATOR_WEB_ORIGIN=http://127.0.0.1:5998\nNCURATOR_APP_SECRET_DESKTOP=new-synthetic-client-key\n`
-    )
-    let writes = 0
-    filesystem.beforeWrite = (file) => {
-      if (!file.startsWith(destination + '.') || ++writes !== 2) return
-      filesystem.beforeWrite = undefined
-      rmSync(destination)
-    }
-    expect(() => syncLocalServiceEnvironment(client, root)).toThrow(
-      'changed during synchronization'
-    )
+    const { root, destination } = competingReplacement(2, (file) => rmSync(file))
     expect(() => readFileSync(destination)).toThrow()
-    expect(readdirSync(root).filter((name) => name.startsWith('.env.'))).toEqual([])
     expect(() => readDesktopServiceEnvironment(root, { NCURATOR_SERVICE_ENV: 'local' })).toThrow()
   })
   it('updates only local settings in the shared file and retains private permissions', () => {

@@ -666,6 +666,9 @@ describe('unit ai persistence backend', () => {
     expect(new Set(restored.messages.map(item => item.conversationRunId))).toEqual(new Set([run.id]))
     expect(visible.slice(1).map(item => item.processAnchor?.runId)).toEqual([run.id, run.id, run.id])
     expect((await setup.storage.aiRun.getRun(run.id))?.pendingMessages).toEqual([])
+    // Parking two context records and starting the continuation do not finish the main run.
+    expect(vi.mocked(setup.telemetry.track).mock.calls.map(([event]) => event))
+      .toEqual(Array(4).fill('message_submitted'))
   })
 
   it('accepts only valid material without prose during a run and preserves it through handoff', async () => {
@@ -708,6 +711,7 @@ describe('unit ai persistence backend', () => {
       expect(await service.submit(request)).toMatchObject({ success: false })
     }
     expect((await service.getPartnerSnapshot(base.partnerId)).messages).toEqual([])
+    expect(setup.telemetry.track).not.toHaveBeenCalled()
 
     const run = await submitAiRun(setup)
     for (const request of [
@@ -730,6 +734,7 @@ describe('unit ai persistence backend', () => {
       expect(await service.submit(request)).toMatchObject({ success: false })
     }
     expect((await storage.aiRun.getRun(run.id))?.pendingMessages ?? []).toEqual([])
+    expect(setup.telemetry.track).toHaveBeenCalledTimes(1)
 
     const ref = await service.submit(refOnly)
     const file = await service.submit(fileOnly)
@@ -1099,6 +1104,7 @@ describe('unit ai persistence backend', () => {
       mainModel: { configId: 'mock-config', modelName: 'mock-model' }
     }
     expect((await setup.service.submit(payload)).success).toBe(false)
+    expect(setup.telemetry.track).toHaveBeenCalledTimes(1)
     await internals['queueRunEvent'](run.id, { type: 'run_completed', runId: run.id })
 
     const nextSetup = await createTestService(),
@@ -1353,6 +1359,7 @@ describe('unit ai persistence backend', () => {
       setup.events.some((event) => event.type === 'approval_batch_required')
     )
     expect((await setup.storage.aiRun.getRun(run.id))?.status).toBe('waiting_approval')
+    expect(setup.telemetry.track).toHaveBeenCalledTimes(1)
     await setup.service.decideApprovalBatch({
       runId: run.id,
       batchId: 'batch-1',
@@ -1771,7 +1778,12 @@ describe('unit ai persistence backend', () => {
     ])
     const staged = setup.storage.aiRun.listBackgroundInputs(run.partnerId)
     expect(staged.map(({ input }) => input.source?.taskId)).toEqual(['check', 'paint'])
+    // Both child results have arrived, but the user has sent only one message and the main run is active.
+    const tracked = vi.mocked(setup.telemetry.track).mock.calls
+    expect(tracked.map(([event]) => event)).toEqual(['message_submitted'])
     await service['queueRunEvent'](run.id, { type: 'run_completed', runId: run.id })
+    expect(tracked.map(([event]) => event)).toEqual(['message_submitted', 'run_finished'])
+    expect(tracked[1][1]).toMatchObject({ outcome: 'completed', runId: tracked[0][1].runId })
     const runs = await setup.storage.aiRun.listRunsByPartner(run.partnerId)
     expect(runs.filter(candidate => candidate.status === 'running')).toHaveLength(1)
     const transcript = await setup.storage.chatMessageLog.list(run.partnerId)
@@ -2407,6 +2419,10 @@ describe('unit ai persistence backend', () => {
     expect(storedRun?.error).toContain('运行已中断')
     expect(assistantMessage?.content).toContain('运行已中断')
     expect(assistantMessage?.error).toBe(true)
+    await setup.service.failInterruptedRuns()
+    expect(setup.telemetry.track).toHaveBeenCalledExactlyOnceWith('run_finished', expect.objectContaining({
+      outcome: 'failed', failureCode: 'process_interrupted', failureStage: 'recovery'
+    }), expect.any(String))
   })
 
   it('keeps the last human input editable after a failed task wakes a continuation', async () => {
@@ -2953,6 +2969,10 @@ describe('product telemetry from the real run service', () => {
       })
       expect(submitted.success).toBe(true)
       await waitForCondition(() => setup.events.some(event => event.type === 'run_completed'))
+      await setup.telemetry.flush()
+      // Replaying a completed run after successful delivery must not enqueue a second terminal event.
+      const runId = submitted.run!.id
+      await setup.service['queueRunEvent'](runId, { type: 'run_completed', runId })
       await setup.telemetry.flush()
       expect(llmModels).toEqual([executionId])
       expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([

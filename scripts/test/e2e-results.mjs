@@ -16,7 +16,7 @@ export const SERIAL_PACKAGE_ACCOUNT_CASES = [
 ]
 
 export const readE2ECaseResults = async ({ root, testFile, startedAt, caseIds }) => {
-  const scope = path.relative(path.join(root, 'tests/case'), path.dirname(testFile))
+  const scope = path.relative(path.join(root, 'tests/case/e2e'), path.dirname(testFile))
   const results = []
   for (const caseId of caseIds) {
     const directory = path.join(root, 'tests/logs', scope, caseId)

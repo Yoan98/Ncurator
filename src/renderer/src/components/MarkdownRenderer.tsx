@@ -169,7 +169,7 @@ const MarkdownCodeBlock: React.FC<MarkdownCodeBlockProps> = ({ node, deferHeavy,
   const language = resolveCodeLanguage(block.rawTag)
   const label =
     language.kind === 'plain' ? t(($) => $.workbench.plainTextCode) : language.displayName
-  // 流式尾段不做语法着色（WB-COMPOSER-003-AC10）；围栏闭合后头部可复制，
+  // 流式尾段不做语法着色；围栏闭合后头部可复制，
   // 收口后整段走稳定块解析，同一外壳里着色。未闭合围栏不做高亮也不给复制键。
   const finished = block.fence === 'closed'
   const highlightLanguage =

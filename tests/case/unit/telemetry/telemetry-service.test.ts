@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -12,7 +12,6 @@ import { TelemetryService } from '../../../../src/main/services/telemetry/Teleme
 vi.mock('../../../../src/main/services/app/ServiceEnvironment', () =>
   import('../../../harness/core/desktopGatewayEnvironment'))
 
-const originalE2EObserver = process.env.NCURATOR_E2E_OBSERVER
 const directories: string[] = []
 
 const createDirectory = async (): Promise<string> => {
@@ -32,8 +31,6 @@ beforeEach(() => vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'unit-telemetry-synth
 afterEach(async () => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
-  if (originalE2EObserver === undefined) delete process.env.NCURATOR_E2E_OBSERVER
-  else process.env.NCURATOR_E2E_OBSERVER = originalE2EObserver
   await Promise.all(
     directories
       .splice(0)
@@ -41,41 +38,41 @@ afterEach(async () => {
   )
 })
 
+const reportLegacyInstallation = async (userDataPath: string) => {
+  const fetchMock = vi.fn<typeof fetch>(async () => acceptedResponse())
+  vi.stubGlobal('fetch', fetchMock)
+  const service = new TelemetryService({ userDataPath, appVersion: '1.2.3', isPackaged: true })
+  service.track('app_started')
+  await service.flush()
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  const [target, request] = fetchMock.mock.calls[0]
+  expect(target).toBe('https://api.guanzhangai.cn/api/telemetry/events')
+  return JSON.parse(String(request?.body)).installationId
+}
+
 describe('TelemetryService', () => {
-  it('disables telemetry for packaged E2E applications', async () => {
-    process.env.NCURATOR_E2E_OBSERVER = '1'
+  it.each([
+    { mode: 'packaged E2E', isPackaged: true },
+    { mode: 'unpackaged', isPackaged: false }
+  ])('disables telemetry for $mode applications', async ({ isPackaged }) => {
+    if (isPackaged) vi.stubEnv('NCURATOR_E2E_OBSERVER', '1')
+    const userDataPath = await createDirectory()
     const fetchMock = vi.fn()
     vi.stubGlobal('fetch', fetchMock)
-    const service = new TelemetryService({
-      userDataPath: await createDirectory(),
-      appVersion: '1.0.0',
-      isPackaged: true
-    })
+    const service = new TelemetryService({ userDataPath, appVersion: '1.0.0', isPackaged })
 
     service.track('app_started')
+    service.track('message_submitted')
+    service.track('run_finished', { outcome: 'cancelled' }, randomUUID())
     await service.flush()
 
     expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it('disables telemetry for unpackaged applications', async () => {
-    const fetchMock = vi.fn()
-    vi.stubGlobal('fetch', fetchMock)
-    const service = new TelemetryService({
-      userDataPath: await createDirectory(),
-      appVersion: '1.0.0',
-      isPackaged: false
-    })
-
-    service.track('app_started')
-    await service.flush()
-
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(await readdir(userDataPath)).toEqual([])
   })
 
   it('persists one installation id and emits the production-only payload', async () => {
     const directory = await createDirectory()
-    const fetchMock = vi.fn(async () => acceptedResponse())
+    const fetchMock = vi.fn<typeof fetch>(async () => acceptedResponse())
     vi.stubGlobal('fetch', fetchMock)
     const firstService = new TelemetryService({
       userDataPath: directory,
@@ -136,32 +133,18 @@ describe('TelemetryService', () => {
       JSON.stringify({ clientId: legacyClientId }),
       'utf8'
     )
-    const fetchMock = vi.fn(async () => acceptedResponse())
-    vi.stubGlobal('fetch', fetchMock)
-    const service = new TelemetryService({
-      userDataPath: directory,
-      appVersion: '1.2.3',
-      isPackaged: true
-    })
-
-    service.track('app_started')
-    await service.flush()
-
-    const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
-      installationId: string
-    }
+    const reportedId = await reportLegacyInstallation(directory)
     const state = JSON.parse(await readFile(path.join(directory, 'telemetry-domestic.json'), 'utf8')) as {
       schemaVersion: number
       installationId: string
     }
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api.guanzhangai.cn/api/telemetry/events')
-    expect(payload.installationId).toBe(legacyClientId)
+    expect(reportedId).toBe(legacyClientId)
     expect(state).toMatchObject({ schemaVersion: 1, distribution: 'domestic', installationId: legacyClientId })
     const identity = JSON.parse(await readFile(path.join(directory, 'telemetry-installation.json'), 'utf8'))
     expect(identity).toEqual({ installationId: legacyClientId })
   })
 
-  it('drops the old queue while preserving the installation id', async () => {
+  it('drops the old queue and invalid current entries while preserving the installation id', async () => {
     const directory = await createDirectory()
     const installationId = '22222222-2222-4222-8222-222222222222'
     await writeFile(
@@ -184,29 +167,32 @@ describe('TelemetryService', () => {
       }),
       'utf8'
     )
-    const fetchMock = vi.fn(async () => acceptedResponse())
-    vi.stubGlobal('fetch', fetchMock)
-    const service = new TelemetryService({
-      userDataPath: directory,
-      appVersion: '1.2.3',
-      isPackaged: true
-    })
-
-    service.track('app_started')
-    await service.flush()
-
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    const payload = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
-      installationId: string
-    }
-    expect(payload.installationId).toBe(installationId)
+    const invalidEntries = [
+      { source: 'web' },
+      { environment: 'production' },
+      { input: 'private synthetic content' },
+      { apiKey: 'synthetic' },
+      { outcome: 'completed', failureCode: 'internal_error' },
+      { outcome: 'cancelled', failureStage: 'model' },
+      { outcome: 'failed', failureCode: 'raw diagnostic' },
+      { eventName: 'message_submitted', outcome: 'completed' }
+    ]
+    await writeFile(path.join(directory, 'telemetry-domestic.json'), JSON.stringify({
+      schemaVersion: 1, distribution: 'domestic', installationId,
+      pending: invalidEntries.map(fields => ({
+        eventId: randomUUID(), eventName: 'run_finished', source: 'desktop', installationId,
+        platform: 'darwin', arch: 'arm64', appVersion: '1.2.3', outcome: 'completed', ...fields
+      }))
+    }))
+    const reportedId = await reportLegacyInstallation(directory)
+    expect(reportedId).toBe(installationId)
     const legacy = JSON.parse(await readFile(path.join(directory, 'telemetry.json'), 'utf8'))
     expect(legacy).toMatchObject({ installationId, pending: [] })
   })
 
   it('keeps a completed run and its permitted attribution in the outbox and retries on launch', async () => {
     const directory = await createDirectory()
-    const failingFetch = vi.fn(async () => new Response(null, { status: 503 }))
+    const failingFetch = vi.fn<typeof fetch>(async () => new Response(null, { status: 503 }))
     vi.stubGlobal('fetch', failingFetch)
     const firstService = new TelemetryService({
       userDataPath: directory,
@@ -216,7 +202,10 @@ describe('TelemetryService', () => {
 
     const model = firstService.captureRunModel({ configId: 'private-config-sentinel', modelName: 'private-model-sentinel', manual: true })
     expect(model).toEqual({ modelSource: 'custom' })
-    firstService.track('run_finished', { outcome: 'completed', model }, randomUUID())
+    const eventId = randomUUID()
+    const runId = randomUUID()
+    firstService.track('run_finished', { outcome: 'completed', model, runId }, eventId)
+    firstService.track('run_finished', { outcome: 'completed', model, runId }, eventId)
     await firstService.flush()
     await firstService.dispose()
     const failedState = JSON.parse(
@@ -225,8 +214,10 @@ describe('TelemetryService', () => {
       pending: unknown[]
     }
     expect(failedState.pending).toHaveLength(1)
+    expect(failingFetch).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(failedState.pending)).not.toContain('private-')
 
-    const acceptedFetch = vi.fn(async () => acceptedResponse())
+    const acceptedFetch = vi.fn<typeof fetch>(async () => acceptedResponse())
     vi.stubGlobal('fetch', acceptedFetch)
     const secondService = new TelemetryService({
       userDataPath: directory,
@@ -244,11 +235,13 @@ describe('TelemetryService', () => {
     expect(acceptedFetch).toHaveBeenCalledTimes(2)
     const original = JSON.parse(String(failingFetch.mock.calls[0]?.[1]?.body))
     const replay = JSON.parse(String(acceptedFetch.mock.calls[0]?.[1]?.body))
-    expect(replay.eventId).toBe(original.eventId)
-    expect(replay.eventName).toBe('run_finished')
-    expect(replay).toMatchObject({ outcome: 'completed', modelSource: 'custom' })
-    expect(replay).not.toHaveProperty('modelRef')
-    expect(JSON.stringify(replay)).not.toContain('private-')
+    expect(failedState.pending).toEqual([original])
+    expect(replay).toEqual(original)
+    expect(replay).toEqual({
+      eventId, runId, source: 'desktop', eventName: 'run_finished', outcome: 'completed',
+      modelSource: 'custom', appVersion: '2.0.0', installationId: expect.any(String),
+      platform: expect.any(String), arch: expect.any(String)
+    })
     expect(recoveredState.pending).toEqual([])
   })
 
@@ -367,10 +360,23 @@ describe('TelemetryService', () => {
 
     const recoveredFetch = vi.fn<typeof fetch>(async () => acceptedResponse())
     vi.stubGlobal('fetch', recoveredFetch)
-    const recovered = new TelemetryService(options)
+    const restoredLogin = vi.fn(() => randomUUID())
+    const recovered = new TelemetryService({ ...options, readUserNo: restoredLogin })
     recovered.track('app_started')
+    const interrupted = randomUUID()
+    recovered.track('run_finished', {
+      runId: interrupted, outcome: 'failed', failureCode: 'process_interrupted', failureStage: 'recovery'
+    }, randomUUID())
     await recovered.flush()
-    expect(recoveredFetch.mock.calls.slice(0, 3).map(([, init]) => JSON.parse(String(init?.body)))).toEqual(recorded)
+    const posts = recoveredFetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
+    expect(posts.slice(0, 3)).toEqual(recorded)
+    expect(restoredLogin).not.toHaveBeenCalled()
+    expect(posts.slice(3)).toMatchObject([
+      { source: 'desktop', eventName: 'app_started' },
+      { source: 'desktop', eventName: 'run_finished', runId: interrupted, outcome: 'failed',
+        failureCode: 'process_interrupted', failureStage: 'recovery' }
+    ])
+    for (const payload of posts.slice(3)) expect(payload).not.toHaveProperty('userId')
     expect(await queue()).toEqual([])
     await recovered.dispose()
   })
@@ -399,12 +405,12 @@ describe('TelemetryService', () => {
   })
 
   it('honors Retry-After while idle and stops retrying on disposal', async () => {
-    const requests: { eventId: string; at: number }[] = []
+    const requests: { body: { eventId: string }; at: number }[] = []
     const server = createServer(async (request, response) => {
       const chunks: Buffer[] = []
       for await (const chunk of request) chunks.push(chunk)
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { eventId: string }
-      requests.push({ eventId: body.eventId, at: Date.now() })
+      requests.push({ body, at: Date.now() })
       if (requests.length !== 2) {
         response.writeHead(429, { 'retry-after': '1' }).end()
         return
@@ -423,11 +429,18 @@ describe('TelemetryService', () => {
       endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/telemetry/events`
     })
     try {
-      service.track('app_started')
+      const eventId = randomUUID()
+      const runId = randomUUID()
+      service.track('run_finished', { runId, outcome: 'cancelled' }, eventId)
       await service.flush()
       expect(requests).toHaveLength(1)
       await expect.poll(() => requests.length, { timeout: 3_000 }).toBe(2)
-      expect(requests[1].eventId).toBe(requests[0].eventId)
+      expect(requests[0].body).toEqual({
+        eventId, runId, source: 'desktop', eventName: 'run_finished', outcome: 'cancelled',
+        appVersion: '2.0.0', installationId: expect.any(String),
+        platform: expect.any(String), arch: expect.any(String)
+      })
+      expect(requests[1].body).toEqual(requests[0].body)
       expect(requests[1].at - requests[0].at).toBeGreaterThanOrEqual(1_000)
       await service.flush()
       const queue = path.join(directory, 'telemetry-domestic.json')
@@ -439,7 +452,7 @@ describe('TelemetryService', () => {
       await service.dispose()
       await new Promise(resolve => setTimeout(resolve, 1_100))
       expect(requests).toHaveLength(3)
-      expect(JSON.parse(await readFile(queue, 'utf8')).pending).toMatchObject([{ eventId: requests[2].eventId }])
+      expect(JSON.parse(await readFile(queue, 'utf8')).pending).toEqual([requests[2].body])
     } finally {
       await service.dispose()
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))

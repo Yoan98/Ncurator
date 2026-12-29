@@ -80,7 +80,7 @@ export class AudioPreviewService {
 
   constructor(private readonly deps: Deps) {}
 
-  async open(source: string): Promise<AudioPreviewSnapshot> {
+  async open(source: string, resumeId?: string): Promise<AudioPreviewSnapshot> {
     if (!isAudioPreviewSource(source)) throw new Error('Unsupported audio format')
     const remote = /^https:\/\//iu.test(source)
     if (!remote && !path.isAbsolute(source))
@@ -92,6 +92,8 @@ export class AudioPreviewService {
       const file = await stat(source)
       if (!file.isFile()) throw new Error('Audio source is unavailable')
       identity = `${source}:${file.size}:${file.mtimeMs}:${file.ctimeMs}`
+      // A suspended player can keep its grant only while it represents the same file.
+      if (resumeId && this.entries.get(resumeId)?.identity === identity) return this.get(resumeId)
       info = await this.probe(source)
     }
     if (this.disposed) throw new Error('Audio preview closed')

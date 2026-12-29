@@ -23,7 +23,7 @@ const identity = {
     'src/main.ts': 'product',
     'pnpm-lock.yaml': 'lock',
     'tests/harness/x.ts': 'harness',
-    'vitest.backend.config.mts': 'config'
+    'vitest.node.config.mts': 'config'
   },
   runtime: { nodeVersion: 'v22', envSha256: 'env' }
 }
@@ -128,7 +128,7 @@ describe('backend evidence', () => {
       })
     ).toThrow()
   })
-  it.each(['src/main.ts', 'pnpm-lock.yaml', 'tests/harness/x.ts', 'vitest.backend.config.mts'])(
+  it.each(['src/main.ts', 'pnpm-lock.yaml', 'tests/harness/x.ts', 'vitest.node.config.mts'])(
     'rejects changes to protected %s',
     (changed) => {
       const current = { ...identity, files: { ...identity.files, [changed]: 'changed' } }

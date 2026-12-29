@@ -1,1 +1,1 @@
-export { default } from './vitest.backend.config.mts'
+export { default } from './vitest.node.config.mts'

@@ -1,5 +1,5 @@
 import type { E2ETestRuntime } from './run-e2e-case'
-import type { Page } from 'playwright'
+import type { Locator, Page } from 'playwright'
 import { getWorkbenchLocator, workbenchSelectors } from './workbench'
 import {
   DEFAULT_WORKSHEET_COLUMN_TITLE_HEIGHT,
@@ -8,6 +8,25 @@ import {
   DEFAULT_WORKSHEET_ROW_TITLE_WIDTH,
   type IWorksheetData
 } from '@univerjs/core'
+
+export const readChangedSheets = async (viewer: Locator): Promise<string[]> => {
+  const raw = await viewer.getAttribute('data-excel-changed-sheets')
+  if (!raw) return []
+  const parsed: unknown = JSON.parse(raw)
+  if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === 'string')) {
+    throw Error('工作表变更清单格式不正确')
+  }
+  return parsed
+}
+
+export const sheetTabHasChangeDot = (viewer: Locator, sheetName: string) =>
+  viewer.evaluate((root, name) => {
+    const tab = Array.from(root.querySelectorAll('[data-u-comp="slide-tab-item"]')).find(
+      (element) => element.textContent?.trim() === name
+    )
+    if (!tab) throw Error('未找到工作表标签 ' + name)
+    return getComputedStyle(tab, '::after').backgroundColor === 'rgb(34, 160, 107)'
+  }, sheetName)
 
 export const getExcelGridCanvas = (page: Page) =>
   getWorkbenchLocator(page, workbenchSelectors.excelViewer).locator(

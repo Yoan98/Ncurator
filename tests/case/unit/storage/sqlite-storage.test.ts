@@ -851,7 +851,10 @@ describe('sqlite storage core and stores', () => {
       runId: 'run-1',
       taskId: 'task-1',
       batchId: 'batch-1',
-      items: [{ itemId: 'item-1', title: 'Approve', description: 'Approve it' }],
+      items: [{
+        itemId: 'item-1', order: 0, toolName: 'command', command: 'echo fixture',
+        description: 'Approve it', reason: 'Test approval decision'
+      }],
       createdAt: 11
     }
     await aiRunStore.saveRun(createRun({ status: 'waiting_approval', pendingApproval }))
@@ -1033,7 +1036,7 @@ describe('sqlite document metadata with vector chunks', () => {
     await documents.updateDocumentImportStatus('document-1', status)
     await documents.updateDocumentById('document-1', {
       file_path: sourceType === 'file' ? filePath : sourceUrl,
-      last_error: previousError
+      last_error: previousError ?? undefined
     })
     const previous = await documents.getDocumentById('document-1')
     expect(previous).toMatchObject({
@@ -1387,7 +1390,7 @@ describe('sqlite document metadata with vector chunks', () => {
     }
   )
 
-  it('holds ordinary indexing across both batches, activation and cleanup before a queued purge', async () => {
+  const prepareGenerationWrite = async () => {
     await seed()
     const source = await readActiveChunks('document-1')
     const chunks = source.map((chunk) => ({
@@ -1396,6 +1399,11 @@ describe('sqlite document metadata with vector chunks', () => {
       generation_id: 'generation-prepare'
     }))
     const table = (await vector.openChunkTable(LOCAL_EMBEDDING_MODEL_ID, 768))!
+    return { source, chunks, table }
+  }
+
+  it('holds ordinary indexing across both batches, activation and cleanup before a queued purge', async () => {
+    const { source, chunks, table } = await prepareGenerationWrite()
     const events: string[] = []
     let signalWritten!: () => void
     let release!: () => void
@@ -1451,14 +1459,7 @@ describe('sqlite document metadata with vector chunks', () => {
   })
 
   it('defers an ordinary generation writer until an earlier purge has finished', async () => {
-    await seed()
-    const source = await readActiveChunks('document-1')
-    const chunks = source.map((chunk) => ({
-      ...chunk,
-      id: 'prepare-' + chunk.id,
-      generation_id: 'generation-prepare'
-    }))
-    const table = (await vector.openChunkTable(LOCAL_EMBEDDING_MODEL_ID, 768))!
+    const { source, chunks, table } = await prepareGenerationWrite()
     await documents.addChunks({
       chunks: [{ ...source[0], id: 'unfinished', generation_id: 'interrupted' }],
       vectors: [localVector]
@@ -1482,8 +1483,9 @@ describe('sqlite document metadata with vector chunks', () => {
         entered()
         await waitFor(barrier, 'earlier purge release')
       }
-      await deleteRows.call(this, filter)
+      const result = await deleteRows.call(this, filter)
       deletions += 1
+      return result
     })
     const purge = documents.purgeStaleChunks()
     const write = vi.fn(async () => {

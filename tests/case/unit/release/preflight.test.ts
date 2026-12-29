@@ -10,7 +10,7 @@ import {
 import { listSupersededReleaseKeys } from '../../../../scripts/release/r2/cleanup-inventory.mjs'
 
 const wps = path.resolve(
-  'tests/case/workbench/result/apply/wps-sync-dispatch-on-write-and-revert.e2e.test.ts'
+  'tests/case/e2e/workbench/result/apply/wps-sync-dispatch-on-write-and-revert.e2e.test.ts'
 )
 const env = {
   AI_LIVE_PROVIDER: 'custom',
@@ -44,9 +44,9 @@ describe('release preflight', () => {
     await checkWindowsLiveProxy([], { platform: 'win32', env, fetchNow })
     await checkWindowsLiveProxy(
       [
-        'tests/case/workbench/conversation/partner/partner-delete-confirmation.e2e.test.ts',
-        'tests/case/workbench/run/browser/browser-navigate-cnipa-https.e2e.test.ts',
-        'tests/case/workbench/scheduled-task/scheduled-task-config-lifecycle.e2e.test.ts'
+        'tests/case/e2e/workbench/conversation/partner/partner-delete-confirmation.e2e.test.ts',
+        'tests/case/e2e/workbench/run/browser/browser-navigate-cnipa-https.e2e.test.ts',
+        'tests/case/e2e/workbench/scheduled-task/scheduled-task-config-lifecycle.e2e.test.ts'
       ],
       { platform: 'win32', env, fetchNow }
     )

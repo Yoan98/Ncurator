@@ -46,6 +46,16 @@ describe('unit workspace backend', () => {
           FILE_RECORD
         ])
 
+        await runtime.storageService.webSource.saveWebSource({
+          id: 'global-web',
+          url: 'https://example.invalid/global',
+          normalized_url: 'https://example.invalid/global',
+          identity_kind: 'normalized_url',
+          index_status: 'needs_index',
+          created_at: NOW,
+          updated_at: NOW
+        })
+
         await runtime.storageService.workspace.deleteWorkspace(WORKSPACE.id)
 
         const workspaces = await runtime.storageService.workspace.listWorkspaces()
@@ -53,23 +63,30 @@ describe('unit workspace backend', () => {
           WORKSPACE.id
         )
 
+        const webSources = await runtime.storageService.webSource.listWebSources()
         return {
+          webSourceIds: webSources.map((item) => item.id),
           remainingWorkspaceIds: workspaces.map((item) => item.id),
           remainingFileRecordIds: fileRecords.map((item) => item.id)
         }
       },
       assert: async (result, runtime) => {
+        runtime.assertThat(result.webSourceIds.includes('global-web'), {
+          name: 'global-web-source-kept',
+          message: '移除工作地址不删除全局网页资料。',
+          data: result
+        })
         runtime.assertThat(!result.remainingWorkspaceIds.includes(WORKSPACE.id), {
           name: 'removed-workspace-disappears-from-settings-list-source',
           message:
-            '移除成功后，后续工作空间列表查询不应再返回该工作空间，对齐 SET-WORKSPACE-006-AC2。',
+            '移除成功后，后续工作空间列表查询不应再返回该工作空间。',
           data: result
         })
 
         runtime.assertThat(result.remainingFileRecordIds.length === 0, {
           name: 'removed-workspace-clears-file-index-records',
           message:
-            '移除成功后，该文件地址下的索引记录应一并消失，避免残留资料继续进入资料范围，对齐 SET-WORKSPACE-006-AC2。',
+            '移除成功后，该文件地址下的索引记录应一并消失，避免残留资料继续进入资料范围。',
           data: result
         })
       }

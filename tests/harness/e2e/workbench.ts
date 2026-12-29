@@ -72,10 +72,8 @@ type LocalWorkbenchHttpServerOptions = {
   beforeResponse?: (requestUrl: string) => Promise<void>
 }
 
-export type WorkbenchSetupResult = {
+export type WorkbenchSetupResult = WorkbenchWorkspaceOnlySetupResult & {
   env: WorkbenchLiveModelEnv
-  workspace: TemporaryWorkbenchWorkspace
-  workspaceName: string
 }
 
 export type WorkbenchWorkspaceOnlySetupResult = {
@@ -1116,19 +1114,28 @@ export const createPartnerThroughWorkbenchUi = async (
   return partnerName
 }
 
-export const setupWorkbenchWithTempWorkspace = async (
+type WorkbenchSetupOptions = {
+  caseId: string
+  workspaceName?: string
+  webSourceUrl?: string
+  createSession?: boolean
+  createPartner?: boolean
+  prepareWorkspace?: (rootPath: string) => Promise<void>
+}
+
+export function setupWorkbenchWithTempWorkspace(
   page: Page,
-  input: {
-    caseId: string
-    workspaceName?: string
-    webSourceUrl?: string
-    configureModel?: boolean
-    createSession?: boolean
-    createPartner?: boolean
-    prepareWorkspace?: (rootPath: string) => Promise<void>
-  }
-): Promise<WorkbenchSetupResult> => {
-  const env = loadWorkbenchLiveModelEnv()
+  input: WorkbenchSetupOptions & { configureModel: false }
+): Promise<WorkbenchWorkspaceOnlySetupResult>
+export function setupWorkbenchWithTempWorkspace(
+  page: Page,
+  input: WorkbenchSetupOptions & { configureModel?: true }
+): Promise<WorkbenchSetupResult>
+export async function setupWorkbenchWithTempWorkspace(
+  page: Page,
+  input: WorkbenchSetupOptions & { configureModel?: boolean }
+) {
+  const env = input.configureModel === false ? undefined : loadWorkbenchLiveModelEnv()
   const workspace = await createTemporaryWorkbenchWorkspace(input.caseId)
   await input.prepareWorkspace?.(workspace.rootPath)
   // Default name doubles as partner title; keep it within the partner Input maxLength.
@@ -1138,7 +1145,7 @@ export const setupWorkbenchWithTempWorkspace = async (
   if (!workspaceName) {
     throw new Error('workspace/partner name is required')
   }
-  if (input.configureModel !== false) {
+  if (env) {
     await configureLiveModelThroughSettingsUi(page, env)
   }
   await prepareWorkbenchWorkspaceThroughUi(page, {
@@ -1150,7 +1157,7 @@ export const setupWorkbenchWithTempWorkspace = async (
   if (shouldCreatePartner) {
     await createPartnerThroughWorkbenchUi(page, workspaceName)
   }
-  if (input.configureModel !== false && shouldCreatePartner) {
+  if (env && shouldCreatePartner) {
     await selectWorkbenchModel(page, env.modelName)
   }
   return {
@@ -1651,7 +1658,7 @@ const getWorkbenchMentionPanel = (page: Page, inputTestId: string): Locator =>
 
 export const waitForWorkbenchMentionPanelText = async (
   page: Page,
-  inputTestId = workbenchSelectors.input
+  inputTestId: string = workbenchSelectors.input
 ): Promise<string> => {
   const panel = getWorkbenchMentionPanel(page, inputTestId)
   await panel.waitFor({ state: 'visible', timeout: WORKBENCH_E2E_TIMEOUT_MS })
@@ -1688,7 +1695,7 @@ export const insertWorkbenchReferenceToken = async (
   page: Page,
   visibleName: string,
   queryText = visibleName,
-  inputTestId = workbenchSelectors.input
+  inputTestId: string = workbenchSelectors.input
 ): Promise<void> => {
   if (inputTestId === workbenchSelectors.input) {
     await appendWorkbenchInputText(page, `@${queryText}`, inputTestId)
@@ -1743,7 +1750,7 @@ export const insertWorkbenchReferenceToken = async (
 
 export const getWorkbenchReferenceTokenTexts = async (
   page: Page,
-  inputTestId = workbenchSelectors.input
+  inputTestId: string = workbenchSelectors.input
 ): Promise<string[]> =>
   await getWorkbenchLocator(page, inputTestId).evaluate((element) => {
     if (!(element instanceof HTMLElement)) {
@@ -2033,12 +2040,13 @@ export const waitForWorkbenchAiEvent = async (
   input: {
     name: string
     timeoutMs?: number
+    fromIndex?: number
     matches: (event: AiRunEvent) => boolean
   }
 ): Promise<AiRunEvent> => {
   const deadline = Date.now() + (input.timeoutMs || WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS)
   for (;;) {
-    const events = await collectWorkbenchAiRunEvents(runtime)
+    const events = (await collectWorkbenchAiRunEvents(runtime)).slice(input.fromIndex ?? 0)
     const matched = events.find(input.matches)
     if (matched) return matched
     const failed = events.find((event) => event.type === 'run_failed')

@@ -1,3 +1,4 @@
+import { casesForRequirements } from './requirement-selection.mjs'
 import { readTestCaseIds } from './case-ids.mjs'
 import { createWindowsLiveProxyPreflight } from '../release/shared/live-proxy-preflight.mjs'
 import { readE2ESeedFixtures } from './e2e-seed-metadata.mjs'
@@ -41,13 +42,14 @@ const ROOT = process.cwd()
 const require = createRequire(import.meta.url)
 const TESTS_ROOT = path.join(ROOT, 'tests')
 const TEST_CASES_ROOT = path.join(TESTS_ROOT, 'case')
-const OFFICE_LIVE = path.join(TEST_CASES_ROOT, 'ai', 'human', 'live', 'office')
-const WORD_ENGINE = path.join(TEST_CASES_ROOT, 'ai', 'engine', 'word')
+const OFFICE_LIVE = path.join(TEST_CASES_ROOT, 'integration', 'ai', 'human', 'live', 'office')
+const WORD_ENGINE = path.join(TEST_CASES_ROOT, 'integration', 'ai', 'engine', 'word')
 const OFFICE_HOLDOUT = path.join(OFFICE_LIVE, 'holdout')
 const WECHAT_LIVE = 'human-computer-use-wechat-delivery-live'
-const COMPUTER_USE_E2E = path.join(TEST_CASES_ROOT, 'workbench', 'run', 'computer-use')
+const COMPUTER_USE_E2E = path.join(TEST_CASES_ROOT, 'e2e', 'workbench', 'run', 'computer-use')
 const PROVIDER_MATRIX_ROOT = path.join(
   TEST_CASES_ROOT,
+  'e2e',
   'workbench',
   'conversation',
   'provider-matrix'
@@ -128,6 +130,7 @@ const parseArgs = (argv) => {
     groups: [],
     excludeGroups: [],
     caseIds: [],
+    requirements: [],
     runs: 1,
     target: 'source',
     bundles: [],
@@ -145,11 +148,12 @@ const parseArgs = (argv) => {
     '--group',
     '--exclude-group',
     '--case',
+    '--requirement',
     '--runs',
     '--target',
     '--bundle',
     '--result',
-    '--backend-evidence'
+    '--integration-evidence'
   ])
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -166,10 +170,11 @@ const parseArgs = (argv) => {
       if (current === '--group') parsed.groups.push(next)
       if (current === '--exclude-group') parsed.excludeGroups.push(next)
       if (current === '--case') parsed.caseIds.push(next)
+      if (current === '--requirement') parsed.requirements.push(next)
       if (current === '--target') parsed.target = next
       if (current === '--bundle') parsed.bundles.push(next)
       if (current === '--result') parsed.results.push(next)
-      if (current === '--backend-evidence') parsed.backendEvidence = next
+      if (current === '--integration-evidence') parsed.backendEvidence = next
       if (current === '--runs') {
         const runs = Number(next)
         if (!Number.isInteger(runs) || runs < 1) {
@@ -279,7 +284,8 @@ const prepareKnowledgeCache = async (input) => {
 
 const resolveScopeDir = (input) => {
   const parts = [TEST_CASES_ROOT]
-  if (input.domain) parts.push(input.domain)
+  if (input.type) parts.push(input.type)
+  if (input.domain && input.domain !== 'unit') parts.push(input.domain)
   if (input.suite) parts.push(input.suite)
   if (input.groups.length > 0) parts.push(...input.groups)
   return path.join(...parts)
@@ -361,7 +367,7 @@ export const findTestFiles = async (input) => {
           input.caseIds.includes('remote-pairing') ||
           (input.target === 'source' && Boolean(process.env.NCURATOR_ACCOUNT_E2E_FIXTURE))
         )
-      if (!filePath.startsWith(path.join(TEST_CASES_ROOT, 'account') + path.sep)) return true
+      if (!filePath.startsWith(path.join(TEST_CASES_ROOT, 'e2e', 'account') + path.sep)) return true
       if (toCaseId(filePath) === 'account-change-during-runs') {
         return input.caseIds.includes('account-change-during-runs')
       }
@@ -643,7 +649,7 @@ const backendEvidenceRuntime = () => ({
 const openBackendEvidence = async (manifestPath, files) => {
   const status = spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' })
   if (status.status !== 0 || String(status.stdout || '').trim()) {
-    throw new Error('backend evidence requires a clean tracked worktree')
+    throw new Error('integration evidence requires a clean tracked worktree')
   }
   const absolutePath = path.resolve(manifestPath)
   const manifest = await readBackendManifest(absolutePath)
@@ -675,7 +681,7 @@ const openBackendEvidence = async (manifestPath, files) => {
         : record.format === 'vitest-json'
           ? importVitestBackendReport(input)
           : null
-    if (!attempt) throw new Error('unsupported backend evidence report format')
+    if (!attempt) throw new Error('unsupported integration evidence report format')
     attempts.push(attempt)
   }
   const plan = () =>
@@ -694,7 +700,7 @@ const openBackendEvidence = async (manifestPath, files) => {
       const after = await captureBackendIdentity({ root: ROOT, runtime: backendEvidenceRuntime() })
       if (JSON.stringify(after) !== JSON.stringify(currentIdentity)) {
         throw new Error(
-          'backend source or environment changed during execution; evidence not accepted'
+          'integration source or environment changed during execution; evidence not accepted'
         )
       }
       const text = await readFile(reportPath, 'utf8')
@@ -777,7 +783,7 @@ const runE2ETestFilesConcurrently = async (
   testNamePattern,
   deadlineAt,
   configPath = 'vitest.e2e.config.mts',
-  { gateCaseIds = [], previousResults = [], retestFiles } = {}
+  { gateCaseIds = [], previousResults = [], retestFiles, requireEvidence = false } = {}
 ) => {
   const fileTasks = await Promise.all(
     testFiles.map(async (testFile) => ({
@@ -915,12 +921,12 @@ const runE2ETestFilesConcurrently = async (
       workers: 1,
       deadlineAt
     })
-    const packaged = task.env.NCURATOR_E2E_APP_TARGET === 'package'
-    const cases = packaged
+    const verifyCases = requireEvidence || task.env.NCURATOR_E2E_APP_TARGET === 'package'
+    const cases = verifyCases
       ? await readE2ECaseResults({ root: ROOT, testFile: task.testFile, startedAt, caseIds })
       : []
     if (
-      packaged &&
+      verifyCases &&
       code === 0 &&
       (cases.length === 0 || cases.some((item) => item.status !== 'passed'))
     ) {
@@ -1057,7 +1063,7 @@ export const includeReleaseGateSelection = async (input, selectedFiles) => {
     const missing = input.caseIds.filter((caseId) => !declared.has(caseId))
     if (missing.length) {
       throw new Error(
-        `no ${input.type === 'e2e' ? 'E2E' : 'backend'} cases match --case ${missing.join(', ')} within ${formatScope(input)}`
+        `no ${input.type === 'e2e' ? 'E2E' : input.type} cases match --case ${missing.join(', ')} within ${formatScope(input)}`
       )
     }
   }
@@ -1194,9 +1200,9 @@ const runTypeWorkflow = async (input) => {
     e2eTargets = [{ id: 'source', env: runtimeEnv }]
   }
 
-  if (input.type === 'backend' && input.domain !== 'unit') {
+  if (input.type === 'integration') {
     const cache = await prepareKnowledgeCache({
-      namespace: 'backend',
+      namespace: 'integration',
       buildFingerprint: '',
       fresh: input.freshKnowledgeCache
     })
@@ -1216,12 +1222,12 @@ const runTypeWorkflow = async (input) => {
       )
     : null
   for (let iteration = 0; iteration < input.runs; iteration += 1) {
-    if (input.type === 'backend') {
+    if (input.type !== 'e2e') {
       const evidencePlan = backendEvidence?.plan()
       const pending = evidencePlan ? new Set(evidencePlan.pending) : null
       if (evidencePlan) {
         process.stdout.write(
-          `[backend-evidence] ${evidencePlan.reuse.length} files retained with original evidence; ${pending.size} files require execution\n`
+          `[integration-evidence] ${evidencePlan.reuse.length} files retained with original evidence; ${pending.size} files require execution\n`
         )
       }
       const { performanceFiles, nonLiveFiles, liveFiles } = await partitionBackendTestFiles(
@@ -1250,29 +1256,31 @@ const runTypeWorkflow = async (input) => {
       const unitFiles = testNamePattern ? nonLiveFiles.filter(isUnitFile) : []
       const groups = [
         {
-          configPath: 'vitest.backend.config.mts',
+          configPath: 'vitest.node.config.mts',
           testFiles: performanceFiles,
           env: runtimeEnv,
           workers: 1,
           deadlineAt: input.deadlineAt
         },
         {
-          configPath: 'vitest.backend.config.mts',
+          configPath: 'vitest.node.config.mts',
           testFiles: unitFiles,
           env: runtimeEnv,
           workers: BACKEND_WORKERS,
           deadlineAt: input.deadlineAt
         },
         {
-          configPath: 'vitest.backend.config.mts',
-          testFiles: testNamePattern ? nonLiveFiles.filter((file) => !isUnitFile(file)) : nonLiveFiles,
+          configPath: 'vitest.node.config.mts',
+          testFiles: testNamePattern
+            ? nonLiveFiles.filter((file) => !isUnitFile(file))
+            : nonLiveFiles,
           env: runtimeEnv,
           testNamePattern,
           workers: BACKEND_WORKERS,
           deadlineAt: input.deadlineAt
         },
         {
-          configPath: 'vitest.backend.live.config.mts',
+          configPath: 'vitest.node.live.config.mts',
           testFiles: liveFiles,
           env: runtimeEnv,
           testNamePattern,
@@ -1304,6 +1312,7 @@ const runTypeWorkflow = async (input) => {
         input.deadlineAt,
         'vitest.e2e.config.mts',
         {
+          requireEvidence: Boolean(input.requirements?.length),
           gateCaseIds: input.gateCaseIds,
           previousResults: input.previousResults,
           retestFiles: input.retestFiles
@@ -1326,7 +1335,8 @@ const USAGE = `NCurator 测试 runner
 
 选项:
   --domain <ai|knowledge|unit|account|settings|workbench>  测试域；默认全量
-  --type <backend|e2e>                  执行类型；不带时按 backend -> e2e 顺序
+  --type <unit|integration|e2e>         选择单元、专项或产品场景
+  --requirement <id>                    运行需求下的所有场景，可重复传入
   --suite <suite>                        过滤 suite
   --group <group>                        过滤 group，可重复传入
   --exclude-group <group>                排除 group，可重复传入
@@ -1335,7 +1345,7 @@ const USAGE = `NCurator 测试 runner
   --target <source|package>              目标，默认 source
   --bundle <release-bundle.json>         正式包 bundle，可重复传入
   --result <path>                        bundle 结果路径，可重复传入
-  --backend-evidence <path>              完整 non-live backend 的校验证据续跑清单
+  --integration-evidence <path>              完整离线专项 的校验证据续跑清单
   --fresh-knowledge-cache                删除知识库缓存强制重建
   -h, --help                             显示本帮助并退出
 
@@ -1373,9 +1383,9 @@ export const runTestWorkflow = async (argv, options = {}) => {
       : RUNNER_DEADLINE_MS)
 
   const expectedTypeByDomain = {
-    ai: 'backend',
-    knowledge: 'backend',
-    unit: 'backend',
+    ai: 'integration',
+    knowledge: 'integration',
+    unit: 'unit',
     account: 'e2e',
     settings: 'e2e',
     workbench: 'e2e'
@@ -1388,12 +1398,12 @@ export const runTestWorkflow = async (argv, options = {}) => {
       throw new Error(`${args.domain} 测试只允许 --type ${expectedType}`)
     }
   }
-  if (args.type && !['backend', 'e2e'].includes(args.type)) {
+  if (args.type && !['integration', 'unit', 'e2e'].includes(args.type)) {
     throw new Error(`unsupported --type: ${args.type}`)
   }
   if (
     args.backendEvidence &&
-    (args.type !== 'backend' ||
+    (args.type !== 'integration' ||
       args.domain ||
       args.suite ||
       args.groups.length ||
@@ -1404,7 +1414,7 @@ export const runTestWorkflow = async (argv, options = {}) => {
       args.excludeGroups[0] !== 'live')
   ) {
     throw new Error(
-      '--backend-evidence requires an unfiltered --type backend --exclude-group live run'
+      '--integration-evidence requires an unfiltered --type integration --exclude-group live run'
     )
   }
 
@@ -1424,8 +1434,21 @@ export const runTestWorkflow = async (argv, options = {}) => {
     throw new Error('--result 只能与 --target package 一起使用')
   }
 
-  const architectureValidationCode = validateTestArchitecture()
-  if (architectureValidationCode !== 0) process.exit(architectureValidationCode)
+  if (args.requirements.length) {
+    if (
+      args.type !== 'e2e' ||
+      args.domain ||
+      args.suite ||
+      args.groups.length ||
+      args.excludeGroups.length ||
+      args.caseIds.length
+    )
+      throw new Error('--requirement 仅用于 E2E，不能混用场景或目录过滤')
+    args.caseIds = casesForRequirements(args.requirements)
+  } else {
+    const architectureValidationCode = validateTestArchitecture()
+    if (architectureValidationCode !== 0) process.exit(architectureValidationCode)
+  }
 
   let exitCode = 0
   let packageTargets = []
@@ -1471,13 +1494,11 @@ export const runTestWorkflow = async (argv, options = {}) => {
       }
     }
 
-    if (!args.type || args.type === 'backend') {
-      const result = await runTypeWorkflow({
-        ...args,
-        type: 'backend',
-        deadlineAt
-      })
+    for (const type of ['unit', 'integration']) {
+      if (args.type && args.type !== type) continue
+      const result = await runTypeWorkflow({ ...args, type, deadlineAt })
       exitCode = result.exitCode
+      if (exitCode) break
     }
 
     if (exitCode === 0 && (!args.type || args.type === 'e2e')) {

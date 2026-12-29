@@ -251,7 +251,7 @@ describe('unit workspace backend', () => {
             result.nested.parentPaths.some((item) => item === result.parentReal),
           {
             name: 'child-under-parent-is-nested',
-            message: '子目录相对已添加父目录应判定为 nested，对齐 SET-WORKSPACE-006-AC5。',
+            message: '子目录相对已添加父目录应判定为 nested。',
             data: result.nested
           }
         )
@@ -259,7 +259,7 @@ describe('unit workspace backend', () => {
           result.exists.sameAsExisting && !result.exists.nestedUnderExisting,
           {
             name: 'same-path-is-exists',
-            message: '完全相同路径应判定为 exists，对齐 SET-WORKSPACE-006-AC5。',
+            message: '完全相同路径应判定为 exists。',
             data: result.exists
           }
         )
@@ -267,7 +267,7 @@ describe('unit workspace backend', () => {
           !result.contains.nestedUnderExisting && result.contains.containedCount === 1,
           {
             name: 'parent-over-child-contains',
-            message: '父目录相对已添加子目录应判定为 contains，对齐 SET-WORKSPACE-006-AC5。',
+            message: '父目录相对已添加子目录应判定为 contains。',
             data: result.contains
           }
         )

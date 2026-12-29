@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SqliteCore } from '../../../../../src/main/services/storage/sqlite/SqliteCore'
+import { LanceDbCore } from '../../../../../src/main/services/storage/core/LanceDbCore'
+import { EmbeddingSettingsStore } from '../../../../../src/main/services/storage/domains/EmbeddingSettingsStore'
+import { DocumentsStore } from '../../../../../src/main/services/storage/domains/DocumentsStore'
 import {
   EmbeddingService,
   type EmbeddingExecutor
@@ -416,24 +420,13 @@ describe('RemoteEmbeddingExecutor unit transport contracts', () => {
     ['unlisted field', '{"debug":"private diagnostic"}'],
     ['non-string field', '{"message":{"value":"private diagnostic"}}'],
     ['oversized ASCII body', JSON.stringify({ message: `private diagnostic ${'x'.repeat(8192)}` })],
-    ['oversized UTF-8 body', JSON.stringify({ message: `private diagnostic ${'汉'.repeat(3000)}` })]
-  ])('keeps only the HTTP status for %s', async (_label, body) => {
-    const fetch = vi
-      .fn<typeof globalThis.fetch>()
-      .mockResolvedValue(new Response(body, { status: 400 }))
-    const executor = new RemoteEmbeddingExecutor({ ...remoteModel, fetch, retryDelayMs: 0 })
-    await expect(executor.embed(['source'])).rejects.toThrow(
-      /^Remote embedding request failed: HTTP 400$/u
-    )
-    expect(fetch).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps the HTTP status when reading the error body fails', async () => {
-    const body = new ReadableStream<Uint8Array>({
+    ['oversized UTF-8 body', JSON.stringify({ message: `private diagnostic ${'汉'.repeat(3000)}` })],
+    ['unreadable stream', new ReadableStream<Uint8Array>({
       pull(controller) {
         controller.error(new Error('untrusted body read failure'))
       }
-    })
+    })]
+  ] as const)('keeps only the HTTP status for %s', async (_label, body) => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(new Response(body, { status: 400 }))
@@ -522,15 +515,11 @@ describe('RemoteEmbeddingExecutor unit transport contracts', () => {
     async (stage) => {
       vi.useFakeTimers()
       const stalled = deferred<Response>()
-      const response = {
-        ok: true,
-        status: 200,
-        json: vi.fn(() => new Promise(() => {})),
-        text: vi.fn(() => new Promise(() => {}))
-      } as Response
       const fetch = vi
         .fn<typeof globalThis.fetch>()
-        .mockImplementation(() => (stage === 'fetch' ? stalled.promise : Promise.resolve(response)))
+        .mockImplementation(() =>
+          stage === 'fetch' ? stalled.promise : Promise.resolve(new Response(new ReadableStream()))
+        )
       const executor = new RemoteEmbeddingExecutor({
         ...remoteModel,
         fetch,
@@ -698,30 +687,29 @@ function createModelFixture(model: RemoteEmbeddingModel = remoteModel) {
     activeModelId: model.id,
     remoteModels: [{ ...model }]
   }
-  const settingsStore = {
-    get: vi.fn(() => structuredClone(settings)),
-    save: vi.fn((value: EmbeddingModelSettings) => {
-      settings = structuredClone(value)
-    })
-  }
-  const documentsStore = {
-    getEmbeddingIndexState: vi.fn((identity: string) => ({
-      staleFileCount: 0,
-      staleWebCount: 0,
-      completeIdentity: identity
-    }))
-  }
+  // 构造时不连接数据库，只替换此夹具实际使用的读写方法。
+  const sqlite = new SqliteCore(':memory:')
+  const settingsStore = new EmbeddingSettingsStore(sqlite)
+  vi.spyOn(settingsStore, 'get').mockImplementation(() => structuredClone(settings))
+  vi.spyOn(settingsStore, 'save').mockImplementation((value) => {
+    settings = structuredClone(value)
+  })
+  const documentsStore = new DocumentsStore(sqlite, new LanceDbCore(':memory:'))
+  vi.spyOn(documentsStore, 'getEmbeddingIndexState').mockImplementation((identity) => ({
+    staleFileCount: 0,
+    staleWebCount: 0,
+    completeIdentity: identity
+  }))
   const indexJobStore = { hasRunningPrepareJob: vi.fn(async () => false) }
   const local: EmbeddingExecutor = {
     initialize: vi.fn(async () => undefined),
     embed: vi.fn(async () => result)
   }
   const embeddingService = new EmbeddingService({ executor: local })
-  type Dependencies = ConstructorParameters<typeof EmbeddingModelService>[0]
   const service = new EmbeddingModelService({
     indexJobStore,
-    settingsStore: settingsStore as Dependencies['settingsStore'],
-    documentsStore: documentsStore as Dependencies['documentsStore'],
+    settingsStore,
+    documentsStore,
     embeddingService,
     createLocalExecutor: () => local
   })
@@ -743,7 +731,7 @@ describe('EmbeddingModelService unit configuration contracts', () => {
     expect(local.embed).toHaveBeenLastCalledWith([
       expect.stringMatching(/^Instruct: .*\nQuery:question$/)
     ])
-    documentsStore.getEmbeddingIndexState.mockReturnValue({
+    vi.mocked(documentsStore.getEmbeddingIndexState).mockReturnValue({
       staleFileCount: 1,
       staleWebCount: 0,
       completeIdentity: qwenId
@@ -763,7 +751,7 @@ describe('EmbeddingModelService unit configuration contracts', () => {
     try {
       for (let restart = 0; restart < 2; restart += 1) {
         const { service, local, documentsStore } = createModelFixture()
-        documentsStore.getEmbeddingIndexState.mockReturnValue({
+        vi.mocked(documentsStore.getEmbeddingIndexState).mockReturnValue({
           staleFileCount: 1,
           staleWebCount: 1,
           completeIdentity: LOCAL_EMBEDDING_MODEL_ID
@@ -793,19 +781,19 @@ describe('EmbeddingModelService unit configuration contracts', () => {
     const { service, documentsStore } = createModelFixture()
     try {
       await service.initialize()
-      documentsStore.getEmbeddingIndexState.mockReturnValue({
+      vi.mocked(documentsStore.getEmbeddingIndexState).mockReturnValue({
         staleFileCount: 2,
         staleWebCount: 1,
         completeIdentity: LOCAL_EMBEDDING_MODEL_ID
       })
       expect((await service.getSnapshot()).index.restoreModelId).toBe(LOCAL_EMBEDDING_MODEL_ID)
-      documentsStore.getEmbeddingIndexState.mockReturnValue({
+      vi.mocked(documentsStore.getEmbeddingIndexState).mockReturnValue({
         staleFileCount: 1,
         staleWebCount: 1,
         completeIdentity: undefined
       })
       expect((await service.getSnapshot()).index.restoreModelId).toBeUndefined()
-      documentsStore.getEmbeddingIndexState.mockReturnValue({
+      vi.mocked(documentsStore.getEmbeddingIndexState).mockReturnValue({
         staleFileCount: 1,
         staleWebCount: 1,
         completeIdentity: 'remote:deleted-configuration'
@@ -1236,9 +1224,8 @@ describe('EmbeddingModelService input budget configuration', () => {
   it('includes the budget in identity while excluding display names and API keys', () => {
     const initial = { ...remoteModel, maxInputTokens: 512 }
     expect(remoteEmbeddingIdentity(remoteModel)).toBe(remoteEmbeddingIdentity(initial))
-    expect(remoteEmbeddingIdentity({ ...initial, name: 'Renamed', apiKey: 'unit-new-key' })).toBe(
-      remoteEmbeddingIdentity(initial)
-    )
+    const renamed = { ...initial, name: 'Renamed', apiKey: 'unit-new-key' }
+    expect(remoteEmbeddingIdentity(renamed)).toBe(remoteEmbeddingIdentity(initial))
     expect(remoteEmbeddingIdentity({ ...initial, maxInputTokens: 8192 })).not.toBe(
       remoteEmbeddingIdentity(initial)
     )

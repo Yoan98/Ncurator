@@ -131,10 +131,10 @@ export const registerPreviewHandlers = (
       .parse(request)
     return video.convert(payload.id, payload.forceTranscode)
   })
-  ipcMain.handle('preview-audio-open', async (event, request: { source: string }) => {
+  ipcMain.handle('preview-audio-open', async (event, request) => {
     assertSender(event)
-    const payload = z.object({ source: z.string().min(1) }).parse(request)
-    return audio.open(payload.source)
+    const payload = z.object({ source: z.string().min(1), resumeId: z.string().uuid().optional() }).parse(request)
+    return audio.open(payload.source, payload.resumeId)
   })
   ipcMain.handle('preview-audio-get', (event, id: string) => {
     assertSender(event)

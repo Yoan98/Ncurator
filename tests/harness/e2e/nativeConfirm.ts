@@ -1,6 +1,31 @@
 import type { Locator, Page } from 'playwright'
 import type { E2ETestRuntime } from './run-e2e-case'
 
+// Read host views without interacting with the embedded browser or the dialog.
+export const inspectNativeViews = (runtime: E2ETestRuntime, mainWindowId: number, url: string) =>
+  runtime.electronApp.evaluate(
+    ({ BrowserWindow, WebContentsView }, { mainWindowId, url }) => {
+      const owner = BrowserWindow.fromId(mainWindowId)
+      const browser = owner?.contentView.children.find(
+        (view): view is Electron.WebContentsView =>
+          view instanceof WebContentsView && view.webContents.getURL() === url
+      )
+      return {
+        browserId: browser?.webContents.id ?? null,
+        browserVisible: browser?.getVisible() ?? false,
+        browserBounds: browser ? { ...browser.getBounds() } : null,
+        ownerBounds: owner ? { ...owner.getContentBounds() } : null,
+        popups:
+          owner?.getChildWindows().map((popup) => ({
+            parentId: popup.getParentWindow()?.id ?? null,
+            visible: popup.isVisible(),
+            bounds: { ...popup.getBounds() }
+          })) ?? []
+      }
+    },
+    { mainWindowId, url }
+  )
+
 export const nativeConfirmationCoversOwner = (
   popup: Electron.Rectangle,
   owner: Electron.Rectangle | null

@@ -24,7 +24,7 @@ Windows x64（`windows-vX.Y.Z`）与 macOS arm64（`mac-vX.Y.Z`）独立递增�
 1. 校验双语更新日志，缺少有效内容时在网络操作和耗时检查前失败。
 2. 校验 `released-migrations.json` 中已锁定 migration 的版本、名称、文件名和 SHA-256。
 3. 并行执行 `typecheck:node`、`typecheck:web`，并准备网页抓取 sidecar。
-4. 执行完整非 live backend，自动在 `.codex-tmp/release-<tag>/` 创建清单并打印路径。中断后在原命令追加 `--backend-evidence <清单路径>`，只补跑失败、变更、新增和缺少可信证据的文件。校验规则见[测试体系](../test.md#执行与复验)。
+4. 执行文档、测试结构检查及全部 Unit，再执行非 Live Integration，自动在 `.codex-tmp/release-<tag>/` 创建清单并打印路径。中断后在原命令追加 `--integration-evidence <清单路径>`，专项只补跑失败、变更、新增和缺少可信证据的文件。校验规则见[测试体系](../test.md#执行与复验)。
 5. 全部通过后，把当前连续 migration 纳入发布锁，与 `package.json` 版本一并提交，创建含双语日志的 annotated Tag，并原子推送 `main` 和 Tag。
 
 第一个平台执行 `release:start` 时锁定本次新增 migration；另一平台使用同一份已锁源码。已锁 migration 不能合并、重排或修改，只能新增更高版本。
@@ -32,8 +32,8 @@ Windows x64（`windows-vX.Y.Z`）与 macOS arm64（`mac-vX.Y.Z`）独立递增�
 ```bash
 pnpm release:start --platform windows --version X.Y.Z --notes-file <release-notes.md>
 pnpm release:start --platform mac --version X.Y.Z --notes-file <release-notes.md>
-# 复用未受影响的 backend 原始证据，并补齐未通过或变更项
-pnpm release:start --platform mac --version X.Y.Z --notes-file <release-notes.md> --backend-evidence <manifest.json>
+# 复用未受影响的 Integration 原始证据，并补齐未通过或变更项
+pnpm release:start --platform mac --version X.Y.Z --notes-file <release-notes.md> --integration-evidence <manifest.json>
 ```
 
 必须通过 `--notes-file <path>` 或 `--notes <text>` 提供双语更新日志，两者只能选一项。文件使用 UTF-8，临时草稿可放在 `.codex-tmp/`；完整内容写入 annotated Tag，后续发布从 Tag 读取，无需保留临时文件。缺少说明、语言章节缺失或无有效变更条目时，在网络操作和耗时检查前失败，不再以版本名兜底。
@@ -74,11 +74,11 @@ pnpm release:abort --tag windows-vX.Y.Z
 
 ### 2.2 影响评估
 
-用 `git diff <上一已发布同平台Tag>..<当前Tag>` 检查功能、数据迁移、安装更新、平台构建和跨模块影响。另一平台有新提交时也按实际差异判断。对照[用例关联与缺口](../test.md#产品验收与发布)检查遗漏。记录版本、评估依据、实际执行与沿用的用例、验证结果和剩余风险。
+用 `git diff <上一已发布同平台Tag>..<当前Tag>` 检查功能、数据迁移、安装更新、平台构建和跨模块影响。另一平台有新提交时也按实际差异判断。逐项列出受影响的 PRD 需求，用[需求关联](../test.md#产品验收与发布)确定完整产品回归范围。另查专项风险、平台限制与须明确授权的用例。记录版本、评估依据、实际执行与沿用的用例、验证结果和剩余风险。
 
 | 实际影响 | 正式包回归选择 |
 | --- | --- |
-| 范围明确 | 用 `--domain`、`--suite`、`--group` 或 `--case` 选择受影响用例，按需验证中英文界面 |
+| 范围明确 | 在 `--test-only` 下重复传入 `--requirement <需求编号>`。显式授权场景按完整清单用 `--case` 选取，不混用过滤器，按需验证中英文界面 |
 | 范围广或无法可靠收敛 | 不加过滤参数，执行全部发版回归用例 |
 | 确认没有其他受影响用例 | `--gates-only --impact-reason '<评估依据>'` |
 

@@ -29,7 +29,7 @@ import {
 import { dependencyKey } from '../../../../scripts/release/workspace.mjs'
 
 const providerMatrixFile = path.resolve(
-  'tests/case/workbench/conversation/provider-matrix/live-preset-provider-smoke.e2e.test.ts'
+  'tests/case/e2e/workbench/conversation/provider-matrix/live-preset-provider-smoke.e2e.test.ts'
 )
 
 const defaultScope = {
@@ -43,6 +43,25 @@ const defaultScope = {
 }
 
 describe('release regression selection', () => {
+  it('expands all cases once and preserves the selected requirements for release review', () => {
+    const args = ['--test-only', '--requirement', 'SET-GENERAL-004']
+    const selection = readRegressionSelection([...args, ...args.slice(1)])
+    expect(selection.workflowArgs).toEqual([
+      '--case',
+      'partner-cache-cleanup',
+      '--case',
+      'partner-cache-draft'
+    ])
+    expect(selection.state.requirements).toEqual(['SET-GENERAL-004'])
+    expect(() => readRegressionSelection([...args, '--case', 'other'])).toThrow(/cannot be mixed/)
+    expect(() => readRegressionSelection([...args, '--gates-only'])).toThrow(/cannot be mixed/)
+  }, 30000)
+  it('refuses unknown requirements and keeps computer control opt-in', () => {
+    const select = (id: string) => readRegressionSelection(['--test-only', '--requirement', id])
+    expect(() => select('WB-UNKNOWN-999')).toThrow(/未知/)
+    expect(() => select('WB-BLOCKER-004')).toThrow(/--case computer-use-/)
+  }, 30000)
+
   it('limits alternate commits to test inputs and invalidates matching evidence only', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'regression-'))
     const git = (...args: string[]) =>
@@ -58,14 +77,15 @@ describe('release regression selection', () => {
       git('init')
       git('config', 'user.email', 'fixture@example.test')
       git('config', 'user.name', 'Fixture')
-      const file = 'tests/case/workbench/first.e2e.test.ts'
+      const file = 'tests/case/e2e/workbench/first.e2e.test.ts'
       const release = await change(file, 'original')
       const docs = await change('doc/test.md', 'documentation')
       const fixed = await change(file, 'new assertion')
       expect(resolveTestCommit(root, release, 'HEAD')).toBe(fixed)
-      const previous = [file.replaceAll('/', '\\'), 'tests/case/workbench/other.e2e.test.ts'].map(
-        (file) => ({ file, status: 'passed', cases: [{ status: 'passed' }] })
-      )
+      const previous = [
+        file.replaceAll('/', '\\'),
+        'tests/case/e2e/workbench/other.e2e.test.ts'
+      ].map((file) => ({ file, status: 'passed', cases: [{ status: 'passed' }] }))
       checkTestSources(root, release, previous, docs)
       expect(previous[0].status).toBe('passed')
       checkTestSources(root, release, previous, fixed)
@@ -122,7 +142,7 @@ describe('release regression selection', () => {
   })
   it.each([
     {
-      type: 'backend',
+      type: 'integration',
       domain: 'ai',
       suite: 'human',
       group: 'live',
@@ -141,10 +161,11 @@ describe('release regression selection', () => {
       const scope = { ...defaultScope, type, domain, suite, groups: [group] }
       const file = path.resolve(
         'tests/case',
+        type,
         domain,
         suite,
         group,
-        ...(type === 'backend' ? ['computer-use'] : []),
+        ...(type === 'integration' ? ['computer-use'] : []),
         id + (type === 'e2e' ? '.e2e' : '') + '.test.ts'
       )
       expect(await findTestFiles({ ...defaultScope, type })).not.toContain(file)
@@ -157,7 +178,7 @@ describe('release regression selection', () => {
   it('selects only regular office tasks unless a holdout group or exact case is requested', async () => {
     const scope = {
       ...defaultScope,
-      type: 'backend',
+      type: 'integration',
       domain: 'ai',
       suite: 'human',
       groups: ['live', 'office']
@@ -175,18 +196,18 @@ describe('release regression selection', () => {
       expect(await findTestFiles({ ...scope, caseIds: [id] })).toEqual([file])
     }
   })
-  it('rejects backend evidence for narrowed or E2E selections before execution', () => {
+  it('rejects integration evidence for narrowed or E2E selections before execution', () => {
     for (const args of [
       ['--type', 'e2e'],
-      ['--type', 'backend', '--exclude-group', 'live', '--domain', 'unit'],
-      ['--type', 'backend', '--exclude-group', 'live', '--case', 'docx-diff'],
-      ['--type', 'backend', '--exclude-group', 'live', '--runs', '2'],
-      ['--type', 'backend']
+      ['--type', 'integration', '--exclude-group', 'live', '--domain', 'unit'],
+      ['--type', 'integration', '--exclude-group', 'live', '--case', 'docx-diff'],
+      ['--type', 'integration', '--exclude-group', 'live', '--runs', '2'],
+      ['--type', 'integration']
     ]) {
       expect(() =>
         execFileSync(
           process.execPath,
-          ['scripts/test/workflow.mjs', ...args, '--backend-evidence', '/not-read.json'],
+          ['scripts/test/workflow.mjs', ...args, '--integration-evidence', '/not-read.json'],
           { encoding: 'utf8', stdio: 'pipe' }
         )
       ).toThrow(/Command failed/)
@@ -238,8 +259,8 @@ describe('release regression selection', () => {
   })
 
   it.each([
-    ['backend', 'ai', 'human-queued-message-safe-boundary'],
-    ['backend', 'unit', 'docx-diff'],
+    ['integration', 'ai', 'human-queued-message-safe-boundary'],
+    ['unit', 'unit', 'docx-diff'],
     ['e2e', 'settings', 'workspace-prepare-cancel'],
     ['e2e', 'workbench', 'prefix-cache-retain-live']
   ])('selects only the exact %s case in %s for %s', async (type, domain, id) => {
@@ -323,7 +344,7 @@ describe('release regression selection', () => {
       [
         providerMatrixFile,
         path.resolve(
-          'tests/case/workbench/conversation/composer/model-selector-and-provider-error.e2e.test.ts'
+          'tests/case/e2e/workbench/conversation/composer/model-selector-and-provider-error.e2e.test.ts'
         )
       ].sort()
     )

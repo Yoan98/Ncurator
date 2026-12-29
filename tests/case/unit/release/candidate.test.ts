@@ -108,7 +108,7 @@ const writePassedResult = async (tag = 'windows-v0.1.21') => {
     releasePlatform: candidate.state.platform,
     artifactSha256: installer.sha256,
     tests: RELEASE_CACHE_CASES.map((caseId) => ({
-      file: `tests/case/workbench/${caseId}.e2e.test.ts`,
+      file: `tests/case/e2e/workbench/${caseId}.e2e.test.ts`,
       targetId: 'windows-x64',
       status: 'passed',
       exitCode: 0,
@@ -284,7 +284,7 @@ describe('retained release candidate', () => {
     )
     const required = [...result.tests]
     result.tests = [structuredClone(result.tests[0])]
-    result.tests[0].file = 'tests/case/settings/general/language-and-service-route.e2e.test.ts'
+    result.tests[0].file = 'tests/case/e2e/settings/general/language-and-service-route.e2e.test.ts'
     result.tests[0].cases[0].caseId = 'language-and-service-route'
     await fs.writeFile(resultPath, JSON.stringify(result))
     await expect(recordCandidateE2E({ ...request, status: 'passed', resultPath })).rejects.toThrow(

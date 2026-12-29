@@ -29,7 +29,7 @@ const VALUE_OPTIONS = new Set([
   '--version',
   '--notes',
   '--notes-file',
-  '--backend-evidence'
+  '--integration-evidence'
 ])
 for (let index = 0; index < args.length; index += 1) {
   const argument = args[index]
@@ -51,7 +51,7 @@ const stageDeadline = createReleaseStageDeadline('release preparation')
 
 if (!RELEASE_VERSION_PATTERN.test(version) || !['mac', 'windows'].includes(platform)) {
   throw new Error(
-    'usage: node scripts/release/prepare.mjs --platform <mac|windows> --version <1.2.3> (--notes <text> | --notes-file <path>) [--backend-evidence <path>]'
+    'usage: node scripts/release/prepare.mjs --platform <mac|windows> --version <1.2.3> (--notes <text> | --notes-file <path>) [--integration-evidence <path>]'
   )
 }
 const notes = await readReleaseNotes({
@@ -151,17 +151,20 @@ await Promise.all([
   run(pnpmExecutable, ['typecheck:web']),
   run(process.execPath, [path.join(ROOT, 'scripts', 'build', 'sidecar', 'ensure.mjs')])
 ])
+await run(pnpmExecutable, ['check:docs'])
+await run(pnpmExecutable, ['check:tests'])
+await run(pnpmExecutable, ['test:unit'])
 const evidence =
-  valueAfter('--backend-evidence') ||
-  path.join(ROOT, '.codex-tmp', `release-${releaseTag}`, `backend-${Date.now()}.json`)
-process.stdout.write(`[release] resume backend with --backend-evidence "${evidence}"\n`)
+  valueAfter('--integration-evidence') ||
+  path.join(ROOT, '.codex-tmp', `release-${releaseTag}`, `integration-${Date.now()}.json`)
+process.stdout.write(`[release] resume integration with --integration-evidence "${evidence}"\n`)
 await run(process.execPath, [
   path.join(ROOT, 'scripts', 'test', 'workflow.mjs'),
   '--type',
-  'backend',
+  'integration',
   '--exclude-group',
   'live',
-  '--backend-evidence',
+  '--integration-evidence',
   evidence
 ])
 

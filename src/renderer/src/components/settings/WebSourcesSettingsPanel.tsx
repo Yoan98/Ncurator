@@ -1,6 +1,6 @@
 import { t } from '../../i18n'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Empty, Input, Modal, Popover, message } from 'antd'
+import { App, Button, Empty, Input, Modal, Popover } from 'antd'
 import type {
   WorkspaceIndexJobRecord,
   WebSourceListResponse,
@@ -61,6 +61,7 @@ const WebSourcesSettingsPanel: React.FC<WebSourcesSettingsPanelProps> = ({
   staleIndexCount = 0,
   focusIndex = false
 }) => {
+  const { message } = App.useApp()
   const [webSources, setWebSources] = useState<WebSourceRecord[]>([])
   const [webLoading, setWebLoading] = useState(false)
   const [webModalVisible, setWebModalVisible] = useState(false)
@@ -102,7 +103,7 @@ const WebSourcesSettingsPanel: React.FC<WebSourcesSettingsPanelProps> = ({
     } finally {
       setWebLoading(false)
     }
-  }, [onSummaryChange])
+  }, [message, onSummaryChange])
 
   useEffect(() => {
     void loadWebSources()

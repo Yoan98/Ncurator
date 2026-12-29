@@ -37,11 +37,11 @@ pnpm dev
 | `pnpm run dev:test`              | 启动桌面源码，只连接本地开发测试服务                 |
 | `pnpm dev:no-sidecar`            | 暂不准备网页抓取 sidecar 的桌面开发入口              |
 | `pnpm build:computer-use` | 单独构建本机的电脑操作组件 |
-| `pnpm doc:check`                | 核对文档链接、脚本名和测试登记 |
+| `pnpm check:docs` / `pnpm check:tests`                | 核对文档链接、脚本名和测试登记 |
 | `pnpm typecheck`                 | Main 与 Renderer 类型检查                            |
 | `pnpm lint`                      | ESLint 检查                                          |
 | `pnpm test:unit --suite <suite>` | 执行受影响的 Unit suite                              |
-| `pnpm test:ai:non-live`          | AI 非 live backend 回归                              |
+| `pnpm test:ai:integration`          | AI 非 Live 专项 回归                              |
 | `pnpm build:unpack`              | 构建并审计本机解包应用                               |
 | `pnpm build:win`                 | 在 Windows 构建 Windows x64 安装包                   |
 | `pnpm build:mac:arm64`           | 在 Apple Silicon Mac 构建 macOS arm64 安装包         |

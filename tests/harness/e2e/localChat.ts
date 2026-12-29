@@ -2,6 +2,7 @@ import { createServer, type ServerResponse } from 'node:http'
 import type { E2ETestRuntime } from './run-e2e-case'
 import { createModelConfigThroughSettingsUi } from './settings'
 import {
+  collectWorkbenchAiRunEvents,
   createPartnerThroughWorkbenchUi,
   decideWorkbenchApprovalBatch,
   sendWorkbenchMessage,
@@ -143,7 +144,7 @@ export const disableHostNotifications = async (app: E2ETestRuntime['electronApp'
   })
 }
 
-// One fixed command in a fresh chat. Handle an approval only via the visible card.
+// Handle approval only through the visible card, matching the exact command and workspace.
 export const runLocalTerminalTask = async (
   runtime: E2ETestRuntime,
   rootPath: string,
@@ -151,46 +152,54 @@ export const runLocalTerminalTask = async (
 ) => {
   const { page } = runtime
   const chat = await startLocalChat(runtime, '终端伙伴', rootPath)
-  chat.reply({
-    tool: 'terminal_run',
-    args: { workdir: rootPath, command: input.command, maxWaitSeconds: input.maxWaitSeconds }
-  })
-  await sendWorkbenchMessage(page, input.message)
-  const timeoutMs = (input.maxWaitSeconds + 10) * 1000
-  let event = await waitForWorkbenchAiEvent(runtime, {
-    name: '终端执行或审批',
-    timeoutMs,
-    matches: (e) =>
-      e.type === 'terminal_review_started' ||
-      e.type === 'approval_batch_required' ||
-      e.type === 'tool_call_result'
-  })
-  if (event.type === 'terminal_review_started') {
-    // The local provider cannot assess a command. Exercise the normal manual review fallback.
-    chat.reply({ error: 401 })
-    event = await waitForWorkbenchAiEvent(runtime, {
-      name: '等待人工审批',
-      timeoutMs: 10000,
-      matches: (e) => e.type === 'approval_batch_required'
+  const runCommand = async (command: string, maxWaitSeconds: number, message?: string) => {
+    const fromIndex = (await collectWorkbenchAiRunEvents(runtime)).length
+    chat.reply({
+      tool: 'terminal_run',
+      args: { workdir: rootPath, command, maxWaitSeconds }
     })
-  }
-  if (event.type === 'approval_batch_required') {
-    const [item] = event.items
-    if (
-      event.items.length !== 1 ||
-      item.toolName !== 'terminal_run' ||
-      item.command !== input.command ||
-      item.workdir !== rootPath
-    )
-      throw Error('审批内容与临时工作区的测试指令不符')
-    await decideWorkbenchApprovalBatch(runtime, page, { event, action: 'approve' })
-    event = await waitForWorkbenchAiEvent(runtime, {
-      name: '终端返回',
+    if (message) await sendWorkbenchMessage(page, message)
+    const timeoutMs = (maxWaitSeconds + 10) * 1000
+    let event = await waitForWorkbenchAiEvent(runtime, {
+      fromIndex,
+      name: '终端执行或审批',
       timeoutMs,
-      matches: (e) => e.type === 'tool_call_result'
+      matches: (e) =>
+        e.type === 'terminal_review_started' ||
+        e.type === 'approval_batch_required' ||
+        e.type === 'tool_call_result'
     })
+    if (event.type === 'terminal_review_started') {
+      // The local provider cannot assess a command. Exercise the normal manual review fallback.
+      chat.reply({ error: 401 })
+      event = await waitForWorkbenchAiEvent(runtime, {
+        fromIndex,
+        name: '等待人工审批',
+        timeoutMs: 10000,
+        matches: (e) => e.type === 'approval_batch_required'
+      })
+    }
+    if (event.type === 'approval_batch_required') {
+      const [item] = event.items
+      if (
+        event.items.length !== 1 ||
+        item.toolName !== 'terminal_run' ||
+        item.command !== command ||
+        item.workdir !== rootPath
+      )
+        throw Error('审批内容与临时工作区的测试指令不符')
+      await decideWorkbenchApprovalBatch(runtime, page, { event, action: 'approve' })
+      event = await waitForWorkbenchAiEvent(runtime, {
+        fromIndex,
+        name: '终端返回',
+        timeoutMs,
+        matches: (e) => e.type === 'tool_call_result'
+      })
+    }
+    if (event.type !== 'tool_call_result' || event.toolName !== 'terminal_run' || !event.result)
+      throw Error('没有终端结果')
+    return event.result
   }
-  if (event.type !== 'tool_call_result' || event.toolName !== 'terminal_run' || !event.result)
-    throw Error('没有终端结果')
-  return { chat, result: event.result }
+  const result = await runCommand(input.command, input.maxWaitSeconds, input.message)
+  return { chat, result, runCommand }
 }

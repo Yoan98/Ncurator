@@ -1,3 +1,4 @@
+import { casesForRequirements } from '../test/requirement-selection.mjs'
 import { checkTestSources } from './shared/test-source.mjs'
 import { realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -20,6 +21,7 @@ const VALUE_OPTIONS = new Set([
   '--suite',
   '--group',
   '--case',
+  '--requirement',
   '--impact-reason'
 ])
 const FLAG_OPTIONS = new Set([
@@ -53,12 +55,14 @@ export const readRegressionSelection = (args) => {
   const suite = valueAfter(args, '--suite')
   const groups = []
   const caseIds = []
+  const requirements = []
   for (let index = 0; index < args.length; index += 1) {
     const name = args[index]
-    if (name === '--group' || name === '--case') {
+    if (name === '--group' || name === '--case' || name === '--requirement') {
       const value = args[index + 1]
       if (!value || value.startsWith('--')) throw new Error(`${name} requires a value`)
       if (name === '--group') groups.push(value)
+      else if (name === '--requirement') requirements.push(value)
       else caseIds.push(value)
       index += 1
     }
@@ -72,6 +76,18 @@ export const readRegressionSelection = (args) => {
 
   const gatesOnly = args.includes('--gates-only')
   const impactReason = valueAfter(args, '--impact-reason').trim()
+  if (requirements.length) {
+    if (
+      !args.includes('--test-only') ||
+      gatesOnly ||
+      domain ||
+      suite ||
+      groups.length ||
+      caseIds.length
+    )
+      throw new Error('--requirement requires --test-only and cannot be mixed with other selectors')
+    caseIds.push(...casesForRequirements(requirements))
+  }
   if (gatesOnly && (domain || suite || groups.length || caseIds.length))
     throw new Error('--gates-only cannot be mixed with other regression selectors')
   if (gatesOnly && !impactReason) throw new Error('--gates-only requires --impact-reason')
@@ -94,6 +110,7 @@ export const readRegressionSelection = (args) => {
       ...(domain ? { domain } : {}),
       ...(suite ? { suite } : {}),
       ...(groups.length > 0 ? { groups } : {}),
+      ...(requirements.length ? { requirements: [...new Set(requirements)] } : {}),
       ...(caseIds.length > 0 ? { cases: caseIds } : {}),
       ...(freshKnowledgeCache ? { freshKnowledgeCache: true } : {})
     }
@@ -107,6 +124,7 @@ export const hasRegressionSelectionArgs = (args) =>
       '--suite',
       '--group',
       '--case',
+      '--requirement',
       '--fresh-knowledge-cache',
       '--gates-only',
       '--impact-reason'

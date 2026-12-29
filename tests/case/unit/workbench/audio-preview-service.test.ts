@@ -120,12 +120,14 @@ describe('AudioPreviewService', () => {
     expect(converted.status).toBe(200)
     expect(converted.headers.get('content-type')).toBe('audio/mp4')
 
+    expect(await service.open(source, ready.id)).toEqual(ready)
     const reopened = await service.open(source)
     expect(reopened).toMatchObject({ status: 'ready', converted: true, codec: 'aac' })
 
     const later = new Date(Date.now() + 5000)
     await fs.utimes(source, later, later)
-    const changed = await service.open(source)
+    const changed = await service.open(source, ready.id)
+    expect(changed.id).not.toBe(ready.id)
     expect(changed.status).toBe('converting')
   })
 

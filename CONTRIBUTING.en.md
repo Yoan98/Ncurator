@@ -37,11 +37,11 @@ pnpm dev
 | `pnpm run dev:test`              | Start the desktop app from source with local test services |
 | `pnpm dev:no-sidecar`            | Start desktop development without preparing the web crawling sidecar               |
 | `pnpm build:computer-use` | Build the native desktop control component separately |
-| `pnpm doc:check`                | Check local documentation links, script names and test registration |
+| `pnpm check:docs` / `pnpm check:tests`                | Check local documentation links, script names and test registration |
 | `pnpm typecheck`                 | Check Main and Renderer types                                                      |
 | `pnpm lint`                      | Run ESLint                                                                         |
 | `pnpm test:unit --suite <suite>` | Run an affected Unit suite                                                         |
-| `pnpm test:ai:non-live`          | Run AI backend checks that do not require live models                              |
+| `pnpm test:ai:integration`          | Run AI integration checks that do not require live models                              |
 | `pnpm build:unpack`              | Build and audit the unpacked app for the current platform                          |
 | `pnpm build:win`                 | Build a Windows x64 installer on Windows                                           |
 | `pnpm build:mac:arm64`           | Build a macOS arm64 installer on an Apple silicon Mac                              |

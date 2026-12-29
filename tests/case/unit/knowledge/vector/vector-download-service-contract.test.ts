@@ -1,59 +1,63 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { afterEach, beforeEach, describe, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EmbeddingService } from '../../../../../src/main/services/vector/EmbeddingService'
 import { ModelService } from '../../../../../src/main/services/model/ModelService'
-import { VectorModelDownloadService } from '../../../../../src/main/services/model/VectorModelDownloadService'
 import type { ModelDownloadProgress } from '../../../../../src/shared/modelSources'
-import type { ModelDownloadProgressReporter } from '../../../../../src/main/services/model/ModelService'
 import { runBackendCase } from '../../../../harness/backend/run-backend-case'
 import { TransformersEmbeddingExecutor } from '../../../../../src/main/services/vector/runtime/TransformersEmbeddingExecutor'
 
 const REPO_A = 'jinaai/jina-embeddings-v2-base-zh'
 const REPO_B = 'jinaai/jina-embeddings-v2-base-zh-secondary'
 const ACTIVE_DOWNLOAD_SNAPSHOT_FILE = '.active-vector-download.json'
-const SNAPSHOT_REPO_ID = REPO_A
-
-type VectorModelDownloadServiceStatics = typeof VectorModelDownloadService & {
-  instance: VectorModelDownloadService | null
-}
-
-const waitForCondition = async (predicate: () => boolean, timeoutMs = 5000): Promise<void> => {
-  const deadline = Date.now() + timeoutMs
-  while (!predicate()) {
-    if (Date.now() >= deadline) {
-      throw new Error('condition not met before timeout')
-    }
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 20)
-    })
-  }
-}
-
-const resolveSnapshotPath = (): string =>
-  path.join(isolatedModelsPath, ACTIVE_DOWNLOAD_SNAPSHOT_FILE)
-
 let isolatedModelsPath = ''
-let originalModelsPath = ''
+const resolveSnapshotPath = () => path.join(isolatedModelsPath, ACTIVE_DOWNLOAD_SNAPSHOT_FILE)
 
 beforeEach(async () => {
-  originalModelsPath = process.env.NCURATOR_MODELS_PATH || ''
   isolatedModelsPath = await fs.promises.mkdtemp(
     path.join(os.tmpdir(), 'ncurator-vector-contract-')
   )
-  process.env.NCURATOR_MODELS_PATH = isolatedModelsPath
+  vi.stubEnv('NCURATOR_MODELS_PATH', isolatedModelsPath)
 })
 
 afterEach(async () => {
   vi.restoreAllMocks()
-  ;(VectorModelDownloadService as VectorModelDownloadServiceStatics).instance = null
-  if (originalModelsPath) {
-    process.env.NCURATOR_MODELS_PATH = originalModelsPath
-  } else {
-    delete process.env.NCURATOR_MODELS_PATH
-  }
+  vi.unstubAllEnvs()
   await fs.promises.rm(isolatedModelsPath, { recursive: true, force: true })
+})
+
+const setupDownload = async () => {
+  // 以新模块隔离单例和下载快照，不改写服务的私有状态。
+  vi.resetModules()
+  const { VectorModelDownloadService } = await import(
+    '../../../../../src/main/services/model/VectorModelDownloadService'
+  )
+  const modelService = ModelService.getInstance()
+  const embeddingService = new EmbeddingService({
+    executor: new TransformersEmbeddingExecutor({ modelsPath: isolatedModelsPath, modelName: REPO_A })
+  })
+  const service = VectorModelDownloadService.getInstance({ modelService, embeddingService })
+  const progressEvents: ModelDownloadProgress[] = []
+  const unsubscribe = service.onProgress((event) => progressEvents.push(event))
+  const initialize = vi.spyOn(embeddingService, 'initialize')
+  const download = vi.spyOn(modelService, 'downloadModel')
+  vi.spyOn(modelService, 'isModelDownloaded').mockReturnValue(false)
+  const finish = () => {
+    unsubscribe()
+    expect(initialize).not.toHaveBeenCalled()
+    return { progressEvents, activeDownloadAfterFinish: service.getActiveDownload() }
+  }
+  return { modelService, service, download, finish }
+}
+
+const progress = (repoId: string, percent = 42, totalFiles = 3, completedFiles = 1): ModelDownloadProgress => ({
+  repoId,
+  file: 'onnx/model.onnx',
+  status: 'downloading',
+  progress: percent,
+  totalFiles,
+  completedFiles
 })
 
 describe('unit vector download service contract', () => {
@@ -68,57 +72,20 @@ describe('unit vector download service contract', () => {
       fixtures: [],
       runMode: 'single',
       execute: async () => {
-        const modelService = ModelService.getInstance()
-        const embeddingService = new EmbeddingService({
-          executor: new TransformersEmbeddingExecutor({
-            modelsPath: isolatedModelsPath,
-            modelName: REPO_A
-          })
-        })
-        const service = VectorModelDownloadService.getInstance({
-          modelService,
-          embeddingService
-        })
-        const progressEvents: ModelDownloadProgress[] = []
-        let releaseFirstDownload: (() => void) | null = null
-        const firstDownloadSettled = new Promise<void>((resolve) => {
-          releaseFirstDownload = resolve
-        })
-
-        vi.spyOn(modelService, 'downloadModel').mockImplementation(
-          async (repoId: string, reporter?: ModelDownloadProgressReporter) => {
-            reporter?.({
-              repoId,
-              file: 'onnx/model.onnx',
-              status: 'downloading',
-              progress: 42,
-              totalFiles: 3,
-              completedFiles: 1
-            })
-            await firstDownloadSettled
-            return { success: true }
-          }
-        )
-        const initializeSpy = vi.spyOn(embeddingService, 'initialize')
-
-        const unsubscribe = service.onProgress((payload) => {
-          progressEvents.push(payload)
+        const { service, download, finish } = await setupDownload()
+        const gate = Promise.withResolvers<void>()
+        download.mockImplementation(async (repoId, reporter) => {
+          reporter?.(progress(repoId))
+          await gate.promise
+          return { success: true }
         })
 
         const firstTask = service.startDownload(REPO_A)
         const secondResult = await service.startDownload(REPO_B)
-        releaseFirstDownload?.()
+        gate.resolve()
         const firstResult = await firstTask
-        unsubscribe()
-        if (initializeSpy.mock.calls.length !== 0)
-          throw new Error('download must not initialize embedding')
-
-        return {
-          firstResult,
-          secondResult,
-          progressEvents,
-          activeDownloadAfterFinish: service.getActiveDownload()
-        }
+        expect(download).toHaveBeenCalledTimes(1)
+        return { firstResult, secondResult, ...finish() }
       },
       assert: async (result, runtime) => {
         runtime.assertThat(result.firstResult.success === true, {
@@ -132,7 +99,7 @@ describe('unit vector download service contract', () => {
             String(result.secondResult.error || '').includes('download already running'),
           {
             name: 'vector-download-rejects-second-task-while-active',
-            message: '已有下载任务时，新的下载入口不可继续触发新任务，对齐 SET-VECTOR-002-AC1。',
+            message: '已有下载任务时，新的下载入口不可继续触发新任务。',
             data: result
           }
         )
@@ -149,7 +116,7 @@ describe('unit vector download service contract', () => {
           {
             name: 'vector-download-contract-keeps-progress-channel-shape',
             message:
-              '活跃下载任务应持续上报百分比、当前文件、已完成文件数和总文件数字段，对齐 SET-VECTOR-002-AC2。',
+              '活跃下载任务应持续上报百分比、当前文件、已完成文件数和总文件数字段。',
             data: result
           }
         )
@@ -182,87 +149,37 @@ describe('unit vector download service contract', () => {
       suite: 'knowledge',
       groups: ['vector'],
       description:
-        '下载中的向量模型允许删除：删除应中断活跃下载任务、收敛到取消态并移除模型文件，而不是返回 download in progress。',
+        '删除下载中的模型时，取消下载并触发文件清理。',
       fixtures: [],
       runMode: 'single',
       execute: async () => {
-        const modelService = ModelService.getInstance()
-        const embeddingService = new EmbeddingService({
-          executor: new TransformersEmbeddingExecutor({
-            modelsPath: isolatedModelsPath,
-            modelName: REPO_A
+        const { service, modelService, download, finish } = await setupDownload()
+        download.mockImplementation(async (repoId, reporter, signal) => {
+          if (!signal) throw new Error('下载缺少取消信号')
+          reporter?.(progress(repoId))
+          return new Promise<never>((_, reject) => {
+            const onAbort = () => reject(new Error('download aborted'))
+            if (signal.aborted) onAbort()
+            else signal.addEventListener('abort', onAbort, { once: true })
           })
         })
-        const service = VectorModelDownloadService.getInstance({
-          modelService,
-          embeddingService
-        })
-        const progressEvents: ModelDownloadProgress[] = []
-
-        let capturedSignal: AbortSignal | null = null
-        const downloadSpy = vi
-          .spyOn(modelService, 'downloadModel')
-          .mockImplementation(
-            async (
-              repoId: string,
-              reporter?: ModelDownloadProgressReporter,
-              signal?: AbortSignal
-            ) => {
-              capturedSignal = signal || null
-              reporter?.({
-                repoId,
-                file: 'onnx/model.onnx',
-                status: 'downloading',
-                progress: 42,
-                totalFiles: 3,
-                completedFiles: 1
-              })
-              await new Promise<void>((resolve, reject) => {
-                if (signal?.aborted) {
-                  reject(new Error('download aborted'))
-                  return
-                }
-                signal?.addEventListener(
-                  'abort',
-                  () => {
-                    reject(new Error('download aborted'))
-                  },
-                  { once: true }
-                )
-              })
-              return { success: true }
-            }
-          )
-        const deleteSpy = vi.spyOn(modelService, 'deleteModel').mockResolvedValue({ success: true })
-        const initializeSpy = vi.spyOn(embeddingService, 'initialize')
-
-        const unsubscribe = service.onProgress((payload) => {
-          progressEvents.push(payload)
-        })
-
-        const downloadTask = service.startDownload(REPO_A)
-        await waitForCondition(() => downloadSpy.mock.calls.length === 1)
-
+        const remove = vi.spyOn(modelService, 'deleteModel').mockResolvedValue({ success: true })
+        const task = service.startDownload(REPO_A)
+        await expect.poll(() => download.mock.calls.length).toBe(1)
         const deleteResult = await service.deleteModel(REPO_A)
-        const downloadResult = await downloadTask
-        unsubscribe()
-        if (initializeSpy.mock.calls.length !== 0)
-          throw new Error('download must not initialize embedding')
-
         return {
-          downloadResult,
+          downloadResult: await task,
           deleteResult,
-          deleteCalls: deleteSpy.mock.calls.map((call) => call[0]),
-          signalAborted: Boolean(capturedSignal?.aborted),
-          progressEvents,
-          activeDownloadAfterFinish: service.getActiveDownload()
+          deleteCalls: remove.mock.calls.map(([id]) => id),
+          signalAborted: download.mock.calls[0]?.[2]?.aborted === true,
+          ...finish()
         }
       },
       assert: async (result, runtime) => {
         runtime.assertThat(result.deleteResult.success === true, {
           name: 'vector-delete-while-active-succeeds',
           message:
-            '下载中的模型执行删除应成功返回，而不是拒绝 download in progress，对齐 SET-VECTOR-004-AC5。',
+            '下载中的模型可以删除。',
           data: result
         })
 
@@ -325,106 +242,55 @@ describe('unit vector download service contract', () => {
       fixtures: [],
       runMode: 'single',
       execute: async () => {
-        ;(VectorModelDownloadService as VectorModelDownloadServiceStatics).instance = null
-        const modelService = ModelService.getInstance()
-        const embeddingService = new EmbeddingService({
-          executor: new TransformersEmbeddingExecutor({
-            modelsPath: isolatedModelsPath,
-            modelName: SNAPSHOT_REPO_ID
-          })
-        })
-        const service = VectorModelDownloadService.getInstance({
-          modelService,
-          embeddingService
-        })
-        const progressEvents: ModelDownloadProgress[] = []
-        let releaseDownload: (() => void) | null = null
-        const blockedDownload = new Promise<void>((resolve) => {
-          releaseDownload = resolve
-        })
-
-        await fs.promises.mkdir(isolatedModelsPath, { recursive: true })
+        const { service, download, finish } = await setupDownload()
+        const gate = Promise.withResolvers<void>()
         await fs.promises.writeFile(
           resolveSnapshotPath(),
-          JSON.stringify(
-            {
-              repoId: SNAPSHOT_REPO_ID,
-              source: 'huggingface-mirror',
-              status: 'downloading',
-              progress: 18,
-              currentFile: 'onnx/model.onnx',
-              totalFiles: 4,
-              completedFiles: 0,
-              updatedAt: Date.now()
-            },
-            null,
-            2
-          ),
+          JSON.stringify({
+            repoId: REPO_A,
+            source: 'huggingface-mirror',
+            status: 'downloading',
+            progress: 18,
+            currentFile: 'onnx/model.onnx',
+            totalFiles: 4,
+            completedFiles: 0,
+            updatedAt: Date.now()
+          }),
           'utf8'
         )
-
-        const downloadSpy = vi
-          .spyOn(modelService, 'downloadModel')
-          .mockImplementation(async (repoId: string, reporter?: ModelDownloadProgressReporter) => {
-            reporter?.({
-              repoId,
-              file: 'onnx/model.onnx',
-              status: 'downloading',
-              progress: 64,
-              totalFiles: 4,
-              completedFiles: 2
-            })
-            await blockedDownload
-            return { success: true }
-          })
-        vi.spyOn(modelService, 'isModelDownloaded').mockReturnValue(false)
-        const initializeSpy = vi.spyOn(embeddingService, 'initialize')
-
-        const unsubscribe = service.onProgress((payload) => {
-          progressEvents.push(payload)
+        download.mockImplementation(async (repoId, reporter) => {
+          reporter?.(progress(repoId, 64, 4, 2))
+          await gate.promise
+          return { success: true }
         })
-
         await service.initialize()
-        await waitForCondition(() => downloadSpy.mock.calls.length === 1)
-
+        await expect.poll(() => download.mock.calls.length).toBe(1)
         const activeDownloadDuringResume = service.getActiveDownload()
-        const resumedDownloadTask = downloadSpy.mock.results[0]?.value as
-          | Promise<{ success: boolean }>
-          | undefined
-
-        releaseDownload?.()
-        if (resumedDownloadTask) {
-          await resumedDownloadTask
-        }
-        await waitForCondition(() => service.getActiveDownload() === null)
-        unsubscribe()
-        if (initializeSpy.mock.calls.length !== 0)
-          throw new Error('download must not initialize embedding')
-
+        gate.resolve()
+        await expect.poll(() => service.getActiveDownload(), { timeout: 5000 }).toBeNull()
         return {
-          resumedRepoId: downloadSpy.mock.calls[0]?.[0] || '',
-          resumedSource: downloadSpy.mock.calls[0]?.[3] ?? null,
+          resumedRepoId: download.mock.calls[0]?.[0] || '',
+          resumedSource: download.mock.calls[0]?.[3] ?? null,
           activeDownloadDuringResume,
-          progressEvents,
-          activeDownloadAfterFinish: service.getActiveDownload(),
+          ...finish(),
           snapshotExistsAfterFinish: fs.existsSync(resolveSnapshotPath())
         }
       },
       assert: async (result, runtime) => {
         runtime.assertThat(
-          result.resumedRepoId === SNAPSHOT_REPO_ID &&
+          result.resumedRepoId === REPO_A &&
             result.resumedSource === 'huggingface-mirror' &&
             result.activeDownloadDuringResume?.source === 'huggingface-mirror',
           {
             name: 'vector-startup-resume-starts-saved-download',
             message:
-              'When startup finds a persisted active download snapshot, it should resume the same vector model download in the background to satisfy SET-VECTOR-002-AC4.',
+              'When startup finds a persisted active download snapshot, it should resume the same vector model download in the background.',
             data: result
           }
         )
 
         runtime.assertThat(
-          result.activeDownloadDuringResume?.repoId === SNAPSHOT_REPO_ID &&
+          result.activeDownloadDuringResume?.repoId === REPO_A &&
             result.progressEvents.some(
               (event) =>
                 event.status === 'downloading' &&
@@ -434,7 +300,7 @@ describe('unit vector download service contract', () => {
           {
             name: 'vector-startup-resume-keeps-progress-stream',
             message:
-              'A resumed startup download should continue emitting progress for the saved model so the renderer can restore background progress state, aligning with SET-VECTOR-002-AC4.',
+              'A resumed startup download should continue emitting progress for the saved model so the renderer can restore background progress state.',
             data: result
           }
         )

@@ -23,7 +23,6 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const Database = require('better-sqlite3')
 
-const DAY_MS = 24 * 60 * 60 * 1000
 const TIMELINE_SEED_PARTNER_NAME = '时间轴 · 预览'
 const TIMELINE_SEED_MARKER = '[timeline-seed]'
 
@@ -36,17 +35,6 @@ const parseArgs = (argv) => {
     else if (token === '--db') args.db = String(argv[++index] || '').trim()
   }
   return args
-}
-
-const startOfLocalDay = (timestamp) => {
-  const date = new Date(timestamp)
-  date.setHours(0, 0, 0, 0)
-  return date.getTime()
-}
-
-const atDaysAgo = (daysAgo, hour = 10) => {
-  const dayStart = startOfLocalDay(Date.now()) - daysAgo * DAY_MS
-  return dayStart + hour * 60 * 60 * 1000
 }
 
 const defaultDbPath = () =>
@@ -157,18 +145,23 @@ const main = () => {
 
   const { partner, created } = ensureTimelinePartner(db)
 
+  // 用同一个本地日历基准，避免夏令时或午夜前后产生日期偏移。
   const now = Date.now()
+  const today = new Date(now)
+  const year = today.getFullYear()
+  const month = today.getMonth()
+  const day = today.getDate()
   const seeds = [
-    { at: atDaysAgo(400), text: `${TIMELINE_SEED_MARKER} 两年前左右的一条记录` },
-    { at: atDaysAgo(200), text: `${TIMELINE_SEED_MARKER} 去年某月的一条记录` },
-    { at: atDaysAgo(120), text: `${TIMELINE_SEED_MARKER} 今年更早月份的对话 A` },
-    { at: atDaysAgo(90), text: `${TIMELINE_SEED_MARKER} 今年更早月份的对话 B` },
-    { at: atDaysAgo(45), text: `${TIMELINE_SEED_MARKER} 约一个半月前` },
-    { at: atDaysAgo(44), text: `${TIMELINE_SEED_MARKER} 约一个半月前次日` },
-    { at: atDaysAgo(20), text: `${TIMELINE_SEED_MARKER} 二十天前` },
-    { at: atDaysAgo(3), text: `${TIMELINE_SEED_MARKER} 四天前（近一周内）` },
-    { at: atDaysAgo(1), text: `${TIMELINE_SEED_MARKER} 昨天的消息` },
-    { at: now - 60_000, text: `${TIMELINE_SEED_MARKER} 今天刚刚说的话` }
+    { at: new Date(year - 2, 0, 10, 10).getTime(), text: `${TIMELINE_SEED_MARKER} 前年的消息` },
+    { at: new Date(year - 1, 0, 10, 10).getTime(), text: `${TIMELINE_SEED_MARKER} 去年一月` },
+    { at: new Date(year, month - 1, 8, 10).getTime(), text: `${TIMELINE_SEED_MARKER} 上月上旬` },
+    { at: new Date(year, month - 1, 18, 10).getTime(), text: `${TIMELINE_SEED_MARKER} 上月中旬` },
+    { at: new Date(year, month, day - 3, 23).getTime(), text: `${TIMELINE_SEED_MARKER} 三天前` },
+    { at: new Date(year, month, day - 3, 23, 29).getTime(), text: `${TIMELINE_SEED_MARKER} 同日短间隔` },
+    { at: new Date(year, month, day - 3, 23, 59).getTime(), text: `${TIMELINE_SEED_MARKER} 正好半小时` },
+    { at: new Date(year, month, day - 2, 0, 3).getTime(), text: `${TIMELINE_SEED_MARKER} 跨日短间隔` },
+    { at: new Date(year, month, day - 1, 10).getTime(), text: `${TIMELINE_SEED_MARKER} 昨天的消息` },
+    { at: now, text: `${TIMELINE_SEED_MARKER} 今天刚刚说的话` }
   ]
 
   if (!args.force && hasCompleteSeed(db, partner.id, seeds.length)) {

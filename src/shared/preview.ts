@@ -44,5 +44,5 @@ export type AudioPreviewSnapshot = PreviewResource & {
   error?: 'source_unavailable' | 'conversion_failed' | 'unsupported'
 }
 
-export type AudioPreviewOpenRequest = { source: string }
+export type AudioPreviewOpenRequest = { source: string; resumeId?: string }
 export type AudioPreviewConvertRequest = { id: string; forceTranscode?: boolean }

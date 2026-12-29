@@ -51,7 +51,7 @@ describe('conversationProjection', () => {
     expect(messages.find((m) => m.id === 'active-assistant')).not.toHaveProperty('runDurationMs')
   })
 
-  it('replays persisted timing, follow-up order and attachments together (WB-COMPOSER-016-AC3)', () => {
+  it('replays persisted timing, follow-up order and attachments together', () => {
     const run = buildRun({ id: 'task', createdAt: 1000, finishedAt: 43000, finalAnswer: '完成' })
     const attachment = {
       id: 'file',

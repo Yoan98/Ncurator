@@ -99,7 +99,7 @@ describe('app update publish config', () => {
     expect(packageJson.scripts['test:settings']).toBeUndefined()
     expect(packageJson.scripts['test:workbench']).toBeUndefined()
     expect(packageJson.scripts['build:mac']).toBeUndefined()
-    expect(packageJson.scripts['test:ai:backend']).toContain('--domain ai')
+    expect(packageJson.scripts['test:ai:integration']).toContain('--domain ai')
     expect(packageJson.scripts['test:settings:e2e']).toContain('--domain settings')
     expect(packageJson.scripts['test:workbench:e2e']).toContain('--domain workbench')
     expect(packageJson.scripts['build:mac:arm64']).toContain('distributions.mjs mac')
@@ -209,7 +209,7 @@ describe('app update publish config', () => {
       readFile(path.resolve('scripts/test/workflow.mjs'), 'utf8'),
       readFile(path.resolve('scripts/test/validate-test-architecture.mjs'), 'utf8'),
       readFile(
-        path.resolve('tests/case/settings/workspace/files/workspace-prepare-refresh.e2e.test.ts'),
+        path.resolve('tests/case/e2e/settings/workspace/files/workspace-prepare-refresh.e2e.test.ts'),
         'utf8'
       ),
       readFile(path.resolve('scripts/release/macos.mjs'), 'utf8')

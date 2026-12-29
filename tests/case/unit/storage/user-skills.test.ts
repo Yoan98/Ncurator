@@ -101,6 +101,8 @@ describe('shared user Skill files and partner bindings', () => {
     fs.writeFileSync(script, `#!/bin/sh\ntouch '${path.join(root, 'unexpected-execution')}'\n`, {
       mode: 0o751
     })
+    // Creation modes are filtered by the caller's umask. Set the exact fixture mode.
+    if (process.platform !== 'win32') fs.chmodSync(script, 0o751)
     const raw = fs.readFileSync(path.join(directory, 'SKILL.md'), 'utf8')
     service.create({ name: 'other', description: 'Other', body: 'Keep' })
     service.setEnabled('alice', ['other'])
@@ -670,7 +672,8 @@ describe('shared user Skill files and partner bindings', () => {
         { mode: 0o755 }
       )
       fs.chmodSync(path.join(source, 'run.sh'), 0o4755)
-      fs.writeFileSync(path.join(source, 'data.txt'), 'data', { mode: 0o644 })
+      fs.writeFileSync(path.join(source, 'data.txt'), 'data')
+      fs.chmodSync(path.join(source, 'data.txt'), 0o644)
       const skill = importSkill(source)
       const target = path.join(root, 'skills', skill.name)
       expect(fs.existsSync(marker)).toBe(false)
