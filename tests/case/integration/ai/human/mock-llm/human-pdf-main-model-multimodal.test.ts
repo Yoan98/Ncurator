@@ -4,12 +4,14 @@ import path from 'node:path'
 import { AIMessage, type BaseMessage } from '@langchain/core/messages'
 import {
   FREE_MODEL_CATALOG_CACHE_VERSION,
+  toFreeModelConfigId,
   type FreeModelCatalogEntry
 } from '../../../../../../src/shared/freeModels'
 import { projectMessageLogRecords } from '../../../../../../src/main/services/ai/human/memory/transcript'
 import { messagesFromLogEntries } from '../../../../../../src/main/services/ai/human/memory/conversationLogMessages'
 import { projectMessagesForMainModel } from '../../../../../../src/main/services/ai/human/memory/multimodal'
-import { getAppRuntime } from '../../../../../../src/main/services/app/AppRuntime'
+import { seedFreeModelToken } from '../../../../../../src/main/services/officialApi/freeModelToken'
+import { getAppRuntime, serviceApiUrl } from '../../../../../../src/main/services/app/AppRuntime'
 import { createHumanTestRunner } from '../../../../../harness/backend/humanHarness'
 import { runBackendCase } from '../../../../../harness/backend/run-backend-case'
 import {
@@ -37,22 +39,26 @@ describe('ai human mock-llm backend', () => {
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
           'base64'
         )
+        const executionId = '9007199254740993'
         const entry: FreeModelCatalogEntry = {
-          id: 'test-text-only',
+          id: executionId,
+          executionId,
           providerKind: 'openai-compatible',
-          modelName: 'test-text-only',
+          modelName: executionId,
           label: 'Test text only',
           description: '',
           capabilities: ['text'],
           iconUrl: 'https://example.test/icon.png',
-          baseUrl: 'https://cubebun.com/api/v1/free',
-          apiKey: `test.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 5400 })).toString('base64url')}.signature`
+          baseUrl: serviceApiUrl('/api/v2/free'),
+          apiKey: ''
         }
+        const token = `test.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 5400 })).toString('base64url')}.signature`
+        seedFreeModelToken(token, new URL(entry.baseUrl).origin)
         await fs.mkdir(userDataPath, { recursive: true })
         await fs.writeFile(imagePath, imageBytes)
-        const { distribution, locale } = getAppRuntime()
+        const { locale } = getAppRuntime()
         await fs.writeFile(
-          path.join(userDataPath, `${distribution}-${locale}-free-models-catalog.json`),
+          path.join(userDataPath, `${locale}-free-models-catalog.json`),
           JSON.stringify({
             schemaVersion: FREE_MODEL_CATALOG_CACHE_VERSION,
             fetchedAt: Date.now(),
@@ -64,7 +70,7 @@ describe('ai human mock-llm backend', () => {
         try {
           let followupMessages: BaseMessage[] = []
           const runner = createHumanTestRunner(runtime, {
-            mainModel: { configId: `free:${entry.id}`, modelName: entry.modelName },
+            mainModel: { configId: toFreeModelConfigId(entry.id), modelName: entry.modelName },
             chatToolsWrapper: (chatTools) => async (request) => {
               if (request.messages.some((message) => message.getType() === 'tool')) {
                 followupMessages = request.messages
