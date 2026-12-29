@@ -509,7 +509,8 @@ describe('sqlite storage core and stores', () => {
       { version: 30, name: 'allow_ai_computer_use' },
       { version: 31, name: 'memory_scopes' },
       { version: 32, name: 'workbench_preferences' },
-      { version: 33, name: 'cubebun_data_paths' }
+      { version: 33, name: 'cubebun_data_paths' },
+      { version: 34, name: 'remove_service_route' }
     ])
 
     const legacyTables = sqlite

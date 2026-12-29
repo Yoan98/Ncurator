@@ -25,7 +25,7 @@ const temporary = async () => {
   return directory
 }
 
-describe('application language and service preferences', () => {
+describe('application preferences', () => {
   it('matches preferred display languages, independently of regions and service routes', () => {
     expect(resolveAppLocale('system', ['ja-JP', 'en-US', 'zh-CN'])).toBe('en')
     expect(resolveAppLocale('system', ['zh-Hans-FI', 'en-US'])).toBe('zh-CN')
@@ -33,14 +33,11 @@ describe('application language and service preferences', () => {
     expect(resolveAppLocale('en', ['zh-CN'])).toBe('en')
   })
 
-  it('ignores an old routing preference and merges independent settings', async () => {
+  it('merges independent settings', async () => {
     const directory = await temporary()
     const sqlite = new SqliteCore(path.join(directory, 'app.sqlite'))
     cores.push(sqlite)
     sqlite.initialize()
-    sqlite
-      .prepare("UPDATE app_settings SET service_route = 'domestic' WHERE id = 'singleton'")
-      .run()
     const store = new AppSettingsStore(sqlite)
     expect(await store.get()).toMatchObject({ language: 'system' })
     expect(await store.get()).not.toHaveProperty('serviceRoute')
@@ -51,8 +48,7 @@ describe('application language and service preferences', () => {
     const saved = await store.get()
     expect(saved).toMatchObject({ language: 'en', systemNotificationsEnabled: false })
     expect(saved).not.toHaveProperty('serviceRoute')
-    expect(sqlite.prepare("SELECT service_route FROM app_settings WHERE id = 'singleton'").get())
-      .toEqual({ service_route: 'domestic' })
+    expect(sqlite.prepare("SELECT name FROM pragma_table_info('app_settings') WHERE name = 'service_route'").get()).toBeUndefined()
   })
 
   it('persists independent display, Office navigation and image preferences across reopening the database', async () => {

@@ -2,7 +2,7 @@ import { buildDesktopAppGatewayHeaders } from '../officialApi/appClient'
 
 const requests = new Map<string, Promise<unknown>>()
 
-// Domestic free and preset models use the same public response. Never cache a completed request here.
+// Free and preset models use the same public response. Never cache a completed request here.
 export function fetchPublicCatalog(url: string): Promise<unknown> {
   const pending = requests.get(url)
   if (pending) return pending

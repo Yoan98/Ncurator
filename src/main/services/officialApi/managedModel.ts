@@ -6,7 +6,7 @@ import { LlmProviderError, type LlmBillingStatus, type LlmProviderDiagnostics } 
 import { isProviderFailureCode, providerFailure, providerFailureMessage } from '../ai/providerFailure'
 import { ManagedAdmissionRejection, NON_REPLAYABLE_MANAGED_CODES } from '../ai/llmRetry'
 import { buildDesktopAppGatewayHeaders } from './appClient'
-import { currentDomesticDesktopAccount } from './desktopAccount'
+import { currentDesktopAccount } from './desktopAccount'
 
 const endpoint = '/api/v2/managed'
 const resultEvent = 'ncurator.result'
@@ -34,7 +34,7 @@ export function forManagedInvocation(config: LlmRuntimeConfig) {
 }
 
 export function resolveManagedRuntimeConfig(configId: string, name: string,
-  scope = currentDomesticDesktopAccount().managedCallScope(), effort?: string): LlmRuntimeConfig {
+  scope = currentDesktopAccount().managedCallScope(), effort?: string): LlmRuntimeConfig {
   const id = managedModelEntryId(configId)
   if (!id) throw new Error('CubeBun模型暂不可用')
   scope.assertCurrent()
@@ -96,7 +96,7 @@ const failure = (
   })
 }
 
-type Scope = ReturnType<ReturnType<typeof currentDomesticDesktopAccount>['managedCallScope']>
+type Scope = ReturnType<ReturnType<typeof currentDesktopAccount>['managedCallScope']>
 type Dependencies = { fetch: typeof fetch }
 
 function frameParts(raw: string) {

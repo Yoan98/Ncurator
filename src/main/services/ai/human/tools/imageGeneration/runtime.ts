@@ -3,7 +3,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 import {
-  currentDomesticDesktopAccount,
+  currentDesktopAccount,
   DesktopAccountError
 } from '../../../../officialApi/desktopAccount'
 import {
@@ -99,7 +99,7 @@ export async function generateImage(
   if (!(await ctx.isImageGenerationEnabled())) throw new Error('生图工具已被用户关闭')
   let account
   try {
-    account = currentDomesticDesktopAccount()
+    account = currentDesktopAccount()
     if (account.getSnapshot().status !== 'signed_in') throw new DesktopAccountError('invalid_grant')
   } catch (error) {
     if (error instanceof DesktopAccountError && error.code === 'invalid_grant')

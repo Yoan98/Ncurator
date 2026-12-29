@@ -12,7 +12,7 @@ afterEach(async () => {
   if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true, force: true })
 })
 
-describe('R2 update metadata', () => {
+describe('COS update metadata', () => {
   it('points latest metadata to immutable versioned assets', async () => {
     temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'ncurator-update-metadata-'))
     const inputDirectory = path.join(temporaryDirectory, 'input')

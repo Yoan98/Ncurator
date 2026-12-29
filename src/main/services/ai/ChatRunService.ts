@@ -65,7 +65,7 @@ import type {
 } from '../../../shared/types'
 import { projectAiConversationMessages } from '../../../shared/workbench/conversationProjection'
 import { buildUserLogContent } from './human/prompts/brain'
-import { currentDomesticDesktopAccount } from '../officialApi/desktopAccount'
+import { currentDesktopAccount } from '../officialApi/desktopAccount'
 import { isManagedModelConfigId, resolveManagedRuntimeConfig } from '../officialApi/managedModel'
 import { BackgroundTasks, type FileChangeOwner } from './run/BackgroundTasks'
 import {
@@ -230,7 +230,7 @@ const INTERRUPTED_RUN_MESSAGE = '运行已中断，请重新发送消息。'
 const PARTIAL_SAVE_DELAY_MS = 500
 
 function bindManagedModel(selection: NonNullable<ChatSubmitRequest['mainModel']>): ManagedRunBinding {
-  const scope = currentDomesticDesktopAccount().managedCallScope()
+  const scope = currentDesktopAccount().managedCallScope()
   return {
     session: scope.session,
     modelConfig: resolveManagedRuntimeConfig(selection.configId, selection.modelName, scope, selection.effort)

@@ -21,7 +21,7 @@ import icon from '../../resources/icon.png?asset'
 import { registerHandlers, registerOpenExternalHandler } from './ipc/handlers'
 import { registerPreviewHandlers, registerPreviewScheme } from './ipc/preview'
 import { desktopProtocolLink } from './ipc/desktopAccount'
-import { cancelDomesticDesktopAuthorization, currentTelemetryUserNo } from './services/officialApi/desktopAccount'
+import { cancelDesktopAuthorization, currentTelemetryUserNo } from './services/officialApi/desktopAccount'
 import { IngestionService } from './services/ingestion/loader'
 import { DEFAULT_EMBEDDING_MODEL_NAME, EmbeddingService } from './services/vector/EmbeddingService'
 import { EmbeddingRuntimeClient } from './services/vector/runtime/EmbeddingRuntimeClient'
@@ -365,7 +365,7 @@ if (!singleInstanceLock) {
   }
 
   if (developmentRendererUrl) {
-    lifecycle.signal.addEventListener('abort', cancelDomesticDesktopAuthorization, { once: true })
+    lifecycle.signal.addEventListener('abort', cancelDesktopAuthorization, { once: true })
   }
   if (process.env.NCURATOR_E2E_OBSERVER) {
     ;(

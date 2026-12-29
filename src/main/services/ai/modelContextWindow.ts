@@ -6,7 +6,7 @@ import { managedModelEntryId } from '../../../shared/managedModels'
 import type { WorkbenchSelectedModel } from '../../../shared/types'
 import { FreeModelCatalogService } from '../llm/FreeModelCatalogService'
 import { PresetModelCatalogService } from '../llm/PresetModelCatalogService'
-import { currentDomesticDesktopAccount, readManagedModels } from '../officialApi/desktopAccount'
+import { currentDesktopAccount, readManagedModels } from '../officialApi/desktopAccount'
 import {
   DEFAULT_MODEL_CONTEXT_WINDOW_TOKENS,
   resolveModelContextTokens
@@ -20,7 +20,7 @@ export const lookupCatalogModelContextTokens = async (
   const managedId = managedModelEntryId(configId)
   if (managedId) {
     try {
-      const catalog = await readManagedModels(currentDomesticDesktopAccount(), false)
+      const catalog = await readManagedModels(currentDesktopAccount(), false)
       const entry = catalog.status === 'ready' ? catalog.models.find(model => model.id === managedId) : undefined
       return resolveModelContextTokens(entry?.contextWindowTokens)
     } catch {

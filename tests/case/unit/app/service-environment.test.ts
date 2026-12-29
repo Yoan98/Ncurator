@@ -69,15 +69,11 @@ function fixture() {
   return { root, settings, save }
 }
 
-describe('domestic service environment selection', () => {
+describe('service environment selection', () => {
   function commentedFixture(environment: 'local' | 'production') {
     const test = fixture()
     test.settings.NCURATOR_SERVICE_ENV = environment
-    for (const name of [
-      ...Object.keys(test.settings),
-      'AI_TEST_DISABLE_DOTENV',
-      'NCURATOR_DISTRIBUTION'
-    ]) {
+    for (const name of [...Object.keys(test.settings), 'AI_TEST_DISABLE_DOTENV']) {
       vi.stubEnv(name, undefined)
     }
     vi.stubEnv(productionKeyName, 'inherited-wrong-environment-key')
@@ -275,7 +271,7 @@ describe('domestic service environment selection', () => {
   })
   it('keeps installed API, website and key on production despite development overrides', async () => {
     const { root } = fixture()
-    const packageKey = 'synthetic-installed-domestic-key'
+    const packageKey = 'synthetic-installed-key'
     writeFileSync(
       path.join(root, 'app-service.json'),
       JSON.stringify({ appKey: packageKey })

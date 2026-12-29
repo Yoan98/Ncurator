@@ -46,11 +46,11 @@ const readSettingsLayout = async (page: Page) =>
 
 describe('application language and brand', () => {
   it(
-    'language-and-service-route',
+    'language-preferences',
     async () => {
       await runE2ECase({
         requirement: 'SET-GENERAL-005',
-        caseId: 'language-and-service-route',
+        caseId: 'language-preferences',
         domain: 'settings',
         suite: 'general',
         description: 'Language changes apply after restart while the brand stays fixed.',

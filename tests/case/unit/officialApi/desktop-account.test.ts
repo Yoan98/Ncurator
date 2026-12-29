@@ -11,7 +11,7 @@ import { HumanMessage, ToolMessage } from '@langchain/core/messages'
 import { tool } from '@langchain/core/tools'
 import { z } from 'zod/v4'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createDomesticDesktopAccount, currentDomesticDesktopAccount, DesktopAccount, DesktopAccountError, readImagePriceRange, readManagedModels } from '../../../../src/main/services/officialApi/desktopAccount'
+import { createDesktopAccount, currentDesktopAccount, DesktopAccount, DesktopAccountError, readImagePriceRange, readManagedModels } from '../../../../src/main/services/officialApi/desktopAccount'
 import { listenForDesktopCallback, type DesktopCallbackListener } from '../../../../src/main/services/officialApi/desktopLoopback'
 import { createManagedModelFetch, forManagedInvocation, resolveManagedRuntimeConfig } from '../../../../src/main/services/officialApi/managedModel'
 import { AI_LLM_CALL_RETRY_INTERVAL_MS } from '../../../../src/main/services/ai/constants'
@@ -118,7 +118,7 @@ function managedDesktopFixture(respond: (requestId: string, attempt: number) => 
     }
     throw new Error('Unexpected request: ' + path)
   }))
-  const account = createDomesticDesktopAccount(() => undefined)
+  const account = createDesktopAccount(() => undefined)
   const login = async (newOwner = userNo) => {
     owner = newOwner
     await account.begin()
@@ -951,7 +951,7 @@ it('rejects a main frame that leaves the trusted entry and suppresses its accoun
     frame.url = 'https://example.invalid/'
     deliver('ncurator://auth/callback?code=' + secret() + '&state=' + state)
     await expect(command(send, 'restore')).rejects.toThrow('desktop_account_forbidden')
-    await expect.poll(() => existsSync(join(dir, 'domestic-account', 'credentials.json'))).toBe(true)
+    await expect.poll(() => existsSync(join(dir, 'account', 'credentials.json'))).toBe(true)
     frame.url = trustedUrl
     await expect.poll(() => command(send, 'restore')).toEqual({ status: 'signed_in', userNo })
     expect(frame.send.mock.calls).toEqual([['desktop-account:changed', { status: 'authorizing' }]])
@@ -975,7 +975,7 @@ it('shares one logout prompt, preserves work on cancellation and ignores a late 
   }, dialogs)
   const command = electron.ipcMain.handle.mock.calls.at(-1)![1]
   await command(event, 'restore')
-  const account = currentDomesticDesktopAccount()
+  const account = currentDesktopAccount()
   const login = async () => {
     await command(event, 'begin')
     const target = electron.shell.openExternal.mock.calls.at(-1)![0] as string
@@ -1268,7 +1268,7 @@ it.each([true, false])('preserves a new login when a delayed old logout succeeds
 
 it('restores and revokes a file-backed session and keeps failed saves and logouts recoverable', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ncurator-account-test-'))
-  const directory = join(dir, 'domestic-account')
+  const directory = join(dir, 'account')
   const path = join(directory, 'credentials.json')
   vi.stubEnv('NCURATOR_USER_DATA_PATH', dir)
   vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'synthetic-desktop-gateway-test-key')
@@ -1282,12 +1282,12 @@ it('restores and revokes a file-backed session and keeps failed saves and logout
     return Response.json(value('stored'))
   }))
   const complete = async () => {
-    const account = createDomesticDesktopAccount(() => {})
+    const account = createDesktopAccount(() => {})
     await account.begin()
     return account.acceptCallback('ncurator://auth/callback?code=' + secret() + '&state=' + state)
   }
   try {
-    await expect(createDomesticDesktopAccount(() => {}).restore()).resolves.toEqual({ status: 'signed_out' })
+    await expect(createDesktopAccount(() => {}).restore()).resolves.toEqual({ status: 'signed_out' })
     mkdirSync(path, { recursive: true })
     await expect(complete()).rejects.toMatchObject({ code: 'storage_unavailable' })
     expect(readdirSync(directory).sort()).toEqual(['credentials.json', 'instance-id', 'restore-blocked'])
@@ -1303,13 +1303,13 @@ it('restores and revokes a file-backed session and keeps failed saves and logout
       return Response.json(value('rotated'))
     })
     vi.stubGlobal('fetch', refresh)
-    await expect(createDomesticDesktopAccount(() => {}).restore()).resolves.toEqual({ status: 'signed_in', userNo })
+    await expect(createDesktopAccount(() => {}).restore()).resolves.toEqual({ status: 'signed_in', userNo })
     expect(refresh).toHaveBeenCalledTimes(1)
     const rotated = readFileSync(path, 'utf8')
     expect(JSON.parse(rotated)).toEqual({ userNo, refreshToken: value('rotated').refreshToken })
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'recovery_unavailable' }, { status: 503 })))
-    await expect(createDomesticDesktopAccount(() => {}).accessToken()).rejects.toMatchObject({ code: 'recovery_unavailable' })
+    await expect(createDesktopAccount(() => {}).accessToken()).rejects.toMatchObject({ code: 'recovery_unavailable' })
     expect(readFileSync(path, 'utf8')).toBe(rotated)
     const fetchLogout = vi.fn(async (url: string, init: RequestInit) => {
       expect(url).toMatch(/\/logout$/u)
@@ -1319,17 +1319,17 @@ it('restores and revokes a file-backed session and keeps failed saves and logout
     vi.stubGlobal('fetch', fetchLogout)
     fetchLogout.mockRejectedValueOnce(new Error('synthetic network outage'))
     filesystem.denyCredentialDeletion = true
-    await expect(createDomesticDesktopAccount(() => {}).logout()).rejects.toMatchObject({ code: 'logout_incomplete' })
+    await expect(createDesktopAccount(() => {}).logout()).rejects.toMatchObject({ code: 'logout_incomplete' })
     expect(readFileSync(path, 'utf8')).toBe(rotated)
-    await expect(createDomesticDesktopAccount(() => {}).accessToken()).rejects.toMatchObject({ code: 'invalid_grant' })
+    await expect(createDesktopAccount(() => {}).accessToken()).rejects.toMatchObject({ code: 'invalid_grant' })
     expect(fetchLogout).toHaveBeenCalledTimes(1)
-    await expect(createDomesticDesktopAccount(() => {}).logout()).rejects.toMatchObject({ code: 'logout_incomplete' })
-    await expect(createDomesticDesktopAccount(() => {}).accessToken()).rejects.toMatchObject({ code: 'invalid_grant' })
+    await expect(createDesktopAccount(() => {}).logout()).rejects.toMatchObject({ code: 'logout_incomplete' })
+    await expect(createDesktopAccount(() => {}).accessToken()).rejects.toMatchObject({ code: 'invalid_grant' })
     expect(fetchLogout).toHaveBeenCalledTimes(2)
     filesystem.denyCredentialDeletion = false
-    await expect(createDomesticDesktopAccount(() => {}).logout()).resolves.toBeUndefined()
+    await expect(createDesktopAccount(() => {}).logout()).resolves.toBeUndefined()
     expect(existsSync(path)).toBe(false)
-    await expect(createDomesticDesktopAccount(() => {}).restore()).resolves.toEqual({ status: 'signed_out' })
+    await expect(createDesktopAccount(() => {}).restore()).resolves.toEqual({ status: 'signed_out' })
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -1559,7 +1559,7 @@ it('requires a matching desktop approval, remembers it for this account only and
     filesystem.denyRemoteWrite = true
     expect(() => host.command({ action: 'allow', peer })).toThrow('synthetic write failure')
     expect(host.command({ action: 'status' })).toMatchObject({ pending: [request], peers: [] })
-    const dir = join(process.env.NCURATOR_USER_DATA_PATH!, 'domestic-account')
+    const dir = join(process.env.NCURATOR_USER_DATA_PATH!, 'account')
     expect(readdirSync(dir).filter(name => name.startsWith('remote-'))).toEqual(['remote-' + userNo + '.json'])
     filesystem.denyRemoteWrite = false
     host.command({ action: 'allow', peer })

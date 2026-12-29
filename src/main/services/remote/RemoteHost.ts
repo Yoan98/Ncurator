@@ -80,7 +80,7 @@ export class RemoteHost {
   }
 
   private path() {
-    const dir = join(getUserDataPath(), 'domestic-account')
+    const dir = join(getUserDataPath(), 'account')
     mkdirSync(dir, { recursive: true })
     return join(dir, 'remote-' + this.owner + '.json')
   }

@@ -17,7 +17,7 @@ describe('published client free model', () => {
     CASE_ID,
     async () => {
       if (process.env.NCURATOR_E2E_APP_TARGET !== 'package') {
-        throw new Error('Run this case against the published domestic package')
+        throw new Error('Run this case against the published package')
       }
       await runE2ECase({
         requirement: 'WB-COMPOSER-007',
@@ -25,7 +25,7 @@ describe('published client free model', () => {
         domain: 'workbench',
         suite: 'conversation',
         groups: ['provider-matrix'],
-        description: '在国内正式包刷新免费目录并发送一条合成消息。',
+        description: '在正式包刷新免费目录并发送一条合成消息。',
         fixtures: [],
         serviceMode: 'real',
         execution: 'live',
@@ -84,7 +84,7 @@ describe('published client free model', () => {
             result.catalogEntries > 0 && result.runCompleted && result.answerPresent,
             {
               name: 'published-free-model-completed',
-              message: '正式国内包通过免费链路完成一次合成调用',
+              message: '正式包通过免费链路完成一次合成调用',
               data: result
             }
           )

@@ -24,7 +24,7 @@ vi.mock('../../../../src/main/services/officialApi/desktopAccount', async (impor
   ...(await importActual<
     typeof import('../../../../src/main/services/officialApi/desktopAccount')
   >()),
-  currentDomesticDesktopAccount: () => account
+  currentDesktopAccount: () => account
 }))
 vi.mock(
   '../../../../src/main/services/app/ServiceEnvironment',

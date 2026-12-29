@@ -9,7 +9,7 @@ import {
 } from '../../shared/desktopAccount'
 import { getAppRuntime } from '../services/app/AppRuntime'
 import { MANAGED_MODELS_GET, type ImagePriceRange, type ManagedModelsResult } from '../../shared/managedModels'
-import { createDomesticDesktopAccount, readImagePriceRange, readManagedModels, type DesktopAccount } from '../services/officialApi/desktopAccount'
+import { createDesktopAccount, readImagePriceRange, readManagedModels, type DesktopAccount } from '../services/officialApi/desktopAccount'
 import { listenForDesktopCallback, type DesktopCallbackListener } from '../services/officialApi/desktopLoopback'
 import type { ChatRunService } from '../services/ai/ChatRunService'
 import type { ConfirmDialogWindowService } from '../services/ConfirmDialogWindowService'
@@ -93,7 +93,7 @@ export function registerDesktopAccount(
     const window = requireAccountPage(event)
     if (!['restore', 'begin', 'cancel', 'logout', 'profile', 'wallet', 'refresh-wallet'].includes(command)) throw new Error('desktop_account_invalid_command')
     try {
-      account ??= createDomesticDesktopAccount(snapshot => {
+      account ??= createDesktopAccount(snapshot => {
         if (account) remote?.bind(account)
         const contents = currentWindow()?.webContents
         if (!contents || contents.isDestroyed()) return

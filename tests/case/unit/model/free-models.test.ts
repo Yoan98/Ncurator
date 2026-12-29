@@ -202,10 +202,10 @@ describe('catalog refresh failures', () => {
 })
 
 describe('自定义内置型号目录', () => {
-  it('国内包只匹配内置服务商，保留精确调用名，并接受服务端主动清空目录', async () => {
+  it('只匹配内置服务商，保留精确调用名，并接受服务端主动清空目录', async () => {
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-custom-catalog-'))
     vi.stubEnv('NCURATOR_USER_DATA_PATH', folder)
-    vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-domestic-catalog-app-key')
+    vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-catalog-app-key')
     const catalogPath = 'https://api.cubebun.com/api/v1/model-catalog'
     const row = {
       kind: 'custom',
@@ -261,11 +261,11 @@ describe('自定义内置型号目录', () => {
 
 })
 
-it('uses numeric domestic model identity and ignores retired alias metadata', async () => {
+it('uses numeric model identity and ignores retired alias metadata', async () => {
   vi.resetModules()
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-free-catalog-v4-'))
   vi.stubEnv('NCURATOR_USER_DATA_PATH', folder)
-  vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-domestic-catalog-app-key')
+  vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-catalog-app-key')
   const legacy = sampleEntry()
   const credential = `test.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 5400 })).toString('base64url')}.signature`
   const executionId = '9007199254740993'
@@ -291,9 +291,9 @@ it('uses numeric domestic model identity and ignores retired alias metadata', as
   })
   vi.stubGlobal('fetch', fetchMock)
   try {
-    const { FreeModelCatalogService: DomesticFreeCatalog } =
+    const { FreeModelCatalogService: FreeCatalog } =
       await import('../../../../src/main/services/llm/FreeModelCatalogService')
-    const service = new DomesticFreeCatalog()
+    const service = new FreeCatalog()
     const snapshot = await service.refresh()
     const catalogRequest = fetchMock.mock.calls.find(([url]) =>
       String(url).endsWith('/api/v1/model-catalog')
@@ -318,7 +318,7 @@ it('uses numeric domestic model identity and ignores retired alias metadata', as
       'https://cubebun.com/api/v2/free'
     )
     await fs.writeFile(cacheFile, previous)
-    const reloaded = new DomesticFreeCatalog()
+    const reloaded = new FreeCatalog()
     expect((await reloaded.getSnapshot()).models).toEqual(snapshot.models)
     expect(
       await reloaded.resolveRuntimeConfig(toFreeModelConfigId(executionId), 'other-model')
@@ -348,10 +348,10 @@ it('uses numeric domestic model identity and ignores retired alias metadata', as
   }
 })
 
-it('shares concurrent domestic catalog requests and clears both failed and completed requests', async () => {
+it('shares concurrent catalog requests and clears both failed and completed requests', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'catalog-shared-'))
   vi.stubEnv('NCURATOR_USER_DATA_PATH', root)
-  vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-domestic-catalog-app-key')
+  vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-catalog-app-key')
   const response = () => Response.json({ protocolVersion: 1, revision: 'a'.repeat(64), models: [] })
   const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockImplementation(async () => response())

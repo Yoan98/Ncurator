@@ -246,9 +246,9 @@ describe('release regression selection', () => {
   })
 
   it('keeps opt-in account/model cases out of default package selection and individually runnable', async () => {
-    const domestic = await findTestFiles({ ...defaultScope, target: 'package' })
+    const packageFiles = await findTestFiles({ ...defaultScope, target: 'package' })
     for (const caseId of SERIAL_PACKAGE_ACCOUNT_CASES) {
-      expect(domestic.some((file) => path.basename(file) === caseId + '.e2e.test.ts')).toBe(false)
+      expect(packageFiles.some((file) => path.basename(file) === caseId + '.e2e.test.ts')).toBe(false)
       const explicit = await findTestFiles({
         ...defaultScope,
         target: 'package',

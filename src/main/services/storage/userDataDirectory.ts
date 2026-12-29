@@ -24,7 +24,7 @@ function assertClosed(directory: string): void {
 
 // Run before Electron opens logs, sessions or SQLite. Both paths share a parent, so the
 // directory (including WAL files) moves in one operation and never needs a copy fallback.
-export function prepareUserDataDirectory(appData: string, profile: Profile): string {
+function moveProfile(appData: string, profile: Profile): string {
   const suffix = profile === 'production' ? '' : '-' + profile
   const destination = join(appData, 'cubebun' + suffix)
   const source = join(appData, 'ncurator' + suffix)
@@ -50,4 +50,18 @@ export function prepareUserDataDirectory(appData: string, profile: Profile): str
   if (existing) rmdirSync(destination)
   renameSync(source, destination)
   return destination
+}
+
+export function prepareUserDataDirectory(appData: string, profile: Profile): string {
+  const directory = moveProfile(appData, profile)
+  const previous = join(directory, 'domestic-account')
+  const legacy = stat(previous)
+  if (legacy) {
+    const account = join(directory, 'account')
+    if (!legacy.isDirectory() || stat(account))
+      throw new Error('Conflicting account directories: ' + previous + ' / ' + account)
+    assertClosed(directory)
+    renameSync(previous, account)
+  }
+  return directory
 }

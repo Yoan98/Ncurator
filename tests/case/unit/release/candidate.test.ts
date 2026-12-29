@@ -251,7 +251,7 @@ describe('retained release candidate', () => {
     ).resolves.toBeDefined()
   })
 
-  it('rejects skipping domestic package regression even with a reason', async () => {
+  it('rejects skipping package regression even with a reason', async () => {
     await materializeReleaseCandidate({ bundlePath: await createBundle() })
     await expect(
       recordCandidateE2E({
@@ -280,8 +280,8 @@ describe('retained release candidate', () => {
     )
     const required = [...result.tests]
     result.tests = [structuredClone(result.tests[0])]
-    result.tests[0].file = 'tests/case/e2e/settings/general/language-and-service-route.e2e.test.ts'
-    result.tests[0].cases[0].caseId = 'language-and-service-route'
+    result.tests[0].file = 'tests/case/e2e/settings/general/language-preferences.e2e.test.ts'
+    result.tests[0].cases[0].caseId = 'language-preferences'
     await fs.writeFile(resultPath, JSON.stringify(result))
     await expect(recordCandidateE2E({ ...request, status: 'passed', resultPath })).rejects.toThrow(
       'missing required packaged real cache gates'

@@ -91,6 +91,7 @@ const restorePreIdentitySchema = (db: SqliteCore): void => {
     DROP TABLE partner_user_skill;DROP TABLE skill_identity;
     ALTER TABLE partner_skill_names RENAME TO partner_user_skill;
     CREATE INDEX idx_partner_user_skill_name ON partner_user_skill(skill_name);
+    ALTER TABLE app_settings ADD COLUMN service_route TEXT;
     ALTER TABLE app_settings DROP COLUMN image_generation_enabled;
     ALTER TABLE app_settings DROP COLUMN allow_ai_computer_use;
     ALTER TABLE app_settings DROP COLUMN keep_screen_on_during_tasks;
@@ -134,7 +135,9 @@ describe('CubeBun profile upgrade', () => {
       const previous = new SqliteCore(path.join(old, 'app.sqlite'))
       previous.initialize()
       previous.exec(`
-      DELETE FROM schema_migrations WHERE version = 33;
+      DELETE FROM schema_migrations WHERE version >= 33;
+      ALTER TABLE app_settings ADD COLUMN service_route TEXT;
+      UPDATE app_settings SET service_route = 'old', language = 'en';
       INSERT INTO partner (id,name,avatar_shape,avatar_color,created_at,updated_at,last_viewed_at)
         VALUES ('one','One','circle','blue',1,1,1);
     `)
@@ -147,6 +150,8 @@ describe('CubeBun profile upgrade', () => {
         )
         .run(entry(old))
       previous.close()
+      await fs.mkdir(path.join(old, 'domestic-account'))
+      await fs.writeFile(path.join(old, 'domestic-account', 'instance-id'), 'fixture')
       if (profile === 'local') await fs.mkdir(dest)
 
       expect(prepareUserDataDirectory(root, profile)).toBe(dest)
@@ -155,6 +160,9 @@ describe('CubeBun profile upgrade', () => {
       const upgraded = new SqliteCore(path.join(dest, 'app.sqlite'))
       upgraded.initialize()
       try {
+        expect(upgraded.prepare("SELECT name FROM pragma_table_info('app_settings') WHERE name = 'service_route'").get()).toBeUndefined()
+        expect(upgraded.prepare('SELECT language FROM app_settings').get()).toEqual({ language: 'en' })
+        expect(await fs.readFile(path.join(dest, 'account', 'instance-id'), 'utf8')).toBe('fixture')
         expect(upgraded.prepare('SELECT entry_json FROM chat_session_message_log').get()).toEqual({
           entry_json: entry(dest)
         })
@@ -172,6 +180,19 @@ describe('CubeBun profile upgrade', () => {
     expect(dir).toBe(path.join(root, 'cubebun'))
     expect(await fs.readdir(dir)).toEqual([])
     expect(await fs.readdir(root)).toContain('ncurator-dev')
+  })
+
+  it('refuses to overwrite existing account data during upgrade', async () => {
+    const root = path.dirname(await createDatabasePath())
+    const directory = prepareUserDataDirectory(root, 'production')
+    for (const name of ['account', 'domestic-account']) {
+      await fs.mkdir(path.join(directory, name))
+      await fs.writeFile(path.join(directory, name, 'instance-id'), name)
+    }
+    expect(() => prepareUserDataDirectory(root, 'production')).toThrow(/Conflicting account/)
+    for (const name of ['account', 'domestic-account']) {
+      expect(await fs.readFile(path.join(directory, name, 'instance-id'), 'utf8')).toBe(name)
+    }
   })
 
   it('does not merge two existing profiles or move a running one', async () => {
@@ -239,7 +260,7 @@ describe('SQLite migration contract', () => {
     expect(migrationRows).toHaveLength(CURRENT_SCHEMA_VERSION)
     expect(migrationRows).toContainEqual({ version: 10, name: 'upgrade_from_v9' })
     expect(migrationRows).toContainEqual({ version: 20, name: 'skill_name_bindings' })
-    expect(migrationRows.at(-1)).toEqual({ version: 33, name: 'cubebun_data_paths' })
+    expect(migrationRows.at(-1)).toEqual({ version: 34, name: 'remove_service_route' })
     expect(partnerTable).toEqual({ name: 'partner' })
     expect(sessionTable).toBeUndefined()
     expect(searchTurnTable).toBeUndefined()
@@ -433,6 +454,7 @@ describe('SQLite migration contract', () => {
     const db = new SqliteCore(path)
     db.initialize()
     db.exec(`DROP TABLE global_memory; DROP TABLE partner_memory;
+      ALTER TABLE app_settings ADD COLUMN service_route TEXT;
       DELETE FROM schema_migrations WHERE version>=31;
       INSERT INTO partner (id,name,avatar_shape,avatar_color,created_at,updated_at,last_viewed_at)
       VALUES ('a','A','circle','blue',1,1,1),('b','B','circle','blue',1,1,1),('c','C','circle','blue',1,1,1);`)

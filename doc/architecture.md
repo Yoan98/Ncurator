@@ -117,7 +117,7 @@ Main 固定官方业务入口，并管理持久化语言。Renderer 启动前获
 
 ### 官网账号与CubeBun模型
 
-国内账号通过系统浏览器登录和授权。网页登录使用独立的 JWT 会话。每次桌面授权建立一个桌面会话，Main 管理其访问 JWT 和轮换的刷新 JWT，Renderer 接收账号展示状态。登录与退出不改变本地聊天、资料和个人模型连接。产品流程见 [Account PRD](prd/account.md)，凭证与缓存见[账号凭证](storage/design.md#账号凭证)。
+账号通过系统浏览器登录和授权。网页登录使用独立的 JWT 会话。每次桌面授权建立一个桌面会话，Main 管理其访问 JWT 和轮换的刷新 JWT，Renderer 接收账号展示状态。登录与退出不改变本地聊天、资料和个人模型连接。产品流程见 [Account PRD](prd/account.md)，凭证与缓存见[账号凭证](storage/design.md#账号凭证)。
 
 CubeBun目录与调用要求业务登录。Main 连接模型长流入口，官网接口提供价格、余额及逐次结算结果；桌面按确认结果更新状态。选模与运行行为见 [Workbench PRD](prd/workbench.md)。
 

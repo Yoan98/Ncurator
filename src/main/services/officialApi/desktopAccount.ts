@@ -493,7 +493,7 @@ export class DesktopAccount {
 }
 
 function fileCredentialStore(): CredentialStore {
-  const directory = join(getUserDataPath(), 'domestic-account')
+  const directory = join(getUserDataPath(), 'account')
   const file = join(directory, 'credentials.json')
   const blocked = join(directory, 'restore-blocked')
   function readCredentials() {
@@ -539,7 +539,7 @@ function fileCredentialStore(): CredentialStore {
 }
 
 function installationId() {
-  const directory = join(getUserDataPath(), 'domestic-account')
+  const directory = join(getUserDataPath(), 'account')
   const file = join(directory, 'instance-id')
   try {
     const saved = readFileSync(file, 'utf8')
@@ -561,25 +561,25 @@ function installationId() {
   }
 }
 
-let activeDomesticAccount: DesktopAccount | undefined
+let activeDesktopAccount: DesktopAccount | undefined
 type ReadyManagedCatalog = Extract<ManagedModelsResult, { status: 'ready' }>
 const managedCatalogs = new WeakMap<AbortSignal, {
   ready?: ReadyManagedCatalog
   pending?: Promise<ManagedModelsResult>
 }>()
 
-export function cancelDomesticDesktopAuthorization() {
-  void activeDomesticAccount?.cancel()
+export function cancelDesktopAuthorization() {
+  void activeDesktopAccount?.cancel()
 }
 
 export function currentTelemetryUserNo(): string | undefined {
-  const snapshot = activeDomesticAccount?.getSnapshot()
+  const snapshot = activeDesktopAccount?.getSnapshot()
   return snapshot?.status === 'signed_in' ? snapshot.userNo : undefined
 }
 
-export function currentDomesticDesktopAccount() {
-  if (!activeDomesticAccount) throw new DesktopAccountError('invalid_grant')
-  return activeDomesticAccount
+export function currentDesktopAccount() {
+  if (!activeDesktopAccount) throw new DesktopAccountError('invalid_grant')
+  return activeDesktopAccount
 }
 
 export async function readManagedModels(account: DesktopAccount, refresh = true): Promise<ManagedModelsResult> {
@@ -634,7 +634,7 @@ async function fetchManagedDirectory(scope: ReturnType<DesktopAccount['managedCa
   return response.json()
 }
 
-export function createDomesticDesktopAccount(changed: (snapshot: DesktopAccountSnapshot) => void,
+export function createDesktopAccount(changed: (snapshot: DesktopAccountSnapshot) => void,
   sessionEnded?: (session: AbortSignal) => void, listenForCallback?: DesktopCallbackListener) {
   async function request(route: Route | 'profile' | 'wallet' | { requestId: string }, method: 'GET' | 'POST', input?: object,
     bearer?: string, signal?: AbortSignal) {
@@ -661,7 +661,7 @@ export function createDomesticDesktopAccount(changed: (snapshot: DesktopAccountS
       throw new DesktopAccountError('unavailable')
     }
   }
-  activeDomesticAccount = new DesktopAccount(installationId(), {
+  activeDesktopAccount = new DesktopAccount(installationId(), {
     store: fileCredentialStore(),
     changed,
     sessionEnded,
@@ -672,5 +672,5 @@ export function createDomesticDesktopAccount(changed: (snapshot: DesktopAccountS
     wallet: token => request('wallet', 'GET', undefined, token),
     managedCall: (requestId, token, signal) => request({ requestId }, 'GET', undefined, token, signal)
   })
-  return activeDomesticAccount
+  return activeDesktopAccount
 }

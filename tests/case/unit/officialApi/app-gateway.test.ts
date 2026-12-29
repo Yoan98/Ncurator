@@ -165,7 +165,7 @@ it('rejects signing the public website or a foreign API host', () => {
 
 it('signs the canonical v2 body and renews only the API-origin ticket', async () => {
   vi.resetModules()
-  const secret = 'test-domestic-gateway-v2-key'
+  const secret = 'test-gateway-v2-key'
   vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', secret)
   const { seedFreeModelToken } =
     await import('../../../../src/main/services/officialApi/freeModelToken')
