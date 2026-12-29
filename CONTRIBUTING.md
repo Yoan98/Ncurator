@@ -4,9 +4,9 @@
 
 ## 讨论与反馈
 
-欢迎通过 [Issues](https://github.com/Yoan98/Ncurator/issues) 报告问题、提出需求或提问。社区与联系入口统一见 [README](./README.md#参与项目)。
+欢迎通过 [Issues](https://github.com/Yoan98/CubeBun/issues) 报告问题、提出需求或提问。社区与联系入口统一见 [README](./README.md#参与项目)。
 
-提交前请先搜索已有 Issue，并优先在[创建入口](https://github.com/Yoan98/Ncurator/issues/new/choose)选择对应模板：
+提交前请先搜索已有 Issue，并优先在[创建入口](https://github.com/Yoan98/CubeBun/issues/new/choose)选择对应模板：
 
 | 英文模板          | 标签          | 用途                   |
 | ----------------- | ------------- | ---------------------- |
@@ -74,7 +74,7 @@ flowchart TB
 2. 每次开发前，在 GitHub 打开自己的 Fork，切换到 `main`，点击 `Sync fork → Update branch`，同步原仓库最新的 `main`。
 3. 在本地更新 `main`，从最新 `main` 创建工作分支：新功能使用 `feat/xxx`，问题修复使用 `bugfix/xxx`。
 4. 一个 PR 聚焦一项改动，完成对应验证并同步相关文档。使用 `git commit --signoff` 提交，在提交信息中保留 `Signed-off-by`；提交信息使用 `feat: ...`、`fix: ...`、`docs: ...` 等格式。提交 PR 前尽量将改动整理为一个 commit，方便审核和 cherry-pick。
-5. 将工作分支推送到自己的 Fork，向 `Yoan98/Ncurator` 的 **`dev` 分支**提交 PR。填写 PR 模板，说明关联 Issue、解决的问题、最终行为、验证命令与结果及已知限制；界面变化附截图。
+5. 将工作分支推送到自己的 Fork，向 `Yoan98/CubeBun` 的 **`dev` 分支**提交 PR。填写 PR 模板，说明关联 Issue、解决的问题、最终行为、验证命令与结果及已知限制；界面变化附截图。
 6. 维护者初审代码，贡献者按反馈修改。评审期间可以继续提交修改，最终合入 `dev` 时保持一个完整 commit，并保留作者信息和 `Signed-off-by`。
 7. 维护者在 `dev` 上进行集成验证和测试，通过后将对应 commit cherry-pick 到 `main`。
 

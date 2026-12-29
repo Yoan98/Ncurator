@@ -103,6 +103,8 @@ macOS 更新：https://dl.cubebun.com/updates/latest/latest-mac.yml
 
 模拟更新回归运行 `pnpm test:update`。实际覆盖安装按下节验证。
 
+数据目录改名版本还需在隔离系统用户下验证[首次升级](../storage/design.md#用户数据目录)。退出旧版后安装并启动新版，检查伙伴、聊天附件、文件回退、技能、登录和浏览器会话，再次启动确认不会重复迁移。自定义 userData 的安装测试绕过了默认目录迁移。
+
 ## 4. Windows 真实覆盖升级测试
 
 本测试验证已安装的 Windows 客户端真实覆盖升级与禁止降级，不属于日常 E2E 或发布回归门禁。它使用离线本地 feed，不接触生产更新通道。

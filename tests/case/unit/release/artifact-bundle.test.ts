@@ -152,13 +152,13 @@ describe('bilingual release notes', () => {
       const body = renderGitHubReleaseNotes({
         tag,
         notes: bilingualNotes,
-        repositoryUrl: 'https://github.com/Yoan98/Ncurator'
+        repositoryUrl: 'https://github.com/Yoan98/CubeBun'
       })
       expect(body).toContain('修复文件读取失败。')
       expect(body).toContain('Fix file read failures.')
       expect(body).toContain(`平台：${platform}。请下载下方的 ${extension}`)
       expect(body).toContain(`Platform: ${platform}. Download the ${extension}`)
-      expect(body).toContain(`https://github.com/Yoan98/Ncurator/tree/${tag}`)
+      expect(body).toContain(`https://github.com/Yoan98/CubeBun/tree/${tag}`)
       expect(body).toContain('https://cubebun.com/zh/changelog')
       expect(body).toContain('https://global.cubebun.com/en/changelog')
       expect(validateReleaseNotes(body)).toBe(body)
@@ -204,7 +204,7 @@ const githubHarness = () => {
     }
     if (args[0] === 'api') {
       const endpoint = args.at(-1)
-      if (endpoint === 'repos/Yoan98/Ncurator') {
+      if (endpoint === 'repos/Yoan98/CubeBun') {
         return { stdout: JSON.stringify({ private: false, permissions: { push: true } }) }
       }
       if (endpoint?.includes('/git/ref/')) {
@@ -233,7 +233,7 @@ const githubHarness = () => {
         prerelease: false,
         assets: [],
         body: await fs.readFile(args[args.indexOf('--notes-file') + 1], 'utf8'),
-        html_url: `https://github.com/Yoan98/Ncurator/releases/tag/${args[2]}`
+        html_url: `https://github.com/Yoan98/CubeBun/releases/tag/${args[2]}`
       }
     } else if (args[1] === 'upload') {
       expect(args).not.toContain('--clobber')
@@ -241,7 +241,7 @@ const githubHarness = () => {
       const name = path.basename(filePath)
       if (state.failUpload === name) throw new Error('upload interrupted')
       const content = await fs.readFile(filePath)
-      const url = `https://github.com/Yoan98/Ncurator/releases/download/${args[2]}/${encodeURIComponent(name)}`
+      const url = `https://github.com/Yoan98/CubeBun/releases/download/${args[2]}/${encodeURIComponent(name)}`
       state.bytes.set(url, content)
       state.release!.assets.push({
         name,

@@ -53,8 +53,8 @@ export async function buildMac(work, dest, name, development) {
   )
   edit('Sources/CuaNative/StandaloneApplication.swift', {
     'DeepSeek Harness/Computer Use': development
-      ? 'ncurator-dev/Computer Use'
-      : 'ncurator/Computer Use',
+      ? 'cubebun-dev/Computer Use'
+      : 'cubebun/Computer Use',
     'dsh-cua-native': 'NCuratorComputerUse'
   })
   edit('Sources/CuaNative/SharedHelperRuntime.swift', names)

@@ -32,7 +32,13 @@ SQLite 使用 `better-sqlite3`。启动时 `SqliteCore` 负责：
 
 国内版免费与预设目录共享同一次进行中的公共请求，分别校验和缓存结果。基础目录按所属系统、语言和协议版本隔离缓存；方丸子目录再按登录账号隔离，退出或换账号后清除对应展示缓存。免费凭证及续期任务按所属系统隔离，模型图标按资源 URL 缓存。
 
-国内源码本地服务和生产联调分别使用 `ncurator-local`、`ncurator-dev` 用户目录，正式安装包使用 `ncurator`。切换服务环境不迁移或复用另一目录的账号凭据、数据库及目录缓存；配置方式见[环境变量示例](../../.env-example)。
+### 用户数据目录
+
+国内和国际正式包共用 `cubebun`。源码生产联调用 `cubebun-dev`，本地服务用 `cubebun-local`。父目录是 macOS 的 `~/Library/Application Support` 或 Windows 的 `%APPDATA%`。环境之间不混用账号、数据库和缓存。指定 `NCURATOR_USER_DATA_PATH` 时直接使用隔离目录，不查找或移动默认目录。
+
+[启动入口](../../src/main/index.ts)在初始化日志、浏览器会话和数据库前[准备目录](../../src/main/services/storage/userDataDirectory.ts)。从旧版升级时，同一环境的 `ncurator` 目录保留后缀，整目录原地改名。用户应先退出旧版，迁移后只使用新版。目录被占用、移动失败或两份数据冲突时停止启动，不合并、覆盖或回退到旧库。两个目录都含数据库时先备份并核实哪一份是最新资料。
+
+[第 33 号迁移](../../src/main/services/storage/sqlite/migrations/033_cubebun_data_paths.ts)在数据库事务内修正附件、预览、文件回退、任务等保存的旧路径和文件 URL。目录已移动而事务尚未提交时，下次启动继续执行待处理迁移。正常读写只使用新目录。发布和测试工具的工作区独立于用户数据。
 
 ### 账号凭证
 

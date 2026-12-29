@@ -34,7 +34,7 @@ describe('ai unit path resolution', () => {
   it('resolves models path under the active user data directory', () => {
     const originalUserDataPath = process.env.NCURATOR_USER_DATA_PATH
     const originalModelsPath = process.env.NCURATOR_MODELS_PATH
-    const userDataPath = path.join(os.tmpdir(), 'ncurator-user-data')
+    const userDataPath = path.join(os.tmpdir(), 'cubebun-user-data')
 
     try {
       process.env.NCURATOR_USER_DATA_PATH = userDataPath
@@ -77,8 +77,8 @@ describe('ai unit path resolution', () => {
     try {
       delete process.env.NCURATOR_USER_DATA_PATH
       delete process.env.NCURATOR_MODELS_PATH
-      expect(getUserDataPath()).toBe(path.join(os.tmpdir(), 'ncurator-user-data'))
-      expect(getModelsPath()).toBe(path.join(os.tmpdir(), 'ncurator-user-data', 'models'))
+      expect(getUserDataPath()).toBe(path.join(os.tmpdir(), 'cubebun-user-data'))
+      expect(getModelsPath()).toBe(path.join(os.tmpdir(), 'cubebun-user-data', 'models'))
     } finally {
       if (originalUserDataPath === undefined) {
         delete process.env.NCURATOR_USER_DATA_PATH

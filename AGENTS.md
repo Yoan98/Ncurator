@@ -1,4 +1,4 @@
-# NCurator-Desktop 项目规则
+# CubeBun 桌面端项目规则
 
 ## 1. 文档引用
 

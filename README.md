@@ -19,7 +19,7 @@
 <p align="center">
   <a href="https://cubebun.com/zh">官网与演示</a> ·
   <a href="https://cubebun.com/zh/manual">使用手册</a> ·
-  <a href="https://github.com/Yoan98/Ncurator/releases">GitHub Releases</a> ·
+  <a href="https://github.com/Yoan98/CubeBun/releases">GitHub Releases</a> ·
   <a href="https://x.com/Yoan_Huang">作者 X</a> ·
   <a href="#参与项目">QQ 群</a>
 </p>
@@ -83,7 +83,7 @@
 
 ### 反馈与贡献
 
-- 问题、需求与提问：[Issues](https://github.com/Yoan98/Ncurator/issues)
+- 问题、需求与提问：[Issues](https://github.com/Yoan98/CubeBun/issues)
 - 代码、测试与文档贡献：[贡献指南](./CONTRIBUTING.md)
 
 ### 开发环境
@@ -112,4 +112,4 @@ macOS 安装后提示“已损坏”或无法打开，请查看[Mac 安装问题
 
 感谢所有为方丸子贡献代码、文档、测试和反馈的朋友！以下展示仓库的代码贡献者，点击可查看完整列表。
 
-[![贡献者](https://contrib.rocks/image?repo=yoan98/ncurator)](https://github.com/Yoan98/Ncurator/graphs/contributors)
+[![贡献者](https://contrib.rocks/image?repo=Yoan98/CubeBun)](https://github.com/Yoan98/CubeBun/graphs/contributors)

@@ -17,7 +17,7 @@ Windows x64（`windows-vX.Y.Z`）与 macOS arm64（`mac-vX.Y.Z`）独立递增�
 
 ### 1.1 发布准备与 Tag
 
-必须在干净且与 `origin/main` 完全一致的 `main` 上开始。`origin` 指向 `Yoan98/Ncurator`，后续 Tag 与构建均基于公开源码。新版本必须高于该平台当前仍存在的最高 Tag。发版机须具备 live `.env`，包括 `AI_LIVE_KEY_*`、COS 的发布配置；默认 provider 为 `dashscope`。
+必须在干净且与 `origin/main` 完全一致的 `main` 上开始。`origin` 指向 `Yoan98/CubeBun`，后续 Tag 与构建均基于公开源码。新版本必须高于该平台当前仍存在的最高 Tag。发版机须具备 live `.env`，包括 `AI_LIVE_KEY_*`、COS 的发布配置；默认 provider 为 `dashscope`。
 
 `release:start` 会依次完成：
 
@@ -118,9 +118,9 @@ export NCURATOR_ALLOW_LIVE_PUBLISH=publish-to-production
 
 ### 3.1 GitHub Releases 镜像
 
-发版机安装 [GitHub CLI](https://cli.github.com/)，并配置具有 `Yoan98/Ncurator` 写权限的凭证。macOS 可用 `brew install gh`；Windows 在实际发版机安装 CLI。认证任选一种：
+发版机安装 [GitHub CLI](https://cli.github.com/)，并配置具有 `Yoan98/CubeBun` 写权限的凭证。macOS 可用 `brew install gh`；Windows 在实际发版机安装 CLI。认证任选一种：
 
-- 无交互发布：在发版机终端环境或被 Git 忽略的本地 `.env` 中设置 `GH_TOKEN`，平台发布脚本自动读取。新建 fine-grained PAT 时只选择 `Yoan98/Ncurator`，授予 `Contents: Read and write`；也可复用已有且具备发布权限的凭证。使用环境 Token 时无需运行 `gh auth login`；凭证有效期间不需要浏览器重复授权。
+- 无交互发布：在发版机终端环境或被 Git 忽略的本地 `.env` 中设置 `GH_TOKEN`，平台发布脚本自动读取。新建 fine-grained PAT 时只选择 `Yoan98/CubeBun`，授予 `Contents: Read and write`；也可复用已有且具备发布权限的凭证。使用环境 Token 时无需运行 `gh auth login`；凭证有效期间不需要浏览器重复授权。
 - CLI 登录：执行下列命令完成一次浏览器授权，凭证由 CLI 保存到系统凭证存储，后续直接复用。
 
 ```bash
@@ -131,7 +131,7 @@ gh auth status --hostname github.com
 `gh` 自身不读取项目 `.env`。仅在 `.env` 配置 Token 时，可用以下只读命令验证认证：
 
 ```bash
-node --env-file=.env -e "require('node:child_process').execFileSync('gh', ['api', '--method', 'GET', 'repos/Yoan98/Ncurator', '--jq', '.permissions.push'], { stdio: 'inherit' })"
+node --env-file=.env -e "require('node:child_process').execFileSync('gh', ['api', '--method', 'GET', 'repos/Yoan98/CubeBun', '--jq', '.permissions.push'], { stdio: 'inherit' })"
 ```
 
 本地 `.env` 中的 Token 不提交到仓库；macOS / Linux 文件权限设为 `600`。正式包 E2E 子进程移除 `GH_TOKEN` / `GITHUB_TOKEN`。本地发布只读取本地 `.env`，不读取远端仓库 Secrets。每个平台继续使用原有发布命令，COS、GitHub 不另设正常发布开关或上传步骤。
@@ -149,7 +149,7 @@ Windows 与 macOS 保持独立 Tag 和 Release，不设置跨平台共用的 Lat
 已公开版本补写或修正文案时，先保存原正文和附件清单，核对该版本与上一已发布同平台版本的真实差异，准备完整中英文正文及下载说明，再仅更新 Release 正文：
 
 ```bash
-gh release edit <tag> --repo Yoan98/Ncurator --notes-file <release-body.md>
+gh release edit <tag> --repo Yoan98/CubeBun --notes-file <release-body.md>
 ```
 
 认证规则同上；仅在 `.env` 保存 Token 时通过已加载该文件的进程调用 CLI。更新后读取正文复验，核对 Release ID、Tag、草稿状态和附件 ID、文件名、大小、digest 均未变化。正文补写不重建安装包、不改 Tag、不切换 COS 或 R2 通道，不调用平台 `--publish-only`。

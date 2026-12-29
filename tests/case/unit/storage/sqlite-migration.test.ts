@@ -1,3 +1,6 @@
+import { pathToFileURL } from 'node:url'
+import { prepareUserDataDirectory } from '../../../../src/main/services/storage/userDataDirectory'
+import { profilePrefixes } from '../../../../src/main/services/storage/sqlite/migrations/033_cubebun_data_paths'
 import { partnerMemoryMigration } from '../../../../src/main/services/storage/sqlite/migrations/025_partner_memory'
 import { userSkillsMigration } from '../../../../src/main/services/storage/sqlite/migrations/019_user_skills'
 import { execFile } from 'node:child_process'
@@ -107,6 +110,104 @@ afterEach(async () => {
   )
 })
 
+describe('CubeBun profile upgrade', () => {
+  it.each([
+    ['production', ''],
+    ['dev', '-dev'],
+    ['local', '-local']
+  ] as const)(
+    'moves %s once, then repairs stored references even after a restart',
+    async (profile, suffix) => {
+      const root = path.join(path.dirname(await createDatabasePath()), 'App Data')
+      const old = path.join(root, 'ncurator' + suffix)
+      const dest = path.join(root, 'cubebun' + suffix)
+      const file = path.join('partners', 'one', 'runtime', 'assets', '样例.png')
+      const external = path.join(root, 'ncurator-archive', 'unrelated.png')
+      await fs.mkdir(path.dirname(path.join(old, file)), { recursive: true })
+      await fs.writeFile(path.join(old, file), 'asset')
+      const entry = (base: string) =>
+        JSON.stringify({
+          path: path.join(base, file),
+          url: pathToFileURL(path.join(base, file)).href,
+          external
+        })
+      const previous = new SqliteCore(path.join(old, 'app.sqlite'))
+      previous.initialize()
+      previous.exec(`
+      DELETE FROM schema_migrations WHERE version = 33;
+      INSERT INTO partner (id,name,avatar_shape,avatar_color,created_at,updated_at,last_viewed_at)
+        VALUES ('one','One','circle','blue',1,1,1);
+    `)
+      previous
+        .prepare(
+          `
+      INSERT INTO chat_session_message_log (id,partner_id,run_id,seq,entry_json,created_at)
+      VALUES ('m','one','run',1,?,1)
+    `
+        )
+        .run(entry(old))
+      previous.close()
+      if (profile === 'local') await fs.mkdir(dest)
+
+      expect(prepareUserDataDirectory(root, profile)).toBe(dest)
+      await expect(fs.stat(old)).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(prepareUserDataDirectory(root, profile)).toBe(dest)
+      const upgraded = new SqliteCore(path.join(dest, 'app.sqlite'))
+      upgraded.initialize()
+      try {
+        expect(upgraded.prepare('SELECT entry_json FROM chat_session_message_log').get()).toEqual({
+          entry_json: entry(dest)
+        })
+        expect(await fs.readFile(path.join(dest, file), 'utf8')).toBe('asset')
+      } finally {
+        upgraded.close()
+      }
+    }
+  )
+
+  it('uses a clean profile for a fresh install and leaves other environments alone', async () => {
+    const root = path.dirname(await createDatabasePath())
+    await fs.mkdir(path.join(root, 'ncurator-dev'))
+    const dir = prepareUserDataDirectory(root, 'production')
+    expect(dir).toBe(path.join(root, 'cubebun'))
+    expect(await fs.readdir(dir)).toEqual([])
+    expect(await fs.readdir(root)).toContain('ncurator-dev')
+  })
+
+  it('does not merge two existing profiles or move a running one', async () => {
+    const root = path.dirname(await createDatabasePath())
+    const old = path.join(root, 'ncurator')
+    const dest = path.join(root, 'cubebun')
+    await fs.mkdir(old)
+    await fs.writeFile(path.join(old, 'app.sqlite'), 'original')
+    const lock = path.join(old, 'SingletonLock')
+    if (process.platform !== 'win32') {
+      await fs.symlink(os.hostname() + '-' + process.pid, lock)
+      expect(() => prepareUserDataDirectory(root, 'production')).toThrow(/running/)
+      await fs.unlink(lock)
+    }
+    await fs.mkdir(dest)
+    await fs.writeFile(path.join(dest, 'app.sqlite'), 'existing')
+    expect(() => prepareUserDataDirectory(root, 'production')).toThrow(/Conflicting/)
+    expect(await fs.readFile(path.join(old, 'app.sqlite'), 'utf8')).toBe('original')
+    expect(await fs.readFile(path.join(dest, 'app.sqlite'), 'utf8')).toBe('existing')
+  })
+
+  it('recognizes Windows paths in plain fields, file URLs and serialized tool messages', () => {
+    const base = 'C:\\Users\\Test User\\AppData\\Roaming\\ncurator'
+    const prefixes = profilePrefixes(base)
+    const file = base + '\\partners\\test.png'
+    for (const value of [
+      file,
+      JSON.stringify(file),
+      JSON.stringify(JSON.stringify(file)),
+      'file:///C:/Users/Test%20User/AppData/Roaming/ncurator/partners/test.png'
+    ]) {
+      expect(prefixes.some((prefix) => value.includes(prefix))).toBe(true)
+    }
+  })
+})
+
 describe('SQLite migration contract', () => {
   it('creates the current schema directly and upgrades the released v9 schema to the same final structure', async () => {
     const freshPath = await createDatabasePath()
@@ -138,7 +239,7 @@ describe('SQLite migration contract', () => {
     expect(migrationRows).toHaveLength(CURRENT_SCHEMA_VERSION)
     expect(migrationRows).toContainEqual({ version: 10, name: 'upgrade_from_v9' })
     expect(migrationRows).toContainEqual({ version: 20, name: 'skill_name_bindings' })
-    expect(migrationRows.at(-1)).toEqual({ version: 32, name: 'workbench_preferences' })
+    expect(migrationRows.at(-1)).toEqual({ version: 33, name: 'cubebun_data_paths' })
     expect(partnerTable).toEqual({ name: 'partner' })
     expect(sessionTable).toBeUndefined()
     expect(searchTurnTable).toBeUndefined()

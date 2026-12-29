@@ -8,7 +8,7 @@
  *   node scripts/dev/seed-partner-timeline.mjs --db "/path/to/app.sqlite"
  *   node scripts/dev/seed-partner-timeline.mjs --force   # 已有种子数据时仍清空重灌
  *
- * 默认数据库：~/Library/Application Support/ncurator-dev/app.sqlite（dev）
+ * 默认数据库：~/Library/Application Support/cubebun-dev/app.sqlite（dev）
  * 专用伙伴：固定名「时间轴 · 预览」——有则复用，无则新建；已有完整种子则跳过。
  * 同时写入 ai_run + chat_session_message_log（UI 消息投影依赖 ai_run）。
  * 灌完后请在应用内切换到该伙伴或重启，以重新打开消息列表。
@@ -38,7 +38,7 @@ const parseArgs = (argv) => {
 }
 
 const defaultDbPath = () =>
-  path.join(os.homedir(), 'Library', 'Application Support', 'ncurator-dev', 'app.sqlite')
+  path.join(os.homedir(), 'Library', 'Application Support', 'cubebun-dev', 'app.sqlite')
 
 const userEntry = (text) =>
   JSON.stringify({

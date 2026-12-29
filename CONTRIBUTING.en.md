@@ -4,9 +4,9 @@
 
 ## Discussion and feedback
 
-Report bugs, propose features, or ask questions through [Issues](https://github.com/Yoan98/Ncurator/issues). Community and contact information is maintained in the [README](./README.en.md#get-involved).
+Report bugs, propose features, or ask questions through [Issues](https://github.com/Yoan98/CubeBun/issues). Community and contact information is maintained in the [README](./README.en.md#get-involved).
 
-Search existing issues first, then choose the matching template in the [issue chooser](https://github.com/Yoan98/Ncurator/issues/new/choose) when possible:
+Search existing issues first, then choose the matching template in the [issue chooser](https://github.com/Yoan98/CubeBun/issues/new/choose) when possible:
 
 | English template  | Label         | Purpose                                  |
 | ----------------- | ------------- | ---------------------------------------- |
@@ -74,7 +74,7 @@ flowchart TB
 2. Before starting each change, open your fork on GitHub, select `main`, and click `Sync fork → Update branch` to sync the original repository's latest `main`.
 3. Update your local `main` and create a working branch from the latest `main`: use `feat/xxx` for new features and `bugfix/xxx` for bug fixes.
 4. Keep each PR focused on one change, run the relevant checks, and update related documentation. Use `git commit --signoff` and retain the `Signed-off-by` confirmation. Use commit messages such as `feat: ...`, `fix: ...`, or `docs: ...`. Aim to squash your changes into one commit before opening the PR to make review and cherry-picking easier.
-5. Push your working branch to your fork and open a PR targeting **`dev` in `Yoan98/Ncurator`**. Complete the PR template with related issues, the problem, resulting behavior, validation commands and results, and known limitations. Add screenshots for UI changes.
+5. Push your working branch to your fork and open a PR targeting **`dev` in `Yoan98/CubeBun`**. Complete the PR template with related issues, the problem, resulting behavior, validation commands and results, and known limitations. Add screenshots for UI changes.
 6. A maintainer reviews the code, and you address the feedback. You may add commits during review. Keep the final change as one complete commit when merging into `dev`, preserving authorship and `Signed-off-by` confirmations.
 7. The maintainer runs integration checks and tests on `dev`, then cherry-picks the validated commit to `main`.
 

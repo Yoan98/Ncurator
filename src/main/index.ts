@@ -13,7 +13,7 @@ import {
 } from './services/app/AppearanceService'
 import { readStoredAppTheme } from './services/app/AppearancePreference'
 import { downloadPageUrl } from '../shared/appPreferences'
-import { app, shell, BrowserWindow, ipcMain, screen, powerMonitor, powerSaveBlocker } from 'electron'
+import { app, dialog, shell, BrowserWindow, ipcMain, screen, powerMonitor, powerSaveBlocker } from 'electron'
 import { join } from 'path'
 import { fileURLToPath } from 'node:url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -48,6 +48,7 @@ import { AiPerformanceLog } from './services/logging/AiPerformanceLog'
 import { TerminalResourceLog } from './services/logging/TerminalResourceLog'
 import { SystemNotificationService } from './services/SystemNotificationService'
 import { TelemetryService } from './services/telemetry/TelemetryService'
+import { prepareUserDataDirectory } from './services/storage/userDataDirectory'
 import { DatabaseVersionTooNewError } from './services/storage/sqlite/SqliteCore'
 import { WpsSyncService } from './services/wps/WpsSyncService'
 import { setOfficeFileWriteListener } from './services/wps/officeFileWriteNotify'
@@ -60,14 +61,24 @@ if (!app.isPackaged) {
 }
 
 const developmentRendererUrl = is.dev ? process.env.ELECTRON_RENDERER_URL : undefined
-const e2eUserDataPath = String(process.env.NCURATOR_USER_DATA_PATH || '').trim()
-if (e2eUserDataPath) {
-  app.setPath('userData', e2eUserDataPath)
-} else {
-  app.setPath(
-    'userData',
-    join(app.getPath('appData'), app.isPackaged ? 'ncurator' : usesLocalService() ? 'ncurator-local' : 'ncurator-dev')
+try {
+  const override = process.env.NCURATOR_USER_DATA_PATH?.trim()
+  const directory = override || prepareUserDataDirectory(
+    app.getPath('appData'),
+    app.isPackaged ? 'production' : usesLocalService() ? 'local' : 'dev'
   )
+  app.setPath('userData', directory)
+  app.setPath('sessionData', directory)
+} catch (error) {
+  const chinese = Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh')
+  const advice = chinese
+    ? '请完全退出旧版后重试。如果新旧数据目录都有文件，请先备份并联系支持，切勿删除或合并目录。'
+    : 'Quit the previous app and retry. If both folders contain data, back them up and contact support. Do not delete or merge them.'
+  dialog.showErrorBox(
+    chinese ? '无法打开用户数据目录' : 'Cannot open the data folder',
+    advice + '\n\n' + (error instanceof Error ? error.message : String(error))
+  )
+  process.exit(1)
 }
 syncUserDataPathFromElectron()
 const startupLog = new AppStartupLog(app.getPath('userData'), app.getVersion())

@@ -15,7 +15,7 @@ import {
 } from './notes.mjs'
 import { fetchWithRetry } from './shared/http.mjs'
 
-export const GITHUB_RELEASE_REPOSITORY = 'Yoan98/Ncurator'
+export const GITHUB_RELEASE_REPOSITORY = 'Yoan98/CubeBun'
 const REPOSITORY_PATH = `repos/${GITHUB_RELEASE_REPOSITORY}`
 const REPOSITORY_URL = `https://github.com/${GITHUB_RELEASE_REPOSITORY}`
 const execFileAsync = promisify(execFile)

@@ -1,5 +1,5 @@
 name: Question
-description: Ask a usage question or discuss how NCurator works.
+description: Ask a usage question or discuss how CubeBun works.
 labels: [question]
 body:
   - type: markdown

@@ -31,6 +31,7 @@ import { skillNameBindingsMigration } from './migrations/020_skill_name_bindings
 import { imageGenerationPreferenceMigration } from './migrations/027_image_generation_preference'
 import { backgroundTasksMigration } from './migrations/028_background_tasks'
 import { keepScreenOnDuringTasksMigration } from './migrations/029_keep_screen_on_during_tasks'
+import { cubeBunDataPathsMigration } from './migrations/033_cubebun_data_paths'
 import { workbenchPreferencesMigration } from './migrations/032_workbench_preferences'
 import { memoryScopesMigration } from './migrations/031_memory_scopes'
 import { allowAiComputerUseMigration } from './migrations/030_allow_ai_computer_use'
@@ -71,10 +72,11 @@ const MIGRATIONS: readonly Migration[] = [
   keepScreenOnDuringTasksMigration,
   allowAiComputerUseMigration,
   memoryScopesMigration,
-  workbenchPreferencesMigration
+  workbenchPreferencesMigration,
+  cubeBunDataPathsMigration
 ]
 
-export const CURRENT_SCHEMA_VERSION = 32
+export const CURRENT_SCHEMA_VERSION = 33
 
 const MIGRATION_NAME_ALIASES = new Map<number, ReadonlySet<string>>([
   [2, new Set(['workspace_change_sets'])]

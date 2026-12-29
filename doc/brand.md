@@ -6,11 +6,11 @@
 | ---------- | ---------------------------- | ------------------------------------------------ |
 | 国内发行包 | 方丸子                         | 安装名称、快捷方式、卸载名称及国内下载文件名前缀 |
 | 国际发行包 | CubeBun                     | 安装名称、快捷方式、卸载名称及国际下载文件名前缀 |
-| 技术标识   | ncurator / com.yoan.ncurator | 数据目录、协议、appId、缓存和发布内部标识        |
+| 技术标识   | ncurator / com.yoan.ncurator | 协议、appId、更新缓存和发布内部标识        |
 
 同一套代码提供国内和国际发行包，两者都内置简体中文与 English。安装名称、界面品牌与更新通道由发行包决定，切换语言不改变产品名。伙伴名称优先使用用户填写的名称，界面占位的空名称按发行包使用产品名。AI 提示词及其中的名称兜底遵循原有契约。
 
-英文拼写统一为 `CubeBun`，技术标识继续使用小写 `ncurator`。中英文 README 同步说明当前能力及语言支持。
+英文拼写和桌面仓库名统一为 `CubeBun`。用户数据目录见[存储设计](storage/design.md#用户数据目录)。中英文 README 同步说明当前能力及语言支持。
 
 开发窗口标题、应用菜单和关于面板使用「方丸子（开发版）」或 `方丸子 (Development)`。`dev` 和 `dev:test` 共用「方丸子电脑操作（开发版）」，在 macOS 上与正式版分别授权。
 
@@ -32,7 +32,7 @@ GitHub Releases 仅提供国内包，附件名为 `CubeBun-<版本>-Windows-x64-
 
 两种发行包视为同一应用，不设计同时安装。以下身份保持稳定：
 
-- npm `name` 和正式包 userData 使用 `ncurator`。源码连接生产服务使用 `ncurator-dev`，连接本地测试服务使用 `ncurator-local`，详见[启动入口](../src/main/index.ts)。
+- npm `name` 仍为 `ncurator`，用户数据目录由启动入口单独设置。
 - macOS 电脑操作组件标识为 `com.yoan.ncurator.computeruse`，开发环境使用 `com.yoan.ncurator.computeruse.dev`。Windows 开发组件使用独立的文件名和清单标识。
 - appId / AppUserModelID：`com.yoan.ncurator`。
 - 更新缓存：`ncurator-updater`；工作区目录：`.ncurator`。

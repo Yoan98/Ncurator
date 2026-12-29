@@ -1,7 +1,7 @@
 import os from 'node:os'
 import path from 'node:path'
 
-const FALLBACK_USER_DATA_PATH = path.join(os.tmpdir(), 'ncurator-user-data')
+const FALLBACK_USER_DATA_PATH = path.join(os.tmpdir(), 'cubebun-user-data')
 
 let configuredUserDataPath: string | undefined
 
