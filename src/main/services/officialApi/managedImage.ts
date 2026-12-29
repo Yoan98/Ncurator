@@ -115,7 +115,7 @@ async function submitImage(
 }
 
 export async function confirmSavedImage(scope: Scope, requestId: string) {
-  const url = serviceApiUrl('domestic', '/api/v2/managed/images/generations')
+  const url = serviceApiUrl('/api/v2/managed/images/generations')
   const body = JSON.stringify({ requestId, delivered: true })
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -155,7 +155,7 @@ export async function requestManagedImage(
   signal: AbortSignal,
   send: typeof fetch = fetch
 ) {
-  const url = serviceApiUrl('domestic', '/api/v2/managed/images/generations')
+  const url = serviceApiUrl('/api/v2/managed/images/generations')
   const body = JSON.stringify({ requestId, ...generation })
   if (Buffer.byteLength(body) > 48 * 1024 * 1024)
     throw new Error('参考图总量过大，请压缩后再使用。')
@@ -207,7 +207,7 @@ export async function requestManagedImage(
             : '生图服务未接受本次请求。'
         )
       }
-      if (code === 'balance_insufficient') throw new Error('方丸子余额不足，请充值后重试。')
+      if (code === 'balance_insufficient') throw new Error('CubeBun余额不足，请充值后重试。')
       if (code === 'invalid_size') throw new Error('图片尺寸无效，请用像素宽x高。')
       if (code === 'invalid_reference_image')
         throw new Error('无法读取参考图，请检查图片文件及格式。')

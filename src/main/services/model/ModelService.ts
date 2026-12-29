@@ -6,7 +6,7 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
 import {
-  defaultModelSource,
+  DEFAULT_MODEL_SOURCE,
   type ModelDownloadProgress,
   type ModelInfo,
   type ModelSource
@@ -513,7 +513,7 @@ export class ModelService {
     repoId: string,
     reporter?: ModelDownloadProgressReporter,
     signal?: AbortSignal,
-    source: ModelSource = defaultModelSource(getAppRuntime().distribution)
+    source: ModelSource = DEFAULT_MODEL_SOURCE
   ): Promise<{ success: boolean }> {
     const modelPath = this.resolveModelPath(repoId)
 
@@ -666,7 +666,7 @@ export class ModelService {
     repoId: string,
     reporter?: ModelDownloadProgressReporter,
     signal?: AbortSignal,
-    source: ModelSource = defaultModelSource(getAppRuntime().distribution)
+    source: ModelSource = DEFAULT_MODEL_SOURCE
   ): Promise<{ success: boolean }> {
     const releaseLock = await this.acquireDownloadLock(repoId)
     try {

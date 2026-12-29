@@ -1,13 +1,12 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import {
-  DOMESTIC_DOWNLOAD_BASE_URL,
-  GLOBAL_DOWNLOAD_BASE_URL,
+  DOWNLOAD_BASE_URL,
   resolveReleaseStorageConfig
 } from '../storage/config.mjs'
 import { fetchWithRetry } from './http.mjs'
 import { compareReleaseVersions, parseReleaseTag } from '../tag.mjs'
-import { artifactKey } from '../r2/storage-layout.mjs'
+import { artifactKey } from '../cos/storage-layout.mjs'
 import YAML from 'yaml'
 
 const execFileAsync = promisify(execFile)
@@ -17,7 +16,7 @@ const LATEST_MANIFEST = {
   windows: 'releases/latest/windows.json'
 }
 
-export const RELEASE_PUBLIC_BASE_URLS = [DOMESTIC_DOWNLOAD_BASE_URL, GLOBAL_DOWNLOAD_BASE_URL]
+export const RELEASE_PUBLIC_BASE_URLS = [DOWNLOAD_BASE_URL]
 
 export const isReleaseChannelCurrent = async (fragment, base, fetchImpl = fetchWithRetry) => {
   const { family, version } = parseReleaseTag(fragment.tag, fragment.platform)
@@ -92,7 +91,7 @@ export const findLiveChannelsForTag = async (releaseTag, fetchImpl = fetchWithRe
 
 export const verifyPublicReleaseFragment = async (
   fragment,
-  publicBaseUrl = DOMESTIC_DOWNLOAD_BASE_URL,
+  publicBaseUrl = DOWNLOAD_BASE_URL,
   fetchImpl = fetchWithRetry
 ) => {
   for (const file of fragment.files) {

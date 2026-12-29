@@ -24,7 +24,7 @@ describe('workbench browser cnipa e2e', () => {
         suite: 'run',
         groups: ['browser'],
         description:
-          '公网专利公布公告明确 https 不改 http；打不开或超时时停在方丸子统一错误页，而不是白屏。',
+          '公网专利公布公告明确 https 不改 http；打不开或超时时停在CubeBun统一错误页，而不是白屏。',
         fixtures: ['tests/fixtures/workspace'],
         knowledge: 'cached',
         serviceMode: 'real',
@@ -133,7 +133,7 @@ describe('workbench browser cnipa e2e', () => {
               runtime.signal({
                 name: 'browser-navigate-cnipa-https',
                 message: isErrorPage
-                  ? '专利公布公告 https 停在方丸子错误页，没有改成 http'
+                  ? '专利公布公告 https 停在CubeBun错误页，没有改成 http'
                   : '专利公布公告 https 打开了首页，没有改成 http',
                 data: { url: finalUrl, title, sawProgress, isErrorPage, isHomepage }
               })

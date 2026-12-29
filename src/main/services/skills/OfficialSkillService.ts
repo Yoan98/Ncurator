@@ -8,7 +8,7 @@ import { gte, valid } from 'semver'
 import { z } from 'zod/v4'
 import { app } from 'electron'
 import { productName } from '../../../shared/appPreferences'
-import { serviceApiUrl, getAppRuntime, usesLocalService } from '../app/AppRuntime'
+import { serviceApiUrl, usesLocalService } from '../app/AppRuntime'
 import { buildDesktopAppGatewayHeaders } from '../officialApi/appClient'
 import { getUserDataPath } from '../../utils/userDataPath'
 import type { UserSkillService } from './UserSkillService'
@@ -53,7 +53,7 @@ export class OfficialSkillService {
 
   async catalog(): Promise<OfficialSkillCatalog> {
     try {
-      const url = serviceApiUrl(getAppRuntime().distribution, '/api/v1/skills')
+      const url = serviceApiUrl('/api/v1/skills')
       const response = await fetch(url, {
         headers: buildDesktopAppGatewayHeaders({ method: 'GET', url }),
         signal: AbortSignal.timeout(15000)
@@ -81,7 +81,7 @@ export class OfficialSkillService {
       skill = catalog.items.find((item) => item.id === id)
     if (!skill) throw new Error('Official Skill is unavailable')
     if (!compatible(app.getVersion(), skill.minClientVersion))
-      throw new Error(`需要${productName(getAppRuntime().distribution)} ${skill.minClientVersion} 或更新版本`)
+      throw new Error(`需要${productName()} ${skill.minClientVersion} 或更新版本`)
     const prior = this.local.identityForOfficial(id)
     const expected = prior
       ? { name: prior.name, fingerprint: this.local.fingerprint(prior.name) }

@@ -14,7 +14,7 @@ import {
 const CASE_ID = 'run-telemetry-production-isolation'
 const queued = '补充：最后只列出关键点。'
 const readOutbox = (directory: string) => Promise.all(
-  ['telemetry.json', 'telemetry-installation.json', 'telemetry-domestic.json', 'telemetry-international.json']
+  ['telemetry.json', 'telemetry-installation.json', 'telemetry-desktop.json']
     .map(filename => readFile(path.join(directory, filename), 'utf8').catch(error => {
       if (error?.code === 'ENOENT') return null
       throw error

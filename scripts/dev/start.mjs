@@ -16,7 +16,6 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const env = {
   ...process.env,
   NCURATOR_SERVICE_ENV: mode,
-  ...(mode === 'local' && { NCURATOR_DISTRIBUTION: 'domestic' })
 }
 const exec = { cwd: root, env, stdio: 'inherit' }
 function prepare(...args) {

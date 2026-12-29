@@ -25,12 +25,11 @@ it('account-web-navigation', async () => {
   await withAccountFixture(async (setup, service) => {
     await runE2ECase({
       ...setup,
-      // 海外发行版仅在源码环境另启隔离实例验证。
       requirement: 'ACC-WEB-001',
       caseId: 'account-web-navigation',
       domain: 'account',
       suite: 'overview',
-      description: '验证官网充值与账单、网页身份独立、充值回桌面和海外入口隔离。',
+      description: '验证官网充值与账单、网页身份独立、充值回桌面。',
       fixtures: [],
       serviceMode: 'real',
       execution: 'exclusive',
@@ -90,7 +89,6 @@ it('account-web-navigation', async () => {
           message: '官网充值到账后桌面立即取得新的余额'
         })
 
-        if (process.env.NCURATOR_E2E_APP_TARGET !== 'package') await service.checkOverseas()
         const urls = (await externalUrls(runtime)).slice(1)
         expect(urls).toEqual([contact, overviewUrl, rechargeUrl, billingUrl, inviteUrl, rechargeUrl])
         return { count: urls.length, balance: await available(page).innerText() }

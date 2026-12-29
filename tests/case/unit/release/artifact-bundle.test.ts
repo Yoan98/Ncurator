@@ -24,11 +24,11 @@ afterEach(async () => {
   )
 })
 
-const createFixture = async (distribution = 'international') => {
+const createFixture = async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-release-bundle-'))
   tempRoots.push(root)
   const installerName =
-    (distribution === 'domestic' ? '方丸子' : 'CubeBun') + '-0.1.21-Windows-x64.exe'
+    'CubeBun' + '-0.1.21-Windows-x64.exe'
   await fs.writeFile(path.join(root, installerName), 'installer')
   await fs.writeFile(path.join(root, installerName + '.blockmap'), 'blockmap')
   await fs.writeFile(path.join(root, 'latest.yml'), 'version: 0.1.21\n')
@@ -47,7 +47,6 @@ const createFixture = async (distribution = 'international') => {
     tag: 'windows-v0.1.21',
     version: '0.1.21',
     platform: 'windows-x64',
-    distribution,
     sharedAppHash: 'a'.repeat(64),
     createdAt: new Date().toISOString(),
     files: [
@@ -68,7 +67,6 @@ const createFixture = async (distribution = 'international') => {
     ],
     metadata: 'version: 0.1.21\n',
     audit: {
-      distribution,
       sharedAppHash: 'a'.repeat(64),
       schemaVersion: 1,
       generatedAt: new Date().toISOString(),
@@ -160,7 +158,7 @@ describe('bilingual release notes', () => {
       expect(body).toContain(`Platform: ${platform}. Download the ${extension}`)
       expect(body).toContain(`https://github.com/Yoan98/CubeBun/tree/${tag}`)
       expect(body).toContain('https://cubebun.com/zh/changelog')
-      expect(body).toContain('https://global.cubebun.com/en/changelog')
+      expect(body).toContain('https://cubebun.com/en/changelog')
       expect(validateReleaseNotes(body)).toBe(body)
     }
   })
@@ -276,8 +274,8 @@ const githubHarness = () => {
   return { state, publisher }
 }
 
-const githubCandidate = async (distribution = 'domestic') => {
-  const directory = await createFixture(distribution)
+const githubCandidate = async () => {
+  const directory = await createFixture()
   const bundlePath = path.join(directory, 'release-bundle-windows-x64.json')
   await createReleaseBundle({
     fragmentPath: path.join(directory, 'windows-x64.json'),
@@ -303,21 +301,21 @@ describe('GitHub release publication', () => {
     const prepared = await publisher.prepare(candidate)
     expect(state.release?.draft).toBe(true)
     expect(state.release?.assets.map((asset) => asset.name)).toEqual([
-      'CubeBun-0.1.21-Windows-x64-CN.exe',
+      'CubeBun-0.1.21-Windows-x64.exe',
       'SHA256SUMS'
     ])
-    expect(candidate.verified.bundle.files[0].name).toBe('方丸子-0.1.21-Windows-x64.exe')
+    expect(candidate.verified.bundle.files[0].name).toBe('CubeBun-0.1.21-Windows-x64.exe')
     expect(state.release?.body).toContain('## 中文')
     expect(state.release?.body).toContain('## English')
-    expect(state.release?.body).toContain('仅提供国内包')
-    expect(state.release?.body).toContain('only the Mainland China installer')
-    expect(state.release?.name).toBe('CubeBun 0.1.21 · Windows x64 · 国内包')
+    expect(state.release?.body).toContain('对应源码')
+    expect(state.release?.body).toContain('Source code')
+    expect(state.release?.name).toBe('CubeBun 0.1.21 · Windows x64')
     expect(state.bytes.get(state.release!.assets[0].browser_download_url)?.toString('utf8')).toBe(
       'installer'
     )
     const checksum = state.release!.assets.find((asset) => asset.name === 'SHA256SUMS')!
     expect(state.bytes.get(checksum.browser_download_url)?.toString('utf8')).toBe(
-      `${candidate.verified.bundle.files[0].sha256}  CubeBun-0.1.21-Windows-x64-CN.exe\n`
+      `${candidate.verified.bundle.files[0].sha256}  CubeBun-0.1.21-Windows-x64.exe\n`
     )
     await publisher.publish(prepared)
     expect(state.release?.draft).toBe(false)
@@ -326,13 +324,6 @@ describe('GitHub release publication', () => {
     expect(state.writes).toEqual(writes)
   })
 
-  it('rejects the international package before any GitHub write', async () => {
-    const { state, publisher } = githubHarness()
-    await expect(publisher.prepare(await githubCandidate('international'))).rejects.toThrow(
-      'domestic installer'
-    )
-    expect(state.writes).toEqual([])
-  })
 
   it('stops before any write if source identity or the live gate is invalid', async () => {
     const { state, publisher } = githubHarness()

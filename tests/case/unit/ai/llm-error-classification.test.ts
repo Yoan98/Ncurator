@@ -51,7 +51,7 @@ describe('ai unit llm error classification', () => {
 
   it('decides retryability without choosing a wait, leaving the fixed interval to the retry loop', () => {
     const transport = new LlmProviderError({
-      message: '与方丸子服务的连接意外中断，回答未完整接收。',
+      message: '与CubeBun服务的连接意外中断，回答未完整接收。',
       providerCode: 'incomplete',
       retryable: true,
       diagnostics: { transport: true }

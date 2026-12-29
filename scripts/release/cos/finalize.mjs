@@ -10,13 +10,13 @@ let releaseFamily = ''
 try {
   releaseFamily = parseReleaseTag(releaseTag).family
 } catch {
-  throw new Error('usage: node scripts/release/r2/finalize.mjs --tag <mac-v1.2.3|windows-v1.2.3>')
+  throw new Error('usage: node scripts/release/cos/finalize.mjs --tag <mac-v1.2.3|windows-v1.2.3>')
 }
 
 const run = (script) =>
   new Promise((resolve, reject) => {
     const childArgs = [
-      path.join(process.cwd(), 'scripts', 'release', 'r2', script),
+      path.join(process.cwd(), 'scripts', 'release', 'cos', script),
       '--tag',
       releaseTag
     ]

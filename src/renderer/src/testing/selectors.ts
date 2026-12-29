@@ -211,7 +211,6 @@ export const workbenchSelectors = {
   partnersToggle: 'workbench-sessions-toggle',
   sidebarResizer: 'workbench-sidebar-resizer',
   contentPanelResizer: 'workbench-content-panel-resizer',
-  settingsHelpButton: 'workbench-settings-help-button',
   appVersion: 'workbench-app-version',
   updateButton: 'workbench-update-button',
   updateButtonLabel: 'workbench-update-button-label',

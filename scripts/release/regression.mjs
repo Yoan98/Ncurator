@@ -154,7 +154,7 @@ export const assertPackageRegressionPassed = (result, bundle, installer) => {
   ) {
     throw new Error('candidate requires actual passed package E2E case evidence')
   }
-  if (bundle.distribution !== 'international') {
+  {
     const passed = new Set(result.tests.flatMap((test) => test.cases.map(({ caseId }) => caseId)))
     const missing = RELEASE_CACHE_CASES.filter((caseId) => !passed.has(caseId))
     if (missing.length)

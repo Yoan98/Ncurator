@@ -313,7 +313,7 @@ const withRetryClock = async <T>(run: () => Promise<T>): Promise<T> => {
 }
 
 it.each([
-  { code: 'model_concurrency_limited', status: 429, message: '方丸子模型正在处理较多请求，请稍后再试。' },
+  { code: 'model_concurrency_limited', status: 429, message: 'CubeBun模型正在处理较多请求，请稍后再试。' },
   { code: 'settlement_in_progress', status: 409, message: '上一条请求仍在处理，请稍后再试。' }
 ].flatMap(admission => ['same login', 'different account', 'same account after logging in again'].map(session => ({ ...admission, session }))))(
   'keeps managed $code admission retry with $session in the original session',
@@ -1525,8 +1525,11 @@ it('requires a matching desktop approval, remembers it for this account only and
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('Missing port')
   const originalUrl = runtimeForSocket.serviceApiUrl
-  const endpoint = vi.spyOn(runtimeForSocket, 'serviceApiUrl').mockImplementation((_route, path) =>
-    path.endsWith('/desktop/remote') ? 'http://127.0.0.1:' + address.port + path : originalUrl(_route, path))
+  const trusted = runtimeForSocket.isServiceApiUrl
+  const allowLocalSocket = vi.spyOn(runtimeForSocket, 'isServiceApiUrl').mockImplementation(url =>
+    new URL(url).origin === 'http://127.0.0.1:' + address.port || trusted(url))
+  const endpoint = vi.spyOn(runtimeForSocket, 'serviceApiUrl').mockImplementation((path) =>
+    path.endsWith('/desktop/remote') ? 'http://127.0.0.1:' + address.port + path : originalUrl(path))
   server.on('connection', (socket, request) => {
     signed.push(!!request.headers['x-ncurator-signature'] && !!request.headers.authorization?.startsWith('Bearer access.part.'))
     socket.on('message', data => {
@@ -1601,6 +1604,7 @@ it('requires a matching desktop approval, remembers it for this account only and
     expect(host.command({ action: 'status' }).enabled).toBe(false)
   } finally {
     host.stop()
+    allowLocalSocket.mockRestore()
     endpoint.mockRestore()
     for (const socket of server.clients) socket.terminate()
     server.close()

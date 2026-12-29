@@ -377,7 +377,7 @@ if (!singleInstanceLock) {
 
   function openDesktopLink(args: string[]) {
     const link = desktopProtocolLink(args)
-    if (link && getAppRuntime().distribution === 'domestic') {
+    if (link) {
       if (!lifecycle.signal.aborted) deliverDesktopLink?.(link)
       showDesktopWindow()
     }
@@ -419,10 +419,8 @@ if (!singleInstanceLock) {
     subscribeAppearance(() => {
       if (lifecycle.window) applyWindowChrome(lifecycle.window)
     })
-    if (getAppRuntime().distribution === 'domestic') {
-      if (app.isPackaged && process.platform === 'win32') app.setAsDefaultProtocolClient('ncurator')
-      if (process.platform !== 'darwin') openDesktopLink(process.argv.slice(1))
-    }
+    if (app.isPackaged && process.platform === 'win32') app.setAsDefaultProtocolClient('ncurator')
+    if (process.platform !== 'darwin') openDesktopLink(process.argv.slice(1))
     appStartupStatus = { mode: 'normal', ...getAppRuntime() }
     initializeAppMenu()
     // Set app user model id for windows

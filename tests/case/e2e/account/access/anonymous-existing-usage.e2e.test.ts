@@ -147,7 +147,7 @@ it('anonymous-existing-usage', async () => {
       try {
         await runE2ECase({
           ...setup,
-          // 第 7、8 阶段确认失效后保留资料及免费、自定义调用，未发起新的方丸子请求。
+          // 第 7、8 阶段确认失效后保留资料及免费、自定义调用，未发起新的CubeBun请求。
           requirement: 'ACC-ACCESS-001',
           caseId: 'anonymous-existing-usage',
           domain: 'account',

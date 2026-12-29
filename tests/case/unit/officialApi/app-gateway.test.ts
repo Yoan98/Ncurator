@@ -27,7 +27,7 @@ const jwt = (name: string): string =>
   `${name}.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 5400 })).toString('base64url')}.signature`
 
 describe('all free models use the official proxy', () => {
-  it.each(['glm-4.7-flash', 'glm-4-flash-250414', 'grok-4.5', 'Qwen/Qwen3.8-Flash-Next'])(
+  it.each(['1', '123', '987654'])(
     'signs %s requests with a temporary credential',
     async (model) => {
       vi.resetModules()
@@ -35,7 +35,7 @@ describe('all free models use the official proxy', () => {
       const { seedFreeModelToken } =
         await import('../../../../src/main/services/officialApi/freeModelToken')
       const credential = jwt('seed')
-      seedFreeModelToken(credential, 'https://cubebun.com')
+      seedFreeModelToken(credential, 'https://api.cubebun.com')
       const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ choices: [] }))
       vi.stubGlobal('fetch', fetchMock)
       const body = JSON.stringify({
@@ -44,7 +44,7 @@ describe('all free models use the official proxy', () => {
         stream: true
       })
       const response = await createFreeModelFetch()(
-        'https://cubebun.com/api/v1/free/chat/completions',
+        'https://api.cubebun.com/api/v2/free/chat/completions',
         { method: 'POST', body }
       )
       expect(response.status).toBe(200)
@@ -62,7 +62,7 @@ describe('all free models use the official proxy', () => {
     process.env.NCURATOR_APP_SECRET_DESKTOP = 'unit-test-secret'
     const { seedFreeModelToken } =
       await import('../../../../src/main/services/officialApi/freeModelToken')
-    seedFreeModelToken(jwt('seed'), 'https://cubebun.com')
+    seedFreeModelToken(jwt('seed'), 'https://api.cubebun.com')
     const refreshed = jwt('refreshed')
     const requests: Array<{ url: string; headers: Headers; body: BodyInit | null | undefined }> = []
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
@@ -73,17 +73,17 @@ describe('all free models use the official proxy', () => {
         : Response.json({ choices: [] })
     })
     vi.stubGlobal('fetch', fetchMock)
-    const body = JSON.stringify({ model: 'grok-4.5', messages: [], stream: true })
+    const body = JSON.stringify({ model: '123', messages: [], stream: true })
     expect(
       (
-        await createFreeModelFetch()('https://cubebun.com/api/v1/free/chat/completions', {
+        await createFreeModelFetch()('https://api.cubebun.com/api/v2/free/chat/completions', {
           method: 'POST',
           body
         })
       ).status
     ).toBe(200)
     expect(requests).toHaveLength(3)
-    expect(requests[1].url).toBe('https://cubebun.com/api/v1/free/token')
+    expect(requests[1].url).toBe('https://api.cubebun.com/api/v1/free/token')
     expect(requests[2].headers.get('Authorization')).toBe(`Bearer ${refreshed}`)
     expect(requests[2].headers.get(APP_NONCE_HEADER)).not.toBe(
       requests[0].headers.get(APP_NONCE_HEADER)
@@ -96,14 +96,14 @@ describe('all free models use the official proxy', () => {
     vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'unit-test-secret')
     const { seedFreeModelToken } =
       await import('../../../../src/main/services/officialApi/freeModelToken')
-    seedFreeModelToken(jwt('seed'), 'https://cubebun.com')
+    seedFreeModelToken(jwt('seed'), 'https://api.cubebun.com')
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValue(new Response('upstream failed', { status: 502 }))
     vi.stubGlobal('fetch', fetchMock)
     const send = createFreeModelFetch()
-    expect((await send('https://cubebun.com/api/v1/free/chat/completions')).status).toBe(502)
-    await expect(send('https://example.com/api/v1/free/chat/completions')).rejects.toThrow(
+    expect((await send('https://api.cubebun.com/api/v2/free/chat/completions', { method: 'POST', body: JSON.stringify({ model: '7' }) })).status).toBe(502)
+    await expect(send('https://example.com/api/v2/free/chat/completions')).rejects.toThrow(
       '免费模型调用地址无效'
     )
     expect(fetchMock).toHaveBeenCalledTimes(1)
@@ -116,7 +116,7 @@ describe('desktop app gateway headers', () => {
     expect(() =>
       buildDesktopAppGatewayHeaders({
         method: 'GET',
-        url: 'https://cubebun.com/api/v1/free-models'
+        url: 'https://api.cubebun.com/api/v1/free-models'
       })
     ).toThrow('Missing official application key')
   })
@@ -125,7 +125,7 @@ describe('desktop app gateway headers', () => {
     process.env.NCURATOR_APP_SECRET_DESKTOP = 'unit-test-secret'
     const headers = buildDesktopAppGatewayHeaders({
       method: 'POST',
-      url: 'https://cubebun.com/api/v1/free/token',
+      url: 'https://api.cubebun.com/api/v1/free/token',
       body: ''
     })
     expect(headers[APP_CLIENT_HEADER]).toBe('desktop')
@@ -157,59 +157,10 @@ describe('free model token expiry', () => {
   })
 })
 
-describe('fixed official service regions', () => {
-  it('keeps credentials and a running request bound to the selected origin', async () => {
-    vi.resetModules()
-    process.env.NCURATOR_APP_SECRET_DESKTOP = 'unit-test-secret'
-    const { seedFreeModelToken } =
-      await import('../../../../src/main/services/officialApi/freeModelToken')
-    const domestic = jwt('domestic')
-    seedFreeModelToken(domestic, 'https://cubebun.com')
-    seedFreeModelToken(jwt('international'), 'https://global.cubebun.com')
-    const requests: Array<{ url: string; authorization: string | null }> = []
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
-        requests.push({
-          url: String(input),
-          authorization: new Headers(init?.headers).get('authorization')
-        })
-        return Response.json({ choices: [] })
-      })
-    )
-    expect(() => createFreeModelFetch('https://global.cubebun.com/api/v1/free')).toThrow(
-      'Invalid official model origin'
-    )
-    await createFreeModelFetch('https://cubebun.com/api/v1/free')(
-      'https://cubebun.com/api/v1/free/chat/completions',
-      { method: 'POST', body: '{}' }
-    )
-    expect(requests.map((request) => request.authorization)).toEqual([`Bearer ${domestic}`])
-    expect(requests[0].url).toContain('cubebun.com')
-  })
-
-  it('surfaces international network failures without retrying another region', async () => {
-    vi.stubEnv('NCURATOR_DISTRIBUTION', 'international')
-    vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'unit-international-key')
-    vi.resetModules()
-    const { createFreeModelFetch } =
-      await import('../../../../src/main/services/officialApi/appClient')
-    const { seedFreeModelToken } =
-      await import('../../../../src/main/services/officialApi/freeModelToken')
-    seedFreeModelToken(jwt('international'), 'https://global.cubebun.com')
-    const network = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network unavailable'))
-    vi.stubGlobal('fetch', network)
-    const send = createFreeModelFetch('https://global.cubebun.com/api/v1/free')
-    await expect(send('https://global.cubebun.com/api/v1/free/chat/completions')).rejects.toThrow(
-      'network unavailable'
-    )
-    expect(network).toHaveBeenCalledTimes(1)
-    expect(String(network.mock.calls[0][0])).toContain('global.cubebun.com')
-    await expect(send('https://cubebun.com/api/v1/free/chat/completions')).rejects.toThrow(
-      '免费模型调用地址无效'
-    )
-    expect(network).toHaveBeenCalledTimes(1)
-  })
+it('rejects signing the public website or a foreign API host', () => {
+  for (const url of ['https://cubebun.com', 'https://api.cubebun.com.invalid']) {
+    expect(() => buildDesktopAppGatewayHeaders({ method: 'POST', url })).toThrow('Invalid official API origin')
+  }
 })
 
 it('signs the canonical v2 body and renews only the API-origin ticket', async () => {
@@ -263,7 +214,7 @@ it('signs the canonical v2 body and renews only the API-origin ticket', async ()
   await expect(send('https://cubebun.com' + route, { method: 'POST', body })).rejects.toThrow(
     '免费模型调用地址无效'
   )
-  await expect(send('https://global.cubebun.com' + route, { method: 'POST', body })).rejects.toThrow(
+  await expect(send('https://cubebun.com' + route, { method: 'POST', body })).rejects.toThrow(
     '免费模型调用地址无效'
   )
   expect(fetchMock).toHaveBeenCalledTimes(3)

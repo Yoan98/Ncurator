@@ -8,7 +8,7 @@ import {
   HiOutlineSquare2Stack,
   HiOutlineWindow
 } from 'react-icons/hi2'
-import { OFFICIAL_ORIGINS } from '../../../../shared/appPreferences'
+import { OFFICIAL_ORIGIN } from '../../../../shared/appPreferences'
 import type { RemoteCommand, RemoteStatus } from '../../../../shared/remoteControl'
 import { getManualUrl, getRendererRuntime, t } from '../../i18n'
 import { useDesktopAccount } from '../../contexts/DesktopAccountContext'
@@ -87,7 +87,7 @@ export default function RemoteSettingsPanel() {
       active.current = null
     }
   }, [update, user])
-  const url = (getRendererRuntime().accountWebOrigin ?? OFFICIAL_ORIGINS.domestic) + '/remote'
+  const url = (getRendererRuntime().accountWebOrigin ?? OFFICIAL_ORIGIN) + '/remote'
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(url)

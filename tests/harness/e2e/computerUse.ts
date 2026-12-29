@@ -30,7 +30,7 @@ const exec = promisify(execFile)
 const mac = process.platform === 'darwin'
 const editorName = mac ? '文本编辑（TextEdit）' : '记事本（Notepad）'
 const target = mac ? /^(文本编辑|TextEdit)$/iu : /^(记事本|Notepad|Windows Notepad)$/iu
-const initial = '方丸子电脑操作测试'
+const initial = 'CubeBun电脑操作测试'
 const timeout = 300_000
 const alwaysButton = /^(始终允许|Always allow)$/u
 type Request = Extract<AiRunEvent, { type: 'approval_batch_required' }>
@@ -40,7 +40,7 @@ type Mode = 'edit' | 'keyboard' | 'two-saves'
 // Keep the document outside the model's file workspace and launch a separate editor instance.
 async function openDocument(runtime: E2ETestRuntime, caseId: string) {
   const { rootPath } = await createEmptyE2EWorkspace(caseId + '-document', 'workbench')
-  const file = path.join(rootPath, '方丸子电脑操作测试.txt')
+  const file = path.join(rootPath, 'CubeBun电脑操作测试.txt')
   await writeFile(file, initial)
   if (mac) {
     const marker = path.basename(rootPath)
@@ -102,7 +102,7 @@ async function openDocument(runtime: E2ETestRuntime, caseId: string) {
       dispose: async () => {
         await powershell(String.raw`
           $windows = @(Get-Process -Name Notepad -ErrorAction SilentlyContinue | Where-Object {
-            $_.Id -notin @(${previous}) -and $_.MainWindowTitle -match '^\*?方丸子电脑操作测试(\.txt)? - (Notepad|记事本|Windows Notepad)$'
+            $_.Id -notin @(${previous}) -and $_.MainWindowTitle -match '^\*?CubeBun电脑操作测试(\.txt)? - (Notepad|记事本|Windows Notepad)$'
           })
           if ($windows.Count -eq 1) { [void]$windows[0].CloseMainWindow() }
           exit 0
@@ -115,7 +115,7 @@ async function openDocument(runtime: E2ETestRuntime, caseId: string) {
 
 const editRequest = (content: string, mode: Mode) =>
   [
-    `请通过电脑界面操作已打开的${editorName}，只操作标题为「方丸子电脑操作测试.txt」的窗口（扩展名可能隐藏）。`,
+    `请通过电脑界面操作已打开的${editorName}，只操作标题为「CubeBun电脑操作测试.txt」的窗口（扩展名可能隐藏）。`,
     '不要操作其他窗口、使用终端或通过文件路径读写。如果被拒绝、取消、关闭或没有找到目标窗口，立即停止任务，不重试也不换方法。',
     mode === 'keyboard'
       ? `这次必须明确请求直接使用系统键盘。在目标文档处于前台且正文有焦点后，用系统键盘全选，逐个键入「${content}」中的大写字母，最后保存。不要用剪贴板、控件赋值或应用定向输入代替。`

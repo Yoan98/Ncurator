@@ -102,7 +102,7 @@ graph 从 `context_budget` 进入；当前 `user` 的写入分工见第 2.2 节�
 - 交接只会在前序工具结果已写入 transcript 且 dispatch 队列清空后发生，因此下一次 brain 不会越过尚未记录的工具结果。Brain 已开始后才到达的追加请求由下一处 `context_budget` 边界处理。
 - 若最终回答已经开始，human graph 正常完成原交付；Main 先登记续接 run，再通过 `run_completed.continuationRunId` 通知交接。各执行段的终态事件携带同一 `conversationRunId`，只有无后续交接的终态结束前台计时。批次内的 user 按 FIFO 进入 transcript，各自保留正文、引用和附件快照；最后一条真实用户追加消息决定续接模型、偏好与执行权限；自动回传沿用当前授权。
 - 安全交接时较早的输入通过 `context_only` run 写入，最后一条由续接 run 写入。两处使用相同的来源分类。正常结束后自动启动续接。停止、失败或重启时只保存待处理输入，不自动调用模型。
-- 桌面会话结束或应用重启恢复时，尚未执行的方丸子追加消息只保留在本地时间轴，不进入模型上下文。会话绑定只存在于 Main 内存。
+- 桌面会话结束或应用重启恢复时，尚未执行的CubeBun追加消息只保留在本地时间轴，不进入模型上下文。会话绑定只存在于 Main 内存。
 - 停止若发生在工具调用中途，已落库结果保持原样。`repairInterruptedToolCalls` 只在模型上下文投影中为没有结果的悬空调用补充合成 ToolMessage，说明运行已中断、调用尚未执行；不会写成真实工具失败记录。
 
 ### 1.7 子会话与派发
@@ -359,7 +359,7 @@ Compaction 会重建消息前缀；技能目录变化会改写 System；工具�
 
 ### 5.1 触发
 
-`context_budget` 在每次主模型请求前按会话增量读取已提交日志。模型窗口来自方丸子、免费或推荐模型目录，未知时按 256,000 token 计算。
+`context_budget` 在每次主模型请求前按会话增量读取已提交日志。模型窗口来自CubeBun、免费或推荐模型目录，未知时按 256,000 token 计算。
 
 ```text
 effectiveWindow = min(256_000, floor(modelContext × 0.8))
@@ -616,17 +616,17 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 | `internal_error`      | 运行遇到内部错误                             | **必留 detail**                            | 运行时不变量检查失败        |
 | `unexpected_error`    | 运行失败，请重试                             | **必留**异常原文                           | 未知兜底                                              |
 
-系统休眠/唤醒会暂停主进程，不能按模型超时处理：`powerMonitor` 记录 suspend/resume 间隔，活跃 LLM 调用跨越休眠时中断为 `SystemSuspendInterruption`，按 `process_interrupted` 落失败，`rawMessage` 写明休眠时长，不重试、不进入重试行、不自动调模型。休眠时间不计入模型调用的 240 秒空闲等待；模型调用改为串行空闲看门狗（`AI_LLM_CALL_IDLE_TIMEOUT_MS = 240_000`，每次收到正文、推理或工具分片重置计时），只有应用持续运行时模型连续 240 秒无任何输出，才使用 `llm_request_failed` 的 `timeout` 文案。与方丸子服务端的 180 秒空闲超时配对：桌面 240 秒大于服务端 180 秒，保证连接卡住时服务端先报明确的 `upstream_timeout`。计时器按活跃时间预算，并保留“定时器晚到”后备判断。
+系统休眠/唤醒会暂停主进程，不能按模型超时处理：`powerMonitor` 记录 suspend/resume 间隔，活跃 LLM 调用跨越休眠时中断为 `SystemSuspendInterruption`，按 `process_interrupted` 落失败，`rawMessage` 写明休眠时长，不重试、不进入重试行、不自动调模型。休眠时间不计入模型调用的 240 秒空闲等待；模型调用改为串行空闲看门狗（`AI_LLM_CALL_IDLE_TIMEOUT_MS = 240_000`，每次收到正文、推理或工具分片重置计时），只有应用持续运行时模型连续 240 秒无任何输出，才使用 `llm_request_failed` 的 `timeout` 文案。与CubeBun服务端的 180 秒空闲超时配对：桌面 240 秒大于服务端 180 秒，保证连接卡住时服务端先报明确的 `upstream_timeout`。计时器按活跃时间预算，并保留“定时器晚到”后备判断。
 
 落库：真正失败时 `ai_run.error` = 短标题，`ai_run.failure_raw_message` = 原文；UI：气泡「失败：{title}」+「查看详情」展开 `rawMessage`（及 HTTP / providerCode）。`user_cancelled` 只保留 `cancelled` 状态和 `failure_code`，不写 `error`、不合成 `final_answer`，UI 不生成失败气泡或「已取消」正文；已有 answer 片段与 `ai_file_change` 保留。
 
 `run_failed` 后：**run 层零自动重试**；LLM 调用层的 5 次自动重试是唯一例外，耗尽后才落 `run_failed`。Resume（第 6 节）：新建 run；log append `user`；不自动重试 failed run。
 
-方丸子模型的上游失败由服务端终止事件提供 `error` 与 `retryable`，桌面端转换成统一的 `LlmProviderError.providerCode`。`llm_request_failed` 的短标题按 providerCode 具体化，例如「上游模型超时」「上游连接中断」「上游模型服务出错」「上游模型额度不足」「上游模型鉴权失败」「上游模型限流」「模型返回内容不完整」「内容安全拦截」；`rawMessage` 使用统一文案并带上本次计费状态（已免收／已计费／待确认）及紧凑的机制事实（结束原因、是否有正文、工具调用数量），不展示上游原始金额、请求文本或 requestId。
+CubeBun模型的上游失败由服务端终止事件提供 `error` 与 `retryable`，桌面端转换成统一的 `LlmProviderError.providerCode`。`llm_request_failed` 的短标题按 providerCode 具体化，例如「上游模型超时」「上游连接中断」「上游模型服务出错」「上游模型额度不足」「上游模型鉴权失败」「上游模型限流」「模型返回内容不完整」「内容安全拦截」；`rawMessage` 使用统一文案并带上本次计费状态（已免收／已计费／待确认）及紧凑的机制事实（结束原因、是否有正文、工具调用数量），不展示上游原始金额、请求文本或 requestId。
 
 服务端只做中转并按 `finish_reason` 结算；**客户端判断这次响应是否可用，并决定是否重试**。`billing` 只用于展示和成本提示，不作为重试门禁。
 
-`classifyManagedLlmRetry` 驱动方丸子模型的自动重试，沿用 `AI_LLM_CALL_MAX_RETRY_ATTEMPTS=5`：
+`classifyManagedLlmRetry` 驱动CubeBun模型的自动重试，沿用 `AI_LLM_CALL_MAX_RETRY_ATTEMPTS=5`：
 
 - 与自定义 API 共用客户端的同一套重试决策、上限、固定等待和重试行 UI；分类器只判定是否可重试，不决定等待时间。分类信号按服务商事实输入，计费不参与判定；
 - 只对 `upstream_timeout`、`upstream_interrupted`、`upstream_error`、`upstream_rate_limited`、`incomplete`、`invalid_output`、`failed`、`unavailable` 且 `retryable=true` 的失败重试；瞬时传输失败（连接中断、后端短时不可用、恢复查询不可用）用**同一 requestId** 重试，等待间隔和次数遵循下方统一规则，服务端按 requestId 去重，不会重复执行；已 settled 的失败才用新 requestId 作为新调用重试；已计费同样可重试，可能再次计费；
@@ -644,18 +644,18 @@ brain 在进入本路径前**不得**再 `appendMessageLog(assistant)`，否则�
 
 工具调用模式下，正常结束后既没有非空白正文，也没有可执行或待修复的工具调用时，按 `invalid_output` 重试本次模型请求。重试耗尽后报告失败，不生成空白交付，也不重放已执行的工具。内容过滤和输出截断保留各自的结束语义。
 
-`classifyLlmRetry`（自定义 API）与 `classifyManagedLlmRetry`（方丸子）由同一重试循环驱动，首次失败后最多重试 5 次（`AI_LLM_CALL_MAX_RETRY_ATTEMPTS`），每次固定等待 10 秒（`AI_LLM_CALL_RETRY_INTERVAL_MS`）。前者按 HTTP/provider code/异常类型分类，后者信任服务端稳定 `retryable` 作为准入/终态信号，并额外把已受理后的 `settlement_pending`、`settlement_in_progress`、`client_disconnected` 视为不可重放；明确未受理的方丸子准入拒绝为可重试。`billing` 不参与重试判定。
+`classifyLlmRetry`（自定义 API）与 `classifyManagedLlmRetry`（CubeBun）由同一重试循环驱动，首次失败后最多重试 5 次（`AI_LLM_CALL_MAX_RETRY_ATTEMPTS`），每次固定等待 10 秒（`AI_LLM_CALL_RETRY_INTERVAL_MS`）。前者按 HTTP/provider code/异常类型分类，后者信任服务端稳定 `retryable` 作为准入/终态信号，并额外把已受理后的 `settlement_pending`、`settlement_in_progress`、`client_disconnected` 视为不可重放；明确未受理的CubeBun准入拒绝为可重试。`billing` 不参与重试判定。
 
-浏览器 Stagehand 的方丸子调用不经 `runLlmCallWithActivity`，由 `StagehandLangChainClient` 为每次逻辑调用创建独立 invocation，并复用 `runLlmAttempts` 的同一固定等待、5 次上限和取消语义；已结算失败的后续尝试使用新 requestId，未受理的准入拒绝保留原 requestId。
+浏览器 Stagehand 的CubeBun调用不经 `runLlmCallWithActivity`，由 `StagehandLangChainClient` 为每次逻辑调用创建独立 invocation，并复用 `runLlmAttempts` 的同一固定等待、5 次上限和取消语义；已结算失败的后续尝试使用新 requestId，未受理的准入拒绝保留原 requestId。
 
 | 优先级 | 信号 | 判定 |
 | --- | --- | --- |
 | 1 | HTTP status | 401/402/403 → 不重试；408/429/500/502/503/504 → 可重试 |
 | 2 | providerCode / type | `insufficient_balance`、`quota_exceeded`、`invalid_api_key`、`authentication_error` 等不重试。`rate_limit_exceeded`、`timeout`、`request_timeout`、`server_error`、`service_unavailable`、`invalid_output`、`resource_exhausted` 等可重试 |
-| 3 | 类型信号 | `constructor.name` 为 `APIConnectionError` / `APIConnectionTimeoutError`，或 `error.name === 'TimeoutError'`（含一层 `cause`）→ 可重试；方丸子瞬时传输失败用同一 requestId 去重 |
+| 3 | 类型信号 | `constructor.name` 为 `APIConnectionError` / `APIConnectionTimeoutError`，或 `error.name === 'TimeoutError'`（含一层 `cause`）→ 可重试；CubeBun瞬时传输失败用同一 requestId 去重 |
 | 4 | unknown | **不重试**；不匹配文案 |
 
-方丸子未受理拒绝（429 `model_concurrency_limited`、409 `settlement_in_progress`）在准入阶段由 `ManagedAdmissionRejection` 标记为可重试，沿用原 requestId；其它 409 及未知 429 不纳入该入口。
+CubeBun未受理拒绝（429 `model_concurrency_limited`、409 `settlement_in_progress`）在准入阶段由 `ManagedAdmissionRejection` 标记为可重试，沿用原 requestId；其它 409 及未知 429 不纳入该入口。
 
 #### 告警（不停跑）
 

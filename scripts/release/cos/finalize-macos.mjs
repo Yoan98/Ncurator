@@ -21,7 +21,7 @@ let releaseVersion = ''
 try {
   releaseVersion = parseReleaseTag(releaseTag, 'mac').version
 } catch {
-  throw new Error('usage: node scripts/release/r2/finalize-macos.mjs --tag <mac-v1.2.3>')
+  throw new Error('usage: node scripts/release/cos/finalize-macos.mjs --tag <mac-v1.2.3>')
 }
 
 const { aws, bucket, publicBaseUrl, listKeys, deleteKeys, label } =
@@ -62,7 +62,7 @@ try {
   await mkdir(metadataInput, { recursive: true })
   await writeFile(path.join(metadataInput, 'latest-mac.yml'), arm64.metadata, 'utf8')
   await execFileAsync(process.execPath, [
-    path.join(ROOT, 'scripts', 'release', 'r2', 'metadata.mjs'),
+    path.join(ROOT, 'scripts', 'release', 'cos', 'metadata.mjs'),
     metadataInput,
     metadataOutput,
     releaseTag,

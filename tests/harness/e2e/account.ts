@@ -21,7 +21,7 @@ const { createHash, createHmac, timingSafeEqual } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const packageKey = app.isPackaged
-  ? JSON.parse(readFileSync(join(process.resourcesPath, 'app-distribution.json'), 'utf8')).appKey
+  ? JSON.parse(readFileSync(join(process.resourcesPath, 'app-service.json'), 'utf8')).appKey
   : undefined
 if (app.isPackaged && !packageKey) throw new Error('Package is missing its official application key')
 const origin = new URL(settings.api)
@@ -384,7 +384,6 @@ type Service = {
   creditBalance: (userNo: string) => Promise<void>
   recharge: (page: Page, email: string) => Promise<string>
   manager: () => Promise<Page>
-  checkOverseas: () => Promise<void>
   launchSecondDesktop: (input?: {
     userDataDir?: string
     dropRefresh?: boolean
@@ -555,7 +554,6 @@ export async function withAccountFixture(
     NCURATOR_SERVICE_ENV: 'production',
     NCURATOR_PRODUCTION_API_ORIGIN: api,
     NCURATOR_PRODUCTION_WEB_ORIGIN: site,
-    NCURATOR_DISTRIBUTION: 'domestic'
   }
   const post = (path: string, body: object) =>
     fetch(fixture.control + path, {
@@ -823,31 +821,6 @@ export async function withAccountFixture(
           } finally {
             page.off('request', request)
             page.off('pageerror', error)
-          }
-        },
-        async checkOverseas() {
-          const app = await launchElectronApp({
-            serviceMode: 'real',
-            sourceAppPath: root,
-            extraEnv: { ...extraEnv, NCURATOR_DISTRIBUTION: 'international' }
-          })
-          try {
-            await app.page.waitForFunction(() => !!window.api)
-            const startup = await app.page.evaluate(() => window.api.appStartupGetStatus())
-            expect(startup.distribution).toBe('international')
-            expect(await accountButton(app.page).count()).toBe(0)
-            await app.page.getByRole('button', { name: labels.settings, exact: true }).click()
-            await app.page.locator('a[href="#/settings/model"]').waitFor()
-            expect(await settingsAccount(app.page).count()).toBe(0)
-            expect(await app.page.locator('a[href="#/settings/remote"]').count()).toBe(0)
-            expect(await accountButton(app.page).count()).toBe(0)
-            expect(
-              await app.electronApp.evaluate(
-                () => (globalThis as AccountRuntime).__accountTestNetwork.urls
-              )
-            ).toEqual([])
-          } finally {
-            await app.close({ tracePath: join(root, 'international-trace.zip') })
           }
         }
       }

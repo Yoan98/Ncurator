@@ -4,7 +4,6 @@ import path from 'node:path'
 import process from 'node:process'
 import { promisify } from 'node:util'
 import { resolveCandidateDirectory } from './candidate.mjs'
-import { DISTRIBUTIONS } from './shared/distribution.mjs'
 import { findLiveChannelsForTag } from './shared/live-tag.mjs'
 import { parseReleaseTag } from './tag.mjs'
 import { createGitHubReleasePublisher } from './github.mjs'
@@ -66,8 +65,8 @@ if (liveChannels.length > 0) {
 
 const platforms = family === 'mac' ? ['macos-arm64'] : ['windows-x64']
 for (const platform of platforms) {
-  for (const distribution of DISTRIBUTIONS) {
-    const directory = resolveCandidateDirectory(releaseTag, platform, distribution)
+  {
+    const directory = resolveCandidateDirectory(releaseTag, platform)
     const statePath = path.join(directory, 'candidate-state.json')
     const exists = await access(statePath)
       .then(() => true)

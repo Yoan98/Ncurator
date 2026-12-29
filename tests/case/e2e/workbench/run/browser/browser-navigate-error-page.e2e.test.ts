@@ -69,7 +69,7 @@ describe('workbench browser navigate e2e', () => {
         suite: 'run',
         groups: ['browser'],
         description:
-          '本地页验证输入什么协议就打开什么：裸主机只补 https 失败不改 http，明确 http 能打开，明确 https 失败停在方丸子统一错误页并展示 Chromium 错误码，加载中可见地址栏底线，AI navigate 成功/失败都带回 tabId。',
+          '本地页验证输入什么协议就打开什么：裸主机只补 https 失败不改 http，明确 http 能打开，明确 https 失败停在CubeBun统一错误页并展示 Chromium 错误码，加载中可见地址栏底线，AI navigate 成功/失败都带回 tabId。',
         fixtures: ['tests/fixtures/workspace'],
         knowledge: 'cached',
         serviceMode: 'real',
@@ -226,7 +226,7 @@ describe('workbench browser navigate e2e', () => {
           await waitForProgressGone(4_000)
           runtime.signal({
             name: 'browser-navigate-bare-https-error',
-            message: '裸主机只补 https，失败不改 http，停在方丸子错误页',
+            message: '裸主机只补 https，失败不改 http，停在CubeBun错误页',
             data: { url: bare.state.url, title: bare.snapshot.title }
           })
 

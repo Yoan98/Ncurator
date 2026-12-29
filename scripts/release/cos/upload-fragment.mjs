@@ -1,4 +1,3 @@
-import { distributionStorage } from '../shared/distribution.mjs'
 import { readFile } from 'node:fs/promises'
 import process from 'node:process'
 import { assertReleaseFragment, resolveReleaseAssetPath } from './fragment-contract.mjs'
@@ -9,7 +8,7 @@ import { createReleaseStorageClient } from '../storage/client.mjs'
 const [inputDirectory = '', fragmentPath = ''] = process.argv.slice(2)
 
 if (!inputDirectory || !fragmentPath) {
-  throw new Error('usage: node scripts/release/r2/upload-fragment.mjs <input-dir> <fragment-json>')
+  throw new Error('usage: node scripts/release/cos/upload-fragment.mjs <input-dir> <fragment-json>')
 }
 
 const fragment = JSON.parse(await readFile(fragmentPath, 'utf8'))
@@ -43,8 +42,6 @@ const readRemoteObject = async (key) => {
 
 for (const file of fragment.files) {
   const source = await resolveReleaseAssetPath(inputDirectory, file)
-  if (distributionStorage(fragment.distribution) !== (process.env.RELEASE_STORAGE_TARGET || 'cos'))
-    throw new Error('refuse to upload a distribution to the wrong storage')
   const key = artifactKey(fragment, file.name)
   const existing = await readRemoteObject(key)
   if (existing) {

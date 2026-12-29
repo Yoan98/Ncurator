@@ -4,12 +4,10 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   resolveAppLocale,
-  resolveDistribution,
   manualUrl,
   manualCatalogUrl,
   downloadPageUrl
 } from '../../../../src/shared/appPreferences'
-import { readAppDistribution } from '../../../../src/main/services/app/AppRuntime'
 import { SqliteCore } from '../../../../src/main/services/storage/sqlite/SqliteCore'
 import { AppSettingsStore } from '../../../../src/main/services/storage/domains/AppSettingsStore'
 
@@ -33,20 +31,6 @@ describe('application language and service preferences', () => {
     expect(resolveAppLocale('system', ['zh-Hans-FI', 'en-US'])).toBe('zh-CN')
     expect(resolveAppLocale('system', ['fr-FR'])).toBe('en')
     expect(resolveAppLocale('en', ['zh-CN'])).toBe('en')
-    expect(() => resolveDistribution(undefined)).toThrow()
-    expect(() => resolveDistribution('invalid')).toThrow()
-  })
-
-  it('rejects missing or invalid installed markers instead of selecting another system', async () => {
-    const directory = await temporary()
-    expect(() => readAppDistribution(directory)).toThrow()
-    await fs.writeFile(
-      path.join(directory, 'app-distribution.json'),
-      JSON.stringify({ distribution: 'international' })
-    )
-    expect(readAppDistribution(directory)).toBe('international')
-    await fs.writeFile(path.join(directory, 'app-distribution.json'), '{bad')
-    expect(() => readAppDistribution(directory)).toThrow()
   })
 
   it('ignores an old routing preference and merges independent settings', async () => {
@@ -99,16 +83,16 @@ describe('application language and service preferences', () => {
     })
   })
 
-  it('separates help routing from distribution-specific download entrypoints', () => {
+  it('uses the same host for help and downloads', () => {
     const runtime = {
-      distribution: 'international',
+      theme: 'light',
       locale: 'en'
     } as const
-    expect(manualUrl(runtime)).toBe('https://global.cubebun.com/en/manual')
-    expect(manualCatalogUrl(runtime)).toBe('https://global.cubebun.com/manual/en/index.md')
-    expect(manualCatalogUrl({ distribution: 'domestic', locale: 'zh-CN' })).toBe(
+    expect(manualUrl(runtime)).toBe('https://cubebun.com/en/manual')
+    expect(manualCatalogUrl(runtime)).toBe('https://cubebun.com/manual/en/index.md')
+    expect(manualCatalogUrl({ locale: 'zh-CN' })).toBe(
       'https://cubebun.com/manual/zh/index.md'
     )
-    expect(downloadPageUrl(runtime)).toBe('https://global.cubebun.com/en')
+    expect(downloadPageUrl(runtime)).toBe('https://cubebun.com/en')
   })
 })

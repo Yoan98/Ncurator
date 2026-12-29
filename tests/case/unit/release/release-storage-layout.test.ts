@@ -4,7 +4,7 @@ import {
   artifactPrefix,
   fragmentKey,
   legacyStatusPrefix
-} from '../../../../scripts/release/r2/storage-layout.mjs'
+} from '../../../../scripts/release/cos/storage-layout.mjs'
 
 describe('release storage layout', () => {
   it('keeps immutable assets and the tag fragment under the same artifacts prefix', () => {

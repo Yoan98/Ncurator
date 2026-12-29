@@ -1,10 +1,9 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { officialApiUrl, type AppDistribution } from '../../../shared/appPreferences'
+import { officialApiUrl } from '../../../shared/appPreferences'
 import { freeModelEntryIdFromConfigId } from '../../../shared/freeModels'
 import type { WorkbenchSelectedModel } from '../../../shared/types'
-import { getAppRuntime } from '../app/AppRuntime'
 import { FreeModelCatalogService, type FreeModelIdentity } from '../llm/FreeModelCatalogService'
 import { PresetModelCatalogService } from '../llm/PresetModelCatalogService'
 import { buildDesktopAppGatewayHeaders } from '../officialApi/appClient'
@@ -50,7 +49,6 @@ type TelemetryEventPayload = {
 
 type PersistedTelemetryState = {
   schemaVersion: 1
-  distribution: AppDistribution
   installationId: string
   pending: TelemetryEventPayload[]
 }
@@ -104,7 +102,7 @@ const normalizeArch = (): TelemetryEventPayload['arch'] => {
   return 'other'
 }
 
-const isPendingEvent = (value: unknown, distribution: AppDistribution): value is TelemetryEventPayload => {
+const isPendingEvent = (value: unknown): value is TelemetryEventPayload => {
   if (!value || typeof value !== 'object') return false
   const event = value as Partial<TelemetryEventPayload>
   const hasValidBase =
@@ -123,7 +121,7 @@ const isPendingEvent = (value: unknown, distribution: AppDistribution): value is
   const hasAttribution = hasModel || event.runId !== undefined || event.userId !== undefined
   if (hasAttribution && event.eventName === 'app_started') return false
   if (event.runId !== undefined && !isUuid(event.runId)) return false
-  if (event.userId !== undefined && (distribution !== 'domestic' || !isUuid(event.userId))) return false
+  if (event.userId !== undefined && !isUuid(event.userId)) return false
   if (hasModel && (!event.modelSource || !MODEL_SOURCES.has(event.modelSource) ||
     (event.modelRef !== undefined && (typeof event.modelRef !== 'string' || !MODEL_REF_PATTERN.test(event.modelRef))))) return false
   if (event.eventName !== 'run_finished') {
@@ -154,7 +152,6 @@ async function readStateFile<T>(filename: string): Promise<T | null> {
 }
 
 export class TelemetryService {
-  private readonly distribution = getAppRuntime().distribution
   private readonly statePath: string
   private readonly identityPath: string
   private readonly legacyPath: string
@@ -168,10 +165,10 @@ export class TelemetryService {
   private retryTimer: NodeJS.Timeout | undefined
 
   public constructor(private readonly options: TelemetryServiceOptions) {
-    this.statePath = path.join(options.userDataPath, `telemetry-${this.distribution}.json`)
+    this.statePath = path.join(options.userDataPath, 'telemetry-desktop.json')
     this.identityPath = path.join(options.userDataPath, 'telemetry-installation.json')
     this.legacyPath = path.join(options.userDataPath, 'telemetry.json')
-    this.endpoint = options.endpoint?.trim() || officialApiUrl(this.distribution, '/api/telemetry/events')
+    this.endpoint = options.endpoint?.trim() || officialApiUrl('/api/telemetry/events')
     this.enabled = shouldEnableTelemetry(options.isPackaged)
   }
 
@@ -182,13 +179,13 @@ export class TelemetryService {
     if (!this.enabled || typeof selection.configId !== 'string') return undefined
     try {
       const managed = /^managed:([1-9][0-9]{0,18})$/.exec(selection.configId)?.[1]
-      if (managed && this.distribution === 'domestic' && BigInt(managed) <= 9_223_372_036_854_775_807n) {
+      if (managed && BigInt(managed) <= 9_223_372_036_854_775_807n) {
         return { modelSource: 'managed', modelRef: managed }
       }
       const free = freeModelEntryIdFromConfigId(selection.configId)
       if (free) {
         const entry = resolvedFreeModel ?? FreeModelCatalogService.getInstance().findEntryById(free)
-        const ref = resolvedFreeModel && this.distribution === 'domestic'
+        const ref = resolvedFreeModel
           ? resolvedFreeModel.executionId
           : entry?.executionId ?? entry?.id
         return { modelSource: 'free', ...(ref && MODEL_REF_PATTERN.test(ref) && { modelRef: ref }) }
@@ -217,7 +214,7 @@ export class TelemetryService {
     const terminal = metadata && 'outcome' in metadata ? metadata : undefined
     if (eventName === 'run_finished' && !terminal) return
     // A recovery event describes work from the previous process, not the currently restored login.
-    const userNo = eventName !== 'app_started' && this.distribution === 'domestic' &&
+    const userNo = eventName !== 'app_started' &&
       !(terminal?.outcome === 'failed' && terminal.failureCode === 'process_interrupted')
       ? this.options.readUserNo?.() : undefined
     const model = metadata?.model
@@ -394,10 +391,9 @@ export class TelemetryService {
     const queue = await readStateFile<PersistedTelemetryState>(this.statePath)
     return {
       schemaVersion: 1,
-      distribution: this.distribution,
       installationId,
-      pending: queue?.schemaVersion === 1 && queue.distribution === this.distribution && Array.isArray(queue.pending)
-        ? queue.pending.filter(event => isPendingEvent(event, this.distribution) && event.installationId === installationId)
+      pending: queue?.schemaVersion === 1 && Array.isArray(queue.pending)
+        ? queue.pending.filter(event => isPendingEvent(event) && event.installationId === installationId)
         : []
     }
   }

@@ -1,6 +1,6 @@
 import { parse as parseYaml } from 'yaml'
 import { execFileSync } from 'node:child_process'
-import { hashSharedEntries, distributionName } from '../../release/shared/distribution.mjs'
+import { hashSharedEntries } from '../../release/shared/app-hash.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
@@ -151,30 +151,22 @@ for (const archivePath of archives) {
   }
 
   const appRoot = findApplicationRoot(archivePath)
-  const expectedMarkerPath = path.join(inputDirectory, 'app-distribution.json')
-  const distribution = fs.existsSync(expectedMarkerPath)
-    ? JSON.parse(fs.readFileSync(expectedMarkerPath, 'utf8')).distribution
-    : undefined
-  if (fs.existsSync(expectedMarkerPath)) {
+  if (runtimeTraceReport || fs.existsSync(path.join(path.dirname(archivePath), 'app-service.json'))) {
     const resourcesDirectory = path.dirname(archivePath)
     const marker = JSON.parse(
-      fs.readFileSync(path.join(resourcesDirectory, 'app-distribution.json'), 'utf8')
+      fs.readFileSync(path.join(resourcesDirectory, 'app-service.json'), 'utf8')
     )
     const update = parseYaml(
       fs.readFileSync(path.join(resourcesDirectory, 'app-update.yml'), 'utf8')
     )
-    const origin =
-      distribution === 'international'
-        ? 'https://download.cubebun.com'
-        : 'https://dl.cubebun.com'
+    const origin = 'https://dl.cubebun.com'
     if (
-      marker.distribution !== distribution ||
+      typeof marker.appKey !== 'string' || marker.appKey.length < 16 ||
       update.url !== `${origin}/updates/latest` ||
-      (distribution === 'international' && update.useMultipleRangeRequest !== false) ||
       update.updaterCacheDirName !== 'ncurator-updater'
     )
-      throw new Error('Packaged distribution or fixed update configuration is incorrect')
-    const name = distributionName(distribution)
+      throw new Error('Packaged service or fixed update configuration is incorrect')
+    const name = 'CubeBun'
     if (process.platform === 'darwin' && path.basename(appRoot) !== `${name}.app`)
       throw new Error('Packaged application name is incorrect')
     if (process.platform === 'win32' && !fs.existsSync(path.join(appRoot, `${name}.exe`)))
@@ -198,16 +190,16 @@ for (const archivePath of archives) {
   }
   assertPackagedNodePtyHelpersExecutable(appRoot)
   // An archive-only audit can run without an Electron launcher. Full builds always
-  // supply the runtime trace, and release builds also carry the distribution marker.
-  const brand = distributionName(distribution ?? 'domestic')
+  // supply the runtime trace, and release builds also carry the service configuration.
+  const brand = 'CubeBun'
   const launcher =
     process.platform === 'darwin'
       ? path.join(appRoot, 'Contents/MacOS', brand)
       : path.join(appRoot, brand + '.exe')
-  if (runtimeTraceReport || distribution || fs.existsSync(launcher)) {
+  if (runtimeTraceReport ||  fs.existsSync(launcher)) {
     await verifyComputerUse(
       path.join(path.dirname(archivePath), 'computer-use'),
-      distribution ?? 'domestic',
+      'release',
       launcher
     )
   }
@@ -257,10 +249,6 @@ const report = {
   platform: process.platform,
   arch: process.arch,
   applications,
-  distribution: fs.existsSync(path.join(inputDirectory, 'app-distribution.json'))
-    ? JSON.parse(fs.readFileSync(path.join(inputDirectory, 'app-distribution.json'), 'utf8'))
-        .distribution
-    : 'domestic',
   sharedAppHash: applications[0]?.sharedAppHash,
   installers,
   runtimeTrace: runtimeTraceReport

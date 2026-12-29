@@ -2,16 +2,6 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 
-export const DISTRIBUTIONS = Object.freeze(['domestic', 'international'])
-export const ACTIVE_RELEASE_DISTRIBUTIONS = DISTRIBUTIONS
-export const distributionName = (distribution) =>
-  distribution === 'international' ? 'CubeBun' : '方丸子'
-export const distributionStorage = (distribution) =>
-  distribution === 'international' ? 'r2' : 'cos'
-export const assertDistribution = (value) => {
-  if (!DISTRIBUTIONS.includes(value)) throw new Error(`invalid release distribution: ${value}`)
-  return value
-}
 export const hashSharedEntries = (entries) => {
   const hash = createHash('sha256')
   for (const [name, content] of [...entries].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {

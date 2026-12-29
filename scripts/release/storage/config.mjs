@@ -1,14 +1,7 @@
 import process from 'node:process'
 
-export const DOMESTIC_DOWNLOAD_BASE_URL = 'https://dl.cubebun.com'
-export const GLOBAL_DOWNLOAD_BASE_URL = 'https://download.cubebun.com'
+export const DOWNLOAD_BASE_URL = 'https://dl.cubebun.com'
 export const LIVE_PUBLISH_CONFIRMATION = 'publish-to-production'
-
-const required = (environment, name) => {
-  const value = String(environment[name] || '').trim()
-  if (!value) throw new Error(`missing environment variable: ${name}`)
-  return value
-}
 
 const requiredOneOf = (environment, names) => {
   for (const name of names) {
@@ -28,10 +21,10 @@ export const resolveReleaseStorageConfig = (environment = process.env) => {
   if (target === 'cos') {
     const region = String(environment.COS_REGION || 'ap-guangzhou').trim()
     const publicBaseUrl = normalizedBaseUrl(
-      String(environment.COS_PUBLIC_BASE_URL || DOMESTIC_DOWNLOAD_BASE_URL).trim()
+      String(environment.COS_PUBLIC_BASE_URL || DOWNLOAD_BASE_URL).trim()
     )
-    if (publicBaseUrl !== DOMESTIC_DOWNLOAD_BASE_URL) {
-      throw new Error(`COS_PUBLIC_BASE_URL must be ${DOMESTIC_DOWNLOAD_BASE_URL}`)
+    if (publicBaseUrl !== DOWNLOAD_BASE_URL) {
+      throw new Error(`COS_PUBLIC_BASE_URL must be ${DOWNLOAD_BASE_URL}`)
     }
     return {
       target,
@@ -49,32 +42,8 @@ export const resolveReleaseStorageConfig = (environment = process.env) => {
       }
     }
   }
-  if (target === 'r2') {
-    const publicBaseUrl = normalizedBaseUrl(required(environment, 'R2_PUBLIC_BASE_URL'))
-    if (publicBaseUrl !== GLOBAL_DOWNLOAD_BASE_URL) {
-      throw new Error(`R2_PUBLIC_BASE_URL must be ${GLOBAL_DOWNLOAD_BASE_URL}`)
-    }
-    return {
-      target,
-      label: 'Cloudflare R2',
-      bucket: normalizedBucket(required(environment, 'R2_BUCKET_NAME')),
-      region: 'auto',
-      endpoint: `https://${required(environment, 'R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`,
-      addressingStyle: 'path',
-      publicBaseUrl,
-      credentials: {
-        AWS_ACCESS_KEY_ID: required(environment, 'R2_ACCESS_KEY_ID'),
-        AWS_SECRET_ACCESS_KEY: required(environment, 'R2_SECRET_ACCESS_KEY')
-      }
-    }
-  }
-  throw new Error('RELEASE_STORAGE_TARGET must be cos or r2')
+  throw new Error('Only Tencent COS is supported')
 }
-
-// Domestic preflight must not depend on the availability of the overseas mirror.
-// R2 is validated separately, immediately before international publication.
-export const resolveReleaseStorageConfigs = (environment = process.env) =>
-  [resolveReleaseStorageConfig({ ...environment, RELEASE_STORAGE_TARGET: 'cos' })]
 
 export const assertLivePublishAllowed = (environment = process.env) => {
   if (String(environment.NCURATOR_ALLOW_LIVE_PUBLISH || '').trim() !== LIVE_PUBLISH_CONFIRMATION) {

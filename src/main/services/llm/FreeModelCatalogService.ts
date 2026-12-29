@@ -1,7 +1,7 @@
-import { getAppRuntime, routeForServiceUrl, serviceApiUrl } from '../app/AppRuntime'
+import { getAppRuntime, isServiceApiUrl, serviceApiUrl } from '../app/AppRuntime'
 import {
   officialUrl,
-  routeForOfficialUrl,
+  isOfficialUrl,
   type AppRuntimeSnapshot
 } from '../../../shared/appPreferences'
 import fs from 'fs/promises'
@@ -13,7 +13,6 @@ import {
   isFreeModelExecutionId,
   parseCatalogContextWindowTokens,
   type FreeModelCatalogEntry,
-  type FreeModelsCatalogResponse,
   type FreeModelsSnapshot,
   freeModelEntryIdFromConfigId,
   toFreeModelPublicEntry,
@@ -24,12 +23,11 @@ import type { LlmRuntimeConfig } from '../../../shared/types'
 import { cacheModelIcons, resolveCachedIconUrls } from './modelIconCache'
 import { getUserDataPath } from '../../utils/paths'
 import { fetchPublicCatalog } from './fetchPublicCatalog'
-import { ensureFreeModelToken, readJwtExpiryMs } from '../officialApi/freeModelToken'
+import { ensureFreeModelToken } from '../officialApi/freeModelToken'
 
 export type FreeModelIdentity = Pick<FreeModelCatalogEntry, 'id' | 'executionId'>
 
 const CACHE_FILE_NAME = 'free-models-catalog.json'
-const DOMESTIC_CATALOG_CACHE_VERSION = 4
 
 type CachePayload = {
   schemaVersion: number
@@ -56,7 +54,7 @@ const parseCapabilities = (value: unknown): FreeModelCatalogEntry['capabilities'
   return capabilities.length > 0 ? capabilities : null
 }
 
-const parseEntry = (value: unknown, current = false): FreeModelCatalogEntry | null => {
+const parseEntry = (value: unknown): FreeModelCatalogEntry | null => {
   if (!value || typeof value !== 'object') return null
   const row = value as Record<string, unknown>
   const id = String(row.id || '').trim()
@@ -67,18 +65,16 @@ const parseEntry = (value: unknown, current = false): FreeModelCatalogEntry | nu
   const iconUrl = String(row.iconUrl || '').trim()
   const rawBaseUrl = String(row.baseUrl || '').trim()
   const baseUrl =
-    current && rawBaseUrl === officialUrl('domestic', '/api/v2/free')
-      ? serviceApiUrl('domestic', '/api/v2/free')
+    rawBaseUrl === officialUrl('/api/v2/free')
+      ? serviceApiUrl('/api/v2/free')
       : rawBaseUrl
   const apiKey = String(row.apiKey || '').trim()
   const capabilities = parseCapabilities(row.capabilities)
   const executionId = row.executionId
   const validRoute =
-    isFreeModelApiUrl(baseUrl, serviceApiUrl('domestic', '')) &&
-    new URL(baseUrl).pathname === (current ? '/api/v2/free' : '/api/v1/free')
-  const validCredential = current
-    ? isFreeModelExecutionId(executionId) && id === executionId && modelName === id && apiKey === ''
-    : readJwtExpiryMs(apiKey) !== null
+    isFreeModelApiUrl(baseUrl, serviceApiUrl('')) &&
+    new URL(baseUrl).pathname === '/api/v2/free'
+  const validCredential = isFreeModelExecutionId(executionId) && id === executionId && modelName === id && apiKey === ''
   if (
     !id ||
     !PROVIDER_KINDS.has(providerKind) ||
@@ -102,27 +98,11 @@ const parseEntry = (value: unknown, current = false): FreeModelCatalogEntry | nu
     iconUrl,
     baseUrl,
     apiKey,
-    ...(current && isFreeModelExecutionId(executionId) && { executionId })
+    ...(isFreeModelExecutionId(executionId) && { executionId })
   }
 }
 
-const parseResponse = (value: unknown): FreeModelsCatalogResponse | null => {
-  if (!value || typeof value !== 'object') return null
-  const row = value as Record<string, unknown>
-  if (!Array.isArray(row.models)) return null
-  const models: FreeModelCatalogEntry[] = []
-  for (const item of row.models) {
-    const parsed = parseEntry(item)
-    if (!parsed) return null
-    models.push(parsed)
-  }
-  return {
-    updatedAt: isNonEmptyString(row.updatedAt) ? row.updatedAt.trim() : new Date().toISOString(),
-    models
-  }
-}
-
-const parseDomesticResponse = (
+const parseCatalog = (
   value: unknown,
   baseUrl: string
 ): { updatedAt: null; models: FreeModelCatalogEntry[] } | null => {
@@ -144,7 +124,7 @@ const parseDomesticResponse = (
     if (
       !isFreeModelExecutionId(row.id) ||
       typeof row.iconUrl !== 'string' ||
-      routeForOfficialUrl(row.iconUrl) !== 'domestic'
+      !isOfficialUrl(row.iconUrl)
     )
       return null
     const entry = parseEntry(
@@ -160,8 +140,7 @@ const parseDomesticResponse = (
         iconUrl: row.iconUrl,
         baseUrl,
         apiKey: ''
-      },
-      true
+      }
     )
     if (!entry || seen.has(entry.id)) return null
     seen.add(entry.id)
@@ -183,7 +162,7 @@ export class FreeModelCatalogService {
 
   static getInstance(): FreeModelCatalogService {
     const context = { ...getAppRuntime() }
-    const key = `${context.distribution}-${context.locale}`
+    const key = context.locale
     let instance = this.instances.get(key)
     if (!instance) {
       instance = new FreeModelCatalogService(context)
@@ -193,15 +172,15 @@ export class FreeModelCatalogService {
   }
 
   private resolveIconUrl(value: string): string {
-    if (!routeForOfficialUrl(value)) return value
+    if (!isOfficialUrl(value)) return value
     const url = new URL(value)
-    return officialUrl(this.context.distribution, `${url.pathname}${url.search}`)
+    return officialUrl(`${url.pathname}${url.search}`)
   }
 
   private cachePath(): string {
     return path.join(
       getUserDataPath(),
-      `${this.context.distribution}-${this.context.locale}-${CACHE_FILE_NAME}`
+      `${this.context.locale}-${CACHE_FILE_NAME}`
     )
   }
 
@@ -226,8 +205,7 @@ export class FreeModelCatalogService {
   private isStale(cache: CachePayload | null, now = Date.now()): boolean {
     if (
       !cache ||
-      (this.context.distribution === 'domestic' &&
-        cache.schemaVersion !== DOMESTIC_CATALOG_CACHE_VERSION)
+      cache.schemaVersion !== FREE_MODEL_CATALOG_CACHE_VERSION
     )
       return true
     return now - cache.fetchedAt >= FREE_MODEL_CATALOG_TTL_MS
@@ -245,11 +223,8 @@ export class FreeModelCatalogService {
       try {
         const raw = await fs.readFile(this.cachePath(), 'utf8')
         const parsed = JSON.parse(raw) as Partial<CachePayload>
-        const current =
-          this.context.distribution === 'domestic' &&
-          parsed.schemaVersion === DOMESTIC_CATALOG_CACHE_VERSION
         if (
-          (!current && parsed.schemaVersion !== FREE_MODEL_CATALOG_CACHE_VERSION) ||
+          parsed.schemaVersion !== FREE_MODEL_CATALOG_CACHE_VERSION ||
           typeof parsed.fetchedAt !== 'number' ||
           !Array.isArray(parsed.models)
         ) {
@@ -257,15 +232,13 @@ export class FreeModelCatalogService {
         }
         const models: FreeModelCatalogEntry[] = []
         for (const item of parsed.models) {
-          const entry = parseEntry(item, current)
-          if (!entry || routeForServiceUrl(entry.baseUrl) !== this.context.distribution)
+          const entry = parseEntry(item)
+          if (!entry || !isServiceApiUrl(entry.baseUrl))
             throw new Error('免费模型缓存无效')
           models.push(entry)
         }
         this.cache = {
-          schemaVersion: current
-            ? DOMESTIC_CATALOG_CACHE_VERSION
-            : FREE_MODEL_CATALOG_CACHE_VERSION,
+          schemaVersion: FREE_MODEL_CATALOG_CACHE_VERSION,
           fetchedAt: parsed.fetchedAt,
           updatedAt: isNonEmptyString(parsed.updatedAt) ? parsed.updatedAt : null,
           models
@@ -287,17 +260,10 @@ export class FreeModelCatalogService {
   }
 
   private async fetchRemote(): Promise<CachePayload> {
-    const domestic = this.context.distribution === 'domestic'
-    const url = serviceApiUrl(
-      this.context.distribution,
-      domestic ? '/api/v1/model-catalog' : '/api/v1/free-models'
-    )
-    const baseUrl = serviceApiUrl(
-      this.context.distribution,
-      domestic ? '/api/v2/free' : '/api/v1/free'
-    )
+    const url = serviceApiUrl('/api/v1/model-catalog')
+    const baseUrl = serviceApiUrl('/api/v2/free')
     const body = await fetchPublicCatalog(url)
-    const parsed = domestic ? parseDomesticResponse(body, baseUrl) : parseResponse(body)
+    const parsed = parseCatalog(body, baseUrl)
     if (parsed)
       parsed.models = parsed.models.map((model) => ({
         ...model,
@@ -308,7 +274,7 @@ export class FreeModelCatalogService {
       throw new Error('免费模型目录数据无效')
     }
     return {
-      schemaVersion: domestic ? DOMESTIC_CATALOG_CACHE_VERSION : FREE_MODEL_CATALOG_CACHE_VERSION,
+      schemaVersion: FREE_MODEL_CATALOG_CACHE_VERSION,
       fetchedAt: Date.now(),
       updatedAt: parsed.updatedAt,
       models: parsed.models

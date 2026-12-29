@@ -51,15 +51,14 @@ const setup = (enabled = true) => {
 }
 
 describe('built-in computer use', () => {
-  it('keeps development names and permissions separate from both distributions', () => {
-    expect(desktopAppName({distribution: 'domestic', locale: 'zh-CN', theme: 'light'}, true)).toBe('方丸子（开发版）')
-    expect(desktopAppName({distribution: 'domestic', locale: 'en', theme: 'light'}, true)).toBe('方丸子 (Development)')
-    expect(desktopAppName({distribution: 'domestic', locale: 'en', theme: 'light'}, false)).toBe('方丸子')
-    expect(desktopAppName({distribution: 'international', locale: 'zh-CN', theme: 'light'}, false)).toBe('CubeBun')
+  it('keeps development names and permissions separate from the release', () => {
+    expect(desktopAppName({locale: 'zh-CN', theme: 'light'}, true)).toBe('CubeBun（开发版）')
+    expect(desktopAppName({locale: 'en', theme: 'light'}, true)).toBe('CubeBun (Development)')
+    expect(desktopAppName({locale: 'en', theme: 'light'}, false)).toBe('CubeBun')
+    expect(desktopAppName({locale: 'zh-CN', theme: 'light'}, false)).toBe('CubeBun')
     for (const [variant, directory, title] of [
-      ['development', 'computer-use-dev', '方丸子电脑操作（开发版）'],
-      ['domestic', 'computer-use', '方丸子电脑操作'],
-      ['international', 'computer-use', 'CubeBun Computer Use']
+      ['development', 'computer-use-dev', 'CubeBun电脑操作（开发版）'],
+      ['release', 'computer-use', 'CubeBun Computer Use']
     ] as const) {
       const dir = path.resolve('resources', directory)
       const resources = path.dirname(dir)
@@ -116,7 +115,7 @@ describe('built-in computer use', () => {
         fs.writeFileSync(entry, 'test', { mode: 0o755 })
       }
       const marker = path.join(dir, 'version')
-      fs.writeFileSync(marker, computerUseBuildKey('domestic'))
+      fs.writeFileSync(marker, computerUseBuildKey('release'))
       expect(issue()).toBe('构建输入已变化')
       fs.writeFileSync(marker, key)
       expect(issue()).toBeNull()
@@ -205,7 +204,7 @@ describe('built-in computer use', () => {
   })
 
   it('requests missing Mac permissions once and rechecks the actual component after each user action', async () => {
-    const application = '/verified/方丸子电脑操作.app'
+    const application = '/verified/CubeBun电脑操作.app'
     const granted = { application, accessibility: true, screenRecording: true }
     const read = vi
       .fn(async () => granted)
@@ -226,8 +225,8 @@ describe('built-in computer use', () => {
       signal
     )
     expect(requestApproval.mock.calls.map(([req]) => req.items[0].computerUse)).toEqual([
-      { kind: 'permissions', name: '方丸子电脑操作', accessibility: true, screenRecording: true },
-      { kind: 'permissions', name: '方丸子电脑操作', accessibility: false, screenRecording: true }
+      { kind: 'permissions', name: 'CubeBun电脑操作', accessibility: true, screenRecording: true },
+      { kind: 'permissions', name: 'CubeBun电脑操作', accessibility: false, screenRecording: true }
     ])
     expect(target).toHaveBeenLastCalledWith()
     expect(await check('helper', call, signal, target)).toBe(true)
@@ -239,7 +238,7 @@ describe('built-in computer use', () => {
   it('delivers Mac permission guidance once as the original tool result and checks access again on the next call', async () => {
     const { service, create, permissions } = setup()
     const granted = {
-      application: '/verified/方丸子电脑操作.app',
+      application: '/verified/CubeBun电脑操作.app',
       accessibility: true,
       screenRecording: true
     }
@@ -329,9 +328,9 @@ describe('built-in computer use', () => {
     const { service, permissions, open, create } = setup()
     expect(await service.permissionAction('reveal')).toBe(false)
     permissions.mockImplementationOnce(async (_helper, _call, _signal, onTarget) => {
-      onTarget('/test/方丸子电脑操作.app')
+      onTarget('/test/CubeBun电脑操作.app')
       expect(await service.permissionAction('reveal')).toBe(true)
-      expect(open).toHaveBeenCalledWith('reveal', '/test/方丸子电脑操作.app')
+      expect(open).toHaveBeenCalledWith('reveal', '/test/CubeBun电脑操作.app')
       onTarget()
       return false
     })

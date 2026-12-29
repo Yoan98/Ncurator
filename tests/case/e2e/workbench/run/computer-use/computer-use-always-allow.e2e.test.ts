@@ -18,7 +18,7 @@ it(
       windowMode: 'visible',
       knowledge: 'none',
       runMode: 'single',
-      description: '应用许可跨任务、伙伴和方丸子重启复用。',
+      description: '应用许可跨任务、伙伴和CubeBun重启复用。',
       fixtures: [],
       execute: async (runtime) => {
         const editor = await openEditorScenario(runtime, CASE_ID)

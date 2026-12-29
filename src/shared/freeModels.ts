@@ -1,9 +1,9 @@
-import { officialApiUrl, officialUrl, routeForOfficialUrl } from './appPreferences'
+import { officialApiUrl } from './appPreferences'
 import type { LLMConfig, LlmProviderKind, LlmRuntimeConfig } from './types'
 
 const FREE_MODEL_CONFIG_ID_PREFIX = 'free:'
 
-export const FREE_MODEL_CATALOG_CACHE_VERSION = 2
+export const FREE_MODEL_CATALOG_CACHE_VERSION = 4
 
 export const FREE_MODEL_CATALOG_TTL_MS = 6 * 60 * 60 * 1000
 
@@ -100,17 +100,14 @@ export const isFreeModelExecutionId = (value: unknown): value is string =>
   /^[1-9][0-9]{0,18}$/.test(value) &&
   (value.length < 19 || value <= '9223372036854775807')
 
-export const isFreeModelApiUrl = (value: string, domesticApiOrigin = officialApiUrl('domestic', '')): boolean => {
+export const isFreeModelApiUrl = (value: string, apiOrigin = officialApiUrl('')): boolean => {
   try {
     const url = new URL(value)
     if (url.username || url.password) return false
-    if (url.origin === domesticApiOrigin) {
+    if (url.origin === apiOrigin) {
       return ['/api/v2/free', '/api/v2/free/chat/completions'].includes(url.pathname)
     }
-    const route = routeForOfficialUrl(value)
-    if (!route) return false
-    return url.origin === officialUrl(route, '') &&
-      (url.pathname === '/api/v1/free' || url.pathname.startsWith('/api/v1/free/'))
+    return false
   } catch {
     return false
   }

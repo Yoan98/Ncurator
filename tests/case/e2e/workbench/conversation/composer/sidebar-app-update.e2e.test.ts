@@ -35,7 +35,6 @@ describe('sidebar app update e2e', () => {
         fixtures: ['app-update-fixture'],
         serviceMode: 'fixture',
         fixtureReason: '既有更新 fixture 控制五种更新状态及真实未知进度边界，不验证真实更新渠道。',
-        extraEnv: { NCURATOR_DISTRIBUTION: 'domestic' },
         execution: 'exclusive',
         windowMode: 'visible',
         runMode: 'single',

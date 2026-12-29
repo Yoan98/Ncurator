@@ -44,17 +44,16 @@ const readSettingsLayout = async (page: Page) =>
     }
   })
 
-describe('application language and service region', () => {
+describe('application language and brand', () => {
   it(
     'language-and-service-route',
     async () => {
       await runE2ECase({
-        // UI 仅证明切换偏好后发行归属不变。非法标识、凭据及请求隔离另见 app 单元测试。
         requirement: 'SET-GENERAL-005',
         caseId: 'language-and-service-route',
         domain: 'settings',
         suite: 'general',
-        description: 'Language changes apply after restart while the distribution stays fixed.',
+        description: 'Language changes apply after restart while the brand stays fixed.',
         fixtures: [],
         serviceMode: 'real',
         runMode: 'single',
@@ -68,10 +67,7 @@ describe('application language and service region', () => {
             name: 'chinese-grouped-settings',
             message: '中文通用页分组面板与限宽布局'
           })
-          const initial = await runtime.page.evaluate(async () => ({
-            ...(await window.api.appSettingsGet()),
-            distribution: (await window.api.appStartupGetStatus()).distribution
-          }))
+          const initial = await runtime.page.evaluate(() => window.api.appSettingsGet())
           await runtime.page.getByTestId('settings-language-en').click()
           await runtime.page.waitForFunction(
             async () => (await window.api.appSettingsGet()).language === 'en'
@@ -80,10 +76,7 @@ describe('application language and service region', () => {
           await runtime.restartApp()
           await runtime.page.setViewportSize({ width: 1600, height: 1000 })
           await navigateToSettingsSection(runtime.page, 'general')
-          const saved = await runtime.page.evaluate(async () => ({
-            ...(await window.api.appSettingsGet()),
-            distribution: (await window.api.appStartupGetStatus()).distribution
-          }))
+          const saved = await runtime.page.evaluate(() => window.api.appSettingsGet())
           const language = await runtime.page.locator('html').getAttribute('lang')
           const englishVisible = await runtime.page
             .getByText('Interface language', { exact: true })
@@ -179,18 +172,16 @@ describe('application language and service region', () => {
             }
           )
           await runtime.assertThat(
-            result.initial.distribution === (process.env.NCURATOR_DISTRIBUTION || 'domestic') &&
-              result.initial.language === 'system',
+            result.initial.language === 'system',
             {
-              name: 'distribution-initial-preferences',
-              message: 'The application uses its configured distribution.',
+              name: 'initial-language-preference',
+              message: 'The initial language follows system settings.',
               data: result.initial
             }
           )
-          const expectedBrand = result.initial.distribution === 'international' ? 'CubeBun' : '方丸子'
+          const expectedBrand = 'CubeBun'
           await runtime.assertThat(
             result.saved.language === 'en' &&
-              result.saved.distribution === result.initial.distribution &&
               result.saved.systemNotificationsEnabled === false &&
               result.language === 'en' &&
               result.englishVisible &&
@@ -199,7 +190,7 @@ describe('application language and service region', () => {
               result.englishBrand.includes(expectedBrand),
             {
               name: 'independent-persistent-preferences',
-              message: 'Changing language preserves the distribution and its brand after restart.',
+              message: 'Changing language preserves the CubeBun brand after restart.',
               data: result
             }
           )

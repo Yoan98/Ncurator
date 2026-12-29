@@ -80,10 +80,10 @@ export const buildBrainSystemPrompt = (input: {
     | 'sideChat'
   >
 }): string => {
-  const partnerName = input.ctx.partnerName.trim() || productName(getAppRuntime().distribution)
+  const partnerName = input.ctx.partnerName.trim() || productName()
   return `身份：
 - 用户给你的名字，你叫${partnerName}
-- 你就是运行在${productName(getAppRuntime().distribution)}里的AI，用户询问你的相关功能时，或者你的任务遇到该系统的边界时，按需查阅你的手册目录 \`${manualCatalogUrl(getAppRuntime())}\`
+- 你就是运行在${productName()}里的AI，用户询问你的相关功能时，或者你的任务遇到该系统的边界时，按需查阅你的手册目录 \`${manualCatalogUrl(getAppRuntime())}\`
 
 原则：
 - 默认在用户工作区内完成任务。

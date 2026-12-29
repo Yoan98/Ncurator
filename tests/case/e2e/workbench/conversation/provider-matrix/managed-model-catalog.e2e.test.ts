@@ -30,7 +30,7 @@ it('managed-model-catalog', async () => {
       domain: 'workbench',
       suite: 'conversation',
       groups: ['provider-matrix'],
-      description: '核对方丸子目录的登录边界、动态折扣、启停和选择保留。',
+      description: '核对CubeBun目录的登录边界、动态折扣、启停和选择保留。',
       fixtures: [],
       serviceMode: 'real',
       execution: 'exclusive',
@@ -47,7 +47,7 @@ it('managed-model-catalog', async () => {
           `${workbenchSelectors.modelSelectManagedOptionPrefix}-${model.id}`
         )
         const inspector = getWorkbenchLocator(page, workbenchSelectors.inspector)
-        await createPartnerThroughWorkbenchUi(page, '方丸子目录回归')
+        await createPartnerThroughWorkbenchUi(page, 'CubeBun目录回归')
         await dismissWorkbenchLlmConfigMissingNotification(page)
         const initial = await picker.innerText()
         await picker.click()
@@ -71,7 +71,7 @@ it('managed-model-catalog', async () => {
           .toBeGreaterThan(0)
         await option.getByText(/7\.5\s*折/u).waitFor()
         await option.hover()
-        await inspector.getByText('方丸子余额', { exact: true }).waitFor()
+        await inspector.getByText('CubeBun余额', { exact: true }).waitFor()
         expect(await inspector.getByText(/折扣随.+官方定价动态调整/u).count()).toBe(0)
         await inspector.getByText(/7\.5\s*折/u).waitFor()
         expect(await inspector.getByText(/百万 Token|参考价|峰时|谷时/u).count()).toBe(0)
@@ -103,7 +103,7 @@ it('managed-model-catalog', async () => {
         await admin.getByText('新售价已保存。', { exact: true }).waitFor()
         await admin.getByLabel('费用档位', { exact: true }).click()
         await admin.locator('.ant-select-dropdown:visible').getByText('低', { exact: true }).click()
-        const description = '方丸子目录条目的公开简介。折扣随模型的官方定价动态调整。'
+        const description = 'CubeBun目录条目的公开简介。折扣随模型的官方定价动态调整。'
         await admin.getByLabel('模型说明', { exact: true }).fill(description)
         // The isolated catalog starts with no output budget. These fields are required on save.
         await admin.getByLabel('预占输出上限（Token）', { exact: true }).fill('512')
@@ -126,7 +126,7 @@ it('managed-model-catalog', async () => {
         await inspector.getByText('较低', { exact: true }).waitFor()
         await runtime.captureScreenshot({
           name: 'managed-model-catalog-refreshed',
-          message: '重新打开列表后显示后台保存的方丸子模型简介和价格档位'
+          message: '重新打开列表后显示后台保存的CubeBun模型简介和价格档位'
         })
         await page.keyboard.press('Escape')
         await service.creditBalance(await service.userNumber(web))
@@ -146,7 +146,7 @@ it('managed-model-catalog', async () => {
 
         await openAccountMenu(page)
         await menuItem(page, labels.signOut).click()
-        await picker.getByText('请先登录方丸子', { exact: true }).waitFor()
+        await picker.getByText('请先登录CubeBun', { exact: true }).waitFor()
         await picker.click()
         await loginPrompt.waitFor()
         expect(await option.count()).toBe(0)
@@ -159,7 +159,7 @@ it('managed-model-catalog', async () => {
         expect(await readDesktopUserNo(page)).toBe(await service.userNumber(nextWeb))
         await runtime.captureScreenshot({
           name: 'managed-model-catalog-unavailable',
-          message: '停用的方丸子条目不会在新账号的选择列表中出现'
+          message: '停用的CubeBun条目不会在新账号的选择列表中出现'
         })
         return {
           chargeCount: (await service.evidence(email)).calls.length,

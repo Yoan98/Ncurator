@@ -1,5 +1,5 @@
 import RemoteSettingsPanel, { RemoteHelpLink } from '../components/settings/RemoteSettingsPanel'
-import { t, getRendererRuntime } from '../i18n'
+import { t } from '../i18n'
 import React, { useEffect, useMemo, useState } from 'react'
 import { ConfigProvider } from 'antd'
 import { NavLink, Navigate, useLocation, useParams } from 'react-router-dom'
@@ -23,7 +23,7 @@ import {
 
 const normalizeSettingsSection = (value: string | undefined): SettingsSectionValue | null => {
   if (!value) return null
-  if (value === 'remote' && getRendererRuntime().distribution === 'domestic') return value
+  if (value === 'remote') return value
   if (value === 'web-sources') return 'workspace'
   if (value === 'model-download') return 'vector'
   if (value === 'general' || value === 'model' || value === 'workspace' || value === 'vector') {
@@ -135,7 +135,6 @@ const SettingsPage: React.FC = () => {
             </div>
             <div className="space-y-1">
               {SETTINGS_SECTION_ORDER.map((section) => {
-                if (section === 'remote' && getRendererRuntime().distribution !== 'domestic') return null
                 const item = SETTINGS_SECTION_META[section]
                 return (
                   <NavLink
@@ -156,11 +155,9 @@ const SettingsPage: React.FC = () => {
               })}
             </div>
           </div>
-          {getRendererRuntime().distribution === 'domestic' && (
             <div className="flex px-2 py-2">
               <DesktopAccountMenu />
             </div>
-          )}
         </aside>
 
         <main className="nc-main-pane nc-settings-main-pane min-w-0 flex-1">

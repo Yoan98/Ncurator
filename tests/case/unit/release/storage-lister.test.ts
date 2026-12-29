@@ -22,11 +22,8 @@ afterEach(() => {
 describe('production release storage capability', () => {
   it('lists without live approval and exposes no generic or mutating operation', async () => {
     vi.stubEnv('NCURATOR_ALLOW_LIVE_PUBLISH', '')
-    vi.stubEnv('R2_PUBLIC_BASE_URL', 'https://download.cubebun.com')
-    vi.stubEnv('R2_BUCKET_NAME', 'fixture-bucket')
-    vi.stubEnv('R2_ACCOUNT_ID', 'fixture-account')
-    vi.stubEnv('R2_ACCESS_KEY_ID', 'fixture-access')
-    vi.stubEnv('R2_SECRET_ACCESS_KEY', 'fixture-secret')
+    vi.stubEnv('SecretId', 'fixture-access')
+    vi.stubEnv('SecretKey', 'fixture-secret')
     vi.stubEnv('NCURATOR_AWS_CLI', 'fixture-aws')
     execFile.mockImplementation((_, args: string[], _options, callback) => {
       expect(args.slice(0, 2)).toEqual(['s3api', 'list-objects-v2'])
@@ -36,12 +33,12 @@ describe('production release storage capability', () => {
       callback(null, { stdout: JSON.stringify(page) })
     })
 
-    const lister = await createReleaseStorageLister('/ignored', { target: 'r2' })
+    const lister = await createReleaseStorageLister('/ignored')
     expect(Object.keys(lister)).toEqual(['listKeys'])
     await expect(lister.listKeys('releases/')).resolves.toEqual(['releases/a', 'releases/b'])
     expect(execFile).toHaveBeenCalledTimes(2)
 
-    await expect(createReleaseStorageClient('/ignored', { target: 'r2' })).rejects.toThrow(
+    await expect(createReleaseStorageClient('/ignored')).rejects.toThrow(
       'live publish is locked'
     )
     expect(execFile).toHaveBeenCalledTimes(2)

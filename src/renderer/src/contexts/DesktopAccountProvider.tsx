@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { OFFICIAL_ORIGINS } from '../../../shared/appPreferences'
+import { OFFICIAL_ORIGIN } from '../../../shared/appPreferences'
 import type { DesktopAccountCommand, DesktopAccountSnapshot } from '../../../shared/desktopAccount'
 import { accountPages, DesktopAccountContext, type ManagedCatalog } from './DesktopAccountContext'
 import { getRendererRuntime } from '../i18n'
 
 export function DesktopAccountProvider({ children }: { children: ReactNode }) {
-  const domestic = getRendererRuntime().distribution === 'domestic'
   const [snapshot, setSnapshot] = useState<DesktopAccountSnapshot>({
-    status: domestic ? 'restoring' : 'unsupported'
+    status: 'restoring'
   })
   const change = useRef(0)
   const catalogRequest = useRef<Promise<boolean> | undefined>(undefined)
@@ -26,7 +25,6 @@ export function DesktopAccountProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!domestic) return
     let active = true
     let changed = false
     const unsubscribe = window.api.onDesktopAccountChanged((value) => {
@@ -47,7 +45,7 @@ export function DesktopAccountProvider({ children }: { children: ReactNode }) {
       catalogRequest.current = undefined
       unsubscribe()
     }
-  }, [domestic, applySnapshot])
+  }, [applySnapshot])
 
   const loadManagedCatalog = useCallback(() => {
     if (!userNo || currentUser.current !== userNo) return Promise.resolve(true)
@@ -92,11 +90,11 @@ export function DesktopAccountProvider({ children }: { children: ReactNode }) {
   }
 
   async function openAccountPage(page: keyof typeof accountPages) {
-    if (!domestic || !userNo) throw new Error('desktop_account_unavailable')
+    if (!userNo) throw new Error('desktop_account_unavailable')
     const returning = page === 'recharge' ? { userNo } : undefined
     if (returning) rechargeReturn.current = returning
     try {
-      const result = await window.api.openExternal((getRendererRuntime().accountWebOrigin ?? OFFICIAL_ORIGINS.domestic) + accountPages[page])
+      const result = await window.api.openExternal((getRendererRuntime().accountWebOrigin ?? OFFICIAL_ORIGIN) + accountPages[page])
       if (!result.success) throw new Error('desktop_account_page_unavailable')
     } catch (error) {
       if (returning && rechargeReturn.current === returning) rechargeReturn.current = undefined

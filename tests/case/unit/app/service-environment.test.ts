@@ -13,7 +13,7 @@ import {
   getAppRuntime,
   getOfficialAppKey,
   initializeAppRuntime,
-  routeForServiceUrl,
+  isServiceApiUrl,
   serviceApiUrl,
   serviceWebUrl,
   usesLocalService
@@ -99,10 +99,10 @@ describe('domestic service environment selection', () => {
       expect(process.env[productionKeyName]).toBe('inherited-wrong-environment-key')
       expect(process.env[localKeyName]).toBeUndefined()
       expect(getOfficialAppKey()).toBe(environment === 'local' ? localKey : productionKey)
-      expect(serviceApiUrl('domestic', '')).toBe(
+      expect(serviceApiUrl('')).toBe(
         environment === 'local' ? 'http://127.0.0.1:6010' : 'https://api.cubebun.com'
       )
-      expect(serviceWebUrl('domestic', '')).toBe(
+      expect(serviceWebUrl('')).toBe(
         environment === 'local' ? 'http://127.0.0.1:5998' : 'https://cubebun.com'
       )
     }
@@ -163,14 +163,14 @@ describe('domestic service environment selection', () => {
       initializeAppRuntime(['zh-CN'])
       expect(getOfficialAppKey()).toBe(selected.appKey)
       expect(usesLocalService()).toBe(environment === 'local')
-      expect(serviceApiUrl('domestic', '/api/auth/desktop/start')).toBe(
+      expect(serviceApiUrl('/api/auth/desktop/start')).toBe(
         selected.api + '/api/auth/desktop/start'
       )
-      expect(serviceWebUrl('domestic', '/account')).toBe(selected.web + '/account')
+      expect(serviceWebUrl('/account')).toBe(selected.web + '/account')
       expect(getAppRuntime().accountWebOrigin).toBe(selected.web)
-      expect(routeForServiceUrl(selected.api)).toBe('domestic')
+      expect(isServiceApiUrl(selected.api)).toBe(true)
       if (environment === 'local')
-        expect(routeForServiceUrl('https://api.cubebun.com')).toBeNull()
+        expect(isServiceApiUrl('https://api.cubebun.com')).toBe(false)
     }
   })
   it('ignores the project selector and allows only the launch profile to choose local', () => {
@@ -277,8 +277,8 @@ describe('domestic service environment selection', () => {
     const { root } = fixture()
     const packageKey = 'synthetic-installed-domestic-key'
     writeFileSync(
-      path.join(root, 'app-distribution.json'),
-      JSON.stringify({ distribution: 'domestic', appKey: packageKey })
+      path.join(root, 'app-service.json'),
+      JSON.stringify({ appKey: packageKey })
     )
     const built = await build({
       configFile: false,
@@ -310,8 +310,8 @@ describe('domestic service environment selection', () => {
         [
           '-e',
           `const r=require(${JSON.stringify(output)});
-      r.configureServiceEnvironment('/missing',{NCURATOR_SERVICE_ENV:'invalid',NCURATOR_DISTRIBUTION:'international'});
-      console.log(JSON.stringify({api:r.serviceApiUrl('domestic',''),web:r.serviceWebUrl('domestic',''),key:r.getOfficialAppKey(),local:r.usesLocalService()}));`
+      r.configureServiceEnvironment('/missing',{NCURATOR_SERVICE_ENV:'invalid'});
+      console.log(JSON.stringify({api:r.serviceApiUrl(''),web:r.serviceWebUrl(''),key:r.getOfficialAppKey(),local:r.usesLocalService()}));`
         ],
         {
           env: {

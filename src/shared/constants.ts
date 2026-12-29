@@ -1,7 +1,5 @@
 export const APP_ID = 'com.yoan.ncurator'
-/** 界面品牌和安装名称只由发行包决定。 */
-export const DOMESTIC_PRODUCT_NAME = '方丸子'
-export const GLOBAL_PRODUCT_NAME = 'CubeBun'
+export const PRODUCT_NAME = 'CubeBun'
 const OFFICIAL_WEBSITE_URL = 'https://cubebun.com'
 const USER_MANUAL_URL = `${OFFICIAL_WEBSITE_URL}/zh/manual`
 export const WPS_INTEGRATION_MANUAL_URL = `${USER_MANUAL_URL}#wps-integration`

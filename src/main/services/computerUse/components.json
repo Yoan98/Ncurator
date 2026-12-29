@@ -1,13 +1,9 @@
 {
   "development": {
     "directory": "computer-use-dev",
-    "title": "方丸子电脑操作（开发版）"
+    "title": "CubeBun电脑操作（开发版）"
   },
-  "domestic": {
-    "directory": "computer-use",
-    "title": "方丸子电脑操作"
-  },
-  "international": {
+  "release": {
     "directory": "computer-use",
     "title": "CubeBun Computer Use"
   }

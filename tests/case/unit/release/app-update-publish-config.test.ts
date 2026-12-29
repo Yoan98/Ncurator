@@ -1,4 +1,3 @@
-import { createDistributionConfig } from '../../../../scripts/build/package/distribution-config.mjs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -26,29 +25,13 @@ describe('app update publish config', () => {
     expect(config.win?.compression ?? config.compression).toBe('maximum')
   })
 
-  it('binds names and fixed update sources to the distribution', async () => {
-    const base = await readBuilderConfig()
-    const domestic = createDistributionConfig(base, {
-      distribution: 'domestic',
-      output: '/domestic',
-      resourcesDirectory: '/resources/domestic'
+  it('ships one bilingual installer with the existing login protocol', async () => {
+    expect(await readBuilderConfig()).toMatchObject({
+      productName: 'CubeBun',
+      win: { executableName: 'CubeBun' },
+      nsis: { installerLanguages: ['zh_CN', 'en_US'] },
+      protocols: [{ name: 'CubeBun', schemes: ['ncurator'] }]
     })
-    const international = createDistributionConfig(base, {
-      distribution: 'international',
-      output: '/international',
-      resourcesDirectory: '/resources/international'
-    })
-    expect(domestic.productName).toBe('方丸子')
-    expect(international.productName).toBe('CubeBun')
-    expect(domestic.publish.url).toBe('https://dl.cubebun.com/updates/latest')
-    expect(international.publish.url).toBe('https://download.cubebun.com/updates/latest')
-    expect(international.publish.useMultipleRangeRequest).toBe(false)
-    expect(domestic.publish).not.toHaveProperty('useMultipleRangeRequest')
-    expect(international.win.executableName).toBe('CubeBun')
-    expect(international.nsis.uninstallDisplayName).toBe('CubeBun')
-    expect(domestic.protocols).toEqual([{ name: '方丸子', schemes: ['ncurator'] }])
-    expect(international.protocols).toBeUndefined()
-    expect(international.appId).toBe(domestic.appId)
   })
 
   it('uses the direct update feed and updater-aware NSIS behavior', async () => {
@@ -76,9 +59,9 @@ describe('app update publish config', () => {
   it('uses the product brand for Windows user-visible files and stable macOS artifact names', async () => {
     const config = await readBuilderConfig()
 
-    expect(config.productName).toBe('方丸子')
-    expect(config.win?.executableName).toBe('方丸子')
-    expect(config.nsis?.artifactName).toBe('方丸子-${version}-Windows-${arch}.${ext}')
+    expect(config.productName).toBe('CubeBun')
+    expect(config.win?.executableName).toBe('CubeBun')
+    expect(config.nsis?.artifactName).toBe('CubeBun-${version}-Windows-${arch}.${ext}')
     expect(config.mac?.artifactName).toBe('Ncurator-mac-${arch}.${ext}')
     expect(config.linux).toBeUndefined()
   })
@@ -104,7 +87,7 @@ describe('app update publish config', () => {
     expect(packageJson.scripts['test:ai:integration']).toContain('--domain ai')
     expect(packageJson.scripts['test:settings:e2e']).toContain('--domain settings')
     expect(packageJson.scripts['test:workbench:e2e']).toContain('--domain workbench')
-    expect(packageJson.scripts['build:mac:arm64']).toContain('distributions.mjs mac')
+    expect(packageJson.scripts['build:mac:arm64']).toContain('package-app.mjs mac')
     expect(packageJson.scripts['native:prepare']).toContain('node-pty.mjs prepare')
     expect(packageJson.scripts['native:status']).toContain('node-pty.mjs status')
     expect(packageJson.scripts['native:clean']).toContain('node-pty.mjs clean')
@@ -158,17 +141,17 @@ describe('app update publish config', () => {
     ] = await Promise.all([
       readFile(path.resolve('scripts/release/windows.mjs'), 'utf8'),
       readFile(path.resolve('scripts/release/macos.mjs'), 'utf8'),
-      readFile(path.resolve('scripts/release/r2/finalize-windows.mjs'), 'utf8'),
-      readFile(path.resolve('scripts/release/r2/finalize-macos.mjs'), 'utf8'),
+      readFile(path.resolve('scripts/release/cos/finalize-windows.mjs'), 'utf8'),
+      readFile(path.resolve('scripts/release/cos/finalize-macos.mjs'), 'utf8'),
       readFile(path.resolve('scripts/release/tag.mjs'), 'utf8'),
       readFile(path.resolve('scripts/release/storage/config.mjs'), 'utf8'),
-      readFile(path.resolve('scripts/release/r2/upload-fragment.mjs'), 'utf8'),
-      readFile(path.resolve('scripts/release/r2/cleanup-inventory.mjs'), 'utf8')
+      readFile(path.resolve('scripts/release/cos/upload-fragment.mjs'), 'utf8'),
+      readFile(path.resolve('scripts/release/cos/cleanup-inventory.mjs'), 'utf8')
     ])
 
     for (const release of [windowsRelease, macRelease]) {
       expect(release).toContain('prepareReleaseStoragePublication(candidate.verified.fragment)')
-      expect(release).toContain('await publishReleaseStorage(candidate.verified, channels,')
+      expect(release).toContain('await publishReleaseStorage(candidate.verified, channel,')
       expect(release.indexOf('await publishReleaseStorage')).toBeLessThan(
         release.indexOf('await github.publish(githubRelease)')
       )

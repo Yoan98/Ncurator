@@ -794,11 +794,6 @@ const runE2ETestFilesConcurrently = async (
   const tasks = targets
     .flatMap((target) =>
       fileTasks
-        .filter(
-          ({ testFile }) =>
-            target.distribution !== 'international' ||
-            !SERIAL_PACKAGE_ACCOUNT_CASES.includes(toCaseId(testFile))
-        )
         .map((task) => ({
           ...task,
           targetId: target.id,
@@ -1351,7 +1346,7 @@ const USAGE = `CubeBun 测试 runner
 
 注意:
   不带任何过滤参数会执行全量测试（含 live 真实模型调用），会消耗真实 API 额度。
-  服务商矩阵按用例运行，国内正式包默认包含方丸子模型必验用例。
+  服务商矩阵按用例运行，国内正式包默认包含CubeBun模型必验用例。
   请使用 --domain/--suite/--case 缩小范围；未知参数会导致立即报错退出。
 `
 
@@ -1505,11 +1500,9 @@ export const runTestWorkflow = async (argv, options = {}) => {
       const result = await runTypeWorkflow({
         ...args,
         type: 'e2e',
-        domesticPackage: packageTargets.some(({ session }) => session.distribution === 'domestic'),
-        e2eTargets: packageTargets.map(({ id, env, session }) => ({
+        e2eTargets: packageTargets.map(({ id, env }) => ({
           id,
           env,
-          distribution: session.distribution
         })),
         deadlineAt
       })

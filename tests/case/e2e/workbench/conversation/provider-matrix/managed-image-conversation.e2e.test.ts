@@ -57,7 +57,7 @@ it(
           domain: 'workbench',
           suite: 'conversation',
           groups: ['provider-matrix'],
-          description: '使用真实方丸子模型连续读两张图片，核对图片顺序和实际费用。',
+          description: '使用真实CubeBun模型连续读两张图片，核对图片顺序和实际费用。',
           fixtures: [],
           serviceMode: 'real',
           execution: 'live',
@@ -86,7 +86,7 @@ it(
             await service.authorize(runtime, web, email)
             web = await service.continueInBrowser(web)
             await service.recharge(web, email)
-            await createPartnerThroughWorkbenchUi(page, '方丸子图文续聊回归')
+            await createPartnerThroughWorkbenchUi(page, 'CubeBun图文续聊回归')
             await dismissWorkbenchLlmConfigMissingNotification(page)
             const picker = getWorkbenchLocator(page, workbenchSelectors.modelSelect).getByRole(
               'button'

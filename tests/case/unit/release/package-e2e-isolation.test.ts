@@ -83,7 +83,7 @@ describe('package e2e isolation helpers', () => {
       const shortcut = path.join(root, 'installed.lnk')
       createWindowsShortcut(shortcut, process.execPath)
       const launcher = await prepareDesktopLaunch({
-        executablePath: path.join(root, 'NCurator-E2E', '方丸子.exe'),
+        executablePath: path.join(root, 'NCurator-E2E', 'CubeBun.exe'),
         entryPath: shortcut,
         env: {
           PATH: process.env.PATH || '',
@@ -117,7 +117,7 @@ describe('package e2e isolation helpers', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ncurator-desktop-entry-'))
     tempRoots.push(root)
     const app = path.join(root, 'NCurator-E2E', '带 空格.app')
-    const executablePath = path.join(app, 'Contents', 'MacOS', '方丸子')
+    const executablePath = path.join(app, 'Contents', 'MacOS', 'CubeBun')
     expect(resolveMacApplication(executablePath)).toBe(app)
     const launcher = await prepareDesktopLaunch({
       executablePath,
@@ -137,7 +137,7 @@ describe('package e2e isolation helpers', () => {
     expect(fs.existsSync(configPath)).toBe(false)
     await expect(
       prepareDesktopLaunch({
-        executablePath: '/Applications/方丸子.app/Contents/MacOS/方丸子',
+        executablePath: '/Applications/CubeBun.app/Contents/MacOS/CubeBun',
         env: {}
       })
     ).rejects.toThrow('Refusing to launch a production installation')
@@ -146,16 +146,16 @@ describe('package e2e isolation helpers', () => {
   it('detects NCurator-E2E install paths on Windows and macOS', () => {
     expect(
       isPackageE2EInstallPath(
-        path.join('C:', 'Users', 'Admin', 'AppData', 'Local', 'NCurator-E2E', '方丸子.exe')
+        path.join('C:', 'Users', 'Admin', 'AppData', 'Local', 'NCurator-E2E', 'CubeBun.exe')
       )
     ).toBe(true)
-    expect(isPackageE2EInstallPath(path.join('D:', '方丸子', 'Ncurator', '方丸子.exe'))).toBe(false)
+    expect(isPackageE2EInstallPath(path.join('D:', 'CubeBun', 'Ncurator', 'CubeBun.exe'))).toBe(false)
     expect(
       isPackageE2EInstallPath(
-        path.join('/Users', 'me', 'Applications', 'NCurator-E2E', 'macos-arm64', '方丸子.app')
+        path.join('/Users', 'me', 'Applications', 'NCurator-E2E', 'macos-arm64', 'CubeBun.app')
       )
     ).toBe(true)
-    expect(isPackageE2EInstallPath(path.join('/Applications', '方丸子.app'))).toBe(false)
+    expect(isPackageE2EInstallPath(path.join('/Applications', 'CubeBun.app'))).toBe(false)
   })
 
   it('resolves the NCurator-E2E cleanup root and refuses production paths', () => {
@@ -163,22 +163,22 @@ describe('package e2e isolation helpers', () => {
     const appPath = path.join(installRoot, 'macos-arm64', `${PACKAGE_E2E_DISPLAY_NAME}.app`)
     expect(resolvePackageE2ECleanupRoot(appPath)).toBe(path.resolve(installRoot))
     expect(resolvePackageE2ECleanupRoot(installRoot)).toBe(path.resolve(installRoot))
-    expect(() => resolvePackageE2ECleanupRoot(path.join('D:', '方丸子', 'Ncurator'))).toThrow(
+    expect(() => resolvePackageE2ECleanupRoot(path.join('D:', 'CubeBun', 'Ncurator'))).toThrow(
       /拒绝清理非 E2E 安装路径/
     )
   })
 
   it('only treats launchers pointing at the E2E install as removable', () => {
     const installRoot = path.join('C:', 'Users', 'Admin', 'AppData', 'Local', 'NCurator-E2E')
-    expect(isPackageE2ELauncherTarget(path.join(installRoot, '方丸子.exe'), installRoot)).toBe(true)
+    expect(isPackageE2ELauncherTarget(path.join(installRoot, 'CubeBun.exe'), installRoot)).toBe(true)
     expect(
-      isPackageE2ELauncherTarget(path.join('D:', '方丸子', 'Ncurator', '方丸子.exe'), installRoot)
+      isPackageE2ELauncherTarget(path.join('D:', 'CubeBun', 'Ncurator', 'CubeBun.exe'), installRoot)
     ).toBe(false)
     expect(isPackageE2ELauncherTarget('', installRoot)).toBe(false)
     expect(
       isPackageE2ELauncherTarget(
-        path.join(installRoot, '方丸子.exe'),
-        path.join('D:', '方丸子', 'Ncurator')
+        path.join(installRoot, 'CubeBun.exe'),
+        path.join('D:', 'CubeBun', 'Ncurator')
       )
     ).toBe(false)
   })
@@ -189,18 +189,18 @@ describe('package e2e isolation helpers', () => {
     const installRoot = path.join(parent, 'NCurator-E2E')
     const nested = path.join(installRoot, 'locales')
     fs.mkdirSync(nested, { recursive: true })
-    fs.writeFileSync(path.join(installRoot, '方丸子.exe'), 'x')
+    fs.writeFileSync(path.join(installRoot, 'CubeBun.exe'), 'x')
     const production = path.join(parent, 'Ncurator')
     fs.mkdirSync(production)
-    fs.writeFileSync(path.join(production, '方丸子.exe'), 'keep')
+    fs.writeFileSync(path.join(production, 'CubeBun.exe'), 'keep')
 
-    const result = removePackageE2EInstallDirectory(path.join(installRoot, '方丸子.exe'))
+    const result = removePackageE2EInstallDirectory(path.join(installRoot, 'CubeBun.exe'))
     expect(result.removed).toBe(true)
     expect(fs.existsSync(installRoot)).toBe(false)
-    expect(fs.existsSync(path.join(production, '方丸子.exe'))).toBe(true)
+    expect(fs.existsSync(path.join(production, 'CubeBun.exe'))).toBe(true)
 
     expect(() => removePackageE2EInstallDirectory(production)).toThrow(/拒绝清理非 E2E 安装路径/)
-    expect(fs.existsSync(path.join(production, '方丸子.exe'))).toBe(true)
+    expect(fs.existsSync(path.join(production, 'CubeBun.exe'))).toBe(true)
   })
 
   it('resolves and renames the macOS E2E app to a distinct display name', () => {

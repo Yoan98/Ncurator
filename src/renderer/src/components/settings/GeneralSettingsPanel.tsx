@@ -263,13 +263,6 @@ const GeneralSettingsPanel: React.FC = () => {
             aria-label={t(($) => $.settings.allowAiComputerUse)}
           />
         </SettingsRow>
-        {/* getRendererRuntime().distribution === 'domestic' && (
-          <ImageGenerationPreference
-            enabled={settings?.imageGenerationEnabled ?? false}
-            disabled={!settings || saving}
-            onChange={(enabled) => void updatePreference({ imageGenerationEnabled: enabled })}
-          />
-        ) */}
         <SettingsRow
           title={t(($) => $.editors.officeDiffWps)}
           description={t(($) => $.editors.officeDiffWpsDescription)}

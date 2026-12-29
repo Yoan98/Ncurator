@@ -1080,7 +1080,7 @@ describe('unit ai persistence backend', () => {
       await executionStarted.promise
       const queued = await setup.service.submit({
         partnerId: run.partnerId, mainModel: { configId: 'managed:1', modelName: '测试模型' },
-        contentNodes: [{ kind: 'text', text: '不执行这条方丸子消息' }]
+        contentNodes: [{ kind: 'text', text: '不执行这条CubeBun消息' }]
       })
       expect(queued.queued).toBe(true)
       yielded.resolve()
@@ -1199,7 +1199,7 @@ describe('unit ai persistence backend', () => {
       partialAnswer: '',
       artifacts: [],
       pendingMessages: [queuedMessage, { ...queuedMessage, id: 'queued-managed-message',
-        input: '重启后只显示的方丸子消息', createdAt: createdAt + 2,
+        input: '重启后只显示的CubeBun消息', createdAt: createdAt + 2,
         mainModel: { configId: 'managed:1', modelName: '测试模型' } }],
       createdAt,
       updatedAt: createdAt
@@ -1216,7 +1216,7 @@ describe('unit ai persistence backend', () => {
     expect(messages.filter((item) => item.role === 'user').map((item) => item.content)).toEqual([
       '原始请求',
       queuedMessage.input,
-      '重启后只显示的方丸子消息'
+      '重启后只显示的CubeBun消息'
     ])
     const modelHistory = await setup.storage.chatMessageLog.listForModel('partner-1')
     expect(
@@ -1302,7 +1302,7 @@ describe('unit ai persistence backend', () => {
     const run = await submitAiRun(setup, 'full_access')
     const service = setup.service
     for (const computerUse of [
-      { kind: 'permissions', name: '方丸子电脑操作', accessibility: false, screenRecording: true },
+      { kind: 'permissions', name: 'CubeBun电脑操作', accessibility: false, screenRecording: true },
       { kind: 'application', name: 'TextEdit', canRemember: true },
       { kind: 'systemInput' }
     ] as const) {
@@ -2939,7 +2939,7 @@ describe('product telemetry from the real run service', () => {
     })
     const folder = path.join(path.dirname(setup.workspaceRoot), 'user-data')
     await mkdir(folder)
-    await writeFile(path.join(folder, 'domestic-zh-CN-free-models-catalog.json'), JSON.stringify({
+    await writeFile(path.join(folder, 'zh-CN-free-models-catalog.json'), JSON.stringify({
       schemaVersion: 4,
       fetchedAt: Date.now() - 2 * FREE_MODEL_CATALOG_TTL_MS,
       updatedAt: null,

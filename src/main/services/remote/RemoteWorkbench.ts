@@ -340,7 +340,7 @@ export class RemoteWorkbench {
     }
     if (op === 'models' || op === 'configure' || op === 'send') {
       const catalog = await readManagedModels(account, op === 'models')
-      if (catalog.status !== 'ready') return { error: '无法获取方丸子模型' }
+      if (catalog.status !== 'ready') return { error: '无法获取CubeBun模型' }
       if (op === 'models') {
         const memory = (await this.storage.workbenchUi.getPartnerState(partner))?.composer
           .modelSelection.effortMemory
@@ -416,7 +416,7 @@ export class RemoteWorkbench {
     if (!valid()) throw new Error('unpaired')
     if (op === 'upload') {
       const state = await this.storage.workbenchUi.getPartnerState(partner)
-      if (!state || !managed(state) || !valid()) return { error: '请先选择方丸子模型' }
+      if (!state || !managed(state) || !valid()) return { error: '请先选择CubeBun模型' }
       return this.files.upload(peer, partner, input)
     }
     if (op === 'context') {
@@ -466,7 +466,7 @@ export class RemoteWorkbench {
     const current = managed(state)
     if (model !== undefined) {
       const entry = models.find((m) => m.id === model)
-      if (!entry || (!current && input.confirm !== true)) return { error: '请确认使用方丸子余额' }
+      if (!entry || (!current && input.confirm !== true)) return { error: '请确认使用CubeBun余额' }
       const configId = managedModelConfigId(entry.id)
       const memory = state.composer.modelSelection.effortMemory
       const selected = selectWithRememberedEffort({ configId, modelName: entry.label }, memory)
@@ -479,7 +479,7 @@ export class RemoteWorkbench {
       state.composer.modelSelection = mainModel.effort
         ? rememberModelEffort(mainModel, mainModel.effort, memory)
         : { mainModel, effortMemory: memory }
-    } else if (!current) return { error: '请先选择方丸子模型' }
+    } else if (!current) return { error: '请先选择CubeBun模型' }
     if (
       preference === 'default' ||
       preference === 'local_sources_relaxed' ||

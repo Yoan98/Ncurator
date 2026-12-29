@@ -78,7 +78,7 @@ export function registerDesktopAccount(
   }
   ipcMain.handle(REMOTE_COMMAND, (event, command: RemoteCommand) => {
     requireAccountPage(event)
-    if (!remote || getAppRuntime().distribution !== 'domestic' || account?.getSnapshot().status !== 'signed_in')
+    if (!remote || account?.getSnapshot().status !== 'signed_in')
       throw new Error('desktop_account_forbidden')
     remote.bind(account)
     return remote.command(command)
@@ -86,12 +86,11 @@ export function registerDesktopAccount(
   ipcMain.handle(MANAGED_MODELS_GET, async (event, type?: 'image'): Promise<ManagedModelsResult | ImagePriceRange | null> => {
     requireAccountPage(event)
     if (type === 'image') return account ? readImagePriceRange(account) : null
-    if (getAppRuntime().distribution !== 'domestic' || !account) return { status: 'signed_out' }
+    if (!account) return { status: 'signed_out' }
     return readManagedModels(account)
   })
   ipcMain.handle(DESKTOP_ACCOUNT_COMMAND, async (event, command: string): Promise<DesktopAccountSnapshot> => {
     const window = requireAccountPage(event)
-    if (getAppRuntime().distribution !== 'domestic') return { status: 'unsupported' }
     if (!['restore', 'begin', 'cancel', 'logout', 'profile', 'wallet', 'refresh-wallet'].includes(command)) throw new Error('desktop_account_invalid_command')
     try {
       account ??= createDomesticDesktopAccount(snapshot => {

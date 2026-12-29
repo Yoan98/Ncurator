@@ -71,7 +71,7 @@ describe('workbench conversation e2e', () => {
           await send.locator('..').hover()
           await page
             .getByRole('tooltip')
-            .filter({ hasText: /请先选择主模型|请先登录方丸子/ })
+            .filter({ hasText: /请先选择主模型|请先登录CubeBun/ })
             .waitFor({ timeout: 5000 })
           await selectWorkbenchAiPreference(page, '宽松')
           await captureComposer('relaxed', '本地资料 · 宽松')

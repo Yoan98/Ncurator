@@ -4,12 +4,10 @@ import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promi
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { resolveReleaseAssetPath } from './r2/fragment-contract.mjs'
+import { resolveReleaseAssetPath } from './cos/fragment-contract.mjs'
 import { assertLivePublishAllowed } from './storage/config.mjs'
 import { parseReleaseTag } from './tag.mjs'
 import {
-  DOMESTIC_GITHUB_NOTICE_EN,
-  DOMESTIC_GITHUB_NOTICE_ZH,
   renderGitHubReleaseNotes,
   validateReleaseNotes
 } from './notes.mjs'
@@ -120,11 +118,9 @@ export const createGitHubReleasePublisher = ({
       throw new Error('GitHub Release notes differ from the prepared bilingual notes')
     }
     if (
-      !expectedNotes.includes(DOMESTIC_GITHUB_NOTICE_ZH) ||
-      !expectedNotes.includes(DOMESTIC_GITHUB_NOTICE_EN) ||
       release.name !== expectedTitle
     ) {
-      throw new Error('GitHub Release must identify the domestic installer in its title and notes')
+      throw new Error('GitHub release title differs from the prepared title')
     }
   }
 
@@ -139,8 +135,6 @@ export const createGitHubReleasePublisher = ({
         throw new Error('GitHub publication requires a tested release candidate')
       }
       const { bundle, directory } = candidate.verified
-      if (bundle.distribution !== 'domestic')
-        throw new Error('GitHub requires the domestic installer')
       const annotation = await verifySource(bundle)
       let release = await readRelease(bundle.tag)
       // Published notes may have been explicitly corrected without changing the original tag.
@@ -156,10 +150,10 @@ export const createGitHubReleasePublisher = ({
       const { family, version } = parseReleaseTag(bundle.tag)
       const windows = family === 'windows'
       const platform = windows ? 'Windows x64' : 'macOS arm64'
-      const title = `CubeBun ${version} · ${platform} · 国内包`
+      const title = `CubeBun ${version} · ${platform}`
       const githubInstaller = {
         ...installer,
-        name: `CubeBun-${version}-${windows ? 'Windows-x64-CN.exe' : 'macOS-arm64-CN.dmg'}`
+        name: `CubeBun-${version}-${windows ? 'Windows-x64.exe' : 'macOS-arm64.dmg'}`
       }
       const staging = path.join(candidate.directory, 'github')
       await mkdir(staging, { recursive: true })

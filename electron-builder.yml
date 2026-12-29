@@ -1,9 +1,13 @@
 appId: com.yoan.ncurator
-productName: 方丸子
+productName: CubeBun
 artifactName: Ncurator-${os}-${arch}.${ext}
 afterPack: scripts/build/package/after-pack.mjs
 compression: maximum
+protocols:
+  - name: CubeBun
+    schemes: [ncurator]
 directories:
+  output: dist/release
   app: release-stage/app
   buildResources: build
 files:
@@ -14,6 +18,8 @@ files:
   - '!**/{test,tests,__tests__,doc,docs,example,examples,benchmark,benchmarks,scripts}/**/*'
   - 'node_modules/yaml/dist/doc/**/*'
 extraResources:
+  - from: release-stage/app-service.json
+    to: app-service.json
   - from: release-stage/app/resources/computer-use
     to: computer-use
   - from: release-stage/app/resources/open-with
@@ -46,13 +52,14 @@ asarUnpack:
   - '**/node_modules/@napi-rs/canvas-*/**/*'
 win:
   icon: build/icon.ico
-  executableName: 方丸子
+  executableName: CubeBun
   target:
     - target: nsis
       arch:
         - x64
 nsis:
-  artifactName: 方丸子-${version}-Windows-${arch}.${ext}
+  installerLanguages: [zh_CN, en_US]
+  artifactName: CubeBun-${version}-Windows-${arch}.${ext}
   include: build/nsis-updated-silent.nsh
   oneClick: false
   allowToChangeInstallationDirectory: true

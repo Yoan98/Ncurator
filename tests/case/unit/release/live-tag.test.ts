@@ -20,7 +20,7 @@ describe('release live tag detection', () => {
       'https://dl.cubebun.com'
     ])
     expect(calls.some((url) => url.includes('dl.cubebun.com'))).toBe(true)
-    expect(calls.some((url) => url.includes('download.cubebun.com'))).toBe(true)
+    expect(calls.every((url) => new URL(url).host === 'dl.cubebun.com')).toBe(true)
   })
 
   it('returns empty when the tag is not live on any channel', async () => {
@@ -38,7 +38,7 @@ describe('release live tag detection', () => {
       const tag = `${family}-v1.0.0`
       const folder = family === 'windows' ? 'windows' : 'macos'
       const installerName =
-        family === 'windows' ? '方丸子-1.0.0-Windows-x64.exe' : '方丸子-1.0.0-macos-arm64.dmg'
+        family === 'windows' ? 'CubeBun-1.0.0-Windows-x64.exe' : 'CubeBun-1.0.0-macos-arm64.dmg'
       const installer = {
         role: 'installer',
         name: installerName,

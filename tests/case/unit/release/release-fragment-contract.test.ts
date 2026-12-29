@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   assertPackageAudit,
   assertReleaseFragment
-} from '../../../../scripts/release/r2/fragment-contract.mjs'
+} from '../../../../scripts/release/cos/fragment-contract.mjs'
 import {
   compareReleaseVersions,
   createReleaseTag,
@@ -40,11 +40,11 @@ describe('release fragment', () => {
     await mkdir(input, { recursive: true })
     const installer = Buffer.from('windows-installer')
     const blockmap = Buffer.from('windows-blockmap')
-    await writeFile(path.join(input, '方丸子-0.1.3-Windows-x64.exe'), installer)
-    await writeFile(path.join(input, '方丸子-0.1.3-Windows-x64.exe.blockmap'), blockmap)
+    await writeFile(path.join(input, 'CubeBun-0.1.3-Windows-x64.exe'), installer)
+    await writeFile(path.join(input, 'CubeBun-0.1.3-Windows-x64.exe.blockmap'), blockmap)
     await writeFile(
       path.join(input, 'latest.yml'),
-      'version: 0.1.3\npath: 方丸子-0.1.3-Windows-x64.exe\n',
+      'version: 0.1.3\npath: CubeBun-0.1.3-Windows-x64.exe\n',
       'utf8'
     )
     await writeFile(
@@ -67,7 +67,7 @@ describe('release fragment', () => {
     )
 
     await execFileAsync(process.execPath, [
-      path.resolve('scripts/release/r2/create-fragment.mjs'),
+      path.resolve('scripts/release/cos/create-fragment.mjs'),
       input,
       output,
       'windows-v0.1.3',
@@ -80,7 +80,6 @@ describe('release fragment', () => {
     expect(fragment.platform).toBe('windows-x64')
     expect(fragment.metadata).toContain('version: 0.1.3')
     expect(fragment.audit).toEqual({
-      distribution: 'domestic',
       schemaVersion: 1,
       generatedAt: '2026-07-15T00:00:00.000Z',
       platform: 'win32',
@@ -97,7 +96,7 @@ describe('release fragment', () => {
     expect(fragment.files).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          name: '方丸子-0.1.3-Windows-x64.exe',
+          name: 'CubeBun-0.1.3-Windows-x64.exe',
           storageName: 'Ncurator-windows-x64.exe',
           role: 'installer',
           size: installer.length,
@@ -115,7 +114,7 @@ describe('release fragment', () => {
 
     await expect(
       execFileAsync(process.execPath, [
-        path.resolve('scripts/release/r2/create-fragment.mjs'),
+        path.resolve('scripts/release/cos/create-fragment.mjs'),
         input,
         output,
         'windows-v0.1.3',
@@ -133,21 +132,21 @@ describe('release fragment', () => {
       createdAt: '2026-07-15T00:00:00.000Z',
       files: [
         {
-          name: '方丸子-0.1.3-Windows-x64.exe',
+          name: 'CubeBun-0.1.3-Windows-x64.exe',
           storageName: 'Ncurator-windows-x64.exe',
           role: 'installer',
           size: 100,
           sha512: createHash('sha512').update('installer').digest('base64')
         },
         {
-          name: '方丸子-0.1.3-Windows-x64.exe.blockmap',
+          name: 'CubeBun-0.1.3-Windows-x64.exe.blockmap',
           storageName: 'Ncurator-windows-x64.exe.blockmap',
           role: 'update',
           size: 50,
           sha512: createHash('sha512').update('blockmap').digest('base64')
         }
       ],
-      metadata: 'version: 0.1.3\npath: 方丸子-0.1.3-Windows-x64.exe\n',
+      metadata: 'version: 0.1.3\npath: CubeBun-0.1.3-Windows-x64.exe\n',
       audit: {
         schemaVersion: 1,
         generatedAt: '2026-07-15T00:00:00.000Z',
@@ -165,12 +164,6 @@ describe('release fragment', () => {
     }
 
     expect(() => assertReleaseFragment(validFragment)).not.toThrow()
-    expect(() =>
-      assertReleaseFragment({
-        ...validFragment,
-        audit: { ...validFragment.audit, distribution: 'international' }
-      })
-    ).toThrow(/distribution does not match audit/u)
     expect(() => assertReleaseFragment({ ...validFragment, tag: 'mac-v0.1.3' })).toThrow(
       /tag must match its platform/u
     )
@@ -198,7 +191,7 @@ describe('release fragment', () => {
     expect(() =>
       assertReleaseFragment({
         ...validFragment,
-        files: [{ ...validFragment.files[0], storageName: '方丸子.exe' }, validFragment.files[1]]
+        files: [{ ...validFragment.files[0], storageName: '非法.exe' }, validFragment.files[1]]
       })
     ).toThrow(/storageName must be an ASCII filename/u)
     expect(() =>
@@ -222,7 +215,7 @@ describe('release fragment', () => {
     ).toThrow(/package size budget did not pass/u)
   })
 
-  it('requires macOS installer display name to use 方丸子 while storage stays ASCII', () => {
+  it('requires macOS installer display name to use CubeBun while storage stays ASCII', () => {
     const sha512 = createHash('sha512').update('mac-installer').digest('base64')
     const macFragment = {
       schemaVersion: 3,
@@ -232,7 +225,7 @@ describe('release fragment', () => {
       createdAt: '2026-07-17T00:00:00.000Z',
       files: [
         {
-          name: '方丸子-0.1.3-macos-arm64.dmg',
+          name: 'CubeBun-0.1.3-macos-arm64.dmg',
           storageName: 'Ncurator-mac-arm64.dmg',
           role: 'installer',
           size: 10,

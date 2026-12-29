@@ -17,7 +17,7 @@ const releaseTag = tagIndex >= 0 ? args[tagIndex + 1] || '' : ''
 try {
   parseReleaseTag(releaseTag, 'windows')
 } catch {
-  throw new Error('usage: node scripts/release/r2/finalize-windows.mjs --tag <windows-v1.2.3>')
+  throw new Error('usage: node scripts/release/cos/finalize-windows.mjs --tag <windows-v1.2.3>')
 }
 
 const { aws, bucket, publicBaseUrl, listKeys, deleteKeys, label } =
@@ -55,7 +55,7 @@ try {
   const { execFile } = await import('node:child_process')
   await new Promise((resolve, reject) => {
     const child = execFile(process.execPath, [
-      path.join(ROOT, 'scripts', 'release', 'r2', 'metadata.mjs'),
+      path.join(ROOT, 'scripts', 'release', 'cos', 'metadata.mjs'),
       metadataInput,
       metadataOutput,
       releaseTag,

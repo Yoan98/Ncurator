@@ -1,4 +1,3 @@
-import { distributionStorage } from '../shared/distribution.mjs'
 import path from 'node:path'
 import process from 'node:process'
 import { resolveReleaseStorageConfig } from './config.mjs'
@@ -14,49 +13,44 @@ export const prepareReleaseStoragePublication = async (
   environment = process.env,
   fetchImpl = fetchWithRetry
 ) => {
-  const config = resolveReleaseStorageConfig({
-    ...environment,
-    RELEASE_STORAGE_TARGET: distributionStorage(fragment.distribution)
-  })
-  return [
-    { config, current: await isReleaseChannelCurrent(fragment, config.publicBaseUrl, fetchImpl) }
-  ]
+  const config = resolveReleaseStorageConfig(environment)
+  return {
+    config,
+    current: await isReleaseChannelCurrent(fragment, config.publicBaseUrl, fetchImpl)
+  }
 }
 
 export const publishReleaseStorage = async (
   verified,
-  channels,
+  { config, current },
   { root = process.cwd(), run, awsExecutable }
 ) => {
   const { fragment, directory, fragmentPath } = verified
-  for (const { config, current } of channels) {
-    if (config.target !== distributionStorage(fragment.distribution))
-      throw new Error('release distribution cannot be published to this storage')
-    const options = {
-      cwd: root,
-      env: { ...process.env, RELEASE_STORAGE_TARGET: config.target }
-    }
-    if (!current) {
-      await run(
-        process.execPath,
-        [
-          path.join(root, 'scripts', 'release', 'r2', 'upload-fragment.mjs'),
-          directory,
-          fragmentPath
-        ],
-        options
-      )
-      await run(
-        process.execPath,
-        [path.join(root, 'scripts', 'release', 'r2', 'finalize.mjs'), '--tag', fragment.tag],
-        options
-      )
-    }
-    await verifyPublicReleaseFragment(fragment, config.publicBaseUrl)
-    await verifyReleaseStorageFragment(fragment, awsExecutable, config)
-    if (!(await isReleaseChannelCurrent(fragment, config.publicBaseUrl))) {
-      throw new Error(`public ${config.label} release channel does not match the candidate`)
-    }
-    process.stdout.write(`[release] ${fragment.tag} verified on ${config.label}\n`)
+  if (config.target !== 'cos') throw new Error('Unexpected release storage target')
+  const options = {
+    cwd: root,
+    env: process.env
   }
+  if (!current) {
+    await run(
+      process.execPath,
+      [
+        path.join(root, 'scripts', 'release', 'cos', 'upload-fragment.mjs'),
+        directory,
+        fragmentPath
+      ],
+      options
+    )
+    await run(
+      process.execPath,
+      [path.join(root, 'scripts', 'release', 'cos', 'finalize.mjs'), '--tag', fragment.tag],
+      options
+    )
+  }
+  await verifyPublicReleaseFragment(fragment, config.publicBaseUrl)
+  await verifyReleaseStorageFragment(fragment, awsExecutable, config)
+  if (!(await isReleaseChannelCurrent(fragment, config.publicBaseUrl))) {
+    throw new Error(`public ${config.label} release channel does not match the candidate`)
+  }
+  process.stdout.write(`[release] ${fragment.tag} verified on ${config.label}\n`)
 }

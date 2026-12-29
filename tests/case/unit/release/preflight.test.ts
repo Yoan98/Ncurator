@@ -7,7 +7,7 @@ import {
   checkWindowsLiveProxy,
   createWindowsLiveProxyPreflight
 } from '../../../../scripts/release/shared/live-proxy-preflight.mjs'
-import { listSupersededReleaseKeys } from '../../../../scripts/release/r2/cleanup-inventory.mjs'
+import { listSupersededReleaseKeys } from '../../../../scripts/release/cos/cleanup-inventory.mjs'
 
 const wps = path.resolve(
   'tests/case/e2e/workbench/result/apply/wps-sync-dispatch-on-write-and-revert.e2e.test.ts'

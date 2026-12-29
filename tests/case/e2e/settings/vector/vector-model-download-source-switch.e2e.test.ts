@@ -105,9 +105,6 @@ it(
               expect(await readFile(path.join(modelDir, file), 'utf8')).toBe(source + ':' + file)
           }
           await navigateToSettingsSection(page, 'vector')
-          expect(
-            await page.evaluate(async () => (await window.api.appStartupGetStatus()).distribution)
-          ).toBe('domestic')
           await model(vectorSelectors.downloadButtonPrefix).click()
           const error = model(vectorSelectors.errorPrefix)
           await error.waitFor({ state: 'visible', timeout: SETTINGS_LONG_E2E_TIMEOUT_MS })

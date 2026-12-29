@@ -34,10 +34,8 @@ export const createAwsCliRuntime = async (config) => {
   }
 }
 
-const openReleaseStorage = async (target) => {
-  const config = resolveReleaseStorageConfig(
-    target ? { ...process.env, RELEASE_STORAGE_TARGET: target } : process.env
-  )
+const openReleaseStorage = async () => {
+  const config = resolveReleaseStorageConfig()
   const runtime = await createAwsCliRuntime(config)
   const localAws = path.join(os.homedir(), '.ncurator', 'release-tools', 'awscli', 'bin', 'aws')
   const windowsAws = process.env.ProgramFiles
@@ -79,16 +77,16 @@ const openReleaseStorage = async (target) => {
 
 // Inventory only gets the fixed LIST operation, never generic AWS or deletion.
 // Actual upload and finalize callers still need the production write lock.
-export const createReleaseStorageLister = async (root = process.cwd(), { target } = {}) => {
+export const createReleaseStorageLister = async (root = process.cwd()) => {
   await loadReleaseEnvironment(root)
-  const { listKeys } = await openReleaseStorage(target)
+  const { listKeys } = await openReleaseStorage()
   return { listKeys }
 }
 
-export const createReleaseStorageClient = async (root = process.cwd(), { target } = {}) => {
+export const createReleaseStorageClient = async (root = process.cwd()) => {
   await loadReleaseEnvironment(root)
   assertLivePublishAllowed()
-  const { config, aws, awsExecutable, listKeys } = await openReleaseStorage(target)
+  const { config, aws, awsExecutable, listKeys } = await openReleaseStorage()
 
   const deleteKeys = async (keys) => {
     for (const key of [...new Set(keys)]) {

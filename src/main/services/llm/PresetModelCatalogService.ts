@@ -1,7 +1,7 @@
 import { getAppRuntime, serviceApiUrl } from '../app/AppRuntime'
 import {
   officialUrl,
-  routeForOfficialUrl,
+  isOfficialUrl,
   type AppRuntimeSnapshot
 } from '../../../shared/appPreferences'
 import fs from 'fs/promises'
@@ -63,53 +63,7 @@ const parseRemoteModel = (value: unknown): PresetCatalogModelPayload | null => {
   }
 }
 
-const parseRemoteProvider = (value: unknown): PresetCatalogProviderPayload | null => {
-  if (!value || typeof value !== 'object') return null
-  const row = value as Record<string, unknown>
-  const providerId = String(row.providerId || '').trim()
-  if (!isLlmPresetProviderId(providerId) || !Array.isArray(row.models)) return null
-  const models: PresetCatalogModelPayload[] = []
-  for (const item of row.models) {
-    const model = parseRemoteModel(item)
-    if (!model) continue
-    models.push(model)
-  }
-  return {
-    providerId,
-    models
-  }
-}
-
-const parseResponse = (value: unknown): PresetModelsCatalogResponse | null => {
-  if (!value || typeof value !== 'object') return null
-  const row = value as Record<string, unknown>
-  if (!Array.isArray(row.providers)) return null
-  const remote: PresetCatalogProviderPayload[] = []
-  for (const item of row.providers) {
-    if (
-      item &&
-      typeof item === 'object' &&
-      'providerId' in item &&
-      typeof item.providerId === 'string' &&
-      !isLlmPresetProviderId(item.providerId)
-    )
-      continue
-    const parsed = parseRemoteProvider(item)
-    if (!parsed) return null
-    remote.push(parsed)
-  }
-  const providers = mergePresetCatalogProviders(remote)
-  if (providers.length === 0) return null
-  return {
-    updatedAt: isNonEmptyString(row.updatedAt) ? row.updatedAt.trim() : new Date().toISOString(),
-    providers: providers.map((provider) => ({
-      providerId: provider.providerId,
-      models: provider.models
-    }))
-  }
-}
-
-const parseDomesticResponse = (
+const parseCatalog = (
   value: unknown
 ):
   | (Omit<PresetModelsCatalogResponse, 'updatedAt'> & {
@@ -159,7 +113,7 @@ export class PresetModelCatalogService {
 
   static getInstance(): PresetModelCatalogService {
     const context = { ...getAppRuntime() }
-    const key = `${context.distribution}-${context.locale}`
+    const key = context.locale
     let instance = this.instances.get(key)
     if (!instance) {
       instance = new PresetModelCatalogService(context)
@@ -169,15 +123,15 @@ export class PresetModelCatalogService {
   }
 
   private resolveIconUrl(value: string): string {
-    if (!routeForOfficialUrl(value)) return value
+    if (!isOfficialUrl(value)) return value
     const url = new URL(value)
-    return officialUrl(this.context.distribution, `${url.pathname}${url.search}`)
+    return officialUrl(`${url.pathname}${url.search}`)
   }
 
   private cachePath(): string {
     return path.join(
       getUserDataPath(),
-      `${this.context.distribution}-${this.context.locale}-${CACHE_FILE_NAME}`
+      `${this.context.locale}-${CACHE_FILE_NAME}`
     )
   }
 
@@ -249,13 +203,9 @@ export class PresetModelCatalogService {
   }
 
   private async fetchRemote(): Promise<CachePayload> {
-    const domestic = this.context.distribution === 'domestic'
-    const url = serviceApiUrl(
-      this.context.distribution,
-      domestic ? '/api/v1/model-catalog' : '/api/v1/preset-models'
-    )
+    const url = serviceApiUrl('/api/v1/model-catalog')
     const body = await fetchPublicCatalog(url)
-    const parsed = domestic ? parseDomesticResponse(body) : parseResponse(body)
+    const parsed = parseCatalog(body)
     if (parsed)
       parsed.providers = parsed.providers.map((provider) => ({
         ...provider,

@@ -1,6 +1,5 @@
 import { checkTestSources } from './shared/test-source.mjs'
 import { createHash } from 'node:crypto'
-import { assertDistribution } from './shared/distribution.mjs'
 import {
   access,
   copyFile,
@@ -16,7 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { verifyReleaseBundle } from './artifact-bundle.mjs'
-import { resolveReleaseAssetPath } from './r2/fragment-contract.mjs'
+import { resolveReleaseAssetPath } from './cos/fragment-contract.mjs'
 import { compareReleaseVersions, parseReleaseTag } from './tag.mjs'
 import { assertPackageRegressionPassed, RELEASE_CACHE_CASES } from './regression.mjs'
 
@@ -29,8 +28,8 @@ const candidateRoot = () =>
       path.join(os.homedir(), '.ncurator', 'release-candidates')
   )
 
-export const resolveCandidateDirectory = (tag, platform, distribution = 'domestic') =>
-  path.join(candidateRoot(), tag, platform, assertDistribution(distribution))
+export const resolveCandidateDirectory = (tag, platform) =>
+  path.join(candidateRoot(), tag, platform)
 
 const statePathFor = (directory) => path.join(directory, 'candidate-state.json')
 
@@ -79,11 +78,9 @@ const writeState = async (directory, state) => {
 
 export const materializeReleaseCandidate = async ({ bundlePath }) => {
   const verified = await verifyReleaseBundle(bundlePath)
-  const distribution = verified.bundle.distribution || 'domestic'
   const directory = resolveCandidateDirectory(
     verified.bundle.tag,
     verified.bundle.platform,
-    distribution
   )
   await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 })
   await mkdir(directory, { recursive: true })
@@ -106,7 +103,6 @@ export const materializeReleaseCandidate = async ({ bundlePath }) => {
     tag: verified.bundle.tag,
     commit: verified.bundle.commit,
     platform: verified.bundle.platform,
-    distribution,
     bundle: bundleName,
     preparedAt: new Date().toISOString(),
     status: 'prepared',
@@ -115,19 +111,14 @@ export const materializeReleaseCandidate = async ({ bundlePath }) => {
   return { directory, bundlePath: candidateBundlePath, state }
 }
 
-export const readReleaseCandidate = async ({ tag, platform, distribution = 'domestic' }) => {
-  const directory = resolveCandidateDirectory(tag, platform, distribution)
+export const readReleaseCandidate = async ({ tag, platform }) => {
+  const directory = resolveCandidateDirectory(tag, platform)
   const state = assertCandidateState(JSON.parse(await readFile(statePathFor(directory), 'utf8')), {
     tag,
     platform
   })
   const bundlePath = path.join(directory, state.bundle)
   const verified = await verifyReleaseBundle(bundlePath, { tag, platform })
-  if (
-    (verified.bundle.distribution || 'domestic') !== distribution ||
-    (state.distribution || 'domestic') !== distribution
-  )
-    throw new Error('candidate distribution does not match bundle')
   if (verified.bundle.commit !== state.commit) {
     throw new Error('candidate state commit does not match release bundle')
   }
@@ -145,7 +136,7 @@ export const recordCandidateE2E = async ({
   if (!['passed', 'failed'].includes(status)) {
     throw new Error(`unsupported candidate E2E status: ${status}`)
   }
-  const candidate = await readReleaseCandidate({ tag, platform, distribution: 'domestic' })
+  const candidate = await readReleaseCandidate({ tag, platform })
   return recordVerifiedCandidateE2E(candidate, { status, resultPath, selection, reason })
 }
 
@@ -194,7 +185,7 @@ const isCacheGateTest = (test) =>
 // selection with a recorded reason can scope out historical non-gate outcomes.
 export const recheckWindowsCandidateE2E = async ({ tag, commit, impactReason }) => {
   const platform = 'windows-x64'
-  const candidate = await readReleaseCandidate({ tag, platform, distribution: 'domestic' })
+  const candidate = await readReleaseCandidate({ tag, platform })
   if (candidate.state.commit !== commit) {
     throw new Error('candidate commit does not match release tag')
   }
@@ -269,50 +260,12 @@ export const assertCandidatePublishable = async ({
   platform,
   commit,
   allowPublished = false,
-  distribution = 'domestic'
 }) => {
-  let candidate = await readReleaseCandidate({ tag, platform, distribution })
+  const candidate = await readReleaseCandidate({ tag, platform })
   if (candidate.state.commit !== commit) {
     throw new Error(
       `candidate commit ${candidate.state.commit} does not match ${tag} commit ${commit}`
     )
-  }
-  if (distribution === 'international') {
-    const domestic = await assertCandidatePublishable({
-      tag,
-      platform,
-      commit,
-      allowPublished,
-      distribution: 'domestic'
-    })
-    if (domestic.state.e2e.status !== 'passed')
-      throw new Error('international publication requires passed domestic E2E')
-    const resourceHash = domestic.verified.bundle.sharedAppHash
-    if (
-      !/^[a-f0-9]{64}$/u.test(resourceHash || '') ||
-      resourceHash !== candidate.verified.bundle.sharedAppHash
-    )
-      throw new Error('international resources do not match tested domestic resources')
-    const domesticBundleSha256 = createHash('sha256')
-      .update(await readFile(domestic.bundlePath))
-      .digest('hex')
-    if (candidate.state.status !== 'published') {
-      const state = {
-        ...candidate.state,
-        status: 'ready',
-        e2e: {
-          status: 'skipped',
-          reason: 'No independent international E2E; inherits domestic regression',
-          domesticBundleSha256,
-          sharedAppHash: resourceHash,
-          recordedAt: new Date().toISOString()
-        }
-      }
-      await writeState(candidate.directory, state)
-      candidate = { ...candidate, state }
-    } else if (candidate.state.e2e.domesticBundleSha256 !== domesticBundleSha256) {
-      throw new Error('published international candidate domestic evidence changed')
-    }
   }
   if (
     candidate.state.status !== 'ready' &&
@@ -322,16 +275,16 @@ export const assertCandidatePublishable = async ({
       `candidate ${tag} ${platform} is ${candidate.state.status}; prepare or test it before publishing`
     )
   }
-  if (distribution === 'domestic') {
+  {
     if (candidate.state.e2e.status !== 'passed')
-      throw new Error('domestic package E2E cannot be skipped')
+      throw new Error('release package E2E cannot be skipped')
     await verifyCandidateRegression(candidate)
   }
   return candidate
 }
 
-export const markCandidatePublished = async ({ tag, platform, distribution = 'domestic' }) => {
-  const candidate = await readReleaseCandidate({ tag, platform, distribution })
+export const markCandidatePublished = async ({ tag, platform }) => {
+  const candidate = await readReleaseCandidate({ tag, platform })
   const state = {
     ...candidate.state,
     status: 'published',

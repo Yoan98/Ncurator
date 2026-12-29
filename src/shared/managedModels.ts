@@ -106,7 +106,7 @@ const period = (value: unknown): PricePeriod => {
   return { reference: prices(reference), sale: prices(sale) }
 }
 const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/
-const iconPrefix = officialUrl('domestic', '/llm/')
+const iconPrefix = officialUrl('/llm/')
 
 function schedule(value: unknown): TimeRule {
   const { timeZone, peakWeekdays, peakWindows } = record(value)

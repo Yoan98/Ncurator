@@ -1,4 +1,3 @@
-import { ACTIVE_RELEASE_DISTRIBUTIONS } from './shared/distribution.mjs'
 import { execFile, spawn } from 'node:child_process'
 import os from 'node:os'
 import path from 'node:path'
@@ -187,9 +186,6 @@ const testEnvironment = (environment) => {
     'GITHUB_TOKEN',
     'AWS_ACCESS_KEY_ID',
     'AWS_SECRET_ACCESS_KEY',
-    'R2_ACCOUNT_ID',
-    'R2_BUCKET_NAME',
-    'R2_PUBLIC_BASE_URL',
     'TENCENT_SECRET_ID',
     'TENCENT_SECRET_KEY',
     'COS_BUCKET',
@@ -237,15 +233,15 @@ const runCandidateE2E = async ({ candidate, sourceDirectory, environment }) => {
 }
 
 if (mode === 'prepare') {
-  // Reject tags that predate distribution-aware packaging.
+  // Reject tags that predate single-package builds.
   const { stdout: taggedPackager } = await execFileAsync(
     'git',
-    ['show', `${releaseTag}:scripts/build/package/distributions.mjs`],
+    ['show', `${releaseTag}:scripts/build/package/package-app.mjs`],
     { cwd: ROOT }
   )
-  if (!taggedPackager.includes('ACTIVE_RELEASE_DISTRIBUTIONS')) {
+  if (!taggedPackager.includes('app-service.json')) {
     throw new Error(
-      'This tag predates distribution-aware packaging'
+      'This tag predates single-package builds'
     )
   }
   const environment = releaseEnvironment()
@@ -256,18 +252,17 @@ if (mode === 'prepare') {
         cwd: sourceDirectory,
         env: environment
       })
-      for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
-        const distDirectory = path.join(sourceDirectory, 'dist', distribution)
+      {
+        const distDirectory = path.join(sourceDirectory, 'dist', 'release')
         const fragmentPath = path.join(distDirectory, 'windows-x64.json')
         await run(
           process.execPath,
           [
-            path.join(sourceDirectory, 'scripts', 'release', 'r2', 'create-fragment.mjs'),
+            path.join(sourceDirectory, 'scripts', 'release', 'cos', 'create-fragment.mjs'),
             distDirectory,
             fragmentPath,
             releaseTag,
             'windows-x64',
-            distribution
           ],
           { cwd: sourceDirectory, env: environment }
         )
@@ -275,7 +270,7 @@ if (mode === 'prepare') {
         await createReleaseBundle({ fragmentPath, outputPath: bundlePath, commit: taggedCommit })
         const candidate = await materializeReleaseCandidate({ bundlePath })
         process.stdout.write(
-          `[release] ${distribution} candidate prepared: ${candidate.bundlePath}\n`
+          `[release] candidate prepared: ${candidate.bundlePath}\n`
         )
       }
     }
@@ -305,21 +300,21 @@ if (mode === 'test') {
 
 const platformRelease = { tag: releaseTag, platform: 'windows-x64' }
 const github = createGitHubReleasePublisher({ root: ROOT })
-for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
+{
   const candidate = await assertCandidatePublishable({
-    ...platformRelease, distribution, commit: taggedCommit, allowPublished: true
+    ...platformRelease, commit: taggedCommit, allowPublished: true
   })
-  const channels = await prepareReleaseStoragePublication(candidate.verified.fragment)
-  const githubRelease = distribution === 'domestic' ? await github.prepare(candidate) : null
-  await publishReleaseStorage(candidate.verified, channels, {
+  const channel = await prepareReleaseStoragePublication(candidate.verified.fragment)
+  const githubRelease = await github.prepare(candidate)
+  await publishReleaseStorage(candidate.verified, channel, {
     root: ROOT, run, awsExecutable: inspection.awsExecutable
   })
-  if (githubRelease) await github.publish(githubRelease)
-  await markCandidatePublished({ ...platformRelease, distribution })
-  process.stdout.write(`[release] ${releaseTag} ${distribution} published and verified\n`)
+  await github.publish(githubRelease)
+  await markCandidatePublished({ ...platformRelease })
+  process.stdout.write(`[release] ${releaseTag} published and verified\n`)
 }
 await cleanupLocalTestLogsSafely()
 await cleanupLocalCandidates()
 process.stdout.write(
-  `[release] Windows ${releaseTag} published to Tencent COS, GitHub and Cloudflare R2\n`
+  `[release] Windows ${releaseTag} published to Tencent COS and GitHub\n`
 )

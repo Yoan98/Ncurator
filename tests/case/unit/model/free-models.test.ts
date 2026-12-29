@@ -26,7 +26,7 @@ const sampleEntry = (overrides?: Partial<FreeModelCatalogEntry>): FreeModelCatal
   description: '智谱免费主力：更强工具协同与长任务，高峰可能排队。',
   capabilities: ['text'],
   iconUrl: 'https://cubebun.com/llm/zhipu.png',
-  baseUrl: 'https://cubebun.com/api/v1/free',
+  baseUrl: 'https://api.cubebun.com/api/v2/free',
   apiKey: 'zhipu-test',
   ...overrides
 })
@@ -49,13 +49,13 @@ describe('free catalog cache protocol', () => {
       const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-free-cache-'))
       vi.stubEnv('NCURATOR_USER_DATA_PATH', folder)
       try {
-        const cachePath = path.join(folder, 'domestic-zh-CN-free-models-catalog.json')
+        const cachePath = path.join(folder, 'zh-CN-free-models-catalog.json')
         await fs.writeFile(
           cachePath,
           JSON.stringify({
             schemaVersion,
             fetchedAt: Date.now(),
-            models: [sampleEntry({ apiKey: credential })]
+            models: [sampleEntry({ id: '27', modelName: '27', executionId: '27', apiKey: credential })]
           })
         )
         const service = new FreeModelCatalogService()
@@ -75,9 +75,11 @@ describe('free catalog cache protocol', () => {
     const fetchMock = vi.fn<typeof fetch>()
     vi.stubGlobal('fetch', fetchMock)
     try {
-      const entry = sampleEntry({ apiKey: credential })
+      const { seedFreeModelToken } = await import('../../../../src/main/services/officialApi/freeModelToken')
+      seedFreeModelToken(credential)
+      const entry = sampleEntry({ id: '27', modelName: '27', executionId: '27', apiKey: '' })
       await fs.writeFile(
-        path.join(folder, 'domestic-zh-CN-free-models-catalog.json'),
+        path.join(folder, 'zh-CN-free-models-catalog.json'),
         JSON.stringify({
           schemaVersion: FREE_MODEL_CATALOG_CACHE_VERSION,
           fetchedAt: Date.now(),
@@ -123,10 +125,10 @@ describe('free model catalog helpers', () => {
   })
 
   it('only recognizes the official free API namespace', () => {
-    expect(isFreeModelApiUrl('https://cubebun.com/api/v1/free')).toBe(true)
-    expect(isFreeModelApiUrl('https://cubebun.com/api/v1/free/chat/completions')).toBe(true)
+    expect(isFreeModelApiUrl('https://api.cubebun.com/api/v2/free')).toBe(true)
+    expect(isFreeModelApiUrl('https://api.cubebun.com/api/v2/free/chat/completions')).toBe(true)
     expect(isFreeModelApiUrl('https://example.com/api/v1/free/chat/completions')).toBe(false)
-    expect(isFreeModelApiUrl('https://cubebun.com/api/v1/freeload')).toBe(false)
+    expect(isFreeModelApiUrl('https://api.cubebun.com/api/v2/freeload')).toBe(false)
     expect(isFreeModelApiUrl('invalid-url')).toBe(false)
   })
 })
@@ -156,7 +158,7 @@ describe('catalog refresh failures', () => {
             ? {
                 schemaVersion: FREE_MODEL_CATALOG_CACHE_VERSION,
                 fetchedAt,
-                models: [sampleEntry({ apiKey: credential })]
+                models: [sampleEntry({ id: '27', modelName: '27', executionId: '27', apiKey: '' })]
               }
             : {
                 fetchedAt,
@@ -179,7 +181,7 @@ describe('catalog refresh failures', () => {
         await fs.writeFile(
           path.join(
             folder,
-            `domestic-zh-CN-${kind === 'free' ? 'free' : 'preset'}-models-catalog.json`
+            `zh-CN-${kind === 'free' ? 'free' : 'preset'}-models-catalog.json`
           ),
           JSON.stringify(payload)
         )
@@ -257,50 +259,6 @@ describe('自定义内置型号目录', () => {
     }
   })
 
-  it('海外包继续读取自身的旧目录，不请求国内接口', async () => {
-    const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-global-catalog-'))
-    vi.stubEnv('NCURATOR_USER_DATA_PATH', folder)
-    vi.stubEnv('NCURATOR_DISTRIBUTION', 'international')
-    vi.stubEnv('NCURATOR_APP_SECRET_DESKTOP', 'test-overseas-catalog-app-key')
-    vi.resetModules()
-    const catalogPath = 'https://global.cubebun.com/api/v1/preset-models'
-    const request = vi.fn<typeof fetch>().mockImplementation(async (url) =>
-      url === catalogPath
-        ? Response.json({
-            providers: [
-              {
-                providerId: 'deepseek',
-                models: [
-                  {
-                    id: 'example-global',
-                    label: 'Example',
-                    priceTier: 'low',
-                    capabilities: ['text'],
-                    iconUrl: 'https://global.cubebun.com/llm/deepseek.png'
-                  }
-                ]
-              }
-            ]
-          })
-        : new Response(null, { status: 404 })
-    )
-    vi.stubGlobal('fetch', request)
-    try {
-      const { PresetModelCatalogService: OverseasCatalog } =
-        await import('../../../../src/main/services/llm/PresetModelCatalogService')
-      const snapshot = await new OverseasCatalog().refresh()
-      expect(snapshot.providers[0].models[0].id).toBe('example-global')
-      expect(request.mock.calls[0][0]).toBe(catalogPath)
-      expect(request.mock.calls.every(([url]) => !String(url).includes('api.cubebun.com'))).toBe(
-        true
-      )
-    } finally {
-      vi.unstubAllGlobals()
-      vi.unstubAllEnvs()
-      vi.resetModules()
-      await fs.rm(folder, { recursive: true, force: true })
-    }
-  })
 })
 
 it('uses numeric domestic model identity and ignores retired alias metadata', async () => {
@@ -354,7 +312,7 @@ it('uses numeric domestic model identity and ignores retired alias metadata', as
     ).toBeNull()
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/free/token'))).toBe(false)
 
-    const cacheFile = path.join(folder, 'domestic-zh-CN-free-models-catalog.json')
+    const cacheFile = path.join(folder, 'zh-CN-free-models-catalog.json')
     const previous = (await fs.readFile(cacheFile, 'utf8')).replace(
       'https://api.cubebun.com/api/v2/free',
       'https://cubebun.com/api/v2/free'
@@ -379,7 +337,7 @@ it('uses numeric domestic model identity and ignores retired alias metadata', as
       fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/v1/free/token'))?.[0]
     ).toBe('https://api.cubebun.com/api/v1/free/token')
     const persisted = await fs.readFile(
-      path.join(folder, 'domestic-zh-CN-free-models-catalog.json'),
+      path.join(folder, 'zh-CN-free-models-catalog.json'),
       'utf8'
     )
     expect(persisted).not.toContain(credential)

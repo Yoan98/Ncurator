@@ -5,7 +5,7 @@ import { shell } from 'electron'
 import type { DesktopAccountSnapshot, DesktopWallet } from '../../../shared/desktopAccount'
 import { MANAGED_MODELS_PATH, parseImagePriceRange, parseManagedModels, type ImagePriceRange, type ManagedModelsResult } from '../../../shared/managedModels'
 import { getUserDataPath } from '../../utils/userDataPath'
-import { getAppRuntime, serviceApiUrl, serviceWebUrl } from '../app/AppRuntime'
+import { serviceApiUrl, serviceWebUrl } from '../app/AppRuntime'
 import { buildDesktopAppGatewayHeaders } from './appClient'
 import type { DesktopCallbackListener } from './desktopLoopback'
 
@@ -298,7 +298,7 @@ export class DesktopAccount {
       }
       const response = await this.deps.post('start', {
         state: pending.state, instanceId: this.instanceId, redirectUri: pending.redirectUri,
-        clientLabel: process.platform === 'darwin' ? '方丸子桌面端 · macOS' : process.platform === 'win32' ? '方丸子桌面端 · Windows' : '方丸子桌面端',
+        clientLabel: process.platform === 'darwin' ? 'CubeBun桌面端 · macOS' : process.platform === 'win32' ? 'CubeBun桌面端 · Windows' : 'CubeBun桌面端',
         codeChallenge: createHash('sha256').update(pending.verifier, 'ascii').digest('base64url')
       })
       if (this.pending !== pending) throw new DesktopAccountError('cancelled')
@@ -307,7 +307,7 @@ export class DesktopAccount {
         typeof authorizationUrl !== 'string' || expiresIn !== 600) throw new DesktopAccountError('unavailable')
       const url = new URL(authorizationUrl)
       const context = new URLSearchParams(url.hash.slice(1))
-      if (url.origin !== serviceWebUrl('domestic', '') || url.pathname !== '/desktop/authorize' || url.search || url.username || url.password ||
+      if (url.origin !== serviceWebUrl('') || url.pathname !== '/desktop/authorize' || url.search || url.username || url.password ||
         context.get('flow') !== flowId || context.get('state') !== pending.state || [...context].length !== 2)
         throw new DesktopAccountError('unavailable')
       pending.id = flowId
@@ -578,12 +578,12 @@ export function currentTelemetryUserNo(): string | undefined {
 }
 
 export function currentDomesticDesktopAccount() {
-  if (!activeDomesticAccount || getAppRuntime().distribution !== 'domestic') throw new DesktopAccountError('invalid_grant')
+  if (!activeDomesticAccount) throw new DesktopAccountError('invalid_grant')
   return activeDomesticAccount
 }
 
 export async function readManagedModels(account: DesktopAccount, refresh = true): Promise<ManagedModelsResult> {
-  if (getAppRuntime().distribution !== 'domestic' || account.getSnapshot().status !== 'signed_in') {
+  if (account.getSnapshot().status !== 'signed_in') {
     return { status: 'signed_out' }
   }
   try {
@@ -604,7 +604,7 @@ export async function readManagedModels(account: DesktopAccount, refresh = true)
 }
 
 export async function readImagePriceRange(account: DesktopAccount): Promise<ImagePriceRange | null> {
-  if (getAppRuntime().distribution !== 'domestic' || account.getSnapshot().status !== 'signed_in') return null
+  if (account.getSnapshot().status !== 'signed_in') return null
   try {
     const scope = account.managedCallScope()
     const range = parseImagePriceRange(await fetchManagedDirectory(scope, 'image'))
@@ -616,7 +616,7 @@ export async function readImagePriceRange(account: DesktopAccount): Promise<Imag
 }
 
 async function fetchManagedDirectory(scope: ReturnType<DesktopAccount['managedCallScope']>, type?: 'image'): Promise<unknown> {
-  const url = serviceApiUrl('domestic', MANAGED_MODELS_PATH) + (type ? '?modelType=image' : '')
+  const url = serviceApiUrl(MANAGED_MODELS_PATH) + (type ? '?modelType=image' : '')
   const get = (token: string) => fetch(url, {
     headers: { ...buildDesktopAppGatewayHeaders({ url, method: 'GET' }), authorization: 'Bearer ' + token },
     cache: 'no-store', redirect: 'error', signal: AbortSignal.any([scope.session, AbortSignal.timeout(10_000)])
@@ -636,11 +636,10 @@ async function fetchManagedDirectory(scope: ReturnType<DesktopAccount['managedCa
 
 export function createDomesticDesktopAccount(changed: (snapshot: DesktopAccountSnapshot) => void,
   sessionEnded?: (session: AbortSignal) => void, listenForCallback?: DesktopCallbackListener) {
-  if (getAppRuntime().distribution !== 'domestic') throw new DesktopAccountError('unavailable')
   async function request(route: Route | 'profile' | 'wallet' | { requestId: string }, method: 'GET' | 'POST', input?: object,
     bearer?: string, signal?: AbortSignal) {
     const lookup = typeof route !== 'string'
-    const url = serviceApiUrl('domestic', lookup ? '/api/v2/managed/calls/' + route.requestId : '/api/auth/desktop/' + route)
+    const url = serviceApiUrl(lookup ? '/api/v2/managed/calls/' + route.requestId : '/api/auth/desktop/' + route)
     const body = input && JSON.stringify(input)
     try {
       const headers = new Headers(buildDesktopAppGatewayHeaders({ method, url, body }))

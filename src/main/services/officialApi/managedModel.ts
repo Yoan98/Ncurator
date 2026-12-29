@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isManagedModelConfigId, managedModelEntryId } from '../../../shared/managedModels'
 import type { LlmRuntimeConfig } from '../../../shared/types'
-import { getAppRuntime, serviceApiUrl } from '../app/AppRuntime'
+import { serviceApiUrl } from '../app/AppRuntime'
 import { LlmProviderError, type LlmBillingStatus, type LlmProviderDiagnostics } from '../ai/errors'
 import { isProviderFailureCode, providerFailure, providerFailureMessage } from '../ai/providerFailure'
 import { ManagedAdmissionRejection, NON_REPLAYABLE_MANAGED_CODES } from '../ai/llmRetry'
@@ -36,9 +36,9 @@ export function forManagedInvocation(config: LlmRuntimeConfig) {
 export function resolveManagedRuntimeConfig(configId: string, name: string,
   scope = currentDomesticDesktopAccount().managedCallScope(), effort?: string): LlmRuntimeConfig {
   const id = managedModelEntryId(configId)
-  if (!id || getAppRuntime().distribution !== 'domestic') throw new Error('方丸子模型暂不可用')
+  if (!id) throw new Error('CubeBun模型暂不可用')
   scope.assertCurrent()
-  const config: LlmRuntimeConfig = { id: configId, name, providerKind: 'openai-compatible', base_url: serviceApiUrl('domestic', endpoint),
+  const config: LlmRuntimeConfig = { id: configId, name, providerKind: 'openai-compatible', base_url: serviceApiUrl(endpoint),
     api_key: 'managed-placeholder', model_name: id, ...(effort && { effort }) }
   modelScopes.set(config, scope)
   return config
@@ -287,8 +287,8 @@ export function createManagedModelFetch(config: LlmRuntimeConfig, deps: Dependen
   fetch: globalThis.fetch
 }): typeof fetch {
   const id = managedModelEntryId(config.id)
-  if (!id || getAppRuntime().distribution !== 'domestic') throw failure('model_not_found')
-  const url = serviceApiUrl('domestic', endpoint + '/chat/completions')
+  if (!id) throw failure('model_not_found')
+  const url = serviceApiUrl(endpoint + '/chat/completions')
   const invocation = invocations.get(config)
   return async (input, init) => {
     const request = new Request(input, init)

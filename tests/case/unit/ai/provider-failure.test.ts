@@ -17,7 +17,7 @@ describe('ai unit provider failure copy', () => {
     expect(providerFailureMessage('upstream_interrupted'))
       .toBe('上游连接中断，回答未完整接收。')
     expect(providerFailureMessage('incomplete'))
-      .toBe('与方丸子服务的连接意外中断，回答未完整接收。')
+      .toBe('与CubeBun服务的连接意外中断，回答未完整接收。')
     expect(providerFailureMessage('timeout'))
       .toBe('连续 4 分钟未收到模型输出，已中断。')
     expect(providerFailureMessage('settlement_pending')).toBe('这次请求仍在处理，请稍后再试。')

@@ -578,7 +578,7 @@ const main = async () => {
     reportPath: MAIN_OBFUSCATION_REPORT_PATH
   })
 
-  await prepareComputerUse('domestic')
+  await prepareComputerUse('release')
   fs.cpSync(path.join(ROOT, 'resources/computer-use'), path.join(STAGE_DIR, 'resources/computer-use'), {
     recursive: true,
     filter: (source) => path.basename(source) !== '.DS_Store'

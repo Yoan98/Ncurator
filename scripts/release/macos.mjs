@@ -1,4 +1,3 @@
-import { ACTIVE_RELEASE_DISTRIBUTIONS } from './shared/distribution.mjs'
 import { execFile, spawn } from 'node:child_process'
 import { readdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -25,7 +24,7 @@ import {
   readRegressionSelection,
   validateReleaseArgs
 } from './regression.mjs'
-import { assertLivePublishAllowed, resolveReleaseStorageConfigs } from './storage/config.mjs'
+import { assertLivePublishAllowed, resolveReleaseStorageConfig } from './storage/config.mjs'
 import { createGitHubReleasePublisher } from './github.mjs'
 import { prepareReleaseStoragePublication, publishReleaseStorage } from './storage/publish.mjs'
 
@@ -110,7 +109,7 @@ const validateEnvironment = async () => {
   }
 
   if (mode === 'publish') {
-    resolveReleaseStorageConfigs()
+    resolveReleaseStorageConfig()
     const awsExecutable =
       String(process.env.NCURATOR_AWS_CLI || '').trim() ||
       path.join(defaultToolRoot, 'awscli', 'bin', 'aws')
@@ -144,23 +143,21 @@ const findApp = async (directory) => {
   return path.join(match.parentPath, match.name)
 }
 
-const createCandidate = async (sourceDirectory, platform, commit, distribution) => {
-  const distDirectory = path.join(sourceDirectory, 'dist', distribution)
+const createCandidate = async (sourceDirectory, platform, commit) => {
+  const distDirectory = path.join(sourceDirectory, 'dist', 'release')
   const appPath = await findApp(distDirectory)
   await run(process.execPath, [
     path.join(sourceDirectory, 'scripts', 'release', 'verify-macos-signature.mjs'),
     appPath,
     path.join(distDirectory, 'mac-update-signature.txt'),
-    ...(distribution === 'international' ? ['--signature-only'] : [])
   ])
   const fragmentPath = path.join(distDirectory, `${platform}.json`)
   await run(process.execPath, [
-    path.join(sourceDirectory, 'scripts', 'release', 'r2', 'create-fragment.mjs'),
+    path.join(sourceDirectory, 'scripts', 'release', 'cos', 'create-fragment.mjs'),
     distDirectory,
     fragmentPath,
     releaseTag,
     platform,
-    distribution
   ])
   const bundlePath = path.join(distDirectory, `release-bundle-${platform}.json`)
   await createReleaseBundle({ fragmentPath, outputPath: bundlePath, commit })
@@ -186,9 +183,6 @@ const sanitizedTestEnvironment = () => {
     'GITHUB_TOKEN',
     'AWS_ACCESS_KEY_ID',
     'AWS_SECRET_ACCESS_KEY',
-    'R2_ACCOUNT_ID',
-    'R2_BUCKET_NAME',
-    'R2_PUBLIC_BASE_URL',
     'TENCENT_SECRET_ID',
     'TENCENT_SECRET_KEY',
     'COS_BUCKET',
@@ -249,15 +243,15 @@ const taggedCommit = await validateTag()
 const tools = await validateEnvironment()
 
 if (mode === 'prepare') {
-  // Reject tags that predate distribution-aware packaging.
+  // Reject tags that predate single-package builds.
   const { stdout: taggedPackager } = await execFileAsync(
     'git',
-    ['show', `${releaseTag}:scripts/build/package/distributions.mjs`],
+    ['show', `${releaseTag}:scripts/build/package/package-app.mjs`],
     { cwd: ROOT }
   )
-  if (!taggedPackager.includes('ACTIVE_RELEASE_DISTRIBUTIONS')) {
+  if (!taggedPackager.includes('app-service.json')) {
     throw new Error(
-      'This tag predates distribution-aware packaging'
+      'This tag predates single-package builds'
     )
   }
   const buildEnvironment = {
@@ -274,15 +268,14 @@ if (mode === 'prepare') {
         cwd: sourceDirectory,
         env: buildEnvironment
       })
-      for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
+      {
         const candidate = await createCandidate(
           sourceDirectory,
           MACOS_PLATFORM,
           taggedCommit,
-          distribution
         )
         process.stdout.write(
-          `[release] ${distribution} macOS candidate prepared: ${candidate.bundlePath}\n`
+          `[release] macOS candidate prepared: ${candidate.bundlePath}\n`
         )
       }
     }
@@ -312,18 +305,18 @@ if (mode === 'test') {
 
 const platformRelease = { tag: releaseTag, platform: MACOS_PLATFORM }
 const github = createGitHubReleasePublisher({ root: ROOT })
-for (const distribution of ACTIVE_RELEASE_DISTRIBUTIONS) {
+{
   const candidate = await assertCandidatePublishable({
-    ...platformRelease, distribution, commit: taggedCommit, allowPublished: true
+    ...platformRelease, commit: taggedCommit, allowPublished: true
   })
-  const channels = await prepareReleaseStoragePublication(candidate.verified.fragment)
-  const githubRelease = distribution === 'domestic' ? await github.prepare(candidate) : null
-  await publishReleaseStorage(candidate.verified, channels, {
+  const channel = await prepareReleaseStoragePublication(candidate.verified.fragment)
+  const githubRelease = await github.prepare(candidate)
+  await publishReleaseStorage(candidate.verified, channel, {
     root: ROOT, run, awsExecutable: process.env.NCURATOR_AWS_CLI
   })
-  if (githubRelease) await github.publish(githubRelease)
-  await markCandidatePublished({ ...platformRelease, distribution })
-  process.stdout.write(`[release] ${releaseTag} ${distribution} published and verified\n`)
+  await github.publish(githubRelease)
+  await markCandidatePublished({ ...platformRelease })
+  process.stdout.write(`[release] ${releaseTag} published and verified\n`)
 }
 try {
   await cleanupLocalTestLogs(ROOT, { tag: releaseTag })
@@ -344,5 +337,5 @@ try {
   process.stderr.write(`[release] local candidate cleanup warning: ${message}\n`)
 }
 process.stdout.write(
-  `[release] macOS ${releaseTag} published to Tencent COS, GitHub and Cloudflare R2\n`
+  `[release] macOS ${releaseTag} published to Tencent COS and GitHub\n`
 )

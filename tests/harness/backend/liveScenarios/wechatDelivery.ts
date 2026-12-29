@@ -85,7 +85,7 @@ export async function runWechatDelivery(runtime: BackendTestRuntime) {
       )
   }
   const file = path.join(runtime.workspaceRoot, document)
-  const message = `测试一下方丸子的电脑操作能力 ${Date.now().toString().slice(-6)}`
+  const message = `测试一下CubeBun的电脑操作能力 ${Date.now().toString().slice(-6)}`
   const original = await digest(file)
   const settings = runtime.storageService.appSettings
   await settings.save({ allowAiComputerUse: true })

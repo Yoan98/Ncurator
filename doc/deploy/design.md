@@ -29,7 +29,7 @@ prepare 必须在 Apple Silicon Mac；需已信任的 `Ncurator Update Signing` 
 - electron-builder 以 `release-stage/app` 为唯一应用输入，开发工作区不直接进入安装包。
 - Vite 统一准备 Vditor 和 SuperDoc 离线资源。SuperDoc 的模块随包以 Brotli 质量 11 压缩存储，打开 Word 时由本地编辑器资源协议按需解压。开发、源码 E2E 和正式包使用相同入口。
 - 安装包包含构建后的应用、生产依赖与运行资源，排除开发和测试资料、`.env`、私钥、Source Map 及其他平台文件。`app.asar` 与 `VITE_*` 可由用户读取，不作为凭证保护手段。
-- 国内源码运行按[环境变量示例](../../.env-example)配置 `.env`；`pnpm run dev` 使用固定生产 API、官网和生产桌面 Key，`pnpm run dev:test` 使用本地地址与本地 Key；缺失配置直接报错，不回退。任何安装包都按发行版标记使用生产 API、官网和发行包 App Key，不读取开发选择器或开发凭证，环境变量无法覆盖地址。
+- 源码运行按[环境变量示例](../../.env-example)配置 `.env`；`pnpm run dev` 使用固定生产 API、官网和生产桌面 Key，`pnpm run dev:test` 使用本地地址与本地 Key；缺失配置直接报错，不回退。任何安装包都使用生产 API、官网和发行包 App Key，不读取开发选择器或开发凭证，环境变量无法覆盖地址。
 - 生产依赖按追踪结果裁剪，并验证关键读写路径；追踪触达待裁剪目录时构建失败，避免误删运行依赖。
 - PDF.js 保留 Main 使用的 legacy 模块、worker 和离线 CMap 资源。构建检查中文编码及反向映射文件。Renderer 的 PDF 代码和 worker 随前端构建固化。生产依赖移除未使用的浏览器发行目录和重复的压缩模块。Transformers 保留 Node ESM 入口，移除未使用的浏览器、CommonJS 和压缩发行副本；Google GenAI、LangChain 和 Fontkit 同样按精确路径裁剪未使用的发行副本或模块目录，保留实际 Node 入口、文档加载和字体能力；依赖追踪一旦引用待裁剪文件即构建失败。
 - 依赖内的运行时代码目录按精确路径保留，包括 YAML 的 `dist/doc`；staging 校验 YAML 解析及序列化，实际安装包审计检查其关键运行时文件，不能按目录名将其当普通文档删除。XLSX 的读写使用随应用编译的 `@office-kit/xlsx`。ExcelJS 仅用于测试，禁止随安装包分发。
@@ -38,7 +38,7 @@ prepare 必须在 Apple Silicon Mac；需已信任的 `Ncurator Update Signing` 
 - 视频预览随包携带当前平台的 FFmpeg 与 FFprobe 可执行文件，放在 ASAR 解包目录，源码与安装包使用同一入口；打包审计验证二进制存在并可运行，播放器与中文资源随前端打包。绘画与剪辑 CLI、浏览器 SDK 和 SceneSans OTF 字体/OFL 随 Main 构建输出，字体解包供原生绘字与编码读取。CLI 使用客户端 Electron 的 Node 模式，仅绘画引擎使用隔离页面；不安装全局 Node、Chrome 或外部视频工程。浏览器 SDK 作为公开页面资源，不参与 Main 混淆；CLI 与其余 Main 模块仍走混淆审计。运行时 bundle 门禁禁止 CLI 引入 electron，并检查媒体资源完整。
 - `pnpm run dev`、`dev:test`、`dev:no-sidecar` 及源码电脑操作专项共用 `resources/computer-use-dev`。首次使用、共用或当前平台构建输入变化、关键文件缺失时自动构建并验证。另一平台的原生脚本不影响缓存。缓存命中只检查本地文件，不启动服务、不申请权限。开发启动输出缓存状态、构建阶段与准备用时。macOS 开发组件用 Swift Debug 配置并复用本地 SDK 模块，编译和签名期间每 5 秒报告用时。正式包使用 Release 配置。`pnpm build:computer-use` 可单独准备开发组件并完整验证。
 - 正式构建在暂存时独立准备并验证 `resources/computer-use`。服务从独立锁文件安装 `@deepseek-ai/dsh@0.3.0-rc.2`，仅随包提供独立服务所需依赖。使用 Electron 44.11.5 内置 Node 24 启动，无需用户安装 Node 或首次联网安装依赖。SQLite 驱动从锁定的 `better-sqlite3` 包提取目标平台的 Node-API 预编译文件。
-- macOS arm64 用同版本 npm 包内的 Swift 源码、产品图标和本地权限申请入口构建独立签名应用。组件名称按[发行包](../brand.md)区分，保持组件标识不变，核对实际运行副本的权限归属。Windows x64 用同版标签与固定提交构建面向 .NET Framework 4.8 的原生组件并随包携带依赖，锁定还原图并应用 `System.Text.Json` 11.0.1 补丁。升级时同步检查源码标识、补丁、许可回调和两端签名。
+- macOS arm64 用同版本 npm 包内的 Swift 源码、产品图标和本地权限申请入口构建独立签名应用。组件名称遵循[品牌命名](../brand.md)，保持组件标识不变，核对实际运行副本的权限归属。Windows x64 用同版标签与固定提交构建面向 .NET Framework 4.8 的原生组件并随包携带依赖，锁定还原图并应用 `System.Text.Json` 11.0.1 补丁。升级时同步检查源码标识、补丁、许可回调和两端签名。
 - Mac 包签名前保留中文和英文的 Chromium 语言资源，并移除 ONNX 动态库的本地符号。
 - macOS 自动更新 ZIP 使用普通压缩以缩短构建时间，安装镜像单独指定 UDBZ 以控制体积。调整 ZIP 压缩参数会改变分块，切换时的差分更新可能接近全量下载。
 - 签名前把暂存的服务依赖复制到 `resources/computer-use/node_modules`，避免被 electron-builder 忽略。打包审计用包内可执行文件实际查询接口说明、运行无桌面副作用的程序并校验结果。
@@ -66,21 +66,20 @@ releases/latest/macos.json
 
 CDN 节点缓存遵循源站 `Cache-Control`：安装包为 `public, max-age=31536000, immutable`；`fragment.json`、`updates/latest` 与 `releases/latest` 为 `no-store`。控制台另保留 `/updates/latest`、`/releases/latest` 目录不缓存，作为源站头写错时的保险。`latest.yml` / `latest-mac.yml` 供 electron-updater；`releases/latest/*.json` 供官网 `fetch` 后导航到 artifacts。
 
-公开对象键使用用户可见文件名（如 `方丸子-X.Y.Z-macos-arm64.dmg` / `方丸子-X.Y.Z-Windows-x64.exe`），官网 `/api/download/*` 仍 307 到该直链；浏览器保存名取自 URL 末段。本地构建产物与 fragment 的 `storageName` 可仍为 ASCII（如 `Ncurator-mac-arm64.dmg`），仅用于解析磁盘文件。
+公开对象键使用用户可见文件名（如 `CubeBun-X.Y.Z-macos-arm64.dmg` / `CubeBun-X.Y.Z-Windows-x64.exe`），官网 `/api/download/*` 仍 307 到该直链；浏览器保存名取自 URL 末段。本地构建产物与 fragment 的 `storageName` 可仍为 ASCII（如 `Ncurator-mac-arm64.dmg`），仅用于解析磁盘文件。
 
-同一平台构建两包，共用应用代码哈希。国内发布 COS 和 GitHub，国际发布 R2。COS 配置：环境变量 `SecretId` / `SecretKey`（或 `TENCENT_SECRET_ID` / `TENCENT_SECRET_KEY`）。桶与区域默认使用 `ncurator-1324873382` / `ap-guangzhou`，可通过 `COS_BUCKET` / `COS_REGION` 覆盖；公开地址必须为 `https://dl.cubebun.com`。使用默认配置时无需将这些值写入 `.env`。CDN、DNS、资费与采购见 [`tencent-cdn-billing.md`](./tencent-cdn-billing.md)。发布子用户权限模板：[`scripts/release/cos/cam-policy.json`](../../scripts/release/cos/cam-policy.json)。
+按平台构建并校验应用哈希。COS 配置：环境变量 `SecretId` / `SecretKey`（或 `TENCENT_SECRET_ID` / `TENCENT_SECRET_KEY`）。桶与区域默认使用 `ncurator-1324873382` / `ap-guangzhou`，可通过 `COS_BUCKET` / `COS_REGION` 覆盖；公开地址必须为 `https://dl.cubebun.com`。使用默认配置时无需将这些值写入 `.env`。CDN、DNS、资费与采购见 [`tencent-cdn-billing.md`](./tencent-cdn-billing.md)。发布子用户权限模板：[`scripts/release/cos/cam-policy.json`](../../scripts/release/cos/cam-policy.json)。
 
-国内官网／下载为 `https://cubebun.com`、`https://dl.cubebun.com`，国际官网／下载为 `https://global.cubebun.com`、`https://download.cubebun.com`。国内发行包固定从 COS 自动更新，国际包经固定下载域读取 R2 更新文件，增量更新每次请求一个字节区间；官方业务入口按发行包固定，见[整体架构](../architecture.md)。两端分别更新对应发行包、metadata 与 manifest，不跨站镜像。
+官网为 `https://cubebun.com`，下载和自动更新使用 `https://dl.cubebun.com`。
 
-国内和国际发行包是同一应用的两个发行渠道，沿用同一应用身份、本地工作数据和单实例启动规则。浏览器账号授权的系统协议由国内发行包登记。验收应通过实际安装包验证 macOS 和 Windows 的热启动回跳及冷启动行为。
+每个平台构建一个正式包，维持应用身份、数据目录和单实例锁。
 
 ### GitHub Releases 手动下载
 
-GitHub Releases 只提供国内安装包，与 COS 上线包字节一致。标题和双语说明均注明国内包，附件使用带 `-CN` 的 [ASCII 文件名](../brand.md#下载与缓存命名)。国际包从国际官网获取。公开 annotated Tag 指向候选包的完整构建提交，源码须满足公开仓库边界。Windows 和 macOS 各有独立 Tag，README 引用 Releases 列表。认证、附件、公布和恢复见[发布流程](./release.md#31-github-releases-镜像)。
+GitHub Releases 的[安装包](../brand.md#下载与缓存命名)与 COS 上线包字节一致。公开 annotated Tag 指向候选包的完整构建提交，源码须满足公开仓库边界。Windows 和 macOS 各有独立 Tag，README 引用 Releases 列表。认证、附件、公布和恢复见[发布流程](./release.md#31-github-releases-镜像)。
 
-国际发布的 R2 配置为 `R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`、`R2_ACCOUNT_ID`、`R2_BUCKET_NAME`、`R2_PUBLIC_BASE_URL=https://download.cubebun.com`。平台发布按包选择目标。`RELEASE_STORAGE_TARGET=cos|r2` 仅选择底层上传 / finalize 恢复目标，默认 COS。
 
-COS 与 GitHub 独立生效，国内候选包在两方验证通过后标记 `published`。中断时复用同一组候选，保留已验证的文件和版本指针。各渠道的发布顺序与中断恢复见[发布手册](release.md#4-中断与恢复)。
+COS 与 GitHub 独立生效，候选包在两方验证通过后标记 `published`。中断时复用同一组候选，保留已验证的文件和版本指针。各渠道的发布顺序与中断恢复见[发布手册](release.md#4-中断与恢复)。
 
 ### 本地保留与清理
 
@@ -90,7 +89,7 @@ COS 与 GitHub 独立生效，国内候选包在两方验证通过后标记 `pub
 
 ## 3. 自动更新通道
 
-每个发行包内置固定更新地址；下列为国内 COS，国际包使用相同路径并将域名换为 `download.cubebun.com`。界面语言不影响更新地址。
+自动更新只读取下列 COS 地址，界面语言不影响更新。
 
 ```text
 Windows 清单：https://dl.cubebun.com/releases/latest/windows.json

@@ -1,4 +1,3 @@
-import { assertDistribution, distributionName } from '../shared/distribution.mjs'
 import { access } from 'node:fs/promises'
 import path from 'node:path'
 import { parseReleaseTag } from '../tag.mjs'
@@ -105,12 +104,7 @@ export const assertReleaseFragment = (
   if (expectedPlatform && fragment.platform !== expectedPlatform) {
     fail(label, `expected platform ${expectedPlatform}`)
   }
-  const distribution = assertDistribution(fragment.distribution || 'domestic')
-  const name = distributionName(distribution)
-  if (fragment.audit?.distribution && fragment.audit.distribution !== distribution)
-    fail(label, 'distribution does not match audit')
-  if (distribution === 'international' && !/^[a-f0-9]{64}$/u.test(fragment.sharedAppHash || ''))
-    fail(label, 'international shared application hash is missing')
+  const name = 'CubeBun'
   if (fragment.sharedAppHash && fragment.audit?.sharedAppHash !== fragment.sharedAppHash)
     fail(label, 'shared application hash does not match audit')
   if (!isValidDate(fragment.createdAt)) fail(label, 'createdAt must be a valid timestamp')

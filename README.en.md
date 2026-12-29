@@ -17,16 +17,16 @@
 </p>
 
 <p align="center">
-  <a href="https://global.cubebun.com/en">Website & demos</a> ·
-  <a href="https://global.cubebun.com/en/manual">Manual</a> ·
+  <a href="https://cubebun.com/en">Website & demos</a> ·
+  <a href="https://cubebun.com/en/manual">Manual</a> ·
   <a href="https://github.com/Yoan98/CubeBun/releases">GitHub Releases</a> ·
   <a href="https://x.com/Yoan_Huang">Author on X</a> ·
   <a href="#get-involved">QQ group</a>
 </p>
 
 <p align="center">
-  <a href="https://global.cubebun.com/api/download/windows-x64"><strong>Download for Windows</strong></a> ·
-  <a href="https://global.cubebun.com/api/download/mac-arm64"><strong>Download for macOS (Apple silicon)</strong></a>
+  <a href="https://cubebun.com/api/download/windows-x64"><strong>Download for Windows</strong></a> ·
+  <a href="https://cubebun.com/api/download/mac-arm64"><strong>Download for macOS (Apple silicon)</strong></a>
 </p>
 
 ## Capabilities
@@ -38,14 +38,14 @@
 - 🤝 **Subagents** — Assign tasks to multiple subagents to get them done.
 - 🖱️ **Desktop control** — As the name suggests, it can operate your computer — this is the Computer Use feature.
 - 💻 **Local terminal** — The basics: run scripts and commands in a terminal.
-- 📱 **Remote control** — In the domestic edition, use managed models from your phone to send tasks, track progress, review actions and download results. Dictate in Mandarin, English or both. Your phone or computer transcribes speech locally so you can edit the draft before sending.
+- 📱 **Remote control** — Use managed models from your phone to send tasks, track progress, review actions and download results. Dictate in Mandarin, English or both. Your phone or computer transcribes speech locally so you can edit the draft before sending.
 - ⏰ **Scheduled tasks** — Runs the task automatically at the time you set.
 - 🧠 **Local knowledge base** — Build a knowledge base (vector index) from local files and configured web addresses (by crawling the web pages). This makes searching large volumes of data faster and more accurate, and reduces token use to some extent.
 - 🔍 **Web search** — Another basic: search the web like a person would, and operate the built-in browser.
 - 🗂️ **Long-term memory** — AI automatically updates the long-term memory it needs from your conversations; you can also edit it by hand.
 - 🧩 **Skills** — Works with the standard Skill format used by the community. Freely add the Skills you like, or have AI generate or find the ones you want. Officially maintained Skills are available too.
 
-See the [website](https://global.cubebun.com/en) for demos and real task examples.
+See the [website](https://cubebun.com/en) for demos and real task examples.
 
 ## Architecture Design
 
@@ -58,7 +58,7 @@ See the [website](https://global.cubebun.com/en) for demos and real task example
 1. Install the app for Windows x64 or macOS on Apple silicon.
 2. Create a partner and select a model, or configure your own endpoint and API key. Enter a task to get started. Adding a folder is optional.
 3. To use the knowledge base, add folders or web sources in Settings. Download a local embedding model or configure a remote one, then update the index.
-4. In the domestic edition, turn on **Settings → Remote control** on your computer. Scan the QR code with your phone, sign in with the same account and approve the first connection on your computer. See the [remote control guide](https://cubebun.com/en/manual#remote-control).
+4. Turn on **Settings → Remote control** on your computer. Scan the QR code with your phone, sign in with the same account and approve the first connection on your computer. See the [remote control guide](https://cubebun.com/en/manual#remote-control).
 
 ## Roadmap
 
@@ -102,7 +102,7 @@ Licensed under [AGPL-3.0-only](./LICENSE). Commercial use is permitted subject t
 
 ### Mac installation issues
 
-If macOS reports that the app is damaged or cannot be opened, see the [Mac installation troubleshooting guide](https://global.cubebun.com/en/manual#mac-download).
+If macOS reports that the app is damaged or cannot be opened, see the [Mac installation troubleshooting guide](https://cubebun.com/en/manual#mac-download).
 
 ## Contributors
 

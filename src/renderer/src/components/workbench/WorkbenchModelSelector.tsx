@@ -296,7 +296,6 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
   const { message } = AntdApp.useApp()
   const { snapshot: account, managedCatalog, loadManagedCatalog, run } = useDesktopAccount()
   const signedIn = account.status === 'signed_in'
-  const showManaged = getRendererRuntime().distribution === 'domestic'
   const showLoginOffer = account.status === 'signed_out' || account.status === 'expired'
   const managedModels = managedCatalog?.models
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -1122,7 +1121,7 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
               <div className="flex flex-col items-center px-4 py-6 text-center text-[12px] text-[var(--notion-text-faint)]">
                 {t(($) => $.workbench.loadingModelCatalogs)}
               </div>
-            ) : showEmpty && (!showManaged || managedCatalog?.status === 'ready') ? (
+            ) : showEmpty && managedCatalog?.status === 'ready' ? (
               <div className="flex flex-col items-center px-4 py-6 text-center text-[12px] text-[var(--notion-text-faint)]">
                 {t(($) => $.workbench.noConfiguredPresetModels)}
               </div>
@@ -1136,7 +1135,7 @@ const WorkbenchModelSelector: React.FC<WorkbenchModelSelectorProps> = ({
                 {freeModels.map(renderFreeModelOption)}
               </>
             )}
-            {showManaged && !signedIn && account.status !== 'restoring' && (
+            {!signedIn && account.status !== 'restoring' && (
               <div className={showLoginOffer ? 'mx-1.5 mt-1' : undefined}>
                 <button
                   type="button"

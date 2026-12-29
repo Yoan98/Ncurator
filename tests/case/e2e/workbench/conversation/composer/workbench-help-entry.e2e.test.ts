@@ -2,9 +2,7 @@ import { describe, it } from 'vitest'
 import { runE2ECase } from '../../../../../harness/e2e/run-e2e-case'
 import {
   WORKBENCH_RESULT_E2E_TIMEOUT_MS,
-  getWorkbenchLocator,
-  navigateToWorkbench,
-  workbenchSelectors
+  navigateToWorkbench
 } from '../../../../../harness/e2e/workbench'
 
 const CASE_ID = 'workbench-help-entry'
@@ -25,23 +23,15 @@ describe('workbench conversation e2e', () => {
         runMode: 'single',
         execute: async (runtime) => {
           const { page } = runtime
-          const { distribution } = await page.evaluate(() => window.api.appStartupGetStatus())
           const locale = await page.locator('html').getAttribute('lang')
-          const origin =
-            distribution === 'domestic' ? 'https://cubebun.com' : 'https://global.cubebun.com'
+          const origin = 'https://cubebun.com'
           const contactUrl = origin + (locale === 'zh-CN' ? '/zh/contact' : '/en/contact')
           await navigateToWorkbench(page, { waitForSessionListText: false })
-          if (distribution === 'domestic') await page.getByTestId('desktop-account-menu').click()
-          const helpButton =
-            distribution === 'domestic'
-              ? page.getByRole('menuitem', { name: /^(帮助|Help)$/u })
-              : getWorkbenchLocator(page, workbenchSelectors.settingsHelpButton)
+          await page.getByTestId('desktop-account-menu').click()
+          const helpButton = page.getByRole('menuitem', { name: /^(帮助|Help)$/u })
           await helpButton.waitFor({ state: 'visible' })
           const routeBeforeClick = await page.evaluate(() => window.location.hash)
-          const accessibleName =
-            distribution === 'domestic'
-              ? await helpButton.innerText()
-              : (await helpButton.getAttribute('aria-label')) || ''
+          const accessibleName = await helpButton.innerText()
           await helpButton.click()
           const signals = await runtime.collectSignals()
 

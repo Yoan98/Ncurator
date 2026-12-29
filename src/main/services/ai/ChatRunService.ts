@@ -237,7 +237,7 @@ function bindManagedModel(selection: NonNullable<ChatSubmitRequest['mainModel']>
   }
 }
 
-const stoppedManagedSubmission = { success: false, error: '请重新登录方丸子后再发送' } as const
+const stoppedManagedSubmission = { success: false, error: '请重新登录CubeBun后再发送' } as const
 
 const normalizeAiPreference = (value: unknown): AiPreference =>
   value === 'local_sources_relaxed' || value === 'local_sources_strict' ? value : 'default'
@@ -986,7 +986,7 @@ export class ChatRunService {
         (entry) => entry.run.partnerId === partnerId && isActiveRunRecord(entry.run)
       )
       if (source === 'remote' && (!managed || (activeRun && activeRun.managed?.session !== managed.session))) {
-        return { success: false, error: '远程控制仅支持当前账号的方丸子模型' }
+        return { success: false, error: '远程控制仅支持当前账号的CubeBun模型' }
       }
       const finishSubmission = activeRun && this.registerPendingUserMessageSubmission(activeRun)
       try {
@@ -1874,7 +1874,7 @@ export class ChatRunService {
             runId,
             ownerRunId: entry.fileChangeOwnerRunId || runId,
             partnerId: run.partnerId,
-            partnerName: partner?.name || productName(getAppRuntime().distribution),
+            partnerName: partner?.name || productName(),
             userMessageId: run.userMessageId,
             assistantMessageId: run.assistantMessageId,
             input: run.input,

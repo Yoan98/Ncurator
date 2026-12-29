@@ -13,11 +13,10 @@ import {
 const i18n = createInstance()
 let runtime: AppRuntimeSnapshot = {
   locale: 'zh-CN',
-  distribution: 'domestic',
   theme: 'light'
 }
 export const getRendererRuntime = (): Readonly<AppRuntimeSnapshot> => runtime
-export const getProductName = (): string => productName(runtime.distribution)
+export const getProductName = (): string => productName()
 export const getManualUrl = (anchor = ''): string => manualUrl(runtime, anchor)
 export const getContactUrl = (): string => contactUrl(runtime)
 void i18n.use(initReactI18next).init({

@@ -5,7 +5,6 @@ import { AppErrorLogService } from '../logging/AppErrorLogService'
 import { ClientPerformanceLog } from '../logging/ClientPerformanceLog'
 import type { AppStartupLog } from '../logging/AppStartupLog'
 import { AppUpdateService } from '../update/AppUpdateService'
-import { getAppRuntime } from './AppRuntime'
 import { mainText } from './i18n'
 
 const FIRST_FRAME_TIMEOUT_MS = 10_000
@@ -242,7 +241,7 @@ export class DesktopLifecycle {
     const detail = this.log.failure(stage, error)
     this.errors.write({ module: stage, error, context: { event: 'fatal' } })
     const message = mainText(stage === 'renderer' ? 'rendererFailure' : stage === 'database' ? 'databaseFailure' : 'startupFailure')
-    const title = productName(getAppRuntime().distribution)
+    const title = productName()
     if (!app.isReady()) {
       dialog.showErrorBox(title, message + ' ' + detail)
       app.quit()

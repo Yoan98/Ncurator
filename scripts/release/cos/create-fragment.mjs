@@ -1,4 +1,3 @@
-import { assertDistribution, distributionName } from '../shared/distribution.mjs'
 import { createHash } from 'node:crypto'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -10,16 +9,9 @@ import {
 } from './fragment-contract.mjs'
 import { parseReleaseTag } from '../tag.mjs'
 
-const [
-  inputDirectory = '',
-  outputPath = '',
-  releaseTag = '',
-  platform = '',
-  distribution = 'domestic'
-] = process.argv.slice(2)
+const [inputDirectory = '', outputPath = '', releaseTag = '', platform = ''] = process.argv.slice(2)
 
-assertDistribution(distribution)
-const name = distributionName(distribution)
+const name = 'CubeBun'
 const definitions = {
   'windows-x64': {
     metadata: 'latest.yml',
@@ -43,7 +35,7 @@ const definitions = {
 
 if (!inputDirectory || !outputPath || !releaseTag) {
   throw new Error(
-    'usage: node scripts/release/r2/create-fragment.mjs <input-dir> <output-json> <platform-v1.2.3> <platform>'
+    'usage: node scripts/release/cos/create-fragment.mjs <input-dir> <output-json> <platform-v1.2.3> <platform>'
   )
 }
 
@@ -54,9 +46,6 @@ const { version } = parseReleaseTag(releaseTag, platform)
 const auditPath = path.join(inputDirectory, 'package-audit.json')
 const audit = JSON.parse(await readFile(auditPath, 'utf8'))
 assertPackageAudit(audit, platform, `package security audit ${auditPath}`)
-if ((audit.distribution || 'domestic') !== distribution) {
-  throw new Error(`package audit distribution does not match ${distribution}: ${auditPath}`)
-}
 if (platform.startsWith('macos-') && !['passed', 'warning'].includes(audit.sizeBudget?.status)) {
   throw new Error(`macOS package size budget is missing or failed: ${auditPath}`)
 }
@@ -87,7 +76,6 @@ const fragment = {
   tag: releaseTag,
   version,
   platform,
-  distribution,
   sharedAppHash: audit.sharedAppHash,
   createdAt: new Date().toISOString(),
   files,
@@ -96,7 +84,6 @@ const fragment = {
     schemaVersion: audit.schemaVersion,
     generatedAt: audit.generatedAt,
     platform: audit.platform,
-    distribution,
     sharedAppHash: audit.sharedAppHash,
     arch: audit.arch,
     applications: audit.applications.map((application) => ({

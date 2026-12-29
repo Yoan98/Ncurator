@@ -206,7 +206,7 @@ export class RemoteHost {
     if (!account || !prefs) return
     this.controller = new AbortController()
     const signal = AbortSignal.any([this.controller.signal, account.getSessionSignal()])
-    const url = serviceApiUrl('domestic', '/api/auth/desktop/remote')
+    const url = serviceApiUrl('/api/auth/desktop/remote')
     const scope = account.managedCallScope()
     const previous = new Map<string, { revision: string; text: Map<string, string> }>()
     const handle = async (socket: WebSocket, job: Job) => {

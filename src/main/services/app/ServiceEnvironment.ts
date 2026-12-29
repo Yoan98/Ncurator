@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseEnv } from 'node:util'
-import { OFFICIAL_API_ORIGINS, OFFICIAL_ORIGINS } from '../../../shared/appPreferences'
+import { OFFICIAL_API_ORIGIN, OFFICIAL_ORIGIN } from '../../../shared/appPreferences'
 
 export interface DesktopServiceEnvironment {
   environment: 'local' | 'production'
@@ -45,8 +45,8 @@ export function readDesktopServiceEnvironment(
   if (environment === 'production') {
     return {
       environment,
-      api: OFFICIAL_API_ORIGINS.domestic,
-      web: OFFICIAL_ORIGINS.domestic,
+      api: OFFICIAL_API_ORIGIN,
+      web: OFFICIAL_ORIGIN,
       appKey: applicationKey(settings, productionKeyName)
     }
   }

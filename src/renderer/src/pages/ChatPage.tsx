@@ -13,7 +13,7 @@ import {
 import { videoFeedback } from '../../../shared/videoFeedback'
 import { presentRunFailureText } from '../../../shared/llmFailureText'
 import { messageTimeLabel } from '../i18n/systemText'
-import { t, getProductName, getContactUrl, getRendererRuntime } from '../i18n'
+import { t, getProductName } from '../i18n'
 import { useDesktopAccount } from '../contexts/DesktopAccountContext'
 import FileIcon from '../components/FileIcon'
 import { isVideoPreviewSource } from '../../../shared/preview'
@@ -33,7 +33,6 @@ import {
   HiOutlineClock,
   HiOutlineBookOpen,
   HiOutlinePencilSquare,
-  HiOutlineQuestionMarkCircle,
   HiTrash
 } from 'react-icons/hi2'
 import { LuPlus } from 'react-icons/lu'
@@ -96,7 +95,6 @@ import {
   type ChatScrollAnchor
 } from '../../../shared/workbench/chatScrollAnchor'
 import { dismissBootSplash, failBootSplash } from '../utils/bootSplash'
-import { HiOutlineCog6Tooth } from 'react-icons/hi2'
 import { createAssistantTurn } from '../components/workbench/assistantTurn'
 import { bindRemoteTurns } from '../components/workbench/remoteProcess'
 import AssistantTurnCard from '../components/workbench/AssistantTurnCard'
@@ -6209,36 +6207,10 @@ const ChatPage: React.FC = () => {
         </div>
 
         <div className="px-2 py-2">
-          {getRendererRuntime().distribution === 'domestic' ? (
-            <div className="nc-account-footer">
-              <DesktopAccountMenu onSettings={() => openSettings('general')} />
-              <SidebarUpdateControl compact />
-            </div>
-          ) : (
-            <div className="flex items-center">
-              <button
-                type="button"
-                onClick={() => openSettings('model')}
-                className="nc-sidebar-nav-row flex-1"
-                aria-label={t(($) => $.common.settings)}
-              >
-                <HiOutlineCog6Tooth className="h-[18px] w-[18px] shrink-0 text-[var(--notion-text-soft)]" />
-                <span>{t(($) => $.common.settings)}</span>
-              </button>
-              <SidebarUpdateControl />
-              <Tooltip title={t(($) => $.common.viewHelp)} placement="right">
-                <button
-                  type="button"
-                  className="nc-manual-help-button"
-                  onClick={() => void window.api.openExternal(getContactUrl())}
-                  aria-label={t(($) => $.common.viewHelp)}
-                  data-testid={workbenchSelectors.settingsHelpButton}
-                >
-                  <HiOutlineQuestionMarkCircle className="h-4 w-4" />
-                </button>
-              </Tooltip>
-            </div>
-          )}
+          <div className="nc-account-footer">
+            <DesktopAccountMenu onSettings={() => openSettings('general')} />
+            <SidebarUpdateControl compact />
+          </div>
         </div>
         <div
           className="nc-sidebar-resizer workbench-no-drag"

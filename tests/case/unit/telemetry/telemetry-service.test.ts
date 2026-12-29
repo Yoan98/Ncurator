@@ -78,7 +78,7 @@ describe('TelemetryService', () => {
       userDataPath: directory,
       appVersion: '1.2.3',
       isPackaged: true,
-      endpoint: 'https://example.test/telemetry'
+      endpoint: 'https://api.cubebun.com/api/telemetry/events'
     })
 
     firstService.track('app_started')
@@ -92,7 +92,7 @@ describe('TelemetryService', () => {
       userDataPath: directory,
       appVersion: '1.2.3',
       isPackaged: true,
-      endpoint: 'https://example.test/telemetry'
+      endpoint: 'https://api.cubebun.com/api/telemetry/events'
     })
     secondService.track('message_submitted')
     await secondService.flush()
@@ -100,7 +100,7 @@ describe('TelemetryService', () => {
       string,
       unknown
     >
-    const state = JSON.parse(await readFile(path.join(directory, 'telemetry-domestic.json'), 'utf8')) as {
+    const state = JSON.parse(await readFile(path.join(directory, 'telemetry-desktop.json'), 'utf8')) as {
       schemaVersion: number
       installationId: string
       pending: unknown[]
@@ -119,7 +119,7 @@ describe('TelemetryService', () => {
     expect(secondPayload).not.toHaveProperty('environment')
     expect(secondPayload.installationId).toBe(firstPayload.installationId)
     expect(state).toMatchObject({
-      schemaVersion: 1, distribution: 'domestic',
+      schemaVersion: 1,
       installationId: firstPayload.installationId,
       pending: []
     })
@@ -134,12 +134,12 @@ describe('TelemetryService', () => {
       'utf8'
     )
     const reportedId = await reportLegacyInstallation(directory)
-    const state = JSON.parse(await readFile(path.join(directory, 'telemetry-domestic.json'), 'utf8')) as {
+    const state = JSON.parse(await readFile(path.join(directory, 'telemetry-desktop.json'), 'utf8')) as {
       schemaVersion: number
       installationId: string
     }
     expect(reportedId).toBe(legacyClientId)
-    expect(state).toMatchObject({ schemaVersion: 1, distribution: 'domestic', installationId: legacyClientId })
+    expect(state).toMatchObject({ schemaVersion: 1, installationId: legacyClientId })
     const identity = JSON.parse(await readFile(path.join(directory, 'telemetry-installation.json'), 'utf8'))
     expect(identity).toEqual({ installationId: legacyClientId })
   })
@@ -177,8 +177,8 @@ describe('TelemetryService', () => {
       { outcome: 'failed', failureCode: 'raw diagnostic' },
       { eventName: 'message_submitted', outcome: 'completed' }
     ]
-    await writeFile(path.join(directory, 'telemetry-domestic.json'), JSON.stringify({
-      schemaVersion: 1, distribution: 'domestic', installationId,
+    await writeFile(path.join(directory, 'telemetry-desktop.json'), JSON.stringify({
+      schemaVersion: 1, installationId,
       pending: invalidEntries.map(fields => ({
         eventId: randomUUID(), eventName: 'run_finished', source: 'desktop', installationId,
         platform: 'darwin', arch: 'arm64', appVersion: '1.2.3', outcome: 'completed', ...fields
@@ -209,7 +209,7 @@ describe('TelemetryService', () => {
     await firstService.flush()
     await firstService.dispose()
     const failedState = JSON.parse(
-      await readFile(path.join(directory, 'telemetry-domestic.json'), 'utf8')
+      await readFile(path.join(directory, 'telemetry-desktop.json'), 'utf8')
     ) as {
       pending: unknown[]
     }
@@ -227,7 +227,7 @@ describe('TelemetryService', () => {
     secondService.track('app_started')
     await secondService.flush()
     const recoveredState = JSON.parse(
-      await readFile(path.join(directory, 'telemetry-domestic.json'), 'utf8')
+      await readFile(path.join(directory, 'telemetry-desktop.json'), 'utf8')
     ) as {
       pending: unknown[]
     }
@@ -249,7 +249,7 @@ describe('TelemetryService', () => {
     const directory = await createDirectory()
     vi.stubEnv('NCURATOR_USER_DATA_PATH', directory)
     const modelName = 'published-model-from-disk'
-    await writeFile(path.join(directory, 'domestic-zh-CN-preset-models-catalog.json'), JSON.stringify({
+    await writeFile(path.join(directory, 'zh-CN-preset-models-catalog.json'), JSON.stringify({
       fetchedAt: Date.now() - 7 * 60 * 60_000, updatedAt: null,
       providers: [{ providerId: 'deepseek', models: [{
         id: modelName, label: 'Published Model', priceTier: 'low', description: '',
@@ -337,7 +337,7 @@ describe('TelemetryService', () => {
     const options = { userDataPath: directory, appVersion: '2.0.0', isPackaged: true, readUserNo: () => userNo }
     const service = new TelemetryService(options)
     const model = { modelSource: 'managed' as const, modelRef: '7' }
-    const queue = async () => JSON.parse(await readFile(path.join(directory, 'telemetry-domestic.json'), 'utf8')).pending
+    const queue = async () => JSON.parse(await readFile(path.join(directory, 'telemetry-desktop.json'), 'utf8')).pending
     service.track('message_submitted', { model, runId })
     await expect.poll(() => failedFetch.mock.calls.length).toBe(1)
     userNo = secondUser
@@ -381,28 +381,6 @@ describe('TelemetryService', () => {
     await recovered.dispose()
   })
 
-  it('never reads account identity in an overseas installation', async () => {
-    configureServiceEnvironment(process.cwd(), { NCURATOR_DISTRIBUTION: 'international' })
-    const readUserNo = vi.fn(() => randomUUID())
-    const fetchMock = vi.fn<typeof fetch>(async () => acceptedResponse())
-    vi.stubGlobal('fetch', fetchMock)
-    const service = new TelemetryService({ userDataPath: await createDirectory(), appVersion: '2.0.0',
-      isPackaged: true, readUserNo })
-    try {
-      const runId = randomUUID()
-      service.track('message_submitted', { runId, model: { modelSource: 'free', modelRef: 'public-model' } })
-      await service.flush()
-      expect(readUserNo).not.toHaveBeenCalled()
-      const [url, init] = fetchMock.mock.calls[0]
-      expect(url).toBe('https://global.cubebun.com/api/telemetry/events')
-      const payload = JSON.parse(String(init?.body))
-      expect(payload).toMatchObject({ runId, modelSource: 'free', modelRef: 'public-model' })
-      expect(payload).not.toHaveProperty('userId')
-    } finally {
-      await service.dispose()
-      configureServiceEnvironment(process.cwd(), { NCURATOR_DISTRIBUTION: 'domestic' })
-    }
-  })
 
   it('honors Retry-After while idle and stops retrying on disposal', async () => {
     const requests: { body: { eventId: string }; at: number }[] = []
@@ -421,6 +399,9 @@ describe('TelemetryService', () => {
       server.once('error', reject)
       server.listen(0, '127.0.0.1', resolve)
     })
+    const runtime = await import('../../../../src/main/services/app/AppRuntime')
+    const allowLocal = vi.spyOn(runtime, 'isServiceApiUrl').mockImplementation(url =>
+      new URL(url).origin === 'http://127.0.0.1:' + (server.address() as AddressInfo).port)
     const directory = await createDirectory()
     const service = new TelemetryService({
       userDataPath: directory,
@@ -443,7 +424,7 @@ describe('TelemetryService', () => {
       expect(requests[1].body).toEqual(requests[0].body)
       expect(requests[1].at - requests[0].at).toBeGreaterThanOrEqual(1_000)
       await service.flush()
-      const queue = path.join(directory, 'telemetry-domestic.json')
+      const queue = path.join(directory, 'telemetry-desktop.json')
       expect(JSON.parse(await readFile(queue, 'utf8')).pending).toEqual([])
 
       service.track('message_submitted')
@@ -455,6 +436,7 @@ describe('TelemetryService', () => {
       expect(JSON.parse(await readFile(queue, 'utf8')).pending).toEqual([requests[2].body])
     } finally {
       await service.dispose()
+      allowLocal.mockRestore()
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
     }
   })

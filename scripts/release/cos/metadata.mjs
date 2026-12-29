@@ -8,7 +8,7 @@ const [inputDirectory = '', outputDirectory = '', releaseTag = '', fragmentPath 
 
 if (!inputDirectory || !outputDirectory || !releaseTag) {
   throw new Error(
-    'usage: node scripts/release/r2/metadata.mjs <input-dir> <output-dir> <platform-v1.2.3> [fragment-json]'
+    'usage: node scripts/release/cos/metadata.mjs <input-dir> <output-dir> <platform-v1.2.3> [fragment-json]'
   )
 }
 parseReleaseTag(releaseTag)

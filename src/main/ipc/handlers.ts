@@ -1,6 +1,6 @@
 import { registerBrowserHandlers } from './browser'
 import { loadVoicePack } from '../services/voice/VoicePack'
-import { OFFICIAL_ORIGINS } from '../../shared/appPreferences'
+import { OFFICIAL_ORIGIN } from '../../shared/appPreferences'
 import { MessageChannelMain, net } from 'electron'
 import { REMOTE_PROCESS, REMOTE_SELECTION } from '../../shared/remoteControl'
 import { CLIENT_PERFORMANCE_CHANNEL } from '../../shared/clientPerformance'
@@ -456,7 +456,7 @@ export function registerHandlers(services: {
     paths: {
       ...computerUseResources(
         app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'),
-        app.isPackaged ? getAppRuntime().distribution : 'development'
+        app.isPackaged ? 'release' : 'development'
       ),
       home: path.join(app.getPath('userData'), 'computer-use'),
       command: process.execPath
@@ -482,7 +482,7 @@ export function registerHandlers(services: {
     try {
       return await loadVoicePack(
         app.getPath('userData'),
-        OFFICIAL_ORIGINS[getAppRuntime().distribution],
+        OFFICIAL_ORIGIN,
         action === 'install',
         controller.signal,
         (percent) => {
