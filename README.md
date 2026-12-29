@@ -17,17 +17,12 @@
 </p>
 
 <p align="center">
-  <a href="https://cubebun.com/zh">官网与演示</a> ·
-  <a href="https://cubebun.com/zh/manual">使用手册</a> ·
   <a href="https://github.com/Yoan98/CubeBun/releases">GitHub Releases</a> ·
   <a href="https://x.com/Yoan_Huang">作者 X</a> ·
   <a href="#参与项目">QQ 群</a>
 </p>
 
-<p align="center">
-  <a href="https://cubebun.com/api/download/windows-x64"><strong>下载 Windows</strong></a> ·
-  <a href="https://cubebun.com/api/download/mac-arm64"><strong>下载 macOS（Apple 芯片）</strong></a>
-</p>
+当前安装包见 [GitHub Releases](https://github.com/Yoan98/CubeBun/releases)。请按系统选择 Windows x64 或 macOS（Apple 芯片）。已发布的旧版本仍显示原名称。
 
 ## 能力
 
@@ -45,8 +40,6 @@
 - 🗂️ **长期记忆**　AI自动根据对话信息更新所需要的长期记忆，也支持手动修改。
 - 🧩 **Skill**　支持市面上标准的skill格式，你可以自由添加你喜欢的skill，也可以让AI帮你生成或找到你想要的skill；也有官方维护的skill。
 
-功能演示和真实任务案例见[官网](https://cubebun.com/zh)。
-
 ## 架构设计
 
 <p align="center">
@@ -58,7 +51,7 @@
 1. 下载并安装 Windows x64 或 macOS（Apple 芯片）版本。
 2. 创建伙伴，选择可用模型，或配置自己的服务地址和 API Key。输入任务即可开始，无需先添加文件夹。
 3. 需要知识库时，在设置中添加文件地址或网页资料，下载本地向量模型或配置远程向量模型，再更新索引。
-4. 想用手机时，在电脑的「设置 → 远程控制」中开启连接。手机扫码后登录同一账号，首次连接在电脑上确认。详见[远程控制使用手册](https://cubebun.com/zh/manual#remote-control)。
+4. 想用手机时，在电脑的「设置 → 远程控制」中开启连接。手机扫码后登录同一账号，首次连接在电脑上确认。
 
 ## Roadmap
 
@@ -106,7 +99,7 @@
 
 ### Mac 安装问题
 
-macOS 安装后提示“已损坏”或无法打开，请查看[Mac 安装问题解决指南](https://cubebun.com/zh/manual#mac-download)。
+如果安装包无法打开，请确认下载的是 Apple 芯片版本。若问题仍然存在，请在 [Issues](https://github.com/Yoan98/CubeBun/issues) 提供系统版本、安装包版本和报错信息。
 
 ## 贡献者
 

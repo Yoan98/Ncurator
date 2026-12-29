@@ -17,17 +17,12 @@
 </p>
 
 <p align="center">
-  <a href="https://cubebun.com/en">Website & demos</a> ·
-  <a href="https://cubebun.com/en/manual">Manual</a> ·
   <a href="https://github.com/Yoan98/CubeBun/releases">GitHub Releases</a> ·
   <a href="https://x.com/Yoan_Huang">Author on X</a> ·
   <a href="#get-involved">QQ group</a>
 </p>
 
-<p align="center">
-  <a href="https://cubebun.com/api/download/windows-x64"><strong>Download for Windows</strong></a> ·
-  <a href="https://cubebun.com/api/download/mac-arm64"><strong>Download for macOS (Apple silicon)</strong></a>
-</p>
+Choose the Windows x64 or Apple silicon macOS build from [GitHub Releases](https://github.com/Yoan98/CubeBun/releases). Earlier builds still display the previous name.
 
 ## Capabilities
 
@@ -45,8 +40,6 @@
 - 🗂️ **Long-term memory** — AI automatically updates the long-term memory it needs from your conversations; you can also edit it by hand.
 - 🧩 **Skills** — Works with the standard Skill format used by the community. Freely add the Skills you like, or have AI generate or find the ones you want. Officially maintained Skills are available too.
 
-See the [website](https://cubebun.com/en) for demos and real task examples.
-
 ## Architecture Design
 
 <p align="center">
@@ -58,7 +51,7 @@ See the [website](https://cubebun.com/en) for demos and real task examples.
 1. Install the app for Windows x64 or macOS on Apple silicon.
 2. Create a partner and select a model, or configure your own endpoint and API key. Enter a task to get started. Adding a folder is optional.
 3. To use the knowledge base, add folders or web sources in Settings. Download a local embedding model or configure a remote one, then update the index.
-4. Turn on **Settings → Remote control** on your computer. Scan the QR code with your phone, sign in with the same account and approve the first connection on your computer. See the [remote control guide](https://cubebun.com/en/manual#remote-control).
+4. Turn on **Settings → Remote control** on your computer. Scan the QR code with your phone, sign in with the same account and approve the first connection on your computer.
 
 ## Roadmap
 
@@ -102,7 +95,7 @@ Licensed under [AGPL-3.0-only](./LICENSE). Commercial use is permitted subject t
 
 ### Mac installation issues
 
-If macOS reports that the app is damaged or cannot be opened, see the [Mac installation troubleshooting guide](https://cubebun.com/en/manual#mac-download).
+If installation fails, check that you downloaded the Apple silicon build. If the issue persists, include your macOS version, app version, and error message in a [GitHub issue](https://github.com/Yoan98/CubeBun/issues).
 
 ## Contributors
 
