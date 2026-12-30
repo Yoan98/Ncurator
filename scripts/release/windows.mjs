@@ -34,6 +34,22 @@ const ROOT = process.cwd()
 await loadReleaseEnvironment(ROOT)
 const stageDeadline = createReleaseStageDeadline('Windows release stage')
 const args = process.argv.slice(2)
+const USAGE =
+  'usage: node scripts/release/windows.mjs --tag <windows-v1.2.3> (--prepare-only|--test-only|--recheck-only|--publish-only) [--test-commit <ref>] [--domain <name>] [--suite <name>] [--group <name>] [--case <caseId> ...] [--requirement <id> ...] [--gates-only --impact-reason <reason>] [--fresh-knowledge-cache]\n' +
+  '\nOptions:\n' +
+  '  --tag <tag>             平台版本 Tag\n' +
+  '  --prepare-only          从 Tag 构建候选包\n' +
+  '  --test-only             在候选包上执行安装态回归\n' +
+  '  --publish-only          发布已验证候选包（需 NCURATOR_ALLOW_LIVE_PUBLISH）\n' +
+  '  --test-commit <ref>     仅复测，使用指定测试提交\n' +
+  '  --requirement <id>      按需求选跑，可重复\n' +
+  '  --case <caseId>         显式指定场景，可重复\n' +
+  '  --gates-only            仅跑固定缓存门槛（需 --impact-reason）\n' +
+  '  -h, --help              显示本帮助并退出\n'
+if (args.includes('--help') || args.includes('-h')) {
+  process.stdout.write(USAGE)
+  process.exit(0)
+}
 const valueAfter = (name) => {
   const index = args.indexOf(name)
   return index >= 0 ? args[index + 1] : undefined
@@ -55,9 +71,7 @@ try {
   // Report the complete command contract below.
 }
 if (!releaseVersion || modes.length !== 1) {
-  throw new Error(
-    'usage: node scripts/release/windows.mjs --tag <windows-v1.2.3> (--prepare-only|--test-only|--recheck-only|--publish-only) [--test-commit <ref>] [--domain <name>] [--suite <name>] [--group <name>] [--case <caseId> ...] [--requirement <id> ...] [--gates-only --impact-reason <reason>] [--fresh-knowledge-cache]'
-  )
+  throw new Error(USAGE)
 }
 const mode = modes[0][0]
 if (

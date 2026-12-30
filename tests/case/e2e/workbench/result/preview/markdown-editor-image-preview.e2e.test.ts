@@ -25,7 +25,7 @@ describe('workbench result e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        requirement: 'WB-EDIT-001',
+        requirement: 'WB-EDIT-002',
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

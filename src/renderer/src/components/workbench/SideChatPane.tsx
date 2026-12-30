@@ -301,6 +301,9 @@ export default function SideChatPane({
             })}
           />
         )}
+        <p className="mt-2 text-center text-xs leading-4 text-[var(--notion-text-soft)]">
+          {t(($) => $.workbench.aiContentNotice)}
+        </p>
       </div>
     </section>
   )

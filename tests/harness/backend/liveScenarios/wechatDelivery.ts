@@ -75,7 +75,7 @@ function inspectChat(lines: Line[], message: string) {
 
 export async function runWechatDelivery(runtime: BackendTestRuntime) {
   if (process.env.NCURATOR_WECHAT_LIVE_RUN !== 'human-computer-use-wechat-delivery-live')
-    throw new Error('真实发送仅可通过 pnpm test:ai:computer-use 单独运行')
+    throw new Error('真实发送仅可通过 pnpm test:evals:computer-use 单独运行')
   const { dir, helper } = computerUseResources(path.resolve('resources'), 'development')
   if (process.platform === 'darwin') {
     const status = await readMacPermissions(helper, AbortSignal.timeout(20_000))

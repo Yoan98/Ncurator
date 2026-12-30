@@ -19,7 +19,7 @@ import {
 import {
   findTestFiles,
   includeReleaseGateSelection,
-  partitionBackendTestFiles
+  partitionNodeTestFiles
 } from '../../../../scripts/test/workflow.mjs'
 
 import {
@@ -142,10 +142,10 @@ describe('release regression selection', () => {
   })
   it.each([
     {
-      type: 'integration',
+      type: 'evals',
       domain: 'ai',
-      suite: 'human',
-      group: 'live',
+      suite: 'computer-use',
+      group: 'computer-use',
       id: 'human-computer-use-wechat-delivery-live'
     },
     {
@@ -158,14 +158,18 @@ describe('release regression selection', () => {
   ])(
     'keeps real desktop operations out of batch and partial selections in $domain',
     async ({ type, domain, suite, group, id }) => {
-      const scope = { ...defaultScope, type, domain, suite, groups: [group] }
+      const scope = {
+        ...defaultScope,
+        type,
+        domain,
+        suite,
+        groups: type === 'evals' ? [] : [group]
+      }
       const file = path.resolve(
         'tests/case',
         type,
         domain,
-        suite,
-        group,
-        ...(type === 'integration' ? ['computer-use'] : []),
+        ...(type === 'evals' ? [suite] : [suite, group]),
         id + (type === 'e2e' ? '.e2e' : '') + '.test.ts'
       )
       expect(await findTestFiles({ ...defaultScope, type })).not.toContain(file)
@@ -178,12 +182,12 @@ describe('release regression selection', () => {
   it('selects only regular office tasks unless a holdout group or exact case is requested', async () => {
     const scope = {
       ...defaultScope,
-      type: 'integration',
+      type: 'evals',
       domain: 'ai',
-      suite: 'human',
-      groups: ['live', 'office']
+      suite: 'office',
+      groups: []
     }
-    const holdout = await findTestFiles({ ...scope, groups: [...scope.groups, 'holdout'] })
+    const holdout = await findTestFiles({ ...scope, groups: ['holdout'] })
     expect(holdout.map((file) => path.basename(file))).toEqual([
       'office-filing-live.test.ts',
       'office-training-live.test.ts'
@@ -191,36 +195,18 @@ describe('release regression selection', () => {
     expect(await findTestFiles(scope)).toHaveLength(8)
     for (const file of holdout) {
       const id = path.basename(file, '.test.ts')
-      expect(await findTestFiles({ ...scope, groups: ['live'] })).not.toContain(file)
+      expect(await findTestFiles({ ...scope })).not.toContain(file)
       expect(await findTestFiles({ ...scope, caseIds: [id.slice(0, -2)] })).not.toContain(file)
       expect(await findTestFiles({ ...scope, caseIds: [id] })).toEqual([file])
     }
   })
-  it('rejects integration evidence for narrowed or E2E selections before execution', () => {
-    for (const args of [
-      ['--type', 'e2e'],
-      ['--type', 'integration', '--exclude-group', 'live', '--domain', 'unit'],
-      ['--type', 'integration', '--exclude-group', 'live', '--case', 'docx-diff'],
-      ['--type', 'integration', '--exclude-group', 'live', '--runs', '2'],
-      ['--type', 'integration']
-    ]) {
-      expect(() =>
-        execFileSync(
-          process.execPath,
-          ['scripts/test/workflow.mjs', ...args, '--integration-evidence', '/not-read.json'],
-          { encoding: 'utf8', stdio: 'pipe' }
-        )
-      ).toThrow(/Command failed/)
-    }
-  })
-  it('isolates only the exact DOCX performance file from ordinary backend workers', async () => {
+  it('isolates only the exact DOCX performance file from ordinary workers', async () => {
     const performanceFile = path.resolve('tests/case/unit/ai/docx-diff.test.ts')
     const ordinaryFile = path.resolve('tests/case/unit/ai/document-engines.test.ts')
-    const groups = await partitionBackendTestFiles([ordinaryFile, performanceFile])
+    const groups = partitionNodeTestFiles([ordinaryFile, performanceFile])
     expect(groups.performanceFiles).toEqual([performanceFile])
-    expect(groups.nonLiveFiles).toEqual([ordinaryFile])
-    expect(groups.liveFiles).toEqual([])
-    expect((await partitionBackendTestFiles([ordinaryFile])).performanceFiles).toEqual([])
+    expect(groups.regularFiles).toEqual([ordinaryFile])
+    expect(partitionNodeTestFiles([ordinaryFile]).performanceFiles).toEqual([])
   })
 
   it.each([
@@ -259,7 +245,7 @@ describe('release regression selection', () => {
   })
 
   it.each([
-    ['integration', 'ai', 'human-queued-message-safe-boundary'],
+    ['evals', 'ai', 'office-review-live'],
     ['unit', 'unit', 'docx-diff'],
     ['e2e', 'settings', 'workspace-prepare-cancel'],
     ['e2e', 'workbench', 'prefix-cache-retain-live']

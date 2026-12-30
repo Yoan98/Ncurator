@@ -28,7 +28,7 @@ export class RemoteHost {
   private watched = false
   private changeTimer?: NodeJS.Timeout
   private pending: RemoteDevice[] = []
-  private denied = new Map<string, number>()
+  private denied = new Set<string>()
   private readonly label = hostname().slice(0, 80)
 
   constructor(
@@ -66,7 +66,6 @@ export class RemoteHost {
   private announce() {
     if (!this.prefs || this.socket?.readyState !== WebSocket.OPEN) return
     const { id, peers } = this.prefs
-    for (const [peer, until] of this.denied) if (until <= Date.now()) this.denied.delete(peer)
     this.socket.send(
       JSON.stringify({
         event: 'hello',
@@ -74,7 +73,7 @@ export class RemoteHost {
         disabled: !this.prefs.enabled,
         label: this.label,
         peers: peers.map((p) => p.peer),
-        denied: [...this.denied.keys()].slice(-64)
+        denied: [...this.denied].slice(-64)
       })
     )
   }
@@ -182,8 +181,10 @@ export class RemoteHost {
         this.persist(prefs)
       }
       if ('peer' in input) {
-        if (input.action === 'deny' || input.action === 'revoke')
-          this.denied.set(input.peer, Date.now() + 60_000)
+        if (input.action === 'deny') {
+          if (this.denied.size >= 64) this.denied.delete(this.denied.values().next().value!)
+          this.denied.add(input.peer)
+        } else this.denied.delete(input.peer)
         this.pending = this.pending.filter((p) => p.peer !== input.peer)
       }
       this.announce()
@@ -191,6 +192,7 @@ export class RemoteHost {
       else if (!this.controller) this.start()
     }
     return {
+      id: prefs?.id,
       unsaved: this.unsaved,
       label: this.label,
       enabled: !!prefs?.enabled,
@@ -218,19 +220,18 @@ export class RemoteHost {
       try {
         if (!connected() || !Number.isSafeInteger(job.expires) || Date.now() >= job.expires) return
         if (job.input.op === 'pair') {
-          if ((this.denied.get(job.peer) ?? 0) > Date.now()) result = { error: '电脑已拒绝连接' }
-          else {
-            this.pending = this.pending.filter((p) => Date.now() - p.at < 120_000)
-            if (
-              !valid() &&
-              !this.pending.some((p) => p.peer === job.peer) &&
-              this.pending.length < 8
-            ) {
-              this.pending.push({ peer: job.peer, label: job.label, at: Date.now() })
-              this.notify()
-            }
-            result = { ok: true }
+          // A refusal ends one request. A new explicit request may be reviewed again.
+          if (this.denied.delete(job.peer)) this.announce()
+          this.pending = this.pending.filter((p) => Date.now() - p.at < 120_000)
+          if (
+            !valid() &&
+            !this.pending.some((p) => p.peer === job.peer) &&
+            this.pending.length < 8
+          ) {
+            this.pending.push({ peer: job.peer, label: job.label, at: Date.now() })
+            this.notify()
           }
+          result = { ok: true }
         } else if (valid()) {
           if (job.input.op === 'snapshot' && job.label) {
             if (

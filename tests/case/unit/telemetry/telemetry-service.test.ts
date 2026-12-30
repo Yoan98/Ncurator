@@ -5,7 +5,6 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { configureServiceEnvironment } from '../../../../src/main/services/app/AppRuntime'
 import { PresetModelCatalogService } from '../../../../src/main/services/llm/PresetModelCatalogService'
 import { TelemetryService } from '../../../../src/main/services/telemetry/TelemetryService'
 

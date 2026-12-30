@@ -30,9 +30,6 @@ function applicationKey(settings: NodeJS.Dict<string>, name: string): string {
   return key
 }
 
-export const readProductionDesktopAppKey = (root = process.cwd()): string =>
-  applicationKey(readEnvironmentFile(root), productionKeyName)
-
 export function readDesktopServiceEnvironment(
   root = process.cwd(),
   inherited: NodeJS.ProcessEnv = process.env

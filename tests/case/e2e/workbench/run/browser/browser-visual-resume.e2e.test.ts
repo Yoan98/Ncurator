@@ -25,7 +25,7 @@ describe('workbench visual ticket review', () => {
         domain: 'workbench',
         suite: 'run',
         groups: ['browser'],
-        requirement: 'WB-PANEL-004',
+        requirement: 'WB-PANEL-012',
         description: '在两个相似的内置网页中识别图片，用户更改后只修改指定工单草稿。',
         fixtures: ['tests/fixtures/workspace'],
         knowledge: 'none',

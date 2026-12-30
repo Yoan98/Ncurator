@@ -76,10 +76,10 @@ CDN 节点缓存遵循源站 `Cache-Control`：安装包为 `public, max-age=315
 
 ### GitHub Releases 手动下载
 
-GitHub Releases 的[安装包](../brand.md#下载与缓存命名)与 COS 上线包字节一致。公开 annotated Tag 指向候选包的完整构建提交，源码须满足公开仓库边界。Windows 和 macOS 各有独立 Tag，README 引用 Releases 列表。认证、附件、公布和恢复见[发布流程](./release.md#31-github-releases-镜像)。
+GitHub Releases 的[安装包](../brand.md#下载与缓存命名)与 COS 上线包字节一致。公开 annotated Tag 指向候选包的完整构建提交，源码须满足公开仓库边界。Windows 和 macOS 各有独立 Tag，README 引用 Releases 列表。认证、附件、公布和恢复见[发布流程](./release.md#15-github-releases-镜像)。
 
 
-COS 与 GitHub 独立生效，候选包在两方验证通过后标记 `published`。中断时复用同一组候选，保留已验证的文件和版本指针。各渠道的发布顺序与中断恢复见[发布手册](release.md#4-中断与恢复)。
+COS 与 GitHub 独立生效，候选包在两方验证通过后标记 `published`。中断时复用同一组候选，保留已验证的文件和版本指针。各渠道的发布顺序与中断恢复见[发布手册](release.md#4-失败与恢复)。
 
 ### 本地保留与清理
 

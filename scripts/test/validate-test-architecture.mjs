@@ -6,12 +6,12 @@ import ts from 'typescript'
 
 const ROOT = process.cwd()
 const CASE_ROOT = path.join(ROOT, 'tests', 'case')
-const PLAN_ROOT = path.join(ROOT, 'doc', 'test-plan')
+const EVALS_ROOT = path.join(ROOT, 'doc', 'evals')
 const PRD_ROOT = path.join(ROOT, 'doc', 'prd')
 const DOMAIN_RULES = {
   account: { type: 'e2e', prd: 'account.md', prefixes: ['ACC'] },
-  ai: { type: 'integration', plan: 'ai-test.md' },
-  knowledge: { type: 'integration', plan: 'knowledge-test.md' },
+  ai: { type: 'evals', plan: 'ai.md' },
+  knowledge: { type: 'evals', plan: 'knowledge.md' },
   settings: { type: 'e2e', prd: 'settings.md', prefixes: ['SET'] },
   workbench: {
     type: 'e2e',
@@ -19,6 +19,55 @@ const DOMAIN_RULES = {
     prefixes: ['WB', 'ST']
   },
   unit: { type: 'unit' }
+}
+
+// Unit must not reach Renderer code directly or through harness helpers.
+function importsRenderer(filePath) {
+  const visited = new Set()
+  const relativeRenderer = (specifier, fromFile) => {
+    const target = path.resolve(path.dirname(fromFile), specifier)
+    const candidates = [target, `${target}.ts`, `${target}.tsx`, `${target}/index.ts`]
+    return candidates.some((candidate) =>
+      candidate.split(path.sep).includes('renderer') &&
+      path.relative(ROOT, candidate).startsWith(path.join('src', 'renderer'))
+    )
+  }
+  const inspect = (filePath) => {
+    if (visited.has(filePath)) return false
+    visited.add(filePath)
+    if (path.relative(ROOT, filePath).split(path.sep).join('/').includes('src/renderer')) return true
+    let source
+    try {
+      source = ts.sys.readFile(filePath)
+    } catch {
+      return false
+    }
+    if (!source) return false
+    if (/from\s+['"][^'"]*src\/renderer/u.test(source)) return true
+    for (const match of source.matchAll(
+      /(?:import|export)\s[^;]*?from\s+['"](\.[^'"]*)['"]/gu
+    )) {
+      const specifier = match[1]
+      if (!specifier) continue
+      if (relativeRenderer(specifier, filePath)) return true
+      const base = path.resolve(path.dirname(filePath), specifier)
+      for (const candidate of [
+        base,
+        `${base}.ts`,
+        `${base}.tsx`,
+        `${base}.mts`,
+        path.join(base, 'index.ts')
+      ]) {
+        if (!/\.(?:ts|tsx|mts)$/u.test(candidate) && candidate !== base) continue
+        if (ts.sys.fileExists(candidate) && /^(?:tests|src)[/\\]/u.test(path.relative(ROOT, candidate))) {
+          if (inspect(candidate)) return true
+          break
+        }
+      }
+    }
+    return false
+  }
+  return inspect(filePath)
 }
 
 function productRequirements(rule, markdown, failures) {
@@ -199,9 +248,9 @@ const summaries = []
 const runnableCases = new Set()
 const productCases = new Set()
 for (const entry of await readdir(CASE_ROOT)) {
-  if (!['e2e', 'unit', 'integration'].includes(entry)) failures.push('非法测试目录 ' + entry)
+  if (!['e2e', 'unit', 'evals'].includes(entry)) failures.push('非法测试目录 ' + entry)
 }
-for (const type of ['e2e', 'integration']) {
+for (const type of ['e2e', 'evals']) {
   for (const name of await readdir(path.join(CASE_ROOT, type))) {
     if (DOMAIN_RULES[name]?.type !== type) failures.push('未知测试领域 ' + type + '/' + name)
   }
@@ -237,6 +286,10 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
 
     if (rule.type === 'e2e' && !isE2E) failures.push(`${relativePath}: ${domain} 只允许 E2E 测试`)
     if (rule.type !== 'e2e' && isE2E) failures.push(`${relativePath}: ${domain} 不允许产品 E2E`)
+    if (rule.type === 'evals' && !isE2E && !/\brunBackendCase\b/u.test(source))
+      failures.push(`${relativePath}: Evals 用例必须通过 runBackendCase 执行`)
+    if (rule.type === 'evals' && isE2E)
+      failures.push(`${relativePath}: Evals 不允许产品 E2E，真实模型任务用 runBackendCase`)
     for (const match of source.matchAll(/\bknowledge\s*:\s*['"]([^'"]+)['"]/gu)) {
       if (!['none', 'cached', 'cold'].includes(match[1]))
         failures.push(`${relativePath}: unsupported knowledge policy ${match[1]}`)
@@ -282,17 +335,18 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
       failures.push(`${relativePath}: Unit 不允许 Renderer 或 jsdom`)
     }
     if (domain === 'unit' && /\bcreate[A-Za-z0-9]+ToolRuntime\b/u.test(source)) {
-      failures.push(
-        `${relativePath}: 完整生产工具 runtime 流程必须放到 ai/tool，不允许由 Unit 直接拥有`
-      )
+      failures.push(`${relativePath}: 完整生产工具 runtime 流程不允许由 Unit 直接拥有`)
+    }
+    if (domain === 'unit' && /\brunBackendCase\b/u.test(source)) {
+      failures.push(`${relativePath}: Unit 不允许运行完整后端用例，纯规则留 Unit，用户结果迁 E2E`)
+    }
+    if (domain === 'unit' && importsRenderer(filePath)) {
+      failures.push(`${relativePath}: Unit 不允许引用 Renderer 代码（含经 harness 转出）`)
     }
     checkFixtureWrites(tree, failures)
-    const isAiLive = relativePath
-      .split(path.sep)
-      .join('/')
-      .includes('tests/case/integration/ai/human/live/')
+    const isAiLive = relativePath.split(path.sep).join('/').includes('tests/case/evals/')
     if ((domain === 'ai' || domain === 'knowledge') && /\bvi\.(?:fn|mock|spyOn)\b/u.test(source)) {
-      failures.push(`${relativePath}: 专项测试 禁止 vi.fn / vi.mock / vi.spyOn，假对象只属于 unit`)
+      failures.push(`${relativePath}: Evals 禁止 vi.fn / vi.mock / vi.spyOn，假对象只属于 unit`)
     }
     if (isAiLive) {
       const prohibited = [
@@ -366,7 +420,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     for (const caseId of new Set(duplicates)) failures.push(`${domain}: 重复 caseId ${caseId}`)
 
     if (rule.plan)
-      commands.push([rule.plan, await readFile(path.join(PLAN_ROOT, rule.plan), 'utf8')])
+      commands.push([rule.plan, await readFile(path.join(EVALS_ROOT, rule.plan), 'utf8')])
     const gaps = declared ? [...declared.keys()].filter((id) => !linked.has(id)) : []
     if (gaps.length) failures.push(rule.prd + ' 缺少产品 E2E ' + gaps.join(' '))
     if (showGaps && gaps.length) console.log(`[${domain}] 未关联本域用例：${gaps.join(' ')}`)

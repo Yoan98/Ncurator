@@ -87,7 +87,7 @@ describe('workbench result e2e', () => {
     async () => {
       await runE2ECase({
         // 核对审核段落、定位和粗体等格式。完整的页面及图片结构另验。
-        requirement: 'WB-APPLY-003',
+        requirement: 'WB-WORD-001',
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

@@ -16,6 +16,18 @@ import { readReleaseNotes } from './notes.mjs'
 const execFileAsync = promisify(execFile)
 const ROOT = process.cwd()
 const args = process.argv.slice(2)
+const USAGE =
+  'usage: node scripts/release/prepare.mjs --platform <mac|windows> --version <1.2.3> (--notes <text> | --notes-file <path>)\n' +
+  '\nOptions:\n' +
+  '  --platform <mac|windows>  目标平台\n' +
+  '  --version <x.y.z>         新版本，必须高于同平台已有 Tag\n' +
+  '  --notes <text>            双语更新日志正文，与 --notes-file 二选一\n' +
+  '  --notes-file <path>       双语更新日志文件（UTF-8）\n' +
+  '  -h, --help                显示本帮助并退出\n'
+if (args.includes('--help') || args.includes('-h')) {
+  process.stdout.write(USAGE)
+  process.exit(0)
+}
 const valueAfter = (name) => {
   const index = args.indexOf(name)
   if (index < 0) return undefined
@@ -24,13 +36,7 @@ const valueAfter = (name) => {
   return value
 }
 
-const VALUE_OPTIONS = new Set([
-  '--platform',
-  '--version',
-  '--notes',
-  '--notes-file',
-  '--integration-evidence'
-])
+const VALUE_OPTIONS = new Set(['--platform', '--version', '--notes', '--notes-file'])
 for (let index = 0; index < args.length; index += 1) {
   const argument = args[index]
   if (VALUE_OPTIONS.has(argument)) {
@@ -48,17 +54,22 @@ const releaseTag =
   RELEASE_VERSION_PATTERN.test(version) && platform ? createReleaseTag(platform, version) : ''
 const pnpmExecutable = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
 const stageDeadline = createReleaseStageDeadline('release preparation')
+const stageTimings = []
 
 if (!RELEASE_VERSION_PATTERN.test(version) || !['mac', 'windows'].includes(platform)) {
-  throw new Error(
-    'usage: node scripts/release/prepare.mjs --platform <mac|windows> --version <1.2.3> (--notes <text> | --notes-file <path>) [--integration-evidence <path>]'
-  )
+  throw new Error(USAGE)
 }
 const notes = await readReleaseNotes({
   notes: valueAfter('--notes'),
   notesFile: valueAfter('--notes-file'),
   root: ROOT
 })
+
+const reportStage = (name, startedAt) => {
+  const durationMs = Date.now() - startedAt
+  stageTimings.push({ name, durationMs })
+  process.stdout.write(`[release] stage ${name} ${(durationMs / 1000).toFixed(1)}s\n`)
+}
 
 const run = (command, commandArgs) =>
   new Promise((resolve, reject) => {
@@ -144,30 +155,31 @@ const sqliteMigrationLockScript = path.join(
   'shared',
   'sqlite-migration-lock.mjs'
 )
+let stageStartedAt = Date.now()
 await run(process.execPath, [sqliteMigrationLockScript])
+reportStage('migration-lock', stageStartedAt)
 
+stageStartedAt = Date.now()
 await Promise.all([
   run(pnpmExecutable, ['typecheck:node']),
   run(pnpmExecutable, ['typecheck:web']),
   run(process.execPath, [path.join(ROOT, 'scripts', 'build', 'sidecar', 'ensure.mjs')])
 ])
-await run(pnpmExecutable, ['check:docs'])
-await run(pnpmExecutable, ['check:tests'])
-await run(pnpmExecutable, ['test:unit'])
-const evidence =
-  valueAfter('--integration-evidence') ||
-  path.join(ROOT, '.codex-tmp', `release-${releaseTag}`, `integration-${Date.now()}.json`)
-process.stdout.write(`[release] resume integration with --integration-evidence "${evidence}"\n`)
-await run(process.execPath, [
-  path.join(ROOT, 'scripts', 'test', 'workflow.mjs'),
-  '--type',
-  'integration',
-  '--exclude-group',
-  'live',
-  '--integration-evidence',
-  evidence
-])
+reportStage('typecheck-and-sidecar', stageStartedAt)
 
+stageStartedAt = Date.now()
+await run(pnpmExecutable, ['check:docs'])
+reportStage('check-docs', stageStartedAt)
+
+stageStartedAt = Date.now()
+await run(pnpmExecutable, ['check:tests'])
+reportStage('check-tests', stageStartedAt)
+
+stageStartedAt = Date.now()
+await run(pnpmExecutable, ['test:unit'])
+reportStage('unit', stageStartedAt)
+
+stageStartedAt = Date.now()
 await run(process.execPath, [sqliteMigrationLockScript, '--promote-current'])
 
 packageJson.version = version
@@ -182,6 +194,10 @@ await run('git', ['commit', '--allow-empty', '-m', `release: prepare ${releaseTa
 await run('git', ['tag', '-a', releaseTag, '--cleanup=verbatim', '-m', notes])
 await run('git', ['push', '--atomic', 'origin', 'main', releaseTag])
 
+reportStage('commit-tag-push', stageStartedAt)
+process.stdout.write(
+  `[release] stage-timings ${JSON.stringify(stageTimings.map(({ name, durationMs }) => ({ name, seconds: Number((durationMs / 1000).toFixed(1)) })))}\n`
+)
 process.stdout.write(`[release] prepared and pushed ${releaseTag}\n`)
 
 if (platform === 'mac') {

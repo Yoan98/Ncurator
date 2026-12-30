@@ -4,7 +4,7 @@ import { createWindowsLiveProxyPreflight } from '../release/shared/live-proxy-pr
 import { readE2ESeedFixtures } from './e2e-seed-metadata.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
-import { mkdir, readFile, readdir, rm, stat, writeFile, rename } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -28,23 +28,13 @@ import {
   cloneKnowledgeEntries,
   withSeedLock
 } from './knowledge-seed-store.mjs'
-import {
-  captureBackendIdentity,
-  readBackendManifest,
-  verifyBackendSourceSnapshot,
-  importLegacyBackendReport,
-  importVitestBackendReport,
-  planBackendResume,
-  backendEnvironmentHash
-} from './backend-evidence.mjs'
 
 const ROOT = process.cwd()
 const require = createRequire(import.meta.url)
 const TESTS_ROOT = path.join(ROOT, 'tests')
 const TEST_CASES_ROOT = path.join(TESTS_ROOT, 'case')
-const OFFICE_LIVE = path.join(TEST_CASES_ROOT, 'integration', 'ai', 'human', 'live', 'office')
-const WORD_ENGINE = path.join(TEST_CASES_ROOT, 'integration', 'ai', 'engine', 'word')
-const OFFICE_HOLDOUT = path.join(OFFICE_LIVE, 'holdout')
+const EVALS_OFFICE = path.join(TEST_CASES_ROOT, 'evals', 'ai', 'office')
+const OFFICE_HOLDOUT = path.join(EVALS_OFFICE, 'holdout')
 const WECHAT_LIVE = 'human-computer-use-wechat-delivery-live'
 const COMPUTER_USE_E2E = path.join(TEST_CASES_ROOT, 'e2e', 'workbench', 'run', 'computer-use')
 const PROVIDER_MATRIX_ROOT = path.join(
@@ -135,7 +125,6 @@ const parseArgs = (argv) => {
     target: 'source',
     bundles: [],
     results: [],
-    backendEvidence: '',
     freshKnowledgeCache: false,
     help: false,
     unknownArgs: [],
@@ -152,8 +141,7 @@ const parseArgs = (argv) => {
     '--runs',
     '--target',
     '--bundle',
-    '--result',
-    '--integration-evidence'
+    '--result'
   ])
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -174,7 +162,6 @@ const parseArgs = (argv) => {
       if (current === '--target') parsed.target = next
       if (current === '--bundle') parsed.bundles.push(next)
       if (current === '--result') parsed.results.push(next)
-      if (current === '--integration-evidence') parsed.backendEvidence = next
       if (current === '--runs') {
         const runs = Number(next)
         if (!Number.isInteger(runs) || runs < 1) {
@@ -292,8 +279,9 @@ const resolveScopeDir = (input) => {
 }
 
 const isE2EFile = (filePath) => path.basename(filePath).endsWith('.e2e.test.ts')
-const isLiveBackendFile = (filePath) =>
-  filePath.includes(`${path.sep}live${path.sep}`) && !isE2EFile(filePath)
+const isUnitFile = (filePath) => filePath.startsWith(path.join(TEST_CASES_ROOT, 'unit') + path.sep)
+const isEvalsFile = (filePath) =>
+  filePath.startsWith(path.join(TEST_CASES_ROOT, 'evals') + path.sep)
 const toCaseId = (filePath) => path.basename(filePath).replace(/\.e2e\.test\.ts$|\.test\.ts$/u, '')
 
 const readE2EExecutionClass = async (filePath) => {
@@ -332,7 +320,6 @@ const buildDirectKnowledgeCacheEnv = async (env, testFile) => {
   }
 }
 
-const isUnitFile = (file) => file.startsWith(path.join(TEST_CASES_ROOT, 'unit') + path.sep)
 const caseIdsForFile = async (file) =>
   isUnitFile(file) ? [toCaseId(file)] : readTestCaseIds(file, await readFile(file, 'utf8'))
 
@@ -348,7 +335,7 @@ export const findTestFiles = async (input) => {
   const allFiles = await walk(scopeDir)
   const candidates = allFiles
     .filter((filePath) => filePath.endsWith('.test.ts'))
-    // A regular suite or Office run must not consume the evaluation set.
+    // Evals holdout stays out of regular runs unless explicitly requested.
     .filter(
       (file) =>
         path.dirname(file) !== OFFICE_HOLDOUT ||
@@ -386,7 +373,9 @@ export const findTestFiles = async (input) => {
     })
     .filter((filePath) => {
       if (!input.type) return true
-      return input.type === 'e2e' ? isE2EFile(filePath) : !isE2EFile(filePath)
+      if (input.type === 'e2e') return isE2EFile(filePath)
+      if (input.type === 'unit') return isUnitFile(filePath)
+      return isEvalsFile(filePath)
     })
   if (input.caseIds.length === 0) return candidates.sort()
   const requested = new Set(input.caseIds)
@@ -602,9 +591,8 @@ const resolveBetterSqliteNativeBinding = (target) => {
 
 const runVitest = async (input) => {
   const extraArgs = ['--maxWorkers', String(input.workers)]
-  const isLiveGroup = input.testFiles.some((filePath) => isLiveBackendFile(filePath))
   const env = {
-    ...(isLiveGroup
+    ...(input.live
       ? {
           NODE_OPTIONS: appendNodeOption(
             process.env.NODE_OPTIONS,
@@ -613,7 +601,7 @@ const runVitest = async (input) => {
         }
       : {}),
     ...input.env,
-    LANGSMITH_TRACING: isLiveGroup && process.env.LANGSMITH_TRACING !== 'false' ? 'true' : 'false'
+    LANGSMITH_TRACING: input.live && process.env.LANGSMITH_TRACING !== 'false' ? 'true' : 'false'
   }
   const caseArgs = input.testNamePattern ? ['--testNamePattern', input.testNamePattern] : []
   const commandArgs = [
@@ -622,9 +610,6 @@ const runVitest = async (input) => {
     input.configPath,
     ...extraArgs,
     ...caseArgs,
-    ...(input.reportPath
-      ? ['--reporter=default', '--reporter=json', `--outputFile=${input.reportPath}`]
-      : []),
     ...input.testFiles.map((file) => path.relative(ROOT, file).split(path.sep).join('/'))
   ]
   return await runSpawnAsync(
@@ -636,114 +621,10 @@ const runVitest = async (input) => {
   )
 }
 
-const backendEvidenceRuntime = () => ({
-  platform: process.platform,
-  arch: process.arch,
-  nodeVersion: process.version,
-  environmentSha256: backendEnvironmentHash(
-    process.env,
-    readFileSync(path.join(ROOT, '.env'), 'utf8')
-  )
+export const partitionNodeTestFiles = (testFiles) => ({
+  performanceFiles: testFiles.filter((filePath) => BACKEND_PERFORMANCE_FILES.has(filePath)),
+  regularFiles: testFiles.filter((filePath) => !BACKEND_PERFORMANCE_FILES.has(filePath))
 })
-
-const openBackendEvidence = async (manifestPath, files) => {
-  const status = spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' })
-  if (status.status !== 0 || String(status.stdout || '').trim()) {
-    throw new Error('integration evidence requires a clean tracked worktree')
-  }
-  const absolutePath = path.resolve(manifestPath)
-  const manifest = await readBackendManifest(absolutePath)
-  const currentIdentity = await captureBackendIdentity({
-    root: ROOT,
-    runtime: backendEvidenceRuntime()
-  })
-  const attempts = []
-  const verified = new Set()
-  for (const record of manifest.attempts) {
-    const snapshot = JSON.stringify(record.identity)
-    if (!verified.has(snapshot)) {
-      await verifyBackendSourceSnapshot({ root: ROOT, identity: record.identity })
-      verified.add(snapshot)
-    }
-    const text = await readFile(path.resolve(path.dirname(absolutePath), record.reportPath), 'utf8')
-    const input = {
-      text,
-      expectedSha256: record.reportSha256,
-      identity: record.identity,
-      expectedFiles: record.expectedFiles,
-      provenance: record.provenance,
-      root: ROOT,
-      processExitCode: record.processExitCode
-    }
-    const attempt =
-      record.format === 'legacy-text'
-        ? importLegacyBackendReport(input)
-        : record.format === 'vitest-json'
-          ? importVitestBackendReport(input)
-          : null
-    if (!attempt) throw new Error('unsupported integration evidence report format')
-    attempts.push(attempt)
-  }
-  const plan = () =>
-    planBackendResume({
-      attempts,
-      currentIdentity,
-      files,
-      approvedSchedulingChanges: manifest.approvedSchedulingChanges || [],
-      legacyEnvironmentAudits: manifest.legacyEnvironmentAudits || []
-    })
-  // Validate every original report and source binding before selecting anything to skip.
-  plan()
-  return {
-    plan,
-    async record(reportPath, expectedFiles, processExitCode) {
-      const after = await captureBackendIdentity({ root: ROOT, runtime: backendEvidenceRuntime() })
-      if (JSON.stringify(after) !== JSON.stringify(currentIdentity)) {
-        throw new Error(
-          'integration source or environment changed during execution; evidence not accepted'
-        )
-      }
-      const text = await readFile(reportPath, 'utf8')
-      const reportSha256 = createHash('sha256').update(text).digest('hex')
-      const attempt = importVitestBackendReport({
-        text,
-        expectedSha256: reportSha256,
-        identity: currentIdentity,
-        expectedFiles,
-        root: ROOT,
-        processExitCode
-      })
-      attempts.push(attempt)
-      manifest.attempts.push({
-        format: 'vitest-json',
-        reportPath,
-        reportSha256,
-        identity: currentIdentity,
-        expectedFiles,
-        processExitCode
-      })
-      manifest.coverage = plan()
-      const temporary = `${absolutePath}.${randomUUID()}.tmp`
-      await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' })
-      await rename(temporary, absolutePath)
-    },
-    async reportPath() {
-      const directory = `${absolutePath}.reports`
-      await mkdir(directory, { recursive: true })
-      return path.join(directory, `${Date.now()}-${randomUUID()}.json`)
-    }
-  }
-}
-
-export const partitionBackendTestFiles = async (testFiles) => {
-  return {
-    performanceFiles: testFiles.filter((filePath) => BACKEND_PERFORMANCE_FILES.has(filePath)),
-    nonLiveFiles: testFiles.filter(
-      (filePath) => !isLiveBackendFile(filePath) && !BACKEND_PERFORMANCE_FILES.has(filePath)
-    ),
-    liveFiles: testFiles.filter((filePath) => isLiveBackendFile(filePath))
-  }
-}
 
 const buildE2EApp = (env) => {
   return runCommandWithFallback({
@@ -1195,9 +1076,9 @@ const runTypeWorkflow = async (input) => {
     e2eTargets = [{ id: 'source', env: runtimeEnv }]
   }
 
-  if (input.type === 'integration') {
+  if (input.type === 'evals') {
     const cache = await prepareKnowledgeCache({
-      namespace: 'integration',
+      namespace: 'evals',
       buildFingerprint: '',
       fresh: input.freshKnowledgeCache
     })
@@ -1210,45 +1091,9 @@ const runTypeWorkflow = async (input) => {
 
   let exitCode = 0
   const e2eResults = []
-  const backendEvidence = input.backendEvidence
-    ? await openBackendEvidence(
-        input.backendEvidence,
-        testFiles.map((file) => path.relative(ROOT, file).split(path.sep).join('/'))
-      )
-    : null
   for (let iteration = 0; iteration < input.runs; iteration += 1) {
     if (input.type !== 'e2e') {
-      const evidencePlan = backendEvidence?.plan()
-      const pending = evidencePlan ? new Set(evidencePlan.pending) : null
-      if (evidencePlan) {
-        process.stdout.write(
-          `[integration-evidence] ${evidencePlan.reuse.length} files retained with original evidence; ${pending.size} files require execution\n`
-        )
-      }
-      const { performanceFiles, nonLiveFiles, liveFiles } = await partitionBackendTestFiles(
-        pending
-          ? testFiles.filter((file) =>
-              pending.has(path.relative(ROOT, file).split(path.sep).join('/'))
-            )
-          : testFiles
-      )
-      // A cold SuperDoc build replaces the shared renderer directory. Complete it
-      // once before any office worker starts its timed conversation.
-      if (
-        nonLiveFiles.some((file) => file.startsWith(WORD_ENGINE + path.sep)) ||
-        liveFiles.some((file) => file.startsWith(OFFICE_LIVE + path.sep))
-      ) {
-        const exitCode = await runSpawnAsync(
-          process.execPath,
-          ['scripts/build/superdoc-assets.mjs'],
-          runtimeEnv,
-          true,
-          input.deadlineAt
-        )
-        if (exitCode !== 0) return { exitCode, e2eResults: [] }
-      }
-      // Unit selectors name files, whose individual test titles are independent.
-      const unitFiles = testNamePattern ? nonLiveFiles.filter(isUnitFile) : []
+      const { performanceFiles, regularFiles } = partitionNodeTestFiles(testFiles)
       const groups = [
         {
           configPath: 'vitest.node.config.mts',
@@ -1258,47 +1103,21 @@ const runTypeWorkflow = async (input) => {
           deadlineAt: input.deadlineAt
         },
         {
-          configPath: 'vitest.node.config.mts',
-          testFiles: unitFiles,
+          configPath: input.type === 'evals' ? 'vitest.evals.config.mts' : 'vitest.node.config.mts',
+          testFiles: regularFiles,
           env: runtimeEnv,
-          workers: BACKEND_WORKERS,
-          deadlineAt: input.deadlineAt
-        },
-        {
-          configPath: 'vitest.node.config.mts',
-          testFiles: testNamePattern
-            ? nonLiveFiles.filter((file) => !isUnitFile(file))
-            : nonLiveFiles,
-          env: runtimeEnv,
-          testNamePattern,
-          workers: BACKEND_WORKERS,
-          deadlineAt: input.deadlineAt
-        },
-        {
-          configPath: 'vitest.node.live.config.mts',
-          testFiles: liveFiles,
-          env: runtimeEnv,
-          testNamePattern,
-          workers: LIVE_WORKERS,
+          live: input.type === 'evals',
+          workers: input.type === 'evals' ? LIVE_WORKERS : BACKEND_WORKERS,
           deadlineAt: input.deadlineAt
         }
       ].filter((group) => group.testFiles.length > 0)
 
       for (const group of groups) {
-        if (backendEvidence) group.reportPath = await backendEvidence.reportPath()
         const code = await runVitest(group)
-        if (backendEvidence) {
-          await backendEvidence.record(
-            group.reportPath,
-            group.testFiles.map((file) => path.relative(ROOT, file).split(path.sep).join('/')),
-            code
-          )
-        }
         if (code !== 0) {
           exitCode = code
         }
       }
-      if (backendEvidence && !backendEvidence.plan().complete) exitCode ||= 1
     } else {
       const runResult = await runE2ETestFilesConcurrently(
         testFiles,
@@ -1330,7 +1149,7 @@ const USAGE = `CubeBun 测试 runner
 
 选项:
   --domain <ai|knowledge|unit|account|settings|workbench>  测试域；默认全量
-  --type <unit|integration|e2e>         选择单元、专项或产品场景
+  --type <unit|evals|e2e>              选择 Unit、Evals 或产品 E2E
   --requirement <id>                    运行需求下的所有场景，可重复传入
   --suite <suite>                        过滤 suite
   --group <group>                        过滤 group，可重复传入
@@ -1340,7 +1159,6 @@ const USAGE = `CubeBun 测试 runner
   --target <source|package>              目标，默认 source
   --bundle <release-bundle.json>         正式包 bundle，可重复传入
   --result <path>                        bundle 结果路径，可重复传入
-  --integration-evidence <path>              完整离线专项 的校验证据续跑清单
   --fresh-knowledge-cache                删除知识库缓存强制重建
   -h, --help                             显示本帮助并退出
 
@@ -1378,8 +1196,8 @@ export const runTestWorkflow = async (argv, options = {}) => {
       : RUNNER_DEADLINE_MS)
 
   const expectedTypeByDomain = {
-    ai: 'integration',
-    knowledge: 'integration',
+    ai: 'evals',
+    knowledge: 'evals',
     unit: 'unit',
     account: 'e2e',
     settings: 'e2e',
@@ -1393,24 +1211,8 @@ export const runTestWorkflow = async (argv, options = {}) => {
       throw new Error(`${args.domain} 测试只允许 --type ${expectedType}`)
     }
   }
-  if (args.type && !['integration', 'unit', 'e2e'].includes(args.type)) {
+  if (args.type && !['evals', 'unit', 'e2e'].includes(args.type)) {
     throw new Error(`unsupported --type: ${args.type}`)
-  }
-  if (
-    args.backendEvidence &&
-    (args.type !== 'integration' ||
-      args.domain ||
-      args.suite ||
-      args.groups.length ||
-      args.caseIds.length ||
-      args.runs !== 1 ||
-      args.target !== 'source' ||
-      args.excludeGroups.length !== 1 ||
-      args.excludeGroups[0] !== 'live')
-  ) {
-    throw new Error(
-      '--integration-evidence requires an unfiltered --type integration --exclude-group live run'
-    )
   }
 
   if (!['source', 'package'].includes(args.target)) {
@@ -1489,7 +1291,7 @@ export const runTestWorkflow = async (argv, options = {}) => {
       }
     }
 
-    for (const type of ['unit', 'integration']) {
+    for (const type of ['unit', 'evals']) {
       if (args.type && args.type !== type) continue
       const result = await runTypeWorkflow({ ...args, type, deadlineAt })
       exitCode = result.exitCode

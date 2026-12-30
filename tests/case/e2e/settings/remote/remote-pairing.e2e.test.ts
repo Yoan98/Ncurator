@@ -65,8 +65,25 @@ it('remote-pairing', async () => {
           await first.goto(address)
           await request(first)
           await page.getByRole('button', { name: /拒\s*绝/ }).click()
-          await first.getByText('电脑已拒绝连接，请稍后重试', { exact: true }).waitFor()
+          await first.getByText('电脑已拒绝本次连接，可以重新申请', { exact: true }).waitFor()
           expect((await status()).peers).toHaveLength(0)
+          await request(first)
+          await page.getByRole('button', { name: '允许这台设备' }).click()
+          await first.getByText('还没有伙伴', { exact: true }).waitFor()
+          const firstCode = (await status()).peers[0].peer.slice(0, 6)
+          await page
+            .getByText(firstCode, { exact: true })
+            .locator('../..')
+            .getByRole('button', { name: '撤销授权' })
+            .click()
+          await page
+            .locator('.ant-popconfirm:visible')
+            .getByRole('button', { name: '撤销授权' })
+            .click()
+          await first.getByText('电脑已撤销授权', { exact: true }).waitFor()
+          await request(first)
+          await page.getByRole('button', { name: /拒\s*绝/ }).click()
+          await first.getByText('电脑已拒绝本次连接，可以重新申请', { exact: true }).waitFor()
           const connect = async () => {
             const context = await first
               .context()
@@ -91,7 +108,7 @@ it('remote-pairing', async () => {
           expect(a.code).not.toBe(b.code)
           await page
             .getByText(a.code, { exact: true })
-            .locator('../../..')
+            .locator('../..')
             .getByRole('button', { name: '撤销授权' })
             .click()
           await page
@@ -102,6 +119,19 @@ it('remote-pairing', async () => {
           await expect
             .poll(async () => (await status()).peers.map((item) => item.peer.slice(0, 6)))
             .toEqual([b.code])
+          await a.phone.getByText('电脑已撤销授权', { exact: true }).waitFor()
+          await request(a.phone)
+          await page.getByRole('button', { name: '允许这台设备' }).click()
+          await a.phone.getByText('还没有伙伴', { exact: true }).waitFor()
+          await page
+            .getByText(a.code, { exact: true })
+            .locator('../..')
+            .getByRole('button', { name: '撤销授权' })
+            .click()
+          await page
+            .locator('.ant-popconfirm:visible')
+            .getByRole('button', { name: '撤销授权' })
+            .click()
           await a.phone.getByText('电脑已撤销授权', { exact: true }).waitFor()
           await b.phone.bringToFront()
           await b.phone.reload()

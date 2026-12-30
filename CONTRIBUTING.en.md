@@ -41,12 +41,12 @@ pnpm dev
 | `pnpm typecheck`                 | Check Main and Renderer types                                                      |
 | `pnpm lint`                      | Run ESLint                                                                         |
 | `pnpm test:unit --suite <suite>` | Run an affected Unit suite                                                         |
-| `pnpm test:ai:integration`          | Run AI integration checks that do not require live models                              |
+| `pnpm test:evals`                | Run AI and knowledge evaluations for research questions                               |
 | `pnpm build:unpack`              | Build and audit the unpacked app for the current platform                          |
 | `pnpm build:win`                 | Build a Windows x64 installer on Windows                                           |
 | `pnpm build:mac:arm64`           | Build a macOS arm64 installer on an Apple silicon Mac                              |
 
-Run checks appropriate to the change and record the commands and results in the PR. The [testing documentation](./doc/test.md) defines test layers, filters, and real E2E requirements. Confirm the category of new test files with a maintainer first. Update relevant product requirements and test plans when changing product behavior. Configure your own local credentials for tests that require live model calls.
+Run checks appropriate to the change and record the commands and results in the PR. The [testing documentation](./doc/test.md) defines test layers, filters, and real E2E requirements. Confirm the category of new test files with a maintainer first. Update relevant product requirements and product E2E when changing product behavior, and the matching research document when an evaluation is needed. Configure your own local credentials for tests that require live model calls.
 
 **Before opening a PR, you must run the app yourself and personally try out and test any feature you added or changed.** Record the steps and results in the PR.
 

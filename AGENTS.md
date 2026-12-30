@@ -23,9 +23,9 @@
 
 ### 测试
 
-- [test.md](doc/test.md) 定义测试架构、隔离、调度、证据和产品验收关联。
-- [test-plan/ai-test.md](doc/test-plan/ai-test.md) 规定工具、引擎与 Human Harness 的验证分工和真实模型实验方法。
-- [test-plan/knowledge-test.md](doc/test-plan/knowledge-test.md) 规定知识库功能验证与检索效果评测方法。
+- [test.md](doc/test.md) 定义 E2E、Unit、Evals 三类测试的分工、需求归属、隔离、选跑、取证与报告。
+- [evals/ai.md](doc/evals/ai.md) 规定 AI 能力的研究问题、样本、对照、评分与归因。
+- [evals/knowledge.md](doc/evals/knowledge.md) 规定知识库效果研究的问题、查询集、指标与结论边界。
 
 ### 构建与发布
 

@@ -152,7 +152,6 @@ describe('catalog refresh failures', () => {
       )
       try {
         const fetchedAt = Date.now()
-        const credential = `test.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 5400 })).toString('base64url')}.signature`
         const payload =
           kind === 'free'
             ? {

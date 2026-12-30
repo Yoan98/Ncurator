@@ -103,7 +103,7 @@ Main 将本机远控标识、开关和已授权浏览器记录按账号保存在
 
 #### 已发布迁移锁
 
-`released-migrations.json` 保存已发布 migration 的 version、name、文件及源码 SHA-256。锁定的源码变化会阻止发布，只能新增更高版本修复。升级保障包括正式带数据 fixture、结构一致性与完整性检查；发布操作与门禁顺序见 [发布流程](../deploy/release.md#11-发布准备与-tag)。
+`released-migrations.json` 保存已发布 migration 的 version、name、文件及源码 SHA-256。锁定的源码变化会阻止发布，只能新增更高版本修复。升级保障包括正式带数据 fixture、结构一致性与完整性检查；发布操作与门禁顺序见 [发布流程](../deploy/release.md#1-正常路径)。
 
 ### Native 运行环境
 

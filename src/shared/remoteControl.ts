@@ -38,6 +38,7 @@ export type RemoteCommand =
   | { action: 'allow' | 'deny' | 'revoke'; peer: string }
 export type RemoteDevice = { peer: string; label: string; at: number; lastUsedAt?: number }
 export type RemoteStatus = {
+  id?: string
   unsaved: boolean
   enabled: boolean
   online: boolean

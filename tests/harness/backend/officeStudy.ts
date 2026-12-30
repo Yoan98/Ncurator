@@ -37,7 +37,7 @@ export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
   return {
     caseId: task.caseId,
     domain: 'ai',
-    suite: 'human',
+    suite: 'office',
     groups: task.holdout ? ['live', 'office', 'holdout'] : ['live', 'office'],
     harnessMode: 'live',
     runMode: 'single',

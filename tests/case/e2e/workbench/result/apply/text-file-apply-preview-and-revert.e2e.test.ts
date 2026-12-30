@@ -31,7 +31,7 @@ describe('workbench result e2e', () => {
       await runE2ECase({
         // 核对未变行展开与右侧当前文本。完整审核产物、损坏和跨格式另验。
         // 核对同路径标签、行号、折叠展开、改动标记和写回，未覆盖全部历史与终态组合。
-        requirement: 'WB-APPLY-003',
+        requirement: 'WB-EDIT-003',
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'result',

@@ -94,25 +94,6 @@ export const buildSelectedDocxFixtureReferences = (
 ): FileReference[] =>
   buildSelectedDocxReferences(resolveSelectedDocxFixtures(runtime, fixturePaths), indexedFiles)
 
-export const buildSelectedPdfFixtureReference = (
-  runtime: BackendTestRuntime,
-  fixturePath: string = PDF_READING_FIXTURE_PATH
-): FileReference => {
-  const workspacePath = runtime.getFixtureWorkspacePath(fixturePath)
-  const relativePath = path.relative(runtime.workspaceRoot, workspacePath).split(path.sep).join('/')
-  return {
-    kind: 'file',
-    workspaceId: 'test-workspace',
-    nodeId: 'fixture-pdf-1',
-    name: path.basename(workspacePath),
-    relativePath,
-    absolutePath: workspacePath,
-    fileExt: '.pdf',
-    kbDocumentIds: [],
-    kbAvailability: 'not_indexed'
-  }
-}
-
 const captureDocxFixtureBytes = async (
   runtime: BackendTestRuntime,
   fixturePaths: readonly string[]

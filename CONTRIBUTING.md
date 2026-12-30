@@ -41,12 +41,12 @@ pnpm dev
 | `pnpm typecheck`                 | Main 与 Renderer 类型检查                            |
 | `pnpm lint`                      | ESLint 检查                                          |
 | `pnpm test:unit --suite <suite>` | 执行受影响的 Unit suite                              |
-| `pnpm test:ai:integration`          | AI 非 Live 专项 回归                              |
+| `pnpm test:evals`                | 按研究问题运行 AI 与知识库评估                       |
 | `pnpm build:unpack`              | 构建并审计本机解包应用                               |
 | `pnpm build:win`                 | 在 Windows 构建 Windows x64 安装包                   |
 | `pnpm build:mac:arm64`           | 在 Apple Silicon Mac 构建 macOS arm64 安装包         |
 
-根据改动执行对应检查，PR 中记录实际运行的命令和结果。测试分层、过滤参数和真实 E2E 规则见[测试文档](./doc/test.md)。新增测试文件前先与维护者确认分类；调整产品行为时同步相关 PRD 和测试计划。需要 live 模型的用例由贡献者在本机配置自己的凭证。
+根据改动执行对应检查，PR 中记录实际运行的命令和结果。测试分层、过滤参数和真实 E2E 规则见[测试文档](./doc/test.md)。新增测试文件前先与维护者确认分类；调整产品行为时同步相关 PRD 与产品 E2E，需要评估时更新对应研究文档。需要 live 模型的用例由贡献者在本机配置自己的凭证。
 
 **提交 PR 前，请务必亲自运行软件，像用户一样完整体验并测试自己新增或修改的功能，并在 PR 中记录体验步骤与结果。**
 

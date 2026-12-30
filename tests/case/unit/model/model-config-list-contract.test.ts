@@ -1,7 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
-import { describe, it } from 'vitest'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { LLMConfig } from '../../../../src/shared/types'
-import { runBackendCase } from '../../../harness/backend/run-backend-case'
+import { StorageService } from '../../../../src/main/services/storage/StorageService'
 
 const MODEL_FIXTURES: readonly LLMConfig[] = [
   {
@@ -22,33 +25,30 @@ const MODEL_FIXTURES: readonly LLMConfig[] = [
 
 // 按连接核对完整展示字段。各列分开排序会漏掉两条连接间的字段串换。
 const connectionFields = (items: readonly LLMConfig[]) =>
-  items.map(({ id, name, providerKind, base_url }) => ({ id, name, providerKind, base_url }))
+  items
+    .map(({ id, name, providerKind, base_url }) => ({ id, name, providerKind, base_url }))
     .sort((a, b) => a.id.localeCompare(b.id))
 
-describe('unit model backend', () => {
-  it('model-config-list-contract', async () => {
-    await runBackendCase({
-      caseId: 'model-config-list-contract',
-      harnessMode: 'tool-real',
-      domain: 'unit',
-      suite: 'model',
-      description: '模型连接配置列表查询可返回全部可用服务配置。',
-      fixtures: [],
-      runMode: 'single',
-      execute: async (runtime) => {
-        for (const config of MODEL_FIXTURES) {
-          await runtime.storageService.llm.save(config)
-        }
+describe('model connection store', () => {
+  let tempDir = ''
+  let storage: StorageService
 
-        return connectionFields(await runtime.storageService.llm.list())
-      },
-      assert: async (result, runtime) => {
-        runtime.assertThat(isDeepStrictEqual(result, connectionFields(MODEL_FIXTURES)), {
-          name: 'model-config-list-preserves-connection-fields',
-          message: '模型列表须返回全部连接，且每个编号下的名称、服务商及地址与保存时一致。',
-          data: result
-        })
-      }
+  beforeEach(async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ncurator-model-config-'))
+    storage = new StorageService({
+      sqlitePath: path.join(tempDir, 'app.sqlite'),
+      vectorPath: path.join(tempDir, 'lancedb')
     })
+    await storage.initialize()
+  })
+
+  afterEach(async () => {
+    await storage.close()
+    if (tempDir) await fs.rm(tempDir, { recursive: true, force: true })
+  })
+
+  it('returns every saved connection with its own name, provider and address', async () => {
+    for (const config of MODEL_FIXTURES) await storage.llm.save(config)
+    expect(isDeepStrictEqual(connectionFields(await storage.llm.list()), connectionFields(MODEL_FIXTURES))).toBe(true)
   })
 })

@@ -26,11 +26,6 @@ export type FreeModelCatalogEntry = {
   executionId?: string
 }
 
-export type FreeModelsCatalogResponse = {
-  updatedAt: string
-  models: FreeModelCatalogEntry[]
-}
-
 /** Renderer-safe entry (no apiKey). */
 export type FreeModelPublicEntry = {
   id: string

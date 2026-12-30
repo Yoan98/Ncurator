@@ -1,0 +1,120 @@
+import type { AiArtifactRef, AiRunEvent, JsonObject } from '../../../../src/shared/types'
+
+export const filterAiRunEventsByType = <TType extends AiRunEvent['type']>(
+  events: readonly AiRunEvent[],
+  type: TType
+): Extract<AiRunEvent, { type: TType }>[] =>
+  events.filter((event): event is Extract<AiRunEvent, { type: TType }> => event.type === type)
+
+const filterToolCallStartedEventsByName = (
+  events: readonly AiRunEvent[],
+  toolName: string
+): Extract<AiRunEvent, { type: 'tool_call_started' }>[] =>
+  filterAiRunEventsByType(events, 'tool_call_started').filter(
+    (event) => event.toolName === toolName
+  )
+
+export const collectStartedToolInputs = (
+  events: readonly AiRunEvent[],
+  toolName: string
+): JsonObject[] => filterToolCallStartedEventsByName(events, toolName).map((event) => event.input as JsonObject)
+
+// Any SDK can be imported by any of the four commands. A single script may
+// read the source, edit multiple files and verify them before exiting.
+function usedDocumentEngine(
+  events: readonly AiRunEvent[],
+  engine: 'ppt' | 'word' | 'excel' | 'pdf'
+): boolean {
+  const successes = new Set(
+    filterAiRunEventsByType(events, 'tool_call_result')
+      .filter((event) => {
+        if (event.toolName !== 'terminal_run' || !event.result?.ok) return false
+        const data = event.result.data
+        return !!data && typeof data === 'object' && 'exitCode' in data && data.exitCode === 0
+      })
+      .map((event) => event.toolCallId)
+  )
+  return filterAiRunEventsByType(events, 'tool_call_started').some((event) => {
+    const command = 'command' in event.input ? event.input.command : undefined
+    if (!successes.has(event.toolCallId) || typeof command !== 'string') return false
+    return [
+      ...command.matchAll(
+        /\bncurator-(word|excel|ppt|pdf)(?:\.cmd)?\s+(inspect|render|run|check)\b/gu
+      )
+    ].some(
+      ([, name, action]) =>
+        name === engine ||
+        (action === 'run' &&
+          (command.includes('@ncurator/' + engine) ||
+            filterAiRunEventsByType(events, 'file_artifact').some(
+              (e) => e.capability === (engine === 'word' ? 'docx' : engine) && !!e.applyId
+            )))
+    )
+  })
+}
+
+export const wordChanges = (events: readonly AiRunEvent[]) =>
+  filterAiRunEventsByType(events, 'file_artifact').filter(
+    (e) => e.capability === 'docx' && e.applyId
+  )
+
+export const hasKbToolCall = (events: readonly AiRunEvent[]): boolean =>
+  filterAiRunEventsByType(events, 'tool_call_result').some((event) =>
+    event.toolName.startsWith('kb_')
+  )
+
+export const countDocxApplyArtifacts = (artifacts: readonly AiArtifactRef[] | undefined): number =>
+  Array.isArray(artifacts)
+    ? artifacts.filter(
+        (artifact) =>
+          artifact.kind === 'file' &&
+          artifact.capability === 'docx' &&
+          typeof artifact.applyId === 'string' &&
+          artifact.applyId.length > 0
+      ).length
+    : 0
+
+export const countDocxFileArtifacts = (artifacts: readonly AiArtifactRef[] | undefined): number =>
+  Array.isArray(artifacts)
+    ? artifacts.filter((artifact) => artifact.kind === 'file' && artifact.capability === 'docx')
+        .length
+    : 0
+
+const isPromptJsonEmptyResponseError = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes('prompt_json_empty_response')
+
+export const runWithStructuredOutputRetry = async (
+  action: () => Promise<void>,
+  maxAttempts = 2
+): Promise<void> => {
+  let lastError: unknown = null
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await action()
+      return
+    } catch (error) {
+      lastError = error
+      if (!isPromptJsonEmptyResponseError(error) || attempt >= maxAttempts) {
+        throw error
+      }
+    }
+  }
+  throw lastError
+}
+
+export function runUsedSelectedFile(
+  events: readonly AiRunEvent[],
+  runId: string,
+  fileName: string
+) {
+  const scoped = events.filter((e) => e.runId === runId)
+  return (
+    !!fileName &&
+    usedDocumentEngine(scoped, 'word') &&
+    scoped.some(
+      (e) =>
+        (e.type === 'tool_call_started' || e.type === 'tool_call_result') &&
+        JSON.stringify(e).includes(fileName)
+    )
+  )
+}

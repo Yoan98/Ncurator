@@ -20,7 +20,7 @@ it('text-edit-batches', async () => {
     suite: 'result',
     groups: ['apply'],
     // Non-unique match, independent CRLF reversions and selection. Partner deletion and post-save failures are separate.
-    requirement: 'WB-APPLY-005',
+    requirement: 'WB-APPLY-006',
     description: '不唯一匹配不能写入，从普通入口和各轮回答核对差异，逐批回退并逐字节检查。',
     fixtures: ['tests/fixtures/workspace'],
     serviceMode: 'fixture',

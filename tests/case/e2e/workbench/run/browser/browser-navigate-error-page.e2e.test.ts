@@ -63,7 +63,7 @@ describe('workbench browser navigate e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        requirement: 'WB-PANEL-004',
+        requirement: 'WB-PANEL-011',
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',

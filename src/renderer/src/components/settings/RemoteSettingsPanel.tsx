@@ -53,27 +53,31 @@ export default function RemoteSettingsPanel() {
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const active = useRef<RemoteCommand | null>(null)
-  const update = useCallback(async (command: RemoteCommand) => {
-    if (active.current && (command.action === 'status' || active.current.action !== 'status')) return
-    active.current = command
-    if (command.action !== 'status') setBusy(true)
-    try {
-      const value = await window.api.remoteControl(command)
-      if (active.current === command) {
-        setStatus(value)
-        setFailed(false)
+  const update = useCallback(
+    async (command: RemoteCommand) => {
+      if (active.current && (command.action === 'status' || active.current.action !== 'status'))
+        return
+      active.current = command
+      if (command.action !== 'status') setBusy(true)
+      try {
+        const value = await window.api.remoteControl(command)
+        if (active.current === command) {
+          setStatus(value)
+          setFailed(false)
+        }
+      } catch {
+        if (active.current !== command) return
+        if (command.action === 'status') setFailed(true)
+        else void message.error(t(($) => $.remote.updateFailed))
+      } finally {
+        if (active.current === command) {
+          active.current = null
+          if (command.action !== 'status') setBusy(false)
+        }
       }
-    } catch {
-      if (active.current !== command) return
-      if (command.action === 'status') setFailed(true)
-      else void message.error(t(($) => $.remote.updateFailed))
-    } finally {
-      if (active.current === command) {
-        active.current = null
-        if (command.action !== 'status') setBusy(false)
-      }
-    }
-  }, [message])
+    },
+    [message]
+  )
   useEffect(() => {
     setStatus(undefined)
     setFailed(false)
@@ -87,7 +91,10 @@ export default function RemoteSettingsPanel() {
       active.current = null
     }
   }, [update, user])
-  const url = (getRendererRuntime().accountWebOrigin ?? OFFICIAL_ORIGIN) + '/remote'
+  const url =
+    (getRendererRuntime().accountWebOrigin ?? OFFICIAL_ORIGIN) +
+    '/remote' +
+    (status?.id ? '#computer=' + status.id : '')
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(url)

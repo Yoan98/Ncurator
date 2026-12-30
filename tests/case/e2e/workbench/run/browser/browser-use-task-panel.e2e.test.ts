@@ -217,7 +217,7 @@ describe('workbench run e2e', () => {
     async () => {
       await runE2ECase({
         // 观察网页内光标出现和完成后收起，平滑度、点击反馈及异常中断另验。
-        requirement: 'WB-PANEL-004',
+        requirement: 'WB-PANEL-012',
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'run',
