@@ -42,6 +42,7 @@ export type HumanState = z.infer<typeof humanStateContractSchema>
 export type HumanRuntimeCache = {
   familyToolsets: Partial<Record<AiToolFamilyId, StructuredToolInterface[]>>
   toolsetTools: Partial<Record<RuntimeToolsetId, StructuredToolInterface[]>>
+  loadableToolsetKey?: string
   toolCallCount: number
   pdfHitPages?: Map<string, number | null>
   messages?: BaseMessage[]

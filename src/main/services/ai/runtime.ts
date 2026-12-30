@@ -242,6 +242,7 @@ export const createAiRunContext = (payload: AiRunStartPayload, deps: AiRunDeps):
         : records
     },
     isImageGenerationEnabled: deps.isImageGenerationEnabled,
+    getToolPreferences: deps.getToolPreferences,
     computerUse: deps.computerUse,
     documentsStore: deps.documentsStore,
     embeddingService: deps.embeddingService,

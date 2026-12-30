@@ -28,6 +28,7 @@ import type { UserSkillAccess } from './human/userSkills'
 import type { TerminalCommandObserver } from './human/tools/terminal/TerminalSessionManager'
 import type { z } from 'zod/v4'
 import type {
+  AppSettings,
   AiApprovalBatchDecision,
   AiApprovalBatchItem,
   AiApprovalSource,
@@ -322,6 +323,7 @@ export type AiRunDeps = {
   chatMessageLogStore: ChatMessageLogStore
   computerUse?: ComputerUseScope
   isImageGenerationEnabled: () => Promise<boolean>
+  getToolPreferences?: () => Pick<AppSettings, 'allowAiComputerUse' | 'imageGenerationEnabled'>
   documentsStore: DocumentsStore
   embeddingService: EmbeddingService
   ensureEmbeddingReady: () => Promise<void>
@@ -451,6 +453,7 @@ export type AiRunContext = {
   }) => Promise<AiFileChangeRecord[]>
   computerUse?: ComputerUseScope
   isImageGenerationEnabled: () => Promise<boolean>
+  getToolPreferences?: AiRunDeps['getToolPreferences']
   documentsStore: DocumentsStore
   embeddingService: EmbeddingService
   assertKbAvailable: () => Promise<void>

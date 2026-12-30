@@ -40,8 +40,8 @@ pnpm dev
 | `pnpm check:docs` / `pnpm check:tests`                | Check local documentation links, script names and test registration |
 | `pnpm typecheck`                 | Check Main and Renderer types                                                      |
 | `pnpm lint`                      | Run ESLint                                                                         |
-| `pnpm test:unit --suite <suite>` | Run an affected Unit suite                                                         |
-| `pnpm test:evals`                | Run AI and knowledge evaluations for research questions                               |
+| `pnpm test -- --unit [category]` | Run all Units or Unit categories                                                   |
+| `pnpm test -- --prd <id>` / `--evals <id>` / `--case <id>` | Run tests for a requirement, evaluation id or case                     |
 | `pnpm build:unpack`              | Build and audit the unpacked app for the current platform                          |
 | `pnpm build:win`                 | Build a Windows x64 installer on Windows                                           |
 | `pnpm build:mac:arm64`           | Build a macOS arm64 installer on an Apple silicon Mac                              |
@@ -76,7 +76,7 @@ flowchart TB
 4. Keep each PR focused on one change, run the relevant checks, and update related documentation. Use `git commit --signoff` and retain the `Signed-off-by` confirmation. Use commit messages such as `feat: ...`, `fix: ...`, or `docs: ...`. Aim to squash your changes into one commit before opening the PR to make review and cherry-picking easier.
 5. Push your working branch to your fork and open a PR targeting **`dev` in `Yoan98/CubeBun`**. Complete the PR template with related issues, the problem, resulting behavior, validation commands and results, and known limitations. Add screenshots for UI changes.
 6. A maintainer reviews the code, and you address the feedback. You may add commits during review. Keep the final change as one complete commit when merging into `dev`, preserving authorship and `Signed-off-by` confirmations.
-7. The maintainer runs integration checks and tests on `dev`, then cherry-picks the validated commit to `main`.
+7. The maintainer runs project checks and tests on `dev`, then cherry-picks the validated commit to `main`.
 
 After cloning your fork, start each new feature branch with:
 

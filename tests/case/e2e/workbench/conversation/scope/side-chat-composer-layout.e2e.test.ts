@@ -25,9 +25,9 @@ it('side-chat-composer-layout', async () => {
     execute: async (runtime) => {
       const { page } = runtime
       const chat = await startLocalChat(runtime, '输入区对齐伙伴')
-      await (await runtime.electronApp.browserWindow(page)).evaluate((win) =>
-        win.setSize(1600, 900)
-      )
+      await (
+        await runtime.electronApp.browserWindow(page)
+      ).evaluate((win) => win.setSize(1600, 900))
       chat.reply('收到排版检查')
       await sendWorkbenchMessage(page, '检查输入区对齐')
       await page.getByText('收到排版检查', { exact: true }).waitFor({ timeout: 10000 })
@@ -53,17 +53,23 @@ it('side-chat-composer-layout', async () => {
           Math.abs(mainNotice.y - sideNotice.y)
         )
       }
-      await expect.poll(alignment).toBeLessThan(1)
+      // 两个面板的边框及像素取整允许 1px 差异。
+      await expect.poll(alignment).toBeLessThanOrEqual(1)
       await main.getByTestId(workbenchSelectors.input).fill('主对话草稿')
       await side.getByTestId(workbenchSelectors.input).fill('侧边聊天草稿')
-      await expect.poll(alignment).toBeLessThan(1)
+      await expect.poll(alignment).toBeLessThanOrEqual(1)
       await runtime.captureScreenshot({
         name: 'side-chat-composer-alignment',
         message: '主对话与侧边聊天的输入框及 AI 内容提示纵向对齐。'
       })
-      return { mainNotice: await main.getByText(notice).isVisible(), sideNotice: await side.getByText(notice).isVisible() }
+      return {
+        alignment: await alignment(),
+        mainNotice: await main.getByText(notice).isVisible(),
+        sideNotice: await side.getByText(notice).isVisible()
+      }
     },
     assert: async (result) => {
+      expect(result.alignment).toBeLessThanOrEqual(1)
       expect(result.mainNotice).toBe(true)
       expect(result.sideNotice).toBe(true)
     }

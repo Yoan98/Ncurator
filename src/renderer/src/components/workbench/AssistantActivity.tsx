@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { HiChevronRight } from 'react-icons/hi2'
-import { detailIcon, toolAction, type ActivityGroup } from './activityGroup'
+import { activityGroup, detailIcon, toolAction, type ActivityGroup } from './activityGroup'
 import {
   getActivityItemText,
   activityHeader,
   inputTerminalTask,
   terminalCommand
 } from './activitySummary'
-import type { ComputerUseConsent } from '../../../../shared/types'
+import type { ChatMessage, ComputerUseConsent } from '../../../../shared/types'
 import {
   reviewsForCall,
   type AssistantApprovalReview
@@ -17,7 +17,7 @@ import { readImagePathsFromInput } from '../../../../shared/workbench/readImageT
 import { t } from '../../i18n'
 import { localizeSystemText } from '../../i18n/systemText'
 import { workbenchSelectors } from '../../testing/selectors'
-import type { ActivityEntry } from './assistantTimeline'
+import type { ActivityEntry, ActivityRow } from './assistantTimeline'
 import type { AssistantProcessGroup, AssistantProcessGroupItem } from './types'
 import { resolveQuestionInteraction } from './utils'
 import ActivityIcon from './ActivityIcon'
@@ -29,6 +29,31 @@ export type TaskActions = {
   tasksById?: ReadonlyMap<string, BackgroundTask>
   terminalTasks?: ReadonlyMap<string, BackgroundTask>
   onOpenTask?: (id: string) => void
+}
+
+export function ConversationTaskReceipt({
+  message,
+  tasksById,
+  onOpenTask
+}: { message: ChatMessage } & TaskActions) {
+  const receipt: ActivityRow = {
+    kind: 'receipt',
+    id: message.id,
+    createdAt: message.timestamp,
+    message
+  }
+  return (
+    <AssistantActivity
+      entry={{
+        kind: 'activity',
+        id: receipt.id,
+        category: activityGroup(receipt, tasksById),
+        rows: [receipt]
+      }}
+      tasksById={tasksById}
+      onOpenTask={onOpenTask}
+    />
+  )
 }
 
 const InteractionResultView: React.FC<{

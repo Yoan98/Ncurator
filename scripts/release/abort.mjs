@@ -34,7 +34,7 @@ let version = ''
 try {
   ;({ family, version } = parseReleaseTag(releaseTag))
 } catch {
-  throw new Error('usage: node scripts/release/abort.mjs --tag <mac-vX.Y.Z|windows-vX.Y.Z>')
+  throw new Error('usage: pnpm release abort --tag <mac-vX.Y.Z|windows-vX.Y.Z>')
 }
 
 if (process.env.NCURATOR_ALLOW_ABORT_TAG !== ABORT_TOKEN) {
@@ -120,7 +120,7 @@ const tagCandidateRoot = path.dirname(
 await rm(tagCandidateRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 })
 
 process.stdout.write(
-  `[release] aborted unpublished ${releaseTag}; re-run: pnpm release:start --platform ${family} --version ${version}\n`
+  `[release] aborted unpublished ${releaseTag}; re-run: pnpm release tag --platform ${family} --version ${version}\n`
 )
 process.stdout.write(
   '[release] prepare commits on main are kept; only the tag and local candidates are removed\n'

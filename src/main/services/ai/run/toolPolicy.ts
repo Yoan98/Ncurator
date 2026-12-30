@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/runtimeCapabilities'
 
 export type AgentToolContext = Pick<AiRunContext, 'isSubagent' | 'sideChat'> &
-  Partial<Pick<AiRunContext, 'partnerId' | 'partnerOwnerId' | 'partnerMemory'>>
+  Partial<Pick<AiRunContext, 'partnerId' | 'partnerOwnerId' | 'partnerMemory' | 'getToolPreferences'>>
 export const isToolAllowed = (ctx: AgentToolContext, toolName: string): boolean => {
   const name = resolveRuntimeToolName(toolName)
   return (

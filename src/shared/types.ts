@@ -1685,6 +1685,7 @@ export type BrowserTabCreateResponse = BrowserPanelStateResponse
 
 export type AiContextUsageRequest = {
   partnerId: string
+  mainModel?: Pick<WorkbenchSelectedModel, 'configId' | 'modelName'> | null
 }
 
 /** 上下文用量口径：`estimate` 表示尚无真实 brain usage，按消息估算。 */

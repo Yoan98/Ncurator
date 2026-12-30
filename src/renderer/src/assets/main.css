@@ -273,22 +273,12 @@
   min-height: 0;
   background: var(--notion-page);
 }
-.nc-side-feed {
-  flex: 1;
-  min-height: 0;
-  padding: 0 clamp(14px, 4%, 32px);
-  overflow: auto;
-  font-size: 14px;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
 .nc-side-compose {
   flex: none;
-  padding: 8px 14px 8px;
+  padding: 8px 14px;
   position: relative;
 }
-.nc-ask-bar,
-.nc-ask-new {
+.nc-ask-bar {
   position: fixed;
   z-index: 1080;
   display: flex;
@@ -312,10 +302,10 @@
   padding: 6px 8px;
   border-radius: 6px;
 }
-.nc-ask-bar > button:first-child {
+.nc-ask-bar > button:not(:only-child):first-child {
   position: relative;
 }
-.nc-ask-bar > button:first-child::after {
+.nc-ask-bar > button:not(:only-child):first-child::after {
   content: '';
   position: absolute;
   right: 0;
@@ -325,11 +315,6 @@
 .nc-ask-bar button:hover,
 .nc-quote-group button:hover {
   background: var(--notion-surface);
-}
-.nc-ask-new {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
 }
 .nc-quote-group {
   display: flex;

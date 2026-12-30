@@ -21,6 +21,22 @@ const DOMAIN_RULES = {
   unit: { type: 'unit' }
 }
 
+// Evals suite directory and its evaluation id prefix. Directory decides the domain,
+// so an evaluation id cannot cross into another suite or domain.
+const EVALUATION_SUITES = {
+  ai: {
+    harness: 'EV-AI-HARNESS-',
+    tool: 'EV-AI-TOOL-',
+    engine: 'EV-AI-ENGINE-'
+  },
+  knowledge: {
+    foundation: 'EV-KB-'
+  }
+}
+
+const EVALUATION_ID = /^EV-(?:AI-(?:HARNESS|TOOL|ENGINE)|KB)-\d{3}$/u
+
+
 // Unit must not reach Renderer code directly or through harness helpers.
 function importsRenderer(filePath) {
   const visited = new Set()
@@ -175,7 +191,7 @@ function checkFixtureWrites(tree, failures) {
 }
 
 // Read the literal metadata on each invocation. Never run the app or count IDs in comments.
-function readRequirements(tree, constants, failures) {
+function readRequirements(tree, constants, failures, consentCases) {
   const { fileName: file } = tree
   const byCase = new Map()
   function visit(node) {
@@ -236,6 +252,12 @@ function readRequirements(tree, constants, failures) {
           failures.push(file + ' 同一场景不同分支不能归属不同需求 ' + id)
         byCase.set(id, owner)
       }
+      const consent = field('requiresConsent')
+      if (consent) {
+        if (consent.kind === ts.SyntaxKind.TrueKeyword) consentCases.add(id)
+        else if (consent.kind !== ts.SyntaxKind.FalseKeyword)
+          failures.push(file + ' requiresConsent 必须是布尔字面量')
+      }
     }
     ts.forEachChild(node, visit)
   }
@@ -243,7 +265,55 @@ function readRequirements(tree, constants, failures) {
   return byCase
 }
 
+// Evals declare one primary evaluation id per case object. Directory decides the
+// domain and suite, so an id cannot cross into another suite or domain.
+function readEvaluations(tree, source) {
+  const literals = new Map(
+    [...source.matchAll(/\bconst\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['"]([^'"]+)['"]/gu)].map(
+      (match) => [match[1], match[2]]
+    )
+  )
+  const values = []
+  const byCase = new Map()
+  function stringValue(node) {
+    if (!node) return null
+    if (ts.isStringLiteral(node)) return node.text
+    if (ts.isIdentifier(node)) return literals.get(node.text) ?? null
+    return null
+  }
+  function visit(node) {
+    if (ts.isObjectLiteralExpression(node)) {
+      const properties = node.properties
+      const valueOf = (key) => {
+        for (const p of properties) {
+          if (ts.isPropertyAssignment(p) && p.name?.getText() === key)
+            return stringValue(p.initializer)
+          if (ts.isShorthandPropertyAssignment(p) && p.name.getText() === key)
+            return literals.get(key) ?? null
+        }
+        return null
+      }
+      const caseId = valueOf('caseId')
+      const evaluation = valueOf('evaluation')
+      if (caseId && !evaluation) {
+        if (node.properties.some((p) => p.name?.getText() === 'caseId'))
+          values.push({ caseId, evaluation: null })
+        else byCase.set(caseId, null)
+      }
+      if (evaluation) {
+        if (caseId) byCase.set(caseId, evaluation)
+        if (!byCase.has('__file__')) byCase.set('__file__', evaluation)
+        values.push({ caseId, evaluation })
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(tree)
+  return { byCase, values }
+}
+
 const failures = process.argv.includes('--audit') ? checkUnits() : []
+const consentCases = new Set()
 const summaries = []
 const runnableCases = new Set()
 const productCases = new Set()
@@ -267,6 +337,15 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     ? productRequirements(rule, await readFile(path.join(PRD_ROOT, rule.prd), 'utf8'), failures)
     : null
   const linked = new Set()
+  const evaluationLinks = []
+  const evaluationOwners = new Map()
+  const registeredEvaluations = new Set()
+  if (rule.type === 'evals') {
+    const planSource = await readFile(path.join(EVALS_ROOT, rule.plan), 'utf8')
+    for (const [, id] of planSource.matchAll(/^### (EV-[A-Z]+(?:-[A-Z]+)*-\d{3})\b/gmu))
+      registeredEvaluations.add(id)
+    commands.push([rule.plan, planSource])
+  }
 
   for (const filePath of files) {
     const source = await readFile(filePath, 'utf8')
@@ -274,6 +353,12 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     const tree = ts.createSourceFile(relativePath, source, ts.ScriptTarget.Latest, true)
     const relativeParts = path.relative(domainRoot, filePath).split(path.sep)
     const expectedSuite = relativeParts.length > 1 ? relativeParts[0] : null
+    if (rule.type === 'evals') {
+      const allowed = EVALUATION_SUITES[domain]
+      if (!expectedSuite || !(expectedSuite in allowed)) {
+        failures.push(`${relativePath}: Evals 用例必须放在 ${Object.keys(allowed).join('/')} 子目录`)
+      }
+    }
     const isE2E = filePath.endsWith('.e2e.test.ts')
     const constants = stringConstants(source)
     const caseIds = readTestCaseIds(filePath, source, constants)
@@ -290,12 +375,39 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
       failures.push(`${relativePath}: Evals 用例必须通过 runBackendCase 执行`)
     if (rule.type === 'evals' && isE2E)
       failures.push(`${relativePath}: Evals 不允许产品 E2E，真实模型任务用 runBackendCase`)
+    if (rule.type === 'evals') {
+      const { values } = readEvaluations(tree, source)
+      const expectedPrefix = EVALUATION_SUITES[domain][expectedSuite] || ''
+      const fileEvaluations = new Set(values.map((item) => item.evaluation).filter(Boolean))
+      if (fileEvaluations.size === 0) failures.push(`${relativePath}: 缺少主评估编号 evaluation`)
+      for (const item of values) {
+        if (!item.evaluation) {
+          if (item.caseId)
+            failures.push(`${relativePath}: 场景 ${item.caseId} 缺少主评估编号 evaluation`)
+          continue
+        }
+        if (!EVALUATION_ID.test(item.evaluation))
+          failures.push(`${relativePath}: 评估编号格式错误 ${item.evaluation}`)
+        else if (expectedPrefix && !item.evaluation.startsWith(expectedPrefix))
+          failures.push(
+            `${relativePath}: 评估编号 ${item.evaluation} 与目录 ${expectedSuite} 不一致`
+          )
+        if (!registeredEvaluations.has(item.evaluation))
+          failures.push(`${relativePath}: 评估编号 ${item.evaluation} 未在 doc/evals/${rule.plan} 登记`)
+        if (item.caseId) {
+          const key = item.caseId
+          if (evaluationOwners.has(key)) failures.push(`${domain}: 重复 caseId ${key}`)
+          evaluationOwners.set(key, item.evaluation)
+          evaluationLinks.push({ caseId: key, evaluation: item.evaluation, file: relativePath })
+        }
+      }
+    }
     for (const match of source.matchAll(/\bknowledge\s*:\s*['"]([^'"]+)['"]/gu)) {
       if (!['none', 'cached', 'cold'].includes(match[1]))
         failures.push(`${relativePath}: unsupported knowledge policy ${match[1]}`)
     }
     if (declared && isE2E) {
-      const owners = readRequirements(tree, constants, failures)
+      const owners = readRequirements(tree, constants, failures, consentCases)
       for (const id of caseIds) {
         if (productCases.has(id)) failures.push('跨文件重复场景 ' + id)
         productCases.add(id)
@@ -306,11 +418,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
         else {
           linked.add(owner)
           if (process.argv.includes('--links')) {
-            const explicit =
-              /\/(computer-use|provider-matrix)\//u.test(relativePath.replaceAll('\\', '/')) ||
-              id === 'remote-pairing' ||
-              id === 'account-change-during-runs'
-            console.log(id, owner + (explicit ? ' --case' : ''))
+            console.log(id, owner + (consentCases.has(id) ? ' consent' : ''))
           }
         }
       }
@@ -344,11 +452,14 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
       failures.push(`${relativePath}: Unit 不允许引用 Renderer 代码（含经 harness 转出）`)
     }
     checkFixtureWrites(tree, failures)
-    const isAiLive = relativePath.split(path.sep).join('/').includes('tests/case/evals/')
     if ((domain === 'ai' || domain === 'knowledge') && /\bvi\.(?:fn|mock|spyOn)\b/u.test(source)) {
       failures.push(`${relativePath}: Evals 禁止 vi.fn / vi.mock / vi.spyOn，假对象只属于 unit`)
     }
-    if (isAiLive) {
+    // Real model cases only accept a live env config and never scripted responses.
+    const harnessModes = [...source.matchAll(/\bharnessMode\s*:\s*['"]([^'"]+)['"]/gu)].map(
+      (match) => match[1]
+    )
+    if (harnessModes.includes('live')) {
       const prohibited = [
         ['skipped live result', /\bskipped\s*:/u],
         ['live config probe', /\bhasLiveLlmConfigInEnv\b/u],
@@ -421,6 +532,11 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
 
     if (rule.plan)
       commands.push([rule.plan, await readFile(path.join(EVALS_ROOT, rule.plan), 'utf8')])
+    if (rule.type === 'evals' && process.argv.includes('--links')) {
+      for (const item of evaluationLinks) {
+        console.log(item.caseId, item.evaluation)
+      }
+    }
     const gaps = declared ? [...declared.keys()].filter((id) => !linked.has(id)) : []
     if (gaps.length) failures.push(rule.prd + ' 缺少产品 E2E ' + gaps.join(' '))
     if (showGaps && gaps.length) console.log(`[${domain}] 未关联本域用例：${gaps.join(' ')}`)

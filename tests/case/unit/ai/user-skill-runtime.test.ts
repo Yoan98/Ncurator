@@ -37,6 +37,7 @@ const fixture = () => {
     partnerMemory: {
       get: () => ({ enabled: true, partner: { confirmed: '' }, global: { confirmed: '' } })
     },
+    getToolPreferences: () => ({ allowAiComputerUse: true, imageGenerationEnabled: false }),
     runId: 'run-a',
     platform: 'macos',
     executionPermission: 'review',

@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | [E2E](../tests/case/e2e/) | 用户在真实桌面上能完成这项功能并得到正确结果吗？ | 覆盖全部产品功能，包括错误反馈、取消、恢复和数据保护。走真实 Electron 界面，经正式链路核对可见结果与实际成品。 |
 | [Unit](../tests/case/unit/) | 这段独立规则、算法或状态转换在某个边界会算错吗？ | 风险值得单独防守时才写。允许隔离依赖。无 UI、无端到端服务编排，不绑定 PRD。 |
-| [Evals](../tests/case/evals/) | 在控制条件下，方案对一组任务的质量、稳定性、性能或成本有什么影响？为什么？ | 先有研究问题再设计样本、比较与归因。独立于 PRD 验收，默认按研究需要执行，不加入常规发布全量门槛。 |
+| [Evals](../tests/case/evals/) | 在控制条件下，方案对一组任务的质量、稳定性、性能或成本有什么影响？为什么？ | 先有研究问题再设计样本、比较与归因。独立于 PRD 验收，默认按研究需要执行，不进入发布回归的默认门槛。按领域分 `ai/{harness,tool,engine}` 与 `knowledge/foundation`，各自登记评估编号，见[AI 评估](evals/ai.md)和[知识库评估](evals/knowledge.md)。 |
 
-不为了凑覆盖把产品结果再写成一层 Unit 或专项。Unit 用例跟随生产模块，用直接引用标明被测对象；仅为独立算法、复杂规则、高层难以构造的边界和需独立防复发的缺陷补测。用例名说明风险，省去简单转发、赋值和实现细节。模块变更时同步迁移、合并或删除用例，无需单独编号或覆盖率指标。
+不为了凑覆盖把产品结果再写成一层 Unit 或重复测试。Unit 用例跟随生产模块，用直接引用标明被测对象；仅为独立算法、复杂规则、高层难以构造的边界和需独立防复发的缺陷补测。用例名说明风险，省去简单转发、赋值和实现细节。Unit 目录按生产模块分 10 类：`ai`、`workbench`、`model`、`knowledge`、`workspace`、`storage`、`browser`、`app`、`release`、`officialApi`，不引用 Renderer、不运行完整后端或工具 runtime。模块变更时同步迁移、合并或删除用例，无需单独编号或覆盖率指标。
 
 ## 产品 E2E
 
@@ -30,13 +30,17 @@
 
 新增需求前先查已有需求和断言。仅独立缓存工程门槛 `prefix-cache-retain-live` 的 `requirement` 使用 `null`。Unit 和 Evals 不绑定 PRD。
 
-`pnpm check:tests` 校验目录、归属、需求关联、缺项、重复编号、空 Unit、固定跳过和 Unit 导入链。`node scripts/test/validate-test-architecture.mjs --links` 列出关联，`pnpm test:e2e --requirement SET-GENERAL-002` 按需求选跑，可重复传入编号。只允许单独点名的操作仍须明确选择场景。关联只证明能找到场景，验收还须核对断言和运行证据。
+每个 Evals 场景在代码里声明唯一主评估编号 `evaluation: 'EV-…'`，编号按目录域与紧邻文档登记：`EV-AI-HARNESS-*`、`EV-AI-TOOL-*`、`EV-AI-ENGINE-*`、`EV-KB-*`。`pnpm test -- --evals <编号>` 按编号选跑，可重复传入。Tool/Engine 评估项可按影响进入发布回归，Harness 与 Knowledge 不进入。
+
+需要真实授权才能运行的场景在 `runE2ECase` 声明 `requiresConsent: true`（目前只用于 provider-matrix 五个场景，涉及真实外发、付费服务或隔离账号夹具）。按 `--prd`、`--evals` 或 `--case` 选中这类场景时必须同时传 `--consent`，否则在启动前报错。
+
+`pnpm check:tests` 校验目录、归属、需求关联、缺项、重复编号、空 Unit、固定跳过、Unit 导入链、consent 声明和 Evals 主评估编号。`node scripts/test/validate-test-architecture.mjs --links` 列出关联与评估映射。关联只证明能找到场景，验收还须核对断言和运行证据。
 
 ## 夹具、设施与隔离
 
 - [夹具](../tests/fixtures/)提供只读输入。使用核对过来源的公开原件或合成材料；公开原件保留发布字节，禁止提交个人或公司内部资料、真实工作区路径和密钥。需要写入时复制到隔离工作区。
 - [测试设施](../tests/harness/)负责启动、隔离、操作和取证。共用逻辑可准备真实输入，不能替产品完成被测动作或生成预期结果。
-- `tests/logs/` 只存运行证据，不入库。测试报告、临时文件、应用数据和审核备份均放在测试工作区之外。
+- `tests/logs/` 只存运行证据，不入库。日志目录跟随类别、领域和套件分流（如 `tests/logs/ai/harness/…`、`ai/tool/…`、`ai/engine/…`、`knowledge/foundation/…`）；不加结果摘要文件，保留对应运行的 `meta.json`、`timeline.jsonl`、`runtime-events.jsonl`、`llm-io.jsonl` 与 `artifacts.json`。测试报告、临时文件、应用数据和审核备份均放在测试工作区之外。
 
 ## 调度与缓存
 
@@ -44,13 +48,25 @@
 
 ## 执行与证据
 
-从统一入口选择类型、领域、套件、分组或用例：`pnpm test:unit`、`pnpm test:e2e`、`pnpm test:evals`。完整参数见 `node scripts/test/workflow.mjs --help`。真实模型连接使用[环境配置示例](../.env-example)，不得将凭据写入用例。
+统一入口为 `pnpm test`，必须显式选择范围，不提供全量入口：
 
-源码 E2E 构建当前源码；安装包 E2E 验证已有候选包并从系统入口启动，记录实际版本、程序位置和工作目录，身份不符或用例跳过不算候选包通过。网页抓取专项使用本地组件，首次运行或组件变更后先执行 `pnpm build:sidecar`。远控配对用例需 `NCURATOR_ACCOUNT_E2E_FIXTURE` 指定本地隔离账号服务；此项不证明真机或安装包行为。WPS 窗口联调默认要求文字、表格、演示均有实际证据，可用 `WPS_E2E_HOSTS` 显式选择本轮组件；未安装记环境跳过，所选组件未授权或无结果不能通过。
+```
+pnpm test -- --case <caseId> ...       指定场景，可重复传
+pnpm test -- --prd <需求编号> ...       展开该需求的产品 E2E
+pnpm test -- --evals <EV-编号> ...      展开该评估编号的 Evals
+pnpm test -- --unit [分类 ...]          全部 Unit 或按分类
+pnpm test -- --consent ...             放行 requiresConsent 场景
+```
+
+pnpm 需要 `--` 才会把参数透传给脚本。
+
+完整参数见 `node scripts/test/workflow.mjs --help`。真实模型连接使用[环境配置示例](../.env-example)，不得将凭据写入用例。
+
+源码 E2E 构建当前源码；安装包 E2E 验证已有候选包并从系统入口启动，记录实际版本、程序位置和工作目录，身份不符或用例跳过不算候选包通过。网页抓取用例使用本地组件，首次运行或组件变更后先执行 `pnpm build:sidecar`。远控配对用例需 `NCURATOR_ACCOUNT_E2E_FIXTURE` 指定本地隔离账号服务；此项不证明真机或安装包行为。WPS 窗口联调默认要求文字、表格、演示均有实际证据，可用 `WPS_E2E_HOSTS` 显式选择本轮组件；未安装记环境跳过，所选组件未授权或无结果不能通过。
 
 从领域、套件、分组、用例和运行 ID 定位证据：先从 `meta.json` 和 `timeline.jsonl` 核对目标、步骤与失败点，再看 `runtime-events.jsonl` 的实际事件、`llm-io.jsonl` 的模型交互和 `artifacts.json` 索引的成品、截图与 trace。敏感输入须限制采集。区分产品失败、环境阻塞、主动跳过和未执行；只有功能断言已通过、页面未崩溃且有框架先启动清理的证据时，才可把已知清理退出状态记作警告。失败保留原始证据，修复后另跑一轮。
 
-安装态回归按需求选择，证据续跑只复用与当前候选包、构建提交、平台和安装包哈希一致且经校验的原始报告；要求干净工作树与完整范围，变更、新增、失败或缺失证据的文件重新执行。规则见[发布手册](deploy/release.md)。
+安装态回归通过 `pnpm release test` 按需求、评估编号或场景选择，证据续跑只复用与当前候选包、构建提交、平台和安装包哈希一致且经校验的原始报告；变更、新增、失败或缺失证据的文件重新执行。规则见[发布手册](deploy/release.md)。
 
 ## 研究与评估
 

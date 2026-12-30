@@ -184,9 +184,9 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
 }) => {
   const { message } = App.useApp()
   const processExpanded = compact || (process?.expanded ?? !turn?.runFinished)
-  const startedAt = process?.startedAt ?? turn?.startedAt
-  const finishedAt = process ? process.finishedAt : turn?.finishedAt
-  const showHeader = !compact && (process?.showHeader ?? true)
+  const startedAt = process?.startedAt
+  const finishedAt = process?.finishedAt
+  const showHeader = !compact && Boolean(process?.showHeader)
   const [currentTime, setCurrentTime] = useState(() => Date.now())
   const processThoughts = useMemo(() => turn?.processThoughts || [], [turn?.processThoughts])
   const finalAnswerMarkdown = turn?.finalAnswerMarkdown || ''
@@ -281,43 +281,30 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
       <div className="space-y-4">
         {(startedAt && showHeader) || showTimeline ? (
           <div data-testid={`${workbenchSelectors.assistantProcessPrefix}-${messageId}`}>
-            {startedAt && showHeader ? (
-              process ? (
-                <button
-                  type="button"
-                  className="mb-2 flex w-full items-center justify-start gap-1.5 text-left text-[13px] leading-5 text-[var(--notion-text-faint)]"
-                  data-quote-expand="process"
-                  aria-expanded={processExpanded}
-                  aria-label={t(($) => $.workbench.activityLog, {
-                    value1: processExpanded
-                      ? t(($) => $.workbench.collapse)
-                      : t(($) => $.workbench.expand)
-                  })}
-                  data-testid={`${workbenchSelectors.assistantProcessTogglePrefix}-${messageId}`}
-                  onClick={process.toggle}
-                >
-                  <span
-                    data-testid={`${workbenchSelectors.assistantRunDurationPrefix}-${messageId}`}
-                  >
-                    {t(($) => (finishedAt ? $.workbench.duration : $.workbench.handled))}
-                    {formatRunDuration(startedAt, finishedAt ?? currentTime)}
-                  </span>
-                  {processExpanded ? (
-                    <HiChevronDown className="h-3.5 w-3.5 shrink-0" />
-                  ) : (
-                    <HiChevronRight className="h-3.5 w-3.5 shrink-0" />
-                  )}
-                </button>
-              ) : (
-                <div className="mb-2 flex items-center text-[14px] leading-6 text-[var(--notion-text)]">
-                  <span
-                    data-testid={`${workbenchSelectors.assistantRunDurationPrefix}-${messageId}`}
-                  >
-                    {t(($) => $.workbench.handled)}
-                    {formatRunDuration(startedAt, currentTime)}
-                  </span>
-                </div>
-              )
+            {process && startedAt && showHeader ? (
+              <button
+                type="button"
+                className="mb-2 flex w-full items-center justify-start gap-1.5 text-left text-[13px] leading-5 text-[var(--notion-text-faint)]"
+                data-quote-expand="process"
+                aria-expanded={processExpanded}
+                aria-label={t(($) => $.workbench.activityLog, {
+                  value1: processExpanded
+                    ? t(($) => $.workbench.collapse)
+                    : t(($) => $.workbench.expand)
+                })}
+                data-testid={`${workbenchSelectors.assistantProcessTogglePrefix}-${messageId}`}
+                onClick={process.toggle}
+              >
+                <span data-testid={`${workbenchSelectors.assistantRunDurationPrefix}-${messageId}`}>
+                  {t(($) => (finishedAt ? $.workbench.duration : $.workbench.handled))}
+                  {formatRunDuration(startedAt, finishedAt ?? currentTime)}
+                </span>
+                {processExpanded ? (
+                  <HiChevronDown className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <HiChevronRight className="h-3.5 w-3.5 shrink-0" />
+                )}
+              </button>
             ) : null}
             {showTimeline ? (
               <div className="space-y-1.5">

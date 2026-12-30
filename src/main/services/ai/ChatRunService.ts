@@ -170,6 +170,7 @@ export type ChatRunServiceDeps = {
   aiRunStore: AiRunStore
   computerUse?: ComputerUseService
   isImageGenerationEnabled: () => Promise<boolean>
+  getToolPreferences?: AiRunDeps['getToolPreferences']
   documentsStore: DocumentsStore
   embeddingService: EmbeddingService
   llmStore: LlmConfigStore
@@ -1905,6 +1906,7 @@ export class ChatRunService {
             subagentStore: this.deps.subagentStore,
             computerUse: this.deps.computerUse?.scope(runId),
             isImageGenerationEnabled: this.deps.isImageGenerationEnabled,
+            getToolPreferences: this.deps.getToolPreferences,
             documentsStore: this.deps.documentsStore,
             embeddingService: this.deps.embeddingService,
             ensureEmbeddingReady: this.deps.ensureEmbeddingReady,

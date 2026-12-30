@@ -1,3 +1,7 @@
+import type {
+  HumanRoundThought,
+  RuntimeToolsetId
+} from '../../../../src/main/services/ai/human/types'
 import type { AiArtifactRef, AiRunEvent, JsonObject } from '../../../../src/shared/types'
 
 export const filterAiRunEventsByType = <TType extends AiRunEvent['type']>(
@@ -5,6 +9,53 @@ export const filterAiRunEventsByType = <TType extends AiRunEvent['type']>(
   type: TType
 ): Extract<AiRunEvent, { type: TType }>[] =>
   events.filter((event): event is Extract<AiRunEvent, { type: TType }> => event.type === type)
+
+export const collectTerminalReviewCommandIds = (userMessage: string): string[] =>
+  Array.from(userMessage.matchAll(/命令 ID：([^\s]+)/gu), (match) => match[1])
+
+const buildThoughtMetadata = (input: { summary: string }): HumanRoundThought => ({
+  text: input.summary
+})
+
+export const buildLoadToolsetsDecision = (input: {
+  toolsetNames: RuntimeToolsetId[]
+  summary: string
+}): JsonObject => ({
+  thought: buildThoughtMetadata(input),
+  nextAction: {
+    action: 'toolset_loading',
+    wantLoadToolsetNames: input.toolsetNames
+  }
+})
+
+export const buildToolDecision = (input: {
+  toolName: string
+  args: JsonObject
+  summary: string
+}): JsonObject => ({
+  thought: buildThoughtMetadata(input),
+  nextAction: {
+    action: 'hand',
+    calls: [
+      {
+        toolName: input.toolName,
+        args: input.args
+      }
+    ]
+  }
+})
+
+export const buildCompleteTaskDecision = (input: {
+  summary: string
+  deliveryMarkdown?: string
+}): JsonObject => ({
+  thought: {
+    text: input.deliveryMarkdown || input.summary
+  },
+  nextAction: {
+    action: 'deliver'
+  }
+})
 
 const filterToolCallStartedEventsByName = (
   events: readonly AiRunEvent[],

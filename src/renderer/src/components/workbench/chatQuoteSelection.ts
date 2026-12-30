@@ -83,8 +83,8 @@ function highlight(node: HTMLElement, quote: ChatQuote) {
 }
 
 // A collapsed process only mounts its full narrative after expansion.
-export function revealQuote(quote: ChatQuote): boolean {
-  const section = document.querySelector<HTMLElement>(
+export function revealQuote(quote: ChatQuote, root: HTMLElement | null): boolean {
+  const section = root?.querySelector<HTMLElement>(
     `[data-message-id="${CSS.escape(quote.messageId)}"]`
   )
   if (!section) return false

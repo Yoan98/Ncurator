@@ -48,6 +48,30 @@ describe('workspace index job store', () => {
     if (tempDir) await fs.rm(tempDir, { recursive: true, force: true })
   })
 
+  it.each(['file', 'web'] as const)(
+    'blocks knowledge search only while a %s prepare job runs, and ends with the job',
+    async (sourceKind) => {
+      const jobs = storage.workspaceIndexJob
+      await jobs.failRunningJobs('reset')
+      expect(await jobs.hasRunningPrepareJob()).toBe(false)
+      for (const action of ['scan', 'prepare'] as const) {
+        for (const status of ['running', 'succeeded', 'failed', 'cancelled'] as const) {
+          await jobs.failRunningJobs('reset')
+          const job = createJob({
+            id: `gate-${sourceKind}-${action}-${status}`,
+            sourceKind,
+            status,
+            startedAt: NOW
+          })
+          await jobs.saveJob({ ...job, action })
+          expect(await jobs.hasRunningPrepareJob(), [sourceKind, action, status].join('/')).toBe(
+            action === 'prepare' && status === 'running'
+          )
+        }
+      }
+    }
+  )
+
   it('tracks the active job, persists progress, fails running jobs and ignores late updates', async () => {
     const jobs = storage.workspaceIndexJob
     const olderJob = createJob({ id: 'older-running-file-job', sourceKind: 'file', startedAt: NOW })

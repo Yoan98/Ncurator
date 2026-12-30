@@ -1,4 +1,8 @@
-import { casesForRequirements } from './requirement-selection.mjs'
+import {
+  casesForEvaluations,
+  casesForRequirements,
+  consentCaseIds
+} from './requirement-selection.mjs'
 import { readTestCaseIds } from './case-ids.mjs'
 import { createWindowsLiveProxyPreflight } from '../release/shared/live-proxy-preflight.mjs'
 import { readE2ESeedFixtures } from './e2e-seed-metadata.mjs'
@@ -33,17 +37,11 @@ const ROOT = process.cwd()
 const require = createRequire(import.meta.url)
 const TESTS_ROOT = path.join(ROOT, 'tests')
 const TEST_CASES_ROOT = path.join(TESTS_ROOT, 'case')
-const EVALS_OFFICE = path.join(TEST_CASES_ROOT, 'evals', 'ai', 'office')
+const EVALS_OFFICE = path.join(TEST_CASES_ROOT, 'evals', 'ai', 'harness', 'office')
 const OFFICE_HOLDOUT = path.join(EVALS_OFFICE, 'holdout')
 const WECHAT_LIVE = 'human-computer-use-wechat-delivery-live'
 const COMPUTER_USE_E2E = path.join(TEST_CASES_ROOT, 'e2e', 'workbench', 'run', 'computer-use')
-const PROVIDER_MATRIX_ROOT = path.join(
-  TEST_CASES_ROOT,
-  'e2e',
-  'workbench',
-  'conversation',
-  'provider-matrix'
-)
+const UNIT_ROOT = path.join(TEST_CASES_ROOT, 'unit')
 const resolveLocalBin = (name) =>
   path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? `${name}.cmd` : name)
 const PNPM_BIN = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
@@ -114,13 +112,12 @@ const removeNpmLifecycleEnv = () => {
 
 const parseArgs = (argv) => {
   const parsed = {
-    domain: '',
-    type: '',
-    suite: '',
-    groups: [],
-    excludeGroups: [],
     caseIds: [],
-    requirements: [],
+    prdIds: [],
+    evaluationIds: [],
+    unitAll: false,
+    unitCategories: [],
+    consent: false,
     runs: 1,
     target: 'source',
     bundles: [],
@@ -131,13 +128,9 @@ const parseArgs = (argv) => {
     invalidArgs: []
   }
   const valueOptions = new Set([
-    '--domain',
-    '--type',
-    '--suite',
-    '--group',
-    '--exclude-group',
     '--case',
-    '--requirement',
+    '--prd',
+    '--evals',
     '--runs',
     '--target',
     '--bundle',
@@ -147,18 +140,27 @@ const parseArgs = (argv) => {
   for (let index = 0; index < argv.length; index += 1) {
     const current = argv[index]
     const next = argv[index + 1]
+    if (current === '--unit') {
+      if (next && !next.startsWith('-')) {
+        parsed.unitCategories.push(next)
+        index += 1
+      } else {
+        parsed.unitAll = true
+      }
+      continue
+    }
+    if (current === '--consent') {
+      parsed.consent = true
+      continue
+    }
     if (valueOptions.has(current)) {
       if (!next || next.startsWith('-')) {
         parsed.invalidArgs.push(`${current} requires a value`)
         continue
       }
-      if (current === '--domain') parsed.domain = next
-      if (current === '--type') parsed.type = next
-      if (current === '--suite') parsed.suite = next
-      if (current === '--group') parsed.groups.push(next)
-      if (current === '--exclude-group') parsed.excludeGroups.push(next)
       if (current === '--case') parsed.caseIds.push(next)
-      if (current === '--requirement') parsed.requirements.push(next)
+      if (current === '--prd') parsed.prdIds.push(next)
+      if (current === '--evals') parsed.evaluationIds.push(next)
       if (current === '--target') parsed.target = next
       if (current === '--bundle') parsed.bundles.push(next)
       if (current === '--result') parsed.results.push(next)
@@ -269,15 +271,6 @@ const prepareKnowledgeCache = async (input) => {
   }
 }
 
-const resolveScopeDir = (input) => {
-  const parts = [TEST_CASES_ROOT]
-  if (input.type) parts.push(input.type)
-  if (input.domain && input.domain !== 'unit') parts.push(input.domain)
-  if (input.suite) parts.push(input.suite)
-  if (input.groups.length > 0) parts.push(...input.groups)
-  return path.join(...parts)
-}
-
 const isE2EFile = (filePath) => path.basename(filePath).endsWith('.e2e.test.ts')
 const isUnitFile = (filePath) => filePath.startsWith(path.join(TEST_CASES_ROOT, 'unit') + path.sep)
 const isEvalsFile = (filePath) =>
@@ -324,65 +317,30 @@ const caseIdsForFile = async (file) =>
   isUnitFile(file) ? [toCaseId(file)] : readTestCaseIds(file, await readFile(file, 'utf8'))
 
 export const findTestFiles = async (input) => {
-  const scopeDir = resolveScopeDir(input)
-  try {
-    const scopeStat = await stat(scopeDir)
-    if (!scopeStat.isDirectory()) return []
-  } catch {
-    return []
+  const caseIds = new Set(input.caseIds || [])
+  const categories = new Set(input.unitCategories || [])
+  for (const category of categories) {
+    const directory = path.join(UNIT_ROOT, category)
+    const exists = await stat(directory)
+      .then((entry) => entry.isDirectory())
+      .catch(() => false)
+    if (!exists) throw new Error(`unknown unit category: ${category}`)
   }
-
-  const allFiles = await walk(scopeDir)
-  const candidates = allFiles
-    .filter((filePath) => filePath.endsWith('.test.ts'))
-    // Evals holdout stays out of regular runs unless explicitly requested.
-    .filter(
-      (file) =>
-        path.dirname(file) !== OFFICE_HOLDOUT ||
-        scopeDir === OFFICE_HOLDOUT ||
-        input.caseIds.includes(toCaseId(file))
-    )
-    // These cases interact with the signed-in desktop. Only exact case IDs opt in.
-    .filter((filePath) => {
-      const id = toCaseId(filePath)
-      if (id !== WECHAT_LIVE && path.dirname(filePath) !== COMPUTER_USE_E2E) return true
-      return input.caseIds.includes(id)
-    })
-    .filter((filePath) => {
-      if (toCaseId(filePath) === 'remote-pairing')
-        return (
-          input.caseIds.includes('remote-pairing') ||
-          (input.target === 'source' && Boolean(process.env.NCURATOR_ACCOUNT_E2E_FIXTURE))
-        )
-      if (!filePath.startsWith(path.join(TEST_CASES_ROOT, 'e2e', 'account') + path.sep)) return true
-      if (toCaseId(filePath) === 'account-change-during-runs') {
-        return input.caseIds.includes('account-change-during-runs')
+  const allFiles = (await walk(TEST_CASES_ROOT)).filter((file) => file.endsWith('.test.ts'))
+  const selected = []
+  for (const file of allFiles) {
+    if (isUnitFile(file)) {
+      const category = path.relative(UNIT_ROOT, file).split(path.sep)[0]
+      if (input.unitAll || categories.has(category)) {
+        selected.push(file)
+        continue
       }
-      if (input.domain === 'account' || input.caseIds.includes(toCaseId(filePath))) return true
-      return input.target !== 'package' && Boolean(process.env.NCURATOR_ACCOUNT_E2E_FIXTURE)
-    })
-    .filter(
-      (filePath) =>
-        !filePath.startsWith(`${PROVIDER_MATRIX_ROOT}${path.sep}`) ||
-        input.caseIds.includes(toCaseId(filePath))
-    )
-    .filter((filePath) => {
-      if (input.excludeGroups.length === 0) return true
-      const segments = path.relative(TEST_CASES_ROOT, filePath).split(path.sep)
-      return !input.excludeGroups.some((group) => segments.includes(group))
-    })
-    .filter((filePath) => {
-      if (!input.type) return true
-      if (input.type === 'e2e') return isE2EFile(filePath)
-      if (input.type === 'unit') return isUnitFile(filePath)
-      return isEvalsFile(filePath)
-    })
-  if (input.caseIds.length === 0) return candidates.sort()
-  const requested = new Set(input.caseIds)
-  const matches = await Promise.all(
-    candidates.map(async (file) => (await caseIdsForFile(file)).some((id) => requested.has(id)))
-  )
-  return candidates.filter((_, index) => matches[index]).sort()
+    }
+    if (caseIds.size > 0 && (await caseIdsForFile(file)).some((id) => caseIds.has(id))) {
+      selected.push(file)
+    }
+  }
+  return [...new Set(selected)].sort()
 }
 
 const appendNodeOption = (existing, option) => {
@@ -653,11 +611,6 @@ const validateTestArchitecture = () => {
   return result.status
 }
 
-const formatScope = (input) =>
-  [[input.domain, input.suite, ...input.groups].filter(Boolean).join('/'), input.type]
-    .filter(Boolean)
-    .join(' ')
-
 const runE2ETestFilesConcurrently = async (
   testFiles,
   targets,
@@ -788,9 +741,7 @@ const runE2ETestFilesConcurrently = async (
       caseEnv.NCURATOR_E2E_SEED_PREPARED = '1'
     }
     let code = await runVitest({
-      configPath: task.testFile.startsWith(`${PROVIDER_MATRIX_ROOT}${path.sep}`)
-        ? 'vitest.provider-matrix.config.mts'
-        : configPath,
+      configPath,
       testFiles: [task.testFile],
       env: caseEnv,
       testNamePattern,
@@ -934,79 +885,90 @@ const cleanupStaleE2ETempRoot = async (e2eTempRoot) => {
 }
 
 export const includeReleaseGateSelection = async (input, selectedFiles) => {
-  if (input.caseIds.length > 0) {
-    const declared = new Set((await Promise.all(selectedFiles.map(caseIdsForFile))).flat())
-    const missing = input.caseIds.filter((caseId) => !declared.has(caseId))
-    if (missing.length) {
-      throw new Error(
-        `no ${input.type === 'e2e' ? 'E2E' : input.type} cases match --case ${missing.join(', ')} within ${formatScope(input)}`
-      )
-    }
-  }
-
-  if (input.type !== 'e2e' || input.target !== 'package' || !input.gateCaseIds?.length)
+  if (input.target !== 'package' || !input.gateCaseIds?.length)
     return { input, testFiles: selectedFiles }
-  const gates = await findTestFiles({
-    ...input,
-    domain: '',
-    suite: '',
-    groups: [],
-    excludeGroups: [],
-    caseIds: input.gateCaseIds
-  })
+  const gates = await findTestFiles({ ...input, caseIds: input.gateCaseIds })
   const gateFiles = input.gateCaseIds.map((caseId) => {
     const file = gates.find((filePath) => toCaseId(filePath) === caseId)
     if (!file) throw new Error(`Missing required package gate file: ${caseId}`)
     return file
   })
   return {
-    input: input.caseIds.length
-      ? { ...input, caseIds: [...new Set([...input.caseIds, ...input.gateCaseIds])] }
-      : input,
+    input: { ...input, caseIds: [...new Set([...input.caseIds, ...input.gateCaseIds])] },
     testFiles: [...new Set([...gateFiles, ...selectedFiles])]
   }
 }
 
-const runTypeWorkflow = async (input) => {
-  let testFiles = await findTestFiles(input)
-  const sendingWechat = testFiles.some((file) => toCaseId(file) === WECHAT_LIVE)
-  if (sendingWechat && (input.runs !== 1 || input.caseIds.length !== 1 || testFiles.length !== 1))
+const runUnitAndEvalFiles = async (input, testFiles, kind, runtimeEnv) => {
+  const { performanceFiles, regularFiles } = partitionNodeTestFiles(testFiles)
+  const groups = [
+    {
+      configPath: 'vitest.node.config.mts',
+      testFiles: performanceFiles,
+      env: runtimeEnv,
+      workers: 1,
+      deadlineAt: input.deadlineAt
+    },
+    {
+      configPath: kind === 'evals' ? 'vitest.evals.config.mts' : 'vitest.node.config.mts',
+      testFiles: regularFiles,
+      env: runtimeEnv,
+      live: kind === 'evals',
+      workers: kind === 'evals' ? LIVE_WORKERS : BACKEND_WORKERS,
+      deadlineAt: input.deadlineAt
+    }
+  ].filter((group) => group.testFiles.length > 0)
+  let exitCode = 0
+  for (const group of groups) {
+    const code = await runVitest(group)
+    if (code !== 0) exitCode = code
+  }
+  return exitCode
+}
+
+const runSelection = async (input) => {
+  // --prd / --evals expand to case ids; each id runs wherever it is declared
+  // (unit, eval or product E2E) in the same run, with one deduplicated file set.
+  let files = await findTestFiles(input)
+  const declared = new Set((await Promise.all(files.map(caseIdsForFile))).flat())
+  const missing = input.caseIds.filter((id) => !declared.has(id))
+  if (missing.length) throw new Error(`no test cases match ${missing.join(', ')}`)
+  const withGates = await includeReleaseGateSelection(input, files)
+  input = withGates.input
+  files = withGates.testFiles
+
+  const unitFiles = files.filter(isUnitFile)
+  const evalsFiles = files.filter(isEvalsFile)
+  const e2eFiles = files.filter((file) => isE2EFile(file))
+  const hasE2E = e2eFiles.length > 0
+  const hasUnit = unitFiles.length > 0
+  const hasEvals = evalsFiles.length > 0
+
+  if (hasE2E) {
+    const validationCode = validateE2EContract()
+    if (validationCode !== 0) return { exitCode: validationCode, e2eResults: [] }
+  }
+
+  const sendingWechat = e2eFiles.some((file) => toCaseId(file) === WECHAT_LIVE)
+  if (sendingWechat && (input.runs !== 1 || input.caseIds.length !== 1 || e2eFiles.length !== 1))
     throw new Error('微信真实发送只能单独执行一次，不能批量运行或重复运行。')
   if (
     sendingWechat ||
-    (input.target === 'source' && testFiles.some((file) => path.dirname(file) === COMPUTER_USE_E2E))
+    (hasE2E &&
+      input.target === 'source' &&
+      e2eFiles.some((file) => path.dirname(file) === COMPUTER_USE_E2E))
   ) {
     const { ensureDevelopmentComputerUse } = await import('../build/computer-use/prepare.mjs')
     await ensureDevelopmentComputerUse()
   }
-  if (testFiles.length === 0) {
-    if (input.caseIds.length > 0) {
-      throw new Error(
-        `no test files match --case ${input.caseIds.join(', ')} within ${formatScope(input)}`
-      )
-    }
-    if (input.gateCaseIds?.length && (input.domain || input.suite || input.groups.length))
-      throw new Error(`no release regression tests match explicit scope: ${formatScope(input)}`)
-    process.stdout.write(`[test-workflow] no tests found for ${formatScope(input)}\n`)
-    return { exitCode: 0, e2eResults: [] }
-  }
 
-  const withGates = await includeReleaseGateSelection(input, testFiles)
-  input = withGates.input
-  testFiles = withGates.testFiles
-
-  const nativeTarget = input.type === 'e2e' ? 'electron' : 'node'
-  // Vitest matches the full suite and test title. Anchor the final case name.
-  const escapedIds = input.caseIds.map((id) => id.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
-  const testNamePattern = escapedIds.length ? `(?:^|\\s)(?:${escapedIds.join('|')})$` : ''
   let runtimeEnv = input.e2eEnv || {}
-  if (testFiles.some((file) => path.dirname(file) === OFFICE_HOLDOUT))
+  if (e2eFiles.some((file) => path.dirname(file) === OFFICE_HOLDOUT))
     runtimeEnv.NCURATOR_OFFICE_HOLDOUT_RUN = '1'
   if (sendingWechat) runtimeEnv.NCURATOR_WECHAT_LIVE_RUN = WECHAT_LIVE
+
   let e2eTargets = input.e2eTargets || []
-  if (input.type === 'e2e') {
-    // The Windows sandbox must set an integrity label on its own run directory.
-    // A repository on a secondary drive may grant Modify but not WRITE_OWNER.
+  if (hasE2E) {
     const e2eTempRoot = path.resolve(
       String(process.env.NCURATOR_E2E_TEMP_ROOT || '').trim() ||
         (process.platform === 'win32'
@@ -1023,42 +985,33 @@ const runTypeWorkflow = async (input) => {
         `[test-workflow] cleaned ${removedTempCount} stale E2E temp dir(s) in ${e2eTempRoot}\n`
       )
     }
-    runtimeEnv = {
-      ...runtimeEnv,
-      NCURATOR_E2E_TEMP_ROOT: e2eTempRoot
-    }
+    runtimeEnv = { ...runtimeEnv, NCURATOR_E2E_TEMP_ROOT: e2eTempRoot }
     e2eTargets = e2eTargets.map((target) => ({
       ...target,
       env: { ...target.env, NCURATOR_E2E_TEMP_ROOT: e2eTempRoot }
     }))
   }
-  if (input.type === 'e2e' && input.target === 'package') {
+
+  if (hasE2E && input.target === 'package') {
     const nativeCode = prepareBetterSqliteNative('node')
-    if (nativeCode !== 0) {
-      return { exitCode: nativeCode, e2eResults: [] }
-    }
+    if (nativeCode !== 0) return { exitCode: nativeCode, e2eResults: [] }
   }
-  if (input.type !== 'e2e' || input.target === 'source') {
+  const needsNodeNative = hasUnit || hasEvals
+  const needsElectronNative = hasE2E && input.target === 'source'
+  if (needsNodeNative || needsElectronNative) {
+    const nativeTarget = needsElectronNative ? 'electron' : 'node'
     const nativeCode = prepareBetterSqliteNative(nativeTarget)
-    if (nativeCode !== 0) {
-      return { exitCode: nativeCode, e2eResults: [] }
-    }
+    if (nativeCode !== 0) return { exitCode: nativeCode, e2eResults: [] }
     const nodePtyNativeCode = prepareNodePtyNative(nativeTarget)
-    if (nodePtyNativeCode !== 0) {
-      return { exitCode: nodePtyNativeCode, e2eResults: [] }
-    }
+    if (nodePtyNativeCode !== 0) return { exitCode: nodePtyNativeCode, e2eResults: [] }
     const nativeBinding = resolveBetterSqliteNativeBinding(nativeTarget)
-    if (!nativeBinding.ok) {
-      return { exitCode: 1, e2eResults: [] }
-    }
+    if (!nativeBinding.ok) return { exitCode: 1, e2eResults: [] }
     runtimeEnv = { ...nativeBinding.env, ...runtimeEnv }
   }
 
-  if (input.type === 'e2e' && input.target === 'source') {
+  if (hasE2E && input.target === 'source') {
     const buildCode = buildE2EApp(runtimeEnv)
-    if (buildCode !== 0) {
-      return { exitCode: buildCode, e2eResults: [] }
-    }
+    if (buildCode !== 0) return { exitCode: buildCode, e2eResults: [] }
     runtimeEnv.NCURATOR_E2E_APP_TARGET = 'source'
     const buildFingerprint = await hashBuildDirectories([
       path.join(ROOT, 'out', 'main'),
@@ -1076,7 +1029,7 @@ const runTypeWorkflow = async (input) => {
     e2eTargets = [{ id: 'source', env: runtimeEnv }]
   }
 
-  if (input.type === 'evals') {
+  if (hasEvals) {
     const cache = await prepareKnowledgeCache({
       namespace: 'evals',
       buildFingerprint: '',
@@ -1089,44 +1042,27 @@ const runTypeWorkflow = async (input) => {
     }
   }
 
+  const escapedIds = input.caseIds.map((id) => id.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+  const testNamePattern = escapedIds.length ? `(?:^|\\s)(?:${escapedIds.join('|')})$` : ''
+
   let exitCode = 0
   const e2eResults = []
-  for (let iteration = 0; iteration < input.runs; iteration += 1) {
-    if (input.type !== 'e2e') {
-      const { performanceFiles, regularFiles } = partitionNodeTestFiles(testFiles)
-      const groups = [
-        {
-          configPath: 'vitest.node.config.mts',
-          testFiles: performanceFiles,
-          env: runtimeEnv,
-          workers: 1,
-          deadlineAt: input.deadlineAt
-        },
-        {
-          configPath: input.type === 'evals' ? 'vitest.evals.config.mts' : 'vitest.node.config.mts',
-          testFiles: regularFiles,
-          env: runtimeEnv,
-          live: input.type === 'evals',
-          workers: input.type === 'evals' ? LIVE_WORKERS : BACKEND_WORKERS,
-          deadlineAt: input.deadlineAt
-        }
-      ].filter((group) => group.testFiles.length > 0)
-
-      for (const group of groups) {
-        const code = await runVitest(group)
-        if (code !== 0) {
-          exitCode = code
-        }
-      }
-    } else {
+  if (hasUnit) {
+    exitCode = await runUnitAndEvalFiles(input, unitFiles, 'unit', input.e2eEnv || {})
+  }
+  if (exitCode === 0 && hasEvals) {
+    exitCode = await runUnitAndEvalFiles(input, evalsFiles, 'evals', runtimeEnv)
+  }
+  if (exitCode === 0 && hasE2E) {
+    for (let iteration = 0; iteration < input.runs; iteration += 1) {
       const runResult = await runE2ETestFilesConcurrently(
-        testFiles,
+        e2eFiles,
         e2eTargets,
         testNamePattern,
         input.deadlineAt,
         'vitest.e2e.config.mts',
         {
-          requireEvidence: Boolean(input.requirements?.length),
+          requireEvidence: Boolean(input.caseIds.length),
           gateCaseIds: input.gateCaseIds,
           previousResults: input.previousResults,
           retestFiles: input.retestFiles
@@ -1135,38 +1071,53 @@ const runTypeWorkflow = async (input) => {
       e2eResults.push(...runResult.results)
       if (runResult.exitCode !== 0) {
         exitCode = runResult.exitCode
+        break
       }
     }
   }
-
   return { exitCode, e2eResults }
 }
 
-const USAGE = `CubeBun 测试 runner
+const USAGE = `CubeBun 测试入口
 
-用法:
-  node scripts/test/workflow.mjs [选项]
+用法（pnpm 需要 -- 透传参数）:
+  pnpm test -- --case <caseId> ...       运行指定场景，可重复传入
+  pnpm test -- --prd <需求编号> ...       运行该需求的产品 E2E
+  pnpm test -- --evals <EV-编号> ...      运行该评估编号的 Evals
+  pnpm test -- --unit [分类 ...]          运行全部或指定分类的 Unit
 
 选项:
-  --domain <ai|knowledge|unit|account|settings|workbench>  测试域；默认全量
-  --type <unit|evals|e2e>              选择 Unit、Evals 或产品 E2E
-  --requirement <id>                    运行需求下的所有场景，可重复传入
-  --suite <suite>                        过滤 suite
-  --group <group>                        过滤 group，可重复传入
-  --exclude-group <group>                排除 group，可重复传入
-  --case <caseId>                        只执行指定 case，可重复传入
-  --runs <n>                             重复执行次数，默认 1
-  --target <source|package>              目标，默认 source
-  --bundle <release-bundle.json>         正式包 bundle，可重复传入
-  --result <path>                        bundle 结果路径，可重复传入
-  --fresh-knowledge-cache                删除知识库缓存强制重建
-  -h, --help                             显示本帮助并退出
+  --case <caseId>              指定场景，可重复传入；Unit 用文件名
+  --prd <需求编号>              展开该需求关联的 E2E 场景，可重复传入
+  --evals <EV-编号>             展开该评估编号关联的 Evals 用例，可重复传入
+  --unit [分类 ...]             不传分类运行全部 Unit；传分类按目录选择
+  --consent                     允许运行 requiresConsent 场景
+  --runs <n>                    重复执行次数，默认 1
+  --fresh-knowledge-cache       删除知识库缓存强制重建
+  -h, --help                    显示本帮助并退出
 
 注意:
-  不带任何过滤参数会执行全量测试（含 live 真实模型调用），会消耗真实 API 额度。
-  服务商矩阵按用例运行，正式包默认包含CubeBun模型必验用例。
-  请使用 --domain/--suite/--case 缩小范围；未知参数会导致立即报错退出。
+  必须显式选择范围；不传入任何选择参数会直接报错，不提供全量入口。
+  真实模型调用与外部服务消耗真实额度，按授权范围选择。
 `
+
+export const resolveSelection = async (args) => {
+  if (args.prdIds.length > 0) {
+    for (const id of args.prdIds) {
+      const { cases } = casesForRequirements([id])
+      args.caseIds.push(...cases)
+    }
+  }
+  if (args.evaluationIds.length > 0) {
+    for (const id of args.evaluationIds) {
+      const { cases } = casesForEvaluations([id])
+      args.caseIds.push(...cases)
+    }
+  }
+  args.caseIds = [...new Set(args.caseIds)]
+  args.unitCategories = [...new Set(args.unitCategories)]
+  return args
+}
 
 export const runTestWorkflow = async (argv, options = {}) => {
   removeNpmLifecycleEnv()
@@ -1195,31 +1146,8 @@ export const runTestWorkflow = async (argv, options = {}) => {
       ? configuredDeadlineMs
       : RUNNER_DEADLINE_MS)
 
-  const expectedTypeByDomain = {
-    ai: 'evals',
-    knowledge: 'evals',
-    unit: 'unit',
-    account: 'e2e',
-    settings: 'e2e',
-    workbench: 'e2e'
-  }
-  if (args.domain) {
-    const expectedType = expectedTypeByDomain[args.domain]
-    if (!expectedType) throw new Error(`unsupported --domain: ${args.domain}`)
-    if (!args.type) args.type = expectedType
-    if (args.type !== expectedType) {
-      throw new Error(`${args.domain} 测试只允许 --type ${expectedType}`)
-    }
-  }
-  if (args.type && !['evals', 'unit', 'e2e'].includes(args.type)) {
-    throw new Error(`unsupported --type: ${args.type}`)
-  }
-
   if (!['source', 'package'].includes(args.target)) {
     throw new Error(`unsupported --target: ${args.target}`)
-  }
-  if (args.target === 'package' && args.type !== 'e2e') {
-    throw new Error('--target package 只能与 --type e2e 一起使用')
   }
   if (args.target === 'package' && args.bundles.length === 0) {
     throw new Error('--target package 必须提供 --bundle <release-bundle.json>')
@@ -1231,38 +1159,38 @@ export const runTestWorkflow = async (argv, options = {}) => {
     throw new Error('--result 只能与 --target package 一起使用')
   }
 
-  if (args.requirements.length) {
-    if (
-      args.type !== 'e2e' ||
-      args.domain ||
-      args.suite ||
-      args.groups.length ||
-      args.excludeGroups.length ||
-      args.caseIds.length
-    )
-      throw new Error('--requirement 仅用于 E2E，不能混用场景或目录过滤')
-    args.caseIds = casesForRequirements(args.requirements)
-  } else {
-    const architectureValidationCode = validateTestArchitecture()
-    if (architectureValidationCode !== 0) process.exit(architectureValidationCode)
+  await resolveSelection(args)
+  const hasSelection =
+    args.caseIds.length > 0 || args.unitAll || args.unitCategories.length > 0
+  if (!hasSelection) {
+    process.stderr.write('必须显式选择测试范围：--case、--prd、--evals 或 --unit\n\n')
+    process.stderr.write(USAGE)
+    process.exit(2)
+  }
+
+  const architectureValidationCode = validateTestArchitecture()
+  if (architectureValidationCode !== 0) process.exit(architectureValidationCode)
+
+  if (args.caseIds.length > 0) {
+    const consentCases = new Set(consentCaseIds())
+    const blocked = args.caseIds.filter((id) => consentCases.has(id))
+    if (blocked.length > 0 && !args.consent) {
+      throw new Error(
+        `以下场景需要显式授权，请确认后加 --consent：${blocked.join(', ')}`
+      )
+    }
   }
 
   let exitCode = 0
   let packageTargets = []
 
   try {
-    if (!args.type || args.type === 'e2e') {
-      const validationCode = validateE2EContract()
-      if (validationCode !== 0) process.exit(validationCode)
-    }
-
-    if (args.type === 'e2e' && args.target === 'package') {
+    if (args.target === 'package' && args.caseIds.length > 0) {
       if (args.results.length > 0 && args.results.length !== args.bundles.length) {
         throw new Error(
           'each --bundle must have a matching --result when result paths are provided'
         )
       }
-      packageTargets = []
       for (const [index, bundle] of args.bundles.entries()) {
         const session = await preparePackagedE2EApplication(bundle, {
           resultPath: args.results[index] || ''
@@ -1291,50 +1219,37 @@ export const runTestWorkflow = async (argv, options = {}) => {
       }
     }
 
-    for (const type of ['unit', 'evals']) {
-      if (args.type && args.type !== type) continue
-      const result = await runTypeWorkflow({ ...args, type, deadlineAt })
-      exitCode = result.exitCode
-      if (exitCode) break
-    }
-
-    if (exitCode === 0 && (!args.type || args.type === 'e2e')) {
-      const result = await runTypeWorkflow({
-        ...args,
-        type: 'e2e',
-        e2eTargets: packageTargets.map(({ id, env }) => ({
-          id,
-          env,
-        })),
-        deadlineAt
+    const result = await runSelection({
+      ...args,
+      deadlineAt,
+      e2eTargets: packageTargets.map(({ id, env }) => ({ id, env }))
+    })
+    exitCode = result.exitCode
+    for (const target of packageTargets) {
+      const executed = result.e2eResults.filter((test) => test.targetId === target.id)
+      const targetTests = mergeE2ETestResults(
+        options.previousResults.filter((test) => test.targetId === target.id),
+        executed,
+        options.testCommit
+      )
+      const targetStatus =
+        targetTests.length > 0 &&
+        targetTests.every((test) => passedPackageTest(test, target.session.artifactSha256))
+          ? 'passed'
+          : 'failed'
+      if (targetStatus !== 'passed') exitCode = exitCode || 1
+      target.session.writeSummary({
+        status: targetStatus,
+        tests: targetTests,
+        knowledgeCache: {
+          knowledgeCacheEnabled: target.knowledgeCache.knowledgeCacheEnabled,
+          knowledgeCachePath: target.knowledgeCache.knowledgeCachePath,
+          knowledgeCacheNamespace: target.knowledgeCache.knowledgeCacheNamespace,
+          buildFingerprint: target.knowledgeCache.buildFingerprint,
+          ...(await readCaseKnowledgeStats(targetTests)),
+          seedRoot: target.env.NCURATOR_E2E_KNOWLEDGE_SEED_ROOT || null
+        }
       })
-      exitCode = result.exitCode
-      for (const target of packageTargets) {
-        const executed = result.e2eResults.filter((test) => test.targetId === target.id)
-        const targetTests = mergeE2ETestResults(
-          args.previousResults.filter((test) => test.targetId === target.id),
-          executed,
-          options.testCommit
-        )
-        const targetStatus =
-          targetTests.length > 0 &&
-          targetTests.every((test) => passedPackageTest(test, target.session.artifactSha256))
-            ? 'passed'
-            : 'failed'
-        if (targetStatus !== 'passed') exitCode = exitCode || 1
-        target.session.writeSummary({
-          status: targetStatus,
-          tests: targetTests,
-          knowledgeCache: {
-            knowledgeCacheEnabled: target.knowledgeCache.knowledgeCacheEnabled,
-            knowledgeCachePath: target.knowledgeCache.knowledgeCachePath,
-            knowledgeCacheNamespace: target.knowledgeCache.knowledgeCacheNamespace,
-            buildFingerprint: target.knowledgeCache.buildFingerprint,
-            ...(await readCaseKnowledgeStats(targetTests)),
-            seedRoot: target.env.NCURATOR_E2E_KNOWLEDGE_SEED_ROOT || null
-          }
-        })
-      }
     }
   } finally {
     let cleanupFailed = false

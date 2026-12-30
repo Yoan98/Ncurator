@@ -40,6 +40,7 @@ import {
   finalizeDelivery
 } from './finalizeDelivery'
 import { LlmOutputTruncatedError } from '../../../errors'
+import { snapshotToolPreferences } from '../../toolsets'
 
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
@@ -82,11 +83,12 @@ export const createBrainNode = (input: {
       input.cache.currentUserMessageIndex = brainProjection.currentUserMessageIndex + 1
     }
 
-    state = await refreshSystemContext({ ...input, state })
+    const ctx = snapshotToolPreferences(input.ctx)
+    state = await refreshSystemContext({ ...input, ctx, state })
 
     const tools = buildAvailableTools({
       cache: input.cache,
-      ctx: input.ctx,
+      ctx,
       runId: input.ctx.runId,
       taskId: state.task.taskId,
       loadedToolsetIds: state.toolsets.loadedToolsetIds
@@ -129,7 +131,7 @@ export const createBrainNode = (input: {
       const { messages: projectedMessages, tokenEstimate: requestMessageTokenEstimate } =
         await projectMainModelRequest(messages)
       const requestTokenEstimate =
-        requestMessageTokenEstimate + estimateToolTokens(input.ctx, state.toolsets.loadedToolsetIds)
+        requestMessageTokenEstimate + estimateToolTokens(ctx, state.toolsets.loadedToolsetIds)
       const roundId = randomUUID()
       let streamClassifiedAsThought = false
       input.ctx.sendEvent({

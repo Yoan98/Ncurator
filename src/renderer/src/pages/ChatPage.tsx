@@ -1,6 +1,7 @@
 import { NativeOverlay } from '../components/workbench/NativeOverlay'
 import { measurePartnerSwitch } from '../services/clientPerformance'
 import SideChatPane from '../components/workbench/SideChatPane'
+import { readContextUsage } from '../services/contextUsage'
 import { useSideDrafts, temporaryPanels } from '../components/workbench/sideSessionState'
 import { ChatSelectionToolbar, QuoteGroup, QuoteNavigation } from '../components/workbench/ChatQuotes'
 import { useViewedCompletion } from '../components/workbench/useViewedCompletion'
@@ -124,8 +125,7 @@ import {
 } from '../../../shared/workbench/messageTimeline'
 import { collectUserMessageTimeIds } from '../../../shared/workbench/messageTimeLabel'
 import WorkbenchContentPanel from '../components/workbench/WorkbenchContentPanel'
-import {activityGroup} from '../components/workbench/activityGroup'
-import AssistantActivity from '../components/workbench/AssistantActivity'
+import { ConversationTaskReceipt } from '../components/workbench/AssistantActivity'
 import { BackgroundTaskButtons } from '../components/workbench/BackgroundTaskPanel'
 import { useBackgroundTasks } from '../components/workbench/useBackgroundTasks'
 import { isTaskReceipt, isUserAuthoredMessage, type BackgroundTask } from '../../../shared/workbench/backgroundTasks'
@@ -205,12 +205,8 @@ import {
   projectProcessGroups
 } from '../components/workbench/messageLogProjection'
 import { resumeAssistantTurnFromLive } from '../components/workbench/partnerLiveTurns'
-import {
-  conversationProcessState,
-  groupConversationChanges,
-  indexTerminalTasks,
-  projectConversationProcesses
-} from '../components/workbench/conversationProcesses'
+import { groupConversationChanges, indexTerminalTasks } from '../components/workbench/conversationProcesses'
+import { useConversationProcesses } from '../components/workbench/useConversationProcesses'
 import ConversationFileChanges from '../components/workbench/ConversationFileChanges'
 import {
   filterVisibleFileChangeRecords,
@@ -920,7 +916,6 @@ const ChatPage: React.FC = () => {
   const [partnersListHydrated, setPartnersListHydrated] = useState(false)
   const [currentPartnerId, setCurrentPartnerId] = useState<string | null>(null)
   const backgroundTasks = useBackgroundTasks(currentPartnerId)
-  const [expandedProcesses, setExpandedProcesses] = useState<Record<string, boolean>>({})
   const [currentMessages, setMessageLog] = useState<ChatMessage[]>([])
   const tasksById = useMemo(() => new Map(backgroundTasks.map(task => [task.id, task])), [backgroundTasks])
   const terminalsByRun = useMemo(() => indexTerminalTasks(backgroundTasks), [backgroundTasks])
@@ -2895,25 +2890,14 @@ const ChatPage: React.FC = () => {
       return
     }
     try {
-      const response = await window.api.aiContextUsageGet({ partnerId })
-      if (!response.success) {
-        console.warn('Failed to refresh context usage', response.error)
-        return
-      }
+      const usage = await readContextUsage({ partnerId })
       if (
         requestId !== contextUsageRequestRef.current ||
         partnerId !== currentPartnerIdRef.current
       ) {
         return
       }
-      setContextUsage({
-        partnerId,
-        contextWindowTokens: response.contextWindowTokens || 0,
-        usedContextTokens: response.usedContextTokens || 0,
-        ratio: response.ratio || 0,
-        basis: response.basis || 'estimate',
-        updatedAt: response.updatedAt || Date.now()
-      })
+      setContextUsage(usage)
     } catch (error) {
       // Context usage is advisory; failures should not block chat, but a silent
       // failure leaves a stale ring on screen, so keep it observable.
@@ -4126,28 +4110,26 @@ const ChatPage: React.FC = () => {
   )
 
   const activeSideId = contentPanel.kind === 'side_chat' ? contentPanel.sessionId : undefined
-  const askInSideChat = useCallback(
-    async (quotes: ChatQuote[] = [], create = true) => {
+  const addQuotesToActiveSide = useCallback(
+    (quotes: ChatQuote[]) => {
+      if (!activeSideId || contentPanelCollapsed) return
+      setSideDrafts((prev) => {
+        const existing = prev[activeSideId]
+        if (!existing) return prev
+        return {
+          ...prev,
+          [activeSideId]: {
+            ...existing,
+            draft: { ...existing.draft, quotes: [...(existing.draft.quotes ?? []), ...quotes] }
+          }
+        }
+      })
+    },
+    [activeSideId, contentPanelCollapsed, setSideDrafts]
+  )
+  const addChatTab = useCallback(
+    async () => {
       if (!currentPartnerId) return
-      if (!create && activeSideId && sideDrafts[activeSideId]) {
-        setSideDrafts((prev) => {
-          const existing = prev[activeSideId]
-          return existing
-            ? {
-                ...prev,
-                [activeSideId]: {
-                  ...existing,
-                  draft: {
-                    ...existing.draft,
-                    quotes: [...(existing.draft.quotes ?? []), ...quotes]
-                  }
-                }
-              }
-            : prev
-        })
-        expandContentPanel()
-        return
-      }
       try {
         const id = await window.api.sideChatOpen(currentPartnerId)
         if (currentPartnerIdRef.current !== currentPartnerId) {
@@ -4157,7 +4139,7 @@ const ChatPage: React.FC = () => {
         setSideDrafts((prev) => ({
           ...prev,
           [id]: {
-            draft: { ...createEmptyComposerDraft(), quotes },
+            draft: createEmptyComposerDraft(),
             version: 0,
             busy: false,
             sent: false,
@@ -4175,11 +4157,8 @@ const ChatPage: React.FC = () => {
       }
     },
     [
-      activeSideId,
       currentPartnerId,
       contentPanel.kind,
-      sideDrafts,
-      expandContentPanel,
       loadPartners,
       openResourceTab,
       tabWorkspace.activeTabId,
@@ -4187,7 +4166,6 @@ const ChatPage: React.FC = () => {
       setSideDrafts
     ]
   )
-  const addChatTab = useCallback(() => void askInSideChat(), [askInSideChat])
 
   const removeResourceTabs = useCallback(
     (closing: WorkbenchResourceTab[]): void => {
@@ -5392,30 +5370,18 @@ const ChatPage: React.FC = () => {
     })
   }
 
+  const processes = useConversationProcesses(currentMessages, assistantTurns, tasksById)
+
   const renderUserMessage = (messageItem: ChatMessage): React.ReactNode => {
     if (isTaskReceipt(messageItem)) {
-      const task = messageItem.inputTaskId ? tasksById.get(messageItem.inputTaskId) : undefined
-      const group = processes.receiptGroup(messageItem, task)
-      if (group && !conversationProcessState(group, expandedProcesses).expanded) return null
-      const receipt = {
-        kind: 'receipt' as const,
-        id: messageItem.id,
-        createdAt: messageItem.timestamp,
-        message: messageItem
-      }
-      return (
-        <AssistantActivity
+      return processes.isReceiptVisible(messageItem) ? (
+        <ConversationTaskReceipt
           key={messageItem.id}
-          entry={{
-            kind: 'activity',
-            id: messageItem.id,
-            category: activityGroup(receipt, tasksById),
-            rows: [receipt]
-          }}
+          message={messageItem}
           tasksById={tasksById}
           onOpenTask={openBackgroundTaskById}
         />
-      )
+      ) : null
     }
     const contentNodes = getUserMessageContentNodes(messageItem)
     const canEdit =
@@ -5487,10 +5453,6 @@ const ChatPage: React.FC = () => {
     )
   }
 
-  const processes = useMemo(
-    () => projectConversationProcesses(currentMessages, assistantTurns, tasksById),
-    [currentMessages, assistantTurns, tasksById]
-  )
   const changesByConversation = useMemo(
     () => groupConversationChanges(
       filterVisibleFileChangeRecords(partnerFileChangeRecords, getUserAttachmentPaths(currentMessages))
@@ -5520,10 +5482,8 @@ const ChatPage: React.FC = () => {
     }
 
     const group = processes.byMessage.get(messageItem.id)
-    const running = group?.finishedAt === undefined
-    const processState = group && conversationProcessState(group, expandedProcesses)
     const runId = turn.runId || messageItem.runId || messageItem.id
-    const changes = group && !running && group.lastId === messageItem.id
+    const changes = group?.finishedAt !== undefined && group.lastId === messageItem.id
       ? changesByConversation.get(group.id)
       : undefined
     return (
@@ -5546,18 +5506,7 @@ const ChatPage: React.FC = () => {
           onOpenTask={openBackgroundTaskById}
           tasksById={tasksById}
           terminalTasks={terminalsByRun.get(runId)}
-          process={group && processState ? {
-            showHeader: group.firstId === messageItem.id,
-            retained: group.retained,
-            expanded: processState.expanded,
-            startedAt: group.startedAt,
-            finishedAt: group.finishedAt,
-            inputs: processes.inputs.get(runId),
-            renderInput: renderUserMessage,
-            toggle: () => setExpandedProcesses(previous => ({
-              ...previous, [processState.key]: !(previous[processState.key] ?? running)
-            }))
-          } : undefined}
+          process={processes.forMessage(messageItem, renderUserMessage)}
         />
       </div>
     )
@@ -6086,12 +6035,11 @@ const ChatPage: React.FC = () => {
         <ChatSelectionToolbar
           key={currentPartnerId}
           viewport={messageListRef}
-          append={Boolean(activeSideId)}
           onAdd={(parts) => {
             const draft = composerDraftValueRef.current
             handleComposerDraftChange({ ...draft, quotes: [...(draft.quotes ?? []), ...parts] })
           }}
-          onAsk={(parts, create) => void askInSideChat(parts, create)}
+          onAddToSide={activeSideId && !contentPanelCollapsed ? addQuotesToActiveSide : undefined}
         />
       )}
       <div
@@ -6721,6 +6669,7 @@ const ChatPage: React.FC = () => {
                               <SideChatPane
                                 key={activeSideId}
                                 id={activeSideId}
+                                selectedManagedWindow={selectedManagedWindow}
                                 state={sideDrafts[activeSideId]}
                                 unread={Boolean(
                                   currentPartner?.sideChats?.find((tab) => tab.id === activeSideId)
@@ -6912,6 +6861,7 @@ const ChatPage: React.FC = () => {
         <AudioPanelContext.Provider value={audioPanelActions}>
           <QuoteNavigation
             partnerId={currentPartnerId}
+            viewport={messageListRef}
             oldest={currentMessages[0]?.id}
             loadEarlier={hasMoreMessagesBefore && !loadingOlderMessages && !switchingPartnerId ? loadOlderMessages : undefined}
             pauseFollow={pauseFollowForSearch}

@@ -156,6 +156,18 @@ describe('toolsets at compaction', () => {
     result.ok = false
     expect(retainToolsets(ctx, [...loaded], entries)).toEqual([])
   })
+  it('drops computer use after disabling it even when used in the last complete batch', () => {
+    const entries = batch('cua_run_code', 'kb_search')
+    const active = {
+      ...ctx,
+      getToolPreferences: () => ({ allowAiComputerUse: true, imageGenerationEnabled: false })
+    }
+    expect(retainToolsets(active, ['computer-use', 'kb-retrieval'], entries)).toEqual([
+      'computer-use',
+      'kb-retrieval'
+    ])
+    expect(retainToolsets(ctx, ['computer-use', 'kb-retrieval'], entries)).toEqual(['kb-retrieval'])
+  })
   it.each([
     'queued',
     'running',

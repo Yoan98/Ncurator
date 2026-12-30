@@ -48,12 +48,19 @@ export const selectContextUsageSample = (
 
 export const getAiContextUsage = async (input: {
   partnerId: string
+  modelOwnerId?: string
+  mainModel?: ContextUsageModel
   chatMessageLogStore: ChatMessageLogStore
   workbenchUiStore: WorkbenchUiStore
   sample?: ContextUsageSample
 }): Promise<AiContextUsage> => {
-  const partnerState = await input.workbenchUiStore.getPartnerState(input.partnerId)
-  const model = partnerState?.composer.modelSelection.mainModel ?? null
+  let model = input.mainModel
+  if (model === undefined) {
+    const partnerState = await input.workbenchUiStore.getPartnerState(
+      input.modelOwnerId ?? input.partnerId
+    )
+    model = partnerState?.composer.modelSelection.mainModel ?? null
+  }
   const contextWindowTokens = resolveEffectiveContextWindowTokens(
     await lookupCatalogModelContextTokens(model)
   )

@@ -6,7 +6,7 @@
 
 ### Windows
 
-本地 Windows x64：Node.js 22 x64（支持 Node-API 10）、项目指定 pnpm、Python 3.12 x64、Git、.NET 10 SDK；发布时还需 AWS CLI、COS 存储配置，以及已配置认证且具备公开仓库写权限的 GitHub CLI。`pnpm release:doctor` 检查本机条件。prepare / test / publish 只消费本机候选包。
+本地 Windows x64：Node.js 22 x64（支持 Node-API 10）、项目指定 pnpm、Python 3.12 x64、Git、.NET 10 SDK；发布时还需 AWS CLI、COS 存储配置，以及已配置认证且具备公开仓库写权限的 GitHub CLI。`pnpm release doctor` 检查本机条件。prepare / test / publish 只消费本机候选包。
 
 发布预检优先检查项目下的 `.runvenv/dotnet/dotnet.exe`，再检查 `PATH`，将可用的 .NET 10 SDK 路径传给独立构建目录。存储客户端以 UTF-8 处理中文对象名和响应。
 
@@ -100,7 +100,7 @@ macOS 更新：https://dl.cubebun.com/updates/latest/latest-mac.yml
 
 官网下载页写死上述清单地址，`fetch` 后导航到 artifacts；不要 `fetch` 整包。
 
-模拟更新回归运行 `pnpm test:update`。实际覆盖安装按下节验证。
+模拟更新回归运行 `pnpm test -- --case sidebar-app-update --case database-version-update-required`。实际覆盖安装按下节验证。
 
 数据目录改名版本还需在隔离系统用户下验证[首次升级](../storage/design.md#用户数据目录)。退出旧版后安装并启动新版，检查伙伴、聊天附件、文件回退、技能、登录和浏览器会话，再次启动确认不会重复迁移。自定义 userData 的安装测试绕过了默认目录迁移。
 
@@ -111,7 +111,7 @@ macOS 更新：https://dl.cubebun.com/updates/latest/latest-mac.yml
 ### 执行命令
 
 ```bash
-pnpm test:update:real:win -- \
+node scripts/test/update-real-windows.mjs \
   --source-installer <已发布旧版安装包.exe> \
   --source-version <已安装版本> \
   --target-installer <目标安装包.exe> --expected-version <目标版本> \
@@ -120,7 +120,7 @@ pnpm test:update:real:win -- \
 
 ### 测试边界
 
-- 脚本为 `scripts/test/update-real-windows.mjs`，不在 `tests/case/**`，不进入 runner、`test:update` 或发布命令。
+- 脚本为 `scripts/test/update-real-windows.mjs`，不在 `tests/case/**`，不进入 runner 或发布命令。
 - 使用离线本地 HTTP feed 托管新版安装包与 `latest.yml`，不触碰生产通道。
 - 使用独立安装目录和 user-data。发现已有安装时停止。备份更新缓存成功后才接管其目录，备份失败时保留原缓存。结束后卸载测试版本并恢复备份。若原目录不支持文件重命名，可将本次测试进程的 `LOCALAPPDATA` 指向新的本地临时目录。
 - 在旧版客户端检查并下载更新，正常退出触发静默安装。确认安装进程退出后，使用原测试数据目录重新启动新版。此项不点击安装按钮，避免资源管理器自动重启时丢失测试目录设置并打开用户的默认资料库。

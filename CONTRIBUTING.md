@@ -40,8 +40,8 @@ pnpm dev
 | `pnpm check:docs` / `pnpm check:tests`                | 核对文档链接、脚本名和测试登记 |
 | `pnpm typecheck`                 | Main 与 Renderer 类型检查                            |
 | `pnpm lint`                      | ESLint 检查                                          |
-| `pnpm test:unit --suite <suite>` | 执行受影响的 Unit suite                              |
-| `pnpm test:evals`                | 按研究问题运行 AI 与知识库评估                       |
+| `pnpm test -- --unit [分类]` | 运行全部或指定分类的 Unit                              |
+| `pnpm test -- --prd <编号>` / `--evals <编号>` / `--case <id>` | 按需求、评估编号或场景运行对应测试                     |
 | `pnpm build:unpack`              | 构建并审计本机解包应用                               |
 | `pnpm build:win`                 | 在 Windows 构建 Windows x64 安装包                   |
 | `pnpm build:mac:arm64`           | 在 Apple Silicon Mac 构建 macOS arm64 安装包         |
@@ -76,7 +76,7 @@ flowchart TB
 4. 一个 PR 聚焦一项改动，完成对应验证并同步相关文档。使用 `git commit --signoff` 提交，在提交信息中保留 `Signed-off-by`；提交信息使用 `feat: ...`、`fix: ...`、`docs: ...` 等格式。提交 PR 前尽量将改动整理为一个 commit，方便审核和 cherry-pick。
 5. 将工作分支推送到自己的 Fork，向 `Yoan98/CubeBun` 的 **`dev` 分支**提交 PR。填写 PR 模板，说明关联 Issue、解决的问题、最终行为、验证命令与结果及已知限制；界面变化附截图。
 6. 维护者初审代码，贡献者按反馈修改。评审期间可以继续提交修改，最终合入 `dev` 时保持一个完整 commit，并保留作者信息和 `Signed-off-by`。
-7. 维护者在 `dev` 上进行集成验证和测试，通过后将对应 commit cherry-pick 到 `main`。
+7. 维护者在 `dev` 上执行项目检查与测试，通过后将对应 commit cherry-pick 到 `main`。
 
 已克隆自己的 Fork 后，每次新建功能分支可执行：
 

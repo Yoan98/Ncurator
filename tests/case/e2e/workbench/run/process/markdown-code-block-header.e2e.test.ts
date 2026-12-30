@@ -258,7 +258,7 @@ const collectStreamingSamples = (page: Page): Promise<StreamingSample[]> =>
 /** Windows 剪贴板会把纯文本换行规范化为 CRLF；比较内容时统一按 LF。 */
 const normalizeClipboardNewlines = (value: string): string => value.replace(/\r\n/g, '\n')
 
-/** 读取 CSS 长度数值；用于容忍缩放下的几何量化（见测试计划 §2，0.05px 以内）。 */
+/** 读取 CSS 长度数值；用于容忍缩放下的几何量化（0.05px 以内）。 */
 const cssPx = (value: string | null): number => {
   const parsed = Number.parseFloat(value ?? '')
   return Number.isFinite(parsed) ? parsed : Number.NaN

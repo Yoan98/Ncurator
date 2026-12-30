@@ -13,11 +13,14 @@ import {
   getToolsetAccess,
   renderToolsetCatalog
 } from '../../../../src/main/services/ai/human/toolsets'
+import { fitActiveToolsets } from '../../../../src/main/services/ai/human/systemContext'
 import type { AiRunContext } from '../../../../src/main/services/ai/types'
 import type { RuntimeToolsetId } from '../../../../src/shared/runtimeCapabilities'
+import type { ChatMessageLogEntry } from '../../../../src/shared/types'
 import { HUMAN_MAX_ACTIVE_TOOLS } from '../../../../src/main/services/ai/human/constants'
 
 describe('runtime tool contracts on the model request', () => {
+  const enabledPreferences = () => ({ allowAiComputerUse: true, imageGenerationEnabled: true })
   const scenarios: [boolean, RuntimeToolsetId[], number][] = [
     [false, [], 11],
     [true, [], 9],
@@ -37,6 +40,7 @@ describe('runtime tool contracts on the model request', () => {
         partnerMemory: { get: () => ({ enabled: true }) },
         runId: 'r',
         isSubagent,
+        getToolPreferences: enabledPreferences,
         platform: 'macos'
       } as AiRunContext
       const items = buildAvailableTools({
@@ -164,10 +168,52 @@ describe('runtime tool contracts on the model request', () => {
     }
   })
 
+  it('removes the computer-use group and cached loader choices when the setting changes', async () => {
+    let enabled = false
+    const updates: ChatMessageLogEntry[] = []
+    const ctx = {
+      platform: 'macos',
+      workspaceRoots: [],
+      isSubagent: false,
+      getToolPreferences: () => ({ ...enabledPreferences(), allowAiComputerUse: enabled }),
+      appendMessageLog: async (entries) => {
+        updates.push(...entries)
+      }
+    } as AiRunContext
+    const input = { ctx, cache: createHumanRuntimeCache(), runId: 'r', taskId: 't' }
+    const loaded: RuntimeToolsetId[] = ['computer-use', 'image-generation']
+    const assertExposure = (enabled: boolean, loadedToolsetIds: RuntimeToolsetId[]) => {
+      const tools = buildAvailableTools({ ...input, loadedToolsetIds })
+      const loader = tools.find((tool) => tool.name === 'load_toolset')
+      expect(loader?.schema.safeParse({ toolsetNames: ['computer-use'] }).success).toBe(enabled)
+      expect(loader?.schema.safeParse({ toolsetNames: ['image-generation'] }).success).toBe(false)
+      expect(renderToolsetCatalog(ctx).includes('computer-use')).toBe(enabled)
+      expect(renderToolsetCatalog(ctx)).not.toContain('image-generation')
+      expect(tools.some((tool) => tool.name === 'generate_image')).toBe(false)
+      expect(tools.filter((tool) => tool.name.startsWith('cua_'))).toHaveLength(
+        enabled && loadedToolsetIds.includes('computer-use') ? 2 : 0
+      )
+    }
+    assertExposure(false, loaded)
+    enabled = true
+    assertExposure(true, [])
+    assertExposure(true, loaded)
+    enabled = false
+    assertExposure(false, loaded)
+    const restored = await fitActiveToolsets(ctx, loaded)
+    expect(restored).toEqual([])
+    expect(updates).toEqual([
+      { kind: 'annotation', eventType: 'toolset_state_updated', payload: { loadedToolsetIds: [] } }
+    ])
+    enabled = true
+    assertExposure(true, restored)
+  })
+
   it('retains the production cap and rejects or evicts atomically at a tighter budget', () => {
     const access = getToolsetAccess({
       isSubagent: false,
       partnerId: 'p',
+      getToolPreferences: enabledPreferences,
       partnerMemory: { get: () => ({ enabled: true }) }
     } as AiRunContext)
     const fit = (existingToolsetIds: RuntimeToolsetId[], requestedToolsetIds: RuntimeToolsetId[]) =>

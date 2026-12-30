@@ -217,6 +217,7 @@ export const createRealAiDepsFactory = async (input: {
       {
         defaultStreamingMode,
         isImageGenerationEnabled: async () => (await storageService.appSettings.get()).imageGenerationEnabled,
+        getToolPreferences: () => storageService.appSettings.getToolPreferences(),
         llmStore: storageService.llm,
         partnerStore: storageService.partner,
         chatMessageLogStore: storageService.chatMessageLog,

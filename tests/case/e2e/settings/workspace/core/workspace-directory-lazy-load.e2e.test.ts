@@ -16,7 +16,7 @@ describe('settings workspace e2e', () => {
     'workspace-directory-lazy-load',
     async () => {
       await runE2ECase({
-        // 仅核对重启后目录树不展示黑名单文件，旧索引清理与检索由 workspace-scan-contract 验证。
+        // 仅核对重启后目录树不展示黑名单文件，旧索引清理与检索由工作台黑名单排除用例验证。
         requirement: 'SET-WORKSPACE-008',
         caseId: 'workspace-directory-lazy-load',
         domain: 'settings',

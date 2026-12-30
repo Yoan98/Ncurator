@@ -11,64 +11,67 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Popover } from 'antd'
-import { LuChevronDown, LuQuote, LuX } from 'react-icons/lu'
+import { LuQuote, LuX } from 'react-icons/lu'
 import type { ChatQuote } from '../../../../shared/types'
 import { t } from '../../i18n'
 import { selectedQuotes, revealQuote } from './chatQuoteSelection'
 
-const QuoteJump = createContext<(quote: ChatQuote) => void>(() => {})
+const QuoteJump = createContext<((quote: ChatQuote) => void) | null>(null)
 
 export function QuoteNavigation({
   children,
   partnerId,
+  viewport,
   oldest,
   loadEarlier,
   pauseFollow
 }: {
   children: ReactNode
   partnerId: string | null
+  viewport: RefObject<HTMLElement | null>
   oldest?: string
   loadEarlier?: () => Promise<void>
   pauseFollow: () => void
 }) {
+  const parentJump = useContext(QuoteJump)
   const [pending, setPending] = useState<{ owner: string | null; quote: ChatQuote }>()
   const attempted = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!pending) return
-    if (pending.owner !== partnerId || revealQuote(pending.quote)) {
+    if (pending.owner !== partnerId || revealQuote(pending.quote, viewport.current)) {
       setPending(undefined)
       return
     }
     if (!loadEarlier || !oldest || attempted.current === oldest) return
     attempted.current = oldest
     void loadEarlier()
-  }, [pending, oldest, partnerId, loadEarlier])
+  }, [pending, oldest, partnerId, viewport, loadEarlier])
   const jump = useCallback(
     (quote: ChatQuote) => {
+      if (parentJump) {
+        if (revealQuote(quote, viewport.current)) pauseFollow()
+        else parentJump(quote)
+        return
+      }
       pauseFollow()
       attempted.current = undefined
       setPending({ owner: partnerId, quote })
     },
-    [partnerId, pauseFollow]
+    [partnerId, pauseFollow, parentJump, viewport]
   )
   return <QuoteJump.Provider value={jump}>{children}</QuoteJump.Provider>
 }
 
 type SelectionProps = {
   viewport: RefObject<HTMLElement | null>
-  append: boolean
   onAdd: (parts: ChatQuote[]) => void
-  onAsk: (parts: ChatQuote[], create: boolean) => void
+  onAddToSide?: (parts: ChatQuote[]) => void
 }
-export function ChatSelectionToolbar({ viewport, append, onAdd, onAsk }: SelectionProps) {
+export function ChatSelectionToolbar({ viewport, onAdd, onAddToSide }: SelectionProps) {
   const [target, setTarget] = useState<{ range: Range; parts: ChatQuote[] }>()
-  const [more, setMore] = useState(false)
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const clear = () => {
-      setTarget(undefined)
-      setMore(false)
-    }
+    const clear = () => setTarget(undefined)
     const update = (event: PointerEvent | KeyboardEvent) => {
       if (bar.current?.contains(event.target as Node)) return
       if (event instanceof KeyboardEvent && event.key === 'Escape') {
@@ -82,7 +85,6 @@ export function ChatSelectionToolbar({ viewport, append, onAdd, onAsk }: Selecti
       if (!root.contains(range.commonAncestorContainer)) return clear()
       const parts = selectedQuotes(root, selection)
       if (!parts.length) return clear()
-      setMore(false)
       setTarget({ range, parts })
     }
     document.addEventListener('pointerup', update)
@@ -98,7 +100,7 @@ export function ChatSelectionToolbar({ viewport, append, onAdd, onAsk }: Selecti
   useLayoutEffect(() => {
     const menu = bar.current
     const root = viewport.current
-    const scroller = root?.parentElement
+    const scroller = root?.closest('.nc-document-scroll')
     if (!target || !menu || !root || !scroller) return
     const position = () => {
       const bounds = target.range.getBoundingClientRect()
@@ -126,34 +128,21 @@ export function ChatSelectionToolbar({ viewport, append, onAdd, onAsk }: Selecti
       observer.disconnect()
       scroller.removeEventListener('scroll', position, true)
     }
-  }, [target, viewport])
+  }, [target, viewport, onAddToSide])
   if (!target) return null
-  const add = (destination: 'main' | 'side' | 'new') => {
-    if (destination === 'main') onAdd(target.parts)
-    else onAsk(target.parts, destination === 'new')
+  const add = (destination: (parts: ChatQuote[]) => void) => {
+    destination(target.parts)
     window.getSelection()?.removeAllRanges()
     setTarget(undefined)
   }
   return createPortal(
     <div ref={bar} className="nc-ask-bar" onMouseDown={(e) => e.preventDefault()}>
-      <button type="button" onClick={() => add('main')}>
+      <button type="button" onClick={() => add(onAdd)}>
         {t(($) => $.workbench.addToChat)}
       </button>
-      <button type="button" onClick={() => add('side')}>
-        {append ? t(($) => $.workbench.sideAdd) : t(($) => $.workbench.sideAsk)}
-      </button>
-      {append && (
-        <button
-          type="button"
-          aria-label={t(($) => $.workbench.sideAskNew)}
-          onClick={() => setMore(!more)}
-        >
-          <LuChevronDown />
-        </button>
-      )}
-      {more && (
-        <button type="button" className="nc-ask-new" onClick={() => add('new')}>
-          {t(($) => $.workbench.sideAskNew)}
+      {onAddToSide && (
+        <button type="button" onClick={() => add(onAddToSide)}>
+          {t(($) => $.workbench.sideAdd)}
         </button>
       )}
     </div>,
@@ -181,7 +170,7 @@ export function QuoteGroup({
               <div key={index} className="flex items-start gap-2">
                 <button
                   type="button"
-                  onClick={() => jump(quote)}
+                  onClick={() => jump?.(quote)}
                   className="min-w-0 flex-1 whitespace-pre-wrap break-words text-left hover:underline"
                 >
                   “{quote.text}”

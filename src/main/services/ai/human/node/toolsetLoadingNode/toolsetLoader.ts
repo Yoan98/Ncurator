@@ -1,10 +1,14 @@
-import { isToolAllowed } from '../../../run/toolPolicy'
 import type { StructuredToolInterface } from '@langchain/core/tools'
 import type { AiRunContext } from '../../../types'
 import type { AiToolFamilyId } from '../../tools/types'
 import { TOOL_FAMILY_DEFINITIONS } from '../../tools'
 import type { HumanRuntimeCache, RuntimeToolsetId } from '../../types'
-import { getEffectiveLoadedToolsetIds, getToolsetDefinition } from '../../toolsets'
+import {
+  getEffectiveLoadedToolsetIds,
+  getToolsetAccess,
+  getToolsetDefinition,
+  loadableToolsets
+} from '../../toolsets'
 
 const ensureFamilyTools = (input: {
   cache: HumanRuntimeCache
@@ -35,6 +39,14 @@ export const ensureToolsetTools = (input: {
   taskId: string
   toolsetId: RuntimeToolsetId
 }): StructuredToolInterface[] => {
+  if (input.toolsetId === 'agent-control') {
+    const key = loadableToolsets(input.ctx).join(',')
+    if (key !== input.cache.loadableToolsetKey) {
+      delete input.cache.familyToolsets['agent-control']
+      delete input.cache.toolsetTools['agent-control']
+      input.cache.loadableToolsetKey = key
+    }
+  }
   const cached = input.cache.toolsetTools[input.toolsetId]
   if (cached) return cached
 
@@ -61,7 +73,10 @@ export const buildAvailableTools = (input: {
 }): StructuredToolInterface[] => {
   const tools: StructuredToolInterface[] = []
   const seenNames = new Set<string>()
+  const { budget } = getToolsetAccess(input.ctx)
   getEffectiveLoadedToolsetIds(input.loadedToolsetIds).forEach((toolsetId) => {
+    const allowedNames = new Set(budget.getToolNames(toolsetId))
+    if (!allowedNames.size) return
     for (const tool of ensureToolsetTools({
       cache: input.cache,
       ctx: input.ctx,
@@ -70,7 +85,7 @@ export const buildAvailableTools = (input: {
       toolsetId
     })) {
       const name = String(tool.name || '').trim()
-      if (!name || seenNames.has(name) || !isToolAllowed(input.ctx, name)) continue
+      if (!allowedNames.has(name) || seenNames.has(name)) continue
       seenNames.add(name)
       tools.push(tool)
     }

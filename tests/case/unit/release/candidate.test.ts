@@ -11,7 +11,6 @@ import {
   materializeReleaseCandidate,
   markCandidatePublished,
   readReleaseCandidate,
-  recheckWindowsCandidateE2E,
   recordCandidateE2E,
   resolveCandidateDirectory
 } from '../../../../scripts/release/candidate.mjs'
@@ -133,61 +132,101 @@ const recordPassedCandidate = async (selection?: { mode: string; domain?: string
 }
 
 describe('retained release candidate', () => {
-  it('rechecks canonical evidence for the same tagged Windows installer without rewriting it', async () => {
+  it('revalidates canonical evidence before publication without rewriting it', async () => {
     await materializeReleaseCandidate({ bundlePath: await createBundle() })
     const { result, resultPath } = await writePassedResult()
     const tag = result.releaseTag
-    await recordCandidateE2E({ tag, platform: 'windows-x64', status: 'failed', resultPath })
+    await recordCandidateE2E({ tag, platform: 'windows-x64', status: 'passed', resultPath })
+    await expect(
+      assertCandidatePublishable({ tag, platform: 'windows-x64', commit: result.releaseCommit })
+    ).resolves.toMatchObject({ state: { status: 'ready' } })
     const failed = JSON.stringify({ ...result, status: 'failed' })
     await fs.writeFile(resultPath, failed)
-    await expect(recheckWindowsCandidateE2E({ tag, commit: result.releaseCommit })).rejects.toThrow(
-      'actual passed package'
-    )
-    expect(await fs.readFile(resultPath, 'utf8')).toBe(failed)
-    const passed = JSON.stringify(result)
-    await fs.writeFile(resultPath, passed)
-    await expect(recheckWindowsCandidateE2E({ tag, commit: 'other' })).rejects.toThrow(
-      'does not match release tag'
-    )
     await expect(
-      recheckWindowsCandidateE2E({ tag, commit: result.releaseCommit })
-    ).resolves.toMatchObject({
-      state: { status: 'ready' }
-    })
-    expect(await fs.readFile(resultPath, 'utf8')).toBe(passed)
+      assertCandidatePublishable({ tag, platform: 'windows-x64', commit: result.releaseCommit })
+    ).rejects.toThrow('actual passed package')
+    expect(await fs.readFile(resultPath, 'utf8')).toBe(failed)
   })
 
-  it('explicitly scopes historical failures and locks the original evidence hash', async () => {
+  it('requires passed source evaluation evidence for selected Tool or Engine evaluations', async () => {
     await materializeReleaseCandidate({ bundlePath: await createBundle() })
-    const { result, resultPath } = await writePassedResult()
-    const args = { tag: result.releaseTag, commit: result.releaseCommit }
-    const other = { ...result.tests[0], file: 'other.e2e.test.ts', status: 'failed', cases: [] }
-    const original = { ...result, status: 'failed', tests: [...result.tests, other] }
-    const bytes = JSON.stringify(original)
-    await fs.writeFile(resultPath, bytes)
-    await expect(recheckWindowsCandidateE2E(args)).rejects.toThrow('actual passed package')
-    const scoped = { ...args, impactReason: 'Reviewed delta excludes the prior failed case' }
-    await expect(recheckWindowsCandidateE2E(scoped)).resolves.toMatchObject({
-      state: {
-        status: 'ready',
-        e2e: {
-          scopeReview: {
-            mode: 'gates-only',
-            excludedFiles: [{ file: other.file, status: 'failed' }]
-          }
-        }
-      }
+    const { resultPath } = await writePassedResult()
+    const selection = { mode: 'selected', evaluations: ['EV-AI-TOOL-001'] }
+    await expect(
+      recordCandidateE2E({
+        tag: 'windows-v0.1.21',
+        platform: 'windows-x64',
+        status: 'passed',
+        resultPath,
+        selection
+      })
+    ).rejects.toThrow('source evaluation evidence')
+    const candidate = await readReleaseCandidate({
+      tag: 'windows-v0.1.21',
+      platform: 'windows-x64'
     })
-    expect(await fs.readFile(resultPath, 'utf8')).toBe(bytes)
-    const publishArgs = { ...args, platform: 'windows-x64' }
-    await expect(assertCandidatePublishable(publishArgs)).resolves.toMatchObject({
-      state: { status: 'ready' }
+    const evidencePath = path.join(candidate.directory, 'source-evals-result.json')
+    await fs.writeFile(
+      evidencePath,
+      JSON.stringify({
+        schemaVersion: 1,
+        releaseTag: candidate.state.tag,
+        releaseCommit: candidate.state.commit,
+        status: 'failed',
+        evaluations: [{ evaluation: 'EV-AI-TOOL-001', status: 'failed', cases: 1 }]
+      })
+    )
+    await expect(
+      recordCandidateE2E({
+        tag: 'windows-v0.1.21',
+        platform: 'windows-x64',
+        status: 'passed',
+        resultPath,
+        selection
+      })
+    ).rejects.toThrow('source evaluation evidence')
+    await fs.writeFile(
+      evidencePath,
+      JSON.stringify({
+        schemaVersion: 1,
+        releaseTag: candidate.state.tag,
+        releaseCommit: candidate.state.commit,
+        status: 'passed',
+        evaluations: [{ evaluation: 'EV-AI-TOOL-001', status: 'passed', cases: 2 }]
+      })
+    )
+    const ready = await recordCandidateE2E({
+      tag: 'windows-v0.1.21',
+      platform: 'windows-x64',
+      status: 'passed',
+      resultPath,
+      selection
     })
-    await fs.writeFile(resultPath, bytes + '\n')
-    await expect(assertCandidatePublishable(publishArgs)).rejects.toThrow('source evidence changed')
-    original.tests[0] = { ...original.tests[0], status: 'failed' }
-    await fs.writeFile(resultPath, JSON.stringify(original))
-    await expect(recheckWindowsCandidateE2E(scoped)).rejects.toThrow('actual passed package')
+    expect(ready.state).toMatchObject({ status: 'ready', e2e: { selection } })
+    await expect(
+      assertCandidatePublishable({
+        tag: 'windows-v0.1.21',
+        platform: 'windows-x64',
+        commit: candidate.state.commit
+      })
+    ).resolves.toBeDefined()
+    await fs.writeFile(
+      evidencePath,
+      JSON.stringify({
+        schemaVersion: 1,
+        releaseTag: candidate.state.tag,
+        releaseCommit: 'b'.repeat(40),
+        status: 'passed',
+        evaluations: [{ evaluation: 'EV-AI-TOOL-001', status: 'passed', cases: 2 }]
+      })
+    )
+    await expect(
+      assertCandidatePublishable({
+        tag: 'windows-v0.1.21',
+        platform: 'windows-x64',
+        commit: candidate.state.commit
+      })
+    ).rejects.toThrow('source evaluation evidence')
   })
 
   it('requires a ready state before publishing', async () => {

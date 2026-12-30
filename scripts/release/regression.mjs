@@ -1,136 +1,119 @@
-import { casesForRequirements } from '../test/requirement-selection.mjs'
+import {
+  casesForRequirements,
+  consentCaseIds,
+  releaseEvaluationIds
+} from '../test/requirement-selection.mjs'
 import { checkTestSources } from './shared/test-source.mjs'
 import { realpathSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolveBundleInstaller } from './artifact-bundle.mjs'
 import { passedPackageTest } from '../test/e2e-results.mjs'
 
-const valueAfter = (args, name) => {
-  const index = args.indexOf(name)
-  if (index < 0) return ''
-  const value = args[index + 1]
-  if (!value || value.startsWith('--')) throw new Error(`${name} requires a value`)
-  return value
-}
+export const RELEASE_CACHE_CASES = ['prefix-cache-retain-live', 'subagent-prefix-cache-retain-live']
+export const SOURCE_EVALS_RESULT_FILE = 'source-evals-result.json'
 
-const VALUE_OPTIONS = new Set([
-  '--tag',
-  '--test-commit',
-  '--domain',
-  '--suite',
-  '--group',
-  '--case',
-  '--requirement',
-  '--impact-reason'
-])
+const VALUE_OPTIONS = new Set(['--tag', '--test-commit', '--prd', '--evals', '--case'])
 const FLAG_OPTIONS = new Set([
   '--prepare-only',
   '--test-only',
   '--publish-only',
-  '--gates-only',
+  '--consent',
+  '--fresh-knowledge-cache'
+])
+const SELECTION_FLAGS = new Set([
+  '--prd',
+  '--evals',
+  '--case',
+  '--consent',
   '--fresh-knowledge-cache'
 ])
 
-export const validateReleaseArgs = (args, { allowRecheck = false } = {}) => {
+export const validateReleaseArgs = (args) => {
   if (args.includes('--test-commit') && !args.includes('--test-only'))
     throw new Error('--test-commit requires --test-only')
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index]
     if (VALUE_OPTIONS.has(argument)) {
       const value = args[index + 1]
-      if (!value || value.startsWith('--')) {
-        throw new Error(`${argument} requires a value`)
-      }
+      if (!value || value.startsWith('--')) throw new Error(`${argument} requires a value`)
       index += 1
       continue
     }
-    if (FLAG_OPTIONS.has(argument) || (allowRecheck && argument === '--recheck-only')) continue
+    if (FLAG_OPTIONS.has(argument)) continue
     throw new Error(`unknown argument: ${argument}`)
   }
 }
 
-export const readRegressionSelection = (args) => {
-  const domain = valueAfter(args, '--domain')
-  const suite = valueAfter(args, '--suite')
-  const groups = []
-  const caseIds = []
-  const requirements = []
+const valuesFor = (args, name) => {
+  const values = []
   for (let index = 0; index < args.length; index += 1) {
-    const name = args[index]
-    if (name === '--group' || name === '--case' || name === '--requirement') {
-      const value = args[index + 1]
-      if (!value || value.startsWith('--')) throw new Error(`${name} requires a value`)
-      if (name === '--group') groups.push(value)
-      else if (name === '--requirement') requirements.push(value)
-      else caseIds.push(value)
-      index += 1
-    }
+    if (args[index] !== name) continue
+    const value = args[index + 1]
+    if (!value || value.startsWith('--')) throw new Error(`${name} requires a value`)
+    values.push(value)
+    index += 1
   }
+  return values
+}
+
+// Release regression scope is always defined by the affected requirements, evaluations or
+// explicit cases. There is no full-run fallback. The two cache gates always run on the
+// candidate; a bare `release test` runs only those gates.
+export const readRegressionSelection = (args) => {
+  validateReleaseArgs(args)
+  const prds = [...new Set(valuesFor(args, '--prd'))]
+  const evaluations = [...new Set(valuesFor(args, '--evals'))]
+  const explicitCases = [...new Set(valuesFor(args, '--case'))]
+  const consent = args.includes('--consent')
   const freshKnowledgeCache = args.includes('--fresh-knowledge-cache')
 
-  if (suite && !domain) throw new Error('--suite requires --domain')
-  if (groups.length > 0 && (!domain || !suite)) {
-    throw new Error('--group requires --domain and --suite')
+  const e2eCases = new Set(explicitCases)
+  const consentCases = new Set()
+  for (const id of prds) {
+    const expansion = casesForRequirements([id])
+    for (const caseId of expansion.cases) e2eCases.add(caseId)
+    for (const caseId of expansion.consent) consentCases.add(caseId)
+  }
+  for (const id of evaluations) {
+    if (!releaseEvaluationIds().includes(id))
+      throw new Error(`--evals ${id} is not a registered Tool or Engine evaluation`)
+  }
+  const consentRequired = [...consentCases]
+  if (consentRequired.length > 0 && !consent) {
+    throw new Error(`以下场景需要显式授权，请确认后加 --consent：${consentRequired.join(', ')}`)
+  }
+  // Explicit cases that require consent must be checked by the shared declaration too.
+  if (explicitCases.length > 0 && !consent) {
+    const blocked = consentCaseIds().filter((id) => explicitCases.includes(id))
+    if (blocked.length > 0) {
+      throw new Error(`以下场景需要显式授权，请确认后加 --consent：${blocked.join(', ')}`)
+    }
   }
 
-  const gatesOnly = args.includes('--gates-only')
-  const impactReason = valueAfter(args, '--impact-reason').trim()
-  if (requirements.length) {
-    if (
-      !args.includes('--test-only') ||
-      gatesOnly ||
-      domain ||
-      suite ||
-      groups.length ||
-      caseIds.length
-    )
-      throw new Error('--requirement requires --test-only and cannot be mixed with other selectors')
-    caseIds.push(...casesForRequirements(requirements))
-  }
-  if (gatesOnly && (domain || suite || groups.length || caseIds.length))
-    throw new Error('--gates-only cannot be mixed with other regression selectors')
-  if (gatesOnly && !impactReason) throw new Error('--gates-only requires --impact-reason')
-  if (!gatesOnly && impactReason) throw new Error('--impact-reason requires --gates-only')
-  if (gatesOnly) caseIds.push(...RELEASE_CACHE_CASES)
-
+  const selected = prds.length > 0 || evaluations.length > 0 || explicitCases.length > 0
   const workflowArgs = []
-  if (domain) workflowArgs.push('--domain', domain)
-  if (suite) workflowArgs.push('--suite', suite)
-  for (const group of groups) workflowArgs.push('--group', group)
-  for (const caseId of caseIds) workflowArgs.push('--case', caseId)
+  for (const caseId of [...RELEASE_CACHE_CASES, ...e2eCases]) {
+    workflowArgs.push('--case', caseId)
+  }
+  for (const id of evaluations) workflowArgs.push('--evals', id)
+  if (consent) workflowArgs.push('--consent')
   if (freshKnowledgeCache) workflowArgs.push('--fresh-knowledge-cache')
 
-  const selected = Boolean(domain || suite || groups.length > 0 || caseIds.length > 0)
   return {
     workflowArgs,
     state: {
-      mode: selected ? 'selected' : 'full',
-      ...(gatesOnly ? { gatesOnly, impactReason } : {}),
-      ...(domain ? { domain } : {}),
-      ...(suite ? { suite } : {}),
-      ...(groups.length > 0 ? { groups } : {}),
-      ...(requirements.length ? { requirements: [...new Set(requirements)] } : {}),
-      ...(caseIds.length > 0 ? { cases: caseIds } : {}),
+      mode: selected ? 'selected' : 'gates',
+      ...(prds.length > 0 ? { prds } : {}),
+      ...(evaluations.length > 0 ? { evaluations } : {}),
+      ...(explicitCases.length > 0 ? { cases: explicitCases } : {}),
+      ...(consent ? { consent: true } : {}),
       ...(freshKnowledgeCache ? { freshKnowledgeCache: true } : {})
     }
   }
 }
 
-export const hasRegressionSelectionArgs = (args) =>
-  args.some((arg) =>
-    [
-      '--domain',
-      '--suite',
-      '--group',
-      '--case',
-      '--requirement',
-      '--fresh-knowledge-cache',
-      '--gates-only',
-      '--impact-reason'
-    ].includes(arg)
-  )
-export const RELEASE_CACHE_CASES = ['prefix-cache-retain-live', 'subagent-prefix-cache-retain-live']
+export const hasRegressionSelectionArgs = (args) => args.some((arg) => SELECTION_FLAGS.has(arg))
 
 export const assertPackageResultIdentity = (result, bundle, installer) => {
   if (
@@ -162,6 +145,63 @@ export const assertPackageRegressionPassed = (result, bundle, installer) => {
   }
 }
 
+export const assertSourceEvalsPassed = (result, bundle, evaluations) => {
+  if (
+    result?.schemaVersion !== 1 ||
+    result.releaseTag !== bundle.tag ||
+    result.releaseCommit !== bundle.commit ||
+    result.status !== 'passed'
+  ) {
+    throw new Error('source evaluation evidence does not match the candidate or did not pass')
+  }
+  const passed = new Set(
+    (result.evaluations || [])
+      .filter((item) => item.status === 'passed' && item.cases > 0)
+      .map((item) => item.evaluation)
+  )
+  const missing = evaluations.filter((id) => !passed.has(id))
+  if (missing.length)
+    throw new Error(`missing required source evaluation evidence: ${missing.join(', ')}`)
+}
+
+const splitEvaluationArgs = (args) => {
+  const e2eArgs = []
+  const evaluations = []
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === '--evals') {
+      evaluations.push(args[index + 1])
+      index += 1
+      continue
+    }
+    e2eArgs.push(args[index])
+  }
+  return { e2eArgs, evaluations: [...new Set(evaluations)] }
+}
+
+const runSourceEvaluations = async ({ bundle, evaluations, resultPath }) => {
+  const { runTestWorkflow } = await import('../test/workflow.mjs')
+  const { casesForEvaluations } = await import('../test/requirement-selection.mjs')
+  const caseIds = evaluations.flatMap((evaluation) => casesForEvaluations([evaluation]).cases)
+  const code = await runTestWorkflow(
+    [...new Set(caseIds)].flatMap((caseId) => ['--case', caseId]),
+    {}
+  )
+  const status = code === 0 ? 'passed' : 'failed'
+  const result = {
+    schemaVersion: 1,
+    releaseTag: bundle.tag,
+    releaseCommit: bundle.commit,
+    evaluations: evaluations.map((evaluation) => ({
+      evaluation,
+      status,
+      cases: casesForEvaluations([evaluation]).cases.length
+    })),
+    status
+  }
+  await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`, 'utf8')
+  return code
+}
+
 const runPackageRegression = async (bundlePath, resultPath, args) => {
   const { bundle, installer } = await resolveBundleInstaller(bundlePath)
   const source = process.env.NCURATOR_RELEASE_TEST_COMMIT || bundle.commit
@@ -179,19 +219,10 @@ const runPackageRegression = async (bundlePath, resultPath, args) => {
     previousResults,
     source
   )
+  const { e2eArgs, evaluations } = splitEvaluationArgs(args)
   const { runTestWorkflow } = await import('../test/workflow.mjs')
   const code = await runTestWorkflow(
-    [
-      '--type',
-      'e2e',
-      '--target',
-      'package',
-      '--bundle',
-      bundlePath,
-      '--result',
-      resultPath,
-      ...args
-    ],
+    ['--target', 'package', '--bundle', bundlePath, '--result', resultPath, ...e2eArgs],
     {
       retestFiles,
       gateCaseIds: RELEASE_CACHE_CASES,
@@ -200,7 +231,17 @@ const runPackageRegression = async (bundlePath, resultPath, args) => {
     }
   )
   if (code !== 0) return code
-  assertPackageRegressionPassed(JSON.parse(await readFile(resultPath, 'utf8')), bundle, installer)
+  const result = JSON.parse(await readFile(resultPath, 'utf8'))
+  assertPackageRegressionPassed(result, bundle, installer)
+  if (evaluations.length) {
+    const evalsPath = resultPath.replace(/[^/\\]+$/u, SOURCE_EVALS_RESULT_FILE)
+    const evalsCode = await runSourceEvaluations({
+      bundle,
+      evaluations,
+      resultPath: evalsPath
+    })
+    if (evalsCode !== 0) return evalsCode
+  }
   return 0
 }
 

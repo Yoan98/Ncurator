@@ -5,9 +5,12 @@ import { AiRunStore } from '../storage/domains/AiRunStore'
 import { AiSubagentStore } from '../storage/domains/AiSubagentStore'
 import { ChatMessageLogStore } from '../storage/domains/ChatMessageLogStore'
 import { ChatRunService, type ChatRunServiceDeps } from './ChatRunService'
+import { getAiContextUsage } from './contextUsage'
+import type { WorkbenchUiStore } from '../storage/domains/WorkbenchUiStore'
 import { getToolsetAccess } from './human/toolsets'
 import { isToolAllowed } from './run/toolPolicy'
 import type {
+  AiContextUsageRequest,
   ChatMessageLogRecord,
   ChatSubmitRequest,
   ChatSubmitResponse
@@ -15,8 +18,12 @@ import type {
 
 // Keep each model call and its receipt together. Old tool results must not expose
 // history lookups to a side chat, even if the main answer also used other tools.
-export function* sideChatContext(records: ChatMessageLogRecord[], inherited: Set<string>) {
-  const role = { sideChat: true, isSubagent: false }
+export function* sideChatContext(
+  records: ChatMessageLogRecord[],
+  inherited: Set<string>,
+  getToolPreferences?: ChatRunServiceDeps['getToolPreferences']
+) {
+  const role = { sideChat: true, isSubagent: false, getToolPreferences }
   const { isLoadable } = getToolsetAccess(role)
   const omitted = new Set<string>()
   for (const { entry, runId, seq, createdAt } of records) {
@@ -56,6 +63,7 @@ type Session = { owner: string; closing?: Promise<void>; pending?: Promise<ChatS
 export class SideChats {
   private readonly db = new SqliteCore(':memory:')
   private readonly sessions = new Map<string, Session>()
+  private readonly chatMessageLogStore = new ChatMessageLogStore(this.db)
   readonly partners = new PartnerStore(this.db)
   readonly runs: ChatRunService
   constructor(
@@ -66,7 +74,7 @@ export class SideChats {
     this.runs = new ChatRunService({
       ...main,
       partnerStore: this.partners,
-      chatMessageLogStore: new ChatMessageLogStore(this.db),
+      chatMessageLogStore: this.chatMessageLogStore,
       aiRunStore: new AiRunStore(this.db),
       subagentStore: new AiSubagentStore(this.db),
       sideOwner: (id) => this.owner(id),
@@ -78,6 +86,21 @@ export class SideChats {
   }
   owner(id: string) {
     return this.sessions.get(id)?.owner
+  }
+  getContextUsage(
+    { partnerId: id, mainModel }: AiContextUsageRequest,
+    workbenchUiStore: WorkbenchUiStore
+  ) {
+    const owner = this.owner(id)
+    if (!owner) throw new Error('session unavailable')
+    return getAiContextUsage({
+      partnerId: id,
+      modelOwnerId: owner,
+      mainModel,
+      chatMessageLogStore: this.chatMessageLogStore,
+      workbenchUiStore,
+      sample: this.runs.getContextUsageSample(id)
+    })
   }
   entries() {
     return this.sessions.entries()
@@ -128,7 +151,8 @@ export class SideChats {
       const insert = this.db.prepare(
         'INSERT INTO chat_session_message_log(id,partner_id,run_id,seq,entry_json,created_at) VALUES(?,?,?,?,?,?)'
       )
-      for (const { seq, createdAt, entry } of sideChatContext(records, inherited)) {
+      const context = sideChatContext(records, inherited, this.main.getToolPreferences)
+      for (const { seq, createdAt, entry } of context) {
         insert.run(randomUUID(), id, 'context', seq, JSON.stringify(entry), createdAt)
       }
     })

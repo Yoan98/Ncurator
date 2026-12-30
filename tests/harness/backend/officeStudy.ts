@@ -19,6 +19,7 @@ import type { TestCaseDefinition } from './test-types'
 
 export type OfficeTask = {
   caseId: string
+  evaluation: string
   inputs: string[]
   holdout?: boolean
   turns: { request: string; writes: string[] }[]
@@ -36,9 +37,10 @@ type StudyResult = { rounds: string[][]; revertFailures: string[] }
 export const study = (task: OfficeTask): TestCaseDefinition<StudyResult> => {
   return {
     caseId: task.caseId,
+    evaluation: task.evaluation,
     domain: 'ai',
-    suite: 'office',
-    groups: task.holdout ? ['live', 'office', 'holdout'] : ['live', 'office'],
+    suite: 'harness',
+    groups: task.holdout ? ['office', 'holdout'] : ['office'],
     harnessMode: 'live',
     runMode: 'single',
     description: task.turns[0].request,

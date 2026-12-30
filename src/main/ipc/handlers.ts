@@ -193,7 +193,11 @@ import { WEB_INGEST_CONCURRENCY } from '../utils/constant'
 import { writeOfficeFile, writeExcelFile } from '../services/files/OfficeFileWriteService'
 import { writeTextFileAtomically } from '../services/files/TextFileWriteService'
 import { ConfirmDialogWindowService } from '../services/ConfirmDialogWindowService'
-import type { ConfirmDialogRequest, ConfirmDialogResponse } from '../../shared/types'
+import type {
+  AiContextUsageRequest,
+  ConfirmDialogRequest,
+  ConfirmDialogResponse
+} from '../../shared/types'
 
 const WEB_INDEX_OWNER = '__web__'
 
@@ -461,7 +465,7 @@ export function registerHandlers(services: {
       home: path.join(app.getPath('userData'), 'computer-use'),
       command: process.execPath
     },
-    enabled: async () => (await appSettingsStore.get()).allowAiComputerUse,
+    enabled: async () => appSettingsStore.getToolPreferences().allowAiComputerUse,
     open: async (action, application) => {
       if (action === 'reveal') return shell.showItemInFolder(application)
       const pane = action === 'accessibility' ? 'Privacy_Accessibility' : 'Privacy_ScreenCapture'
@@ -511,7 +515,8 @@ export function registerHandlers(services: {
       mainRunning = running
       services.taskDisplay.update({ running: mainRunning || sideRunning })
     },
-    isImageGenerationEnabled: async () => (await appSettingsStore.get()).imageGenerationEnabled,
+    isImageGenerationEnabled: async () => appSettingsStore.getToolPreferences().imageGenerationEnabled,
+    getToolPreferences: () => appSettingsStore.getToolPreferences(),
     partnerMemory,
     userSkillService,
     partnerStore,
@@ -2777,16 +2782,21 @@ export function registerHandlers(services: {
     services.performanceLog.renderer(metric, startedAt, durationMs)
   })
 
-  ipcMain.handle('ai-context-usage-get', async (_event, payload?: { partnerId?: string }) => {
+  ipcMain.handle('ai-context-usage-get', async (_event, payload?: AiContextUsageRequest) => {
     try {
       const partnerId = String(payload?.partnerId || '').trim()
       if (!partnerId) return { success: false, error: 'partnerId is required' }
-      const usage = await getAiContextUsage({
-        partnerId,
-        chatMessageLogStore,
-        workbenchUiStore,
-        sample: runService(partnerId).getContextUsageSample(partnerId)
-      })
+      const usage = sideChats.owner(partnerId)
+        ? await sideChats.getContextUsage(
+            { partnerId, mainModel: payload?.mainModel },
+            workbenchUiStore
+          )
+        : await getAiContextUsage({
+            partnerId,
+            chatMessageLogStore,
+            workbenchUiStore,
+            sample: chatRunService.getContextUsageSample(partnerId)
+          })
       return { success: true, ...usage }
     } catch (e) {
       return { success: false, error: e instanceof Error ? e.message : String(e) }

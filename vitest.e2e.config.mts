@@ -8,8 +8,7 @@ export default defineConfig({
       'tests/harness/**',
       'tests/fixtures/**',
       'tests/logs/**',
-      ...(process.env.NCURATOR_EDITOR_E2E_CASE ? [] : ['tests/case/e2e/workbench/run/computer-use/**']),
-      'tests/case/e2e/workbench/conversation/provider-matrix/**'
+      ...(process.env.NCURATOR_EDITOR_E2E_CASE ? [] : ['tests/case/e2e/workbench/run/computer-use/**'])
     ],
     environment: 'node',
     globals: true,

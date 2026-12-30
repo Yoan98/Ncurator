@@ -10,10 +10,10 @@ export default defineConfig({
       'tests/logs/**',
       ...(process.env.NCURATOR_OFFICE_HOLDOUT_RUN === '1'
         ? []
-        : ['tests/case/evals/ai/office/holdout/**']),
+        : ['tests/case/evals/ai/harness/office/holdout/**']),
       ...(process.env.NCURATOR_WECHAT_LIVE_RUN
         ? []
-        : ['tests/case/evals/ai/computer-use/human-computer-use-wechat-delivery-live.test.ts'])
+        : ['tests/case/evals/ai/harness/computer-use/human-computer-use-wechat-delivery-live.test.ts'])
     ],
     environment: 'node',
     globals: true,

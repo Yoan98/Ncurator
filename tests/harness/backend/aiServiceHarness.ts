@@ -38,6 +38,7 @@ export const createAiServiceTestRunner = async (
   const deps: AiRunDeps = {
     defaultStreamingMode: options.streamingModeOverride,
     isImageGenerationEnabled: async () => (await runtime.storageService.appSettings.get()).imageGenerationEnabled,
+    getToolPreferences: () => runtime.storageService.appSettings.getToolPreferences(),
     llmStore: runtime.llmStore,
     userSkillService: options.userSkillService,
     partnerStore: runtime.partnerStore,
@@ -94,6 +95,7 @@ export const createChatServiceTestRunner = async (
     documentsStore: runtime.documentsStore,
     embeddingService: runtime.embeddingService,
     isImageGenerationEnabled: async () => (await runtime.storageService.appSettings.get()).imageGenerationEnabled,
+    getToolPreferences: () => runtime.storageService.appSettings.getToolPreferences(),
     llmStore: runtime.llmStore,
     workspaceStore: runtime.storageService.workspace,
     workspaceIndexJobStore: runtime.storageService.workspaceIndexJob,

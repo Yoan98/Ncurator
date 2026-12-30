@@ -24,6 +24,18 @@ const normalizeIndexSpeed = (value: string | undefined): KnowledgeIndexSpeed =>
 export class AppSettingsStore {
   public constructor(private readonly sqlite: SqliteCore) {}
 
+  public getToolPreferences(): Pick<AppSettings, 'allowAiComputerUse' | 'imageGenerationEnabled'> {
+    const row = this.sqlite
+      .prepare('SELECT allow_ai_computer_use, image_generation_enabled FROM app_settings WHERE id = ?')
+      .get(SETTINGS_ROW_ID) as
+      | Pick<AppSettingsRow, 'allow_ai_computer_use' | 'image_generation_enabled'>
+      | undefined
+    return {
+      allowAiComputerUse: row?.allow_ai_computer_use === 1,
+      imageGenerationEnabled: row?.image_generation_enabled === 1
+    }
+  }
+
   public async get(): Promise<AppSettings> {
     this.sqlite.prepare('INSERT OR IGNORE INTO app_settings (id) VALUES (?)').run(SETTINGS_ROW_ID)
     const row = this.sqlite

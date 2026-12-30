@@ -17,7 +17,7 @@ const execFileAsync = promisify(execFile)
 const ROOT = process.cwd()
 const args = process.argv.slice(2)
 const USAGE =
-  'usage: node scripts/release/prepare.mjs --platform <mac|windows> --version <1.2.3> (--notes <text> | --notes-file <path>)\n' +
+  'usage: pnpm release tag --platform <mac|windows> --version <1.2.3> (--notes <text> | --notes-file <path>)\n' +
   '\nOptions:\n' +
   '  --platform <mac|windows>  目标平台\n' +
   '  --version <x.y.z>         新版本，必须高于同平台已有 Tag\n' +
@@ -123,7 +123,7 @@ const platformVersions = platformTagsOutput
 const latestPlatformVersion = platformVersions.at(-1)
 if (latestPlatformVersion && compareReleaseVersions(version, latestPlatformVersion) <= 0) {
   throw new Error(
-    `new ${platform} version ${version} must be higher than ${latestPlatformVersion}; abort an unpublished tag with pnpm release:abort --tag ${platform}-v${latestPlatformVersion} before reusing a version`
+    `new ${platform} version ${version} must be higher than ${latestPlatformVersion}; abort an unpublished tag with pnpm release abort --tag ${platform}-v${latestPlatformVersion} before reusing a version`
   )
 }
 
@@ -134,7 +134,7 @@ const tagExists = await execFileAsync('git', ['rev-parse', '--verify', '--quiet'
   .catch(() => false)
 if (tagExists) {
   throw new Error(
-    `tag already exists: ${releaseTag}; abort it with pnpm release:abort --tag ${releaseTag} if it was never published live`
+    `tag already exists: ${releaseTag}; abort it with pnpm release abort --tag ${releaseTag} if it was never published live`
   )
 }
 
@@ -176,7 +176,7 @@ await run(pnpmExecutable, ['check:tests'])
 reportStage('check-tests', stageStartedAt)
 
 stageStartedAt = Date.now()
-await run(pnpmExecutable, ['test:unit'])
+await run(pnpmExecutable, ['test', '--', '--unit'])
 reportStage('unit', stageStartedAt)
 
 stageStartedAt = Date.now()
@@ -200,14 +200,4 @@ process.stdout.write(
 )
 process.stdout.write(`[release] prepared and pushed ${releaseTag}\n`)
 
-if (platform === 'mac') {
-  process.stdout.write(`[release] ${releaseTag} prepared for independent macOS release\n`)
-  process.exit(0)
-}
-
-await run(process.execPath, [
-  path.join(ROOT, 'scripts', 'release', 'windows.mjs'),
-  '--tag',
-  releaseTag,
-  '--prepare-only'
-])
+process.stdout.write(`[release] ${releaseTag} tagged; run 'pnpm release prepare --tag ${releaseTag}' to build the candidate\n`)

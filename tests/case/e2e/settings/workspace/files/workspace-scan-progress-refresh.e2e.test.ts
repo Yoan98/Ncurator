@@ -67,6 +67,8 @@ it(
           const baseline = readCount()
           const events: {
             id: string
+            action: string
+            stepTotal: number
             phase: string
             status: string
             total: number
@@ -82,6 +84,8 @@ it(
                 return
               events.push({
                 id: job.id,
+                action: job.action,
+                stepTotal: job.step_total,
                 phase: job.phase,
                 status: job.status,
                 total: job.total_count,
@@ -114,6 +118,9 @@ it(
       assert: async ({ events, counts, indexed }, runtime) => {
         await runtime.assertThat(
           new Set(events.map((event) => event.id)).size === 1 &&
+            events.every(
+              (event) => event.action === 'scan' && event.stepTotal === 2
+            ) &&
             events.some((event) => event.phase === 'scan' && event.status === 'running') &&
             events.some((event) => event.phase === 'diff' && event.total === 2) &&
             events

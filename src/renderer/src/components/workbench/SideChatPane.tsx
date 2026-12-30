@@ -1,6 +1,8 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -15,16 +17,22 @@ import type {
   PartnerSnapshotResponse
 } from '../../../../shared/types'
 import { hasChatSubmissionContent } from '../../../../shared/chatContent'
+import { isTaskReceipt } from '../../../../shared/workbench/backgroundTasks'
 import { t } from '../../i18n'
-import type { AssistantTurnViewModel } from './types'
+import type { AssistantTurnViewModel, WorkbenchContextUsage } from './types'
 import type { ComposerDraftValue } from './composer/types'
 import WorkbenchComposer, { type WorkbenchComposerProps } from './WorkbenchComposer'
 import HumanInteractionCard from './HumanInteractionCard'
 import ApprovalInteractionCard from './ApprovalInteractionCard'
 import AssistantTurnCard from './AssistantTurnCard'
+import { ConversationTaskReceipt } from './AssistantActivity'
 import UserMessageBody from './UserMessageBody'
-import { QuoteGroup } from './ChatQuotes'
+import { ChatSelectionToolbar, QuoteGroup, QuoteNavigation } from './ChatQuotes'
 import { useViewedCompletion } from './useViewedCompletion'
+import { readContextUsage } from '../../services/contextUsage'
+import { indexTerminalTasks } from './conversationProcesses'
+import { useBackgroundTasks } from './useBackgroundTasks'
+import { useConversationProcesses } from './useConversationProcesses'
 
 export type SideDraft = {
   draft: ComposerDraftValue
@@ -38,6 +46,7 @@ type Props = {
   id: string
   state: SideDraft
   unread: boolean
+  selectedManagedWindow?: number
   onChange: (change: Partial<SideDraft>, title?: string) => void
   onViewed: () => void
   renderAttachments: (item: ChatMessage) => ReactNode
@@ -52,6 +61,7 @@ type Props = {
     | 'draftValue'
     | 'draftKey'
     | 'requestAttachmentTarget'
+    | 'contextUsage'
   >
   fromSnapshot: (run: PartnerRunSnapshot) => AssistantTurnViewModel
   reduce: (turn: AssistantTurnViewModel, event: AiRunEvent) => AssistantTurnViewModel
@@ -62,6 +72,7 @@ export default function SideChatPane({
   id,
   state,
   unread,
+  selectedManagedWindow,
   onChange,
   onViewed,
   composer,
@@ -77,9 +88,21 @@ export default function SideChatPane({
     activeRuns: []
   })
   const [turns, setTurns] = useState<Record<string, AssistantTurnViewModel>>({})
+  const turnsByMessage = useMemo(
+    () => Object.fromEntries(Object.values(turns).map((turn) => [turn.messageId, turn])),
+    [turns]
+  )
+  const tasks = useBackgroundTasks(id)
+  const tasksById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks])
+  const terminalsByRun = useMemo(() => indexTerminalTasks(tasks), [tasks])
+  const processes = useConversationProcesses(snapshot.messages, turnsByMessage, tasksById)
   const [cancelling, setCancelling] = useState(false)
+  const [contextUsage, setContextUsage] = useState<WorkbenchContextUsage | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  const pauseFollow = useCallback(() => {
+    follow.current = false
+  }, [])
   const refresh = useRef<() => void>(() => {})
   const update = useRef(onChange)
   update.current = onChange
@@ -87,6 +110,40 @@ export default function SideChatPane({
   const question = snapshot.pendingQuestions?.[0]
   const approval = snapshot.pendingApprovals?.[0]
   const last = snapshot.messages.at(-1)
+  const modelConfigId = composer.modelSelection.mainModel?.configId
+  const modelName = composer.modelSelection.mainModel?.modelName
+  useEffect(() => {
+    let revision = 0
+    const refreshUsage = async () => {
+      const requestId = ++revision
+      try {
+        const usage = await readContextUsage({
+          partnerId: id,
+          mainModel: modelConfigId && modelName ? { configId: modelConfigId, modelName } : null
+        })
+        if (requestId === revision) setContextUsage(usage)
+      } catch (error) {
+        if (requestId === revision) console.warn('Failed to refresh side chat context usage', error)
+      }
+    }
+    const unsubscribe = window.api.onAiRunEvent((event) => {
+      if (event.sideChatId !== id || event.internal) return
+      if (
+        event.type === 'context_budget_evaluated' ||
+        event.type === 'context_compaction_completed' ||
+        event.type === 'run_completed' ||
+        event.type === 'run_cancelled' ||
+        event.type === 'run_failed'
+      ) {
+        void refreshUsage()
+      }
+    })
+    void refreshUsage()
+    return () => {
+      revision++
+      unsubscribe()
+    }
+  }, [id, modelConfigId, modelName, selectedManagedWindow])
   useViewedCompletion(id, unread && !activeId, scroll, last?.id, onViewed)
   useLayoutEffect(() => {
     if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
@@ -195,17 +252,47 @@ export default function SideChatPane({
       setCancelling(false)
     }
   }
-  return (
-    <section className="nc-side-chat" data-testid="side-chat">
+  const renderInput = (item: ChatMessage) => {
+    if (isTaskReceipt(item)) {
+      return processes.isReceiptVisible(item) ? (
+        <ConversationTaskReceipt key={item.id} message={item} tasksById={tasksById} />
+      ) : null
+    }
+    return (
       <div
-        className="nc-side-feed"
+        key={item.id}
+        data-message-id={item.id}
+        data-message-pending={item.pending ? 'true' : undefined}
+        className={`group/user-message flex min-w-0 flex-col items-end ${item.pending ? 'opacity-60' : ''}`}
+      >
+        <QuoteGroup quotes={item.quotes ?? []} />
+        {renderAttachments(item)}
+        <UserMessageBody
+          onOpenFile={onOpenFile}
+          onToggle={pauseFollow}
+          messageId={item.id}
+          contentNodes={item.contentNodes ?? [{ kind: 'text', text: item.content }]}
+        />
+      </div>
+    )
+  }
+  const pane = (
+    <section className="nc-side-chat" data-testid="side-chat">
+      <ChatSelectionToolbar
+        viewport={scroll}
+        onAdd={(parts) =>
+          onChange({ draft: { ...draft, quotes: [...(draft.quotes ?? []), ...parts] } })
+        }
+      />
+      <div
+        className="nc-document-scroll [--nc-composer-overlap:0px]"
         ref={scroll}
         onScroll={(e) => {
           const el = e.currentTarget
           follow.current = el.scrollHeight - el.clientHeight - el.scrollTop < 52
         }}
       >
-        {!last && (
+        {!last ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-[var(--notion-text-soft)]">
             <LuMessageCirclePlus size={28} />
             <strong className="mt-1 text-base font-medium text-[var(--notion-text)]">
@@ -213,37 +300,31 @@ export default function SideChatPane({
             </strong>
             <span className="text-[13px]">{t(($) => $.workbench.sideHint)}</span>
           </div>
-        )}
-        {snapshot.messages.map((item) => {
-          if (item.role === 'system') return null
-          const turn = item.runId
-            ? turns[item.runId]
-            : Object.values(turns).find((entry) => entry.messageId === item.id)
-          return (
-            <div key={item.id} data-message-id={item.id} className="my-5">
-              {item.role === 'user' ? (
-                <div className="flex min-w-0 flex-col items-end">
-                  <QuoteGroup quotes={item.quotes ?? []} />
-                  {renderAttachments(item)}
-                  <UserMessageBody
-                    onOpenFile={onOpenFile}
+        ) : (
+          <div className="nc-document">
+            {snapshot.messages.map((item) => {
+              if (item.role === 'system' || processes.anchored.has(item.id)) return null
+              if (item.role === 'user') return renderInput(item)
+              const turn = turnsByMessage[item.id]
+              const runId = turn?.runId || item.runId || item.id
+              return (
+                <div key={item.id} data-message-id={item.id} className="w-full">
+                  <AssistantTurnCard
                     messageId={item.id}
-                    contentNodes={item.contentNodes ?? [{ kind: 'text', text: item.content }]}
+                    turn={turn}
+                    process={processes.forMessage(item, renderInput)}
+                    isStreaming={activeId === runId}
+                    isLatestMessage={item.id === last.id}
+                    tasksById={tasksById}
+                    terminalTasks={terminalsByRun.get(runId)}
+                    onPreviewImage={composer.onPreviewImage}
+                    onOpenReference={onOpenReference}
                   />
                 </div>
-              ) : (
-                <AssistantTurnCard
-                  messageId={item.id}
-                  turn={turn}
-                  isStreaming={Boolean(activeId && activeId === turn?.runId)}
-                  isLatestMessage={item.id === last?.id}
-                  onPreviewImage={composer.onPreviewImage}
-                  onOpenReference={onOpenReference}
-                />
-              )}
-            </div>
-          )
-        })}
+              )
+            })}
+          </div>
+        )}
       </div>
       <div className="nc-side-compose">
         {question ? (
@@ -285,6 +366,7 @@ export default function SideChatPane({
         ) : (
           <WorkbenchComposer
             {...composer}
+            contextUsage={contextUsage}
             submitDisabledReason={hasContent ? composer.submitDisabledReason : null}
             draftKey={id + '-' + state.version}
             draftValue={draft}
@@ -306,5 +388,10 @@ export default function SideChatPane({
         </p>
       </div>
     </section>
+  )
+  return (
+    <QuoteNavigation partnerId={id} viewport={scroll} pauseFollow={pauseFollow}>
+      {pane}
+    </QuoteNavigation>
   )
 }

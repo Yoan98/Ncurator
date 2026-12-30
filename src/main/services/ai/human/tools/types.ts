@@ -57,7 +57,7 @@ export type WorkspaceCapabilityBuildInput<TContext = AiRunContext> = {
   emitActivity: (input: CapabilityActivityInput) => void
 }
 
-export type ToolSchemaContext = Pick<AiRunContext, 'platform' | 'isSubagent' | 'sideChat'>
+export type ToolSchemaContext = Pick<AiRunContext, 'platform' | 'isSubagent' | 'sideChat' | 'getToolPreferences'>
 
 export type ToolSpec = {
   description: string

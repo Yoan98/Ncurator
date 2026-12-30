@@ -12,6 +12,7 @@ import { estimateMessagesForContext } from '../../memory/multimodal'
 import { buildUserLogContent, currentBrainUserInput } from '../../prompts/brain'
 import { isCurrentBrainUserMessage } from '../utils/messageTail'
 import { LlmInputTooLongError } from '../../../errors'
+import { snapshotToolPreferences } from '../../toolsets'
 
 const buildBudgetSnapshot = (input: {
   cache: HumanRuntimeCache
@@ -64,7 +65,8 @@ const buildBudgetSnapshot = (input: {
 export const createContextBudgetNode = (input: { ctx: AiRunContext; cache: HumanRuntimeCache }) => {
   return async (state: HumanState): Promise<HumanState> => {
     input.ctx.checkCancelled()
-    state = await refreshSystemContext({ ...input, state })
+    const ctx = snapshotToolPreferences(input.ctx)
+    state = await refreshSystemContext({ ...input, ctx, state })
     await ensureWorkspaceInstructionsMessage({ ctx: input.ctx, cache: input.cache })
     input.cache.currentState = state
 
@@ -120,7 +122,7 @@ export const createContextBudgetNode = (input: { ctx: AiRunContext; cache: Human
     await appendTerminalSessions(input.ctx, input.cache)
     const currentMessageTokenEstimate =
       estimateMessagesForContext(messages) +
-      estimateToolTokens(input.ctx, state.toolsets.loadedToolsetIds)
+      estimateToolTokens(ctx, state.toolsets.loadedToolsetIds)
     const records = await input.ctx.loadMessageLog('budget')
     const hasCompressibleHistory = hasCompressibleCompactionHistory(records)
     const contextBudgetSnapshot = buildBudgetSnapshot({

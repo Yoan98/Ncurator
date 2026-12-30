@@ -2,9 +2,12 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isSupportedLocalFilePath } from '../../../../src/main/services/ingestion/loader'
+import { IngestionService, isSupportedLocalFilePath } from '../../../../src/main/services/ingestion/loader'
 import { handleWorkspacePrepareWorkerRequest } from '../../../../src/main/services/workspace/worker/workspacePrepareWorker'
-import { computeWorkspaceFileContentHash } from '../../../../src/main/services/workspace/utils/knowledge'
+import {
+  buildWorkspaceKnowledgeSplitSnapshot,
+  computeWorkspaceFileContentHash
+} from '../../../../src/main/services/workspace/utils/knowledge'
 
 const WORKSPACE_FIXTURES = path.resolve('tests/fixtures/workspace')
 
@@ -91,6 +94,31 @@ describe('workspace prepare worker', () => {
       (legacyResult.payload?.splitSnapshot.chunks ?? []).some((chunk) =>
         chunk.text.includes('通航安全风险')
       )
+    ).toBe(true)
+  })
+
+  it('returns the shared PDF fixture through the supported loader in the same split shape', async () => {
+    const pdfPath = path.join(WORKSPACE_FIXTURES, '学习笔记', '深度学习.pdf')
+    const contentHash = await computeWorkspaceFileContentHash(pdfPath)
+    const expected = await buildWorkspaceKnowledgeSplitSnapshot({
+      ingestionService: IngestionService.getInstance(),
+      filePath: pdfPath,
+      contentHash,
+      fileExt: '.pdf'
+    })
+
+    const result = await prepare('worker-pdf', {
+      filePath: pdfPath,
+      cachedSplit: expected
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.payload?.fileExt).toBe('.pdf')
+    expect(result.payload?.contentHash).toBe(contentHash)
+    expect(JSON.stringify(result.payload?.splitSnapshot)).toBe(JSON.stringify(expected))
+    expect((result.payload?.splitSnapshot.chunks.length ?? 0) > 1).toBe(true)
+    expect(
+      result.payload?.splitSnapshot.chunks.some((chunk) => chunk.text.includes('深度学习'))
     ).toBe(true)
   })
 

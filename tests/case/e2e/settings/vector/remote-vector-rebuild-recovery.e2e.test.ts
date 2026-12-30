@@ -34,7 +34,7 @@ it('remote-vector-rebuild-recovery', async () => {
         // Keep WPS registration out of the host's macOS application containers on restart.
         ...(process.platform === 'darwin' && { HOME: tempRoot })
       },
-      // 工作台实际调用搜索和资料列表，单独的 scan 对照见 kb-indexing-blocks-search。
+      // 工作台实际调用搜索和资料列表，索引中门禁由 Unit kb-retrieval-errors 覆盖。
       // 空模型目录阻断两种资料；远程模型可用后均能索引。实际安装恢复另验。
       // 文件索引：取消后迟到的嵌入结果不能提交。
       // 仅验证测试连接的鉴权失败和维度，其他网络错误另验。

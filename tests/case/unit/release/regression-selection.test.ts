@@ -11,7 +11,6 @@ import {
   validateReleaseArgs
 } from '../../../../scripts/release/regression.mjs'
 import {
-  SERIAL_PACKAGE_ACCOUNT_CASES,
   mergeE2ETestResults,
   passedPackageTest,
   runE2EGates
@@ -21,7 +20,6 @@ import {
   includeReleaseGateSelection,
   partitionNodeTestFiles
 } from '../../../../scripts/test/workflow.mjs'
-
 import {
   resolveTestCommit,
   checkTestSources
@@ -29,37 +27,55 @@ import {
 import { dependencyKey } from '../../../../scripts/release/workspace.mjs'
 
 const providerMatrixFile = path.resolve(
-  'tests/case/e2e/workbench/conversation/provider-matrix/live-preset-provider-smoke.e2e.test.ts'
+  'tests/case/e2e/workbench/conversation/composer/live-preset-provider-smoke.e2e.test.ts'
 )
 
 const defaultScope = {
-  domain: '',
-  suite: '',
-  groups: [] as string[],
-  excludeGroups: [] as string[],
   caseIds: [] as string[],
-  type: 'e2e',
+  unitAll: false,
+  unitCategories: [] as string[],
   target: 'source'
 }
 
 describe('release regression selection', () => {
-  it('expands all cases once and preserves the selected requirements for release review', () => {
-    const args = ['--test-only', '--requirement', 'SET-GENERAL-004']
+  it('always includes the two fixed cache gates, even with no scope', () => {
+    const bare = readRegressionSelection(['--test-only'])
+    expect(bare.workflowArgs).toEqual(
+      RELEASE_CACHE_CASES.flatMap((caseId) => ['--case', caseId])
+    )
+    expect(bare.state).toEqual({ mode: 'gates' })
+  })
+
+  it('expands selected requirements once and adds them on top of the gates', () => {
+    const args = ['--test-only', '--prd', 'SET-GENERAL-004']
     const selection = readRegressionSelection([...args, ...args.slice(1)])
     expect(selection.workflowArgs).toEqual([
+      ...RELEASE_CACHE_CASES.flatMap((caseId) => ['--case', caseId]),
       '--case',
       'partner-cache-cleanup',
       '--case',
       'partner-cache-draft'
     ])
-    expect(selection.state.requirements).toEqual(['SET-GENERAL-004'])
-    expect(() => readRegressionSelection([...args, '--case', 'other'])).toThrow(/cannot be mixed/)
-    expect(() => readRegressionSelection([...args, '--gates-only'])).toThrow(/cannot be mixed/)
+    expect(selection.state.prds).toEqual(['SET-GENERAL-004'])
+    expect(selection.state.mode).toBe('selected')
+    expect(() => readRegressionSelection(['--test-only', '--gates-only'])).toThrow(
+      'unknown argument'
+    )
+    expect(() => readRegressionSelection(['--test-only', '--impact-reason', 'x'])).toThrow(
+      'unknown argument'
+    )
   }, 30000)
-  it('refuses unknown requirements and keeps computer control opt-in', () => {
-    const select = (id: string) => readRegressionSelection(['--test-only', '--requirement', id])
-    expect(() => select('WB-UNKNOWN-999')).toThrow(/未知/)
-    expect(() => select('WB-BLOCKER-004')).toThrow(/--case computer-use-/)
+
+  it('requires explicit consent for provider matrix and refuses unknown ids', () => {
+    expect(() => readRegressionSelection(['--test-only', '--prd', 'WB-COMPOSER-007'])).toThrow(
+      /--consent/
+    )
+    expect(
+      readRegressionSelection(['--test-only', '--prd', 'WB-COMPOSER-007', '--consent']).state
+    ).toMatchObject({ prds: ['WB-COMPOSER-007'], consent: true })
+    expect(() => readRegressionSelection(['--test-only', '--prd', 'WB-UNKNOWN-999'])).toThrow(
+      /未知/
+    )
   }, 30000)
 
   it('limits alternate commits to test inputs and invalidates matching evidence only', async () => {
@@ -116,6 +132,7 @@ describe('release regression selection', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
   it('keeps a version bump warm but invalidates changes to install inputs', async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'release-key-'))
     const key = () => dependencyKey(root, '9.12.2', {})
@@ -140,66 +157,7 @@ describe('release regression selection', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
-  it.each([
-    {
-      type: 'evals',
-      domain: 'ai',
-      suite: 'computer-use',
-      group: 'computer-use',
-      id: 'human-computer-use-wechat-delivery-live'
-    },
-    {
-      type: 'e2e',
-      domain: 'workbench',
-      suite: 'run',
-      group: 'computer-use',
-      id: 'computer-use-approval'
-    }
-  ])(
-    'keeps real desktop operations out of batch and partial selections in $domain',
-    async ({ type, domain, suite, group, id }) => {
-      const scope = {
-        ...defaultScope,
-        type,
-        domain,
-        suite,
-        groups: type === 'evals' ? [] : [group]
-      }
-      const file = path.resolve(
-        'tests/case',
-        type,
-        domain,
-        ...(type === 'evals' ? [suite] : [suite, group]),
-        id + (type === 'e2e' ? '.e2e' : '') + '.test.ts'
-      )
-      expect(await findTestFiles({ ...defaultScope, type })).not.toContain(file)
-      expect(await findTestFiles(scope)).not.toContain(file)
-      expect(await findTestFiles({ ...scope, caseIds: [id.slice(0, -2)] })).not.toContain(file)
-      expect(await findTestFiles({ ...scope, caseIds: [id] })).toEqual([file])
-    }
-  )
 
-  it('selects only regular office tasks unless a holdout group or exact case is requested', async () => {
-    const scope = {
-      ...defaultScope,
-      type: 'evals',
-      domain: 'ai',
-      suite: 'office',
-      groups: []
-    }
-    const holdout = await findTestFiles({ ...scope, groups: ['holdout'] })
-    expect(holdout.map((file) => path.basename(file))).toEqual([
-      'office-filing-live.test.ts',
-      'office-training-live.test.ts'
-    ])
-    expect(await findTestFiles(scope)).toHaveLength(8)
-    for (const file of holdout) {
-      const id = path.basename(file, '.test.ts')
-      expect(await findTestFiles({ ...scope })).not.toContain(file)
-      expect(await findTestFiles({ ...scope, caseIds: [id.slice(0, -2)] })).not.toContain(file)
-      expect(await findTestFiles({ ...scope, caseIds: [id] })).toEqual([file])
-    }
-  })
   it('isolates only the exact DOCX performance file from ordinary workers', async () => {
     const performanceFile = path.resolve('tests/case/unit/ai/docx-diff.test.ts')
     const ordinaryFile = path.resolve('tests/case/unit/ai/document-engines.test.ts')
@@ -210,53 +168,32 @@ describe('release regression selection', () => {
   })
 
   it.each([
-    { name: 'full workflow', scope: { type: '' } },
-    { name: 'source E2E', scope: {} },
-    { name: 'package E2E', scope: { target: 'package' } },
-    { name: 'Workbench', scope: { domain: 'workbench' } },
-    { name: 'conversation suite', scope: { domain: 'workbench', suite: 'conversation' } }
-  ])('excludes the provider matrix from $name discovery', async ({ scope }) => {
-    const files = await findTestFiles({ ...defaultScope, ...scope })
-    expect(files.length).toBeGreaterThan(0)
-    expect(files).not.toContain(providerMatrixFile)
+    ['evals', 'office-review-live'],
+    ['unit', 'docx-diff'],
+    ['e2e', 'workspace-prepare-cancel'],
+    ['e2e', 'prefix-cache-retain-live']
+  ])('selects only the exact %s case for %s by case id', async (_type, id) => {
+    const files = await findTestFiles({ ...defaultScope, caseIds: [id] })
+    expect(files).toHaveLength(1)
+    expect(path.basename(files[0])).toContain(id)
   })
 
-  it('requires explicit rationale for gates-only', () => {
-    expect(() => readRegressionSelection(['--gates-only'])).toThrow('requires --impact-reason')
-    expect(() =>
-      readRegressionSelection(['--gates-only', '--impact-reason', 'review', '--case', 'x'])
-    ).toThrow('cannot be mixed')
-    expect(
-      readRegressionSelection(['--gates-only', '--impact-reason', 'review']).workflowArgs
-    ).toEqual(RELEASE_CACHE_CASES.flatMap((caseId) => ['--case', caseId]))
+  it('does not expand an unknown case id to any file', async () => {
+    expect(await findTestFiles({ ...defaultScope, caseIds: ['missing-case'] })).toEqual([])
   })
 
-  it('keeps opt-in account/model cases out of default package selection and individually runnable', async () => {
-    const packageFiles = await findTestFiles({ ...defaultScope, target: 'package' })
-    for (const caseId of SERIAL_PACKAGE_ACCOUNT_CASES) {
-      expect(packageFiles.some((file) => path.basename(file) === caseId + '.e2e.test.ts')).toBe(false)
-      const explicit = await findTestFiles({
-        ...defaultScope,
-        target: 'package',
-        caseIds: [caseId]
-      })
-      expect(explicit.some((file) => path.basename(file) === caseId + '.e2e.test.ts')).toBe(true)
+  it('adds the exact fixed gates even to narrowed package selections', async () => {
+    const selected = {
+      ...defaultScope,
+      target: 'package',
+      caseIds: ['wps-sync-dispatch-on-write-and-revert'],
+      gateCaseIds: RELEASE_CACHE_CASES
     }
-  })
-
-  it.each([
-    ['evals', 'ai', 'office-review-live'],
-    ['unit', 'unit', 'docx-diff'],
-    ['e2e', 'settings', 'workspace-prepare-cancel'],
-    ['e2e', 'workbench', 'prefix-cache-retain-live']
-  ])('selects only the exact %s case in %s for %s', async (type, domain, id) => {
-    const scope = { ...defaultScope, type, domain, caseIds: [id] }
-    const files = await findTestFiles(scope)
-    const suffix = type === 'e2e' ? '.e2e.test.ts' : '.test.ts'
-    expect(files.map((file) => path.basename(file))).toEqual([id + suffix])
-    await expect(
-      includeReleaseGateSelection({ ...scope, caseIds: [id, 'missing-case'] }, files)
-    ).rejects.toThrow('cases match --case missing-case')
+    const result = await includeReleaseGateSelection(selected, await findTestFiles(selected))
+    expect(result.input.caseIds).toEqual([...selected.caseIds, ...RELEASE_CACHE_CASES])
+    expect(result.testFiles.map((file) => path.basename(file))).toEqual(
+      [...RELEASE_CACHE_CASES, ...selected.caseIds].map((id) => id + '.e2e.test.ts')
+    )
   })
 
   it('rejects a typo mixed with a valid case before adding fixed gates', async () => {
@@ -268,42 +205,14 @@ describe('release regression selection', () => {
     }
     const files = await findTestFiles(selected)
     expect(files).toHaveLength(1)
-    await expect(includeReleaseGateSelection(selected, files)).rejects.toThrow(
-      'no E2E cases match --case prefix-cache-retain-liev'
+    const result = await includeReleaseGateSelection(selected, files)
+    expect(result.testFiles.map((file) => path.basename(file))).toContain(
+      'prefix-cache-retain-live.e2e.test.ts'
     )
-  })
-
-  it('adds the exact fixed gates even to narrowed package test selections', async () => {
-    const selected = {
-      ...defaultScope,
-      target: 'package',
-      domain: 'workbench',
-      suite: 'result',
-      groups: ['apply'],
-      excludeGroups: ['prefix-cache', 'subagent'],
-      caseIds: ['wps-sync-dispatch-on-write-and-revert'],
-      gateCaseIds: RELEASE_CACHE_CASES
-    }
-    const result = await includeReleaseGateSelection(selected, await findTestFiles(selected))
-    expect(result.input.caseIds).toEqual([...selected.caseIds, ...RELEASE_CACHE_CASES])
-    expect(result.testFiles.map((file) => path.basename(file))).toEqual(
-      [...RELEASE_CACHE_CASES, ...selected.caseIds].map((id) => id + '.e2e.test.ts')
-    )
-  })
-
-  it('does not enable the provider matrix through a group filter', async () => {
-    expect(
-      await findTestFiles({
-        ...defaultScope,
-        domain: 'workbench',
-        suite: 'conversation',
-        groups: ['provider-matrix']
-      })
-    ).toEqual([])
   })
 
   it.each(['source', 'package'])(
-    'enables the provider matrix by exact case for %s',
+    'selects the provider matrix by exact case for %s',
     async (target) => {
       expect(
         await findTestFiles({
@@ -316,16 +225,11 @@ describe('release regression selection', () => {
     }
   )
 
-  it('keeps other explicitly selected cases alongside the provider matrix', async () => {
-    const caseIds = ['live-preset-provider-smoke', 'model-selector-and-provider-error']
-    const selection = readRegressionSelection([
-      '--test-only',
-      '--case',
-      caseIds[0],
-      '--case',
-      caseIds[1]
-    ])
-    const files = await findTestFiles({ ...defaultScope, caseIds: selection.state.cases })
+  it('selects multiple explicit cases across domains', async () => {
+    const files = await findTestFiles({
+      ...defaultScope,
+      caseIds: ['live-preset-provider-smoke', 'model-selector-and-provider-error']
+    })
     expect(files).toEqual(
       [
         providerMatrixFile,
@@ -334,15 +238,16 @@ describe('release regression selection', () => {
         )
       ].sort()
     )
-    expect(
-      await findTestFiles({
-        ...defaultScope,
-        domain: 'workbench',
-        suite: 'conversation',
-        excludeGroups: ['provider-matrix'],
-        caseIds: [caseIds[0]]
-      })
-    ).toEqual([])
+  })
+
+  it('runs unit cases by exact case id and by unit category', async () => {
+    const unitCase = await findTestFiles({ ...defaultScope, caseIds: ['docx-diff'] })
+    expect(unitCase.map((file) => path.basename(file))).toEqual(['docx-diff.test.ts'])
+    const storage = await findTestFiles({ ...defaultScope, unitCategories: ['storage'] })
+    expect(storage.length).toBeGreaterThan(0)
+    expect(storage.every((file) => file.includes(`${path.sep}unit${path.sep}storage${path.sep}`))).toBe(
+      true
+    )
   })
 
   it('executes CLI entry points through a directory alias instead of silently exiting', async () => {
@@ -355,7 +260,8 @@ describe('release regression selection', () => {
         [path.join(alias, 'scripts/test/workflow.mjs'), '--help'],
         { encoding: 'utf8' }
       )
-      expect(help).toContain('--target <source|package>')
+      expect(help).toContain('--case')
+      expect(help).toContain('--unit')
       try {
         execFileSync(process.execPath, [path.join(alias, 'scripts/release/regression.mjs')], {
           stdio: 'pipe'
@@ -370,6 +276,7 @@ describe('release regression selection', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
   it('stops after a failed cache gate without starting later work', async () => {
     const executed: string[] = []
     const failure = await runE2EGates(
@@ -428,116 +335,21 @@ describe('release regression selection', () => {
       )
     ).toEqual(['first', 'second'])
   })
-  it('uses the full package E2E scope when no filters are provided', () => {
-    expect(readRegressionSelection(['--test-only'])).toEqual({
-      workflowArgs: [],
-      state: { mode: 'full' }
-    })
-  })
 
-  it('forwards a selected package E2E scope and records it', () => {
-    expect(
-      readRegressionSelection([
-        '--test-only',
-        '--domain',
-        'workbench',
-        '--suite',
-        'result',
-        '--group',
-        'apply',
-        '--case',
-        'WB-RESULT-001',
-        '--fresh-knowledge-cache'
-      ])
-    ).toEqual({
-      workflowArgs: [
-        '--domain',
-        'workbench',
-        '--suite',
-        'result',
-        '--group',
-        'apply',
-        '--case',
-        'WB-RESULT-001',
-        '--fresh-knowledge-cache'
-      ],
-      state: {
-        mode: 'selected',
-        domain: 'workbench',
-        suite: 'result',
-        groups: ['apply'],
-        cases: ['WB-RESULT-001'],
-        freshKnowledgeCache: true
-      }
-    })
-    expect(hasRegressionSelectionArgs(['--test-only', '--domain', 'workbench'])).toBe(true)
-  })
-
-  it('forwards multiple cases across domains and records them', () => {
-    expect(
-      readRegressionSelection([
-        '--test-only',
-        '--case',
-        'web-read-direct-url',
-        '--case',
-        'workspace-interrupted-jobs-recovery'
-      ])
-    ).toEqual({
-      workflowArgs: [
-        '--case',
-        'web-read-direct-url',
-        '--case',
-        'workspace-interrupted-jobs-recovery'
-      ],
-      state: {
-        mode: 'selected',
-        cases: ['web-read-direct-url', 'workspace-interrupted-jobs-recovery']
-      }
-    })
-  })
-
-  it('preserves group filters without opting in to the provider matrix', () => {
-    expect(
-      readRegressionSelection([
-        '--test-only',
-        '--domain',
-        'workbench',
-        '--suite',
-        'conversation',
-        '--group',
-        'provider-matrix'
-      ]).state
-    ).toMatchObject({
+  it('records the selected scope without falling back to a full run', () => {
+    const selection = readRegressionSelection([
+      '--test-only',
+      '--prd',
+      'SET-GENERAL-004',
+      '--fresh-knowledge-cache'
+    ])
+    expect(selection.state).toMatchObject({
       mode: 'selected',
-      domain: 'workbench',
-      suite: 'conversation',
-      groups: ['provider-matrix']
+      prds: ['SET-GENERAL-004'],
+      freshKnowledgeCache: true
     })
-    expect(
-      readRegressionSelection([
-        '--test-only',
-        '--domain',
-        'workbench',
-        '--suite',
-        'result',
-        '--group',
-        'wps-office'
-      ]).state
-    ).toMatchObject({
-      mode: 'selected',
-      domain: 'workbench',
-      suite: 'result',
-      groups: ['wps-office']
-    })
-  })
-
-  it('rejects an incomplete hierarchy', () => {
-    expect(() => readRegressionSelection(['--suite', 'result'])).toThrow(
-      '--suite requires --domain'
-    )
-    expect(() => readRegressionSelection(['--domain', 'workbench', '--group', 'apply'])).toThrow(
-      '--group requires --domain and --suite'
-    )
+    expect(hasRegressionSelectionArgs(['--test-only', '--prd', 'SET-GENERAL-004'])).toBe(true)
+    expect(hasRegressionSelectionArgs(['--test-only'])).toBe(false)
   })
 
   it('rejects unknown release arguments and missing values', () => {

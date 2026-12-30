@@ -7,9 +7,18 @@ import {
   type RuntimeToolFamilyId,
   type RuntimeToolName
 } from '../../../../shared/runtimeCapabilities'
+import type { AiRunContext } from '../types'
 import type { RuntimeToolsetId } from './types'
 
-type ToolsetEntry = { source: 'builtin' } | { source: 'external'; description: string }
+type ToolPreferences = ReturnType<NonNullable<AgentToolContext['getToolPreferences']>>
+type ToolsetEntry =
+  | { source: 'builtin' }
+  | {
+      source: 'external'
+      description: string
+      preference?: keyof ToolPreferences
+      availableInDesktop?: boolean
+    }
 
 type ToolsetDefinition = ToolsetEntry & {
   toolsetId: RuntimeToolsetId
@@ -17,7 +26,7 @@ type ToolsetDefinition = ToolsetEntry & {
   toolNames: string[]
 }
 
-// 只注册启用的工具组。常驻能力的说明由各工具提供；数组顺序决定目录展示顺序。
+// 常驻能力的说明由各工具提供；数组顺序决定目录展示顺序。
 export const RUNTIME_TOOLSET_CATALOG = {
   terminal: { source: 'builtin' },
   'text-file': { source: 'builtin' },
@@ -30,7 +39,14 @@ export const RUNTIME_TOOLSET_CATALOG = {
   },
   'computer-use': {
     source: 'external',
+    preference: 'allowAiComputerUse',
     description: '查看和操作本机桌面应用，查询电脑操作 API。'
+  },
+  'image-generation': {
+    source: 'external',
+    availableInDesktop: false,
+    preference: 'imageGenerationEnabled',
+    description: '使用生图模型创作图片，也可根据参考图生成修改后的图片。'
   },
   subagent: {
     source: 'external',
@@ -46,11 +62,13 @@ export const RUNTIME_TOOLSET_CATALOG = {
     description: '查询和批量配置当前伙伴的 skill 启用状态。'
   },
   'chat-history': { source: 'external', description: '回查当前伙伴以往的对话原文。' }
-} as const satisfies Partial<Record<RuntimeToolsetId, ToolsetEntry>>
+} as const satisfies Record<RuntimeToolsetId, ToolsetEntry>
 
 const registeredToolsetIds = (Object.keys(RUNTIME_TOOLSET_CATALOG) as RuntimeToolsetId[]).filter(
-  (toolsetId): toolsetId is keyof typeof RUNTIME_TOOLSET_CATALOG =>
-    Object.hasOwn(RUNTIME_TOOLSET_CATALOG, toolsetId)
+  (toolsetId) => {
+    const entry: ToolsetEntry = RUNTIME_TOOLSET_CATALOG[toolsetId]
+    return entry.source === 'builtin' || entry.availableInDesktop !== false
+  }
 )
 
 export const BUILTIN_RUNTIME_TOOLSET_IDS = registeredToolsetIds.filter(
@@ -78,7 +96,7 @@ export const TOOLSET_DEFINITIONS = Object.fromEntries(
 ) as Partial<Record<RuntimeToolsetId, ToolsetDefinition>>
 
 const hasToolsetDefinition = (toolsetId: string): toolsetId is RuntimeToolsetId =>
-  Object.hasOwn(RUNTIME_TOOLSET_CATALOG, toolsetId)
+  Object.hasOwn(TOOLSET_DEFINITIONS, toolsetId)
 
 const isBuiltinToolsetId = (toolsetId: string): toolsetId is RuntimeToolsetId =>
   BUILTIN_RUNTIME_TOOLSET_IDS.includes(toolsetId as (typeof BUILTIN_RUNTIME_TOOLSET_IDS)[number])
@@ -112,8 +130,19 @@ export const listExternalToolsetDefinitions = (): ToolsetDefinition[] =>
   EXTERNAL_RUNTIME_TOOLSET_IDS.map((toolsetId) => getToolsetDefinition(toolsetId))
 
 export const getToolsetAccess = (ctx: AgentToolContext) => {
-  const getToolNames = (id: RuntimeToolsetId) =>
-    getToolsetDefinition(id).toolNames.filter((name) => isToolAllowed(ctx, name))
+  const preferences = ctx.getToolPreferences?.()
+  const getToolNames = (id: RuntimeToolsetId) => {
+    const definition = TOOLSET_DEFINITIONS[id]
+    if (!definition) return []
+    if (
+      definition.source === 'external' &&
+      definition.preference &&
+      !preferences?.[definition.preference]
+    ) {
+      return []
+    }
+    return definition.toolNames.filter((name) => isToolAllowed(ctx, name))
+  }
   const isAvailable = (id: string): id is RuntimeToolsetId =>
     hasToolsetDefinition(id) && getToolNames(id).length > 0
   const isLoadable = (id: string): id is RuntimeToolsetId =>
@@ -123,6 +152,11 @@ export const getToolsetAccess = (ctx: AgentToolContext) => {
     isLoadable,
     budget: { baseToolNames: BUILTIN_RUNTIME_TOOLSET_IDS.flatMap(getToolNames), getToolNames }
   }
+}
+
+export function snapshotToolPreferences(ctx: AiRunContext): AiRunContext {
+  const preferences = ctx.getToolPreferences?.()
+  return preferences ? { ...ctx, getToolPreferences: () => preferences } : ctx
 }
 
 export const getEffectiveLoadedToolsetIds = (
@@ -152,7 +186,7 @@ export const loadableToolsets = (ctx: AgentToolContext) =>
   EXTERNAL_RUNTIME_TOOLSET_IDS.filter(getToolsetAccess(ctx).isLoadable)
 
 export const renderToolsetCatalog = (ctx: AgentToolContext): string => {
-  const { budget } = getToolsetAccess(ctx)
+  const { budget, isLoadable } = getToolsetAccess(ctx)
   const render = (id: RuntimeToolsetId) => {
     const count = budget.getToolNames(id).length
     const group = getToolsetDefinition(id)
@@ -160,7 +194,7 @@ export const renderToolsetCatalog = (ctx: AgentToolContext): string => {
       ? [`- ${id}（${count} 个工具）：${group.description}`]
       : []
   }
-  const external = loadableToolsets(ctx)
+  const external = EXTERNAL_RUNTIME_TOOLSET_IDS.filter(isLoadable)
   if (!external.length) return ''
   return [
     '<工具组目录>',
