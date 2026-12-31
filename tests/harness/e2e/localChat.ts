@@ -67,11 +67,10 @@ export const startLocalChat = async (
   partner: string,
   rootPath?: string
 ) => {
-  const pending: ServerResponse[] = []
+  const pending: { res: ServerResponse; tools: Set<string> }[] = []
   const steps: Reply[] = []
   const server = createServer((req, res) => {
     req.on('error', () => res.destroy())
-    req.resume()
     if (req.method === 'GET' && req.url?.endsWith('/models')) {
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(
@@ -86,15 +85,23 @@ export const startLocalChat = async (
       res.writeHead(404).end()
       return
     }
-    const step = steps.shift()
-    if (step !== undefined) complete(res, step)
-    else {
-      pending.push(res)
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => {
+      if (res.destroyed) return
+      const step = steps.shift()
+      if (step !== undefined) return complete(res, step)
+      const request: { tools?: { function?: { name?: string } }[] } = JSON.parse(
+        Buffer.concat(chunks).toString()
+      )
+      const tools = new Set(request.tools?.map((tool) => tool.function?.name ?? ''))
+      const call = { res, tools }
+      pending.push(call)
       res.on('close', () => {
-        const i = pending.indexOf(res)
+        const i = pending.indexOf(call)
         if (i !== -1) pending.splice(i, 1)
       })
-    }
+    })
   })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -124,14 +131,20 @@ export const startLocalChat = async (
   await selectWorkbenchModel(page, model, { preferCustom: true })
   return {
     waiting: () => pending.length,
+    // Parallel parent and child requests can arrive in either order.
+    replyWithTool: (tool: string, args: object) => {
+      const index = pending.findIndex((call) => call.tools.has(tool))
+      if (index < 0) throw Error('没有可调用 ' + tool + ' 的等待请求')
+      complete(pending.splice(index, 1)[0].res, { tool, args })
+    },
     beginText: (content: string) => {
-      const res = pending.shift()
+      const res = pending.shift()?.res
       if (!res) throw Error('没有等待中的模型请求')
       const { finish, append } = stream(res, { content })
       return { append, disconnect: () => res.destroy(), finish }
     },
     reply: (value: Reply) => {
-      const res = pending.shift()
+      const res = pending.shift()?.res
       if (res) complete(res, value)
       else steps.push(value)
     }

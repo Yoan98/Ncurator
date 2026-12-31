@@ -110,10 +110,11 @@ describe('Workbench background tasks', () => {
               })
             await revealActivityRow(avatar)
             const dispatch = chat.locator('[data-activity-group="delegate_to_subagent"] > summary').first()
-            await expect.poll(() => dispatch.evaluate((header) => {
-              const icon = header.querySelector('[data-process-icon-kind="people"][data-active] svg')
-              return Boolean(icon && (matchMedia('(prefers-reduced-motion: reduce)').matches || icon.getAnimations({ subtree: true }).length))
-            })).toBe(true)
+            // The foreground answer has taken over, even though the child is still running.
+            const portrait = dispatch.locator('[data-process-icon-kind="dispatch"]')
+            expect(await portrait.isVisible()).toBe(true)
+            expect(await portrait.getAttribute('data-active')).toBeNull()
+            expect(await portrait.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
             await avatar.focus()
             const tooltip = page.locator('[data-testid="task-process-tooltip"]:visible')
             await tooltip.waitFor({ state: 'visible', timeout: 5000 })
@@ -221,6 +222,14 @@ describe('Workbench background tasks', () => {
             if ((await dispatchToggle.getAttribute('aria-expanded')) === 'false')
               await dispatchToggle.click()
             await expectFront('校对鲸', 'completed')
+            expect(
+              await completed.evaluate((row) => {
+                const heading = row.closest('details')!.querySelector('summary')!
+                const icon = heading.querySelector('[data-process-icon-kind="success"]')
+                return icon && !icon.hasAttribute('data-active') &&
+                  icon.querySelector('path')?.getAttribute('d') === row.querySelector('path')?.getAttribute('d')
+              })
+            ).toBe(true)
             expect(
               await completed.evaluate((row) => {
                 const button = row.querySelector('button')!

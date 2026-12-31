@@ -133,6 +133,18 @@ export const getToolDisplayInput = (
   data?: JsonValue
 ): JsonObject | undefined => {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined
+  if (toolName === 'list_agent' && Array.isArray(data.agents)) {
+    // Keep the same portrait on replay without retaining the task descriptions.
+    const agents = data.agents.filter(
+      (agent): agent is JsonObject =>
+        !!agent &&
+        typeof agent === 'object' &&
+        !Array.isArray(agent) &&
+        typeof agent.agentId === 'string'
+    )
+    const agent = agents.find((item) => item.status === 'running') ?? agents.at(-1)
+    return { avatarSeed: agent?.agentId ?? null }
+  }
   if (toolName === 'load_toolset' && Array.isArray(data.toolsetNames))
     return {
       ...args,

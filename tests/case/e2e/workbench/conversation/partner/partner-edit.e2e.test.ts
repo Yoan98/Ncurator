@@ -123,7 +123,7 @@ describe('workbench conversation e2e', () => {
             .waitFor({ state: 'visible' })
           await memoryToggle.click()
           await nameInput.fill(UPDATED_NAME)
-          await modal.getByRole('button', { name: 'pill' }).click()
+          await modal.getByRole('button', { name: 'Mochi', exact: true }).click()
           await modal.locator('.nc-config-footer .ant-btn-primary').click()
           await waitForVisiblePartnerRow(page, UPDATED_NAME)
           const updatedPlaceholder = page.getByText(`输入你想让${UPDATED_NAME}做的事情或者@文件`, {

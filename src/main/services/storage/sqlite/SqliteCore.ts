@@ -33,6 +33,7 @@ import { backgroundTasksMigration } from './migrations/028_background_tasks'
 import { keepScreenOnDuringTasksMigration } from './migrations/029_keep_screen_on_during_tasks'
 import { cubeBunDataPathsMigration } from './migrations/033_cubebun_data_paths'
 import { removeServiceRouteMigration } from './migrations/034_remove_service_route'
+import { limitAiTaskStepsMigration } from './migrations/035_limit_ai_task_steps'
 import { workbenchPreferencesMigration } from './migrations/032_workbench_preferences'
 import { memoryScopesMigration } from './migrations/031_memory_scopes'
 import { allowAiComputerUseMigration } from './migrations/030_allow_ai_computer_use'
@@ -75,10 +76,11 @@ const MIGRATIONS: readonly Migration[] = [
   memoryScopesMigration,
   workbenchPreferencesMigration,
   cubeBunDataPathsMigration,
-  removeServiceRouteMigration
+  removeServiceRouteMigration,
+  limitAiTaskStepsMigration
 ]
 
-export const CURRENT_SCHEMA_VERSION = 34
+export const CURRENT_SCHEMA_VERSION = 35
 
 const MIGRATION_NAME_ALIASES = new Map<number, ReadonlySet<string>>([
   [2, new Set(['workspace_change_sets'])]

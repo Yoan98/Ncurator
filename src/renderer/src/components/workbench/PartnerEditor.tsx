@@ -11,6 +11,7 @@ import {
 import { t } from '../../i18n'
 import { workbenchSelectors } from '../../testing/selectors'
 import PartnerAvatar from './PartnerAvatar'
+import { profiles } from './partnerProfiles'
 import PartnerSkillPicker from '../userSkills/PartnerSkillPicker'
 import PartnerMemoryConfig from '../partnerMemory/PartnerMemoryConfig'
 import { usePartnerMemoryConfig } from '../partnerMemory/usePartnerMemoryConfig'
@@ -131,7 +132,8 @@ export default function PartnerEditor({
                   selectedShape === shape ? 'ring-2 ring-[var(--notion-accent)]' : ''
                 }`}
                 onClick={() => setShape(shape)}
-                aria-label={shape}
+                aria-label={profiles[shape].name}
+                title={profiles[shape].name}
               >
                 <PartnerAvatar
                   shape={shape}

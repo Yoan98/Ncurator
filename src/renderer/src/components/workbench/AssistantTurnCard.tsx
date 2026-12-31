@@ -178,6 +178,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
   onOpenReference,
   onPreviewImage,
   process,
+  partnerAvatar,
   tasksById,
   terminalTasks,
   onOpenTask
@@ -332,6 +333,7 @@ const AssistantTurnCard: React.FC<AssistantTurnCardProps> = ({
                   if (entry.kind === 'activity') {
                     return (
                       <AssistantActivity
+                        partnerAvatar={partnerAvatar}
                         key={entry.id}
                         entry={entry}
                         tasksById={tasksById}

@@ -1,5 +1,5 @@
 import { t } from '../../i18n'
-import { getToolDisplayStatus } from '../../../../shared/assistantToolCopy'
+import { getToolDisplayInput, getToolDisplayStatus } from '../../../../shared/assistantToolCopy'
 import { isBackgroundTaskActive } from '../../../../shared/workbench/backgroundTasks'
 import type {
   AssistantProcessDisplay,
@@ -23,6 +23,16 @@ import type {
 } from './types'
 
 export { projectApprovalReviews } from '../../../../shared/workbench/approvalReview'
+
+// Older list_agent records only stored the JSON result. A truncated result has no usable identity.
+function recordedDisplayInput(entry: Extract<ChatMessageLogEntry, { kind: 'tool' }>) {
+  if (entry.displayInput || !entry.ok || entry.toolName !== 'list_agent') return entry.displayInput
+  try {
+    return getToolDisplayInput(entry.toolName, {}, JSON.parse(entry.content))
+  } catch {
+    return undefined
+  }
+}
 
 export const projectProcessGroups = (input: {
   runId: string
@@ -226,7 +236,7 @@ export const projectProcessGroups = (input: {
       const display: AssistantProcessDisplay = {
         kind: 'tool',
         toolName: entry.toolName,
-        input: entry.displayInput || calls.get(entry.toolCallId)?.args || {}
+        input: recordedDisplayInput(entry) ?? calls.get(entry.toolCallId)?.args ?? {}
       }
       const status: AssistantProcessStatus = getToolDisplayStatus(
         display.input,

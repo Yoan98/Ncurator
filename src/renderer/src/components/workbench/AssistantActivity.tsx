@@ -21,11 +21,14 @@ import type { ActivityEntry, ActivityRow } from './assistantTimeline'
 import type { AssistantProcessGroup, AssistantProcessGroupItem } from './types'
 import { resolveQuestionInteraction } from './utils'
 import ActivityIcon from './ActivityIcon'
+import type { AvatarAppearance } from './partnerProfiles'
+import { taskAvatarSeed } from './subagentPresentation'
 import TaskProcessRow from './TaskProcessRow'
 import ReadImageThumbs from './ReadImageThumbs'
 import type { ImageLightboxImage } from './ImageLightbox'
 
 export type TaskActions = {
+  partnerAvatar?: AvatarAppearance | null
   tasksById?: ReadonlyMap<string, BackgroundTask>
   terminalTasks?: ReadonlyMap<string, BackgroundTask>
   onOpenTask?: (id: string) => void
@@ -260,8 +263,25 @@ type ActivityProps = TaskActions & {
   onPreviewImage?: (image: ImageLightboxImage) => void
 }
 
+function toolAvatarSeed(item: AssistantProcessGroupItem) {
+  if (item.toolName === 'delegate_to_subagent') {
+    const agents = item.input?.['agents']
+    const last = Array.isArray(agents) ? agents.at(-1) : undefined
+    return last &&
+      typeof last === 'object' &&
+      !Array.isArray(last) &&
+      typeof last.agentId === 'string'
+      ? last.agentId
+      : item.id
+  }
+  if (item.toolName !== 'list_agent') return
+  const seed = item.input?.['avatarSeed']
+  return typeof seed === 'string' ? seed : undefined
+}
+
 function ToolLine({
   item,
+  partnerAvatar,
   task,
   command,
   onOpenTask,
@@ -269,6 +289,7 @@ function ToolLine({
   denied
 }: {
   item: AssistantProcessGroupItem
+  partnerAvatar?: AvatarAppearance | null
   task?: BackgroundTask
   command?: string
   onOpenTask?: (id: string) => void
@@ -302,7 +323,11 @@ function ToolLine({
     : normal
   const content = (
     <>
-      <ActivityIcon iconKind={detailIcon(category, item)} />
+      <ActivityIcon
+        iconKind={detailIcon(category, item)}
+        partnerAvatar={partnerAvatar}
+        avatarSeed={toolAvatarSeed(item)}
+      />
       <span className="nc-activity-label truncate">{text}</span>
     </>
   )
@@ -325,6 +350,7 @@ function ToolLine({
 
 export default function AssistantActivity({
   entry,
+  partnerAvatar,
   active,
   approvalReviews = [],
   onPreviewImage,
@@ -336,6 +362,9 @@ export default function AssistantActivity({
   const latest = rows.at(-1)
   const header = activityHeader(entry, tasksById, approvalReviews, Boolean(active), terminalTasks)
   const item = latest?.kind === 'tool' ? latest.item : undefined
+  const avatarSeed =
+    latest &&
+    (latest.kind === 'tool' ? toolAvatarSeed(latest.item) : taskAvatarSeed(latest, tasksById))
   const expandable = rows.length > 0
   return (
     <details
@@ -360,7 +389,12 @@ export default function AssistantActivity({
         <ActivityRoll action={latest?.id}>
           {(outgoing) => (
             <span className="nc-activity-line">
-              <ActivityIcon iconKind={header.glyph} active={!outgoing && header.animate} />
+              <ActivityIcon
+                iconKind={header.glyph}
+                active={!outgoing && header.animate}
+                partnerAvatar={partnerAvatar}
+                avatarSeed={avatarSeed}
+              />
               <span
                 className={
                   'nc-activity-label truncate' +
@@ -398,6 +432,7 @@ export default function AssistantActivity({
               >
                 {(!resolveQuestionInteraction(row.item) || row.item.status === 'failed') && (
                   <ToolLine
+                    partnerAvatar={partnerAvatar}
                     item={row.item}
                     category={entry.category}
                     command={terminalCommand(row.item, tasksById)}

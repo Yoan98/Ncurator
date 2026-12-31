@@ -59,7 +59,7 @@ describe('workbench conversation e2e', () => {
           await nameInput.waitFor({ state: 'visible' })
           await nameInput.fill(PARTNER_NAME)
           const modal = page.getByRole('dialog').filter({ has: nameInput })
-          await modal.getByRole('button', { name: 'hexagon' }).click()
+          await modal.getByRole('button', { name: 'Kit', exact: true }).click()
           await modal.getByRole('button', { name: 'teal' }).click()
           await modal.locator('.nc-config-footer .ant-btn-primary').click()
           await waitForVisiblePartnerRow(page, PARTNER_NAME)

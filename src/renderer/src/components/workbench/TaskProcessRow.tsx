@@ -8,6 +8,7 @@ import { workbenchSelectors } from '../../testing/selectors'
 import { SubagentAvatar } from './PartnerAvatar'
 import type { ActivityRow } from './assistantTimeline'
 import { getSubagentAvatar } from './utils'
+import { taskAvatarSeed } from './subagentPresentation'
 
 type TaskRow = Exclude<ActivityRow, { kind: 'tool' }>
 
@@ -45,7 +46,7 @@ export default function TaskProcessRow({
     status === 'failed'
       ? presentRunFailureText(result) || t(($) => $.common.unknownError)
       : undefined
-  const seed = child?.agentId || task?.avatarSeed || child?.id || task?.id
+  const seed = taskAvatarSeed(row, tasksById)
   const content = (
     <>
       {terminal ? (

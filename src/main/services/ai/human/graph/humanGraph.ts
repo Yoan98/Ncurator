@@ -3,7 +3,6 @@ import { SubagentBlockedError } from '../../run/toolPolicy'
 import { END, START, StateGraph } from '@langchain/langgraph'
 import { SystemMessage } from '@langchain/core/messages'
 import type { AiRunContext, HumanRunDispatchOptions } from '../../types'
-import { HUMAN_GRAPH_RECURSION_LIMIT } from '../constants'
 import type { HumanState, HumanTaskInput, HumanTaskOutput } from '../types'
 import { createBrainNode } from '../node/brainNode'
 import { createContextCompactionNode } from '../node/contextCompactionNode'
@@ -143,8 +142,8 @@ export const createHumanGraphRunner = (input: { ctx: AiRunContext }) => {
       ]
       cache.currentUserMessageIndex = brainProjection.currentUserMessageIndex + 1
       let output = (await graph.invoke(initialState as HumanState, {
-        recursionLimit:
-          ctx.humanRuntimeOverrides?.graphRecursionLimit || HUMAN_GRAPH_RECURSION_LIMIT,
+        // LangGraph applies its own finite limit when no value is supplied.
+        recursionLimit: ctx.humanRuntimeOverrides?.graphRecursionLimit ?? Infinity,
         signal: ctx.abortSignal
       })) as HumanState
 

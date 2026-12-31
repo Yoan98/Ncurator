@@ -1,6 +1,17 @@
 import { t } from '../../i18n'
 import type { IpcJsonObject, IpcJsonValue } from '../../../../shared/types'
 import type { AssistantProcessGroup, SubagentTaskView } from './types'
+import type { ActivityRow } from './assistantTimeline'
+import type { BackgroundTask } from '../../../../shared/workbench/backgroundTasks'
+
+export function taskAvatarSeed(
+  row: Exclude<ActivityRow, { kind: 'tool' }>,
+  tasks?: ReadonlyMap<string, BackgroundTask>
+) {
+  const child = row.kind === 'child' ? row.child : undefined
+  const id = row.kind === 'receipt' ? row.message.inputTaskId : row.child.childRunId
+  return child?.agentId || (id && tasks?.get(id)?.avatarSeed) || child?.id || id
+}
 
 const readValue = (input: IpcJsonObject, key: string): IpcJsonValue | undefined =>
   (input as Record<string, IpcJsonValue>)[key]

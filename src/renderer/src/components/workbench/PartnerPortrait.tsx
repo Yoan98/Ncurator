@@ -44,14 +44,17 @@ export function PartnerPortrait({
   shape,
   color,
   smiling = false,
-  small = false
+  small = false,
+  watching = false
 }: {
   shape: keyof typeof portraits
   color: keyof typeof partnerColors
   smiling?: boolean
   small?: boolean
+  watching?: boolean
 }) {
   const face = portraits[shape]
+  const gaze = watching ? { x: 2, y: 1 } : face
   const fill = partnerColors[color]
   return (
     <svg width="100%" height="100%" viewBox="0 0 100 100" aria-hidden="true">
@@ -66,8 +69,8 @@ export function PartnerPortrait({
           d="M12.8 55.5a13.2 13.2 0 1 0 26.4 0a13.2 13.2 0 1 0 -26.4 0ZM49.3 48.5a17.7 17.7 0 1 0 35.4 0a17.7 17.7 0 1 0 -35.4 0Z"
         />
         <g fill="#151735" className="partner-pupils" style={{ opacity: smiling ? 0 : undefined }}>
-          <circle cx={26 + face.x} cy={55.5 + face.y} r={small ? 7.2 : 5.85} />
-          <circle cx={67 + face.x * 1.42} cy={48.5 + face.y * 1.42} r={small ? 7.2 : 5.85} />
+          <circle cx={26 + gaze.x} cy={55.5 + gaze.y} r={small ? 7.2 : 5.85} />
+          <circle cx={67 + gaze.x * 1.42} cy={48.5 + gaze.y * 1.42} r={small ? 7.2 : 5.85} />
         </g>
         <path
           className="partner-smile"

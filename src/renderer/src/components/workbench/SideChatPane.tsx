@@ -311,6 +311,7 @@ export default function SideChatPane({
                 <div key={item.id} data-message-id={item.id} className="w-full">
                   <AssistantTurnCard
                     messageId={item.id}
+                    partnerAvatar={composer.partnerAvatar}
                     turn={turn}
                     process={processes.forMessage(item, renderInput)}
                     isStreaming={activeId === runId}

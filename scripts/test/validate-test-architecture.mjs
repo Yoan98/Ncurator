@@ -237,17 +237,16 @@ function readRequirements(tree, constants, failures, consentCases) {
         )
       })
       const entry = field('requirement')
-      const gate = id === 'prefix-cache-retain-live' && entry?.kind === ts.SyntaxKind.NullKeyword
       if (
         !id ||
         !entry ||
-        (!gate && !ts.isStringLiteral(entry)) ||
+        !ts.isStringLiteral(entry) ||
         field('acceptance') ||
         overridden
       ) {
         failures.push(file + ' 每个场景必须显式声明唯一的需求编号')
       } else {
-        const owner = gate ? null : entry.text
+        const owner = entry.text
         if (byCase.has(id) && byCase.get(id) !== owner)
           failures.push(file + ' 同一场景不同分支不能归属不同需求 ' + id)
         byCase.set(id, owner)
@@ -412,7 +411,6 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
         if (productCases.has(id)) failures.push('跨文件重复场景 ' + id)
         productCases.add(id)
         const owner = owners.get(id)
-        if (owner === null) continue
         if (!declared.has(owner))
           failures.push(relativePath + ' ' + id + ' 未绑定本域有效需求 ' + owner)
         else {

@@ -8,7 +8,7 @@ Human Harness 通过 human graph、持久化消息和上下文投影推进任务
 
 human graph 是单次 AI run 的 LangGraph 编排；**每轮调主模型前必过 `context_budget`**。节点只通过 `AiRunContext.appendMessageLog` 写 transcript，通过 `HumanRuntimeCache.messages` 维护 brain 侧运行时消息序。
 
-单次 graph 调用默认最多推进 3000 个节点步骤，主会话与子会话共用此上限。步骤包含预算检查、推理、派发与工具执行等节点，不等于模型请求次数。达到上限时以 `runtime_limit` 结束，允许通过后续消息继续。
+开启[AI运行最大上限](../prd/settings.md#set-general-012-ai运行最大上限)后，每次 graph 调用最多推进 3000 个节点步骤，主会话和子会话各自计数。步骤包含预算检查、推理、派发与工具执行等节点。达到上限时以 `runtime_limit` 结束，允许通过后续消息继续。
 
 主模型在信息足够时推进任务，按目标完成必要验证后交付。独立操作可同轮发出，存在依赖或资源冲突时需等待前一步完成。dispatch 按调用顺序分组，hand 在整批审核通过后按[工具并行规则](#76-审批与并行调度)执行。运行性能诊断见[存储设计](../storage/design.md)，诊断数据不进入消息日志或模型上下文。
 

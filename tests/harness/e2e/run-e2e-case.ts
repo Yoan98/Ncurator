@@ -159,7 +159,7 @@ type E2EServiceConfiguration =
 
 export type E2ETestCaseDefinition<TResult> = E2EServiceConfiguration & {
   caseId: string
-  requirement: string | null
+  requirement: string
   /** Requires an explicit --consent flag: real external calls, paid services or system control. */
   requiresConsent?: boolean
   domain: Extract<TestDomain, 'account' | 'settings' | 'workbench'>

@@ -421,6 +421,9 @@ export const en = {
       'Allow AI to view and control desktop apps. Window screenshots may be sent to the current model when needed. A one-time grant covers this task and its subtasks.',
     keepScreenOnDuringTasks: 'Prevent sleep during tasks',
     keepScreenOnDescription: 'Keep your computer awake while {{productName}} runs tasks.',
+    limitAiTaskSteps: 'AI run limit',
+    limitAiTaskStepsDescription:
+      'When enabled, AI tasks stop automatically after a set number of steps.',
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
       'Send system notifications when tasks succeed, fail, are canceled, or need your answer.',
     errorLog: 'Error log',

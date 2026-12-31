@@ -8,27 +8,27 @@ import type { AssistantProcessGroupItem } from './types'
 // The timeline follows toolsets except for agent controls.
 const groupIcons = {
   terminal: 'terminal',
-  'text-file': 'file',
+  'text-file': 'files',
   'kb-retrieval': 'books',
   'computer-use': 'monitor',
   subagent: 'people',
   'image-generation': 'generate',
-  'chat-history': 'clock',
-  'skill-management': 'sliders',
-  'scheduled-tasks': 'clock',
-  web: 'web',
+  'chat-history': 'chatHistory',
+  'skill-management': 'puzzle',
+  'scheduled-tasks': 'calendarClock',
+  web: 'globe',
   browser: 'browser',
   read_image: 'photo',
-  delegate_to_subagent: 'people',
-  list_agent: 'progress',
+  delegate_to_subagent: 'dispatch',
+  list_agent: 'checkProgress',
   load_toolset: 'box',
   update_plan: 'list',
   memory: 'brain',
   ask_user_question: 'question',
   unnamed: 'default',
-  finished: 'people',
+  finished: 'success',
   stopped: 'people',
-  failed: 'people',
+  failed: 'failure',
   terminalStopped: 'terminal'
 } as const satisfies Record<string, ActivityGlyph>
 export type ActivityGroup = keyof typeof groupIcons
@@ -82,10 +82,14 @@ export function toolAction(item: AssistantProcessGroupItem) {
       return name || 'unnamed'
   }
 }
-const detailIcons: Partial<Record<ReturnType<typeof toolAction>, ActivityGlyph>> = {
+type IconAction = ReturnType<typeof toolAction> | 'file_write'
+const detailIcons: Partial<Record<IconAction, ActivityGlyph>> = {
   terminal_write_stdin: 'readout',
-  file_edit: 'pen',
+  file_write: 'filePlus',
+  file_edit: 'filePen',
   kb_search: 'lens',
+  kb_list_documents: 'documents',
+  web_search: 'web',
   fetch: 'fetch',
   navigate: 'navigate',
   list_tabs: 'tabs',
@@ -94,8 +98,17 @@ const detailIcons: Partial<Record<ReturnType<typeof toolAction>, ActivityGlyph>>
   act: 'click',
   screenshot: 'camera',
   scroll: 'scroll',
-  cua_get_api_reference: 'file'
+  cua_run_code: 'operate',
+  cua_get_api_reference: 'fileCode',
+  scheduled_task_list: 'calendarDays',
+  scheduled_task_create: 'calendarPlus',
+  update_schedule: 'calendarPen',
+  delete_schedule: 'calendarDelete',
+  skill_list: 'skillList',
+  configure: 'skillSettings'
 }
 export function detailIcon(group: ActivityGroup, item: AssistantProcessGroupItem) {
-  return detailIcons[toolAction(item)] ?? groupIcon(group)
+  // Write and edit share the file summary wording but have distinct action icons.
+  const action = item.toolName === 'file_write' ? item.toolName : toolAction(item)
+  return detailIcons[action] ?? groupIcon(group)
 }

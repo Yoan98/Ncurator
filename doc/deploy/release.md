@@ -62,7 +62,7 @@ pnpm release tag --platform mac --version X.Y.Z --notes-file <release-notes.md>
 
 **没有全量回归。** 范围只能由影响评估结果确定；不得用“无法收敛”作为跑全量的理由。范围确实难以收敛时继续拆分影响依据，或逐项列出受影响的评估项与场景。
 
-**两项固定门槛**：`prefix-cache-retain-live` 与 `subagent-prefix-cache-retain-live`，先于其余范围执行。两项都必须在当前候选包上通过，且 Tag、构建提交、平台与安装包 SHA-256 一致。失败立即停止，按[失败与恢复](#4-失败与恢复)处理。仅有前者是现有无独立 PRD 的工程例外（`requirement: null`），不扩大空归属。
+**两项固定门槛**：`prefix-cache-retain-live` 与 `subagent-prefix-cache-retain-live`，先于其余范围执行。两项都必须在当前候选包上通过，且 Tag、构建提交、平台与安装包 SHA-256 一致。失败立即停止，按[失败与恢复](#4-失败与恢复)处理。两项分别归属 `WB-SESSION-016` 与 `WB-SUBAGENT-001`。
 
 Tool/Engine 评估项（`--evals`）是源码级契约回归，选择时在候选包 E2E 之后单独执行源码 Evals，证据写入候选目录的 `source-evals-result.json`，绑定 `releaseTag` 与 `releaseCommit`，不冒充安装态结果。Harness 与 Knowledge 评估不进入发布回归；要研究效果时单独运行 `pnpm test -- --evals <编号>`。
 

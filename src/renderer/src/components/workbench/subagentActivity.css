@@ -1,0 +1,144 @@
+.nc-subagent-icon :is(.nc-subagent-parent, .nc-subagent-pose) {
+  transform-origin: 50px 86px;
+}
+.nc-subagent-icon :is(.nc-subagent-pupil, .nc-subagent-mark) {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nc-subagent-icon[data-active][data-process-icon-kind='dispatch'] {
+    .nc-subagent-pose {
+      animation: nc-agent-nod 1.65s ease-in-out infinite;
+    }
+    .nc-subagent-pupil {
+      animation: nc-agent-blink 1.65s ease-in-out infinite;
+    }
+    .nc-subagent-mark {
+      animation: nc-agent-notice 1.65s ease-out infinite;
+    }
+  }
+  .nc-subagent-icon[data-active][data-process-icon-kind='checkProgress'] {
+    .nc-subagent-parent {
+      animation: nc-agent-peek 1.9s ease-in-out infinite;
+    }
+    .partner-pupils {
+      animation: nc-agent-look 1.9s ease-in-out infinite;
+    }
+    .nc-subagent-pupil {
+      animation: nc-agent-reply 1.9s ease-in-out infinite;
+    }
+  }
+  .nc-subagent-icon[data-active][data-process-icon-kind='success'] .nc-subagent-pose {
+    animation: nc-agent-cheer 1.55s ease-in-out infinite;
+  }
+  .nc-subagent-icon[data-active][data-process-icon-kind='failure'] {
+    .nc-subagent-pose {
+      animation: nc-agent-droop 2s ease-in-out infinite;
+    }
+    .nc-subagent-down {
+      animation: nc-agent-down 2s ease-in-out infinite;
+    }
+  }
+}
+@keyframes nc-agent-nod {
+  12%,
+  23% {
+    transform: rotate(-9deg) scale(0.94, 1.09);
+  }
+  34% {
+    transform: rotate(13deg) scale(1.04, 0.87);
+  }
+  45% {
+    transform: rotate(-4deg) scale(0.98, 1.04);
+  }
+  59%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes nc-agent-blink {
+  28%,
+  39% {
+    transform: none;
+  }
+  33% {
+    transform: scaleY(0.14);
+  }
+}
+@keyframes nc-agent-notice {
+  0%,
+  65%,
+  100% {
+    opacity: 0.1;
+    transform: scale(0.4);
+  }
+  13%,
+  32% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes nc-agent-peek {
+  30%,
+  62% {
+    transform: translate(2px, 4px) rotate(11deg);
+  }
+  86% {
+    transform: none;
+  }
+}
+@keyframes nc-agent-look {
+  18%,
+  65% {
+    transform: translate(3px, 3px);
+  }
+  86% {
+    transform: none;
+  }
+}
+@keyframes nc-agent-reply {
+  24%,
+  78% {
+    transform: none;
+  }
+  38%,
+  59% {
+    transform: translate(1px, -5px);
+  }
+}
+@keyframes nc-agent-cheer {
+  10% {
+    transform: scale(1.09, 0.88);
+  }
+  27% {
+    transform: translateY(-15px) rotate(-7deg) scale(0.98, 1.05);
+  }
+  43% {
+    transform: scale(1.1, 0.86);
+  }
+  55% {
+    transform: translateY(-5px) rotate(3deg);
+  }
+  70%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes nc-agent-droop {
+  35%,
+  61% {
+    transform: translateY(3px) rotate(12deg) scale(1.03, 0.89);
+  }
+  90% {
+    transform: none;
+  }
+}
+@keyframes nc-agent-down {
+  25%,
+  68% {
+    transform: translate(-2px, 4px);
+  }
+  90% {
+    transform: none;
+  }
+}

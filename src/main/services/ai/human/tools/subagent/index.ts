@@ -7,7 +7,7 @@ import type { ToolFamilyDefinition } from '../types'
 // 仅主伙伴可派发与查询子任务，角色权限由公共能力目录校验。
 export const subagentToolFamily: ToolFamilyDefinition = {
   familyId: 'subagent',
-  buildTools: ({ ctx }) => {
+  buildTools: ({ ctx, runId, taskId }) => {
     const delegate = bindTool('delegate_to_subagent', {
       execute: async (args, toolName) =>
         await withToolLifecycle({
@@ -34,7 +34,10 @@ export const subagentToolFamily: ToolFamilyDefinition = {
         })
     })
     return [
-      bindTool('list_agent', { execute: async () => ({ agents: ctx.listAgents() }) }),
+      bindTool('list_agent', {
+        emitter: createToolEventEmitter({ ctx, runId, taskId, stage: 'human_hand' }),
+        execute: async () => ({ agents: ctx.listAgents() })
+      }),
       delegate
     ]
   }

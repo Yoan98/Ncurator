@@ -53,7 +53,7 @@ describe('workbench conversation e2e', () => {
     CASE_ID,
     async () => {
       await runE2ECase({
-        requirement: null, // 真实模型前缀缓存发布门槛，无独立产品验收项。
+        requirement: 'WB-SESSION-016',
         caseId: CASE_ID,
         domain: 'workbench',
         suite: 'conversation',

@@ -28,7 +28,7 @@
 - **关联要能独立验收。** 单独选该编号就能找到验证主要承诺的断言。先把埋在其他流程里的独有断言放到正确场景，再精简重复操作。公共模块变化可以选多个需求，合并后按场景去重。
 - **编号稳定。** 同义改写保留原 ID；拆分时原 ID 留给主结果，其余用新 ID；合并时保留最合适的 ID 并同步脚本、链接、选跑和发布清单。历史证据保持原貌。
 
-新增需求前先查已有需求和断言。仅独立缓存工程门槛 `prefix-cache-retain-live` 的 `requirement` 使用 `null`。Unit 和 Evals 不绑定 PRD。
+新增需求前先查已有需求和断言。每个产品 E2E 都必须归属本域有效需求，不存在空归属。Unit 和 Evals 不绑定 PRD。
 
 每个 Evals 场景在代码里声明唯一主评估编号 `evaluation: 'EV-…'`，编号按目录域与紧邻文档登记：`EV-AI-HARNESS-*`、`EV-AI-TOOL-*`、`EV-AI-ENGINE-*`、`EV-KB-*`。`pnpm test -- --evals <编号>` 按编号选跑，可重复传入。Tool/Engine 评估项可按影响进入发布回归，Harness 与 Knowledge 不进入。
 

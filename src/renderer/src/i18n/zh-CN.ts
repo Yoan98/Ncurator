@@ -405,6 +405,8 @@ export const zh = {
     computerUseDescription: '允许 AI 查看和操作电脑上的应用。必要时会将窗口截图发送给当前模型。',
     keepScreenOnDuringTasks: '运行时防止系统休眠',
     keepScreenOnDescription: '{{productName}}运行任务时，让电脑保持唤醒状态。',
+    limitAiTaskSteps: 'AI运行最大上限',
+    limitAiTaskStepsDescription: '开启后，AI运行达到一定数量时会自动停止',
     sendDesktopNotificationsWhenAiTasksSucceedFailOr:
       '任务成功、失败、取消或等待回答时发送系统通知。',
     errorLog: '错误日志',

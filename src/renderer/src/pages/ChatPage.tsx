@@ -5490,6 +5490,7 @@ const ChatPage: React.FC = () => {
       <div key={messageItem.id} {...hoverProps}>
         <AssistantTurnCard
           messageId={messageItem.id}
+          partnerAvatar={commonComposerProps.partnerAvatar}
           turn={turn}
           isStreaming={loading && Boolean(turn.runId && turn.runId === aiRunId)}
           isLatestMessage={currentMessages.at(-1)?.id === messageItem.id}

@@ -1,7 +1,7 @@
 import { presentRunFailureText } from '../../../../shared/llmFailureText'
 import { localizeSystemText } from '../../i18n/systemText'
 import { t } from '../../i18n'
-import { PARTNER_AVATAR_COLORS } from '../../../../shared/types'
+import { PARTNER_AVATAR_COLORS, PARTNER_AVATAR_SHAPES } from '../../../../shared/types'
 import type {
   AiRunEvent,
   AssistantProcessDisplay,
@@ -36,11 +36,12 @@ import type {
   WorkbenchFileRef
 } from './types'
 
-export const getSubagentAvatar = (runId: string) => {
+export const getSubagentAvatar = (agentId: string) => {
   let seed = 2166136261
-  for (const character of runId) seed = Math.imul(seed ^ character.charCodeAt(0), 16777619)
+  for (const character of agentId) seed = Math.imul(seed ^ character.charCodeAt(0), 16777619)
   seed >>>= 0
   return {
+    shape: PARTNER_AVATAR_SHAPES[seed % PARTNER_AVATAR_SHAPES.length],
     color: PARTNER_AVATAR_COLORS[(seed >>> 8) % PARTNER_AVATAR_COLORS.length]
   }
 }

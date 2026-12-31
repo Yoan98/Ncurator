@@ -252,6 +252,18 @@ const GeneralSettingsPanel: React.FC = () => {
           />
         </SettingsRow>
         <SettingsRow
+          title={t(($) => $.settings.limitAiTaskSteps)}
+          description={t(($) => $.settings.limitAiTaskStepsDescription)}
+        >
+          <Switch
+            checked={settings?.limitAiTaskSteps ?? false}
+            disabled={!settings || saving}
+            onChange={(enabled) => void updatePreference({ limitAiTaskSteps: enabled })}
+            data-testid={settingsSelectors.limitAiTaskStepsSwitch}
+            aria-label={t(($) => $.settings.limitAiTaskSteps)}
+          />
+        </SettingsRow>
+        <SettingsRow
           title={t(($) => $.settings.allowAiComputerUse)}
           description={t(($) => $.settings.computerUseDescription)}
         >

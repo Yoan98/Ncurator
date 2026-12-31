@@ -95,6 +95,7 @@ const restorePreIdentitySchema = (db: SqliteCore): void => {
     ALTER TABLE app_settings DROP COLUMN image_generation_enabled;
     ALTER TABLE app_settings DROP COLUMN allow_ai_computer_use;
     ALTER TABLE app_settings DROP COLUMN keep_screen_on_during_tasks;
+    ALTER TABLE app_settings DROP COLUMN limit_ai_task_steps;
     DROP TABLE ai_background_task;
     DROP TABLE ai_background_input;
     ALTER TABLE ai_run DROP COLUMN conversation_run_id;
@@ -137,6 +138,7 @@ describe('CubeBun profile upgrade', () => {
       previous.exec(`
       DELETE FROM schema_migrations WHERE version >= 33;
       ALTER TABLE app_settings ADD COLUMN service_route TEXT;
+      ALTER TABLE app_settings DROP COLUMN limit_ai_task_steps;
       UPDATE app_settings SET service_route = 'old', language = 'en';
       INSERT INTO partner (id,name,avatar_shape,avatar_color,created_at,updated_at,last_viewed_at)
         VALUES ('one','One','circle','blue',1,1,1);
@@ -161,7 +163,10 @@ describe('CubeBun profile upgrade', () => {
       upgraded.initialize()
       try {
         expect(upgraded.prepare("SELECT name FROM pragma_table_info('app_settings') WHERE name = 'service_route'").get()).toBeUndefined()
-        expect(upgraded.prepare('SELECT language FROM app_settings').get()).toEqual({ language: 'en' })
+        expect(upgraded.prepare('SELECT language, limit_ai_task_steps FROM app_settings').get()).toEqual({
+          language: 'en',
+          limit_ai_task_steps: 0
+        })
         expect(await fs.readFile(path.join(dest, 'account', 'instance-id'), 'utf8')).toBe('fixture')
         expect(upgraded.prepare('SELECT entry_json FROM chat_session_message_log').get()).toEqual({
           entry_json: entry(dest)
@@ -260,7 +265,7 @@ describe('SQLite migration contract', () => {
     expect(migrationRows).toHaveLength(CURRENT_SCHEMA_VERSION)
     expect(migrationRows).toContainEqual({ version: 10, name: 'upgrade_from_v9' })
     expect(migrationRows).toContainEqual({ version: 20, name: 'skill_name_bindings' })
-    expect(migrationRows.at(-1)).toEqual({ version: 34, name: 'remove_service_route' })
+    expect(migrationRows.at(-1)).toEqual({ version: 35, name: 'limit_ai_task_steps' })
     expect(partnerTable).toEqual({ name: 'partner' })
     expect(sessionTable).toBeUndefined()
     expect(searchTurnTable).toBeUndefined()
@@ -455,6 +460,7 @@ describe('SQLite migration contract', () => {
     db.initialize()
     db.exec(`DROP TABLE global_memory; DROP TABLE partner_memory;
       ALTER TABLE app_settings ADD COLUMN service_route TEXT;
+      ALTER TABLE app_settings DROP COLUMN limit_ai_task_steps;
       DELETE FROM schema_migrations WHERE version>=31;
       INSERT INTO partner (id,name,avatar_shape,avatar_color,created_at,updated_at,last_viewed_at)
       VALUES ('a','A','circle','blue',1,1,1),('b','B','circle','blue',1,1,1),('c','C','circle','blue',1,1,1);`)

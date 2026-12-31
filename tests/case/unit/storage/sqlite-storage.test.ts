@@ -510,7 +510,8 @@ describe('sqlite storage core and stores', () => {
       { version: 31, name: 'memory_scopes' },
       { version: 32, name: 'workbench_preferences' },
       { version: 33, name: 'cubebun_data_paths' },
-      { version: 34, name: 'remove_service_route' }
+      { version: 34, name: 'remove_service_route' },
+      { version: 35, name: 'limit_ai_task_steps' }
     ])
 
     const legacyTables = sqlite
@@ -540,6 +541,7 @@ describe('sqlite storage core and stores', () => {
     expect(saved).toEqual({
       openOfficeDiffInWps: false,
       keepScreenOnDuringTasks: false,
+      limitAiTaskSteps: false,
       allowAiComputerUse: false,
       imageGenerationEnabled: false,
       systemNotificationsEnabled: false,
@@ -550,6 +552,7 @@ describe('sqlite storage core and stores', () => {
     expect(await settingsStore.get()).toEqual({
       openOfficeDiffInWps: false,
       keepScreenOnDuringTasks: false,
+      limitAiTaskSteps: false,
       allowAiComputerUse: false,
       imageGenerationEnabled: false,
       systemNotificationsEnabled: false,

@@ -69,6 +69,7 @@ import { AiRunResourceManager } from '../services/ai/run/AiRunResourceManager'
 import { AiFileChangeService } from '../services/ai/fileChanges/AiFileChangeService'
 import { getAiContextUsage } from '../services/ai/contextUsage'
 import { lookupCatalogModelContextTokens } from '../services/ai/modelContextWindow'
+import { HUMAN_GRAPH_RECURSION_LIMIT } from '../services/ai/human/constants'
 import { createEmptyPartnerUiState } from '../services/storage/domains/WorkbenchUiStore'
 import type {
   ExportExcelFileRequest,
@@ -545,15 +546,17 @@ export function registerHandlers(services: {
     errorLogService,
     recordLlmIo: services.recordLlmIo,
     resolveHumanRuntimeOverrides: async (run) => {
+      const { limitAiTaskSteps } = await appSettingsStore.get()
       const modelContextWindowTokens = await lookupCatalogModelContextTokens(run.mainModel)
-      if (!e2eGraphRecursionLimitOnce || e2eGraphRecursionLimitUsesRemaining <= 0) {
+      if (!limitAiTaskSteps) {
         return { modelContextWindowTokens }
       }
-      e2eGraphRecursionLimitUsesRemaining -= 1
-      return {
-        modelContextWindowTokens,
-        graphRecursionLimit: e2eGraphRecursionLimitOnce
+      let graphRecursionLimit = HUMAN_GRAPH_RECURSION_LIMIT
+      if (e2eGraphRecursionLimitOnce && e2eGraphRecursionLimitUsesRemaining > 0) {
+        e2eGraphRecursionLimitUsesRemaining -= 1
+        graphRecursionLimit = e2eGraphRecursionLimitOnce
       }
+      return { modelContextWindowTokens, graphRecursionLimit }
     },
     onRunTerminal: async (run, status) => {
       void refreshBadge()
@@ -3312,6 +3315,7 @@ export function registerHandlers(services: {
       return {
         imageGenerationEnabled: false,
         keepScreenOnDuringTasks: false,
+        limitAiTaskSteps: false,
         allowAiComputerUse: false,
         openOfficeDiffInWps: false,
         systemNotificationsEnabled: true,

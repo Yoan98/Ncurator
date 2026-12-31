@@ -225,11 +225,6 @@ export function activityHeader(
   const paths =
     entry.category === 'read_image' ? items.flatMap((i) => readImagePathsFromInput(i.input)) : []
   const latest = items.at(-1)
-  const background = entry.rows.some(
-    (row) =>
-      row.kind === 'child' &&
-      (tasks?.get(row.child.childRunId || '')?.status ?? row.child.status) === 'running'
-  )
   const reviewing = items.filter((i) => i.terminalReviewState === 'reviewing').length
   const consent = entry.consent
   // Running uses the latest tool's own icon; the group icon marks the finished summary.
@@ -287,5 +282,6 @@ export function activityHeader(
   ) {
     return header(currentAction(latest, tasks), liveIcon, true, true)
   }
-  return header(summary(entry, items, paths.length, reviews, terminalTasks), icon, background)
+  const animate = active && (icon === 'dispatch' || icon === 'success' || icon === 'failure')
+  return header(summary(entry, items, paths.length, reviews, terminalTasks), icon, animate)
 }

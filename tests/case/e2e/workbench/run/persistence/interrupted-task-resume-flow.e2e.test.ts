@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { AiRunEvent } from '../../../../../../src/shared/types'
+import { settingsSelectors } from '../../../../../../src/renderer/src/testing/selectors'
 import { runE2ECase } from '../../../../../harness/e2e/run-e2e-case'
+import { getSettingsLocator, navigateToSettingsSection } from '../../../../../harness/e2e/settings'
 import {
   WORKBENCH_LIVE_AI_E2E_TIMEOUT_MS,
   assertNoWorkbenchFakeSignals,
   collectWorkbenchAiRunEvents,
+  navigateToWorkbench,
   sendWorkbenchMessage,
   setupWorkbenchWithTempWorkspace,
   waitForLatestAssistantFinalAnswerText,
@@ -60,6 +63,11 @@ describe('workbench run e2e', () => {
         execute: async (runtime) => {
           const { page } = runtime
           const setup = await setupWorkbenchWithTempWorkspace(page, { caseId: CASE_ID })
+          await navigateToSettingsSection(page, 'general')
+          const stepLimit = getSettingsLocator(page, settingsSelectors.limitAiTaskStepsSwitch)
+          await stepLimit.click()
+          await expect.poll(() => stepLimit.isChecked()).toBe(true)
+          await navigateToWorkbench(page)
 
           await sendWorkbenchMessage(page, INITIAL_PROMPT)
           const firstRunStarted = await waitForRunEvent({
@@ -115,7 +123,9 @@ describe('workbench run e2e', () => {
             { page, blockerPolicy: 'auto_approve' }
           )
           const finalAnswerText = await waitForLatestAssistantFinalAnswerText(page)
-          const messages = page.getByTestId(new RegExp(`^${workbenchSelectors.userMessagePrefix}-`))
+          const messages = page.locator(
+            `[data-message-id][data-testid^="${workbenchSelectors.userMessagePrefix}-"]`
+          )
           expect(await messages.count()).toBe(2)
           expect(await messages.nth(0).innerText()).toContain(INITIAL_PROMPT)
           expect(await messages.nth(1).innerText()).toContain(RESUME_PROMPT)

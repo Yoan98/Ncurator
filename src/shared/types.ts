@@ -1303,6 +1303,7 @@ export type AppSettings = {
   openOfficeDiffInWps: boolean
   systemNotificationsEnabled: boolean
   keepScreenOnDuringTasks: boolean
+  limitAiTaskSteps: boolean
   allowAiComputerUse: boolean
   knowledgeIndexSpeed: KnowledgeIndexSpeed
   language: AppLanguage
