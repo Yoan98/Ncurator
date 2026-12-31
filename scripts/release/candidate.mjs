@@ -190,12 +190,12 @@ const verifyCandidateRegression = async (
   const original = JSON.parse(await readFile(file, 'utf8'))
   checkTestSources(process.cwd(), candidate.verified.bundle.commit, original.tests || [])
   const installer = candidate.verified.bundle.files.find((item) => item.role === 'installer')
-  assertPackageRegressionPassed(original, candidate.verified.bundle, installer)
+  assertPackageRegressionPassed(original, candidate.verified.bundle, installer, selection)
   const evaluations = selection?.evaluations || []
   if (evaluations.length) {
     const result = await readSourceEvaluations(candidate)
     if (!result) throw new Error('candidate requires source evaluation evidence')
-    assertSourceEvalsPassed(result, candidate.verified.bundle, evaluations)
+    assertSourceEvalsPassed(result, candidate.verified.bundle, selection)
   }
 }
 

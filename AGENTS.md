@@ -24,8 +24,8 @@
 ### 测试
 
 - [test.md](doc/test.md) 定义 E2E、Unit、Evals 三类测试的分工、需求归属、隔离、选跑、取证与报告。
-- [evals/ai.md](doc/evals/ai.md) 规定 AI 能力的研究问题、样本、对照、评分与归因。
-- [evals/knowledge.md](doc/evals/knowledge.md) 规定知识库效果研究的问题、查询集、指标与结论边界。
+- [evals/ai.md](doc/evals/ai.md) 说明真实任务复测、工具与引擎契约、交付评分和失败归因。
+- [evals/knowledge.md](doc/evals/knowledge.md) 说明知识库固定样例、链路断言和结论边界。
 
 ### 构建与发布
 

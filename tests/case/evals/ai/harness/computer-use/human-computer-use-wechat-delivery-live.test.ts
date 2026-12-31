@@ -9,6 +9,7 @@ it(
     await runBackendCase({
       caseId: CASE_ID,
       evaluation: 'EV-AI-HARNESS-008',
+      requiresConsent: true,
       domain: 'ai',
       suite: 'harness',
       groups: ['computer-use'],

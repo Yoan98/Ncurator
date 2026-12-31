@@ -1,46 +1,55 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
+// The checked declarations are immutable for the lifetime of one CLI invocation.
+let links
 const readLinks = () =>
-  execFileSync(
+  (links ??= execFileSync(
     process.execPath,
     [fileURLToPath(new URL('./validate-test-architecture.mjs', import.meta.url)), '--links'],
     { encoding: 'utf8' }
   )
     .split(/\r?\n/u)
     .map((line) => line.trim().split(' '))
-    .filter((parts) => parts.length >= 2 && parts[0] && parts[1])
+    .filter((parts) => parts.length >= 2 && parts[0] && !parts[0].startsWith('[') && parts[1]))
 
 // Requirements and evaluations expand from the same checked declarations used by every runner.
 // Cases marked consent require --consent before they may run.
 export function casesForRequirements(ids) {
-  const requested = new Set(ids)
-  const cases = new Set()
-  const consent = new Set()
-  const missing = new Set(requested)
-  for (const [caseId, owner, flag] of readLinks()) {
-    if (owner.startsWith('EV-') || !requested.has(owner)) continue
-    cases.add(caseId)
-    if (flag === 'consent') consent.add(caseId)
-    missing.delete(owner)
-  }
-  if (missing.size) throw new Error('未知或没有用例的需求 ' + [...missing].join(', '))
-  return { cases: [...cases].sort(), consent: [...consent].sort() }
+  return expand(ids, false)
 }
 
 export function casesForEvaluations(ids) {
+  return expand(ids, true)
+}
+
+export function assertProductCases(ids) {
+  if (!ids.length) return
+  const products = new Set(
+    readLinks()
+      .filter(([, owner]) => !owner.startsWith('EV-'))
+      .map(([id]) => id)
+  )
+  const invalid = ids.filter((id) => !products.has(id))
+  if (invalid.length) throw new Error('发布 --case 只接受产品 E2E 场景 ' + invalid.join(', '))
+}
+
+function expand(ids, evaluation) {
   const requested = new Set(ids)
   const cases = new Set()
-  const consent = new Set()
   const missing = new Set(requested)
-  for (const [caseId, owner, flag] of readLinks()) {
-    if (!owner.startsWith('EV-') || !requested.has(owner)) continue
-    cases.add(caseId)
-    if (flag === 'consent') consent.add(caseId)
-    missing.delete(owner)
+  if (requested.size) {
+    for (const [caseId, owner] of readLinks()) {
+      if (owner.startsWith('EV-') !== evaluation || !requested.has(owner)) continue
+      cases.add(caseId)
+      missing.delete(owner)
+    }
   }
-  if (missing.size) throw new Error('未知或没有用例的评估编号 ' + [...missing].join(', '))
-  return { cases: [...cases].sort(), consent: [...consent].sort() }
+  if (missing.size)
+    throw new Error(
+      '未知或没有用例的' + (evaluation ? '评估编号 ' : '需求 ') + [...missing].join(', ')
+    )
+  return [...cases].sort()
 }
 
 // Registered Tool/Engine evaluation ids: source-level release regression scope.

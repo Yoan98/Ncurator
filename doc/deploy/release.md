@@ -57,16 +57,14 @@ pnpm release tag --platform mac --version X.Y.Z --notes-file <release-notes.md>
 | --- | --- |
 | 受影响需求 | `pnpm release test --tag <tag> --prd <需求编号>`（可重复） |
 | 受影响 Tool/Engine 评估项 | `pnpm release test --tag <tag> --evals <EV-AI-TOOL/ENGINE-编号>`（可重复） |
-| 显式场景 | `pnpm release test --tag <tag> --case <caseId>`（可重复） |
+| 指定产品 E2E 场景 | `pnpm release test --tag <tag> --case <caseId>`（可重复） |
 | 确认没有其他受影响用例 | `pnpm release test --tag <tag>`（只跑两项固定门槛） |
 
-**没有全量回归。** 范围只能由影响评估结果确定；不得用“无法收敛”作为跑全量的理由。范围确实难以收敛时继续拆分影响依据，或逐项列出受影响的评估项与场景。
+只选择受影响的需求、评估项或产品 E2E 场景。范围不清时继续核对差异，不回退到全量执行。
 
-**两项固定门槛**：`prefix-cache-retain-live` 与 `subagent-prefix-cache-retain-live`，先于其余范围执行。两项都必须在当前候选包上通过，且 Tag、构建提交、平台与安装包 SHA-256 一致。失败立即停止，按[失败与恢复](#4-失败与恢复)处理。两项分别归属 `WB-SESSION-016` 与 `WB-SUBAGENT-001`。
-
-Tool/Engine 评估项（`--evals`）是源码级契约回归，选择时在候选包 E2E 之后单独执行源码 Evals，证据写入候选目录的 `source-evals-result.json`，绑定 `releaseTag` 与 `releaseCommit`，不冒充安装态结果。Harness 与 Knowledge 评估不进入发布回归；要研究效果时单独运行 `pnpm test -- --evals <编号>`。
-
-provider-matrix 五个场景（`live-preset-provider-smoke`、`managed-image-conversation`、`managed-model-catalog`、`managed-request-admission-and-recovery`、`published-free-model-smoke`）在代码中声明 `requiresConsent: true`，经 `--prd` 或 `--evals` 选中时必须同时加 `--consent` 才允许运行。近控配对另需 `NCURATOR_ACCOUNT_E2E_FIXTURE` 指定本地隔离账号服务；WPS 窗口联调按[测试规范](../test.md#调度与缓存)说明处理。
+- **安装包回归。** `prefix-cache-retain-live` 和 `subagent-prefix-cache-retain-live` 是固定门槛，分别归属 `WB-SESSION-016` 和 `WB-SUBAGENT-001`。先执行这两项，失败立即停止，按[失败与恢复](#4-失败与恢复)处理。候选验收和发布前都核对两项门槛及本次所选场景的通过证据，确认 Tag、构建提交、平台与安装包 SHA-256 一致。
+- **源码复测。** `--evals` 仅接受 Tool 和 Engine 编号。安装包回归通过后，在源码中执行，单独保存 `source-evals-result.json`，核对候选 Tag、构建提交及每个编号下的场景。Harness 与 Knowledge 仅在发布流程外按[测试规范](../test.md#evals)复测。
+- **执行条件。** 声明 `requiresConsent: true` 的场景必须取得授权并加 `--consent`。远控配对与 WPS 窗口联调见[测试规范](../test.md#执行与证据)。
 
 ### 1.3 构建与安装态回归
 

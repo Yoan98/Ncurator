@@ -266,7 +266,7 @@ function readRequirements(tree, constants, failures, consentCases) {
 
 // Evals declare one primary evaluation id per case object. Directory decides the
 // domain and suite, so an id cannot cross into another suite or domain.
-function readEvaluations(tree, source) {
+function readEvaluations(tree, source, failures, file) {
   const literals = new Map(
     [...source.matchAll(/\bconst\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['"]([^'"]+)['"]/gu)].map(
       (match) => [match[1], match[2]]
@@ -302,6 +302,11 @@ function readEvaluations(tree, source) {
       if (evaluation) {
         if (caseId) byCase.set(caseId, evaluation)
         if (!byCase.has('__file__')) byCase.set('__file__', evaluation)
+        const flag = properties.find((p) => p.name?.getText() === 'requiresConsent')
+        if (flag && (!ts.isPropertyAssignment(flag) ||
+            ![ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword].includes(flag.initializer.kind)))
+          failures.push(file + ' requiresConsent 必须是布尔字面量')
+        if (caseId && flag?.initializer?.kind === ts.SyntaxKind.TrueKeyword) consentCases.add(caseId)
         values.push({ caseId, evaluation })
       }
     }
@@ -375,7 +380,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
     if (rule.type === 'evals' && isE2E)
       failures.push(`${relativePath}: Evals 不允许产品 E2E，真实模型任务用 runBackendCase`)
     if (rule.type === 'evals') {
-      const { values } = readEvaluations(tree, source)
+      const { values } = readEvaluations(tree, source, failures, relativePath)
       const expectedPrefix = EVALUATION_SUITES[domain][expectedSuite] || ''
       const fileEvaluations = new Set(values.map((item) => item.evaluation).filter(Boolean))
       if (fileEvaluations.size === 0) failures.push(`${relativePath}: 缺少主评估编号 evaluation`)
@@ -532,7 +537,7 @@ for (const [domain, rule] of Object.entries(DOMAIN_RULES)) {
       commands.push([rule.plan, await readFile(path.join(EVALS_ROOT, rule.plan), 'utf8')])
     if (rule.type === 'evals' && process.argv.includes('--links')) {
       for (const item of evaluationLinks) {
-        console.log(item.caseId, item.evaluation)
+        console.log(item.caseId, item.evaluation + (consentCases.has(item.caseId) ? ' consent' : ''))
       }
     }
     const gaps = declared ? [...declared.keys()].filter((id) => !linked.has(id)) : []

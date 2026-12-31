@@ -1,4 +1,6 @@
 import {
+  assertProductCases,
+  casesForEvaluations,
   casesForRequirements,
   consentCaseIds,
   releaseEvaluationIds
@@ -68,32 +70,24 @@ export const readRegressionSelection = (args) => {
   const consent = args.includes('--consent')
   const freshKnowledgeCache = args.includes('--fresh-knowledge-cache')
 
-  const e2eCases = new Set(explicitCases)
-  const consentCases = new Set()
-  for (const id of prds) {
-    const expansion = casesForRequirements([id])
-    for (const caseId of expansion.cases) e2eCases.add(caseId)
-    for (const caseId of expansion.consent) consentCases.add(caseId)
-  }
+  assertProductCases(explicitCases)
+  const e2eCases = new Set([...explicitCases, ...casesForRequirements(prds)])
   for (const id of evaluations) {
     if (!releaseEvaluationIds().includes(id))
       throw new Error(`--evals ${id} is not a registered Tool or Engine evaluation`)
   }
-  const consentRequired = [...consentCases]
-  if (consentRequired.length > 0 && !consent) {
-    throw new Error(`以下场景需要显式授权，请确认后加 --consent：${consentRequired.join(', ')}`)
-  }
-  // Explicit cases that require consent must be checked by the shared declaration too.
-  if (explicitCases.length > 0 && !consent) {
-    const blocked = consentCaseIds().filter((id) => explicitCases.includes(id))
-    if (blocked.length > 0) {
+  if (e2eCases.size && !consent) {
+    const blocked = consentCaseIds().filter((id) => e2eCases.has(id))
+    if (blocked.length)
       throw new Error(`以下场景需要显式授权，请确认后加 --consent：${blocked.join(', ')}`)
-    }
   }
 
+  const evaluationCases = Object.fromEntries(
+    evaluations.map((id) => [id, casesForEvaluations([id])])
+  )
   const selected = prds.length > 0 || evaluations.length > 0 || explicitCases.length > 0
   const workflowArgs = []
-  for (const caseId of [...RELEASE_CACHE_CASES, ...e2eCases]) {
+  for (const caseId of new Set([...RELEASE_CACHE_CASES, ...e2eCases])) {
     workflowArgs.push('--case', caseId)
   }
   for (const id of evaluations) workflowArgs.push('--evals', id)
@@ -105,7 +99,8 @@ export const readRegressionSelection = (args) => {
     state: {
       mode: selected ? 'selected' : 'gates',
       ...(prds.length > 0 ? { prds } : {}),
-      ...(evaluations.length > 0 ? { evaluations } : {}),
+      ...(e2eCases.size ? { packageCases: [...e2eCases] } : {}),
+      ...(evaluations.length > 0 ? { evaluations, evaluationCases } : {}),
       ...(explicitCases.length > 0 ? { cases: explicitCases } : {}),
       ...(consent ? { consent: true } : {}),
       ...(freshKnowledgeCache ? { freshKnowledgeCache: true } : {})
@@ -128,7 +123,7 @@ export const assertPackageResultIdentity = (result, bundle, installer) => {
   }
 }
 
-export const assertPackageRegressionPassed = (result, bundle, installer) => {
+export const assertPackageRegressionPassed = (result, bundle, installer, selection) => {
   assertPackageResultIdentity(result, bundle, installer)
   if (
     result.status !== 'passed' ||
@@ -139,27 +134,38 @@ export const assertPackageRegressionPassed = (result, bundle, installer) => {
   }
   {
     const passed = new Set(result.tests.flatMap((test) => test.cases.map(({ caseId }) => caseId)))
-    const missing = RELEASE_CACHE_CASES.filter((caseId) => !passed.has(caseId))
-    if (missing.length)
-      throw new Error(`missing required packaged real cache gates: ${missing.join(', ')}`)
+    if (selection?.prds?.length && !selection.packageCases?.length)
+      throw new Error('missing expanded package E2E selection')
+    const required = new Set([
+      ...RELEASE_CACHE_CASES,
+      ...(selection?.packageCases || []),
+      ...(selection?.cases || [])
+    ])
+    const missing = [...required].filter((caseId) => !passed.has(caseId))
+    if (missing.length) throw new Error(`missing required package E2E cases: ${missing.join(', ')}`)
   }
 }
 
-export const assertSourceEvalsPassed = (result, bundle, evaluations) => {
+export const assertSourceEvalsPassed = (result, bundle, selection) => {
   if (
-    result?.schemaVersion !== 1 ||
+    result?.schemaVersion !== 2 ||
     result.releaseTag !== bundle.tag ||
     result.releaseCommit !== bundle.commit ||
     result.status !== 'passed'
   ) {
     throw new Error('source evaluation evidence does not match the candidate or did not pass')
   }
-  const passed = new Set(
-    (result.evaluations || [])
-      .filter((item) => item.status === 'passed' && item.cases > 0)
-      .map((item) => item.evaluation)
-  )
-  const missing = evaluations.filter((id) => !passed.has(id))
+  const missing = selection.evaluations.filter((id) => {
+    const expected = selection.evaluationCases?.[id]
+    const item = result.evaluations?.find((entry) => entry.evaluation === id)
+    return (
+      !expected?.length ||
+      item?.status !== 'passed' ||
+      !Array.isArray(item.caseIds) ||
+      expected.length !== item.caseIds.length ||
+      expected.some((caseId) => !item.caseIds.includes(caseId))
+    )
+  })
   if (missing.length)
     throw new Error(`missing required source evaluation evidence: ${missing.join(', ')}`)
 }
@@ -180,22 +186,21 @@ const splitEvaluationArgs = (args) => {
 
 const runSourceEvaluations = async ({ bundle, evaluations, resultPath }) => {
   const { runTestWorkflow } = await import('../test/workflow.mjs')
-  const { casesForEvaluations } = await import('../test/requirement-selection.mjs')
-  const caseIds = evaluations.flatMap((evaluation) => casesForEvaluations([evaluation]).cases)
+  const groups = evaluations.map((evaluation) => ({
+    evaluation,
+    caseIds: casesForEvaluations([evaluation])
+  }))
+  const caseIds = groups.flatMap((group) => group.caseIds)
   const code = await runTestWorkflow(
     [...new Set(caseIds)].flatMap((caseId) => ['--case', caseId]),
     {}
   )
   const status = code === 0 ? 'passed' : 'failed'
   const result = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     releaseTag: bundle.tag,
     releaseCommit: bundle.commit,
-    evaluations: evaluations.map((evaluation) => ({
-      evaluation,
-      status,
-      cases: casesForEvaluations([evaluation]).cases.length
-    })),
+    evaluations: groups.map((group) => ({ ...group, status })),
     status
   }
   await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`, 'utf8')
@@ -232,7 +237,7 @@ const runPackageRegression = async (bundlePath, resultPath, args) => {
   )
   if (code !== 0) return code
   const result = JSON.parse(await readFile(resultPath, 'utf8'))
-  assertPackageRegressionPassed(result, bundle, installer)
+  assertPackageRegressionPassed(result, bundle, installer, { cases: valuesFor(e2eArgs, '--case') })
   if (evaluations.length) {
     const evalsPath = resultPath.replace(/[^/\\]+$/u, SOURCE_EVALS_RESULT_FILE)
     const evalsCode = await runSourceEvaluations({

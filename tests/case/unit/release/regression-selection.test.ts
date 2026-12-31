@@ -16,6 +16,8 @@ import {
   runE2EGates
 } from '../../../../scripts/test/e2e-results.mjs'
 import {
+  assertEvaluationResults,
+  resolveSelection,
   findTestFiles,
   includeReleaseGateSelection,
   partitionNodeTestFiles
@@ -57,6 +59,7 @@ describe('release regression selection', () => {
       'partner-cache-draft'
     ])
     expect(selection.state.prds).toEqual(['SET-GENERAL-004'])
+    expect(selection.state.packageCases).toEqual(['partner-cache-cleanup', 'partner-cache-draft'])
     expect(selection.state.mode).toBe('selected')
     expect(() => readRegressionSelection(['--test-only', '--gates-only'])).toThrow(
       'unknown argument'
@@ -76,6 +79,35 @@ describe('release regression selection', () => {
     expect(() => readRegressionSelection(['--test-only', '--prd', 'WB-UNKNOWN-999'])).toThrow(
       /未知/
     )
+  }, 30000)
+
+  it('restricts package selectors to product cases and deduplicates mandatory gates', () => {
+    expect(() => readRegressionSelection(['--case', 'office-review-live'])).toThrow('产品 E2E')
+    expect(() => readRegressionSelection(['--case', 'regression-selection'])).toThrow('产品 E2E')
+    const gate = RELEASE_CACHE_CASES[0]
+    expect(readRegressionSelection(['--case', gate]).workflowArgs.filter((id) => id === gate)).toHaveLength(1)
+  }, 30000)
+
+  it('requires exact evidence for every selected evaluation', () => {
+    const report = (titles: string[]) => ({
+      success: true,
+      testResults: [{ assertionResults: titles.map((title) => ({ title, status: 'passed' })) }]
+    })
+    expect(() => assertEvaluationResults(report(['one']), ['one'])).not.toThrow()
+    expect(() => assertEvaluationResults(report(['one', 'two']), ['one'])).toThrow()
+    expect(() => assertEvaluationResults(report(['one']), ['one', 'two'])).toThrow()
+  })
+
+  it('only permits a single explicitly authorized WeChat case', async () => {
+    const id = 'human-computer-use-wechat-delivery-live'
+    const args = { ...defaultScope, prdIds: [], evaluationIds: [], caseIds: [id], runs: 1, consent: true }
+    for (const overrides of [
+      { consent: false }, { runs: 2 }, { unitAll: true }, { caseIds: [id, 'another'] },
+      { caseIds: [], evaluationIds: ['EV-AI-HARNESS-008'] }
+    ]) {
+      await expect(resolveSelection({ ...args, ...overrides })).rejects.toThrow('微信')
+    }
+    await expect(resolveSelection(args)).resolves.toMatchObject({ caseIds: [id] })
   }, 30000)
 
   it('limits alternate commits to test inputs and invalidates matching evidence only', async () => {

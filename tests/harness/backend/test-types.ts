@@ -249,6 +249,7 @@ export type TestCaseDefinition<TResult> = {
   testType?: Extract<TestType, 'backend'>
   domain: Extract<TestDomain, 'ai' | 'knowledge' | 'unit'>
   evaluation?: string
+  requiresConsent?: boolean
   suite: string
   groups?: readonly string[]
   description: string

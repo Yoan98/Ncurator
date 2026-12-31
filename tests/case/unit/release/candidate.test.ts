@@ -151,7 +151,12 @@ describe('retained release candidate', () => {
   it('requires passed source evaluation evidence for selected Tool or Engine evaluations', async () => {
     await materializeReleaseCandidate({ bundlePath: await createBundle() })
     const { resultPath } = await writePassedResult()
-    const selection = { mode: 'selected', evaluations: ['EV-AI-TOOL-001'] }
+    const caseIds = ['terminal-directory-inspection-safe', 'terminal-text-search-safe']
+    const selection = {
+      mode: 'selected',
+      evaluations: ['EV-AI-TOOL-001'],
+      evaluationCases: { 'EV-AI-TOOL-001': caseIds }
+    }
     await expect(
       recordCandidateE2E({
         tag: 'windows-v0.1.21',
@@ -169,11 +174,11 @@ describe('retained release candidate', () => {
     await fs.writeFile(
       evidencePath,
       JSON.stringify({
-        schemaVersion: 1,
+        schemaVersion: 2,
         releaseTag: candidate.state.tag,
         releaseCommit: candidate.state.commit,
-        status: 'failed',
-        evaluations: [{ evaluation: 'EV-AI-TOOL-001', status: 'failed', cases: 1 }]
+        status: 'passed',
+        evaluations: [{ evaluation: 'EV-AI-TOOL-001', status: 'passed', caseIds: caseIds.slice(0, 1) }]
       })
     )
     await expect(
@@ -188,11 +193,11 @@ describe('retained release candidate', () => {
     await fs.writeFile(
       evidencePath,
       JSON.stringify({
-        schemaVersion: 1,
+        schemaVersion: 2,
         releaseTag: candidate.state.tag,
         releaseCommit: candidate.state.commit,
         status: 'passed',
-        evaluations: [{ evaluation: 'EV-AI-TOOL-001', status: 'passed', cases: 2 }]
+        evaluations: [{ evaluation: 'EV-AI-TOOL-001', status: 'passed', caseIds }]
       })
     )
     const ready = await recordCandidateE2E({
@@ -213,11 +218,11 @@ describe('retained release candidate', () => {
     await fs.writeFile(
       evidencePath,
       JSON.stringify({
-        schemaVersion: 1,
+        schemaVersion: 2,
         releaseTag: candidate.state.tag,
         releaseCommit: 'b'.repeat(40),
         status: 'passed',
-        evaluations: [{ evaluation: 'EV-AI-TOOL-001', status: 'passed', cases: 2 }]
+        evaluations: [{ evaluation: 'EV-AI-TOOL-001', status: 'passed', caseIds }]
       })
     )
     await expect(
@@ -323,13 +328,17 @@ describe('retained release candidate', () => {
     result.tests[0].cases[0].caseId = 'language-preferences'
     await fs.writeFile(resultPath, JSON.stringify(result))
     await expect(recordCandidateE2E({ ...request, status: 'passed', resultPath })).rejects.toThrow(
-      'missing required packaged real cache gates'
+      'missing required package E2E cases'
     )
     result.tests.push(...required)
     await fs.writeFile(resultPath, JSON.stringify(result))
     expect(result.tests.flatMap(({ cases }) => cases.map(({ caseId }) => caseId))).not.toContain(
       'managed-image-conversation'
     )
+    await expect(recordCandidateE2E({
+      ...request, status: 'passed', resultPath,
+      selection: { mode: 'selected', packageCases: ['managed-image-conversation'] }
+    })).rejects.toThrow('managed-image-conversation')
     await recordCandidateE2E({ ...request, status: 'passed', resultPath })
     await expect(assertCandidatePublishable(request)).resolves.toMatchObject({
       state: { status: 'ready' }

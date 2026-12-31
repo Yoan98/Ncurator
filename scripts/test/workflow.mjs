@@ -564,6 +564,7 @@ const runVitest = async (input) => {
   const caseArgs = input.testNamePattern ? ['--testNamePattern', input.testNamePattern] : []
   const commandArgs = [
     'run',
+    ...(input.report ? ['--reporter=default', '--reporter=json', '--outputFile.json=' + input.report] : []),
     '--config',
     input.configPath,
     ...extraArgs,
@@ -899,7 +900,16 @@ export const includeReleaseGateSelection = async (input, selectedFiles) => {
   }
 }
 
-const runUnitAndEvalFiles = async (input, testFiles, kind, runtimeEnv) => {
+export const assertEvaluationResults = (report, expected) => {
+  const passed = report.testResults.flatMap((file) => file.assertionResults)
+    .filter((test) => test.status === 'passed')
+    .map((test) => test.title.split(/\s+/u).at(-1))
+  if (!report.success || passed.length !== expected.length || expected.some((id) => !passed.includes(id))) {
+    throw new Error('评估运行结果与所选场景不符，预期 ' + expected.join(', ') + '，通过 ' + passed.join(', '))
+  }
+}
+
+const runUnitAndEvalFiles = async (input, testFiles, kind, runtimeEnv, testNamePattern) => {
   const { performanceFiles, regularFiles } = partitionNodeTestFiles(testFiles)
   const groups = [
     {
@@ -920,8 +930,22 @@ const runUnitAndEvalFiles = async (input, testFiles, kind, runtimeEnv) => {
   ].filter((group) => group.testFiles.length > 0)
   let exitCode = 0
   for (const group of groups) {
-    const code = await runVitest(group)
-    if (code !== 0) exitCode = code
+    if (kind === 'unit') {
+      const code = await runVitest(group)
+      if (code !== 0) exitCode = code
+      continue
+    }
+    const expected = (await Promise.all(group.testFiles.map(caseIdsForFile))).flat()
+      .filter((id) => input.caseIds.includes(id))
+    const report = path.join(TESTS_ROOT, '.tmp', 'evals-' + randomUUID() + '.json')
+    await mkdir(path.dirname(report), { recursive: true })
+    try {
+      const code = await runVitest({ ...group, testNamePattern, report })
+      if (code !== 0) return code
+      assertEvaluationResults(JSON.parse(await readFile(report, 'utf8')), expected)
+    } finally {
+      await rm(report, { force: true })
+    }
   }
   return exitCode
 }
@@ -949,9 +973,7 @@ const runSelection = async (input) => {
     if (validationCode !== 0) return { exitCode: validationCode, e2eResults: [] }
   }
 
-  const sendingWechat = e2eFiles.some((file) => toCaseId(file) === WECHAT_LIVE)
-  if (sendingWechat && (input.runs !== 1 || input.caseIds.length !== 1 || e2eFiles.length !== 1))
-    throw new Error('微信真实发送只能单独执行一次，不能批量运行或重复运行。')
+  const sendingWechat = input.caseIds.includes(WECHAT_LIVE)
   if (
     sendingWechat ||
     (hasE2E &&
@@ -963,7 +985,7 @@ const runSelection = async (input) => {
   }
 
   let runtimeEnv = input.e2eEnv || {}
-  if (e2eFiles.some((file) => path.dirname(file) === OFFICE_HOLDOUT))
+  if (evalsFiles.some((file) => path.dirname(file) === OFFICE_HOLDOUT))
     runtimeEnv.NCURATOR_OFFICE_HOLDOUT_RUN = '1'
   if (sendingWechat) runtimeEnv.NCURATOR_WECHAT_LIVE_RUN = WECHAT_LIVE
 
@@ -1050,8 +1072,8 @@ const runSelection = async (input) => {
   if (hasUnit) {
     exitCode = await runUnitAndEvalFiles(input, unitFiles, 'unit', input.e2eEnv || {})
   }
-  if (exitCode === 0 && hasEvals) {
-    exitCode = await runUnitAndEvalFiles(input, evalsFiles, 'evals', runtimeEnv)
+  for (let iteration = 0; hasEvals && exitCode === 0 && iteration < input.runs; iteration += 1) {
+    exitCode = await runUnitAndEvalFiles(input, evalsFiles, 'evals', runtimeEnv, testNamePattern)
   }
   if (exitCode === 0 && hasE2E) {
     for (let iteration = 0; iteration < input.runs; iteration += 1) {
@@ -1092,7 +1114,7 @@ const USAGE = `CubeBun 测试入口
   --evals <EV-编号>             展开该评估编号关联的 Evals 用例，可重复传入
   --unit [分类 ...]             不传分类运行全部 Unit；传分类按目录选择
   --consent                     允许运行 requiresConsent 场景
-  --runs <n>                    重复执行次数，默认 1
+  --runs <n>                    E2E 和 Evals 重复次数，默认 1
   --fresh-knowledge-cache       删除知识库缓存强制重建
   -h, --help                    显示本帮助并退出
 
@@ -1102,19 +1124,16 @@ const USAGE = `CubeBun 测试入口
 `
 
 export const resolveSelection = async (args) => {
-  if (args.prdIds.length > 0) {
-    for (const id of args.prdIds) {
-      const { cases } = casesForRequirements([id])
-      args.caseIds.push(...cases)
-    }
+  args.caseIds = [...new Set([
+    ...args.caseIds,
+    ...casesForRequirements(args.prdIds),
+    ...casesForEvaluations(args.evaluationIds)
+  ])]
+  if (args.caseIds.includes(WECHAT_LIVE) &&
+      (!args.consent || args.runs !== 1 || args.caseIds.length !== 1 || args.evaluationIds.length ||
+        args.prdIds.length || args.unitAll || args.unitCategories.length || args.target !== 'source')) {
+    throw new Error('微信真实发送只能通过 --case 单独指定并加 --consent 执行一次。')
   }
-  if (args.evaluationIds.length > 0) {
-    for (const id of args.evaluationIds) {
-      const { cases } = casesForEvaluations([id])
-      args.caseIds.push(...cases)
-    }
-  }
-  args.caseIds = [...new Set(args.caseIds)]
   args.unitCategories = [...new Set(args.unitCategories)]
   return args
 }
@@ -1168,8 +1187,11 @@ export const runTestWorkflow = async (argv, options = {}) => {
     process.exit(2)
   }
 
-  const architectureValidationCode = validateTestArchitecture()
-  if (architectureValidationCode !== 0) process.exit(architectureValidationCode)
+  // Case selection already runs the full architecture check when it reads --links.
+  if (!args.caseIds.length) {
+    const architectureValidationCode = validateTestArchitecture()
+    if (architectureValidationCode !== 0) process.exit(architectureValidationCode)
+  }
 
   if (args.caseIds.length > 0) {
     const consentCases = new Set(consentCaseIds())
